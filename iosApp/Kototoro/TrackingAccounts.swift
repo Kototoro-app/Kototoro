@@ -176,6 +176,20 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         }
     }
 
+    func syncAniListProgress(content: IosSourceContent, item: IosTrackingItem) async throws -> IosAniListProgressReport {
+        guard let api else { throw TrackingError.message(String(localized: "正在准备账号，请稍后重试")) }
+        let value = try await api.syncAniListProgress(content: content, item: item)
+        try await persist(item.service)
+        return value
+    }
+
+    func confirmAniListProgress(_ consent: IosAniListProgressConsent) async throws -> IosAniListProgressReport {
+        guard let api else { throw TrackingError.message(String(localized: "正在准备账号，请稍后重试")) }
+        let value = try await api.confirmAniListProgress(consent: consent)
+        try await persist(2)
+        return value
+    }
+
     func progress(content: IosSourceContent, item: IosTrackingItem) async throws -> IosTrackingProgress {
         guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
         do {
@@ -634,6 +648,10 @@ struct TrackingProgressView: View {
     @State private var saving = false
     @State private var error: String?
     @State private var local: Int32 = 0
+    @State private var completionCount: Int32 = -1
+    @State private var syncNotice: String?
+    @State private var syncReport: IosAniListProgressReport?
+    @State private var showSyncConfirmation = false
 
     private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
     private var supportsProgress: Bool { site?.supportsProgress ?? true }
@@ -661,6 +679,19 @@ struct TrackingProgressView: View {
                     NavigationLink { TrackingAccountView(site: site, model: model) } label: { Label("连接 \(item.siteTitle) 账号", systemImage: "person.badge.key") }
                 } footer: { Text("关联作品资料无需登录；同步进度需要连接账号。") }
             } else if loaded {
+                if item.service == 2, exists, completionCount >= 0 {
+                    Section {
+                        Button { Task { await runAniListSync() } } label: {
+                            Label("双向同步进度", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                        }
+                        .disabled(saving)
+                        .accessibilityIdentifier("tracking.syncAniListProgress")
+                        LabeledContent("本地已读章节", value: String(completionCount))
+                        if let syncNotice { Text(syncNotice).font(.footnote).foregroundStyle(.secondary) }
+                    } footer: {
+                        Text("只同步已读章数，不移动续读位置。")
+                    }
+                }
                 Section {
                     Picker("状态", selection: $status) {
                         if item.service == 9 {
@@ -724,6 +755,17 @@ struct TrackingProgressView: View {
         .navigationBarBackButtonHidden(saving)
         .task(id: model.accounts[item.service]) { await load() }
         .interactiveDismissDisabled(saving)
+        .alert("确认同步进度", isPresented: $showSyncConfirmation, presenting: syncReport) { report in
+            if let consent = report.consent {
+                Button(consent.towardLocal ? String(localized: "导入到本地") : String(localized: "上传到 AniList")) {
+                    syncReport = nil
+                    Task { await runAniListSync(confirming: consent) }
+                }
+            }
+            Button("取消", role: .cancel) { syncReport = nil }
+        } message: { report in
+            Text("本地：第 \(report.localCount) 章 · AniList：第 \(report.remoteCount) 章")
+        }
         .confirmationDialog("停止此作品的追踪？", isPresented: $stopping, titleVisibility: .visible) {
             Button("停止追踪", role: .destructive) {
                 Task {
@@ -738,6 +780,7 @@ struct TrackingProgressView: View {
     private func load() async {
         guard model.accounts[item.service] != nil else { loading = false; return }
         loading = true; loaded = false; error = nil
+        syncReport = nil; syncNotice = nil; showSyncConfirmation = false; completionCount = -1
         defer { loading = false }
         do {
             let value = try await model.progress(content: content, item: item)
@@ -746,7 +789,43 @@ struct TrackingProgressView: View {
             exists = value.exists; loaded = true
             tracked = (try? await tracking.accounts.isTracked(content: content, item: item))?.boolValue ?? false
             local = (try? await tracking.accounts.localProgress(content: content))?.int32Value ?? 0
+            if item.service == 2 {
+                completionCount = (try? await tracking.accounts.aniListCompletedChapters(content: content, item: item))?.int32Value ?? -1
+            }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+
+    private func runAniListSync(confirming consent: IosAniListProgressConsent? = nil) async {
+        guard !saving, model.accounts[item.service] != nil else { return }
+        saving = true; error = nil; syncNotice = nil
+        defer { saving = false }
+        do {
+            let value: IosAniListProgressReport
+            if let consent { value = try await model.confirmAniListProgress(consent) }
+            else { value = try await model.syncAniListProgress(content: content, item: item) }
+            if value.localCount >= 0 { completionCount = value.localCount }
+            switch value.state {
+            case "review":
+                syncReport = value
+                showSyncConfirmation = true
+            case "imported":
+                syncNotice = String(localized: "已同步到本地：第 \(value.localCount) 章")
+                progress = String(value.remoteCount)
+                onSaved()
+            case "uploaded":
+                syncNotice = String(localized: "已同步到 AniList：第 \(value.remoteCount) 章")
+                progress = String(value.remoteCount)
+                onSaved()
+            case "same":
+                syncNotice = String(localized: "两边的进度一致")
+            case "stale":
+                syncNotice = String(localized: "进度或绑定已变化，请重新同步")
+            case "reset":
+                syncNotice = String(localized: "检测到进度回退，未覆盖任何记录")
+            default:
+                syncNotice = String(localized: "无法确认本地章节与 AniList 的对应关系，未同步")
+            }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func save() async {

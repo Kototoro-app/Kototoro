@@ -1,6 +1,136 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "本地已读章节": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed on this device"
+          }
+        }
+      }
+    },
+    "双向同步进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync progress both ways"
+          }
+        }
+      }
+    },
+    "只同步已读章数，不移动续读位置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync completed chapters without moving your reading position."
+          }
+        }
+      }
+    },
+    "确认同步进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm progress sync"
+          }
+        }
+      }
+    },
+    "导入到本地": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import to this device"
+          }
+        }
+      }
+    },
+    "上传到 AniList": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to AniList"
+          }
+        }
+      }
+    },
+    "本地：第 %lld 章 · AniList：第 %lld 章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this device: chapter %1$lld · AniList: chapter %2$lld"
+          }
+        }
+      }
+    },
+    "已同步到本地：第 %lld 章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced chapter %lld to this device"
+          }
+        }
+      }
+    },
+    "已同步到 AniList：第 %lld 章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced chapter %lld to AniList"
+          }
+        }
+      }
+    },
+    "两边的进度一致": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress is already in sync"
+          }
+        }
+      }
+    },
+    "进度或绑定已变化，请重新同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress or the link changed. Try syncing again."
+          }
+        }
+      }
+    },
+    "检测到进度回退，未覆盖任何记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress went backward. No records were changed."
+          }
+        }
+      }
+    },
+    "无法确认本地章节与 AniList 的对应关系，未同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local chapters could not be matched to AniList. Nothing was synced."
+          }
+        }
+      }
+    },
     "跟随默认": {
       "localizations": {
         "en": {
