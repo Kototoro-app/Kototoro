@@ -23,3 +23,13 @@
 - Android: Scrobbler, ScrobblerRepository, and existing provider-specific implementations handle account progress updates. The similarly named SourceTrackerSyncManager is for source-level tracking and is not the tracker-account sync engine.
 - iOS: IosTrackingAccounts.syncProgress reads the remote entry as an advance guard and writes local progress to the tracker; it does not apply the tracker progress to the reader. TrackingAccountApi.entry/advance can be reused.
 - Desktop: existing tracking-binding/library synchronization is not an authenticated tracker progress adapter. Confirm account UX and provider coverage rather than treating binding replication as two-way progress.
+
+## AniList pilot
+
+The first shared coordinator couples the existing account HTTP client to a local progress-store
+contract. The stricter AniList read uses the authenticated Viewer and a concrete media-list entry,
+with its progress and update time. It treats null as unknown, verifies the existing entry again
+before advancing, and only sends the progress field. AniList does not provide an atomic
+compare-and-set here; querying before the write reduces but cannot eliminate the race. Local imports
+must go through an atomic compare-and-write without emitting a new reading event. Persisted local
+adapters, explicit first-conflict UI, and scheduling are still separate integration work.

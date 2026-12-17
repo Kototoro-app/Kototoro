@@ -208,6 +208,53 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         }
     }
 
+    data class AniListProgressSnapshot(val entryId: Int, val progress: Int, val revision: Int)
+
+    /** Unlike the generic catalog view, malformed progress is never normalized to zero. */
+    suspend fun readAniListProgress(session: TrackingSession, mediaId: Int): AniListProgressSnapshot? {
+        val userId = aniListProgressUser(session, mediaId)
+        val response = graphql(
+            "query { Viewer { id } MediaList(userId: $userId, mediaId: $mediaId) { id userId mediaId progress updatedAt } }",
+            session, allowMissing = true,
+        )
+        if ((response["Viewer"] as? JsonObject)?.integer("id") != userId) return null
+        val row = response["MediaList"] as? JsonObject ?: return null
+        return row.aniListProgressSnapshot(userId, mediaId)
+    }
+
+    /** Best-effort check, not a server CAS. Address the existing entry by ID and only write progress. */
+    suspend fun advanceAniListProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        expected: AniListProgressSnapshot,
+        progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        val userId = aniListProgressUser(session, mediaId)
+        require(progress > expected.progress && progress <= 100_000)
+        if (readAniListProgress(session, mediaId) != expected || !stillCurrent()) return false
+        val entryId = expected.entryId
+        val result = graphql(
+            "mutation { SaveMediaListEntry(id: $entryId, progress: $progress) { id userId mediaId progress updatedAt } }",
+            session,
+        )["SaveMediaListEntry"] as? JsonObject ?: return false
+        val updated = result.aniListProgressSnapshot(userId, mediaId) ?: return false
+        return updated.entryId == expected.entryId && updated.progress == progress
+    }
+
+    private fun aniListProgressUser(session: TrackingSession, mediaId: Int): Int {
+        require(session.service == PublicTrackingSite.ANILIST.id && session.accessToken.isNotBlank() && mediaId > 0)
+        return requireNotNull(session.userId.toIntOrNull()?.takeIf { it > 0 })
+    }
+
+    private fun JsonObject.aniListProgressSnapshot(userId: Int, mediaId: Int): AniListProgressSnapshot? {
+        if (integer("userId") != userId || integer("mediaId") != mediaId) return null
+        val id = integer("id")?.takeIf { it > 0 } ?: return null
+        val progress = integer("progress")?.takeIf { it in 0..100_000 } ?: return null
+        val revision = integer("updatedAt")?.takeIf { it >= 0 } ?: return null
+        return AniListProgressSnapshot(id, progress, revision)
+    }
+
     /** Lists stay remote until the user selects a local work; fetching does not import or overwrite library records. */
     suspend fun collection(session: TrackingSession, kind: String, status: String, page: Int): List<TrackingCollectionItem> {
         require(page > 0 && site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))
