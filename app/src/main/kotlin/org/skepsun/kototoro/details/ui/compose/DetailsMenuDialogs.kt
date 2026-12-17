@@ -114,6 +114,7 @@ internal fun DetailsOverflowMenu(
     isReadingRecordAvailable: Boolean,
     isDeleteLocalAvailable: Boolean,
     isEditOverrideAvailable: Boolean,
+    onChooseCover: (() -> Unit)?,
     isShortcutSupported: Boolean,
     isNsfw: Boolean,
     novelAutoDownloadEnabled: Boolean = false,
@@ -229,6 +230,16 @@ internal fun DetailsOverflowMenu(
                         if (contentTitle != null) {
                             onDeleteLocalRequest()
                         }
+                    },
+                )
+            }
+            if (onChooseCover != null) {
+                CompactDropdownMenuItem(
+                    text = { Text(stringResource(R.string.change_cover)) },
+                    leadingIcon = { DetailsMenuIcon(R.drawable.ic_edit) },
+                    onClick = {
+                        expanded = false
+                        onChooseCover()
                     },
                 )
             }

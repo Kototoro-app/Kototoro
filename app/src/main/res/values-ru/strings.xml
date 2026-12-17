@@ -808,6 +808,10 @@
     <string name="error_non_file_uri">Выбранный путь не может быть использован, поскольку он не обозначает файл или каталог</string>
     <string name="manga_override_hint">Эти изменения будут влиять на то, как манга отображается в приложении</string>
     <string name="change_cover">Изменить обложку</string>
+    <string name="details_cover_automatic">Автоматически</string>
+    <string name="details_cover_reading_source">Источник чтения</string>
+    <string name="details_cover_metadata_provider">Источник метаданных</string>
+    <string name="details_cover_custom">Выбрать своё изображение</string>
     <string name="incognito_mode_hint_nsfw">Эта манга может содержать контент для взрослых. Хотите использовать режим инкогнито?</string>
     <string name="dont_ask_again">Больше не спрашивать</string>
     <string name="incognito_for_nsfw">Режим инкогнито для NSFW-манги</string>
