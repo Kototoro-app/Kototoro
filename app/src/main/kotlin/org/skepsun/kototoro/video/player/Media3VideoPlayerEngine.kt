@@ -29,6 +29,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -99,6 +100,8 @@ class Media3VideoPlayerEngine(
     // libass renders ASS/SSA (embedded and external) as an overlay; other formats keep the Media3 text path.
     private val assHandler = AssHandler(AssRenderType.OVERLAY_OPEN_GL)
     private val subtitleParserFactory = AssSubtitleParserFactory(assHandler)
+    // Only the default "hardware preferred" mode recovers by itself; the explicit modes keep what the user chose.
+    private val decoderFallback = VideoDecoderFallback().takeIf { decoderMode == VideoDecoderMode.HARDWARE_PREFERRED }
     private val renderersFactory = createRenderersFactory(context, decoderMode).withAssSupport(assHandler)
     private val exoPlayer = ExoPlayer.Builder(context, renderersFactory)
         .setTrackSelector(trackSelector)
@@ -125,7 +128,7 @@ class Media3VideoPlayerEngine(
 
     private fun createRenderersFactory(context: Context, mode: VideoDecoderMode): RenderersFactory = when (mode) {
         VideoDecoderMode.HARDWARE_ONLY -> DefaultRenderersFactory(context)
-        VideoDecoderMode.HARDWARE_PREFERRED -> CloudStreamCompatibleRenderersFactory(context)
+        VideoDecoderMode.HARDWARE_PREFERRED -> CloudStreamCompatibleRenderersFactory(context, decoderFallback)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         VideoDecoderMode.SOFTWARE_PREFERRED -> CloudStreamCompatibleRenderersFactory(context)
@@ -215,6 +218,7 @@ class Media3VideoPlayerEngine(
         videoDecoderName = null
         droppedVideoFrameCount = 0
         pendingSeekDiagnostic = null
+        decoderFallback?.reset()
         listeners.forEach { it.onSubtitleChanged(null) }
         val mediaSource = createMediaSource(request)
         exoPlayer.setMediaSource(mediaSource, request.startPositionMs.coerceAtLeast(0L))
@@ -591,6 +595,7 @@ class Media3VideoPlayerEngine(
     override fun onPlayerError(error: PlaybackException) {
         if (!isCurrentRequestEvent()) return
         val classified = Media3PlaybackErrorClassifier.classify(error)
+        if (classified.category == Media3PlaybackErrorCategory.DECODER && retryVideoOnSoftwareDecoder(error)) return
         currentError = "${classified.category}: ${error.errorCodeName}: ${error.message.orEmpty()}".trim()
         currentStatus = VideoPlaybackStatus.FAILED
         val httpError = error.findHttpResponseError()
@@ -602,6 +607,22 @@ class Media3VideoPlayerEngine(
             it.onBufferingChanged(false)
             it.onPlaybackFailed(currentError)
         }
+    }
+
+    /**
+     * A video decoder failed under the default mode: switch this video to FFmpeg-first once and re-prepare at the
+     * same position. Encrypted streams are skipped (software decoders cannot decrypt them).
+     */
+    private fun retryVideoOnSoftwareDecoder(error: PlaybackException): Boolean {
+        val fallback = decoderFallback ?: return false
+        val renderer = error as? ExoPlaybackException ?: return false
+        val format = renderer.rendererFormat
+        if (renderer.type != ExoPlaybackException.TYPE_RENDERER || format == null) return false
+        if (!MimeTypes.isVideo(format.sampleMimeType) || format.drmInitData != null) return false
+        if (!fallback.switchToSoftware()) return false
+        Log.w(TAG, "video decoder failed (${error.errorCodeName}); retrying with software decoders", error)
+        exoPlayer.prepare()
+        return true
     }
 
     override fun onCues(cueGroup: CueGroup) {
