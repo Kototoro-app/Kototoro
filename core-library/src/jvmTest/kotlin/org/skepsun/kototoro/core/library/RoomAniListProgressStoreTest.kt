@@ -3,6 +3,12 @@ package org.skepsun.kototoro.core.library
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +23,9 @@ import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
 import org.skepsun.kototoro.core.db.migrations.sharedDatabaseMigrations
 import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
+import org.skepsun.kototoro.tracking.discovery.TrackingSession
+import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
 import kotlin.test.*
 
 class RoomAniListProgressStoreTest {
@@ -72,6 +81,40 @@ class RoomAniListProgressStoreTest {
         f.db.getHistoryDao().upsertSync(newHistory.copy(deletedAt = 30))
         assertNull(f.store.observe(f.binding))
         assertEquals(30L, f.db.getHistoryDao().findIncludingDeleted(42)?.deletedAt)
+    }
+
+    @Test fun coordinatorPullsAndPushesUsingTheRoomAdapter() = fixture { f ->
+        val original = f.history(0.4f)
+        f.db.getHistoryDao().upsert(original)
+        var remote = 3
+        var uploads = 0
+        val client = HttpClient(MockEngine { request ->
+            val query = Json.parseToJsonElement((request.body as TextContent).text).jsonObject.getValue("query").jsonPrimitive.content
+            val payload = if (query.startsWith("mutation")) {
+                assertTrue(query.contains("SaveMediaListEntry(id: 71, progress: 4)"))
+                remote = 4
+                uploads++
+                """"SaveMediaListEntry":{"id":71,"userId":1,"mediaId":99,"progress":$remote,"updatedAt":8}"""
+            } else {
+                """"Viewer":{"id":1},"MediaList":{"id":71,"userId":1,"mediaId":99,"progress":$remote,"updatedAt":7}"""
+            }
+            respond("""{"data":{$payload}}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try {
+            val engine = AniListProgressSync(TrackingAccountApi(client, emptyMap()), f.store)
+            val session = TrackingSession(2, "test-token", userId = "1")
+            val choice = assertNotNull(assertIs<AniListSyncResult.Held>(engine.sync(f.binding, session)).proposal)
+            assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_LOCAL, 3), engine.confirmAdvance(choice, session))
+            assertEquals(0, uploads)
+            assertEquals(original, f.db.getHistoryDao().find(42))
+            val completed = original.copy(chapterId = 103, page = 12, percent = 1f, updatedAt = 12)
+            f.db.getHistoryDao().upsert(completed)
+            assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_TRACKER, 4), engine.sync(f.binding, session))
+            assertEquals(1, uploads)
+            assertEquals(completed, f.db.getHistoryDao().find(42))
+        } finally {
+            client.close()
+        }
     }
 
     @Test fun migrationFrom93KeepsExistingHistoryAndCreatesEmptyProgressStorage() = runBlocking {
