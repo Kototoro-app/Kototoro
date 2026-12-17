@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,12 +24,15 @@ import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 
 @Composable
 internal fun DesktopTrackerProgressSection(controller: DesktopController, content: SourceContent, branch: String?) {
-    var chooseMal by remember(content.id) { mutableStateOf(false) }
-    val account = if (chooseMal) controller.malAccount else controller.aniListAccount
+    val accounts = controller.progressTrackerAccounts
+    var selected by remember(content.id) { mutableStateOf(controller.aniListAccount.site) }
+    val account = accounts.first { it.site == selected }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !chooseMal, onClick = { chooseMal = false }, label = { Text("AniList") })
-            FilterChip(selected = chooseMal, onClick = { chooseMal = true }, label = { Text("MyAnimeList") })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            accounts.forEach { option ->
+                FilterChip(selected = option.site == selected, onClick = { selected = option.site },
+                    label = { Text(option.site.title) })
+            }
         }
         DesktopAniListProgress(controller, content.id, branch, content.source.contentType == "VIDEO", account, content.source.contentType)
         DesktopAniListBinding(controller, content, account)

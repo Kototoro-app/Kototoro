@@ -17,7 +17,6 @@ import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.core.library.SourceTracking
 import org.skepsun.kototoro.core.source.SourceContent
-import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 
 private val aniListCatalogUrl = Regex("""https://anilist\.co/(manga|anime)/([1-9][0-9]{0,9})(?:/[A-Za-z0-9_-]*)?/?(?:[?#][^\s]*)?""")
@@ -34,6 +33,19 @@ internal fun desktopMalCatalogId(input: String, episodes: Boolean): Long? =
     malCatalogUrl.matchEntire(input.trim())?.groupValues
         ?.takeIf { it[1] == if (episodes) "anime" else "manga" }?.get(2)?.toLongOrNull()
         ?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
+
+private val kitsuCatalogUrl = Regex("""https://kitsu\.(?:app|io)/(manga|anime)/([A-Za-z0-9_-]{1,160})/?(?:[?#][^\s]*)?""")
+
+internal fun desktopKitsuCatalogKey(input: String, episodes: Boolean): String? =
+    kitsuCatalogUrl.matchEntire(input.trim())?.groupValues
+        ?.takeIf { it[1] == if (episodes) "anime" else "manga" }?.get(2)
+
+private val shikimoriCatalogUrl = Regex("""https://shikimori\.(?:io|one)/(mangas|ranobe|animes)/([1-9][0-9]{0,9})(?:-[A-Za-z0-9_%~-]*)?/?(?:[?#][^\s]*)?""")
+
+internal fun desktopShikimoriCatalogId(input: String, kind: String): Long? =
+    shikimoriCatalogUrl.matchEntire(input.trim())?.groupValues
+        ?.takeIf { it[1] == when (kind) { "VIDEO" -> "animes"; "NOVEL" -> "ranobe"; else -> "mangas" } }
+        ?.get(2)?.toLongOrNull()?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
 
 @Composable
 internal fun DesktopAniListBinding(controller: DesktopController, content: SourceContent, account: DesktopAniListAccount = controller.aniListAccount) {
@@ -116,7 +128,7 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                                 if (done) dismiss()
                             }
                         },
-                        enabled = !busy && linked == false && (candidate != null || account.catalogId(input, content.source.contentType == "VIDEO") != null),
+                        enabled = !busy && linked == false && (candidate != null || account.acceptsCatalogUrl(input, content.source.contentType)),
                     ) { Text(account.text(when {
                         busy -> "tracker.progress.busy"
                         candidate == null -> "tracker.link.preview"
@@ -136,6 +148,6 @@ private fun TrackingMetadata.desktopLinkEntity(): TrackingSiteItemEntity {
         primaryTitle = null, secondaryTitle = null, rating = score, scoreMax = scoreMax,
         rank = null, summary = null, progressText = null, updatedAtText = null, tags = null,
         year = year, authors = null, coverUrl = coverUrl, totalEpisodes = totalChapters,
-        publishDate = releaseDate, siteUrl = "${if (service == PublicTrackingSite.MAL.id) "https://myanimelist.net" else "https://anilist.co"}/${if (mediaKind == "VIDEO") "anime" else "manga"}/$remoteId", cachedAt = now, updatedAt = now,
+        publishDate = releaseDate, siteUrl = url, cachedAt = now, updatedAt = now,
     )
 }

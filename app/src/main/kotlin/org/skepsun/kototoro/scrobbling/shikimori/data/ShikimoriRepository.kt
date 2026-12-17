@@ -22,6 +22,7 @@ import org.skepsun.kototoro.parsers.util.parseJson
 import org.skepsun.kototoro.parsers.util.parseJsonArray
 import org.skepsun.kototoro.parsers.util.parseRaw
 import org.skepsun.kototoro.parsers.util.toAbsoluteUrl
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListDetailsProgressGateway
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerRepository
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingTargetKey
@@ -53,6 +54,7 @@ class ShikimoriRepository @Inject constructor(
     @ScrobblerType(ScrobblerService.SHIKIMORI) private val okHttp: OkHttpClient,
     @ScrobblerType(ScrobblerService.SHIKIMORI) private val storage: ScrobblerStorage,
     private val db: MangaDatabase,
+    private val progressGateway: AniListDetailsProgressGateway,
 ) : ScrobblerRepository {
 
     private val clientId = context.getString(R.string.shikimori_clientId)
@@ -60,7 +62,7 @@ class ShikimoriRepository @Inject constructor(
 
     override val oauthUrl: String
         get() = "${BASE_URL}oauth/authorize?client_id=$clientId&" +
-            "redirect_uri=$REDIRECT_URI&response_type=code&scope="
+            "redirect_uri=$REDIRECT_URI&response_type=code&scope=user_rates"
 
     override val isAuthorized: Boolean
         get() = storage.accessToken != null
@@ -178,6 +180,9 @@ class ShikimoriRepository @Inject constructor(
         val response = okHttp.newCall(request).await().parseJson()
         saveRate(response, mangaId)
     }
+
+    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) =
+        progressGateway.reportChapterProgress(entry, chapter, video = entry.mediaType.equals(TARGET_TYPE_ANIME, ignoreCase = true))
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
         val payload = JSONObject()

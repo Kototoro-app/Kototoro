@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,8 +32,9 @@ internal fun DesktopTrackerSettings(controller: DesktopController, state: Deskto
     val active = enabled && tracker.enabled
     var choosingFrequency by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DesktopAniListSettings(controller.aniListAccount, enabled)
-        DesktopAniListSettings(controller.malAccount, enabled)
+        controller.progressTrackerAccounts.forEach { account ->
+            key(account.site) { DesktopAniListSettings(account, enabled) }
+        }
 
         SettingsSectionHeader(desktopText("settings.updates"))
         SettingsGroup {

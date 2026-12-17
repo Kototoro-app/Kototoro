@@ -26,6 +26,7 @@ import org.skepsun.kototoro.parsers.util.json.getStringOrNull
 import org.skepsun.kototoro.parsers.util.json.mapJSON
 import org.skepsun.kototoro.parsers.util.parseJson
 import org.skepsun.kototoro.parsers.util.urlEncoded
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListDetailsProgressGateway
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerRepository
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerUserProfileRepository
@@ -59,6 +60,7 @@ class KitsuRepository(
     private val okHttp: OkHttpClient,
     private val storage: ScrobblerStorage,
     private val db: MangaDatabase,
+    private val progressGateway: AniListDetailsProgressGateway,
 ) : ScrobblerRepository, ScrobblerUserProfileRepository {
 
     private val resources = context.resources
@@ -975,6 +977,9 @@ class KitsuRepository(
         val response = okHttp.newCall(request.build()).await().parseJson().ensureSuccess().getJSONObject("data")
         saveRate(response, mangaId, typeKey)
     }
+
+    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) =
+        progressGateway.reportChapterProgress(entry, chapter, video = isAnimeContent(entry.mangaId))
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
         val typeKey = if (isAnimeContent(mangaId)) "anime" else "manga"

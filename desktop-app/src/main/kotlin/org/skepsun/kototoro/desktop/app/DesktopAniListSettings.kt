@@ -25,7 +25,8 @@ internal fun DesktopAniListSettings(account: DesktopAniListAccount, enabled: Boo
     var connect by remember { mutableStateOf(false) }
     var disconnect by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
-    val tag = if (account.site.id == 2) "anilist" else "mal"
+    var username by remember { mutableStateOf("") }
+    val tag = if (account.site.id == 3) "mal" else account.site.name.lowercase()
     LaunchedEffect(account) { account.restore() }
     SettingsSectionHeader(account.text("anilist.accountSection"))
     SettingsGroup {
@@ -42,26 +43,36 @@ internal fun DesktopAniListSettings(account: DesktopAniListAccount, enabled: Boo
         }
     }
     if (connect) {
-        val dismiss = { token = ""; connect = false }
+        val dismiss = { username = ""; token = ""; connect = false }
         AlertDialog(
             onDismissRequest = dismiss,
             title = { Text(account.text("anilist.connect")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(account.text("anilist.tokenHint"))
+                    Text(account.text(if (account.acceptsPassword) "tracker.kitsu.passwordHint" else "anilist.tokenHint"))
+                    if (account.acceptsPassword) {
+                        OutlinedTextField(
+                            value = username, onValueChange = { username = it.take(320) },
+                            label = { Text(desktopText("tracker.kitsu.username")) }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     OutlinedTextField(
                         value = token, onValueChange = { if (it.length <= 2048) token = it },
-                        label = { Text(account.text("anilist.token")) }, singleLine = true,
+                        label = { Text(account.text(if (account.acceptsPassword) "tracker.kitsu.password" else "anilist.token")) }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().testTag("$tag-token"),
                     )
                 }
             },
             confirmButton = {
-                TextButton(enabled = token.isNotBlank(), onClick = {
+                TextButton(enabled = token.isNotBlank() && (!account.acceptsPassword || username.isNotBlank()), onClick = {
                     val value = token
+                    val name = username
                     dismiss()
-                    scope.launch { account.connect(value) }
+                    scope.launch {
+                        if (account.acceptsPassword) account.connectCredentials(name, value) else account.connect(value)
+                    }
                 }) { Text(account.text("anilist.connect")) }
             },
             dismissButton = { TextButton(onClick = dismiss) { Text(account.text("anilist.cancel")) } },

@@ -473,7 +473,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         }
 
     fun supportsProgressComparison(service: Int): Boolean =
-        service == PublicTrackingSite.ANILIST.id || service == PublicTrackingSite.MAL.id
+        supportsTrackerProgress(service, "MANGA")
 
     private fun aniListStore(branch: String?, episodes: Boolean, service: Int) =
         RoomAniListProgressStore(library.database, branch, episodes, service) {

@@ -252,6 +252,38 @@ class AniListProgressSyncTest {
         assertEquals(listOf("num_watched_episodes=13"), f.writes)
     }
 
+    @Test fun kitsuPullsFinishedTvCountOnlyAfterConfirmation() = runBlocking {
+        val store = Store().apply { local = LocalTrackingProgress(3, "resume-at-3", 12) }
+        val client = HttpClient(MockEngine { req ->
+            assertEquals(HttpMethod.Get, req.method)
+            val data = when (req.url.encodedPath) {
+                "/api/edge/users" -> """{"data":[{"type":"users","id":"7"}]}"""
+                "/api/edge/library-entries" -> """{"data":[{
+                    "type":"libraryEntries","id":"9","attributes":{"status":"completed","progress":12,"updatedAt":"revision"},
+                    "relationships":{"user":{"data":{"type":"users","id":"7"}},"media":{"data":{"type":"anime","id":"42"}}}
+                }]}"""
+                "/api/edge/anime/42" -> """{"data":{"id":"42","type":"anime","attributes":{
+                    "subtype":"TV","status":"finished","episodeCount":12
+                }}}"""
+                else -> error("unexpected request")
+            }
+            respond(data, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        try {
+            val sync = AniListProgressSync(TrackingAccountApi(client, emptyMap()), store)
+            val session = TrackingSession(4, "kitsu-test", userId = "7")
+            val binding = AniListProgressBinding(18, 7, 42, "tracker:4:video", 4, "VIDEO")
+            val preview = assertIs<AniListSyncResult.Held>(sync.sync(binding, session))
+            assertEquals(3, store.local?.count)
+            val proposal = assertNotNull(preview.proposal)
+            assertEquals(TrackingProgressDirection.TO_LOCAL, proposal.direction)
+            assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_LOCAL, 12),
+                sync.confirmAdvance(proposal, session))
+        } finally {
+            client.close()
+        }
+    }
+
     private fun malFixture(block: suspend (MalFixture) -> Unit) = runBlocking {
         MalFixture().use { block(it) }
     }

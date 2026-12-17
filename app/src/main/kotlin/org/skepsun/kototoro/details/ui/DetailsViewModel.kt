@@ -3212,7 +3212,8 @@ class DetailsViewModel @Inject constructor(
         if (!isWork || workId == null || type !in setOf(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO)) {
             return@combine emptyList()
         }
-        listOf(ScrobblerService.ANILIST, ScrobblerService.MAL).filter { it in authorized }.mapNotNull { service ->
+        listOf(ScrobblerService.ANILIST, ScrobblerService.MAL, ScrobblerService.KITSU, ScrobblerService.SHIKIMORI)
+            .filter { it in authorized }.mapNotNull { service ->
             val mediaId = links.filter { it.service == service.id && it.mangaId == workId }
                 .singleOrNull()?.takeIf { it.isManual }?.remoteId?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
                 ?: return@mapNotNull null

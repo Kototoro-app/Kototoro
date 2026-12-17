@@ -15,6 +15,7 @@ import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.network.CurlLoggingInterceptor
 import org.skepsun.kototoro.core.network.cookies.MutableCookieJar
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListDetailsProgressGateway
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListAuthenticator
 import org.skepsun.kototoro.scrobbling.anilist.data.AniListInterceptor
 import org.skepsun.kototoro.scrobbling.anilist.domain.AniListScrobbler
@@ -91,6 +92,7 @@ object ScrobblingModule {
         @ApplicationContext context: Context,
         @ScrobblerType(ScrobblerService.KITSU) storage: ScrobblerStorage,
         database: MangaDatabase,
+        progressGateway: AniListDetailsProgressGateway,
         authenticator: KitsuAuthenticator,
         @BaseHttpClient baseHttpClient: OkHttpClient,
     ): KitsuRepository {
@@ -103,7 +105,7 @@ object ScrobblingModule {
                 addInterceptor(CurlLoggingInterceptor())
             }
         }.build()
-        return KitsuRepository(context, okHttp, storage, database)
+        return KitsuRepository(context, okHttp, storage, database, progressGateway)
     }
 
     @Provides

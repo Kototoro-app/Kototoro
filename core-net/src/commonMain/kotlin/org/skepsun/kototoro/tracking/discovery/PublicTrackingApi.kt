@@ -26,6 +26,12 @@ enum class TrackingCatalogType(val mediaKind: String) {
     MANGA("MANGA"), NOVEL("NOVEL"), ANIME("VIDEO"), FILM_TV("VIDEO"),
 }
 
+/** Account-list progress is narrower than the public catalog. */
+fun supportsTrackerProgress(service: Int, kind: String): Boolean =
+    kind in setOf("MANGA", "NOVEL", "VIDEO") && service in setOf(
+        PublicTrackingSite.ANILIST.id, PublicTrackingSite.MAL.id, PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id,
+    )
+
 /** IDs match Android's persisted ScrobblerService IDs. No account or list writes are performed here. */
 enum class PublicTrackingSite(
     val id: Int,
@@ -389,6 +395,19 @@ class PublicTrackingApi(
             PublicTrackingSite.MANGABAKA -> mangaBaka.search(text, mediaKind, page)
             else -> additional.search(site, text, mediaKind, page)
         }.filter { it.remoteId > 0 && it.title.isNotBlank() && it.mediaKind == mediaKind }
+    }
+
+    /** Resolve a provider-owned slug by exact match without requesting the caller's URL. */
+    suspend fun kitsuIdForSlug(slug: String, mediaKind: String): Long? {
+        require(slug.matches(Regex("[A-Za-z0-9_-]{1,160}")))
+        val type = if (mediaKind == "VIDEO") "anime" else "manga"
+        val result = client.prepareGet("https://kitsu.app/api/edge/$type") {
+            expectSuccess = true
+            url.parameters.append("filter[slug]", slug)
+        }.execute { parse(it.bodyAsText()) }
+        val row = result.array("data").singleOrNull() as? JsonObject ?: return null
+        return row.long("id")?.takeIf { it in 1L..Int.MAX_VALUE.toLong() &&
+            row.text("type") == type && row.obj("attributes").text("slug") == slug }
     }
 
     suspend fun details(site: PublicTrackingSite, id: Long, mediaKind: String, remoteType: String = "anime"): TrackingMetadata {

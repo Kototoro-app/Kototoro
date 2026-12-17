@@ -25,4 +25,15 @@ class DesktopAniListBindingTest {
         assertNull(desktopMalCatalogId("https://myanimelist.net@external.example/manga/42", episodes = false))
         assertNull(desktopMalCatalogId("https://myanimelist.net.evil.example/manga/42", episodes = false))
     }
+    @Test fun kitsuOnlyAcceptsCatalogHostsAndCorrectMediaPath() {
+        assertEquals("cowboy-bebop", desktopKitsuCatalogKey("https://kitsu.app/anime/cowboy-bebop", true))
+        assertNull(desktopKitsuCatalogKey("https://kitsu.app/anime/cowboy-bebop", false))
+        assertNull(desktopKitsuCatalogKey("https://kitsu.app.evil.invalid/anime/cowboy-bebop", true))
+    }
+
+    @Test fun shikimoriRequiresMatchingPathAndExtractsOnlyTheNumericId() {
+        assertEquals(42L, desktopShikimoriCatalogId("https://shikimori.io/ranobe/42-novel", "NOVEL"))
+        assertNull(desktopShikimoriCatalogId("https://shikimori.io/ranobe/42-novel", "MANGA"))
+        assertNull(desktopShikimoriCatalogId("https://shikimori.io.evil.invalid/ranobe/42", "NOVEL"))
+    }
 }

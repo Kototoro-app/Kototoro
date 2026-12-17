@@ -26,6 +26,8 @@ class AniListDetailsProgressGateway @Inject constructor(
     @BaseHttpClient baseClient: OkHttpClient,
     @ScrobblerType(ScrobblerService.ANILIST) private val storage: ScrobblerStorage,
     @ScrobblerType(ScrobblerService.MAL) private val malStorage: ScrobblerStorage,
+    @ScrobblerType(ScrobblerService.KITSU) private val kitsuStorage: ScrobblerStorage,
+    @ScrobblerType(ScrobblerService.SHIKIMORI) private val shikimoriStorage: ScrobblerStorage,
     private val database: MangaDatabase,
 ) {
     private val progressOperations = Mutex()
@@ -72,11 +74,7 @@ class AniListDetailsProgressGateway @Inject constructor(
 
     /** Must be called outside a Room write transaction; foreground sync also reads Room. */
     suspend fun reportChapterProgress(binding: ScrobblingEntity, progress: Int, video: Boolean = false) = progressOperations.withLock {
-        val service = when (binding.scrobbler) {
-            ScrobblerService.ANILIST.id -> ScrobblerService.ANILIST
-            ScrobblerService.MAL.id -> ScrobblerService.MAL
-            else -> return@withLock
-        }
+        val service = ScrobblerService.entries.firstOrNull { it.id == binding.scrobbler } ?: return@withLock
         val account = account(service) ?: return@withLock
         val mediaId = binding.targetId.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: return@withLock
         val dao = database.getScrobblingDao()
@@ -88,10 +86,12 @@ class AniListDetailsProgressGateway @Inject constructor(
                 current.mediaType == binding.mediaType && current.chapter < progress && account(service) == account
         }
         val session = TrackingSession(service.id, account.token, userId = account.id.toString())
-        val advanced = if (service == ScrobblerService.MAL) {
-            api.reportMalReaderProgress(session, mediaId, video, progress, ::stillCurrent)
-        } else {
-            api.reportAniListProgress(session, mediaId, binding.id, progress, ::stillCurrent)
+        val advanced = when (service) {
+            ScrobblerService.MAL -> api.reportMalReaderProgress(session, mediaId, video, progress, ::stillCurrent)
+            ScrobblerService.ANILIST -> api.reportAniListProgress(session, mediaId, binding.id, progress, ::stillCurrent)
+            ScrobblerService.KITSU, ScrobblerService.SHIKIMORI ->
+                api.reportCatalogTrackerChapter(session, mediaId, binding.id, video, progress, ::stillCurrent)
+            else -> false
         }
         if (advanced && account(service) == account) {
             dao.advanceCachedChapter(service.id, binding.id, binding.mangaId, binding.targetId, binding.mediaType, progress)
@@ -117,6 +117,8 @@ class AniListDetailsProgressGateway @Inject constructor(
         val selectedStorage = when (service) {
             ScrobblerService.ANILIST -> storage
             ScrobblerService.MAL -> malStorage
+            ScrobblerService.KITSU -> kitsuStorage
+            ScrobblerService.SHIKIMORI -> shikimoriStorage
             else -> return null
         }
         val token = selectedStorage.accessToken?.takeUnless(String::isBlank) ?: return null

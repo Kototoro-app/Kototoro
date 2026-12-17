@@ -81,7 +81,7 @@ class AniListProgressSync(private val api: TrackingAccountApi, private val store
         val key = AniListProgressBaselineKey(binding, remote.entryId)
         val baseline = store.readBaseline(key)
         val canImport = remote.progress > local.count && store.canImport(binding, remote.progress)
-        val canUpload = local.count > remote.progress && local.count <= 100_000
+        val canUpload = remote.canAdvanceTo(local.count)
         val decision = planTrackingProgress(observed, baseline, canApplyToLocal = canImport, canApplyToTracker = canUpload)
         when (decision) {
             is TrackingProgressDecision.Hold -> {

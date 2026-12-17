@@ -86,7 +86,8 @@ is stored in a separate per-profile OS credential slot. Desktop does not offer M
 | --- | --- | --- | --- |
 | AniList | Continuous manga/novel chapters; finished TV/TV Short with equal episode counts | Both directions | Existing behavior; episode advances always need approval |
 | MyAnimeList | Continuous manga/novel chapters with matching remote kind; finished TV with equal episode counts | Both directions | Every change needs approval; writes only the count |
-| Kitsu, Shikimori | Candidate for chapter/count adapters, not yet verified in this pilot | Not enabled | Not enabled |
+| Kitsu | Manga/novel chapters; finished TV with equal episode counts | Both directions | Active list entry, verified cap, below completion; confirmation required |
+| Shikimori | Manga/novel chapters; finished TV with equal episode counts | Both directions | Active entry with positive progress, verified cap, below completion; confirmation required |
 | Bangumi, SIMKL | Episode-based semantics need explicit mapping; do not flatten viewed episodes into a guessed count | Not enabled | Not enabled |
 | MangaBaka, MangaUpdates | Separate provider adapters and account-write review needed | Not enabled | Not enabled |
 | TMDB, Douban | No verified account progress API for this feature | Not enabled | Not enabled |
@@ -99,3 +100,24 @@ can create an entry if another client deletes it during the last read/write wind
 A missing/mismatched/stale entry is never intentionally created or retried.
 Android's pre-existing MAL scrobbles also use the forward-only guard, without changing the
 legacy episode-number policy for airing shows or the explicit numeric edit action.
+
+## Kitsu and Shikimori
+
+The comparison verifies the authenticated account, matches a single existing row by owner and
+catalog ID/type, and requires a progress revision. A final reread before PATCH detects stale
+state; these APIs do not provide an atomic compare-and-swap. GET-only public checks verified the
+catalog formats; automated mutation tests use synthetic rows, not real user accounts.
+
+[Kitsu's library model](https://github.com/hummingbird-me/kitsu-server/blob/master/app/models/library_entry.rb)
+can change status at completion or when updating a non-current entry.
+[Shikimori's user-rate model](https://github.com/shikimori/shikimori/blob/master/app/models/user_rate.rb)
+can change status, complete volumes or change rewatch counts. The new foreground comparison
+does not propose such uploads; a valid remote count can still be imported. Providers can emit
+normal activity or sync to their own connected services (Kitsu linked MAL), beyond the app's control.
+Existing Android reader scrobbles now reject equal or lower progress using the same account,
+entry and stale-state checks. These already-enabled reader reports keep their legacy update
+semantics; explicit numeric edits remain separate.
+
+Desktop Kitsu accepts an interactive account sign-in and stores session tokens, not the password.
+Desktop Shikimori requires an existing access token with the user_rates scope. Each site uses a
+separate OS credential slot and confirms the exact catalog work before linking.

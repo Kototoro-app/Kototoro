@@ -71,6 +71,17 @@ internal fun desktopMalCredentialStore(root: Path): DesktopDriveCredentialStore 
         linuxAccountPrefix = "myanimelist-",
     ))
 
+internal fun desktopAdditionalTrackerCredentialStore(root: Path, provider: String): DesktopDriveCredentialStore {
+    require(provider == "kitsu" || provider == "shikimori")
+    return desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "$provider-account"),
+        macService = "org.skepsun.kototoro.desktop.$provider",
+        windowsPrefix = "Kototoro/$provider",
+        linuxLabel = "Kototoro $provider account",
+        linuxAccountPrefix = "$provider-",
+    ))
+}
+
 /** One secret in the system credential store, named per data directory so two profiles never share it. */
 private class DesktopCredentialSlot(
     val identity: String,

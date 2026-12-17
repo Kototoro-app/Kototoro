@@ -46,14 +46,26 @@ internal class DesktopAniListAccount(
     private val catalog = PublicTrackingApi(http)
 
     suspend fun previewLink(url: String, kind: String): TrackingMetadata {
-        val id = requireNotNull(catalogId(url, kind == "VIDEO"))
+        val id = requireNotNull(when (site) {
+            PublicTrackingSite.KITSU -> desktopKitsuCatalogKey(url, kind == "VIDEO")?.let { key ->
+                key.toLongOrNull()?.takeIf { it in 1L..Int.MAX_VALUE.toLong() } ?: catalog.kitsuIdForSlug(key, kind)
+            }
+            else -> catalogId(url, kind)
+        })
         require(kind in setOf("MANGA", "NOVEL", "VIDEO"))
         return catalog.details(site, id, kind).also {
             require(it.mediaKind == kind && it.service == service && it.remoteId == id)
         }
     }
-    fun catalogId(url: String, episodes: Boolean): Long? =
-        if (site == PublicTrackingSite.MAL) desktopMalCatalogId(url, episodes) else desktopAniListCatalogId(url, episodes)
+    fun acceptsCatalogUrl(url: String, kind: String): Boolean =
+        if (site == PublicTrackingSite.KITSU) desktopKitsuCatalogKey(url, kind == "VIDEO") != null
+        else catalogId(url, kind) != null
+
+    private fun catalogId(url: String, kind: String): Long? = when (site) {
+        PublicTrackingSite.MAL -> desktopMalCatalogId(url, kind == "VIDEO")
+        PublicTrackingSite.SHIKIMORI -> desktopShikimoriCatalogId(url, kind)
+        else -> desktopAniListCatalogId(url, kind == "VIDEO")
+    }
 
     fun text(key: String, vararg args: Any): String = desktopText(key, *args).replace("AniList", site.title)
 
@@ -117,12 +129,23 @@ internal class DesktopAniListAccount(
         }
     }
 
-    suspend fun connect(token: String) = guarded {
+    val acceptsPassword: Boolean get() = site == PublicTrackingSite.KITSU
+
+    suspend fun connect(token: String) = connectWith {
+        require(token.trim().length in 1..2048)
+        api.connectToken(service, token)
+    }
+
+    suspend fun connectCredentials(username: String, password: String) = connectWith {
+        require(acceptsPassword && username.trim().length in 1..320 && password.length in 1..2048)
+        api.login(service, username.trim(), password)
+    }
+
+    private suspend fun connectWith(verify: suspend () -> TrackingSession) = guarded {
         mutableUi.value = mutableUi.value.copy(busy = true, failure = null)
         try {
             val verified = try {
-                require(token.trim().length in 1..2048)
-                api.connectToken(service, token).validated()
+                verify().validated()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
