@@ -8,7 +8,13 @@ struct RepositoriesView: View {
     @EnvironmentObject private var model: RepositoriesModel
     @EnvironmentObject private var library: LibraryModel
     @EnvironmentObject private var sources: SourcesModel
-    @State private var tab = 0
+    // The raw values remain the same for deep links and source-management entry points.
+    private enum Page: Int, CaseIterable, Identifiable {
+        case extensions = 0, sources = 2, repositories = 1
+        var id: Self { self }
+    }
+
+    @State private var tab: Page
     @State private var query = ""
     @State private var searching = false
     @State private var addingRepository = false
@@ -33,7 +39,7 @@ struct RepositoriesView: View {
     @State private var collapsedSearchGroups: Set<String> = []
     init(incoming: String? = nil, addKind: String? = nil, startTab: Int = 0) {
         self.incoming = incoming; self.addKind = addKind
-        _tab = State(initialValue: startTab)
+        _tab = State(initialValue: Page(rawValue: startTab) ?? .extensions)
     }
 
     private var filter: ExtensionFilter {
@@ -77,11 +83,10 @@ struct RepositoriesView: View {
             }
     }
 
-    /// One page holds the three management lists; the segmented control switches between them without a new
-    /// screen, a transition or another repository load.
-    private var content: some View {
+    /// Each existing list is a native page, sharing the existing search and filter state.
+    private func page(_ page: Page) -> some View {
         List {
-            if tab != 1 { filterSection }
+            if page != .repositories { filterSection(for: page) }
             if !library.missingSources.isEmpty {
                 Section {
                     NavigationLink { MissingSourcesView() } label: {
@@ -99,22 +104,35 @@ struct RepositoriesView: View {
             if model.error != nil || model.status != nil || model.busy {
                 Section { RepositoryStatusView(model: model) }
             }
-            if tab == 0 { extensionSections }
-            else if tab == 2 { sourceSections }
-            else { repositorySections }
+            switch page {
+            case .extensions: extensionSections
+            case .sources: sourceSections
+            case .repositories: repositorySections
+            }
         }
         .listStyle(.insetGrouped)
+    }
+
+    private var content: some View {
+        TabView(selection: $tab) {
+            ForEach(Page.allCases) { page in
+                self.page(page)
+                    .tag(page)
+                    .accessibilityHidden(tab != page)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .navigationTitle("仓库与扩展")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .automatic),
-                    prompt: tab == 0 ? "搜索扩展、来源或语言" : tab == 2 ? "搜索来源" : "搜索仓库")
+                    prompt: tab == .extensions ? "搜索扩展、来源或语言" : tab == .sources ? "搜索来源" : "搜索仓库")
         .safeAreaInset(edge: .top, spacing: 0) {
             // The order is the usual path: install an extension, switch its sources on, then where they came from.
             // The page opens on the first one.
-            Picker("管理内容", selection: $tab) {
-                Text("扩展").tag(0)
-                Text("来源").tag(2)
-                Text("仓库").tag(1)
+            Picker("管理内容", selection: $tab.animation()) {
+                Text("扩展").tag(Page.extensions)
+                Text("来源").tag(Page.sources)
+                Text("仓库").tag(Page.repositories)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal).padding(.vertical, 6)
@@ -148,7 +166,7 @@ struct RepositoriesView: View {
                               review: incomingReview) { result in
                 stagedImport = result
                 // A native site lives in the repository list; show it where the user just added it.
-                if case .saved(let kind, _, _) = result, kind == "TVBOX" { tab = 1 }
+                if case .saved(let kind, _, _) = result, kind == "TVBOX" { tab = .repositories }
             }
         }
         .sheet(isPresented: Binding(
@@ -169,10 +187,10 @@ struct RepositoriesView: View {
         }
     }
 
-    private var filterSection: some View {
+    private func filterSection(for page: Page) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                if tab == 0 {
+                if page == .extensions {
                     // “可安装” no longer has a chip of its own; an older saved value falls back to 全部.
                     Picker("扩展状态", selection: Binding(
                         get: { scope == .available ? .all : scope }, set: { scope = $0 }
@@ -376,7 +394,7 @@ struct RepositoriesView: View {
             Section {
                 Label("\(model.repositoryErrors.count) 个仓库暂时无法刷新", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
                     .font(.subheadline).foregroundStyle(.orange)
-                Button("查看仓库") { tab = 1 }
+                Button("查看仓库") { tab = .repositories }
             }
         }
         if rows.isEmpty && !model.isRefreshing {
