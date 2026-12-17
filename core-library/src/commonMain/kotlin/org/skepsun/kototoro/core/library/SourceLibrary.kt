@@ -324,6 +324,33 @@ class SourceLibrary(
                 .map { content(it.manga, it.tags, withChapters = withChapters) }
         }
 
+    /** Complete source-scoped work set, independent of the History screen's display limit. */
+    suspend fun recoveryWorks(sourceKey: String): List<SourceContent> =
+        database.useReaderConnection { connection ->
+            connection.deferredTransaction {
+                val ids = database.getMangaDao().findLibrarySourceReferences(sourceKey).map { it.id }
+                findMany(ids).filter { it.source.name == sourceKey }
+            }
+        }
+
+    /** Use the normal sync tombstones, preserving the complementary record kind and all other sources. */
+    suspend fun removeRecoveryRecords(sourceKey: String, favourites: Boolean, expectedCount: Int, installedSources: Set<String>) {
+        require(sourceKey.isNotBlank() && sourceKey !in installedSources &&
+            sourceKey !in setOf("LOCAL", "LOCAL_NOVEL", "LOCAL_VIDEO"))
+        database.useWriterConnection { connection ->
+            connection.immediateTransaction {
+                val ids = database.getMangaDao().findLibrarySourceReferences(sourceKey)
+                    .filter { it.favourite == favourites }.map { it.id }.distinct()
+                check(expectedCount > 0 && ids.size == expectedCount) { "受影响的记录已变更，请刷新并重新确认" }
+                for (id in ids) {
+                    currentCoroutineContext().ensureActive()
+                    if (favourites) database.getFavouritesDao().delete(id) else removeHistory(id)
+                }
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
     suspend fun isFavourite(id: Long): Boolean {
         val categories = database.getFavouritesDao().findCategories(id)
         return database.getFavouriteCategoriesDao().findByIds(categories).isNotEmpty()
