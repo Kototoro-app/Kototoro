@@ -470,6 +470,8 @@ struct VideoPlayerView: View {
     @State private var pip = PictureInPicture()
     @State private var screenRotation = PlayerScreenRotation()
     @State private var showingEpisodes = false
+    @State private var streamPicker: VideoStreamPickerRequest?
+    @State private var highlightedStream = 0
     @State private var downloadError: String?
     @State private var noting = false
     @State private var noteText = ""
@@ -534,6 +536,20 @@ struct VideoPlayerView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(item: $streamPicker, onDismiss: { setControls(true) }) { request in
+            VideoStreamPickerView(options: request.options, selection: $highlightedStream) { option in
+                guard model.chapter.id == request.chapterID,
+                      model.streams.indices.contains(option.index),
+                      model.streams[option.index].url == option.url else { return }
+                if model.streamIndex != option.index { model.select(stream: option.index) }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationCompactAdaptation(.sheet)
+            .presentationContentInteraction(.scrolls)
+        }
+        .onChange(of: model.streamIndex) { _, index in highlightedStream = index }
+        .onChange(of: model.chapter.id) { _, _ in streamPicker = nil }
         .alert("无法下载", isPresented: Binding(get: { downloadError != nil },
                                             set: { if !$0 { downloadError = nil } })) {
             Button("好") { downloadError = nil }
@@ -641,12 +657,8 @@ struct VideoPlayerView: View {
                         .accessibilityIdentifier("player.pip")
                 }
                 if model.streams.count > 1 {
-                    Menu {
-                        Picker("线路", selection: Binding(get: { model.streamIndex }, set: { model.select(stream: $0) })) {
-                            ForEach(Array(model.streams.enumerated()), id: \.offset) { index, stream in
-                                Text(Self.streamName(stream, index)).tag(index)
-                            }
-                        }
+                    Button {
+                        showStreamPicker()
                     } label: {
                         Label("线路", systemImage: "antenna.radiowaves.left.and.right").labelStyle(.iconOnly)
                             .font(.title3).frame(width: controlDiameter, height: controlDiameter)
@@ -845,6 +857,17 @@ struct VideoPlayerView: View {
 
     // MARK: Visibility
 
+    private func showStreamPicker() {
+        hideTask?.cancel()
+        highlightedStream = model.streamIndex
+        // Freeze episode rows for this presentation. Playback and automatic fallback may update the checkmark,
+        // but periodic playhead updates must not replace the list or its scroll state.
+        streamPicker = VideoStreamPickerRequest(chapterID: model.chapter.id, options:
+            model.streams.enumerated().map { index, stream in
+                VideoStreamPickerRequest.Option(index: index, title: Self.streamName(stream, index), url: stream.url)
+            })
+    }
+
     private func setControls(_ visible: Bool) {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { controlsVisible = visible }
         if visible { scheduleHide() } else { hideTask?.cancel() }
@@ -853,9 +876,11 @@ struct VideoPlayerView: View {
     /// Controls fade out after a few seconds of playback; paused playback keeps them on screen.
     private func scheduleHide() {
         hideTask?.cancel()
+        guard streamPicker == nil, !showingEpisodes else { return }
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
-            guard !Task.isCancelled, model.isPlaying, scrubbing == nil, !showingEpisodes else { return }
+            guard !Task.isCancelled, model.isPlaying, scrubbing == nil,
+                  streamPicker == nil, !showingEpisodes else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
         }
     }
@@ -872,7 +897,57 @@ struct VideoPlayerView: View {
     }
 }
 
-/// Episode groups use chapter metadata; the player's stream menu handles the selected episode's hosters/qualities.
+private struct VideoStreamPickerRequest: Identifiable {
+    struct Option: Identifiable {
+        var id: Int { index }
+        let index: Int
+        let title: String
+        let url: String
+    }
+
+    let id = UUID()
+    let chapterID: String
+    let options: [Option]
+}
+
+private struct VideoStreamPickerView: View {
+    let options: [VideoStreamPickerRequest.Option]
+    @Binding var selection: Int
+    let choose: (VideoStreamPickerRequest.Option) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(options) { option in
+                Button {
+                    choose(option)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(option.title).foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                        if option.index == selection {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(Color.accentColor)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("player.stream.\(option.index)")
+                .accessibilityAddTraits(option.index == selection ? .isSelected : [])
+            }
+            .accessibilityIdentifier("player.streamPicker")
+            .navigationTitle("线路")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        }
+    }
+}
+
+/// Episode groups use chapter metadata; the stream picker handles the selected episode's hosters/qualities.
 private struct VideoEpisodesView: View {
     @ObservedObject var model: VideoPlayerModel
     @Environment(\.dismiss) private var dismiss
