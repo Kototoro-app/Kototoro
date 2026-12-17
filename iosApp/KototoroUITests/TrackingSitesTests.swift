@@ -2,6 +2,35 @@ import XCTest
 
 final class TrackingSitesTests: XCTestCase {
     @MainActor
+    func testSourceSuggestionManagementConfirmsOnlySelectedSources() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        app.mainTab("设置").tap()
+        let entry = app.buttons["settings.tracking.suggestions"]
+        for _ in 0..<6 where !entry.isHittable { app.swipeUp() }
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        entry.tap()
+        let sources = app.buttons["tracking.suggestions.sources"]
+        XCTAssertTrue(sources.waitForExistence(timeout: 10))
+        sources.tap()
+        let selectAll = app.buttons["tracking.suggestions.sources.selectAll"]
+        XCTAssertTrue(selectAll.waitForExistence(timeout: 60), app.debugDescription)
+        let batch = app.buttons["tracking.suggestions.sources.batch"]
+        XCTAssertFalse(batch.isEnabled)
+        selectAll.tap()
+        XCTAssertTrue(batch.isEnabled)
+        batch.tap()
+        app.buttons["为来源关闭"].tap()
+        let confirm = app.alerts["批量设置自动推荐"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirm.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "其他来源不会改变")).firstMatch.exists)
+        confirm.buttons["取消"].tap()
+        selectAll.tap()
+        XCTAssertFalse(batch.isEnabled)
+    }
+
+    @MainActor
     func testTurningOffAutomaticSuggestionsDoesNotHideManualSearch() {
         continueAfterFailure = false
         let app = XCUIApplication()
