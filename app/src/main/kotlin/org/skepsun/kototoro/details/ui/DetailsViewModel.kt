@@ -3201,7 +3201,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    val aniListProgressTarget = combine(
+    val aniListProgressTarget: StateFlow<AniListDetailsProgressGateway.Target?> = combine(
         currentObservedLocalMangaId,
         combine(selectedBranch, mangaDetails) { branch, details -> branch to details },
         isWorkDetails,
@@ -3217,8 +3217,8 @@ class DetailsViewModel @Inject constructor(
         runCatchingCancellable { target.takeIf { aniListProgressGateway.supports(it) } }.getOrNull()
     }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000), null)
 
-    val aniListSyncFeedback = MutableStateFlow<AniListDetailsSyncFeedback?>(null)
-    val aniListImportedCompletion = combine(aniListProgressTarget, aniListSyncFeedback) { target, _ ->
+    val aniListSyncFeedback: MutableStateFlow<AniListDetailsSyncFeedback?> = MutableStateFlow(null)
+    val aniListImportedCompletion: StateFlow<Pair<AniListDetailsProgressGateway.Target, Int>?> = combine(aniListProgressTarget, aniListSyncFeedback) { target, _ ->
         target?.let {
             runCatchingCancellable { aniListProgressGateway.importedCompletion(it) }.getOrNull()
                 ?.let { count -> target to count }

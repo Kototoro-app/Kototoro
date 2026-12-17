@@ -24,7 +24,7 @@ class AniListDetailsProgressGateway @Inject constructor(
     @ScrobblerType(ScrobblerService.ANILIST) private val storage: ScrobblerStorage,
     private val database: MangaDatabase,
 ) {
-    private val api by lazy {
+    private val api: TrackingAccountApi by lazy {
         // Use the captured token only. The legacy interceptor can replace the supplied Authorization
         // header with the current account's token and is deliberately not installed here.
         val client = baseClient.newBuilder()
@@ -66,10 +66,10 @@ class AniListDetailsProgressGateway @Inject constructor(
 
     data class Target(val workId: Long, val mediaId: Int, val branch: String?)
 
-    private fun binding(target: Target, account: Account, mappingScope: String) =
+    private fun binding(target: Target, account: Account, mappingScope: String): AniListProgressBinding =
         AniListProgressBinding(target.workId, account.id, target.mediaId, mappingScope)
 
-    private fun store(target: Target, expected: Account, isCurrentTarget: () -> Boolean = { true }) =
+    private fun store(target: Target, expected: Account, isCurrentTarget: () -> Boolean = { true }): RoomAniListProgressStore =
         RoomAniListProgressStore(database, target.branch) {
             expected.id.takeIf { isCurrentTarget() && account() == expected }
         }
