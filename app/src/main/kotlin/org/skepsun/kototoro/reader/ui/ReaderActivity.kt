@@ -808,9 +808,8 @@ class ReaderActivity :
                     withContext(Dispatchers.IO) { contentResolver.getFileDisplayName(it) }
                 }
                 composeReaderController.showMessage(
-                    text = savedName?.takeIf { it.isNotBlank() }?.let {
-                        getString(R.string.page_saved_with_filename, it)
-                    } ?: getString(message),
+                    text = getString(message),
+                    savedFileName = savedName?.takeIf { it.isNotBlank() },
                     actionLabel = page?.let { getString(R.string.share) },
                     onAction = page?.let { uri -> { ShareHelper(this@ReaderActivity).shareImage(uri) } },
                     // A page copied as is can still be cropped and saved again.

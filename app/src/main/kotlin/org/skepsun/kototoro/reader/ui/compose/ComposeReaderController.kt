@@ -385,11 +385,19 @@ internal class ComposeReaderController(
         onAction: (() -> Unit)? = null,
         secondaryActionLabel: String? = null,
         onSecondaryAction: (() -> Unit)? = null,
+        savedFileName: String? = null,
     ) {
         messageAction = onAction
         messageSecondaryAction = onSecondaryAction
         chromeState = chromeState.copy(
-            message = ReaderMessage(++nextMessageId, text.toString(), durationMillis, actionLabel, secondaryActionLabel),
+            message = ReaderMessage(
+                id = ++nextMessageId,
+                text = text.toString(),
+                durationMillis = durationMillis,
+                actionLabel = actionLabel,
+                secondaryActionLabel = secondaryActionLabel,
+                savedFileName = savedFileName,
+            ),
         )
     }
 

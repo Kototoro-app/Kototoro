@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -295,6 +296,7 @@ internal data class ReaderMessage(
     val durationMillis: Long?,
     val actionLabel: String? = null,
     val secondaryActionLabel: String? = null,
+    val savedFileName: String? = null,
 )
 
 internal data class ComposeReaderChromeCallbacks(
@@ -1468,6 +1470,13 @@ private fun ReaderMessageHost(
         exit = fadeOut().whenReaderAnimationsEnabled(animationsEnabled),
         modifier = modifier,
     ) {
+        val current = displayedMessage
+        val savedFileName = current?.savedFileName
+        if (current != null && savedFileName != null) {
+            ReaderSavedImageMessage(current, savedFileName, onAction, onSecondaryAction)
+            return@AnimatedVisibility
+        }
+
         // The reader's only feedback channel for actions like "rotation unlocked" or "saved":
         // bodySmall on a 78% black plate is fine in the hand but unreadable from a couch, so the
         // television gets the chrome's own surface ramp and body-sized text instead.
@@ -1502,6 +1511,66 @@ private fun ReaderMessageHost(
                 }
                 displayedMessage?.secondaryActionLabel?.let { label ->
                     TvTextButton(onClick = onSecondaryAction) { Text(label) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderSavedImageMessage(
+    message: ReaderMessage,
+    fileName: String,
+    onAction: () -> Unit,
+    onSecondaryAction: () -> Unit,
+) {
+    val isTv = LocalUiPresentationConfig.current.isTv
+    Surface(
+        modifier = Modifier.padding(horizontal = 12.dp).widthIn(max = if (isTv) 480.dp else 380.dp),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 4.dp,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = message.text,
+                    style = if (isTv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                )
+            }
+            // One line keeps the message compact. Keep the filename end visible (collision suffix and
+            // extension), while Text's accessibility semantics carry the complete provider name.
+            Text(
+                text = fileName,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                style = if (isTv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            if (message.actionLabel != null || message.secondaryActionLabel != null) {
+                // The filename has its own width. Wrap whole buttons, rather than squeezing the last
+                // label if the screen is narrow or the user increases system font size.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    message.actionLabel?.let { label ->
+                        TvTextButton(onClick = onAction) { Text(label) }
+                    }
+                    message.secondaryActionLabel?.let { label ->
+                        TvTextButton(onClick = onSecondaryAction) { Text(label) }
+                    }
                 }
             }
         }
