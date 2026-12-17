@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.common.ui.selector
 
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.recyclerview.widget.RecyclerView.NO_ID
@@ -61,7 +63,9 @@ class ScrobblingSelectorViewModel @Inject constructor(
             "ScrobblingSelectorViewModel is not initialized with a manga"
         }
 
-    val availableScrobblers = scrobblers.sortedBy { it.scrobblerService.id }
+    private val allScrobblers = scrobblers.sortedBy { it.scrobblerService.id }
+    private val filteredScrobblers = MutableStateFlow(emptyList<Scrobbler>())
+    val availableScrobblers = filteredScrobblers.asStateFlow()
 
     val selectedScrobblerIndex = MutableStateFlow(0)
 
@@ -73,7 +77,7 @@ class ScrobblingSelectorViewModel @Inject constructor(
     private var initJob: Job? = null
 
     private val currentScrobbler: Scrobbler
-        get() = availableScrobblers[selectedScrobblerIndex.requireValue()]
+        get() = availableScrobblers.value[selectedScrobblerIndex.requireValue()]
 
     val content: StateFlow<List<ListModel>> = combine(
         scrobblerContentList,
@@ -114,7 +118,8 @@ class ScrobblingSelectorViewModel @Inject constructor(
     }
 
     fun initialize(manga: Content) {
-        val isSameManga = initializedMangaId == manga.id
+        val isSameManga = initializedMangaId == manga.id &&
+            mangaState?.bindingContentKind() == manga.bindingContentKind()
         mangaState = manga
         if (searchQuery.value.isBlank() || !isSameManga) {
             searchQuery.value = manga.title
@@ -122,8 +127,12 @@ class ScrobblingSelectorViewModel @Inject constructor(
         if (isSameManga) {
             return
         }
+        val kind = manga.bindingContentKind()
+        selectedScrobblerIndex.value = 0
+        filteredScrobblers.value = allScrobblers.filter {
+            kind == ContentTypeFamily.OTHER || it.scrobblerService.publicSite.supports(kind.name)
+        }
         initializedMangaId = manga.id
-        selectedItemId.value = NO_ID
         initialize()
     }
 
@@ -154,7 +163,7 @@ class ScrobblingSelectorViewModel @Inject constructor(
     }
 
     private fun loadList(append: Boolean) {
-        if (loadingJob?.isActive == true) {
+        if (availableScrobblers.value.isEmpty() || loadingJob?.isActive == true) {
             return
         }
         loadingJob = launchJob(Dispatchers.Default) {
@@ -259,18 +268,20 @@ class ScrobblingSelectorViewModel @Inject constructor(
     }
 
     fun setScrobblerIndex(index: Int) {
-        if (index == selectedScrobblerIndex.value || index !in availableScrobblers.indices) return
+        if (index == selectedScrobblerIndex.value || index !in availableScrobblers.value.indices) return
         selectedScrobblerIndex.value = index
         initialize()
     }
 
     fun isScrobblerAuthorized(index: Int): Boolean {
-        return availableScrobblers.getOrNull(index)?.isEnabled == true
+        return availableScrobblers.value.getOrNull(index)?.isEnabled == true
     }
 
     private fun initialize() {
         initJob?.cancel()
         loadingJob?.cancel()
+        selectedItemId.value = NO_ID
+        if (availableScrobblers.value.isEmpty()) return
         hasNextPage.value = true
         scrobblerContentList.value = emptyList()
         initJob = launchJob(Dispatchers.Default) {
@@ -280,7 +291,7 @@ class ScrobblingSelectorViewModel @Inject constructor(
                     selectedItemId.value = info.targetId
                 }
             } finally {
-                loadList(append = false)
+                if (isActive) loadList(append = false)
             }
         }
     }

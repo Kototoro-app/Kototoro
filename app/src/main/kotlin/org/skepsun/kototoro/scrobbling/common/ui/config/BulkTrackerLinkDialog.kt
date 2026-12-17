@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.scrobbling.common.ui.config
 
+import androidx.compose.runtime.produceState
+import org.skepsun.kototoro.scrobbling.common.ui.catalogLabel
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +73,10 @@ private fun BulkTrackerLinkDialogContent(
     val finished = state as? BulkTrackerLinkState.Finished
     val catalogue = state as? BulkTrackerLinkState.Catalogue ?: finished?.next
     val wantedSites = viewModel.publicSites().associateBy { it.id }
+    val eligibility by produceState<Result<Map<ScrobblerService, Int>>?>(null, viewModel, favouriteIds) {
+        value = runCatchingCancellable { viewModel.eligibleCounts(favouriteIds) }
+    }
+    val counts = eligibility?.getOrNull().orEmpty()
     var personalSelection by remember(personal) {
         mutableStateOf(personal?.matches.orEmpty().filter { it.viaSiteLink }.toSet())
     }
@@ -164,13 +171,21 @@ private fun BulkTrackerLinkDialogContent(
                     }
                 }
                 state == BulkTrackerLinkState.ChooseService -> {
-                    val services = viewModel.services()
-                    if (choosingPersonalLibrary) {
+                    val services = viewModel.services().filter { it in counts }
+                    if (eligibility == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else if (eligibility?.isFailure == true) {
+                        Text(stringResource(R.string.error_occurred))
+                    } else if (counts.isEmpty()) {
+                        Text(stringResource(R.string.tracking_no_eligible_site))
+                    } else if (choosingPersonalLibrary) {
                         LazyColumn(Modifier.heightIn(max = 380.dp)) {
                             item { Text(stringResource(R.string.bulk_tracker_choose)) }
                             items(services) { service ->
                                 TvTextButton(onClick = { viewModel.preview(service, favouriteIds) }) {
-                                    Text(stringResource(service.titleResId))
+                                    Column(Modifier.fillMaxWidth()) {
+                                        TrackerChoiceLabel(service, counts.getValue(service), favouriteIds.size)
+                                    }
                                 }
                             }
                         }
@@ -178,11 +193,11 @@ private fun BulkTrackerLinkDialogContent(
                         Column {
                             LazyColumn(Modifier.heightIn(max = 300.dp)) {
                                 item { Text(stringResource(R.string.bulk_tracker_public)) }
-                                items(wantedSites.values.toList()) { service ->
+                                items(wantedSites.values.filter { it in counts }) { service ->
                                     TrackerChoiceRow(checked = service in chosenSites, toggle = {
                                         chosenSites = if (it) chosenSites + service else chosenSites - service
                                     }) {
-                                        Text(stringResource(service.titleResId))
+                                        TrackerChoiceLabel(service, counts.getValue(service), favouriteIds.size)
                                     }
                                 }
                             }
@@ -307,6 +322,17 @@ private fun BulkTrackerLinkDialogContent(
                 }
             }
         },
+    )
+}
+
+@Composable
+private fun TrackerChoiceLabel(service: ScrobblerService, count: Int, total: Int) {
+    Text(stringResource(service.titleResId))
+    val suffix = if (count == total) "" else " · " + stringResource(R.string.tracking_eligible_count, count, total)
+    Text(
+        service.catalogLabel() + suffix,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

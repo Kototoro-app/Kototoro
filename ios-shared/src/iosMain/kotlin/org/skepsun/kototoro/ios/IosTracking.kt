@@ -91,6 +91,7 @@ class IosTrackingSite internal constructor(private val value: PublicTrackingSite
     /** False on TMDB, whose account keeps only a watchlist and ratings: hide progress editing and sync there. */
     val supportsProgress: Boolean get() = value.supportsProgress
     val supportsNotes: Boolean get() = value.supportsAccount && id !in listOf(6, 7, 9)
+    val catalogTypes: List<String> = value.catalogTypes.map { it.name }
     fun supports(mediaKind: String): Boolean = value.supports(mediaKind)
 }
 

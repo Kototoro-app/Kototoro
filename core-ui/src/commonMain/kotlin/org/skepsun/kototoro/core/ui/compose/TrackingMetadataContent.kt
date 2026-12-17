@@ -54,6 +54,8 @@ data class TrackingMetadataSlot(
     val status: Int? = null,
     val rating: Float = 0f,
     val progress: Int = 0,
+    val catalogLabel: String? = null,
+    val searchable: Boolean = true,
 )
 
 @Composable
@@ -167,6 +169,10 @@ fun TrackingMetadataContent(
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             }
                         }
+                        slot.catalogLabel?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (slot.title != null) {
                             Text(slot.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
@@ -189,7 +195,7 @@ fun TrackingMetadataContent(
                         }
                         if (!slot.isOriginal) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = { onSearch(slot) }, enabled = !busy) {
+                                if (slot.searchable) TextButton(onClick = { onSearch(slot) }, enabled = !busy) {
                                     Text(uiString(if (slot.title == null) "search" else "details_tracking_replace"))
                                 }
                                 if (slot.title != null) TextButton(onClick = { onRemove(slot) }, enabled = !busy) {

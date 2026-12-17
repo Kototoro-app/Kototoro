@@ -102,23 +102,7 @@ object TrackingDiscoveryScopeResolver {
         service: ScrobblerService,
         tab: BrowseGroupTab,
     ): Boolean {
-        if (tab == BrowseGroupTab.All) return true
-        return when (service) {
-            ScrobblerService.ANILIST,
-            ScrobblerService.SHIKIMORI,
-            ScrobblerService.KITSU,
-            ScrobblerService.BANGUMI,
-            ScrobblerService.MAL,
-            -> tab == BrowseGroupTab.Content || tab == BrowseGroupTab.Novel || tab == BrowseGroupTab.Video
-
-            ScrobblerService.MANGAUPDATES,
-            ScrobblerService.MANGABAKA,
-            -> tab == BrowseGroupTab.Content || tab == BrowseGroupTab.Novel
-
-            ScrobblerService.TMDB,
-            ScrobblerService.SIMKL,
-            -> tab == BrowseGroupTab.Video
-        }
+        return tab.toPrimaryContentType()?.let { service.publicSite.supports(it.name) } ?: true
     }
 
     fun resolveSearchableServices(

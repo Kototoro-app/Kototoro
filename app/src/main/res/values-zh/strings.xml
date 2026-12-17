@@ -4718,4 +4718,10 @@
     <string name="tts_voice_synthesis_failed">语音引擎无法生成音频。</string>
     <string name="video_auto_picture_in_picture">自动进入画中画</string>
     <string name="details_video_remaining_time">剩余 %1$s</string>
+    <string name="tracking_film_tv">影视</string>
+    <string name="tracking_catalog_types">可关联：%1$s</string>
+    <string name="tracking_watchlist_only">仅同步想看与评分</string>
+    <string name="tracking_eligible_count">适用 %1$d/%2$d 部</string>
+    <string name="tracking_no_eligible_site">暂无可关联所选作品的追踪网站。</string>
+    <string name="tracking_catalog_filter">按可关联类型筛选</string>
 </resources>

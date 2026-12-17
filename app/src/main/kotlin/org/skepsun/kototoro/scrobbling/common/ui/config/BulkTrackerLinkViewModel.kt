@@ -56,6 +56,8 @@ internal class BulkTrackerLinkViewModel @Inject constructor(
 
     fun publicSites() = catalog.services()
 
+    suspend fun eligibleCounts(ids: Set<Long>) = withContext(Dispatchers.IO) { catalog.eligibleCounts(ids) }
+
     fun search(services: Set<ScrobblerService>, ids: Set<Long>, previous: BulkTrackerLinkState.Catalogue? = null) {
         val current = mutableState.value
         if (job?.isActive == true || services.isEmpty() ||

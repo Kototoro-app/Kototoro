@@ -846,8 +846,29 @@ private struct LibraryTrackingSheet: View {
     @State private var linked: Int?
     @State private var failure: String?
 
-    private var publicSites: [IosTrackingSite] {
-        tracking.sites.filter { site in works.contains { site.supports(mediaKind: $0.mediaKind) } }
+    private let publicSites: [IosTrackingSite]
+    private let eligibleCounts: [Int32: Int]
+
+    init(works: [IosSourceContent], tracking: IosTracking, accounts: TrackingAccountsModel) {
+        self.works = works
+        self.tracking = tracking
+        self.accounts = accounts
+        let kinds = works.reduce(into: [String: Int]()) { $0[$1.mediaKind, default: 0] += 1 }
+        let counts = Dictionary(uniqueKeysWithValues: tracking.sites.map { site in
+            (site.id, kinds.reduce(0) { $0 + (site.supports(mediaKind: $1.key) ? $1.value : 0) })
+        })
+        eligibleCounts = counts
+        publicSites = tracking.sites.filter { counts[$0.id, default: 0] > 0 }
+    }
+
+    private func siteLabel(_ site: IosTrackingSite, batchSearch: Bool) -> some View {
+        let count = eligibleCounts[site.id, default: 0]
+        let scope = count == works.count ? "" : " · " + String(localized: "适用 \(count)/\(works.count) 部")
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(site.title)
+            Text(site.catalogLabel(batchSearch: batchSearch) + scope)
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var personalSites: [IosTrackingSite] {
@@ -894,18 +915,25 @@ private struct LibraryTrackingSheet: View {
                 } else if personalMode {
                     Section {
                         ForEach(personalSites, id: \.id) { site in
-                            Button(site.title) { searchPersonal(site.id) }
+                            Button { searchPersonal(site.id) } label: { siteLabel(site, batchSearch: false) }
                         }
                     } header: {
                         Text("仅匹配你已加入个人追踪列表的条目，不会修改网站上的状态或进度。")
                     }
                 } else {
                     Section {
+                        if publicSites.isEmpty {
+                            Text("暂无可关联所选作品的追踪网站。").foregroundStyle(.secondary)
+                        }
                         ForEach(publicSites, id: \.id) { site in
                             Button {
                                 if !chosenSites.insert(site.id).inserted { chosenSites.remove(site.id) }
                             } label: {
-                                Label(site.title, systemImage: chosenSites.contains(site.id) ? "checkmark.circle.fill" : "circle")
+                                Label {
+                                    siteLabel(site, batchSearch: true)
+                                } icon: {
+                                    Image(systemName: chosenSites.contains(site.id) ? "checkmark.circle.fill" : "circle")
+                                }
                             }
                             .accessibilityAddTraits(chosenSites.contains(site.id) ? .isSelected : [])
                             .accessibilityIdentifier("library.catalogSite.\(site.id)")
