@@ -36,6 +36,30 @@ import org.skepsun.kototoro.suggestions.data.SuggestionEntity
 class MangaDatabaseDaoSmokeTest {
 
     @Test
+    fun `source recovery includes old history and separates exact source identities and record kinds`() = runBlocking {
+        val db = newDb()
+        try {
+            val manga = db.getMangaDao()
+            val history = db.getHistoryDao()
+            for (id in 1L..205L) {
+                manga.upsert(MangaEntity(
+                    id = id, title = "Work $id", altTitles = null, url = "/$id", publicUrl = "https://fixture.invalid/$id",
+                    rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+                    state = null, authors = null, source = if (id <= 2) "MIHON_123" else "ANIYOMI_123",
+                ))
+                history.upsert(HistoryEntity(id, id, id, 1, 0, 0f, 0.3f, 0, 4))
+            }
+            history.delete(2)
+            assertFalse(history.findRecent(200).any { it.manga.id == 1L })
+            val missing = manga.findLibrarySourceReferences("MIHON_123")
+            assertEquals(listOf(1L), missing.map { it.id })
+            assertTrue(missing.none { it.favourite })
+            assertEquals(204, manga.findLibrarySourceReferences().size)
+            assertEquals(203, manga.findLibrarySourceReferences("ANIYOMI_123").size)
+        } finally { db.close() }
+    }
+
+    @Test
     fun `unlinking and replacing trackers retain remote state without old local sync bindings`() = runBlocking {
         val db = newDb()
         try {

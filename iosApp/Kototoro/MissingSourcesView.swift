@@ -34,6 +34,20 @@ struct MissingSourcesView: View {
     @State private var selectionInitialized = false
     @State private var query = ""
     @State private var scope = 0
+    @State private var pendingRemoval: Removal?
+    @State private var showingRemoval = false
+    @State private var removing = false
+    @State private var removalError: String?
+
+    private struct Removal {
+        let sourceKey: String
+        let title: String
+        let favourites: Bool
+        let count: Int
+    }
+
+    private var actionsBusy: Bool { removing || sources.isLoading || repositories.busy }
+
 
     private var packages: [ExtensionSummary] {
         let keys = Set(library.missingSources.map(\.key))
@@ -181,9 +195,30 @@ struct MissingSourcesView: View {
                                 Label("有匹配扩展可安装", systemImage: "shippingbox")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
-                            NavigationLink("迁移此来源的作品") {
-                                BatchMigrationView(contents: works(for: missing.key))
-                            }.disabled(repositories.busy)
+                            HStack {
+                                NavigationLink("迁移此来源的作品") {
+                                    MissingSourceMigrationView(sourceKey: missing.key)
+                                }
+                                .buttonStyle(.borderless)
+                                Spacer()
+                                Menu {
+                                    if missing.favourites > 0 {
+                                        Button("移除此来源的收藏", role: .destructive) {
+                                            confirmRemoval(missing, favourites: true)
+                                        }
+                                    }
+                                    if missing.history > 0 {
+                                        Button("移除此来源的历史", role: .destructive) {
+                                            confirmRemoval(missing, favourites: false)
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(Text("管理 \(title(missing)) 的记录"))
+                                .accessibilityIdentifier("recovery.manage.\(missing.key)")
+                            }.disabled(actionsBusy)
                             DisclosureGroup("来源详情") {
                                 Text(missing.key).font(.caption).textSelection(.enabled)
                                 Text("来源 ID 用于精确匹配。安装后仍未恢复时，请检查运行时错误或扩展版本；也可以迁移这些作品。")
@@ -271,6 +306,27 @@ struct MissingSourcesView: View {
             await library.refreshMissingSources(installed: sources.sources.map(\.name))
             initializeSelection()
         }
+        .onChange(of: library.recordsRevision) { _, _ in
+            Task { await library.refreshMissingSources(installed: sources.sources.map(\.name)) }
+        }
+        .confirmationDialog("确认批量移除", isPresented: $showingRemoval, titleVisibility: .visible,
+                            presenting: pendingRemoval) { request in
+            Button(request.favourites ? String(localized: "移除收藏") : String(localized: "移除历史"), role: .destructive) {
+                Task { await remove(request) }
+            }
+        } message: { request in
+            if request.favourites {
+                Text("将从所有收藏分组中移除「\(request.title)」的 \(request.count) 部作品。阅读历史会保留。")
+            } else {
+                Text("将清除「\(request.title)」的 \(request.count) 部作品的历史和续读进度。收藏会保留。")
+            }
+        }
+        .alert("无法移除记录", isPresented: Binding(
+            get: { removalError != nil },
+            set: { if !$0 { removalError = nil } }
+        )) {
+            Button("好", role: .cancel) { removalError = nil }
+        } message: { Text(removalError ?? "") }
         .onChange(of: selectionRequest) { _, _ in initializeSelection() }
         .onChange(of: repositories.isRefreshing) { _, refreshing in if !refreshing { initializeSelection() } }
         .refreshable {
@@ -291,10 +347,61 @@ struct MissingSourcesView: View {
             packages: packages.map { IosRecoveryPackage(key: $0.id, sourceKeys: affectedSources($0).map(\.key)) }))
     }
 
-    private func works(for key: String) -> [IosSourceContent] {
-        var seen = Set<String>()
-        return (library.favourites + library.history).map(\.content).filter {
-            $0.sourceName == key && seen.insert(ContentMarks.key($0)).inserted
+    private func confirmRemoval(_ missing: IosMissingSource, favourites: Bool) {
+        pendingRemoval = Removal(sourceKey: missing.key, title: title(missing),
+                                 favourites: favourites, count: Int(favourites ? missing.favourites : missing.history))
+        showingRemoval = true
+    }
+
+    private func remove(_ request: Removal) async {
+        guard !actionsBusy, let database = library.library else { return }
+        removing = true
+        defer { removing = false }
+        do {
+            try await database.recovery.removeForSource(sourceKey: request.sourceKey, favourites: request.favourites,
+                expectedCount: Int32(request.count), installedSources: sources.sources.map(\.name))
+            await library.refresh()
+        } catch {
+            removalError = error.localizedDescription
+        }
+        await library.refreshMissingSources(installed: sources.sources.map(\.name))
+    }
+}
+
+private struct MissingSourceMigrationView: View {
+    @EnvironmentObject private var library: LibraryModel
+    let sourceKey: String
+    @State private var works: [IosSourceContent]?
+    @State private var loadError: String?
+    @State private var retry = 0
+
+    var body: some View {
+        Group {
+            if let works, !works.isEmpty {
+                BatchMigrationView(contents: works)
+            } else if works != nil {
+                ContentUnavailableView("没有可迁移的作品", systemImage: "tray")
+            } else if let loadError {
+                ContentUnavailableView {
+                    Label("无法读取来源记录", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(loadError)
+                } actions: {
+                    Button("重试") { retry += 1 }
+                }
+            } else {
+                ProgressView("正在读取来源记录…")
+            }
+        }
+        .task(id: retry) {
+            loadError = nil
+            guard let database = library.library else {
+                loadError = String(localized: "作品库尚未就绪，请重试")
+                return
+            }
+            do { works = try await database.recovery.worksForSource(sourceKey: sourceKey) }
+            catch is CancellationError { }
+            catch { loadError = error.localizedDescription }
         }
     }
 }

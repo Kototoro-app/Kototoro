@@ -24,23 +24,22 @@ abstract class MangaDao {
 
     data class LibrarySourceReferenceRow(val id: Long, val source: String, val favourite: Boolean)
 
-    /** Same active categories and recent-history window as library snapshots, without details or chapters. */
+    /** Active library references for source recovery, independent of the History screen’s display limit. */
     @Query(
         """
         SELECT DISTINCT m.manga_id AS id, m.source AS source, 1 AS favourite
         FROM manga m
         INNER JOIN favourites f ON f.manga_id = m.manga_id
         INNER JOIN favourite_categories fc ON fc.category_id = f.category_id
-        WHERE f.deleted_at = 0 AND fc.deleted_at = 0
+        WHERE f.deleted_at = 0 AND fc.deleted_at = 0 AND (:sourceKey IS NULL OR m.source = :sourceKey)
         UNION ALL
         SELECT m.manga_id AS id, m.source AS source, 0 AS favourite
         FROM manga m
-        INNER JOIN (
-            SELECT manga_id FROM history WHERE deleted_at = 0 ORDER BY updated_at DESC LIMIT :historyLimit
-        ) h ON h.manga_id = m.manga_id
+        INNER JOIN history h ON h.manga_id = m.manga_id
+        WHERE h.deleted_at = 0 AND (:sourceKey IS NULL OR m.source = :sourceKey)
         """,
     )
-    abstract suspend fun findLibrarySourceReferences(historyLimit: Int): List<LibrarySourceReferenceRow>
+    abstract suspend fun findLibrarySourceReferences(sourceKey: String? = null): List<LibrarySourceReferenceRow>
 
     @Transaction
     @Query("SELECT * FROM manga WHERE manga_id = :id")

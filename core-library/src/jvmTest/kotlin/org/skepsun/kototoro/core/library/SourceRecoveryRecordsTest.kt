@@ -1,0 +1,66 @@
+package org.skepsun.kototoro.core.library
+
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.source.SourceChapter
+import org.skepsun.kototoro.core.source.SourceContent
+import org.skepsun.kototoro.core.source.SourceRef
+import org.skepsun.kototoro.history.data.HistoryEntity
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SourceRecoveryRecordsTest {
+    @Test
+    fun historyOnlyCanMoveAndRecordRemovalCannotCrossSourceOrKind() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val library = SourceLibrary(db) { null }
+            val key = "MIHON_123"
+            val saved = work(1, key)
+            val historyOnly = work(2, key)
+            val other = work(3, "ANIYOMI_123")
+            val target = work(4, "NEW")
+            library.addFavourite(saved)
+            library.addFavourite(other)
+            library.save(historyOnly)
+            val history = db.getHistoryDao()
+            suspend fun markRead(content: SourceContent) {
+                history.upsert(HistoryEntity(content.id, 1, 2, content.chapters!!.single().id, 1, 0f, 0.5f, 0, 1))
+            }
+            listOf(saved, historyOnly, other).forEach { markRead(it) }
+            assertEquals(setOf(1L, 2L), library.recoveryWorks(key).map { it.id }.toSet())
+            assertFailsWith<IllegalStateException> { library.removeRecoveryRecords(key, false, 1, emptySet()) }
+            assertFailsWith<IllegalArgumentException> { library.removeRecoveryRecords(key, false, 2, setOf(key)) }
+            assertEquals(setOf(1L, 2L, 3L), library.history().map { it.id }.toSet())
+
+            library.migrate(library.recoveryWorks(key).single { it.id == 2L }, target, keepOriginal = false)
+            assertNull(history.find(historyOnly.id))
+            assertEquals(target.chapters!!.single().id, history.find(target.id)?.chapterId)
+            assertFalse(library.isFavourite(target.id))
+
+            library.removeRecoveryRecords(key, false, 1, emptySet())
+            assertTrue(library.isFavourite(saved.id))
+            assertNull(history.find(saved.id))
+            markRead(saved)
+            library.removeRecoveryRecords(key, true, 1, emptySet())
+            assertFalse(library.isFavourite(saved.id))
+            assertTrue(library.isFavourite(other.id))
+            assertEquals(setOf(1L, 3L, 4L), library.history().map { it.id }.toSet())
+        } finally { db.close() }
+    }
+
+    private fun work(id: Long, key: String): SourceContent {
+        val source = SourceRef(key, "zh", "NOVEL")
+        return SourceContent(id, "Work $id", emptySet(), "/$id", "https://fixture.invalid/$id",
+            0f, null, null, emptySet(), null, emptySet(), source, chapters = listOf(
+                SourceChapter(id * 10, "Chapter 1", 1f, 1, "/$id/1", null, 0, null, source)))
+    }
+}

@@ -52,7 +52,7 @@ class IosLibraryRecovery(private val library: IosLibrary) {
     suspend fun missing(installedSources: List<String>): List<IosMissingSource> =
         library.database.useReaderConnection { connection ->
             connection.deferredTransaction {
-                val references = library.database.getMangaDao().findLibrarySourceReferences(historyLimit = 200).map {
+                val references = library.database.getMangaDao().findLibrarySourceReferences().map {
                     RecoveryReference(it.source, it.id.toString(), it.favourite)
                 }
                 val origins = library.database.getSourceOriginsDao().findAll().associateBy { it.sourceKey }
@@ -64,6 +64,15 @@ class IosLibraryRecovery(private val library: IosLibrary) {
                 }
             }
         }
+
+    /** Includes history older than the History screen's 200 rows. */
+    @Throws(Exception::class)
+    suspend fun worksForSource(sourceKey: String): List<IosSourceContent> =
+        library.records.recoveryWorks(sourceKey).map { IosSourceContent(it) }
+
+    @Throws(Exception::class)
+    suspend fun removeForSource(sourceKey: String, favourites: Boolean, expectedCount: Int, installedSources: List<String>) =
+        library.records.removeRecoveryRecords(sourceKey, favourites, expectedCount, installedSources.toSet())
 }
 
 /** Reuses Android's title matching; candidates still require explicit user selection. */

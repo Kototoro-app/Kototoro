@@ -19,6 +19,53 @@ import kotlin.test.assertNull
 
 class IosLibraryTest {
     @Test
+    fun missingSourceRecordsCanBeRemovedByKindAndHistoryOnlyWorksCanMigrate() = runBlocking {
+        val directory = NSTemporaryDirectory() + NSUUID().UUIDString
+        val files = NSFileManager.defaultManager
+        check(files.createDirectoryAtPath(directory, true, null, null))
+        val saved = migrationWork(520, "MIHON_123", listOf(1f))
+        val readOnly = migrationWork(521, "MIHON_123", listOf(1f, 2f))
+        val elsewhere = migrationWork(522, "ANIYOMI_123", listOf(1f))
+        val target = migrationWork(523, "NEW", listOf(1f, 2f))
+        val library = IosLibrary("$directory/library.db")
+        try {
+            for (work in listOf(saved, elsewhere)) {
+                library.setFavourite(work, true)
+                library.recordPosition(work, work.chapters.single(), 0, 1, 0f)
+            }
+            library.recordPosition(readOnly, readOnly.chapters.last(), 1, 2, 0.5f)
+            assertEquals(setOf(saved.id, readOnly.id), library.recovery.worksForSource(saved.sourceName).map { it.id }.toSet())
+
+            assertFailsWith<IllegalStateException> {
+                library.recovery.removeForSource(saved.sourceName, false, 1, emptyList())
+            }
+            assertFailsWith<IllegalArgumentException> {
+                library.recovery.removeForSource(saved.sourceName, false, 2, listOf(saved.sourceName))
+            }
+            assertEquals(setOf(saved.id, readOnly.id, elsewhere.id), library.history().map { it.content.id }.toSet())
+
+            val historyOnlyCandidate = library.recovery.worksForSource(saved.sourceName).single { it.id == readOnly.id }
+            assertFalse(library.isFavourite(historyOnlyCandidate))
+            library.changeSource(historyOnlyCandidate, target, false)
+            assertTrue(library.history().any { it.content.id == target.id })
+            assertFalse(library.history().any { it.content.id == readOnly.id })
+            assertFalse(library.isFavourite(target))
+
+            library.recovery.removeForSource(saved.sourceName, false, 1, emptyList())
+            assertTrue(library.isFavourite(saved))
+            assertEquals(setOf(target.id, elsewhere.id), library.history().map { it.content.id }.toSet())
+            library.recordPosition(saved, saved.chapters.single(), 0, 1, 0f)
+            library.recovery.removeForSource(saved.sourceName, true, 1, emptyList())
+            assertFalse(library.isFavourite(saved))
+            assertTrue(library.isFavourite(elsewhere))
+            assertTrue(library.history().any { it.content.id == saved.id })
+        } finally {
+            library.close()
+            files.removeItemAtPath(directory, null)
+        }
+    }
+
+    @Test
     fun recoveryCountsFavouritesAndHistoryAndRechecksInstalledIdentities() = runBlocking {
         val directory = NSTemporaryDirectory() + NSUUID().UUIDString
         val files = NSFileManager.defaultManager
