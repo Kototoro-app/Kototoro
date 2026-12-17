@@ -230,13 +230,10 @@ fun MetadataSourceSheet(
                     ) {
                         Text(stringResource(R.string.details_anilist_sync_progress))
                     }
-                    if (syncFeedback != null || aniListImportedCompletion != null) {
-                        Text(
-                            if (syncFeedback != null) aniListSyncResultText(syncFeedback.result)
-                            else stringResource(R.string.details_anilist_sync_imported, aniListImportedCompletion!!),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    val status = syncFeedback?.let { aniListSyncResultText(it.result) }
+                        ?: aniListImportedCompletion?.let { stringResource(R.string.details_anilist_sync_imported, it) }
+                    if (status != null) {
+                        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

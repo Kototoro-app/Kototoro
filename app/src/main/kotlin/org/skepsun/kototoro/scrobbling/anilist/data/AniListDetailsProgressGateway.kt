@@ -27,7 +27,12 @@ class AniListDetailsProgressGateway @Inject constructor(
     private val api by lazy {
         // Use the captured token only. The legacy interceptor can replace the supplied Authorization
         // header with the current account's token and is deliberately not installed here.
-        val client = baseClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        val client = baseClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            // A timed-out mutation must be checked on the next explicit sync, not replayed.
+            .retryOnConnectionFailure(false)
+            .build()
         TrackingAccountApi(createKtorOkHttpClient(client), emptyMap())
     }
 

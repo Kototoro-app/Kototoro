@@ -3214,7 +3214,7 @@ class DetailsViewModel @Inject constructor(
             ?: return@combine null
         val target = AniListDetailsProgressGateway.Target(workId, mediaId.toInt(), branch)
         runCatchingCancellable { target.takeIf { aniListProgressGateway.supports(it) } }.getOrNull()
-    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.Eagerly, null)
+    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000), null)
 
     val aniListSyncFeedback = MutableStateFlow<AniListDetailsSyncFeedback?>(null)
     val aniListImportedCompletion = combine(aniListProgressTarget, aniListSyncFeedback) { target, _ ->
