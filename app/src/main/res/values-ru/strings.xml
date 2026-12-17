@@ -4633,4 +4633,5 @@
     <string name="search_preparing_sources">Подготовка источников</string>
     <string name="search_see_all">Показать все</string>
     <string name="search_starting">Поиск в библиотеке…</string>
+    <string name="video_download_selected_episodes">Выбранные эпизоды</string>
 </resources>

@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.material.snackbar.Snackbar
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.getLocalizedTitle
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.ReaderIntent
@@ -61,6 +62,7 @@ import org.skepsun.kototoro.details.ui.withVolumeHeaders
 import org.skepsun.kototoro.local.ui.LocalChaptersRemoveService
 import org.skepsun.kototoro.video.domain.formatVideoSize
 import org.skepsun.kototoro.video.player.MeasuredVideoSize
+import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.translate.compose.RemoteTranslationConsentDialog
 import org.skepsun.kototoro.reader.translate.domain.PendingRemoteTranslationConsent
@@ -607,6 +609,9 @@ private fun VideoDownloadChoices(
                 BatchSummaryChip(stream?.takeIf(String::isNotBlank) ?: defaultName)
                 BatchSummaryChip(stringResource(R.string.video_download_batch_total_unknown))
             }
+            if (result.selectedEpisodes.isNotEmpty()) {
+                SelectedDownloadEpisodes(result.selectedEpisodes)
+            }
             Text(
                 text = stringResource(
                     R.string.video_download_batch_sample,
@@ -669,6 +674,34 @@ private fun VideoDownloadChoices(
                         onSubtitleChange(option.key)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedDownloadEpisodes(episodes: List<ContentChapter>) {
+    var expanded by remember(episodes) { mutableStateOf(false) }
+    val resources = LocalContext.current.resources
+    val shown = if (expanded) episodes else episodes.take(3)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(R.string.video_download_selected_episodes),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        shown.forEach { episode ->
+            val title = episode.getLocalizedTitle(resources)
+            val branch = episode.scanlator?.takeIf(String::isNotBlank)
+                ?: episode.branch?.takeIf(String::isNotBlank)
+            Text(
+                text = if (branch == null) title else "$title · $branch",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (episodes.size > 3) {
+            TvTextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(if (expanded) R.string.show_less else R.string.show_more))
             }
         }
     }

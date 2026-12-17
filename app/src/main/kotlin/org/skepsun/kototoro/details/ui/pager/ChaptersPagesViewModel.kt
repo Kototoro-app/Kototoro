@@ -106,6 +106,7 @@ abstract class ChaptersPagesViewModel(
         val defaultQuality: String? = null,
         /** The probed episode, not a promise that the other episodes have the same streams. */
         val episodeTitle: String? = null,
+        val selectedEpisodes: List<ContentChapter> = emptyList(),
         val measureBatchSample: (suspend (String?) -> Unit)? = null,
     )
     val onShowVideoQualityDialog = MutableEventFlow<QualityProbeResult>()
@@ -579,8 +580,10 @@ abstract class ChaptersPagesViewModel(
             val type = manga.source.getContentType()
             if (type != ContentType.VIDEO && type != ContentType.HENTAI_VIDEO) return@launchJob
 
-            val chapterId = snapshot.firstOrNull() ?: return@launchJob
-            val chapter = chapters.value.find { it.chapter.id == chapterId }?.chapter ?: return@launchJob
+            val selected = chapters.value.map { it.chapter }.filter { it.id in snapshot }
+            val byId = selected.associateBy(ContentChapter::id)
+            val chapter = snapshot.firstNotNullOfOrNull(byId::get) ?: return@launchJob
+            val resolvedSnapshot = byId.keys.toSet()
             val repo = mangaRepositoryFactory.create(manga.source)
 
             videoQualitySizeJob?.cancel()
@@ -593,7 +596,8 @@ abstract class ChaptersPagesViewModel(
                 return@launchJob
             }
             val preview = videoDownloadPreview(
-                snapshot, chapter.title, candidates, settings.preferredDownloadVideoQuality,
+                resolvedSnapshot, chapter.title, candidates, settings.preferredDownloadVideoQuality,
+                selectedEpisodes = selected,
             ) { candidate ->
                 if (candidate.title.trim() !in videoQualitySizes.value) {
                     withContext(Dispatchers.IO) {
@@ -604,7 +608,7 @@ abstract class ChaptersPagesViewModel(
                 }
             }
             onShowVideoQualityDialog.call(preview)
-            if (snapshot.size > 1) return@launchJob
+            if (resolvedSnapshot.size > 1) return@launchJob
             val measuredCandidates = candidates
                 .filter { it.title.isNotBlank() || preview.defaultQuality == "" }
                 .distinctBy { it.title.trim() }
@@ -844,6 +848,7 @@ internal fun videoDownloadPreview(
     episodeTitle: String?,
     candidates: List<VideoCandidate>,
     globalPreferences: String,
+    selectedEpisodes: List<ContentChapter> = emptyList(),
     measureSample: suspend (VideoCandidate) -> Unit,
 ): ChaptersPagesViewModel.QualityProbeResult {
     val qualities = candidates.map { it.title.trim() }.filter(String::isNotBlank).distinct()
@@ -855,6 +860,7 @@ internal fun videoDownloadPreview(
         qualities = qualities,
         defaultQuality = streams[null]?.title?.trim(),
         episodeTitle = episodeTitle,
+        selectedEpisodes = selectedEpisodes.filter { it.id in snapshot }.distinctBy(ContentChapter::id),
         measureBatchSample = if (snapshot.size > 1) {
             { quality -> streams[quality]?.let { measureSample(it) } }
         } else {
