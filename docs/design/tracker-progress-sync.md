@@ -58,3 +58,21 @@ rather than persisting as a queued write. Desktop always previews a change befor
 can confirm an exact AniList URL as a local binding. Its account entry point stores its AniList
 token separately by profile in Windows Credential Manager, macOS Keychain or Linux Secret Service;
 credentials are not included in backups.
+
+### Release gate: Android legacy reader uploads
+
+Android's existing reader writes through HistoryRepository → Scrobbler.scrobble →
+AniListRepository.updateRate. That older path sends the chapter number as an absolute value
+without reading current remote progress and does not use the new reconciliation state. A
+user can import completion 12, resume at their preserved local chapter 8, and the old
+path can send 8 for the same linked account entry. This is separate from the new
+foreground sync action and must be addressed before shipping the pilot.
+
+Keep explicit manual edits distinguishable from reader-generated events. For AniList
+automatic uploads, verify the authenticated account and exact existing list entry, reject
+unknown/equal/lower targets, and route progress-only writes through the same account-level
+coordination as the foreground sync. Move remote dispatch outside the history database
+write transaction before sharing a lock: the foreground coordinator also reads Room.
+Cover replay after import (12 vs 8), an ordinary forward advance (12 to 13), a changed
+entry/account after reading, and a stale remote revision. Do not claim an atomic server
+compare-and-set or silently change other providers' deliberate progress edits.
