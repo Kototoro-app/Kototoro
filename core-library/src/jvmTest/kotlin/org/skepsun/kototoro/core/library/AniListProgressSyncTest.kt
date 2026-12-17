@@ -36,6 +36,26 @@ class AniListProgressSyncTest {
         assertTrue(f.mutations.isEmpty())
     }
 
+    @Test fun firstPullNeedsExplicitConfirmationAndCannotBeReplayed() = fixture { f ->
+        f.remote = 8
+        val choice = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        assertEquals(0, f.store.imports)
+        assertEquals(8, choice.target)
+        assertEquals(TrackingProgressDirection.TO_LOCAL, choice.direction)
+        assertEquals(AniListSyncResult.Advanced(TrackingProgressDirection.TO_LOCAL, 8), f.confirm(choice))
+        assertEquals(AniListSyncResult.Stale, f.confirm(choice))
+        assertTrue(f.mutations.isEmpty())
+    }
+
+    @Test fun staleFirstUploadConfirmationDoesNotOverwriteRemote() = fixture { f ->
+        f.store.local = LocalTrackingProgress(9, "new")
+        val choice = assertNotNull(assertIs<AniListSyncResult.Held>(f.sync()).proposal)
+        assertEquals(TrackingProgressDirection.TO_TRACKER, choice.direction)
+        f.remote = 4
+        assertEquals(AniListSyncResult.Stale, f.confirm(choice))
+        assertTrue(f.mutations.isEmpty())
+    }
+
     @Test fun firstMismatchAndConcurrentChangesAreHeld() = fixture { f ->
         f.remote = 5
         assertEquals(TrackingProgressHoldReason.FIRST_SYNC_MISMATCH, assertIs<AniListSyncResult.Held>(f.sync()).reason)
@@ -133,7 +153,9 @@ class AniListProgressSyncTest {
             respond("""{"data":{$viewerField"$field":$row}}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         })
         private val bridge = AniListProgressSync(TrackingAccountApi(client, emptyMap()), store)
-        suspend fun sync() = bridge.sync(AniListProgressBinding(18, 7, 42, "main"), TrackingSession(2, "test-token", userId = "7"))
+        private val session = TrackingSession(2, "test-token", userId = "7")
+        suspend fun sync() = bridge.sync(AniListProgressBinding(18, 7, 42, "main"), session)
+        suspend fun confirm(choice: AniListAdvanceProposal) = bridge.confirmAdvance(choice, session)
         override fun close() = client.close()
     }
 
