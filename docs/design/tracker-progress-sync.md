@@ -41,3 +41,15 @@ accepts only manga/novel chapters in an explicitly selected branch whose stored 
 contiguous integer sequence from 1. Unknown numbering, unavailable details, split-book history,
 deleted history and stale positions fail closed. Video and other numbering models are not enabled
 by this store; each needs a completion adapter that knows its own numbering and resume semantics.
+
+### Client pilot behavior
+
+The manual action belongs inside the existing tracking-details sheet, not the old metadata save
+action. Show it only for AniList, a signed-in account, and a compatible manual work binding.
+Display the recorded local completion separately from the precise resume position. On first
+mismatch or concurrent advancement, offer only an explicitly confirmed forward move, with both
+counts visible; cancelling keeps both untouched. A regression/reset is reported without applying it.
+The confirmation snapshot includes the exact binding and both observed sides; it expires on change
+rather than persisting as a queued write. Desktop still needs its own authenticated tracker account
+entry point; its existing Windows Credential Manager/macOS Keychain/Linux Secret Service backend
+can isolate the AniList credential by profile without placing it in backups.
