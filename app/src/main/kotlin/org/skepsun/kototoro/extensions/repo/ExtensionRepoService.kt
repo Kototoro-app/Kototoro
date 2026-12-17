@@ -97,6 +97,27 @@ class ExtensionRepoService @Inject constructor(
     }
 
     /**
+     * Like [fetchWithMirrorFallback] but retries the direct URL after any failure, including 404: a mirror
+     * (jsDelivr in particular) may be unable to resolve a ref such as `refs/heads/builds` that GitHub serves fine.
+     * [url] must be the original, un-mirrored address.
+     */
+    private suspend fun <T> fetchWithDirectFallback(url: String, read: (Response) -> T): T {
+        val entry = mirrorRepository.entry(settings.gitHubMirrorId) ?: GitHubMirrorCatalog.NATIVE
+        var lastError: Throwable? = null
+        for (candidate in gitHubFetchCandidates(url, entry)) {
+            try {
+                return httpClient.newCall(GET(candidate)).awaitSuccess().use(read)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                lastError = error
+                Log.w(TAG, "fetchWithDirectFallback:failed url=$candidate message=${error.message}")
+            }
+        }
+        throw lastError ?: IllegalStateException("Cannot fetch $url")
+    }
+
+    /**
      * When every index route of [baseUrl] failed, checks whether the address itself is a web page and, if so, returns
      * an exception saying that. Logs the URL, status and content type so a report can be read at a glance.
      */
@@ -328,7 +349,11 @@ class ExtensionRepoService @Inject constructor(
         return try {
             val extensions = withTimeout(CATALOG_TIMEOUT_MS) {
                 requestUrls.flatMap { requestUrl ->
-                    val body = fetchWithMirrorFallback(requestUrl) { response -> response.body.string() }
+                    val body = if (repo.type == ExternalExtensionType.CLOUDSTREAM) {
+                        fetchWithDirectFallback(requestUrl) { response -> response.body.string() }
+                    } else {
+                        fetchWithMirrorFallback(requestUrl) { response -> response.body.string() }
+                    }
                     when (repo.type) {
                         ExternalExtensionType.IREADER -> {
                             val dto = json.decodeFromString<List<IReaderExtensionIndexDto>>(body)
@@ -660,17 +685,15 @@ class ExtensionRepoService @Inject constructor(
         val (metadataUrl, body) = fetchCloudstreamRepoMetadata(requireNotNull(repo.baseUrl.toHttpUrlOrNull()))
         val dto = json.decodeFromString<CloudstreamRepositoryMetaDto>(body)
         return dto.pluginLists
-            .map { pluginUrlFrom(metadataUrl, it) }
-            .ifEmpty { listOf(pluginUrlFrom(metadataUrl, "plugins.json")) }
+            .map { resolveUrl(metadataUrl, it) }
+            .ifEmpty { listOf(resolveUrl(metadataUrl, "plugins.json")) }
     }
 
     private suspend fun fetchCloudstreamRepoMetadata(url: okhttp3.HttpUrl): Pair<String, String> {
         var lastNotFound: HttpException? = null
         for (metadataUrl in resolveCloudstreamRepoMetadataUrls(url)) {
             try {
-                val body = httpClient.newCall(GET(applyMirror(metadataUrl))).awaitSuccess().use { response ->
-                    response.body.string()
-                }
+                val body = fetchWithDirectFallback(metadataUrl) { response -> response.body.string() }
                 return metadataUrl to body
             } catch (error: HttpException) {
                 if (error.code != 404) {
@@ -680,9 +703,7 @@ class ExtensionRepoService @Inject constructor(
             }
         }
         discoverCloudstreamMetadataUrl(url)?.let { metadataUrl ->
-            val body = httpClient.newCall(GET(applyMirror(metadataUrl))).awaitSuccess().use { response ->
-                response.body.string()
-            }
+            val body = fetchWithDirectFallback(metadataUrl) { response -> response.body.string() }
             return metadataUrl to body
         }
         throw checkNotNull(lastNotFound) { "No Cloudstream metadata URL candidates for $url" }
@@ -761,9 +782,7 @@ class ExtensionRepoService @Inject constructor(
         for (candidate in candidates) {
             val downloadUrl = candidate.downloadUrl ?: continue
             val candidateBody = runCatching {
-                httpClient.newCall(GET(applyMirror(downloadUrl))).awaitSuccess().use { response ->
-                    response.body.string()
-                }
+                fetchWithDirectFallback(downloadUrl) { response -> response.body.string() }
             }.getOrNull() ?: continue
             val metadata = runCatching {
                 json.decodeFromString<CloudstreamRepositoryMetaDto>(candidateBody)
@@ -816,6 +835,12 @@ class ExtensionRepoService @Inject constructor(
             repo = repo,
             contentsApiUrl = apiBuilder.build().toString(),
         )
+    }
+
+    private fun resolveUrl(baseUrl: String, url: String): String {
+        if (url.startsWith("http://") || url.startsWith("https://")) return url
+        return baseUrl.toHttpUrlOrNull()?.resolve(url)?.toString()
+            ?: ExtensionRepoUrls.resolveResource(baseUrl, url)
     }
 
     private fun pluginUrlFrom(baseUrl: String, url: String): String {

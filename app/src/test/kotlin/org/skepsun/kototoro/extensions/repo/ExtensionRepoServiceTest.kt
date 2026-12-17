@@ -509,6 +509,76 @@ class ExtensionRepoServiceTest : FunSpec({
 		}
 	}
 
+	test("cloudstream repository refresh falls back to the direct url when the mirror fails") {
+		runBlocking {
+			val mirrorHosts = mutableListOf<String>()
+			val client = OkHttpClient.Builder()
+				.addInterceptor { chain ->
+					val request = chain.request()
+					if (request.url.host == "mirror.test") {
+						mirrorHosts += request.url.encodedPath
+						okhttp3.Response.Builder()
+							.request(request)
+							.protocol(okhttp3.Protocol.HTTP_1_1)
+							.code(404)
+							.message("Not Found")
+							.body("".toResponseBody())
+							.build()
+					} else {
+						chain.proceed(
+							request.newBuilder()
+								.url(server.url(request.url.encodedPath))
+								.build(),
+						)
+					}
+				}
+				.build()
+			val settings = mockk<AppSettings>(relaxed = true)
+			val mirrors = mockk<GitHubMirrorCatalogRepository>()
+			io.mockk.every { settings.gitHubMirrorId } returns "test"
+			io.mockk.every { mirrors.entry("test") } returns org.skepsun.kototoro.core.prefs.GitHubMirrorEntry(
+				id = "test",
+				name = "test",
+				strategy = org.skepsun.kototoro.core.prefs.GitHubMirrorStrategy.PREFIX,
+				host = "mirror.test",
+			)
+			val mirrored = ExtensionRepoService(
+				httpClient = client,
+				json = Json { ignoreUnknownKeys = true },
+				settings = settings,
+				mirrorRepository = mirrors,
+			)
+			server.enqueue(
+				MockResponse().setBody(
+					"""{"name":"3rabi","manifestVersion":1,
+					"pluginLists":["https://raw.githubusercontent.com/o/r/refs/heads/builds/plugins.json"]}""",
+				),
+			)
+			server.enqueue(
+				MockResponse().setBody(
+					"""[{"url":"a.cs3","version":1,"name":"A","internalName":"A","language":"ar"}]""",
+				),
+			)
+			val repo = ExternalExtensionRepo(
+				type = ExternalExtensionType.CLOUDSTREAM,
+				baseUrl = "https://raw.githubusercontent.com/o/r/main/repo.json",
+				name = "3rabi",
+				shortName = "3rabi",
+				website = "",
+				signingKeyFingerprint = "cloudstream",
+				createdAt = 1L,
+				updatedAt = 1L,
+				lastSuccessAt = 1L,
+				lastError = null,
+			)
+
+			mirrored.fetchAvailableExtensionsOrThrow(repo) shouldHaveSize 1
+			mirrorHosts shouldHaveSize 2
+			server.takeRequest().path shouldBe "/o/r/main/repo.json"
+			server.takeRequest().path shouldBe "/o/r/refs/heads/builds/plugins.json"
+		}
+	}
+
 	test("fetchRepoDetails keeps exact cloudstream json metadata url") {
 		runBlocking {
 			server.enqueue(
