@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.novel
 import android.content.Intent
 import androidx.preference.PreferenceManager
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.graphics.Rect
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -34,6 +35,7 @@ import org.junit.Rule
 import org.junit.Before
 import dagger.hilt.android.EntryPointAccessors
 import org.skepsun.kototoro.core.BaseApp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -53,6 +55,7 @@ import org.skepsun.kototoro.reader.novel.compose.NovelReaderBottomChrome
 import org.skepsun.kototoro.reader.novel.compose.NovelReaderChromeCallbacks
 import org.skepsun.kototoro.reader.novel.compose.NovelReaderTopChrome
 import org.skepsun.kototoro.reader.novel.tts.TtsState
+import org.skepsun.kototoro.reader.novel.tts.TtsPlaybackSpeed
 
 /** Tests production reader chrome with deterministic speech state; doesn't replace an audio E2E. */
 @RunWith(AndroidJUnit4::class)
@@ -143,6 +146,7 @@ class NovelTtsChromeTest {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val previousControls = prefs.getStringSet(AppSettings.KEY_NOVEL_READER_CONTROLS, null)?.toSet()
         val previousEngine = prefs.getString("tts_engine_type", null)
+        val previousSpeed = if (prefs.contains(TtsPlaybackSpeed.KEY)) TtsPlaybackSpeed.read(prefs) else null
         val book = File(context.cacheDir, "tts-dock-sample.txt")
         book.writeText(
             "The station in the mist\n\n" +
@@ -156,7 +160,7 @@ class NovelTtsChromeTest {
         val intent = Intent(context, NovelReaderActivity::class.java)
             .putExtra(AppRouter.KEY_MANGA, ParcelableContent(novel)).putExtra(AppRouter.KEY_ID, novel.id)
         prefs.edit().putStringSet(AppSettings.KEY_NOVEL_READER_CONTROLS, setOf(ReaderControl.TTS.name))
-            .putString("tts_engine_type", "SYSTEM").commit()
+            .putString("tts_engine_type", "SYSTEM").putFloat(TtsPlaybackSpeed.KEY, 1f).commit()
         try {
             ActivityScenario.launch<NovelReaderActivity>(intent).use {
                 awaitLabel("Fog rose", exact = false)
@@ -166,15 +170,37 @@ class NovelTtsChromeTest {
                 awaitLabel(context.getString(org.skepsun.kototoro.R.string.pause))
                 screenshot("06-local-novel-playing")
                 clickLabel(context.getString(org.skepsun.kototoro.R.string.pause))
-                clickLabel(context.getString(org.skepsun.kototoro.R.string.novel_reader_tts_paused))
-                awaitLabel(context.getString(org.skepsun.kototoro.R.string.novel_reader_tts_controls))
-                screenshot("07-local-novel-paused")
+                val paused = context.getString(org.skepsun.kototoro.R.string.novel_reader_tts_paused)
+                val panel = context.getString(org.skepsun.kototoro.R.string.novel_reader_tts_controls)
+                awaitLabel(paused)
+                val beforePanel = screenshot("07-before-speech-panel")
+                clickLabel(paused)
+                awaitLabel(panel)
+                val withPanel = screenshot("08-light-speech-scrim")
+                // Sample the same uncovered paper in both frames, away from the text margin.
+                assertTrue("The speech panel obscured the paper behind it",
+                    paperBrightness(withPanel) >= paperBrightness(beforePanel) * 0.86)
+                beforePanel.recycle()
+                withPanel.recycle()
+
+                val speed = context.getString(org.skepsun.kototoro.R.string.tts_speed)
+                clickLabel(speed, exact = false)
+                clickLabel(TtsPlaybackSpeed.label(1.25f))
+                assertEquals(1.25f, TtsPlaybackSpeed.read(prefs), 0.001f)
+                awaitLabel(panel)
+                clickLabel(context.getString(org.skepsun.kototoro.R.string.novel_reader_tts_voice))
+                awaitLabel(context.getString(org.skepsun.kototoro.R.string.tts_system_voice_default))
                 inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                awaitLabel(panel)
+                inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                awaitLabel(paused)
                 clickLabel(context.getString(org.skepsun.kototoro.R.string.novel_reader_tts_stop))
             }
         } finally {
             prefs.edit().putStringSet(AppSettings.KEY_NOVEL_READER_CONTROLS, previousControls)
-                .putString("tts_engine_type", previousEngine).commit()
+                .putString("tts_engine_type", previousEngine).apply {
+                    if (previousSpeed == null) remove(TtsPlaybackSpeed.KEY) else putFloat(TtsPlaybackSpeed.KEY, previousSpeed)
+                }.commit()
             book.delete()
         }
     }
@@ -197,8 +223,8 @@ class NovelTtsChromeTest {
         return (0 until node.childCount).firstNotNullOfOrNull { lookup(node.getChild(it), label, exact) }
     }
 
-    private fun clickLabel(label: String) {
-        val labelNode = awaitLabel(label)
+    private fun clickLabel(label: String, exact: Boolean = true) {
+        val labelNode = awaitLabel(label, exact)
         val bounds = Rect().also(labelNode::getBoundsInScreen)
         check(!bounds.isEmpty) { "Empty bounds: $label" }
         val down = SystemClock.uptimeMillis()
@@ -214,11 +240,17 @@ class NovelTtsChromeTest {
         SystemClock.sleep(350)
     }
 
-    private fun screenshot(name: String) {
+    private fun paperBrightness(bitmap: Bitmap): Double {
+        val color = bitmap.getPixel(bitmap.width * 4 / 100, bitmap.height * 40 / 100)
+        return 0.2126 * AndroidColor.red(color) + 0.7152 * AndroidColor.green(color) + 0.0722 * AndroidColor.blue(color)
+    }
+
+    private fun screenshot(name: String): Bitmap {
         inst.waitForIdleSync()
         SystemClock.sleep(650)
         val folder = File(context.getExternalFilesDir(null), "novel-tts-qa").apply { mkdirs() }
         val bitmap = requireNotNull(inst.uiAutomation.takeScreenshot())
         File(folder, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return bitmap
     }
 }

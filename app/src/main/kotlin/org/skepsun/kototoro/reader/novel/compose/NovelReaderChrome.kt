@@ -227,7 +227,11 @@ internal fun NovelReaderBottomChrome(
 
     if (state.hasTtsSession && state.ttsControlsVisible) {
         NovelSpeechTheme(state) {
-            TvModalBottomSheet(onDismissRequest = callbacks.onHideTtsControls) {
+            TvModalBottomSheet(
+                onDismissRequest = callbacks.onHideTtsControls,
+                // Keep modal dismissal/focus, but preserve the text the user is listening to.
+                scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.10f),
+            ) {
                 NovelTtsPanel(state, callbacks)
             }
         }
@@ -412,11 +416,11 @@ private fun NovelTtsPanel(state: NovelComposeReaderUiState, callbacks: NovelRead
             TtsPanelAction(if (state.ttsState == TtsState.PLAYING) R.string.pause else R.string.play) {
                 NovelTtsPlayPause(state, callbacks, if (isTv) Modifier.focusRequester(playPauseFocus) else Modifier)
             }
-            TtsPanelAction(R.string.novel_reader_tts_stop_short) {
-                NovelTtsIcon(R.drawable.ic_novel_tts_stop, R.string.novel_reader_tts_stop, callbacks.onTtsClose)
-            }
             TtsPanelAction(R.string.novel_reader_tts_next_short) {
                 NovelTtsIcon(R.drawable.ic_next, R.string.novel_reader_tts_next_segment, callbacks.onTtsNext)
+            }
+            TtsPanelAction(R.string.novel_reader_tts_stop_short) {
+                NovelTtsIcon(R.drawable.ic_novel_tts_stop, R.string.novel_reader_tts_stop, callbacks.onTtsClose)
             }
         }
         Row(
