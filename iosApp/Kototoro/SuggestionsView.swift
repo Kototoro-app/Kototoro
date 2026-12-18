@@ -3,8 +3,8 @@ import KototoroShared
 import SwiftUI
 
 struct SuggestionsView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @AppStorage("suggestions") private var enabled = false
     @AppStorage("suggestions_exclude_nsfw") private var excludeAdult = false
     @AppStorage("suggestions_language") private var recommendationLanguage = "SYSTEM"
@@ -287,7 +287,7 @@ struct SuggestionsView: View {
 
 /// Edits a draft so changing several fields triggers one rebuild when the sheet is saved.
 private struct SuggestionPreferencesView: View {
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @AppStorage("suggestions") private var enabled = false
     @AppStorage("community_enabled") private var communityEnabled = false
@@ -419,7 +419,7 @@ private struct SuggestionPreferencesView: View {
 /// Filtering only changes what is shown; the parent keeps every source choice until Save or Cancel.
 private struct SuggestionSourcesView: View {
     @Binding var choices: [String: String]
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @State private var query = ""
     @State private var mediaKind = ""
     @State private var ecosystem = ""
@@ -558,8 +558,8 @@ private struct SuggestionSourcesView: View {
 /// Shows how much of the library came from each source and the places it is dealt in the suggestions.
 private struct SuggestionSourceUsageView: View {
     let weighing: Bool
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @State private var usage: IosSuggestionUsage?
     @State private var failure: String?
 

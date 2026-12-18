@@ -4,7 +4,7 @@ import SwiftUI
 /// The Settings tab: only entries, grouped by subject, as the system Settings app (and Android's settings root) do;
 /// every control lives on the page an entry opens.
 struct SettingsView: View {
-    @ObservedObject var library: LibraryModel
+    var library: LibraryModel
     let extensionUpdates: Int
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var showingCommunityIdentity = false
@@ -296,7 +296,7 @@ struct PrivacySettingsPage: View {
 
 /// Background update checks and the GitHub mirror.
 struct GeneralSettingsPage: View {
-    @ObservedObject var library: LibraryModel
+    var library: LibraryModel
     var body: some View {
         Form {
             Section {
@@ -321,7 +321,7 @@ struct GeneralSettingsPage: View {
 
 /// The app's version and what helps diagnose it.
 struct AboutSettingsPage: View {
-    @ObservedObject var library: LibraryModel
+    var library: LibraryModel
     @AppStorage(ReaderHitchMetrics.ratioKey) private var hitchRatio = -1.0
 
     var body: some View {

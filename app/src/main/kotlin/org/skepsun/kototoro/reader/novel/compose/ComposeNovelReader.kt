@@ -1160,6 +1160,8 @@ fun ComposeNovelReaderRoute(
                         if (viewModel.consumeBookmarkRequest(id) && !matched) onBookmarkPositionUnavailable()
                     },
                     onMarkingJumpResolved = viewModel::onMarkingJumpResolved,
+                    onBindTtsPagesProvider = viewModel::bindTtsPagesProvider,
+                    onTtsJumpConsumed = viewModel::consumeTtsJump,
                     onPositionChanged = { chapterId, chapterIndex, page, pageCount, charStart, charEnd, text ->
                     viewModel.focusContinuousChapter(chapterIndex)
                     onVisibleChapterChanged(chapterIndex)
@@ -1225,6 +1227,18 @@ fun ComposeNovelReaderRoute(
                 }, state.novelBookmarks, state.chapters)
             }
             LaunchedEffect(bookmarkPositions) { viewModel.publishBookmarkPositions(bookmarkPositions) }
+            LaunchedEffect(state.ttsJump, windowBlocks, state.loading) {
+                val jump = state.ttsJump ?: return@LaunchedEffect
+                if (state.loading) return@LaunchedEffect
+                val block = findNovelTtsTargetBlockIndex(
+                    windowBlocks.map { it.chapter.chapterId to (it.block as? NovelDocumentBlock.Text)?.sourceRange },
+                    jump.chapterId, jump.startOffset until jump.endOffset,
+                )
+                if (block >= 0) {
+                    listState.scrollToItem(block)
+                    viewModel.consumeTtsJump(jump)
+                }
+            }
             LaunchedEffect(state.bookmarkRequest?.id, windowBlocks, state.loading) {
                 val request = state.bookmarkRequest ?: return@LaunchedEffect
                 if (state.loading || windowBlocks.none { it.chapter.chapterId == request.bookmark.chapterId }) {
@@ -1955,6 +1969,8 @@ private fun ComposeNovelPagedChapter(
     onBookmarkPositionsChanged: (Map<Long, NovelBookmarkResolvedPosition>) -> Unit,
     onBookmarkRequestConsumed: (Long, Boolean) -> Unit,
     onMarkingJumpResolved: () -> Unit = {},
+    onBindTtsPagesProvider: (((Long) -> List<NovelTtsRenderedPage>)?) -> Unit,
+    onTtsJumpConsumed: (NovelMarkingTarget) -> Unit,
     onPositionChanged: (Long, Int, Int, Int, Int, Int, String) -> Unit,
     chapterBreak: NovelChapterBreakConfig? = null,
     onPageStepOutOfBounds: (direction: Int) -> Unit = {},
@@ -2199,6 +2215,24 @@ private fun ComposeNovelPagedChapter(
             if (target != null) pagerState.scrollToPage(target.windowIndex)
             readyGeneration = result.request
             onBookmarkRequestConsumed(request.id, target != null)
+        }
+        DisposableEffect(displayedResult) {
+            val rendered = displayedResult.pages
+            onBindTtsPagesProvider { chapterId ->
+                rendered.filterIsInstance<NovelComposePage.Text>().filter { it.chapterId == chapterId }
+                    .map { NovelTtsRenderedPage(it.value.text, it.charStart) }
+            }
+            onDispose { onBindTtsPagesProvider(null) }
+        }
+        LaunchedEffect(state.ttsJump, displayedResult, state.loading) {
+            val jump = state.ttsJump ?: return@LaunchedEffect
+            if (state.loading || pages.none { it.chapterId == jump.chapterId }) return@LaunchedEffect
+            val page = findNovelPageForMarking(pages, jump)
+            if (page >= 0) {
+                pagerState.scrollToPage(page)
+                readyGeneration = displayedGeneration
+                onTtsJumpConsumed(jump)
+            }
         }
         LaunchedEffect(state.pendingMarkingTarget, displayedResult) {
             val target = state.pendingMarkingTarget ?: return@LaunchedEffect

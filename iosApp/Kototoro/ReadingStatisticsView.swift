@@ -234,7 +234,7 @@ struct ReadingStatsOverview: View {
 struct ContentReadingStatsSheet: View {
     let content: IosSourceContent
     let runtime: IosSources
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = ReadingStatsModel()
     @State private var selectedDay: String?

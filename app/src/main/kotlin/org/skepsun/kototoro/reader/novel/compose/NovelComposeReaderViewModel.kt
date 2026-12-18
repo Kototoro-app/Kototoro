@@ -63,6 +63,8 @@ data class NovelComposeReaderUiState(
     val loading: Boolean = false,
     val message: NovelReaderMessage? = null,
     val ttsControlsVisible: Boolean = false,
+    val hasTtsSession: Boolean = false,
+    val ttsJump: NovelMarkingTarget? = null,
     val ttsState: TtsState = TtsState.IDLE,
     val ttsSpeed: Float = TtsPlaybackSpeed.DEFAULT,
     val ttsHighlightChapterId: Long? = null,
@@ -91,6 +93,11 @@ data class NovelComposeReaderUiState(
     val activeMarkingColor: Int = 0,
     val activeMarkingStyle: Int = 0,
 )
+
+internal data class NovelTtsRenderedPage(val text: String, val start: Int)
+
+internal fun <T> nextSpokenChapter(chapters: List<T>, spokenId: Long, id: (T) -> Long): T? =
+    chapters.indexOfFirst { id(it) == spokenId }.takeIf { it >= 0 }?.let { chapters.getOrNull(it + 1) }
 
 @Immutable
 data class NovelMarkingTarget(
@@ -199,6 +206,12 @@ class NovelComposeReaderViewModel : ViewModel {
     private var nextBookmarkRequestId = 0L
     private var continuousScrollDispatcher: ((Float) -> Float)? = null
     private var continuousScrollPositionFlusher: (() -> Unit)? = null
+    private var ttsPagesProvider: ((Long) -> List<NovelTtsRenderedPage>)? = null
+    internal fun bindTtsPagesProvider(provider: ((Long) -> List<NovelTtsRenderedPage>)?) {
+        ttsPagesProvider = provider
+    }
+    internal fun renderedTtsPages(chapterId: Long) = ttsPagesProvider?.invoke(chapterId).orEmpty()
+
     private var visibleTtsAnchorProvider: (() -> NovelTtsVisibleAnchor?)? = null
 
     fun bindContinuousScrollDispatcher(
@@ -698,6 +711,10 @@ class NovelComposeReaderViewModel : ViewModel {
         _uiState.value = _uiState.value.takeIf { it.message?.id == id }?.copy(message = null) ?: _uiState.value
     }
 
+    fun dismissReaderToolsForTts() {
+        _uiState.value = _uiState.value.copy(toolsSheetVisible = false)
+    }
+
     fun showTtsControls() {
         _uiState.value = _uiState.value.copy(
             ttsControlsVisible = true,
@@ -708,6 +725,28 @@ class NovelComposeReaderViewModel : ViewModel {
 
     fun hideTtsControls() {
         _uiState.value = _uiState.value.copy(ttsControlsVisible = false)
+    }
+
+    fun beginTtsSession() {
+        _uiState.value = _uiState.value.copy(
+            hasTtsSession = true, ttsState = TtsState.BUFFERING, toolsSheetVisible = false,
+            autoScroll = _uiState.value.autoScroll.copy(visible = false),
+        )
+    }
+
+    fun endTtsSession() {
+        _uiState.value = _uiState.value.copy(
+            hasTtsSession = false, ttsControlsVisible = false, ttsState = TtsState.IDLE,
+            ttsHighlightChapterId = null, ttsHighlightRange = null, ttsJump = null,
+        )
+    }
+
+    fun jumpToTts(target: NovelMarkingTarget) {
+        _uiState.value = _uiState.value.copy(ttsJump = target, ttsControlsVisible = false)
+    }
+
+    fun consumeTtsJump(target: NovelMarkingTarget) {
+        if (_uiState.value.ttsJump == target) _uiState.value = _uiState.value.copy(ttsJump = null)
     }
 
     fun publishTtsState(state: TtsState) {

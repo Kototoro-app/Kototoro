@@ -508,7 +508,7 @@ private fun actionLabel(
     }
     NovelTextSelectionAction.EXCERPT -> stringResource(R.string.novel_selection_excerpt)
     NovelTextSelectionAction.ASK_AI -> stringResource(R.string.novel_selection_ask_ai)
-    NovelTextSelectionAction.LISTEN -> stringResource(R.string.novel_selection_listen)
+    NovelTextSelectionAction.LISTEN -> stringResource(R.string.novel_selection_listen_from_here)
     NovelTextSelectionAction.SHARE -> stringResource(R.string.share)
     NovelTextSelectionAction.DICTIONARY -> stringResource(R.string.novel_selection_dictionary)
     NovelTextSelectionAction.HIGHLIGHT -> if (isMarking) {

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Recovery stays visible beside the affected collection rather than only inside extension settings.
 struct MissingSourcesNotice: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     var historyOnly = false
     private var missing: [IosMissingSource] {
         library.missingSources.filter { historyOnly ? $0.history > 0 : $0.favourites > 0 }
@@ -26,9 +26,9 @@ struct MissingSourcesNotice: View {
 }
 
 struct MissingSourcesView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
-    @EnvironmentObject private var repositories: RepositoriesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
+    @Environment(RepositoriesModel.self) private var repositories
     @Environment(\.scenePhase) private var scenePhase
     @State private var selected: Set<String> = []
     @State private var selectionInitialized = false
@@ -374,7 +374,7 @@ struct MissingSourcesView: View {
 }
 
 private struct MissingSourceMigrationView: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     let sourceKey: String
     @State private var works: [IosSourceContent]?
     @State private var loadError: String?

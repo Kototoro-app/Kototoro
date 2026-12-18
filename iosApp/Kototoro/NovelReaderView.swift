@@ -623,7 +623,7 @@ struct NovelReaderView: View {
         case settings, downloads, search
         var id: String { rawValue }
     }
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -2329,7 +2329,7 @@ struct NovelMarkingSettingsSection: View {
 
 /// The Android reader's typography and theme settings, stored per device.
 struct NovelReaderSettingsSheet: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(NovelStyle.Key.mode) private var mode = NovelStyle.Default.mode

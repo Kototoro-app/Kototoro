@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct KototoroApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @StateObject private var library = LibraryModel.shared
+    @State private var library = LibraryModel.shared
 
     init() {
         let process = ProcessInfo.processInfo

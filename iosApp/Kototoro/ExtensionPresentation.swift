@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum ExtensionEcosystem: String, CaseIterable, Identifiable {
     case mihon = "MIHON", aniyomi = "ANIYOMI", tsundoku = "TSUNDOKU", jar = "JAR"
@@ -221,11 +222,18 @@ struct ExtensionFilter {
 }
 
 enum ExtensionLanguage {
+    /// Sorting and filtering ask for the same few codes many times; the `Locale` and ICU lookup run once per code.
+    private static let titles = OSAllocatedUnfairLock(initialState: [String: String]())
+    private static let names = Locale(identifier: "zh_Hans")
+
     static func title(_ code: String) -> String {
         if code == "all" || code == "multi" { return String(localized: "多语言") }
         if code == "other" { return String(localized: "其他语言") }
         if code.isEmpty { return String(localized: "未指定语言") }
-        return Locale(identifier: "zh_Hans").localizedString(forIdentifier: code) ?? code.uppercased()
+        if let cached = titles.withLock({ $0[code] }) { return cached }
+        let title = names.localizedString(forIdentifier: code) ?? code.uppercased()
+        titles.withLock { $0[code] = title }
+        return title
     }
 }
 

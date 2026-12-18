@@ -127,8 +127,8 @@ struct GlobalSearchView: View {
         case source(String)
     }
 
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @EnvironmentObject private var downloads: DownloadedContent
     @StateObject private var model = GlobalSearchModel()
     @Binding var query: String

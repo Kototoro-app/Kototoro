@@ -99,7 +99,7 @@ final class RepositoryManagementTests: XCTestCase {
         search.tap()
         search.typeText(query)
 
-        for title in ["源", "仓库", "扩展"] {
+        for title in ["来源", "仓库", "扩展"] {
             tabs.buttons[title].tap()
             XCTAssertTrue(tabs.buttons[title].isSelected, app.debugDescription)
             let matchingSearch = app.searchFields.matching(NSPredicate(format: "value == %@", query)).firstMatch

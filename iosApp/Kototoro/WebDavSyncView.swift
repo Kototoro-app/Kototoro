@@ -80,7 +80,7 @@ enum WebDavConfig {
 }
 
 struct WebDavSyncView: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @AppStorage(WebDavConfig.serverKey) private var server = ""
     @AppStorage(WebDavConfig.pathKey) private var path = ""
     @AppStorage(WebDavConfig.userKey) private var user = ""

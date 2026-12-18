@@ -15,7 +15,7 @@ private struct SourceChangeResultGroup: Identifiable {
 
 /// Source selection and multi-source parallel search reuse the global search pipeline.
 struct SourceChangeView: View {
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @AppStorage("sources.showAdult") private var showAdult = false
     let runtime: IosSources
@@ -31,7 +31,7 @@ struct SourceChangeView: View {
     @State private var sourcesChosen = false
     @State private var showingSourceFilter = false
     @State private var expandedSources: Set<String> = []
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     /// Whether the work is a favourite or was read: only then is "keep original" meaningful.
     @State private var hasRecords = false
 
@@ -310,7 +310,7 @@ private struct SourceChangeResultsGrid: View {
 }
 
 private struct SourceChangeConfirmView: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @StateObject private var model: SourceDetailsModel
     @State private var keepOriginal = false
     @State private var isSaving = false

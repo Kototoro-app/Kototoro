@@ -161,7 +161,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return {"id": item_id, "type": kind, "name": title, "name_cn": title,
                 "summary": "这是本地推荐测试资料，讲述主角与同伴踏上旅程、相互扶持并探索未知世界的故事。" * 10,
                 "images": {"medium": f"{BASE}/cover.jpg", "large": f"{BASE}/cover.jpg"},
-                "rating": {"score": 8.5}, "date": "2026-10-01", "eps": 12,
+                # A week ago, so works stay inside the sites' "recent" windows (new releases: the last 30 days)
+                # whatever day the fixture runs; a fixed date fell out of them.
+                "rating": {"score": 8.5}, "date": (datetime.date.today() - datetime.timedelta(days=7)).isoformat(),
+                "eps": 12,
                 "tags": [{"name": "冒险"}, {"name": "奇幻"}], "infobox": [{"key": "导演", "value": "测试导演"}]}
 
     def reply(self, payload):

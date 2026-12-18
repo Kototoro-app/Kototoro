@@ -473,8 +473,8 @@ struct TrackingWorkLanding: View {
     @ObservedObject var matcher: TrackingSourceMatcher
     let item: IosTrackingItem
     let tracking: IosTracking
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("community_enabled") private var communityEnabled = false
     @State private var relatedSelection: TrackingPreviewSelection?
@@ -778,8 +778,8 @@ struct TrackingWorkLanding: View {
 struct TrackingSourcesSection: View {
     @ObservedObject var entry: SourceDetailsEntry
     @ObservedObject var matcher: TrackingSourceMatcher
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("tracking.work.autoBind") private var autoBind = true
     @AppStorage("tracking.work.useMetadata") private var useMetadata = true

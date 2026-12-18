@@ -1,4 +1,5 @@
 import KototoroShared
+import os
 import SwiftUI
 
 /// The user's languages for default source selection: multilingual extensions start with only these enabled.
@@ -12,16 +13,27 @@ enum SourceLanguage {
         return code(of: value).map(preferred.contains) ?? false
     }
 
+    /// A catalog has thousands of sources but only a few dozen locales, and lists ask again on every filter pass:
+    /// each answer builds a `Locale` and queries ICU once, then is reused. The app restarts on a language change.
+    private static let codes = OSAllocatedUnfairLock(initialState: [String: String?]())
+    private static let titles = OSAllocatedUnfairLock(initialState: [String: String]())
+
     static func code(of identifier: String) -> String? {
+        if let cached = codes.withLock({ $0[identifier] }) { return cached }
         let normalized = identifier.replacingOccurrences(of: "_", with: "-")
-        return Locale(identifier: normalized).language.languageCode?.identifier.lowercased()
+        let code = Locale(identifier: normalized).language.languageCode?.identifier.lowercased()
             ?? normalized.split(separator: "-").first.map { String($0).lowercased() }
+        codes.withLock { $0[identifier] = .some(code) }
+        return code
     }
 
     static func title(_ locale: String) -> String {
+        if let cached = titles.withLock({ $0[locale] }) { return cached }
         let value = locale.lowercased()
-        if value.isEmpty || value == "all" || value == "multi" { return String(localized: "多语言") }
-        return Locale.current.localizedString(forIdentifier: locale.replacingOccurrences(of: "_", with: "-")) ?? locale
+        let title = value.isEmpty || value == "all" || value == "multi" ? String(localized: "多语言")
+            : Locale.current.localizedString(forIdentifier: locale.replacingOccurrences(of: "_", with: "-")) ?? locale
+        titles.withLock { $0[locale] = title }
+        return title
     }
 }
 
@@ -139,8 +151,8 @@ struct SpaceMenu: View {
 private struct SpaceSwitcherPresentation: ViewModifier {
     let resume: (CategoryContent) -> Void
     @AppStorage(ContentSpace.key) private var kind = ""
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @State private var presented = false
     @State private var pendingResume: CategoryContent?
 
@@ -157,8 +169,8 @@ private struct SpaceSwitcherPresentation: ViewModifier {
                     pendingResume = CategoryContent(content: entry.content)
                     presented = false
                 }
-                .environmentObject(library)
-                .environmentObject(sources)
+                .environment(library)
+                .environment(sources)
                 .presentationDetents([.height(540), .large])
                 .presentationDragIndicator(.visible)
             }
@@ -186,8 +198,8 @@ private struct ContentSpacePanel: View {
     @Binding var selection: String
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
     let resume: (IosLibraryEntry) -> Void
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -356,8 +368,7 @@ struct SpaceEmptyView: View {
 struct SourceToggleRow: View {
     var provider: String? = nil
     let source: IosSource
-    @EnvironmentObject private var sources: SourcesModel
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(SourcesModel.self) private var sources
     @State private var migration: LibraryMigrationRequest?
 
     var body: some View {
@@ -380,6 +391,8 @@ struct SourceToggleRow: View {
         .contextMenu {
             if source.ecosystem != "LOCAL" {
                 Button("迁移此来源的收藏与历史", systemImage: "arrow.triangle.swap") {
+                    // Read when tapped: observing the library would redraw every switch on each library change.
+                    let library = LibraryModel.shared
                     migration = LibraryMigrationRequest(contents: (library.favourites + library.history)
                         .map(\.content).filter { $0.sourceName == source.name })
                 }
@@ -395,12 +408,14 @@ struct SourceToggleRow: View {
 struct SourceGroupHeader: View {
     let title: String
     let members: [IosSource]
+    /// Counted by a caller that already holds the members as `SourceFacts`, without bridging each name again.
+    var enabledCount: Int? = nil
     // The extension details page reuses the header without a disclosure.
     var disclosure: (key: String, expanded: Binding<Bool>)?
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
 
     var body: some View {
-        let enabled = members.filter(sources.isEnabled).count
+        let enabled = enabledCount ?? members.filter(sources.isEnabled).count
         let label = HStack {
             Text(title).lineLimit(1)
             Text("\(enabled)/\(members.count)").monospacedDigit().foregroundStyle(.secondary)
@@ -495,7 +510,7 @@ struct SourceTile: View {
 
 /// Drag to arrange the browse order (all enabled sources; pinned ones stay in their own section on top).
 struct SourceOrderSheet: View {
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @State private var pinned: [IosSource] = []
     @State private var others: [IosSource] = []

@@ -338,8 +338,8 @@ enum DetailsTitlePolicy {
 /// that entry, or the source the reader picks from the background matches — without pushing another page. Either way
 /// a bound tracking work's characters, staff and related works are shown with it.
 struct SourceDetailsView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @StateObject private var entry: SourceDetailsEntry
     private let runtime: IosSources?
     private let autoResume: Bool
@@ -380,8 +380,8 @@ struct SourceDetailsView: View {
 
 /// The source work part of the details page: chapters, reading or playing, favourites, downloads and tracking.
 struct SourceWorkDetailsView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @StateObject private var model: SourceDetailsModel
     @ObservedObject private var entry: SourceDetailsEntry

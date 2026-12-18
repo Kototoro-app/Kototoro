@@ -24,7 +24,7 @@ struct SourceSettingsView: View {
     let runtime: IosSources
     let source: IosSource
     var onSettingsChanged: () -> Void = {}
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @State private var screen: IosPreferenceScreen?
     @State private var unsupported = false
