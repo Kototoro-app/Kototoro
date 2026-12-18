@@ -255,7 +255,12 @@ class ContentSourcesRepository @Inject constructor(
         })
     }
 
-    suspend fun getEnabledSources(): List<ContentSource> {
+    suspend fun getEnabledSources(): List<ContentSource> = getEnabledSources(allTvBoxRepositories = false)
+
+    /** A search-only expansion, not a mutation of the active Browse repository. */
+    suspend fun getEnabledSourcesAcrossTvBoxRepositories(): List<ContentSource> = getEnabledSources(allTvBoxRepositories = true)
+
+    private suspend fun getEnabledSources(allTvBoxRepositories: Boolean): List<ContentSource> {
         normalizeAllEnabledFlagIfNeeded()
         assimilateNewSources()
         reconcileLocks()
@@ -293,7 +298,7 @@ class ContentSourcesRepository @Inject constructor(
                 // enabled" does not count, since it never asked about this source.
                 val explicitlyEnabled = dao.findAll().filter { it.isEnabled }.mapToSet { it.source }
                 list.retainAll { !it.isBroken || it.name in explicitlyEnabled }
-                list.retainAll { it.isVisibleForTvBoxRepository(jsonSnapshot.activeRepositoryId) }
+                list.retainTvBoxScope(jsonSnapshot.activeRepositoryId, allTvBoxRepositories)
 
                 canonicalizeSourcesByName(list)
             }
@@ -407,11 +412,17 @@ class ContentSourcesRepository @Inject constructor(
             preferredId = settings.activeTvBoxRepositoryId,
         )
         return EnabledJsonSourcesSnapshot(
-            sources = entities
-                .filter { TVBoxRepositorySelector.isVisible(it.type, it.config, selection.activeId) }
-                .map(::JsonContentSource),
+            sources = entities.map(::JsonContentSource),
             activeRepositoryId = selection.activeId,
         )
+    }
+
+    suspend fun getPinnedEnabledSourcesAcrossTvBoxRepositories(): List<ContentSource> {
+        val enabled = getEnabledSourcesAcrossTvBoxRepositories()
+        val pinnedIds = dao.findAllPinned().mapToSet { it.source }
+        return enabled.filter { source ->
+            (source.unwrap() as? JsonContentSource)?.isPinned ?: (source.name in pinnedIds)
+        }
     }
 
     suspend fun getPinnedSources(): Set<ContentSource> {
@@ -430,17 +441,11 @@ class ContentSourcesRepository @Inject constructor(
     }
 
     suspend fun getDisabledSources(): Set<ContentSource> {
+        normalizeAllEnabledFlagIfNeeded()
         assimilateNewSources()
-        if (settings.isAllSourcesEnabled) {
-            return emptySet()
-        }
-        val result = getAllAvailableSourcesUnfiltered().toMutableSet()
-        val enabled = dao.findAllEnabledNames()
-        for (name in enabled) {
-            val source = name.toContentSourceOrNull() ?: continue
-            result.remove(source)
-        }
-        return canonicalizeSourcesByName(result.toList()).toSet()
+        reconcileLocks()
+        val disabledNames = dao.findAll().filterNot { it.isEnabled }.mapToSet { it.source }
+        return explicitlyDisabledSources(getAllAvailableSourcesUnfiltered(), disabledNames)
     }
 
     suspend fun queryParserSources(
@@ -1608,14 +1613,6 @@ class ContentSourcesRepository @Inject constructor(
         isNsfwContentDisabled
     }
 
-    private fun ContentSource.isVisibleForTvBoxRepository(activeId: String?): Boolean {
-        return when (val source = unwrap()) {
-            is JsonContentSource -> source.isVisibleForTvBoxRepository(activeId)
-            is JsonSourceListSource -> source.isVisibleForTvBoxRepository(activeId)
-            else -> true
-        }
-    }
-
     private data class EnabledJsonSourcesSnapshot(
         val sources: List<JsonContentSource>,
         val activeRepositoryId: String?,
@@ -1722,5 +1719,26 @@ class ContentSourcesRepository @Inject constructor(
                 putIfAbsent(source.mangaSource.name, source)
             }
         }.values.toList()
+    }
+}
+
+/** Never infer disabled from repository, language or other visibility filters. */
+internal fun explicitlyDisabledSources(inventory: List<ContentSource>, disabledNativeIds: Set<String>): Set<ContentSource> =
+    inventory.filterTo(LinkedHashSet()) { source ->
+        // JSON rows own their enable flag even if there is a conflicting native bookkeeping row.
+        val json = source.unwrap() as? JsonContentSource
+        if (json != null) !json.isEnabled else source.name in disabledNativeIds
+    }
+
+
+internal fun MutableList<ContentSource>.retainTvBoxScope(activeId: String?, allRepositories: Boolean) {
+    if (!allRepositories) retainAll { it.isVisibleForTvBoxRepository(activeId) }
+}
+
+private fun ContentSource.isVisibleForTvBoxRepository(activeId: String?): Boolean {
+    return when (val source = unwrap()) {
+        is JsonContentSource -> source.isVisibleForTvBoxRepository(activeId)
+        is JsonSourceListSource -> source.isVisibleForTvBoxRepository(activeId)
+        else -> true
     }
 }

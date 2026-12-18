@@ -42,6 +42,17 @@ class SourceHealthUseCaseTest {
     }
 
     @Test
+    fun `migration distinguishes locked off from disabled but changeable`() = runTest {
+        coEvery { repository.getDisabledSources() } returns setOf(loadedMihon)
+        for (state in listOf(false, null)) {
+            every { repository.lockState(loadedMihon.name) } returns state
+            val row = SourceHealthUseCase(database, repository)().first { it.source.name == loadedMihon.name }
+            assertEquals(SourceHealthStatus.DISABLED, row.status)
+            assertEquals(state == false, row.lockedOff)
+        }
+    }
+
+    @Test
     fun `loaded extension source is healthy and carries the resolved source`() = runTest {
         val health = SourceHealthUseCase(database, repository)().associateBy { it.source.name }
         assertEquals(SourceHealthStatus.HEALTHY, health.getValue("MIHON_42").status)

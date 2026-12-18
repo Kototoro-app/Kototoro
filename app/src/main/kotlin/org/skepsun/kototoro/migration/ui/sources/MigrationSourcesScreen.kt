@@ -102,7 +102,9 @@ fun MigrationSourcesScreen(
                 item { GroupHeader(stringResource(R.string.migration_health_disabled)) }
                 items(state.disabled, key = { it.source.name }) { health ->
                     SourceRow(health, onClick = { picking = health }) {
-                        TvTextButton(onClick = { onEnable(health) }) { Text(stringResource(R.string.enable)) }
+                        if (!health.lockedOff) {
+                            TvTextButton(onClick = { onEnable(health) }) { Text(stringResource(R.string.enable)) }
+                        }
                     }
                 }
             }
@@ -232,7 +234,8 @@ private fun statusSummary(health: SourceHealth): String? = when (health.status) 
     SourceHealthStatus.SUSPICIOUS -> stringResource(R.string.migration_health_suspicious_summary) +
         (refreshErrorText(RefreshError.parse(health.errorSummary))?.let { " · $it" } ?: "")
     SourceHealthStatus.DISABLED ->
-        pluralStringResource(R.plurals.migration_health_disabled_summary, health.favouriteCount, health.favouriteCount)
+        if (health.lockedOff) stringResource(R.string.migration_source_locked_off, health.favouriteCount)
+        else pluralStringResource(R.plurals.migration_health_disabled_summary, health.favouriteCount, health.favouriteCount)
     SourceHealthStatus.HEALTHY -> null
 }
 

@@ -99,4 +99,7 @@
     <string name="source_groups_updated">分组已更新</string>
     <string name="source_groups_newer_schema">此分组文件来自更新的版本，请更新应用。</string>
     <string name="source_groups_confirm_domains">域名重写（%1$d 个源）：</string>
+    <string name="search_all_tvbox_repositories">搜索所有 TVBox 仓库</string>
+    <string name="search_all_tvbox_repositories_hint">包含其他仓库中已启用的来源，不更改浏览页当前仓库。</string>
+    <string name="migration_source_locked_off">已收藏 %1$d 部 · 已锁定为禁用，请先在来源管理中解锁。</string>
 </resources>

@@ -44,6 +44,7 @@ data class SourceHealth(
     val contentIds: List<Long>,
     /** Website of the entries, shown instead of an opaque id when the source is gone. */
     val siteHint: String? = null,
+    val lockedOff: Boolean = false,
 ) {
     val favouriteCount: Int get() = contentIds.size
 }

@@ -99,4 +99,7 @@
     <string name="source_groups_delete_confirm">要刪除群組 \"%1$s\" 嗎？</string>
     <string name="source_groups_updated">群組已更新</string>
     <string name="source_groups_newer_schema">此群組檔案來自較新版本，請更新應用程式。</string>
+    <string name="search_all_tvbox_repositories">搜尋所有 TVBox 儲存庫</string>
+    <string name="search_all_tvbox_repositories_hint">包含其他儲存庫中已啟用的來源，不變更瀏覽頁目前的儲存庫。</string>
+    <string name="migration_source_locked_off">已收藏 %1$d 部 · 已鎖定為停用，請先在來源管理中解鎖。</string>
 </resources>

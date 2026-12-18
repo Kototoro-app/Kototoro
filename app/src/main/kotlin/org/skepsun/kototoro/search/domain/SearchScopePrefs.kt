@@ -36,6 +36,7 @@ class SearchScopePrefs(private val prefs: SharedPreferences) {
             sourceTypes = sourceTypes,
             contentKinds = contentKinds,
             pinnedOnly = pinnedOnly,
+            allTvBoxRepositories = prefs.getBoolean(AppSettings.KEY_SEARCH_SCOPE_ALL_TVBOX_REPOS, false),
             hideEmpty = hideEmpty,
             languagePresetId = languagePresetId,
         ).normalized()
@@ -56,6 +57,7 @@ class SearchScopePrefs(private val prefs: SharedPreferences) {
                 normalized.contentKinds.mapTo(mutableSetOf()) { kind -> kind.name },
             )
             putBoolean(AppSettings.KEY_SEARCH_SCOPE_PINNED_ONLY, normalized.pinnedOnly)
+            putBoolean(AppSettings.KEY_SEARCH_SCOPE_ALL_TVBOX_REPOS, normalized.allTvBoxRepositories)
             putBoolean(AppSettings.KEY_SEARCH_SCOPE_HIDE_EMPTY, normalized.hideEmpty)
             putLong(AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID, normalized.languagePresetId)
         }

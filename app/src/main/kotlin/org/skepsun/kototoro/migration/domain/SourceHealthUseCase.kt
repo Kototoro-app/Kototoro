@@ -48,6 +48,7 @@ class SourceHealthUseCase @Inject constructor(
         val tracks = rows.map { TrackSignal(it.trackResult, it.trackCheckTime, it.trackError) }
         val verdict = SourceHealthClassifier.classify(signals, tracks, now)
         val siteHint = if (signals.isUnresolved) rows.firstNotNullOfOrNull { hostOf(it.publicUrl) } else null
-        return SourceHealth(source, verdict.status, verdict.errorSummary, rows.map { it.id }, siteHint)
+        val lockedOff = verdict.status == SourceHealthStatus.DISABLED && sourcesRepository.lockState(name) == false
+        return SourceHealth(source, verdict.status, verdict.errorSummary, rows.map { it.id }, siteHint, lockedOff)
     }
 }

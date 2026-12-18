@@ -99,4 +99,7 @@
     <string name="source_groups_updated">Group updated</string>
     <string name="source_groups_newer_schema">This group file is from a newer version. Update the app.</string>
     <string name="source_groups_confirm_domains">Domain overrides (%1$d sources):</string>
+    <string name="search_all_tvbox_repositories">Search all TVBox repositories</string>
+    <string name="search_all_tvbox_repositories_hint">Include enabled sources from other repositories. Browse keeps its current repository.</string>
+    <string name="migration_source_locked_off">%1$d saved · Locked off. Unlock this source in source management before enabling it.</string>
 </resources>

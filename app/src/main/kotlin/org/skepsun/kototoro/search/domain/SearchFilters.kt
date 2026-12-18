@@ -18,7 +18,11 @@ data class SearchFilters(
     val pinnedOnly: Boolean = false,
     val hideEmpty: Boolean = false,
     val languagePresetId: Long = PRESET_FOLLOW_GLOBAL,
+    val allTvBoxRepositories: Boolean = false,
 ) {
+
+    val supportsTvBoxScope: Boolean get() = SourceType.JSON_TVBOX in sourceTypes && SearchContentKind.VIDEO in contentKinds
+    val searchesAllTvBoxRepositories: Boolean get() = allTvBoxRepositories && supportsTvBoxScope
 
     fun normalized(): SearchFilters = copy(
         sourceTypes = sourceTypes.ifEmpty { ALL_SOURCE_TYPES },
