@@ -72,6 +72,8 @@ final class SourcesModel {
     struct BrowseInventory {
         var kinds = Set<String>()
         var pins: [IosSource] = []
+        /// Enabled sources that are not pinned, most recently used first, then in manual order.
+        var others: [IosSource] = []
         var hasOnlineSource = false
     }
     /// Written while a view's body reads `browseInventory`, so it must not be observed: a tracked write there would
@@ -87,9 +89,17 @@ final class SourcesModel {
         for source in sources where isEnabled(source) && (showAdult || !source.isAdult) {
             inventory.kinds.insert(source.mediaKind)
             if !inventory.hasOnlineSource && source.kind != "local" { inventory.hasOnlineSource = true }
-            if isPinned(source) { inventory.pins.append(source) }
+            if isPinned(source) { inventory.pins.append(source) } else { inventory.others.append(source) }
         }
         inventory.pins = ordered(inventory.pins)
+        // Read each source's keys once: a large catalog would otherwise bridge every name twice per comparison.
+        inventory.others = inventory.others.enumerated().map { offset, source -> (IosSource, Int64, Int32, Int) in
+            let setting = settings[source.name]
+            return (source, setting?.lastUsedAt ?? 0, setting?.sortKey ?? Int32.max, offset)
+        }.sorted { lhs, rhs in
+            if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
+            return lhs.2 != rhs.2 ? lhs.2 < rhs.2 : lhs.3 < rhs.3
+        }.map(\.0)
         inventoryCache = (key, inventory)
         return inventory
     }
