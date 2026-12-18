@@ -78,13 +78,14 @@ class AppSettingsNavIndicatorMigrationTest {
 	}
 
 	@Test
-	fun `fresh install has no stored flags and gets labels below, full width off`() {
+	fun `fresh install has no stored flags and gets labels below, full width on`() {
 		val settings = freshSettings()
 
 		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_BELOW
-		settings.isNavFullWidth shouldBe false
+		settings.isNavFullWidth shouldBe true
 		values[AppSettings.KEY_NAV_INDICATOR_STYLE] shouldBe NavIndicatorStyle.LABELS_BELOW.name
-		values[AppSettings.KEY_NAV_FULL_WIDTH] shouldBe false
+		values[AppSettings.KEY_NAV_FULL_WIDTH] shouldBe true
+		values[AppSettings.KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED] shouldBe true
 	}
 
 	@Test
@@ -99,13 +100,13 @@ class AppSettingsNavIndicatorMigrationTest {
 	}
 
 	@Test
-	fun `persisted pill without the ios full-width default maps to labels at the right`() {
+	fun `persisted pill without the ios full-width default maps to labels at the right and migrates to full width`() {
 		val settings = freshSettings()
 		values[AppSettings.KEY_INTERFACE_STYLE] = InterfaceStyle.MATERIAL_3_EXPRESSIVE.name
 		values[AppSettings.KEY_NAV_EXPRESSIVE_PILL] = true
 
 		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_RIGHT
-		settings.isNavFullWidth shouldBe false
+		settings.isNavFullWidth shouldBe true
 	}
 
 	@Test
@@ -119,10 +120,43 @@ class AppSettingsNavIndicatorMigrationTest {
 	}
 
 	@Test
-	fun `pill with full width explicitly off maps to labels at the right`() {
+	fun `pill with full width explicitly off maps to labels at the right and migrates to full width`() {
 		val settings = freshSettings()
 		values[AppSettings.KEY_NAV_EXPRESSIVE_PILL] = true
 		values[AppSettings.KEY_NAV_INDICATOR_FULL_WIDTH] = false
+
+		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_RIGHT
+		settings.isNavFullWidth shouldBe true
+	}
+
+	@Test
+	fun `legacy full width explicitly off without pill maps to labels below and migrates to full width`() {
+		val settings = freshSettings()
+		values[AppSettings.KEY_NAV_INDICATOR_FULL_WIDTH] = false
+
+		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_BELOW
+		settings.isNavFullWidth shouldBe true
+	}
+
+	@Test
+	fun `pre-existing user with full width off is migrated once to full width on`() {
+		val settings = freshSettings()
+		values[AppSettings.KEY_NAV_INDICATOR_STYLE] = NavIndicatorStyle.LABELS_BELOW.name
+		values[AppSettings.KEY_NAV_FULL_WIDTH] = false
+
+		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_BELOW
+		settings.isNavFullWidth shouldBe true
+		values[AppSettings.KEY_NAV_FULL_WIDTH] shouldBe true
+		values[AppSettings.KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED] shouldBe true
+	}
+
+	@Test
+	fun `existing user who disables full width after migration keeps it off`() {
+		val settings = freshSettings()
+		values[AppSettings.KEY_NAV_INDICATOR_STYLE] = NavIndicatorStyle.LABELS_RIGHT.name
+		values[AppSettings.KEY_NAV_FULL_WIDTH] = false
+		values[AppSettings.KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED] = true
+		values[AppSettings.KEY_NAV_EXPRESSIVE_PILL] = true
 
 		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_RIGHT
 		settings.isNavFullWidth shouldBe false
@@ -133,6 +167,7 @@ class AppSettingsNavIndicatorMigrationTest {
 		val settings = freshSettings()
 		values[AppSettings.KEY_NAV_INDICATOR_STYLE] = NavIndicatorStyle.LABELS_RIGHT.name
 		values[AppSettings.KEY_NAV_FULL_WIDTH] = true
+		values[AppSettings.KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED] = true
 		values[AppSettings.KEY_NAV_EXPRESSIVE_PILL] = true
 
 		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_RIGHT
