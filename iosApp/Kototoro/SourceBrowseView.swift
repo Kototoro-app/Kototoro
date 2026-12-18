@@ -701,15 +701,19 @@ final class CoverCache: @unchecked Sendable {
         cache.object(forKey: key(content))
     }
 
-    private func urlKey(_ url: URL) -> NSString { "url|\(url.absoluteString)" as NSString }
-
-    func image(for url: URL) -> UIImage? {
-        cache.object(forKey: urlKey(url))
+    /// URL artwork is keyed by its decoded size too: a 220 px mosaic tile must not be stretched over a 1000 px lead,
+    /// and a 1000 px lead must not be kept in memory for a 220 px tile.
+    private func urlKey(_ url: URL, maxPixelSize: Int) -> NSString {
+        "url|\(maxPixelSize)|\(url.absoluteString)" as NSString
     }
 
-    func store(_ image: UIImage, for url: URL) {
+    func image(for url: URL, maxPixelSize: Int) -> UIImage? {
+        cache.object(forKey: urlKey(url, maxPixelSize: maxPixelSize))
+    }
+
+    func store(_ image: UIImage, for url: URL, maxPixelSize: Int) {
         let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? Int(image.size.width * image.size.height * 4)
-        cache.setObject(image, forKey: urlKey(url), cost: cost)
+        cache.setObject(image, forKey: urlKey(url, maxPixelSize: maxPixelSize), cost: cost)
     }
 
     func clear() {
@@ -773,6 +777,68 @@ final class CoverCache: @unchecked Sendable {
     }
 }
 
+/// One request per key however many views wait for it. The request is cancelled only once every waiting view has
+/// gone, so artwork scrolled away still leaves the request queue, while the same cover shown twice (the lead, a
+/// rail and a genre tile) is downloaded and decoded once.
+@MainActor final class SharedRequests<Key: Hashable, Value: Sendable> {
+    private final class Waiter { var released = false }
+    private var entries: [Key: (task: Task<Value, Error>, waiters: Int)] = [:]
+
+    /// Static stores are created outside the main actor; nothing is shared until `value(for:)` runs on it.
+    nonisolated init() {}
+
+    func value(for key: Key, _ start: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        let task: Task<Value, Error>
+        if let entry = entries[key] {
+            task = entry.task
+            entries[key]?.waiters += 1
+        } else {
+            task = Task.detached(priority: .userInitiated, operation: start)
+            entries[key] = (task, 1)
+        }
+        let waiter = Waiter()
+        return try await withTaskCancellationHandler {
+            defer { release(key, task, waiter) }
+            return try await task.value
+        } onCancel: {
+            Task { @MainActor in self.release(key, task, waiter) }
+        }
+    }
+
+    private func release(_ key: Key, _ task: Task<Value, Error>, _ waiter: Waiter) {
+        guard !waiter.released, let entry = entries[key], entry.task == task else { return }
+        waiter.released = true
+        if entry.waiters <= 1 {
+            entries[key] = nil
+            task.cancel()
+        } else {
+            entries[key]?.waiters -= 1
+        }
+    }
+}
+
+/// Tracking-site artwork by URL and decoded size: memory, then the disk cache, then the network.
+@MainActor enum TrackingCoverLoader {
+    private struct DecodeKey: Hashable { let url: URL; let maxPixelSize: Int }
+    /// Shared by every size of one URL, so a lead and a rail showing the same cover download it once.
+    private nonisolated static let downloads = SharedRequests<URL, Data>()
+    private nonisolated static let decodes = SharedRequests<DecodeKey, UIImage>()
+
+    static func image(url: URL, maxPixelSize: Int) async throws -> UIImage {
+        if let cached = CoverCache.shared.image(for: url, maxPixelSize: maxPixelSize) { return cached }
+        return try await decodes.value(for: DecodeKey(url: url, maxPixelSize: maxPixelSize)) {
+            let data = try await downloads.value(for: url) {
+                try await gated(RequestGate.covers, priority: 1) { try await CoverCache.loadData(url) }
+            }
+            let image = try await gated(RequestGate.coverDecoding, priority: 1) {
+                try await CoverCache.decode(data, maxPixelSize: maxPixelSize)
+            }
+            await MainActor.run { CoverCache.shared.store(image, for: url, maxPixelSize: maxPixelSize) }
+            return image
+        }
+    }
+}
+
 /// Loads tracking artwork through [CoverCache] (memory + disk) with required headers such as Douban's Referer.
 struct TrackingCoverImage<Placeholder: View>: View {
     let urlString: String?
@@ -784,8 +850,9 @@ struct TrackingCoverImage<Placeholder: View>: View {
     private var url: URL? { urlString.flatMap(URL.init(string:)) }
 
     var body: some View {
-        let key = urlString ?? ""
-        let displayed = (loadedKey == key ? image : nil) ?? url.flatMap { CoverCache.shared.image(for: $0) }
+        let key = "\(maxPixelSize)|\(urlString ?? "")"
+        let displayed = (loadedKey == key ? image : nil)
+            ?? url.flatMap { CoverCache.shared.image(for: $0, maxPixelSize: maxPixelSize) }
         Group {
             if let displayed {
                 Image(uiImage: displayed)
@@ -797,19 +864,10 @@ struct TrackingCoverImage<Placeholder: View>: View {
         }
         .task(id: key) {
             guard let url else { image = nil; loadedKey = key; return }
-            if let cached = CoverCache.shared.image(for: url) {
-                image = cached
-                loadedKey = key
-                return
-            }
             if loadedKey != key { image = nil }
             do {
-                let data = try await gated(RequestGate.covers, priority: 1) { try await CoverCache.loadData(url) }
-                let decoded = try await gated(RequestGate.coverDecoding, priority: 1) {
-                    try await CoverCache.decode(data, maxPixelSize: maxPixelSize)
-                }
+                let decoded = try await TrackingCoverLoader.image(url: url, maxPixelSize: maxPixelSize)
                 guard !Task.isCancelled else { return }
-                CoverCache.shared.store(decoded, for: url)
                 image = decoded
                 loadedKey = key
             } catch {

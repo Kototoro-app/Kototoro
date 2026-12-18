@@ -665,6 +665,13 @@ private struct ExtensionIcon: View {
         }.frame(width: size, height: size).background(color.opacity(0.1), in: .rect(cornerRadius: size * 0.25))
             .accessibilityHidden(true)
             .task(id: ArtworkID(package: url, declared: declaredURL, source: cachedSource?.name)) {
+                // A row scrolled back into view shows its icon from memory at once instead of blanking first.
+                if let remembered = (cachedSource.flatMap { SourceIconStore.shared.cached($0) })
+                    ?? (declaredURL.flatMap { MarketIconLoader.shared.cached($0) })
+                    ?? (url.flatMap { ExtensionIconLoader.cached($0) }) {
+                    image = remembered
+                    return
+                }
                 image = nil
                 var loaded: UIImage?
                 if let cachedSource { loaded = await SourceIconStore.shared.cachedOnly(cachedSource) }
@@ -692,6 +699,8 @@ private final class MarketIconLoader {
         failures.countLimit = 160
     }
 
+    func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+
     func load(_ url: URL) async -> UIImage? {
         let key = url as NSURL
         if let image = memory.object(forKey: key) { return image }
@@ -716,6 +725,21 @@ private final class NoIconRedirect: NSObject, URLSessionTaskDelegate, @unchecked
 }
 
 private enum ExtensionIconLoader {
+    /// Decoded icons by URL: without it every row scrolled back into view read, hashed and decoded its file again.
+    private static let memory: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 300
+        return cache
+    }()
+    /// One load per icon however many rows (the list, a details sheet) ask for it at once.
+    private static let requests = SharedRequests<String, UIImage?>()
+
+    private static func memoryKey(_ url: URL, declared: Bool) -> String { "\(declared)|\(url.absoluteString)" }
+
+    static func cached(_ url: URL, declared: Bool = false) -> UIImage? {
+        memory.object(forKey: memoryKey(url, declared: declared) as NSString)
+    }
+
     private static let declaredSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -727,7 +751,14 @@ private enum ExtensionIconLoader {
     }()
 
     static func load(_ url: URL, declared: Bool = false) async -> UIImage? {
-        try? await withReaderStorage { await loadOwned(url, declared: declared) }
+        let key = memoryKey(url, declared: declared)
+        if let image = memory.object(forKey: key as NSString) { return image }
+        let loaded = try? await requests.value(for: key) {
+            (try? await withReaderStorage { await loadOwned(url, declared: declared) }) ?? nil
+        }
+        guard let image = loaded ?? nil else { return nil }
+        memory.setObject(image, forKey: key as NSString)
+        return image
     }
 
     private static func loadOwned(_ url: URL, declared: Bool) async -> UIImage? {

@@ -91,9 +91,8 @@ enum DetailsArtwork {
             return try? await CoverImage.image(runtime: runtime, content: content)
         case let .remote(string, _, _):
             guard let url = string.flatMap(URL.init(string:)) else { return nil }
-            if let cached = CoverCache.shared.image(for: url) { return cached }
-            guard let data = try? await CoverCache.loadData(url) else { return nil }
-            return try? await CoverCache.decode(data, maxPixelSize: 600)
+            // The same 600 px artwork the page's own cover view requests, so both share one load.
+            return try? await TrackingCoverLoader.image(url: url, maxPixelSize: 600)
         }
     }
 }
