@@ -16,6 +16,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import java.text.NumberFormat
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +63,7 @@ fun ChapterListCard(
     /** Falls back to the chapter's first page when the source gives it no artwork. */
     showFirstPageThumbnail: Boolean = false,
 ) = SharedChapterListCard(
-    item = item.cardData(),
+    item = item.cardData(includeVideoDuration = true),
     isSelected = isSelected,
     onClick = onClick,
     onLongClick = onLongClick,
@@ -222,9 +223,9 @@ private fun firstPageThumbnail(chapter: ContentChapter): (@Composable BoxScope.(
 }
 
 @Composable
-private fun ChapterListItem.cardData(): ChapterCardData {
+private fun ChapterListItem.cardData(includeVideoDuration: Boolean = false): ChapterCardData {
     val context = LocalContext.current
-    val stats = downloadedStats()
+    val stats = downloadedStats(includeVideoDuration)
     val statsText = stats?.let {
         listOfNotNull(
             it.pages?.let { pages -> context.resources.getQuantityString(R.plurals.chapter_pages_count, pages, pages) },
@@ -236,6 +237,7 @@ private fun ChapterListItem.cardData(): ChapterCardData {
                 )
             },
             it.bytes?.let { bytes -> Formatter.formatShortFileSize(context, bytes) },
+            it.durationMillis?.let { DateUtils.formatElapsedTime((it / 1_000L).coerceAtLeast(1L)) },
         ).joinToString(" • ").ifEmpty { null }
     }
     return ChapterCardData(
@@ -252,16 +254,22 @@ private fun ChapterListItem.cardData(): ChapterCardData {
 
 /** Page count and size of a downloaded chapter, read from local storage once the card is composed (#703). */
 @Composable
-private fun ChapterListItem.downloadedStats(): LocalChapterStats? {
+private fun ChapterListItem.downloadedStats(includeVideoDuration: Boolean): LocalChapterStats? {
     if (!isDownloaded) return null
     val context = LocalContext.current
     val resolver = remember(context.applicationContext) {
         EntryPointAccessors.fromApplication<ChapterThumbnailEntryPoint>(context.applicationContext)
             .localChapterStatsResolver
     }
-    return androidx.compose.runtime.key(chapter.id, chapter.url, videoStatsUri) {
+    return androidx.compose.runtime.key(chapter.id, chapter.url, videoStatsUri, includeVideoDuration) {
         produceState<LocalChapterStats?>(null) {
-            value = resolver.stats(chapter, videoStatsUri)
+            val stats = resolver.stats(chapter, videoStatsUri)
+            value = stats
+            if (!includeVideoDuration) return@produceState
+            resolver.videoDurationMillis(chapter, videoStatsUri)?.let { duration ->
+                value = stats?.copy(durationMillis = duration)
+                    ?: LocalChapterStats(pages = null, bytes = null, durationMillis = duration)
+            }
         }.value
     }
 }
