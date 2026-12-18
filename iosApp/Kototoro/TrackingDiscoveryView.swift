@@ -152,28 +152,37 @@ private struct TrackingDiscoveryDiskRecord: Codable, Sendable {
     private static var pages: [String: Entry] = [:]
     private static var lists: [String: ListEntry] = [:]
     private static var writesSincePrune = 0
+    /// Disk reads under way by cache key, so a rail's restore and its loader share one read and decode.
+    private static var pageReads: [String: Task<Entry?, Never>] = [:]
+    private static var listReads: [String: Task<ListEntry?, Never>] = [:]
 
-    static func cached(_ request: TrackingSectionRequest, page: Int, now: Date = Date()) -> CachedEntry? {
-        let key = request.cacheKey(page: page)
-        let ttl = freshness(for: request)
-        if let entry = pages[key] {
-            return CachedEntry(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < ttl)
-        }
-        let url = pageFileURL(for: request, page: page)
-        guard let record = readRecord(at: url, expectedKey: key) else { return nil }
-        guard let decoded = IosTrackingDiscovery.shared.decodePage(json: record.payload) else {
-            removeFile(at: url)
-            return nil
-        }
-        let entry = Entry(items: decoded.items.filter { $0.mediaKind == request.mediaKind },
-                          hasMore: decoded.hasMore,
-                          loadedAt: Date(timeIntervalSince1970: record.loadedAt))
-        pages[key] = entry
-        return CachedEntry(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < ttl)
+    /// A page already in memory. Never touches the disk, so view bodies and synchronous restores can call it.
+    static func memoryCached(_ request: TrackingSectionRequest, page: Int, now: Date = Date()) -> CachedEntry? {
+        guard let entry = pages[request.cacheKey(page: page)] else { return nil }
+        return CachedEntry(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < freshness(for: request))
     }
 
-    static func fresh(_ request: TrackingSectionRequest, page: Int, now: Date = Date()) -> Entry? {
-        cached(request, page: page, now: now).flatMap { $0.isFresh ? $0.entry : nil }
+    /// A page from memory, else from disk: the file read and the JSON decoding run off the main actor.
+    static func cached(_ request: TrackingSectionRequest, page: Int, now: Date = Date()) async -> CachedEntry? {
+        if let hit = memoryCached(request, page: page, now: now) { return hit }
+        let key = request.cacheKey(page: page)
+        let task: Task<Entry?, Never>
+        if let running = pageReads[key] {
+            task = running
+        } else {
+            let url = pageFileURL(for: request, page: page)
+            let mediaKind = request.mediaKind
+            task = Task { await readPage(at: url, key: key, mediaKind: mediaKind) }
+            pageReads[key] = task
+        }
+        let read = await task.value
+        if pageReads[key] == task { pageReads[key] = nil }
+        // A page loaded from the site while the file was read is newer; keep it.
+        if let entry = pages[key] ?? read {
+            if pages[key] == nil { pages[key] = entry }
+            return CachedEntry(entry: entry, isFresh: Date().timeIntervalSince(entry.loadedAt) < freshness(for: request))
+        }
+        return nil
     }
 
     /// One page from the site, kept in memory and persisted to disk; only works of the requested kind are returned.
@@ -185,9 +194,10 @@ private struct TrackingDiscoveryDiskRecord: Codable, Sendable {
         let entry = Entry(items: items, hasMore: result.hasMore, loadedAt: now)
         let key = request.cacheKey(page: page)
         pages[key] = entry
-        let payload = IosTrackingDiscovery.shared.encodePage(items: items, hasMore: result.hasMore)
-        writeRecord(TrackingDiscoveryDiskRecord(key: key, loadedAt: now.timeIntervalSince1970, payload: payload),
-                    to: pageFileURL(for: request, page: page))
+        let hasMore = result.hasMore
+        writeRecord(key: key, loadedAt: now, to: pageFileURL(for: request, page: page)) {
+            IosTrackingDiscovery.shared.encodePage(items: items, hasMore: hasMore)
+        }
         return entry
     }
 
@@ -237,28 +247,39 @@ private struct TrackingDiscoveryDiskRecord: Codable, Sendable {
         ["bookReleases", String(service), mediaKind, date, endpoint].joined(separator: "|")
     }
 
-    static func cachedList(key: String, freshness: TimeInterval, now: Date = Date()) -> CachedList? {
-        if let entry = lists[key] {
-            return CachedList(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < freshness)
-        }
-        let url = listFileURL(for: key)
-        guard let record = readRecord(at: url, expectedKey: key) else { return nil }
-        guard let items = IosTrackingDiscovery.shared.decodeItems(json: record.payload) else {
-            removeFile(at: url)
-            return nil
-        }
-        let entry = ListEntry(items: items, loadedAt: Date(timeIntervalSince1970: record.loadedAt))
-        lists[key] = entry
+    /// A list already in memory; never touches the disk.
+    static func memoryCachedList(key: String, freshness: TimeInterval, now: Date = Date()) -> CachedList? {
+        guard let entry = lists[key] else { return nil }
         return CachedList(entry: entry, isFresh: now.timeIntervalSince(entry.loadedAt) < freshness)
+    }
+
+    /// A list from memory, else from disk, read and decoded off the main actor.
+    static func cachedList(key: String, freshness: TimeInterval, now: Date = Date()) async -> CachedList? {
+        if let hit = memoryCachedList(key: key, freshness: freshness, now: now) { return hit }
+        let task: Task<ListEntry?, Never>
+        if let running = listReads[key] {
+            task = running
+        } else {
+            let url = listFileURL(for: key)
+            task = Task { await readList(at: url, key: key) }
+            listReads[key] = task
+        }
+        let read = await task.value
+        if listReads[key] == task { listReads[key] = nil }
+        if let entry = lists[key] ?? read {
+            if lists[key] == nil { lists[key] = entry }
+            return CachedList(entry: entry, isFresh: Date().timeIntervalSince(entry.loadedAt) < freshness)
+        }
+        return nil
     }
 
     @discardableResult
     static func storeList(_ items: [IosTrackingItem], key: String, loadedAt: Date = Date()) -> ListEntry {
         let entry = ListEntry(items: items, loadedAt: loadedAt)
         lists[key] = entry
-        let payload = IosTrackingDiscovery.shared.encodeItems(items: items)
-        writeRecord(TrackingDiscoveryDiskRecord(key: key, loadedAt: loadedAt.timeIntervalSince1970, payload: payload),
-                    to: listFileURL(for: key))
+        writeRecord(key: key, loadedAt: loadedAt, to: listFileURL(for: key)) {
+            IosTrackingDiscovery.shared.encodeItems(items: items)
+        }
         return entry
     }
 
@@ -295,24 +316,52 @@ private struct TrackingDiscoveryDiskRecord: Codable, Sendable {
         directory.appendingPathComponent("list_\(sha256Hex(key)).json")
     }
 
-    nonisolated private static func readRecord(at url: URL, expectedKey: String) -> TrackingDiscoveryDiskRecord? {
-        ioQueue.sync {
-            guard let data = try? Data(contentsOf: url) else { return nil }
-            guard let record = try? JSONDecoder().decode(TrackingDiscoveryDiskRecord.self, from: data),
-                  record.key == expectedKey else {
-                try? FileManager.default.removeItem(at: url)
-                return nil
+    /// Reads one record on the IO queue without blocking the caller's thread; the queue keeps reads ordered after
+    /// earlier writes and removals of the same file.
+    nonisolated private static func readRecord(at url: URL, expectedKey: String) async -> TrackingDiscoveryDiskRecord? {
+        await withCheckedContinuation { continuation in
+            ioQueue.async {
+                guard let data = try? Data(contentsOf: url) else { return continuation.resume(returning: nil) }
+                guard let record = try? JSONDecoder().decode(TrackingDiscoveryDiskRecord.self, from: data),
+                      record.key == expectedKey else {
+                    try? FileManager.default.removeItem(at: url)
+                    return continuation.resume(returning: nil)
+                }
+                continuation.resume(returning: record)
             }
-            return record
         }
     }
 
-    private static func writeRecord(_ record: TrackingDiscoveryDiskRecord, to url: URL) {
-        guard let data = try? JSONEncoder().encode(record) else { return }
+    /// Nonisolated, so the Kotlin decoding of the payload runs on the cooperative pool, not the main actor.
+    nonisolated private static func readPage(at url: URL, key: String, mediaKind: String) async -> Entry? {
+        guard let record = await readRecord(at: url, expectedKey: key) else { return nil }
+        guard let decoded = IosTrackingDiscovery.shared.decodePage(json: record.payload) else {
+            removeFile(at: url)
+            return nil
+        }
+        return Entry(items: decoded.items.filter { $0.mediaKind == mediaKind }, hasMore: decoded.hasMore,
+                     loadedAt: Date(timeIntervalSince1970: record.loadedAt))
+    }
+
+    nonisolated private static func readList(at url: URL, key: String) async -> ListEntry? {
+        guard let record = await readRecord(at: url, expectedKey: key) else { return nil }
+        guard let items = IosTrackingDiscovery.shared.decodeItems(json: record.payload) else {
+            removeFile(at: url)
+            return nil
+        }
+        return ListEntry(items: items, loadedAt: Date(timeIntervalSince1970: record.loadedAt))
+    }
+
+    /// Encodes [payload] (Kotlin JSON) and writes the record on the IO queue, off the main actor.
+    private static func writeRecord(key: String, loadedAt: Date, to url: URL,
+                                    payload: @escaping @Sendable () -> String) {
         writesSincePrune += 1
         let shouldPrune = writesSincePrune == 1 || writesSincePrune >= pruneInterval
         if shouldPrune { writesSincePrune = 0 }
+        let stamp = loadedAt.timeIntervalSince1970
         ioQueue.async {
+            let record = TrackingDiscoveryDiskRecord(key: key, loadedAt: stamp, payload: payload())
+            guard let data = try? JSONEncoder().encode(record) else { return }
             let fm = FileManager.default
             try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
             try? data.write(to: url, options: .atomic)
@@ -895,17 +944,21 @@ struct TrackingDiscoveryView: View {
         if page > 1 && (feed.loading || !feed.hasMore || page != feed.page + 1) { return }
         var silentRevalidate = false
         if page == 1 && !force {
-            // Pages this exact query loaded earlier (in memory or on disk), shown immediately.
+            // Pages this exact query loaded earlier (in memory or on disk), shown immediately. Disk pages are read
+            // and decoded off the main actor.
             var restored = Feed()
             var allFresh = true
-            while let cached = TrackingDiscoveryCache.cached(request, page: restored.page + 1) {
-                var keys = Set(restored.items.map(\.key))
+            var keys = Set<String>()
+            while let cached = await TrackingDiscoveryCache.cached(request, page: restored.page + 1) {
                 restored.items += cached.entry.items.filter { keys.insert($0.key).inserted }
                 restored.page += 1
                 restored.hasMore = cached.entry.hasMore
                 if !cached.isFresh { allFresh = false }
                 if !cached.entry.hasMore { break }
             }
+            // A refresh or another restore of this query moved on while the files were read.
+            if Task.isCancelled { return }
+            if let current = feeds[request], current.loading || current.page > 0 { return }
             if restored.page > 0 {
                 if allFresh {
                     feeds[request] = restored
@@ -914,7 +967,11 @@ struct TrackingDiscoveryView: View {
                 feed = restored
                 silentRevalidate = true
             }
-        } else if page > 1 && !force, let cached = TrackingDiscoveryCache.cached(request, page: page), cached.isFresh {
+        } else if page > 1 && !force, let cached = await TrackingDiscoveryCache.cached(request, page: page),
+                  cached.isFresh {
+            // Re-check against the feed as it is now: another "load more" may have taken this page meanwhile.
+            feed = feeds[request] ?? Feed()
+            guard !feed.loading, feed.hasMore, page == feed.page + 1 else { return }
             let before = feed.items.count
             var keys = Set(feed.items.map(\.key))
             feed.items += cached.entry.items.filter { keys.insert($0.key).inserted }
@@ -925,6 +982,11 @@ struct TrackingDiscoveryView: View {
             feed.error = nil
             feeds[request] = feed
             return
+        }
+        if page > 1 && !force {
+            // The cache check above may have suspended; only one load of the next page goes to the site.
+            feed = feeds[request] ?? Feed()
+            guard !feed.loading, feed.hasMore, page == feed.page + 1 else { return }
         }
         let token = UUID()
         feed.loading = !silentRevalidate

@@ -1124,14 +1124,15 @@ struct BrowseHomeView: View {
     /// The menu tag of the local entry; a tracking site's tag is its (positive) service id.
     private static let localTag = -1
 
-    /// Fills the current site's rails, trends and releases from `TrackingDiscoveryCache` before any load starts, so a
-    /// site switched back to shows what it last loaded at once (a stale entry is then revalidated quietly).
+    /// Fills the current site's rails, trends and releases from what `TrackingDiscoveryCache` holds in memory before
+    /// any load starts, so a site switched back to shows what it last loaded at once (a stale entry is then
+    /// revalidated quietly). Only memory is consulted here: the loaders read the disk cache asynchronously.
     @MainActor private func restoreCachedHome() {
         guard tracking != nil else { return }
         for request in allRailRequests where rails[request]?.items.isEmpty ?? true {
             // A rail that failed on an earlier visit tries again when its site comes back.
             if rails[request]?.error != nil { rails[request] = nil }
-            guard rails[request]?.loading != true, let cached = TrackingDiscoveryCache.cached(request, page: 1),
+            guard rails[request]?.loading != true, let cached = TrackingDiscoveryCache.memoryCached(request, page: 1),
                   !cached.entry.items.isEmpty else { continue }
             rails[request] = RailState(items: cached.entry.items)
         }
@@ -1140,7 +1141,8 @@ struct BrowseHomeView: View {
         if trends[identity] == nil, providesBookTrends {
             let key = TrackingDiscoveryCache.bookTrendsKey(service: Int(site.id), mediaKind: siteKind,
                                                            endpoint: bangumiApiBase)
-            if let cached = TrackingDiscoveryCache.cachedList(key: key, freshness: TrackingDiscoveryCache.trendFreshness) {
+            if let cached = TrackingDiscoveryCache.memoryCachedList(key: key,
+                                                                    freshness: TrackingDiscoveryCache.trendFreshness) {
                 trends[identity] = cached.entry.items
             }
         }
@@ -1148,8 +1150,8 @@ struct BrowseHomeView: View {
             let date = TrackingLocalDate.string(today)
             let key = TrackingDiscoveryCache.bookReleasesKey(service: Int(site.id), mediaKind: siteKind, date: date,
                                                              endpoint: bangumiApiBase)
-            if let cached = TrackingDiscoveryCache.cachedList(key: key,
-                                                              freshness: TrackingDiscoveryCache.releaseFreshness) {
+            if let cached = TrackingDiscoveryCache.memoryCachedList(key: key,
+                                                                    freshness: TrackingDiscoveryCache.releaseFreshness) {
                 releases[identity] = ReleaseSelection(
                     selection: IosBrowseHome.shared.doNewReleases(items: cached.entry.items, today: date)
                 )
@@ -1180,15 +1182,21 @@ struct BrowseHomeView: View {
         if let state = rails[request], state.loading || state.error != nil { return }
         // Works kept from an earlier visit only revalidate once the shared cache marks them stale.
         if rails[request]?.items.isEmpty == false,
-           TrackingDiscoveryCache.cached(request, page: 1)?.isFresh != false { return }
+           await TrackingDiscoveryCache.cached(request, page: 1)?.isFresh != false { return }
         await loadRail(request, force: false)
     }
 
     @MainActor private func loadRail(_ request: TrackingSectionRequest, force: Bool) async {
         guard let tracking else { return }
-        var state = rails[request] ?? RailState()
         var silentRevalidate = false
-        if !force, let cached = TrackingDiscoveryCache.cached(request, page: 1) {
+        var cached: TrackingDiscoveryCache.CachedEntry?
+        if !force {
+            cached = await TrackingDiscoveryCache.cached(request, page: 1)
+            // Another load of this rail (a pull to refresh) took over while the cache file was read.
+            if rails[request]?.loading == true || Task.isCancelled { return }
+        }
+        var state = rails[request] ?? RailState()
+        if let cached {
             if cached.isFresh {
                 rails[request] = RailState(items: cached.entry.items)
                 return
@@ -1228,8 +1236,9 @@ struct BrowseHomeView: View {
         let date = TrackingLocalDate.string(today)
         let key = TrackingDiscoveryCache.bookReleasesKey(service: Int(site.id), mediaKind: siteKind, date: date,
                                                          endpoint: bangumiApiBase)
-        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
-                                                                  freshness: TrackingDiscoveryCache.releaseFreshness) {
+        if !force, let cached = await TrackingDiscoveryCache.cachedList(key: key,
+                                                                        freshness: TrackingDiscoveryCache.releaseFreshness) {
+            guard !Task.isCancelled else { return }
             releases[identity] = ReleaseSelection(
                 selection: IosBrowseHome.shared.doNewReleases(items: cached.entry.items, today: date)
             )
@@ -1267,8 +1276,9 @@ struct BrowseHomeView: View {
         guard providesBookTrends, let tracking, let site = selectedSite else { return }
         let kind = siteKind
         let key = TrackingDiscoveryCache.bookTrendsKey(service: Int(site.id), mediaKind: kind, endpoint: bangumiApiBase)
-        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
-                                                                  freshness: TrackingDiscoveryCache.trendFreshness) {
+        if !force, let cached = await TrackingDiscoveryCache.cachedList(key: key,
+                                                                        freshness: TrackingDiscoveryCache.trendFreshness) {
+            guard !Task.isCancelled else { return }
             trends[identity] = cached.entry.items
             if cached.isFresh { return }
         }
