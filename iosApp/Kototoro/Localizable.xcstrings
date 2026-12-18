@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "扩展分流已失效，请重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This extension stream expired. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "擴充套件分流已失效，請重試"
+          }
+        }
+      }
+    },
+    "所选分流已变化，请重新选择后下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected stream changed. Choose it again before downloading."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選分流已變化，請重新選擇後下載"
+          }
+        }
+      }
+    },
+    "此分流需通过扩展代理播放，暂不支持离线下载，请选择其他分流": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This stream uses an extension proxy and cannot be downloaded for offline playback. Choose another stream."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此分流需透過擴充套件代理播放，暫不支援離線下載，請選擇其他分流"
+          }
+        }
+      }
+    },
     "双向同步进度（实验）": {
       "localizations": {
         "en": {

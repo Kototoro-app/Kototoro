@@ -613,6 +613,7 @@ class IosSourcePage internal constructor(internal val value: SourcePage) {
     val label: String? get() = value.playbackLabel
     val quality: Int get() = value.playbackQuality ?: 0
     val subtitles: List<IosExternalTrack> get() = value.externalSubtitleTracks.map(::IosExternalTrack)
+    val playbackLeaseId: String? get() = value.playbackLeaseId
 }
 
 data class IosSourceImage(val relativePath: String, val sha256: String, val byteSize: Long)
