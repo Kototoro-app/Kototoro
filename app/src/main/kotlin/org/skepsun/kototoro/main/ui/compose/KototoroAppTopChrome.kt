@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
 import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ internal fun BoxScope.MainTopChrome(
     navigationInsetEdge: NavigationInsetEdge,
     verticalBarActions: VerticalBarActionsHost?,
     effectiveTopBarOffset: Float,
+    autoHidden: Boolean = false,
     chromeAlpha: Float,
     glassOriginChromeActive: Boolean = false,
     searchOverlayFadeProvider: () -> Float = { 1f },
@@ -165,114 +167,116 @@ internal fun BoxScope.MainTopChrome(
         }
         .onGloballyPositioned { coords -> onTopBarHeightMeasured(coords.size.height) }
 
-    if (
-        effectiveTopBarOverrideState != null &&
-        effectiveTopBarOverrideState !is CompactTabsTopBarOverrideState &&
-        effectiveTopBarOverrideState !is TopBarSegmentedSwitcherState
-    ) {
-        MainSelectionTopChrome(
-            effectiveTopBarOverrideState = effectiveTopBarOverrideState,
-            modifier = topChromeModifier,
-        )
-    } else {
-        val topContent: @Composable (Modifier) -> Unit = { contentModifier ->
-            KototoroTopBar(
-                query = query,
-                verticalBarActions = verticalBarActions,
-                titleRes = titleRes,
-                titleText = titleText,
-                subtitleText = subtitleText,
-                onSearchClick = onSearchClick,
-                onClearQuery = onClearSearchQuery,
-                hideSearchTrigger = hideSearchTrigger,
-                onSearchAnchorBoundsChanged = onSearchAnchorBoundsChanged,
-                onOpenListOptions = onOpenListOptions,
-                onSettingsClick = onSettingsClick,
-                onHelpClick = onHelpClick,
-                onSourceSettingsClick = onSourceSettingsClick,
-                onManageSourcesClick = onManageSourcesClick,
-                onTrackingAccountsClick = onTrackingAccountsClick,
-                isAppUpdateAvailable = isAppUpdateAvailable,
-                onAppUpdateClick = onAppUpdateClick,
-                isIncognitoModeEnabled = isIncognitoModeEnabled,
-                onIncognitoToggle = onIncognitoToggle,
-                isLanguagePresetFilterVisible = isLanguagePresetFilterVisible,
-                languagePresetEntries = languagePresetEntries,
-                activeLanguagePresetId = activeLanguagePresetId,
-                onLanguagePresetSelected = onLanguagePresetSelected,
-                onManageLanguagePresets = onManageLanguagePresets,
-                compactTabsState = topTabsOverrideState,
-                segmentedSwitcherState = topSegmentedSwitcherState,
-                filterRailState = topFilterRailOverrideState,
-                selectedContentType = selectedContentType,
-                enabledContentTypes = enabledContentTypes,
-                isContentTypeFilterVisible = isContentTypeFilterVisible,
-                onContentTypeSelected = onContentTypeSelected,
-                selectedSourceTags = selectedSourceTags,
-                sourceTagEntries = sourceTagEntries,
-                enabledSourceTags = enabledSourceTags,
-                isSourceTagFilterVisible = isSourceTagFilterVisible,
-                onSourceTagFilterClick = onSourceTagFilterClick,
-                onSourceTagSelected = onSourceTagSelected,
-                sourceTagCustomMenuContent = sourceTagCustomMenuContent,
-                supportsDisplayModeMenu = supportsDisplayModeMenu,
-                currentListMode = currentListMode,
-                onListModeSelected = onListModeSelected,
-                supportsGridSizeSlider = supportsGridSizeSlider,
-                gridSize = gridSize,
-                displaySection = displaySection,
-                onGridSizeChange = onGridSizeChange,
-                isBrowseTrackingRecommendationsEnabled = isBrowseTrackingRecommendationsEnabled,
-                onBrowseTrackingRecommendationsChange = onBrowseTrackingRecommendationsChange,
-                isBrowseMoreTrackingRecommendationsEnabled = isBrowseMoreTrackingRecommendationsEnabled,
-                onBrowseMoreTrackingRecommendationsChange = onBrowseMoreTrackingRecommendationsChange,
-                showSourceSettingsEntry = showSourceSettingsEntry,
-                contextualMenuActions = contextualMenuActions,
-                onDisplayOptionsClick = onDisplayOptionsClick,
-                sortOrders = sortOrders,
-                videoSortLabels = videoSortLabels,
-                selectedSortOrder = selectedSortOrder,
-                onSortOrderSelected = onSortOrderSelected,
-                topBarStyle = topBarStyle,
-                favoritesTabsPosition = favoritesTabsPosition,
-                displayOptionsExtraContent = displayOptionsExtraContent,
-                supportsSourceHealthToggle = supportsSourceHealthToggle,
-                modifier = contentModifier,
+    OriginChromeVisibilityHost(isVisible = { !autoHidden }) {
+        if (
+            effectiveTopBarOverrideState != null &&
+            effectiveTopBarOverrideState !is CompactTabsTopBarOverrideState &&
+            effectiveTopBarOverrideState !is TopBarSegmentedSwitcherState
+        ) {
+            MainSelectionTopChrome(
+                effectiveTopBarOverrideState = effectiveTopBarOverrideState,
+                modifier = topChromeModifier,
             )
-        }
-        val shouldShowBottomTabsRail = (reserveCompactTabsRail || topTabsOverrideState != null) &&
-            favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL
-        if (shouldShowBottomTabsRail) {
-            val tokens = LocalInterfaceStyleTokens.current
-            val rowHeight = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() +
-                tokens.mainTopBarHeight
-            val rowHeightPx = with(LocalDensity.current) { tokens.mainTopBarHeight.roundToPx() }
-            Box(modifier = topChromeModifier.height(rowHeight + tokens.minimumTouchTarget)) {
-                val rowModifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                if (isLayeredSurface) {
-                    LayeredTopBarContainer(modifier = rowModifier) { topContent(Modifier) }
-                } else {
-                    topContent(rowModifier)
-                }
-                if (topTabsOverrideState != null) {
-                    CompactTopBarTabsRail(
-                        state = topTabsOverrideState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .offset {
-                                androidx.compose.ui.unit.IntOffset(
-                                    0,
-                                    (-effectiveTopBarOffset.toInt() - rowHeightPx).coerceAtLeast(0),
-                                )
-                            },
-                    )
-                }
-            }
-        } else if (isLayeredSurface) {
-            LayeredTopBarContainer(modifier = topChromeModifier) { topContent(Modifier) }
         } else {
-            topContent(topChromeModifier)
+            val topContent: @Composable (Modifier) -> Unit = { contentModifier ->
+                KototoroTopBar(
+                    query = query,
+                    verticalBarActions = verticalBarActions,
+                    titleRes = titleRes,
+                    titleText = titleText,
+                    subtitleText = subtitleText,
+                    onSearchClick = onSearchClick,
+                    onClearQuery = onClearSearchQuery,
+                    hideSearchTrigger = hideSearchTrigger,
+                    onSearchAnchorBoundsChanged = onSearchAnchorBoundsChanged,
+                    onOpenListOptions = onOpenListOptions,
+                    onSettingsClick = onSettingsClick,
+                    onHelpClick = onHelpClick,
+                    onSourceSettingsClick = onSourceSettingsClick,
+                    onManageSourcesClick = onManageSourcesClick,
+                    onTrackingAccountsClick = onTrackingAccountsClick,
+                    isAppUpdateAvailable = isAppUpdateAvailable,
+                    onAppUpdateClick = onAppUpdateClick,
+                    isIncognitoModeEnabled = isIncognitoModeEnabled,
+                    onIncognitoToggle = onIncognitoToggle,
+                    isLanguagePresetFilterVisible = isLanguagePresetFilterVisible,
+                    languagePresetEntries = languagePresetEntries,
+                    activeLanguagePresetId = activeLanguagePresetId,
+                    onLanguagePresetSelected = onLanguagePresetSelected,
+                    onManageLanguagePresets = onManageLanguagePresets,
+                    compactTabsState = topTabsOverrideState,
+                    segmentedSwitcherState = topSegmentedSwitcherState,
+                    filterRailState = topFilterRailOverrideState,
+                    selectedContentType = selectedContentType,
+                    enabledContentTypes = enabledContentTypes,
+                    isContentTypeFilterVisible = isContentTypeFilterVisible,
+                    onContentTypeSelected = onContentTypeSelected,
+                    selectedSourceTags = selectedSourceTags,
+                    sourceTagEntries = sourceTagEntries,
+                    enabledSourceTags = enabledSourceTags,
+                    isSourceTagFilterVisible = isSourceTagFilterVisible,
+                    onSourceTagFilterClick = onSourceTagFilterClick,
+                    onSourceTagSelected = onSourceTagSelected,
+                    sourceTagCustomMenuContent = sourceTagCustomMenuContent,
+                    supportsDisplayModeMenu = supportsDisplayModeMenu,
+                    currentListMode = currentListMode,
+                    onListModeSelected = onListModeSelected,
+                    supportsGridSizeSlider = supportsGridSizeSlider,
+                    gridSize = gridSize,
+                    displaySection = displaySection,
+                    onGridSizeChange = onGridSizeChange,
+                    isBrowseTrackingRecommendationsEnabled = isBrowseTrackingRecommendationsEnabled,
+                    onBrowseTrackingRecommendationsChange = onBrowseTrackingRecommendationsChange,
+                    isBrowseMoreTrackingRecommendationsEnabled = isBrowseMoreTrackingRecommendationsEnabled,
+                    onBrowseMoreTrackingRecommendationsChange = onBrowseMoreTrackingRecommendationsChange,
+                    showSourceSettingsEntry = showSourceSettingsEntry,
+                    contextualMenuActions = contextualMenuActions,
+                    onDisplayOptionsClick = onDisplayOptionsClick,
+                    sortOrders = sortOrders,
+                    videoSortLabels = videoSortLabels,
+                    selectedSortOrder = selectedSortOrder,
+                    onSortOrderSelected = onSortOrderSelected,
+                    topBarStyle = topBarStyle,
+                    favoritesTabsPosition = favoritesTabsPosition,
+                    displayOptionsExtraContent = displayOptionsExtraContent,
+                    supportsSourceHealthToggle = supportsSourceHealthToggle,
+                    modifier = contentModifier,
+                )
+            }
+            val shouldShowBottomTabsRail = (reserveCompactTabsRail || topTabsOverrideState != null) &&
+                favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL
+            if (shouldShowBottomTabsRail) {
+                val tokens = LocalInterfaceStyleTokens.current
+                val rowHeight = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() +
+                    tokens.mainTopBarHeight
+                val rowHeightPx = with(LocalDensity.current) { tokens.mainTopBarHeight.roundToPx() }
+                Box(modifier = topChromeModifier.height(rowHeight + tokens.minimumTouchTarget)) {
+                    val rowModifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    if (isLayeredSurface) {
+                        LayeredTopBarContainer(modifier = rowModifier) { topContent(Modifier) }
+                    } else {
+                        topContent(rowModifier)
+                    }
+                    if (topTabsOverrideState != null) {
+                        CompactTopBarTabsRail(
+                            state = topTabsOverrideState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .offset {
+                                    androidx.compose.ui.unit.IntOffset(
+                                        0,
+                                        (-effectiveTopBarOffset.toInt() - rowHeightPx).coerceAtLeast(0),
+                                    )
+                                },
+                        )
+                    }
+                }
+            } else if (isLayeredSurface) {
+                LayeredTopBarContainer(modifier = topChromeModifier) { topContent(Modifier) }
+            } else {
+                topContent(topChromeModifier)
+            }
         }
     }
 }
