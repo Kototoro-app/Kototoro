@@ -13,6 +13,7 @@ struct ReaderDownloadRequest: Codable, Equatable, Sendable {
     var mediaKind: String? = nil
     /// The stream an episode is taken from; nil downloads the source's preferred one.
     var streamURL: String? = nil
+    var leasedStream: VideoDownloadSelection? = nil
 
     var isNovel: Bool { mediaKind == "NOVEL" }
     var isVideo: Bool { mediaKind == "VIDEO" }

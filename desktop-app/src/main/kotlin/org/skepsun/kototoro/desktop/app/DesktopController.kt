@@ -617,6 +617,8 @@ class DesktopController(
         sources = session.sources,
         loadCover = { content -> session.covers.load(content, refresh = true) },
         probeUrl = session::probeUrl,
+        releasePlaybackLeases = session::releasePlaybackLeases,
+        acquirePlaybackLease = session::acquirePlaybackLease,
     )
     private var sourceTestJob: Job? = null
     /** Android's WebDAV backup destination: same shared protocol, uploaded by hand or by the timer below. */
@@ -2824,14 +2826,29 @@ class DesktopController(
         val progress = session.library.progress(content.id)
         val selected = chapter ?: chapters.firstOrNull { it.id == progress?.chapterId } ?: firstChapterOfBranch(chapters)
         val next = SourceChapterNavigation.adjacent(chapters, selected.id, true)?.url
-        val streams = session.sources.getPages(selected, next).filter { it.url.isNotBlank() }
-        require(streams.isNotEmpty()) { desktopText("error.noVideo") }
-        val start = if (progress != null && progress.chapterId == selected.id) progress.page.toDouble() else 0.0
-        videoOperations.forget()
-        beginReadingStop()
-        mutableState.update { it.copy(screen = DesktopScreen.VIDEO, chapter = selected, pages = emptyList(),
-            readerImages = emptyMap(), novel = null,
-            video = DesktopVideo(selected, streams, 0, start, generation = (it.video?.generation ?: 0) + 1)) }
+        val response = session.sources.getPages(selected, next)
+        val owned = linkedMapOf<String, String>()
+        var published = false
+        try {
+            val streams = response.filter { it.url.isNotBlank() }.map { page ->
+                val initial = page.playbackLeaseId
+                if (initial == null) page else page.copy(playbackLeaseId = owned.getOrPut(initial) {
+                    session.retainPlaybackLease(initial)
+                })
+            }
+            require(streams.isNotEmpty()) { desktopText("error.noVideo") }
+            val start = if (progress != null && progress.chapterId == selected.id) progress.page.toDouble() else 0.0
+            videoOperations.forget()
+            beginReadingStop()
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            mutableState.update { it.copy(screen = DesktopScreen.VIDEO, chapter = selected, pages = emptyList(),
+                readerImages = emptyMap(), novel = null,
+                video = DesktopVideo(selected, streams, 0, start, generation = (it.video?.generation ?: 0) + 1)) }
+            published = true
+        } finally {
+            session.releasePlaybackLeases(response.desktopPlaybackLeaseIds())
+            if (!published) session.releasePlaybackLeases(owned.values.toSet())
+        }
     }
 
     /** Video enhancement is a viewer preference, kept across videos and restarts like Android's remembered choice. */
@@ -2857,6 +2874,7 @@ class DesktopController(
     fun startCast(device: org.skepsun.kototoro.desktop.player.DlnaDevice) = action {
         val snapshot = state.value
         val video = requireNotNull(snapshot.video) { desktopText("error.videoNotPlaying") }
+        require(video.stream.playbackLeaseId == null) { desktopText("video.managedLocalOnly") }
         snapshot.cast?.let { previous -> mutableState.update { it.copy(cast = null) }; withContext(Dispatchers.IO) { previous.close() } }
         val title = listOfNotNull(snapshot.content?.title, video.chapter.title).joinToString(" · ")
         val cast = withContext(Dispatchers.IO) { DesktopCast.start(device, video.stream, title, video.position) }
@@ -4933,7 +4951,9 @@ class DesktopController(
         videoOperations.cancelAndJoin()
         gate.withLock {
             mutableState.update { it.copy(busy = true, error = null, message = null) }
-            val wasReading = mutableState.value.screen.isReading
+            val previous = mutableState.value
+            val wasReading = previous.screen.isReading
+            val previousLeases = previous.video?.streams.orEmpty().desktopPlaybackLeaseIds()
             try {
                 val challenges = session.browserChallenges
                 continuous.flush()
@@ -4948,6 +4968,14 @@ class DesktopController(
             } catch (error: LinkageError) {
                 mutableState.update { it.copy(error = desktopText("error.sourceApiIncompatible", error.message ?: error.javaClass.simpleName)) }
             } finally {
+                val next = mutableState.value
+                val nextLeases = if (next.screen == DesktopScreen.VIDEO) {
+                    next.video?.streams.orEmpty().desktopPlaybackLeaseIds()
+                } else {
+                    if (next.video != null) mutableState.update { if (it.screen == DesktopScreen.VIDEO) it else it.copy(video = null) }
+                    emptySet()
+                }
+                session.releasePlaybackLeases(previousLeases - nextLeases)
                 // Closing the reading stop must not replace the action's own failure, or crash the caller's scope, when
                 // the statistics write fails; report it the way every other action failure is reported instead.
                 try {

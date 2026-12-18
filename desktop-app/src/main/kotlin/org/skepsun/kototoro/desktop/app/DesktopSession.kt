@@ -72,6 +72,25 @@ class DesktopSession private constructor(
     internal val sourceDiagnostics = DesktopSourceDiagnostics(storage.paths.root)
     private val mihonRuntime = MihonSourceRuntime(registry, storage.images, platform.preferenceContext())
     private val aniyomiRuntime = AniyomiSourceRuntime(registry, storage.images, platform.preferenceContext())
+    internal val playbackResources = DesktopPlaybackResources()
+
+    // Promote each candidate response token once, so mirrors remain usable after the host's pickup deadline.
+    internal fun retainPlaybackLease(initial: String): String =
+        requireNotNull(aniyomiRuntime.retainPlaybackLease(initial)) { desktopText("video.managedStreamExpired") }
+
+    internal fun acquirePlaybackLease(page: SourcePage): Closeable? {
+        val retained = page.playbackLeaseId?.let(::retainPlaybackLease) ?: return null
+        return Closeable { releasePlaybackLeases(setOf(retained)) }
+    }
+
+    internal fun releasePlaybackLeases(ids: Set<String>) {
+        ids.forEach { id ->
+            runCatching { aniyomiRuntime.releasePlaybackLease(id) }.onFailure {
+                java.util.logging.Logger.getLogger(DesktopSession::class.java.name)
+                    .warning("Could not close an Aniyomi playback lease (${it.javaClass.simpleName})")
+            }
+        }
+    }
     private val parserRuntime = ParserSourceRuntime(parsers, parserPlatform, storage.images, ebookAssets = storage.images.directory)
     /** Cloudstream plugins run in the same compatibility runtime and HTTP client (cookies, Cloudflare solver). */
     internal val cloudstream = CloudstreamPluginRegistry(storage.paths.root.resolve("cache/cloudstream"),
@@ -82,6 +101,9 @@ class DesktopSession private constructor(
         storage.preferences.open("desktop_json_sources"),
     )
     private val jsonClient = platform.sharedHttpClient()
+    private val loopbackProbeClient by lazy {
+        jsonClient.newBuilder().proxy(java.net.Proxy.NO_PROXY).followRedirects(false).build()
+    }
     internal val jsonHttp = org.skepsun.kototoro.tvbox.TvBoxHttp { url, headers ->
         withContext(Dispatchers.IO) {
             val request = okhttp3.Request.Builder().url(url).apply {
@@ -198,6 +220,8 @@ class DesktopSession private constructor(
                 RoutedSourceRuntime.Route(DesktopLegadoSourceRuntime::owns, legadoRuntime),
             )),
             sourceDiagnostics::record,
+            challengeOf = { null },
+            releasePlaybackLease = { releasePlaybackLeases(setOf(it)) },
         ),
     ) { "desktop-${ids.incrementAndGet()}" }
     /** The shared `replace_rules` table: the settings page edits it, the novel reader applies it. */
@@ -543,9 +567,12 @@ class DesktopSession private constructor(
         val key = contentId to chapter.id
         val now = System.currentTimeMillis()
         synchronized(pageLists) { pageLists[key] }?.takeIf { now - it.at < PAGE_LIST_TTL_MILLIS }?.let { return it.pages }
-        return sources.getPages(chapter, null).also { pages ->
-            if (pages.isNotEmpty()) synchronized(pageLists) { pageLists[key] = CachedPageList(pages, now) }
-        }
+        val raw = sources.getPages(chapter, null)
+        // Reader and bookmark image caches must not retain ephemeral video endpoints.
+        val pages = try { raw.filter { it.playbackLeaseId == null } }
+        finally { releasePlaybackLeases(raw.desktopPlaybackLeaseIds()) }
+        if (pages.isNotEmpty()) synchronized(pageLists) { pageLists[key] = CachedPageList(pages, now) }
+        return pages
     }
 
     /** The page a bookmark points at, for its card in the details bookmark list; null when the page is gone. */
@@ -553,7 +580,16 @@ class DesktopSession private constructor(
         pageIndex: Int): DesktopReaderImage? = chapterPages(contentId, chapter).getOrNull(pageIndex)
         ?.let { readerImage(it) }
 
-    internal suspend fun downloadPages(chapter: SourceChapter) = downloadRequest { sources.getPages(chapter, null) }
+    internal suspend fun downloadPages(chapter: SourceChapter) = downloadRequest {
+        val pages = sources.getPages(chapter, null)
+        val transient = pages.desktopPlaybackLeaseIds()
+        if (transient.isNotEmpty()) {
+            // This job downloads page images, not video episodes. Do not persist short-lived proxy URLs.
+            releasePlaybackLeases(transient)
+            error(desktopText("error.noPages"))
+        }
+        pages
+    }
 
     internal suspend fun prepareDownload(page: SourcePage, revision: String, known: SourceImageArtifact?) =
         downloadRequest { readerImages.prepareDownload(page, revision, known) }
@@ -586,10 +622,11 @@ class DesktopSession private constructor(
      * only proof a stream works is that the host answers — the player itself would be the alternative, and a test page
      * must not start one.
      */
-    internal suspend fun probeUrl(url: String): String? = withContext(Dispatchers.IO) {
+    internal suspend fun probeUrl(url: String, managedStream: Boolean): String? = withContext(Dispatchers.IO) {
         try {
             val request = okhttp3.Request.Builder().url(url).get().build()
-            jsonClient.newCall(request).execute().use { response ->
+            val local = managedStream && request.url.scheme == "http" && request.url.host == "127.0.0.1"
+            (if (local) loopbackProbeClient else jsonClient).newCall(request).execute().use { response ->
                 if (response.isSuccessful) null else "HTTP ${response.code}"
             }
         } catch (error: java.io.IOException) {
@@ -885,7 +922,8 @@ class DesktopSession private constructor(
 
     override fun close() {
         var failure: Throwable? = null
-        for (owner in listOfNotNull(favicons, covers, browser, repositories, parsers, cloudstream, registry, platform, storage)) {
+        for (owner in listOfNotNull(favicons, covers, browser, repositories, parsers, cloudstream,
+            playbackResources, aniyomiRuntime, registry, platform, storage)) {
             try { owner.close() } catch (error: Throwable) {
                 if (failure == null) failure = error else failure.addSuppressed(error)
             }

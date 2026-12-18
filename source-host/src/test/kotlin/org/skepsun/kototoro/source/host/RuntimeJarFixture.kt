@@ -20,9 +20,27 @@ internal class RuntimeJarFixture(private val root: Path) {
     }
 
     /** An anime (Aniyomi) extension on the animesource ABI: lists, details, episodes, plain and hoster video lists. */
-    fun animeJar(): Path {
+    fun animeJar(proxyLog: String? = null): Path {
         val classes = root.resolve("anime-classes")
-        jars.compile(root.resolve("anime-src"), classes, mapOf("fixture/anime/AnimeSource.java" to AnimeExtensionFixture.source))
+        val source = if (proxyLog == null) AnimeExtensionFixture.source else AnimeExtensionFixture.source
+            .replace("https://cdn.invalid/720.m3u8", "http://localhost:1/720.m3u8")
+            .replace("public long getId()", """
+                public org.skepsun.kototoro.source.host.AniyomiManagedHttpServer createHttpServer() {
+                    return new org.skepsun.kototoro.source.host.AniyomiManagedHttpServer() {
+                        public int startManaged() { System.setProperty("$proxyLog", "start"); return 13000; }
+                        public void stopManaged() {
+                            if (getClass().getClassLoader().getResource("AndroidManifest.xml") == null)
+                                throw new IllegalStateException("The extension was closed before stopping the proxy");
+                            System.setProperty("$proxyLog", "stop");
+                        }
+                    };
+                }
+                public long getId()
+            """.trimIndent())
+        val extra = if (proxyLog == null) emptyList() else listOf(
+            Path.of(AniyomiManagedHttpServer::class.java.protectionDomain.codeSource.location.toURI()),
+        )
+        jars.compile(root.resolve("anime-src"), classes, mapOf("fixture/anime/AnimeSource.java" to source), extra)
         return jars.jar(root.resolve("anime.jar"), JarFixture.animeManifest(), classes)
     }
     /** A novel (Tsundoku) extension: same ABI, novel manifest keys, text through isNovelSource / fetchPageText. */

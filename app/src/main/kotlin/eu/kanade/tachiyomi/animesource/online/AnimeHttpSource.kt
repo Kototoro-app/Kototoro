@@ -4,8 +4,10 @@ import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
+import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -260,6 +262,11 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
     open suspend fun resolveVideo(video: Video): Video? {
         return video
     }
+
+    /** The host starts the server only for the selected stream and owns its lifetime. */
+    open fun createHttpServer(): HttpServer? = null
+
+    open suspend fun getVideoThumbnails(video: Video): ThumbnailInfo? = null
 
     // ======== URL helpers ========
 

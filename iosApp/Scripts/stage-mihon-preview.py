@@ -129,6 +129,7 @@ def main():
     shutil.copy2(adapter / "deps/mihon-ios-shims.jar", lib / "00-kototoro-ios-shims.jar")
     shutil.copy2(adapter / "mihon-ios-compat.jar", lib / "05-mihon-ios-compat.jar")
     mobile = {base_name(item): item for item in compatibility.glob("*.jar") if not item.name.startswith(MOBILE_CORE)}
+    mobile.pop("nanohttpd", None)  # use the host's pinned loopback dependency
     for item in sorted((adapter / "deps").glob("*.jar")):
         if item.name == "mihon-ios-shims.jar":
             continue

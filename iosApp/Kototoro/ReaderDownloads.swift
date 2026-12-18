@@ -258,7 +258,7 @@ extension ReaderDownloadQueue {
                 if request.isVideo {
                     try await VideoDownloads.download(runtime: runtime, content: decoded.content,
                                                       chapter: decoded.chapter, streamURL: request.streamURL,
-                                                      progress: progress)
+                                                      leasedStream: request.leasedStream, progress: progress)
                 } else {
                     try await ReaderDownloads.download(runtime: runtime, content: decoded.content,
                                                        chapter: decoded.chapter, progress: progress)
@@ -267,7 +267,8 @@ extension ReaderDownloadQueue {
         }
     }
 
-    func enqueue(content: IosSourceContent, chapters: [IosSourceChapter], streamURL: String? = nil) async throws {
+    func enqueue(content: IosSourceContent, chapters: [IosSourceChapter], streamURL: String? = nil,
+                 leasedStream: VideoDownloadSelection? = nil) async throws {
         let codec = IosDownloadArchive()
         // A downloaded book's chapters download as the book, once.
         var seen = Set<String>()
@@ -276,7 +277,7 @@ extension ReaderDownloadQueue {
             ReaderDownloadRequest(source: content.sourceName, contentID: content.id, chapterID: chapter.id,
                                   title: content.title, chapterTitle: chapter.title,
                                   payload: try codec.encode(content: content, chapter: chapter),
-                                  mediaKind: content.mediaKind, streamURL: streamURL)
+                                  mediaKind: content.mediaKind, streamURL: streamURL, leasedStream: leasedStream)
         })
     }
 

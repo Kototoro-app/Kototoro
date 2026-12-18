@@ -29,6 +29,48 @@ class AniyomiSourceRuntimeTest {
     }
 
     @Test
+    fun `pages expose an owned loopback lease and release stops proxy before unloading its jar`() = runBlocking<Unit> {
+        val fixture = RuntimeJarFixture(directory)
+        val key = "fixture.proxy." + System.nanoTime()
+        val path = fixture.animeJar(proxyLog = key)
+        try {
+            fixture.jars.compatibilityLoader().use { compatibility ->
+                MihonJarRegistry(compatibility).use { registry ->
+                    registry.load(path, fixture.jars.identity(path))
+                    AniyomiSourceRuntime(registry).use { runtime ->
+                        val client = SourceProtocolClient(SourceEndpoint(runtime)) { "probe" }
+                        val source = client.getSources().single().name
+                        val details = client.getDetails(client.getList(source, 0, null, null).single(), SourceDetailsFetchMode.ALLOW_CACHE)
+                        assertNull(System.getProperty(key), "Metadata inspection must not bind")
+                        val pages = client.getPages(details.chapters!!.single { it.title == "First" }, null)
+                        val proxied = pages.single { it.playbackLabel == "720p" }
+                        val direct = pages.single { it.playbackLabel == "360p" }
+                        assertEquals("http://127.0.0.1:13000/720.m3u8", proxied.url)
+                        assertEquals("https://cdn.invalid/360.m3u8", direct.url)
+                        assertNull(direct.playbackLeaseId)
+                        assertEquals("start", System.getProperty(key))
+                        val offer = requireNotNull(proxied.playbackLeaseId)
+                        val management = SourceHostManagement(directory, SourceHostConfig(""), registry,
+                            retainAniyomi = runtime::retainPlaybackLease, releaseAniyomi = runtime::releasePlaybackLease,
+                            installPlugins = { _, _ -> error("not used") })
+                        fun manage(op: String, id: String) = SourceProtocolJson.decodeFromString<HostManagementResult>(
+                            management.exchange("""{"managementVersion":1,"operation":"$op","playbackLeaseId":"$id"}"""),
+                        )
+                        val active = requireNotNull(manage("retainAniyomiPlaybackLease", offer).playbackLeaseId)
+                        assertNotNull(active)
+                        assertTrue(registry.unload("fixture.anime"))
+                        manage("releaseAniyomiPlaybackLease", offer)
+                        assertEquals("start", System.getProperty(key), "Retained player prevents premature stop")
+                        manage("releaseAniyomiPlaybackLease", active)
+                        manage("releaseAniyomiPlaybackLease", active)
+                        assertEquals("stop", System.getProperty(key))
+                    }
+                }
+            }
+        } finally { System.clearProperty(key) }
+    }
+
+    @Test
     fun `an anime extension registers as ANIYOMI video sources and only its own runtime owns them`() = run { registry, runtime, client ->
         val source = client.getSources().single()
         assertEquals("ANIYOMI_777", source.name)

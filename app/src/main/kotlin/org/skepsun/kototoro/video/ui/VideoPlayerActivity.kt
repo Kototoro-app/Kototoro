@@ -59,6 +59,7 @@ import okhttp3.Response
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.aniyomi.AniyomiAnimeRepository
+import org.skepsun.kototoro.aniyomi.AniyomiHostedStream
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.network.CommonHeaders
@@ -186,6 +187,7 @@ import org.skepsun.kototoro.space.ui.SpaceSwitcherDelegate
 import org.skepsun.kototoro.space.domain.awaitCompletion
 import com.bytedance.danmaku.render.engine.DanmakuView
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import org.skepsun.kototoro.video.player.RememberedVideoStream
 import org.skepsun.kototoro.video.player.indexOfRemembered
 import kotlinx.coroutines.Job
@@ -361,6 +363,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var initialScrubPositionStart: Long = 0L
     private var lastScrubPosition: Long = 0L
     private var videoCatalog = PlaybackVideoCatalog.other()
+    private var aniyomiHostedStream: AniyomiHostedStream? = null
+    private var aniyomiHostedStartupJob: Job? = null
     private var availableVideos: List<Video>
         get() = videoCatalog.videos
         set(value) { videoCatalog = PlaybackVideoCatalog.other(value) }
@@ -2151,7 +2155,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                                     videos.joinToString { it.videoTitle.ifBlank { "<untitled>" } },
                                             )
                                         }
-                                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos)
+                                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos, repo.aniyomiSource as? AnimeHttpSource)
                                         updateQualityButtonVisibility()
                                         currentVideoSource = manga.source
                                         currentVideoIndex = initialVideoIndex(videos, manga.id)
@@ -2410,6 +2414,56 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         forceHls: Boolean = false,
         attachExternalSubtitles: Boolean = true,
     ) {
+        aniyomiHostedStartupJob?.cancel()
+        aniyomiHostedStartupJob = null
+        val needsServer = AniyomiHostedStream.needsServer(
+            url,
+            pendingExternalSubtitles.mapNotNull { it.uri?.toString() } + pendingExternalAudio.map { it.url },
+        )
+        if (!needsServer) {
+            startPlaybackWithHost(url, source, headers, startMs, isTorrent, forceHls, attachExternalSubtitles, null)
+            return
+        }
+        // Only the exact source object that produced the selected catalog can open this listener.
+        val selectedCatalog = videoCatalog
+        val hostedSource = selectedCatalog.hostedSource
+        if (hostedSource == null || source?.name != "ANIYOMI_${hostedSource.id}" ||
+            selectedCatalog.videos.getOrNull(currentVideoIndex)?.videoUrl != url
+        ) {
+            showPlayerMessage(R.string.error_occurred, SnackbarDuration.Long)
+            return
+        }
+        aniyomiHostedStartupJob = lifecycleScope.launch {
+            var opened: AniyomiHostedStream? = null
+            try {
+                val listener = aniyomiHostedStream?.takeIf { it.source === hostedSource }
+                    ?: withContext(Dispatchers.IO) { AniyomiHostedStream.open(hostedSource).also { opened = it } }
+                if (videoCatalog !== selectedCatalog || availableVideos.getOrNull(currentVideoIndex)?.videoUrl != url) {
+                    return@launch
+                }
+                startPlaybackWithHost(url, source, headers, startMs, false, forceHls, attachExternalSubtitles, listener)
+                if (aniyomiHostedStream === listener) opened = null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("VideoPlayerActivity", "Could not open Aniyomi stream listener", error)
+                showPlayerMessage(R.string.error_occurred, SnackbarDuration.Long)
+            } finally {
+                opened?.close()
+            }
+        }
+    }
+
+    private fun startPlaybackWithHost(
+        url: String,
+        source: ParsersContentSource?,
+        headers: Map<String, String>?,
+        startMs: Long?,
+        isTorrent: Boolean,
+        forceHls: Boolean,
+        attachExternalSubtitles: Boolean,
+        hostedStream: AniyomiHostedStream?,
+    ) {
         hideSeekFeedback()
         externalTrackLoadingJob?.cancel()
         playbackHealthCheckGeneration++
@@ -2438,8 +2492,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             cloudstreamLink?.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH -> PlaybackMediaKind.DASH
             else -> PlaybackMediaKind.AUTO
         }
+        val streamUrl = hostedStream?.rewrite(url) ?: url
         val normalized = PlaybackRequestNormalizer.normalize(
-            url = url,
+            url = streamUrl,
             declaredKind = declaredKind,
             originalHeaders = headers.orEmpty(),
             isCloudstream = source is CloudstreamSource,
@@ -2461,11 +2516,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             "VideoPlayerActivity",
             "Loading media. URL: $url, Headers: ${mergedHeaders.keys}",
         )
-        val isHttpSource = url.startsWith("http://", ignoreCase = true) ||
-            url.startsWith("https://", ignoreCase = true)
-        val useProxy = shouldUseLocalProxy(url, isHttpSource, source)
+        val isHttpSource = streamUrl.startsWith("http://", ignoreCase = true) ||
+            streamUrl.startsWith("https://", ignoreCase = true)
+        val useProxy = hostedStream == null && shouldUseLocalProxy(streamUrl, isHttpSource, source)
         val aniyomiPlaylistProxyUrl = if (
-            source !is CloudstreamSource && isAniyomiLocalHlsProxyUrl(url)
+            hostedStream == null && source !is CloudstreamSource && isAniyomiLocalHlsProxyUrl(streamUrl)
         ) {
             runCatching {
                 videoLocalCacheProxy.getProxyUrl(
@@ -2507,7 +2562,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
         } else {
             Log.d("VideoPlayerActivity", "Bypass local proxy for URL: $url")
-            url to mergedHeaders
+            streamUrl to mergedHeaders
         }
         Log.d(
             "VideoPlayerActivity",
@@ -2520,12 +2575,20 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val requestId = "${++playbackRequestGeneration}:${playUrl.hashCode()}"
         val mediaKind = normalized.mediaKind.takeUnless { dynamicCloudstreamPlaylistUrl != null }
             ?: PlaybackMediaKind.HLS
-        activePlaybackSubtitles = if (attachExternalSubtitles) pendingExternalSubtitles else emptyList()
+        val selectedSubtitles = pendingExternalSubtitles.map { track ->
+            val uri = track.uri?.toString()
+            if (hostedStream != null && uri != null && AniyomiHostedStream.isPlaceholder(uri)) {
+                track.copy(uri = Uri.parse(hostedStream.rewrite(uri)))
+            } else {
+                track
+            }
+        }
+        activePlaybackSubtitles = if (attachExternalSubtitles) selectedSubtitles else emptyList()
         if (::subtitleSessionController.isInitialized) {
             subtitleSessionController.setActivePlaybackLine(url)
             subtitleSessionController.updateExternalTracks(
                 resolveSubtitleLineByUniqueHost(
-                    pendingExternalSubtitles,
+                    selectedSubtitles,
                     availableVideos.map { it.videoUrl to it.videoTitle },
                 ),
             )
@@ -2544,7 +2607,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     headers = playHeaders,
                     subtitles = activePlaybackSubtitles,
                     externalAudio = cloudstreamLink?.audioTracks
-                        ?: pendingExternalAudio.map { ContentExternalTrack(it.url, it.lang) },
+                        ?: pendingExternalAudio.map {
+                            ContentExternalTrack(hostedStream?.rewrite(it.url) ?: it.url, it.lang)
+                        },
                     startPositionMs = initialStartMs ?: 0L,
                     httpInterceptor = videoInterceptor,
                     allowAniyomiLoopbackDashCodecProbe =
@@ -2552,6 +2617,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 ),
             )
         }
+        val previousListener = aniyomiHostedStream
+        aniyomiHostedStream = hostedStream
+        if (previousListener !== hostedStream) previousListener?.close()
         pendingExternalSubtitles = emptyList()
         pendingExternalAudio = emptyList()
         updateTitleAndSubtitle()
@@ -3297,12 +3365,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     title = getString(R.string.open_external_player),
                     iconRes = R.drawable.ic_open_external,
                     onClick = ::openInExternalPlayer,
-                ),
+                ).takeIf { aniyomiHostedStream == null },
                 VideoActionDialogItem(
                     title = getString(R.string.cast_to_device),
                     iconRes = R.drawable.ic_cast,
                     onClick = ::showDlnaDeviceSheet,
-                ),
+                ).takeIf { aniyomiHostedStream == null },
                 VideoActionDialogItem(
                     title = getString(R.string.video_picture_in_picture),
                     iconRes = R.drawable.ic_picture_in_picture,
@@ -3636,7 +3704,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         pendingExternalSubtitles = associated
         if (::subtitleSessionController.isInitialized) {
             subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
-            subtitleSessionController.updateExternalTracks(pendingExternalSubtitles)
+            subtitleSessionController.updateExternalTracks(
+                pendingExternalSubtitles.filterNot { track ->
+                    track.uri?.toString()?.let { AniyomiHostedStream.isPlaceholder(it) } == true
+                },
+            )
         }
         subtitleCatalogVersion++
     }
@@ -4282,6 +4354,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 url.isNotBlank() &&
                     url !in videoSizeCache &&
                     url !in probedVideoSizeUrls &&
+                    !AniyomiHostedStream.isPlaceholder(url) &&
                     video.internalData != HLS_VIDEO_MARKER &&
                     video.internalData != TORRENT_VIDEO_MARKER
             }
@@ -4665,8 +4738,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         savePlaybackProgress()
         saveHistoryProgressAsync()
         finishReadingSession()
+        aniyomiHostedStartupJob?.cancel()
         videoPlayer?.release()
         videoPlayer = null
+        aniyomiHostedStream?.close()
+        aniyomiHostedStream = null
         torrentStreamService.release(currentMediaUrl)
         playerView.player = null
         if (::enhancementView.isInitialized) enhancementView.releaseVideoSurface()
@@ -5676,7 +5752,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     }.getOrNull()
 
                     if (!videos.isNullOrEmpty()) {
-                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos)
+                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos, repo.aniyomiSource as? AnimeHttpSource)
                         updateQualityButtonVisibility()
                         currentVideoSource = manga.source
                         currentVideoIndex = initialVideoIndex(videos, manga.id)
@@ -5847,6 +5923,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun openInExternalPlayer() {
+        // The listener is owned by this player, not a remote device or another app.
+        if (aniyomiHostedStream != null) {
+            showPlayerMessage(R.string.operation_not_supported, SnackbarDuration.Long)
+            return
+        }
         val url = currentMediaUrl
         if (url.isNullOrBlank()) {
             showPlayerMessage(R.string.no_video_loaded)
@@ -5861,6 +5942,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun showDlnaDeviceSheet() {
+        // The listener is owned by this player, not a remote device or another app.
+        if (aniyomiHostedStream != null) {
+            showPlayerMessage(R.string.operation_not_supported, SnackbarDuration.Long)
+            return
+        }
         val url = currentMediaUrl
         if (url.isNullOrBlank()) {
             showPlayerMessage(R.string.no_video_loaded)
@@ -5886,6 +5972,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun castToDlnaDevice(device: DlnaDevice) {
+        // The listener is owned by this player, not a remote device or another app.
+        if (aniyomiHostedStream != null) {
+            showPlayerMessage(R.string.operation_not_supported, SnackbarDuration.Long)
+            return
+        }
         val url = currentMediaUrl ?: return
         val headers = currentMediaHeaders.orEmpty()
         val positionMs = videoPlayer?.positionMs ?: 0L

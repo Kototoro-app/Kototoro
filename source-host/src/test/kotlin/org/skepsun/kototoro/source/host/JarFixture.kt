@@ -102,7 +102,7 @@ internal class JarFixture(private val root: Path, runtimeApi: Boolean = false) {
         MihonJarIdentity(it.packageName, it.versionCode, it.sha256)
     }
 
-    fun compile(sourceRoot: Path, output: Path, sources: Map<String, String>) {
+    fun compile(sourceRoot: Path, output: Path, sources: Map<String, String>, extraDependencies: List<Path> = emptyList()) {
         Files.createDirectories(output)
         val paths = sources.map { (name, source) ->
             sourceRoot.resolve(name).also { path ->
@@ -111,11 +111,11 @@ internal class JarFixture(private val root: Path, runtimeApi: Boolean = false) {
             }
         }
         val compiler = requireNotNull(ToolProvider.getSystemJavaCompiler()) { "Fixture tests require a JDK" }
-        val dependencies = listOf(apiClasses.toString(),
+        val dependencies = (listOf(apiClasses.toString(),
             kotlin.coroutines.Continuation::class.java.protectionDomain.codeSource.location.toURI().let(Path::of).toString(),
             kotlinx.serialization.json.JsonObject::class.java.protectionDomain.codeSource.location.toURI().let(Path::of).toString(),
             kotlinx.serialization.KSerializer::class.java.protectionDomain.codeSource.location.toURI().let(Path::of).toString(),
-        ).joinToString(java.io.File.pathSeparator)
+        ) + extraDependencies.map(Path::toString)).joinToString(java.io.File.pathSeparator)
         val options = listOf("--release", "11", "-encoding", "UTF-8", "-classpath", dependencies,
             "-d", output.toString()) + paths.map(Path::toString)
         check(compiler.run(null, null, null, *options.toTypedArray()) == 0)

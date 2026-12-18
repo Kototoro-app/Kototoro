@@ -118,7 +118,8 @@ private class MacVideoPanel : javax.swing.JPanel() {
     }
 }
 
-private fun createVideoPlayer(library: Path, window: Long?, decoderMode: DesktopVideoDecoderMode): MpvPlayer {
+private fun createVideoPlayer(library: Path, window: Long?, decoderMode: DesktopVideoDecoderMode,
+    managedStream: Boolean): MpvPlayer {
     // Support aid: -Dkototoro.mpv.log=<file> keeps mpv's own verbose log.
     val diagnostics = System.getProperty("kototoro.mpv.log")?.takeIf(String::isNotBlank)
         ?.let { mapOf("log-file" to it, "msg-level" to "all=v") }.orEmpty()
@@ -127,7 +128,7 @@ private fun createVideoPlayer(library: Path, window: Long?, decoderMode: Desktop
         .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
     // The playback preference chooses the decoder; an operator-supplied option still wins over it.
     val decoder = decoderMode.mpvOptions
-    return MpvPlayer(library, window, diagnostics + decoder + extra,
+    return MpvPlayer(library, window, diagnostics + decoder + extra + desktopManagedMpvOptions(managedStream),
         renderMode = MpvLocator.defaultRenderMode)
 }
 
@@ -150,7 +151,10 @@ internal fun DesktopVideoPlayer(controller: DesktopController, state: DesktopApp
         if (found == null || !MpvLocator.supportsEmbeddedPlayback) {
             MissingLibrary(controller, video, state, dataRoot, onRetry = { library = MpvLocator.find(dataRoot) }, onBack = back)
         } else {
-            PlayerContent(controller, state, video, found, closing, fullscreen, onToggleFullscreen, back)
+            // One native owner per proxy token. A direct stream uses the normal reusable window.
+            key(video.stream.playbackLeaseId) {
+                PlayerContent(controller, state, video, found, closing, fullscreen, onToggleFullscreen, back)
+            }
         }
     }
 }
@@ -159,7 +163,11 @@ internal fun DesktopVideoPlayer(controller: DesktopController, state: DesktopApp
 private fun PlayerContent(controller: DesktopController, state: DesktopAppState, video: DesktopVideo, library: Path,
     closing: Boolean, fullscreen: Boolean, onToggleFullscreen: (() -> Unit)?, back: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var player by remember { mutableStateOf<MpvPlayer?>(null) }
+    var windowResource by remember { mutableStateOf<DesktopPlaybackResource<MpvPlayer>?>(null) }
+    val player = windowResource?.value
+    fun openPlayer(window: Long?) = controller.session.playbackResources.create(
+        controller.session.acquirePlaybackLease(video.stream),
+    ) { createVideoPlayer(library, window, state.videoSettings.decoderMode, video.stream.playbackLeaseId != null) }
     var failure by remember { mutableStateOf<String?>(null) }
     // Where playback was when the native window went away, so a new window continues from there.
     var resumeAt by remember { mutableStateOf<Double?>(null) }
@@ -170,20 +178,20 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
         val onWindow: (Long?) -> Unit = { window ->
             val generation = canvasGeneration.incrementAndGet()
             canvasActive = window != null
-            val previous = player
-            player = null
+            val previous = windowResource
+            windowResource = null
             if (previous != null) {
-                resumeAt = previous.state.value.position
+                resumeAt = previous.value.state.value.position
                 Thread({ runCatching { previous.close() } }, "mpv-close").start()
             }
             if (window != null) scope.launch(Dispatchers.IO) {
                 try {
-                    val created = createVideoPlayer(library, window, state.videoSettings.decoderMode)
+                    val created = openPlayer(window)
                     var accepted = false
                     try {
                         javax.swing.SwingUtilities.invokeAndWait {
                             if (canvasActive && canvasGeneration.get() == generation) {
-                                player = created
+                                windowResource = created
                                 accepted = true
                             }
                         }
@@ -197,17 +205,17 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
     }
     LaunchedEffect(library) {
         if (!MpvLocator.usesRenderApi) return@LaunchedEffect
-        var acquired: MpvPlayer? = null
+        var acquired: DesktopPlaybackResource<MpvPlayer>? = null
         try {
-            withContext(Dispatchers.IO) { acquired = createVideoPlayer(library, null, state.videoSettings.decoderMode) }
-            player = acquired
+            withContext(Dispatchers.IO) { acquired = openPlayer(null) }
+            windowResource = acquired
             kotlinx.coroutines.awaitCancellation()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             failure = desktopText("video.playerStartFailed", error.message ?: error.javaClass.simpleName)
         } finally {
-            player = null
+            windowResource = null
             withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { acquired?.close() }
         }
     }
@@ -236,8 +244,8 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
         onDispose {
             canvasActive = false
             canvasGeneration.incrementAndGet()
-            val current = player
-            player = null
+            val current = windowResource
+            windowResource = null
             if (!MpvLocator.usesRenderApi && current != null) {
                 Thread({ runCatching { current.close() } }, "mpv-close").start()
             }
@@ -446,7 +454,8 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
     PlayerOverlayWindow(canvas, chromeShown, PlayerOverlayPlacement.TOP, 64.dp, hover) {
         VideoPlayerTopControls(controlState, onAction(), modifier = Modifier.fillMaxSize()) {
             PlayerIcon(if (state.cast != null) VideoPlayerIcons.CastConnected else VideoPlayerIcons.Cast,
-                if (state.cast != null) desktopText("video.casting") else desktopText("video.cast"), player != null,
+                if (state.cast != null) desktopText("video.casting") else desktopText("video.cast"),
+                player != null && video.stream.playbackLeaseId == null,
                 Modifier.screenAnchor(canvas) { castAnchor = it }.testTag("video-cast")) {
                 if (castMenu.mayOpen()) castOpen = true
             }
@@ -918,11 +927,11 @@ private fun MissingLibrary(controller: DesktopController, video: DesktopVideo, s
                     }
                     OutlinedButton({ onRetry(); external = MpvLocator.findExecutable() },
                         modifier = Modifier.testTag("video-retry-library")) { Text(desktopText("video.detectAgain")) }
-                    OutlinedButton({
+                    if (video.stream.playbackLeaseId == null) OutlinedButton({
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(video.stream.url), null)
                         notice = desktopText("video.urlCopied")
                     }) { Text(desktopText("video.copyUrl")) }
-                    external?.let { executable ->
+                    if (video.stream.playbackLeaseId == null) external?.let { executable ->
                         OutlinedButton({
                             val stream = video.stream.toMpvStream(video.startSeconds,
                                 listOfNotNull(state.content?.title, video.chapter.title).joinToString(" · "))
@@ -933,6 +942,7 @@ private fun MissingLibrary(controller: DesktopController, video: DesktopVideo, s
                     }
                     TextButton(onBack) { Text(desktopText("video.backToDetails")) }
                 }
+                if (video.stream.playbackLeaseId != null) Text(desktopText("video.managedLocalOnly"), color = PlayerMuted)
                 notice?.let { Text(it, color = PlayerMuted) }
             }
         }
@@ -979,6 +989,7 @@ class DesktopCast private constructor(
     companion object {
         fun start(device: org.skepsun.kototoro.desktop.player.DlnaDevice, stream: org.skepsun.kototoro.core.source.SourcePage,
             title: String, position: Double): DesktopCast {
+            require(stream.playbackLeaseId == null) { desktopText("video.managedLocalOnly") }
             val proxy = org.skepsun.kototoro.desktop.player.DlnaStreamProxy()
             try {
                 val renderer = org.skepsun.kototoro.desktop.player.DlnaRenderer(device)

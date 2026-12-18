@@ -56,6 +56,7 @@ final class VideoPlayerModel: ObservableObject {
     let chapters: [IosSourceChapter]
     let lines: [String?]
     private var request: UUID?
+    private var streamLeases: VideoSourceLeases?
     private var timeObserver: Any?
     private var observers: [AnyCancellable] = []
     /// Lock screen, Control Center and headphone controls; the custom player does not get them from AVKit.
@@ -109,16 +110,22 @@ final class VideoPlayerModel: ObservableObject {
                 return
             }
             let pages = try await runtime.pages(chapter: selected)
+            let leases = try await VideoSourceLeases.activate(pages: pages, runtime: runtime)
             try Task.checkCancellation()
             guard self.request == request else { return }
             guard !pages.isEmpty else {
                 throw NSError(domain: "org.skepsun.kototoro.video", code: 1,
                               userInfo: [NSLocalizedDescriptionKey: String(localized: "此剧集没有可播放的地址")])
             }
+            let saved = position == 0 ? try await library?.position(content: content) : nil
+            try Task.checkCancellation()
+            guard self.request == request else { return }
+            // Retire an older player before replacing its lease. A late resolver must never attach after stop().
+            let resume = position
+            stop(keepStreams: true)
+            position = saved?.chapterId == selected.id ? Double(saved?.scroll ?? 0) : resume
+            streamLeases = leases
             streams = pages
-            if position == 0, let saved = try await library?.position(content: content), saved.chapterId == selected.id {
-                position = Double(saved.scroll)
-            }
             select(stream: 0)
         } catch {
             if !Task.isCancelled, self.request == request { self.error = error.localizedDescription }
@@ -128,7 +135,9 @@ final class VideoPlayerModel: ObservableObject {
     /// Play the downloaded episode: its own subtitles, and no headers because nothing leaves the device.
     private func play(_ offline: VideoDownloads.Offline, from start: Double) {
         error = nil
+        stop(keepStreams: true)
         isOffline = true
+        streamLeases = nil
         streams = []
         streamIndex = 0
         externalSubtitles = offline.subtitles
@@ -166,16 +175,19 @@ final class VideoPlayerModel: ObservableObject {
         activity.setActive(false)
         isOffline = false
         Task { await activity.flush() }
-        if !keepStreams {
-            streams = []
-            streamIndex = 0
-        }
+        if !keepStreams { request = nil; isLoading = false }
         if let timeObserver, let player { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         clearExternalSubtitle()
         observers.removeAll()
         player?.pause()
+        player?.replaceCurrentItem(with: nil)
         player = nil
+        if !keepStreams {
+            streams = []
+            streamIndex = 0
+            streamLeases = nil
+        }
         clearNowPlaying()
         position = 0
         duration = 0
@@ -244,7 +256,9 @@ final class VideoPlayerModel: ObservableObject {
         failedExternal.remove(index)
         let track = externalSubtitles[index]
         let streamHeaders = streams.indices.contains(streamIndex) ? streams[streamIndex].headers : [:]
-        subtitleTask = Task { [weak self] in
+        subtitleTask = Task { [weak self, leases = streamLeases] in
+            // Subtitle URLs can use the same proxy; canceling does not release it until this task unwinds.
+            defer { withExtendedLifetime(leases) {} }
             do {
                 let text = try await SubtitleFile.download(track, streamHeaders: streamHeaders)
                 let parsed = IosSubtitles.companion.parse(text: text, name: track.url)
@@ -822,9 +836,10 @@ struct VideoPlayerView: View {
         return Button {
             Task {
                 do {
+                    let stream = model.streams.indices.contains(model.streamIndex) ? model.streams[model.streamIndex] : nil
                     try await downloads.enqueue(content: model.content, chapters: [model.chapter],
-                                          streamURL: model.streams.indices.contains(model.streamIndex)
-                                              ? model.streams[model.streamIndex].url : nil)
+                                                streamURL: stream?.playbackLeaseId == nil ? stream?.url : nil,
+                                                leasedStream: stream.flatMap(VideoDownloadSelection.init(leased:)))
                     setControls(true)
                 } catch { downloadError = error.localizedDescription }
             }

@@ -2,6 +2,89 @@ import AVFoundation
 import Foundation
 import KototoroShared
 
+/// Each resolution owns the opaque host leases independently, even for the same episode. Releasing the group
+/// cannot stop a separate downloader or player that resolved its own pages.
+final class VideoSourceLeases {
+    private let ids: Set<String>
+    private let runtime: IosSources
+
+    private init(ids: Set<String>, runtime: IosSources) {
+        self.ids = ids
+        self.runtime = runtime
+    }
+
+    @MainActor
+    static func activate(pages: [IosSourcePage], runtime: IosSources) async throws -> VideoSourceLeases? {
+        let offered = Set(pages.compactMap(\.playbackLeaseId))
+        guard !offered.isEmpty else { return nil }
+        var active = Set<String>()
+        do {
+            for id in offered {
+                try Task.checkCancellation()
+                let json = try await manage(runtime, operation: "retainAniyomiPlaybackLease", id: id)
+                let result = try JSONDecoder().decode(RetainResult.self, from: Data(json.utf8))
+                // Record the new ID before checking cancellation again: Kotlin's call can finish after Swift is canceled.
+                guard result.managementVersion == 1, let token = result.playbackLeaseId, !token.isEmpty else {
+                    throw VideoDownloadError.expiredProxy
+                }
+                active.insert(token)
+            }
+            try Task.checkCancellation()
+        } catch {
+            release(offered.union(active), runtime: runtime)
+            throw error
+        }
+        release(offered, runtime: runtime)
+        return Self(ids: active, runtime: runtime)
+    }
+
+    private struct RetainResult: Decodable {
+        let managementVersion: Int
+        let playbackLeaseId: String?
+    }
+
+    private static func manage(_ runtime: IosSources, operation: String, id: String) async throws -> String {
+        let request = ["managementVersion": 1, "operation": operation, "playbackLeaseId": id] as [String: Any]
+        let data = try JSONSerialization.data(withJSONObject: request)
+        return try await runtime.manage(requestJson: String(decoding: data, as: UTF8.self))
+    }
+
+    private static func release(_ ids: Set<String>, runtime: IosSources) {
+        Task { @MainActor in
+            for id in ids {
+                _ = try? await manage(runtime, operation: "releaseAniyomiPlaybackLease", id: id)
+            }
+        }
+    }
+
+    deinit { Self.release(ids, runtime: runtime) }
+}
+
+/// An opaque lease and its loopback address are process-local. Persist only enough source metadata to find
+/// the selected option again after a new resolution. A moved/reordered result must not silently download another option.
+struct VideoDownloadSelection: Codable, Equatable, Sendable {
+    let id: String
+    let label: String?
+    let quality: Int32
+
+    init?(leased page: IosSourcePage) {
+        guard page.playbackLeaseId != nil else { return nil }
+        id = page.id
+        label = page.label
+        quality = page.quality
+    }
+
+    func select(from pages: [IosSourcePage]) -> IosSourcePage? {
+        // The page ID contains the result's position, not a provider-wide stream identity. If two results
+        // share the same label and quality, position alone cannot identify the original choice after a refresh.
+        let candidates = pages.filter { page in
+            page.playbackLeaseId != nil && page.label == label && page.quality == quality
+        }
+        guard candidates.count == 1, candidates[0].id == id else { return nil }
+        return candidates[0]
+    }
+}
+
 /// An episode kept for offline playback: the stream's media (a single file, or the package the system builds for an
 /// HLS playlist) plus its side-loaded subtitles, described by `video.json` in the chapter's download directory.
 /// The player reads the same manifest, so a finished episode plays with no network and no re-resolved stream.
@@ -69,14 +152,23 @@ enum VideoDownloads {
     /// Progress counts percent, the unit the download queue shows for an episode.
     @MainActor
     static func download(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter,
-                         streamURL: String? = nil, progress: @escaping ReaderDownloadQueue.Progress) async throws {
+                         streamURL: String? = nil, leasedStream: VideoDownloadSelection? = nil,
+                         progress: @escaping ReaderDownloadQueue.Progress) async throws {
         let dir = try directory(content: content, chapter: chapter)
         let pages = try await runtime.pages(chapter: chapter)
+        let leases = try await VideoSourceLeases.activate(pages: pages, runtime: runtime)
+        defer { withExtendedLifetime(leases) {} }
         try Task.checkCancellation()
         // The address the queue recorded wins, so a resumed task downloads what it was asked for; otherwise the
         // source's preferred stream, which is the one the player opens first.
-        guard let stream = pages.first(where: { $0.url == streamURL }) ?? pages.first,
-              URL(string: stream.url) != nil else {
+        let selected: IosSourcePage?
+        if let leasedStream {
+            selected = leasedStream.select(from: pages)
+            if selected == nil { throw VideoDownloadError.leasedStreamChanged }
+        } else {
+            selected = pages.first(where: { $0.url == streamURL }) ?? pages.first
+        }
+        guard let stream = selected, URL(string: stream.url) != nil else {
             throw VideoDownloadError.noStream
         }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -88,7 +180,8 @@ enum VideoDownloads {
         try Task.checkCancellation()
         let subtitles = await SubtitleFiles.fetch(stream, into: dir)
         try Task.checkCancellation()
-        let manifest = Manifest(file: media.file, kind: media.kind, bytes: media.bytes, url: stream.url,
+        let manifest = Manifest(file: media.file, kind: media.kind, bytes: media.bytes,
+                                url: stream.playbackLeaseId == nil ? stream.url : "",
                                 label: stream.label, quality: Int(stream.quality), subtitles: subtitles)
         try JSONEncoder().encode(manifest).write(to: dir.appendingPathComponent(manifestName), options: .atomic)
         try await progress(100, 100)
@@ -114,6 +207,10 @@ enum VideoDownloads {
                           progress: @escaping (Int) async throws -> Void) async throws -> MediaFile {
             guard let url = URL(string: stream.url) else { throw URLError(.badURL) }
             let partial = directory.appendingPathComponent(partialName)
+            if stream.playbackLeaseId != nil, url.host == "127.0.0.1" {
+                // The background daemon can outlive the embedded JVM, so it must never receive its loopback URL.
+                return try await downloadLeasedFile(url, headers: stream.headers, into: directory)
+            }
             // A transfer that finished in the background while the app was away is used as it is.
             if VideoTransfers.shared.takeFinished(hlsPartial(directory)) {
                 return try hlsResult(directory)
@@ -153,6 +250,30 @@ enum VideoDownloads {
                 try? FileManager.default.removeItem(at: partial)
                 throw error
             }
+        }
+
+        private static func downloadLeasedFile(_ url: URL, headers: [String: String], into directory: URL) async throws -> MediaFile {
+            guard url.scheme == "http", url.user == nil, url.password == nil, let port = url.port, port > 1 else {
+                throw URLError(.badURL)
+            }
+            guard url.pathExtension.lowercased() != "m3u8" else { throw VideoDownloadError.leasedPlaylist }
+            var request = URLRequest(url: url)
+            headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+            // The explicit cancellation of this foreground task releases the JVM lease after URLSession unwinds.
+            let session = URLSession(configuration: .ephemeral, delegate: NoProxyDownloadRedirect(), delegateQueue: nil)
+            defer { session.invalidateAndCancel() }
+            let (temporary, response) = try await session.download(for: request)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            try Task.checkCancellation()
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw URLError(.badServerResponse)
+            }
+            if try looksLikePlaylist(temporary) { throw VideoDownloadError.leasedPlaylist }
+            let bytes = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard bytes > 0 else { throw URLError(.zeroByteResource) }
+            let name = "video" + mediaExtension(url)
+            try replace(temporary, with: directory.appendingPathComponent(name))
+            return MediaFile(file: name, kind: "progressive", bytes: Int64(bytes))
         }
 
         private static func copyLocal(_ url: URL, into directory: URL) async throws -> MediaFile {
@@ -234,7 +355,8 @@ enum VideoDownloads {
                     guard !text.isEmpty, text.utf8.count <= maximumSubtitleBytes else { continue }
                     let file = "subtitle-\(index)" + subtitleExtension(track.url)
                     try Data(text.utf8).write(to: directory.appendingPathComponent(file), options: .atomic)
-                    result.append(Subtitle(lang: track.lang, file: file, url: track.url))
+                    result.append(Subtitle(lang: track.lang, file: file,
+                                           url: stream.playbackLeaseId == nil ? track.url : ""))
                 } catch {
                     continue
                 }
@@ -258,12 +380,25 @@ enum VideoDownloads {
     }
 }
 
+private final class NoProxyDownloadRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 enum VideoDownloadError: LocalizedError {
     case noStream
+    case expiredProxy
+    case leasedStreamChanged
+    case leasedPlaylist
 
     var errorDescription: String? {
         switch self {
         case .noStream: String(localized: "此剧集没有可下载的地址")
+        case .expiredProxy: String(localized: "扩展分流已失效，请重试")
+        case .leasedStreamChanged: String(localized: "所选分流已变化，请重新选择后下载")
+        case .leasedPlaylist: String(localized: "此分流需通过扩展代理播放，暂不支持离线下载，请选择其他分流")
         }
     }
 }

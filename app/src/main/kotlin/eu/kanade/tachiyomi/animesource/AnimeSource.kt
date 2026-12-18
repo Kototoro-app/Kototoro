@@ -1,7 +1,10 @@
 package eu.kanade.tachiyomi.animesource
 
+import eu.kanade.tachiyomi.animesource.model.AnimeRelation
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.model.SAnimeEpisodeUpdate
+import eu.kanade.tachiyomi.animesource.model.SAnimeSeasonUpdate
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.util.awaitSingle
@@ -57,6 +60,31 @@ interface AnimeSource {
      * @return the anime list for the anime.
      */
     suspend fun getSeasonList(anime: SAnime): List<SAnime> = emptyList()
+
+    val supportsRelatedAnime: Boolean
+        get() = false
+
+    suspend fun getRelatedAnimeList(anime: SAnime): List<AnimeRelation> = emptyList()
+
+    suspend fun getAnimeEpisodeUpdate(
+        anime: SAnime,
+        episodes: List<SEpisode>,
+        fetchDetails: Boolean,
+        fetchEpisodes: Boolean,
+    ): SAnimeEpisodeUpdate = SAnimeEpisodeUpdate(
+        if (fetchDetails) getAnimeDetails(anime) else anime,
+        if (fetchEpisodes) getEpisodeList(anime) else episodes,
+    )
+
+    suspend fun getAnimeSeasonUpdate(
+        anime: SAnime,
+        seasons: List<SAnime>,
+        fetchDetails: Boolean,
+        fetchSeasons: Boolean,
+    ): SAnimeSeasonUpdate = SAnimeSeasonUpdate(
+        if (fetchDetails) getAnimeDetails(anime) else anime,
+        if (fetchSeasons) getSeasonList(anime) else seasons,
+    )
 
     /**
      * Get the list of hoster for an episode. The first hoster in the list should

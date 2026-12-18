@@ -97,6 +97,7 @@ configurations {
 
 dependencies {
     api project(':source-host')
+    api libs.nanohttpd
     implementation project(':core-source')
     // Mihon's default Cloudflare solver, shared with Android (a supertype of DesktopBrowserChallenges).
     api project(':core-cloudflare')
