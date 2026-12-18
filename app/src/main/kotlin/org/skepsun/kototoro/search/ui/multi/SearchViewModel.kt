@@ -127,6 +127,7 @@ class SearchViewModel @AssistedInject constructor(
             contentKinds = searchContentKindsFromNames(contentKindNames)
                 ?: storedSearchScope?.contentKinds
                 ?: ALL_SEARCH_CONTENT_KINDS,
+            allTvBoxRepositories = storedSearchScope?.allTvBoxRepositories == true,
             pinnedOnly = initialPinnedOnly || (storedSearchScope?.pinnedOnly == true),
             hideEmpty = initialHideEmpty || (storedSearchScope?.hideEmpty == true),
             languagePresetId = storedSearchScope?.languagePresetId ?: SearchFilters.PRESET_FOLLOW_GLOBAL,
@@ -425,7 +426,9 @@ class SearchViewModel @AssistedInject constructor(
         val sources = when {
             includeDisabled && filters.pinnedOnly -> emptyList()
             includeDisabled -> sourcesRepository.getDisabledSources().sortedByDescending { it.priority() }
+            filters.pinnedOnly && filters.searchesAllTvBoxRepositories -> sourcesRepository.getPinnedEnabledSourcesAcrossTvBoxRepositories()
             filters.pinnedOnly -> sourcesRepository.getPinnedSources().toList()
+            filters.searchesAllTvBoxRepositories -> sourcesRepository.getEnabledSourcesAcrossTvBoxRepositories()
             else -> sourcesRepository.getEnabledSources()
         }
         val preset = if (filters.languagePresetId > 0L) {

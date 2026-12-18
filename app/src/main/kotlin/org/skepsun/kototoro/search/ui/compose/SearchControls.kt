@@ -359,6 +359,7 @@ fun searchFilterSummaryLabels(
     pinnedOnly: Boolean,
     hideEmpty: Boolean,
     languagePresetTitle: String?,
+    allTvBoxRepositories: Boolean = false,
 ): List<String> = buildList {
     if (contentKinds.size < ALL_SEARCH_CONTENT_KINDS.size) {
         add(SEARCH_CONTENT_KIND_OPTIONS.filter { it.kind in contentKinds }
@@ -370,6 +371,7 @@ fun searchFilterSummaryLabels(
             stringResource(R.string.search_source_type_count, sourceTypes.size))
     }
     languagePresetTitle?.let { add(it) }
+    if (allTvBoxRepositories && SourceType.JSON_TVBOX in sourceTypes && SearchContentKind.VIDEO in contentKinds) add(stringResource(R.string.search_all_tvbox_repositories))
     if (pinnedOnly) add(stringResource(R.string.pinned_sources_only))
     if (hideEmpty) add(stringResource(R.string.hide_empty_sources))
 }

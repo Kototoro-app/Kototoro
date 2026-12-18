@@ -18,6 +18,7 @@ class SearchScopePrefsTest {
         val filters = scope.load()
         filters.sourceTypes shouldBe ALL_SOURCE_TYPES
         filters.contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        filters.allTvBoxRepositories shouldBe false
         filters.pinnedOnly shouldBe false
         filters.hideEmpty shouldBe false
         filters.languagePresetId shouldBe SearchFilters.PRESET_FOLLOW_GLOBAL
@@ -29,6 +30,7 @@ class SearchScopePrefsTest {
             sourceTypes = setOf(SourceType.NATIVE, SourceType.MIHON),
             contentKinds = setOf(SearchContentKind.NOVEL),
             pinnedOnly = true,
+            allTvBoxRepositories = true,
             hideEmpty = true,
             languagePresetId = SearchFilters.PRESET_ALL,
         )

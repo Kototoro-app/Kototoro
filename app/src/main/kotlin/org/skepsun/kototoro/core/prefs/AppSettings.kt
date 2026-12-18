@@ -4057,6 +4057,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         // Tier 2: the persisted search scope, owned by the search page and the search overlay only.
         const val KEY_SEARCH_SCOPE_SOURCE_TYPES = "search_scope_source_types"
         const val KEY_SEARCH_SCOPE_CONTENT_KINDS = "search_scope_content_kinds"
+        const val KEY_SEARCH_SCOPE_ALL_TVBOX_REPOS = "search_scope_all_tvbox_repositories"
         const val KEY_SEARCH_SCOPE_PINNED_ONLY = "search_scope_pinned_only"
         const val KEY_SEARCH_SCOPE_HIDE_EMPTY = "search_scope_hide_empty"
         const val KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID = "search_scope_language_preset_id"

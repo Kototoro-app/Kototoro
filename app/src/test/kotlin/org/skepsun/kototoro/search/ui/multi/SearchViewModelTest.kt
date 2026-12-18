@@ -103,6 +103,40 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `pinned cross repository search keeps only enabled pins and does not offer disabled`() = runBlocking {
+        coEvery { sources.getPinnedEnabledSourcesAcrossTvBoxRepositories() } returns listOf(secondSource)
+        val model = model(query = "")
+        model.submitSearch("NO-CLUE TRIP", filters = SearchFilters(pinnedOnly = true, allTvBoxRepositories = true))
+        val results = model.awaitIdle()
+        assertFalse(results.canSearchDisabledSources)
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 0) { firstHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 0) { sources.getDisabledSources() }
+    }
+
+    @Test
+    fun `other enabled repositories opt in independently of explicitly disabled sources`() = runBlocking {
+        coEvery { sources.getEnabledSources() } returns listOf(firstSource)
+        coEvery { sources.getEnabledSourcesAcrossTvBoxRepositories() } returns listOf(firstSource, secondSource)
+        val disabled = source("disabled")
+        val disabledHelper = mockk<SearchV2Helper>()
+        every { factory.create(disabled) } returns disabledHelper
+        coEvery { disabledHelper.invoke(any(), any(), any()) } returns result()
+        coEvery { sources.getDisabledSources() } returns setOf(disabled)
+        val model = model()
+        model.awaitIdle()
+        coVerify(exactly = 0) { secondHelper.invoke(any(), any(), any()) }
+        model.applyFilters(model.filters.value.copy(allTvBoxRepositories = true))
+        model.awaitIdle()
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 0) { disabledHelper.invoke(any(), any(), any()) }
+        model.continueSearch()
+        model.awaitIdle()
+        coVerify(exactly = 1) { disabledHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
+    }
+
+    @Test
     fun `retry searches only the failed source and preserves successful results`() = runBlocking {
         coEvery { firstHelper.invoke(any(), any(), any()) } throws IOException("failed")
         val model = model()

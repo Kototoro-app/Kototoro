@@ -353,6 +353,7 @@ fun SearchResultsRoute(
                 )
             } else {
                 SearchResultsFloatingTopBar(
+                    allTvBoxRepositories = filters.allTvBoxRepositories,
                     query = query,
                     onQueryChange = { query = it },
                     onBackClick = onBackClick,
@@ -478,6 +479,7 @@ fun SearchResultsRoute(
             pinnedOnly = pinnedOnly,
             hideEmpty = hideEmpty,
             languagePresets = languagePresets,
+            allTvBoxRepositories = filters.allTvBoxRepositories,
             // The draft edits the search scope (tier 2), never the global browsing preset; the global one only
             // resolves what a still-following scope highlights.
             activeLanguagePresetId = filters.languagePresetId,
@@ -580,6 +582,7 @@ private fun SearchResultsBackdropScaffold(
 
 @Composable
 private fun SearchResultsFloatingTopBar(
+    allTvBoxRepositories: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
     onBackClick: () -> Unit,
@@ -712,6 +715,7 @@ private fun SearchResultsFloatingTopBar(
                 onRemoveCriterion = onRemoveCriterion,
                 onFiltersClick = onOptionsClick,
                 filterSummary = searchFilterSummaryLabels(
+                    allTvBoxRepositories = allTvBoxRepositories,
                     sourceTypes = selectedSourceTypes,
                     contentKinds = selectedContentKinds,
                     pinnedOnly = pinnedOnly,

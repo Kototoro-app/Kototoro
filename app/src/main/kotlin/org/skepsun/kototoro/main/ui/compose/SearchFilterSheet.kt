@@ -150,6 +150,7 @@ private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
             it.pinnedOnly,
             it.hideEmpty,
             it.languagePresetId,
+            it.allTvBoxRepositories,
         )
     },
     restore = {
@@ -159,6 +160,7 @@ private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
             pinnedOnly = it[2] as Boolean,
             hideEmpty = it[3] as Boolean,
             languagePresetId = it[4] as Long,
+            allTvBoxRepositories = it.getOrNull(5) == true,
         )
     },
 )
@@ -497,6 +499,7 @@ fun SearchFilterSheet(
     contentKinds: Set<SearchContentKind>,
     pinnedOnly: Boolean,
     hideEmpty: Boolean,
+    allTvBoxRepositories: Boolean = false,
     languagePresets: List<SourcePreset> = emptyList(),
     activeLanguagePresetId: Long? = null,
     resolvedLanguagePresetId: Long? = null,
@@ -519,6 +522,7 @@ fun SearchFilterSheet(
                 contentKinds = contentKinds,
                 pinnedOnly = pinnedOnly,
                 hideEmpty = hideEmpty,
+                allTvBoxRepositories = allTvBoxRepositories,
                 languagePresetId = activeLanguagePresetId ?: SearchFilters.PRESET_FOLLOW_GLOBAL,
             ).normalized(),
         )
@@ -672,6 +676,7 @@ private fun SearchFilterSheetScaffold(
                         onSelectAll = { onDraftChange(draft.copy(sourceTypes = ALL_SOURCE_TYPES)) },
                     )
                     OptionsSection(
+                        showTvBoxScope = !temporaryScope && draft.supportsTvBoxScope,
                         draft = draft,
                         blacklistedTagCount = blacklistedTagCount,
                         onDraftChange = onDraftChange,
@@ -1015,12 +1020,13 @@ private fun FilterToggle(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OptionsSection(
+    showTvBoxScope: Boolean,
     draft: SearchFilters,
     blacklistedTagCount: Int,
     onDraftChange: (SearchFilters) -> Unit,
     onOpenGlobalTagBlacklist: (() -> Unit)?,
 ) {
-    val rowCount = if (onOpenGlobalTagBlacklist != null) 3 else 2
+    val rowCount = 2 + (if (onOpenGlobalTagBlacklist != null) 1 else 0) + (if (showTvBoxScope) 1 else 0)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1041,6 +1047,16 @@ private fun OptionsSection(
             onCheckedChange = { onDraftChange(draft.copy(hideEmpty = it)) },
             shape = optionRowShape(1, rowCount),
         )
+        if (showTvBoxScope) {
+            OptionSwitchRow(
+                iconRes = R.drawable.ic_filter_menu,
+                title = stringResource(R.string.search_all_tvbox_repositories),
+                subtitle = stringResource(R.string.search_all_tvbox_repositories_hint),
+                checked = draft.allTvBoxRepositories,
+                onCheckedChange = { onDraftChange(draft.copy(allTvBoxRepositories = it)) },
+                shape = optionRowShape(2, rowCount),
+            )
+        }
         if (onOpenGlobalTagBlacklist != null) {
             FilterOptionRow(
                 iconRes = R.drawable.ic_tag,
@@ -1050,7 +1066,7 @@ private fun OptionsSection(
                 } else {
                     stringResource(R.string.global_tag_blacklist_inactive)
                 },
-                shape = optionRowShape(2, rowCount),
+                shape = optionRowShape(rowCount - 1, rowCount),
             ) {
                 ManagePill(onClick = onOpenGlobalTagBlacklist)
             }
@@ -1254,6 +1270,7 @@ private fun SearchFilters.countActiveFilters(): Int {
     if (sourceTypes != ALL_SOURCE_TYPES) count++
     if (contentKinds != ALL_SEARCH_CONTENT_KINDS) count++
     if (pinnedOnly) count++
+    if (searchesAllTvBoxRepositories) count++
     if (hideEmpty) count++
     if (languagePresetId != SearchFilters.PRESET_FOLLOW_GLOBAL) count++
     return count

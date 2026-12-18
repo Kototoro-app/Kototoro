@@ -482,6 +482,7 @@ fun KototoroSearchOverlay(
                 ?: initialContentKinds.ifEmpty { ALL_SEARCH_CONTENT_KINDS },
         )
     }
+    var allTvBoxRepositories by rememberSaveable { mutableStateOf(storedSearchScope?.allTvBoxRepositories == true) }
     var pinnedOnly by rememberSaveable { mutableStateOf(storedSearchScope?.pinnedOnly == true) }
     var hideEmpty by rememberSaveable { mutableStateOf(storedSearchScope?.hideEmpty == true) }
     var languagePresetId by rememberSaveable {
@@ -585,6 +586,7 @@ fun KototoroSearchOverlay(
                 contentKinds = selectedContentKinds,
                 pinnedOnly = pinnedOnly,
                 hideEmpty = hideEmpty,
+                allTvBoxRepositories = allTvBoxRepositories,
                 languagePresetId = languagePresetId,
             )
         } else {
@@ -593,11 +595,13 @@ fun KototoroSearchOverlay(
                 contentKinds = req.contentKinds.ifEmpty { selectedContentKinds },
                 pinnedOnly = req.pinnedOnly,
                 hideEmpty = req.hideEmpty,
+                allTvBoxRepositories = allTvBoxRepositories,
                 languagePresetId = languagePresetId,
             )
         }
         selectedSourceTypes = filters.sourceTypes
         selectedContentKinds = filters.contentKinds
+        allTvBoxRepositories = filters.allTvBoxRepositories
         pinnedOnly = filters.pinnedOnly
         hideEmpty = filters.hideEmpty
         advancedValues = SearchAdvancedValues.from(req.advancedQuery)
@@ -746,6 +750,7 @@ fun KototoroSearchOverlay(
         contentKinds = selectedContentKinds,
         pinnedOnly = pinnedOnly,
         hideEmpty = hideEmpty,
+        allTvBoxRepositories = allTvBoxRepositories,
         languagePresetId = languagePresetId,
     )
 
@@ -956,6 +961,7 @@ fun KototoroSearchOverlay(
     }
     val isSelectionAllNonLocal = selectedExtensionItems.none { it.isLocal }
     val filterSummary = searchFilterSummaryLabels(
+        allTvBoxRepositories = allTvBoxRepositories,
         sourceTypes = selectedSourceTypes,
         contentKinds = selectedContentKinds,
         pinnedOnly = pinnedOnly,
@@ -1484,6 +1490,7 @@ fun KototoroSearchOverlay(
                 contentKinds = selectedContentKinds,
                 pinnedOnly = pinnedOnly,
                 hideEmpty = hideEmpty,
+                allTvBoxRepositories = allTvBoxRepositories,
                 languagePresets = languagePresets,
                 activeLanguagePresetId = languagePresetId,
                 resolvedLanguagePresetId = activeLanguagePresetId,
@@ -1492,6 +1499,7 @@ fun KototoroSearchOverlay(
                 onApply = { filters ->
                     selectedSourceTypes = filters.sourceTypes
                     selectedContentKinds = filters.contentKinds
+                    allTvBoxRepositories = filters.allTvBoxRepositories
                     pinnedOnly = filters.pinnedOnly
                     hideEmpty = filters.hideEmpty
                     languagePresetId = filters.languagePresetId
@@ -1504,6 +1512,7 @@ fun KototoroSearchOverlay(
                     val advancedChanged = updatedAdvanced != advancedValues
                     selectedSourceTypes = filters.sourceTypes
                     selectedContentKinds = filters.contentKinds
+                    allTvBoxRepositories = filters.allTvBoxRepositories
                     pinnedOnly = filters.pinnedOnly
                     hideEmpty = filters.hideEmpty
                     languagePresetId = filters.languagePresetId
