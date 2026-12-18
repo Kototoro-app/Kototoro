@@ -7,11 +7,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,8 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeGradient
-import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
+import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderInfoBarAlignment
@@ -42,23 +43,19 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderInfoBarText
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderFloatingControlButton
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressBar
-import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressDock
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderProgressMinimumSideHeight
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderRulerInset
 
 // Android's reader chrome geometry (ComposeReaderActivityScaffold).
-private val TopImmersiveHeight = 76.dp
-private val BottomImmersiveHeight = 84.dp
-private val TopFeatherExtension = 72.dp
-private val BottomFeatherExtension = 48.dp
-private val FloatingControlInset = 62.dp
 
 /**
  * Android's reader chrome over the Windows reader, from the shared core-ui pieces: the top bar (back, title chip
- * opening the chapters, options), soft edge gradients, the progress dock (previous chapter, page slider, next chapter)
+ * opening the chapters, options), the progress dock (previous chapter, page slider, next chapter)
  * and the floating controls (bookmark — long press opens the bookmarks — and auto scroll). With the chrome hidden,
  * Android's info bar shows the chapter and page.
  */
 @Composable
-internal fun BoxScope.DesktopReaderChrome(
+internal fun BoxWithConstraintsScope.DesktopReaderChrome(
     controller: DesktopController,
     state: DesktopAppState,
     controlsVisible: Boolean,
@@ -73,24 +70,7 @@ internal fun BoxScope.DesktopReaderChrome(
     onInteraction: () -> Unit,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    val immersiveBase = if (dark) Color.Black else Color.White
     val chromeText = if (dark) Color.White else Color.Black
-    AnimatedVisibility(controlsVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
-            ImmersiveEdgeGradient(
-                height = TopImmersiveHeight + TopFeatherExtension,
-                color = immersiveBase.copy(alpha = .86f),
-                edge = ImmersiveEdge.TOP,
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-            )
-            ImmersiveEdgeGradient(
-                height = BottomImmersiveHeight + BottomFeatherExtension,
-                color = immersiveBase.copy(alpha = .78f),
-                edge = ImmersiveEdge.BOTTOM,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            )
-        }
-    }
     AnimatedVisibility(controlsVisible, enter = slideInVertically { -it }, exit = slideOutVertically { -it },
         modifier = Modifier.align(Alignment.TopCenter)) {
         ReaderChromeTopBar(
@@ -105,9 +85,47 @@ internal fun BoxScope.DesktopReaderChrome(
             contentColor = chromeText,
         )
     }
+    val sideSpace = maxHeight - 152.dp
+    val sideProgress = state.readerSettings.mode.isVerticalStrip && state.pages.size > 1 &&
+        sideSpace >= ReaderProgressMinimumSideHeight
+    val progress: @Composable (Modifier) -> Unit = { modifier ->
+        var target by remember(state.chapter?.id, state.pageIndex) { mutableStateOf<Int?>(null) }
+        ReaderProgressBar(
+            value = state.pageIndex.toFloat(),
+            max = state.pages.lastIndex.toFloat(),
+            onValueChange = { target = it.toInt().coerceIn(0, state.pages.lastIndex) },
+            onValueChangeFinished = {
+                target?.let { if (enabled && it != state.pageIndex) controller.page(it) }
+                target = null
+                onInteraction()
+            },
+            onPreviousChapter = { controller.changeChapter(false) },
+            onNextChapter = { controller.changeChapter(true) },
+            previousDescription = AndroidStrings["prev_chapter"],
+            nextDescription = AndroidStrings["next_chapter"],
+            previousEnabled = enabled && state.adjacentChapter(false) != null,
+            nextEnabled = enabled && state.adjacentChapter(true) != null,
+            pageRuler = true,
+            vertical = sideProgress,
+            rightToLeft = state.readerSettings.readerMode == ReaderMode.REVERSED,
+            modifier = modifier,
+        )
+    }
+    if (sideProgress) {
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            val sideHeight = (maxHeight * 0.6f).coerceIn(ReaderProgressMinimumSideHeight, sideSpace)
+            progress(Modifier.padding(horizontal = 12.dp).height(sideHeight))
+        }
+    }
     AnimatedVisibility(controlsVisible, enter = slideInVertically { it }, exit = slideOutVertically { it },
         modifier = Modifier.align(Alignment.BottomCenter)) {
         Box(Modifier.fillMaxWidth()) {
+            val controlsInset = if (state.pages.size > 1 && !sideProgress) ReaderRulerInset else 62.dp
             if (state.readerSettings.chapterTitleAtBottom) {
                 // Android's bottom title pill: it shares the floating controls' baseline (bottom inset), so the
                 // chapter is reachable with the mouse where the dock is and never collides with it.
@@ -118,37 +136,20 @@ internal fun BoxScope.DesktopReaderChrome(
                     contentColor = chromeText,
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .padding(horizontal = 12.dp)
-                        .padding(bottom = FloatingControlInset)
+                        .padding(bottom = if (sideProgress) 16.dp else controlsInset)
                         .testTag("reader-chapter-title-bottom"),
                 )
             }
-            if (state.pages.size > 1) ReaderProgressDock(
-                isIosStyle = false,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                var target by remember(state.chapter?.id, state.pageIndex) { mutableStateOf<Int?>(null) }
-                ReaderProgressBar(
-                    value = state.pageIndex.toFloat(),
-                    max = state.pages.lastIndex.toFloat(),
-                    onValueChange = { target = it.toInt().coerceIn(0, state.pages.lastIndex) },
-                    onValueChangeFinished = {
-                        target?.let { if (enabled && it != state.pageIndex) controller.page(it) }
-                        target = null
-                        onInteraction()
-                    },
-                    onPreviousChapter = { controller.changeChapter(false) },
-                    onNextChapter = { controller.changeChapter(true) },
-                    previousDescription = AndroidStrings["prev_chapter"],
-                    nextDescription = AndroidStrings["next_chapter"],
-                    previousEnabled = enabled && state.adjacentChapter(false) != null,
-                    nextEnabled = enabled && state.adjacentChapter(true) != null,
-                    isIosStyle = false,
-                )
+            if (state.pages.size > 1 && !sideProgress) {
+                progress(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 4.dp))
             }
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = FloatingControlInset),
+                modifier = if (sideProgress) {
+                    Modifier.align(AbsoluteAlignment.BottomLeft).padding(horizontal = 68.dp)
+                        .padding(bottom = controlsInset)
+                } else Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = controlsInset),
             ) {
                 val bookmarked = state.bookmarks.any { it.chapterId == state.chapter?.id && it.page == state.pageIndex }
                 val bookmarkLabel = AndroidStrings[if (bookmarked) "bookmark_remove" else "bookmark_add"]

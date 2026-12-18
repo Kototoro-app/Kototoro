@@ -35,6 +35,16 @@ class ReaderProgressPositionTest {
     }
 
     @Test
+    fun `default webtoon layout reserves space for both chapter buttons and the wheel`() {
+        val defaults = ReaderSideProgressSettings()
+        assertEquals(ReaderProgressPosition.RIGHT, defaults.position)
+        for (mode in listOf(ReaderMode.WEBTOON, ReaderMode.VERTICAL)) {
+            assertTrue(shouldUseReaderSideProgress(mode, defaults.modes, 200.dp, isTv = false))
+            assertFalse(shouldUseReaderSideProgress(mode, defaults.modes, 199.dp, isTv = false))
+        }
+    }
+
+    @Test
     fun `old horizontal or vertical choices preserve the corresponding modes`() {
         assertEquals(emptySet<ReaderMode>(), ReaderSideProgressSettings.modesFromLegacyPosition("BOTTOM"))
         assertEquals(ReaderMode.entries.toSet(), ReaderSideProgressSettings.modesFromLegacyPosition("LEFT"))
@@ -48,6 +58,17 @@ class ReaderProgressPositionTest {
             assertFalse(placement.onStart)
             assertEquals(62.dp, placement.titleBottomInset)
         }
+    }
+
+    @Test
+    fun `a visible ruler raises the title and floating tools together above both rows`() {
+        val placement = resolveReaderFloatingPlacement(
+            sideProgressActive = false,
+            sideProgressPosition = ReaderProgressPosition.RIGHT,
+            horizontalProgressVisible = true,
+        )
+        assertEquals(104.dp, placement.titleBottomInset)
+        assertEquals(placement.titleBottomInset, placement.controlsBottomInset)
     }
 
     @Test

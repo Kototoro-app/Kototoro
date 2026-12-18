@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderPageLayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,8 +64,13 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
     }
     LaunchedEffect(state.chapter?.id, settings.mode) { focus.requestFocus() }
     val pageStyle = rememberReaderPageStyle(settings, state.appearance)
-    CompositionLocalProvider(LocalDesktopReaderPageStyle provides pageStyle) {
-    Box(Modifier.fillMaxSize().background(pageStyle.background).testTag("reader-surface").onPreviewKeyEvent { event ->
+    val glass = LocalDesktopGlassEnabled.current && LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
+    val backdrop = if (glass) rememberLayerBackdrop() else null
+    CompositionLocalProvider(
+        LocalDesktopReaderPageStyle provides pageStyle,
+        LocalLiquidGlassBackdrop provides backdrop,
+    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("reader-surface").onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown) autoScroll.interacted()
         if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
             false
@@ -111,11 +119,14 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
             val onToggleControls: () -> Unit = { controlsVisible = !controlsVisible; panel = null; focus.requestFocus() }
             // Android's "show menu" action opens the reader options with the controls.
             val showMenu = { controlsVisible = true; panel = DesktopReaderPanel.OPTIONS }
-            if (continuous) DesktopScrollReader(controller, displayState, focus, closing, Modifier.fillMaxSize(),
-                onToggleControls = onToggleControls, autoScroll, showMenu, horizontal = horizontalStrip,
-                reversed = settings.continuousHorizontalReversed, controlsVisible = controlsVisible)
-            else DesktopReaderCanvas(controller, displayState, focus, enabled, Modifier.fillMaxSize(), controlsVisible,
-                onToggleControls = onToggleControls, autoScroll, showMenu)
+            ReaderPageLayer(controlsVisible, backdrop, blurEnabled = LocalDesktopGlassEnabled.current) {
+                val pageModifier = Modifier.fillMaxSize().background(pageStyle.background)
+                if (continuous) DesktopScrollReader(controller, displayState, focus, closing, pageModifier,
+                    onToggleControls = onToggleControls, autoScroll, showMenu, horizontal = horizontalStrip,
+                    reversed = settings.continuousHorizontalReversed, controlsVisible = controlsVisible)
+                else DesktopReaderCanvas(controller, displayState, focus, enabled, pageModifier, controlsVisible,
+                    onToggleControls = onToggleControls, autoScroll, showMenu)
+            }
             DesktopReaderChrome(controller, state, controlsVisible, enabled, continuous, layout, autoScroll,
                 onBack = back, onChapters = { panel = DesktopReaderPanel.CHAPTERS },
                 onOptions = { panel = DesktopReaderPanel.OPTIONS }, onBookmarks = { panel = DesktopReaderPanel.BOOKMARKS },

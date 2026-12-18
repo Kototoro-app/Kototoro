@@ -4,10 +4,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,22 +56,28 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import kotlin.math.roundToInt
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /**
@@ -371,16 +378,21 @@ fun ReaderProgressBar(
     isIosStyle: Boolean = true,
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
-    /** Draws the page at the dragged position above the horizontal slider; null shows only its number. */
+    pageRuler: Boolean = false,
+    wheelOnLeft: Boolean = false,
+    rightToLeft: Boolean = false,
+    animationsEnabled: Boolean = true,
+    /** Optional thumbnail above the controls while seeking. The ruler already displays the page number. */
     preview: (@Composable (Int) -> Unit)? = null,
 ) {
-    var dragValue by remember { mutableStateOf<Float?>(null) }
+    var dragValue by remember(max) { mutableStateOf<Float?>(null) }
     val effectiveMax = max.coerceAtLeast(1f)
-    val displayedValue = (dragValue ?: value).coerceIn(0f, effectiveMax)
+    val position = (dragValue ?: value).coerceIn(0f, effectiveMax)
+    val displayedValue = if (pageRuler) position.roundToInt().toFloat() else position
     // Material 3 1.5 keeps the thumb/track slots only on the state overload; the range lives in the state.
     val sliderState = remember(effectiveMax) { SliderState(displayedValue, 0, 0f..effectiveMax) }
-    sliderState.value = displayedValue
-    if (vertical) {
+    sliderState.value = position
+    if (vertical && !pageRuler) {
         Column(
             modifier = modifier.fillMaxHeight().padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -422,11 +434,12 @@ fun ReaderProgressBar(
     val nextRequester = remember { FocusRequester() }
     // A remote cannot drag. Left/right step the position, and at either end they hand focus to the
     // neighbouring chapter button: that button is otherwise unreachable (the slider owns the row).
+    val mirror = pageRuler && !vertical && rightToLeft
     val stepPage: (Float) -> Boolean = { delta ->
         val next = (sliderState.value + delta).coerceIn(0f, effectiveMax)
         if (next != sliderState.value) {
             sliderState.value = next
-            dragValue = next
+            dragValue = null
             onValueChange(next)
             onValueChangeFinished()
             true
@@ -440,19 +453,35 @@ fun ReaderProgressBar(
             true
         }
     }
+    val backdrop = if (pageRuler && isIosStyle) LocalLiquidGlassBackdrop.current else null
+    val trackLayer = if (backdrop != null) rememberLayerBackdrop() else null
+    var scrubbingLine by remember(max) { mutableStateOf(false) }
+    var sliderVisualPosition by remember(max) { mutableStateOf<Float?>(null) }
+    val onDrag: (Float) -> Unit = { raw ->
+        dragValue = raw
+        onValueChange(if (pageRuler) raw.roundToInt().toFloat() else raw)
+    }
+    val finish = {
+        scrubbingLine = false
+        if (dragValue != null) {
+            dragValue = null
+            onValueChangeFinished()
+        }
+    }
     Box(
         modifier = modifier
+            .then(if (pageRuler && !vertical) Modifier.widthIn(max = 480.dp) else Modifier)
             .fillMaxWidth()
             .onGloballyPositioned { coordinates ->
                 val position = coordinates.positionInWindow()
                 containerPosition = IntOffset(position.x.roundToInt(), position.y.roundToInt())
             },
     ) {
-        if (dragValue != null) {
-            val fraction = displayedValue / effectiveMax
+        if (dragValue != null && (!pageRuler || preview != null)) {
+            val fraction = if (pageRuler) 0.5f else displayedValue / effectiveMax
             Popup(
-                alignment = Alignment.TopStart,
-                offset = IntOffset(
+                alignment = if (vertical) Alignment.Center else Alignment.TopStart,
+                offset = if (vertical) IntOffset.Zero else IntOffset(
                     trackPosition.x - containerPosition.x +
                         (trackWidthPx * fraction).roundToInt() - popupHalfWidthPx,
                     -popupOffsetPx,
@@ -479,98 +508,166 @@ fun ReaderProgressBar(
                 }
             }
         }
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onPreviousChapter,
-                        enabled = previousEnabled,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .focusRequester(previousRequester)
-                            .tvFocusable(shape = CircleShape, addFocusTarget = false)
-                            .testTag("reader-previous-chapter"),
-                    ) {
-                        Icon(
-                            ReaderPanelIcons.Prev,
-                            previousDescription,
-                            tint = LocalContentColor.current,
+        val button: @Composable (Boolean) -> Unit = { previous ->
+            val enabled = if (previous) previousEnabled else nextEnabled
+            val control: @Composable () -> Unit = {
+                IconButton(
+                    onClick = if (previous) onPreviousChapter else onNextChapter,
+                    enabled = enabled,
+                    modifier = Modifier
+                        .size(if (pageRuler) 48.dp else 40.dp)
+                        .focusRequester(if (previous) previousRequester else nextRequester)
+                        .tvFocusable(shape = CircleShape, addFocusTarget = false)
+                        .testTag(if (previous) "reader-previous-chapter" else "reader-next-chapter"),
+                ) {
+                    Icon(
+                        when {
+                            vertical && previous -> SettingsMaterialIcons.KeyboardArrowUp
+                            vertical -> SettingsMaterialIcons.KeyboardArrowDown
+                            previous != mirror -> ReaderPanelIcons.Prev
+                            else -> ReaderPanelIcons.Next
+                        },
+                        if (previous) previousDescription else nextDescription,
+                        tint = if (pageRuler) readerControlContentColor().copy(alpha = if (enabled) 1f else 0.35f)
+                            else LocalContentColor.current,
+                    )
+                }
+            }
+            if (pageRuler) ReaderRulerSurface(backdrop, Modifier.size(48.dp), control) else control()
+        }
+        val slider: @Composable (Modifier) -> Unit = { trackModifier ->
+            if (pageRuler) {
+                ReaderLiquidProgressSlider(
+                    value = position,
+                    max = effectiveMax,
+                    backdrop = backdrop,
+                    trackLayer = trackLayer,
+                    stateDescriptionText = "${displayedValue.toInt() + 1}/${max.toInt() + 1}",
+                    onScrubStart = { scrubbingLine = true },
+                    onScrubValue = { raw ->
+                        scrubbingLine = true
+                        onDrag(raw)
+                    },
+                    onScrubVisualPosition = { live ->
+                        sliderVisualPosition = live
+                    },
+                    onScrubFinished = finish,
+                    onSemanticSetProgress = { target ->
+                        dragValue = null
+                        sliderVisualPosition = null
+                        scrubbingLine = false
+                        onValueChange(target.roundToInt().toFloat())
+                        onValueChangeFinished()
+                    },
+                    animationsEnabled = animationsEnabled,
+                    vertical = vertical,
+                    modifier = trackModifier
+                        .onGloballyPositioned { coordinates ->
+                            val pos = coordinates.positionInWindow()
+                            trackPosition = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                            trackWidthPx = coordinates.size.width
+                        }
+                        .tvFocusable(shape = RoundedRectangle(10.dp), addFocusTarget = false)
+                        .onPreviewKeyEvent { event ->
+                            if (!isTv || event.type != KeyEventType.KeyDown) false
+                            else when (event.key) {
+                                Key.DirectionLeft -> stepPage(if (mirror) 1f else -1f)
+                                Key.DirectionRight -> stepPage(if (mirror) -1f else 1f)
+                                else -> false
+                            }
+                        }
+                        .testTag("reader-page-slider"),
+                )
+            } else {
+                val interactions = remember { MutableInteractionSource() }
+                Slider(
+                    state = sliderState,
+                    onValueChange = { onDrag(it) },
+                    onValueChangeFinished = finish,
+                    interactionSource = interactions,
+                    thumb = {
+                        Box(
+                            Modifier.size(if (isIosStyle) 14.dp else 18.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .onGloballyPositioned { coordinates ->
-                                val position = coordinates.positionInWindow()
-                                trackPosition = IntOffset(position.x.roundToInt(), position.y.roundToInt())
-                                trackWidthPx = coordinates.size.width
-                            },
-                    ) {
-                        Slider(
-                            state = sliderState,
-                            onValueChange = {
-                                dragValue = it
-                                onValueChange(it)
-                            },
-                            onValueChangeFinished = {
-                                dragValue = null
-                                onValueChangeFinished()
-                            },
-                            thumb = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (isIosStyle) 14.dp else 18.dp)
-                                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                                )
-                            },
-                            track = { state ->
-                                SliderDefaults.Track(
-                                    sliderState = state,
-                                    modifier = Modifier.height(if (isIosStyle) 4.dp else 10.dp),
-                                    thumbTrackGapSize = 0.dp,
-                                )
-                            },
-                            // The ring is what tells the user that left/right moves this slider; the
-                            // slider itself ignores the D-pad, so the keys are handled here.
-                            modifier = Modifier
-                                .tvFocusable(shape = RoundedRectangle(10.dp), addFocusTarget = false)
-                                .then(
-                                    if (isTv) {
-                                        Modifier.onPreviewKeyEvent { event ->
-                                            if (event.type != KeyEventType.KeyDown) {
-                                                false
-                                            } else {
-                                                when (event.key) {
-                                                    Key.DirectionLeft -> stepPage(-1f)
-                                                    Key.DirectionRight -> stepPage(1f)
-                                                    else -> false
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .testTag("reader-page-slider"),
+                    },
+                    track = { state ->
+                        SliderDefaults.Track(
+                            sliderState = state,
+                            modifier = Modifier.height(if (isIosStyle) 4.dp else 10.dp),
+                            thumbTrackGapSize = 0.dp,
                         )
+                    },
+                    modifier = trackModifier
+                        .onGloballyPositioned { coordinates ->
+                            val pos = coordinates.positionInWindow()
+                            trackPosition = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+                            trackWidthPx = coordinates.size.width
+                        }
+                        .tvFocusable(shape = RoundedRectangle(10.dp), addFocusTarget = false)
+                        .onPreviewKeyEvent { event ->
+                            if (!isTv || event.type != KeyEventType.KeyDown) false
+                            else when (event.key) {
+                                Key.DirectionLeft -> stepPage(-1f)
+                                Key.DirectionRight -> stepPage(1f)
+                                else -> false
+                            }
+                        }
+                        .testTag("reader-page-slider"),
+                )
+            }
+        }
+        if (pageRuler) {
+            val wheel: @Composable (Modifier) -> Unit = { wheelModifier ->
+                ReaderPageRuler(
+                    value = sliderVisualPosition ?: position,
+                    lastPage = max.toInt(),
+                    scrubbingLine = scrubbingLine || sliderVisualPosition != null,
+                    backdrop = backdrop,
+                    onDrag = onDrag,
+                    onFinish = finish,
+                    onCancel = { dragValue = null },
+                    vertical = vertical,
+                    modifier = wheelModifier,
+                )
+            }
+            if (vertical) {
+                // Independent edge targets leave the page between them free for reader gestures.
+                val left = AbsoluteAlignment.CenterLeft
+                val right = AbsoluteAlignment.CenterRight
+                Column(
+                    modifier = Modifier.align(if (wheelOnLeft) left else right).fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    button(true)
+                    wheel(Modifier.weight(1f))
+                    button(false)
+                }
+                slider(Modifier.align(if (wheelOnLeft) right else left).padding(vertical = 8.dp))
+            } else {
+                // The book's direction controls both gestures and placement. Keep logical page
+                // indices and the surrounding app's layout direction unchanged.
+                val direction = if (mirror) LayoutDirection.Rtl else LayoutDirection.Ltr
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            button(true)
+                            wheel(Modifier.weight(1f))
+                            button(false)
+                        }
+                        slider(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                     }
-                    IconButton(
-                        onClick = onNextChapter,
-                        enabled = nextEnabled,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .focusRequester(nextRequester)
-                            .tvFocusable(shape = CircleShape, addFocusTarget = false)
-                            .testTag("reader-next-chapter"),
-                    ) {
-                        Icon(
-                            ReaderPanelIcons.Next,
-                            nextDescription,
-                            tint = LocalContentColor.current,
-                        )
-                    }
+                }
+            }
+        } else {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    button(true)
+                    slider(Modifier.weight(1f))
+                    button(false)
                 }
             }
         }
