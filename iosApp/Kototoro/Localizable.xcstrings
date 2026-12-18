@@ -38871,18 +38871,34 @@
         }
       }
     },
-    "管理 %@ 的记录": {
+    "清理此来源的记录": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manage records for %@"
+            "value": "Clean up this source’s records"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理 %@ 的記錄"
+            "value": "清除此來源的記錄"
+          }
+        }
+      }
+    },
+    "清理 %@ 的记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean up records for %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除 %@ 的記錄"
           }
         }
       }

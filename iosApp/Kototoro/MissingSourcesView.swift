@@ -195,12 +195,13 @@ struct MissingSourcesView: View {
                                 Label("有匹配扩展可安装", systemImage: "shippingbox")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
-                            HStack {
-                                NavigationLink("迁移此来源的作品") {
-                                    MissingSourceMigrationView(sourceKey: missing.key)
-                                }
-                                .buttonStyle(.borderless)
-                                Spacer()
+                            NavigationLink("迁移此来源的作品") {
+                                MissingSourceMigrationView(sourceKey: missing.key)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(actionsBusy)
+
+                            if missing.favourites > 0 || missing.history > 0 {
                                 Menu {
                                     if missing.favourites > 0 {
                                         Button("移除此来源的收藏", role: .destructive) {
@@ -213,12 +214,16 @@ struct MissingSourcesView: View {
                                         }
                                     }
                                 } label: {
-                                    Image(systemName: "ellipsis.circle")
+                                    Label("清理此来源的记录", systemImage: "trash")
+                                        .font(.subheadline)
+                                        .frame(minHeight: 44, alignment: .leading)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel(Text("管理 \(title(missing)) 的记录"))
+                                .disabled(actionsBusy)
+                                .accessibilityLabel(Text("清理 \(title(missing)) 的记录"))
                                 .accessibilityIdentifier("recovery.manage.\(missing.key)")
-                            }.disabled(actionsBusy)
+                            }
                             DisclosureGroup("来源详情") {
                                 Text(missing.key).font(.caption).textSelection(.enabled)
                                 Text("来源 ID 用于精确匹配。安装后仍未恢复时，请检查运行时错误或扩展版本；也可以迁移这些作品。")
