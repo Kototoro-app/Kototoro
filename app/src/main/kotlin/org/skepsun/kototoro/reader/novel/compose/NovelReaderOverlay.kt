@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.buttons.FilledTonalButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.compose.TvDropdownMenuItem
 import org.skepsun.kototoro.reader.novel.tts.TtsPlaybackSpeed
@@ -173,7 +174,12 @@ private fun TtsButton(
 
 /** Current speed plus independent speed and pitch presets for the running TTS playback. */
 @Composable
-internal fun TtsSpeedButton(speed: Float, onSpeedChange: (Float) -> Unit) {
+internal fun TtsSpeedButton(
+    speed: Float,
+    onSpeedChange: (Float) -> Unit,
+    showTitle: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     var expanded by remember { mutableStateOf(false) }
     val title = stringResource(R.string.tts_speed)
     val context = LocalContext.current
@@ -184,14 +190,18 @@ internal fun TtsSpeedButton(speed: Float, onSpeedChange: (Float) -> Unit) {
     val optionFocus = remember {
         TtsPlaybackSpeed.OPTIONS.associateWith { FocusRequester() }
     }
-    Box {
-        TextButton(
-            onClick = { expanded = true },
-            modifier = Modifier
-                .tvFocusable(shape = MaterialTheme.shapes.small, addFocusTarget = false)
-                .semantics { contentDescription = "$title ${TtsPlaybackSpeed.label(speed)}" },
-        ) {
-            Text(TtsPlaybackSpeed.label(speed), style = MaterialTheme.typography.labelLarge)
+    Box(modifier) {
+        val buttonModifier = Modifier
+            .tvFocusable(shape = MaterialTheme.shapes.small, addFocusTarget = false)
+            .semantics { contentDescription = "$title ${TtsPlaybackSpeed.label(speed)}" }
+        if (showTitle) {
+            FilledTonalButton(onClick = { expanded = true }, modifier = buttonModifier.fillMaxWidth()) {
+                Text("$title · ${TtsPlaybackSpeed.label(speed)}", maxLines = 1)
+            }
+        } else {
+            TextButton(onClick = { expanded = true }, modifier = buttonModifier) {
+                Text(TtsPlaybackSpeed.label(speed), style = MaterialTheme.typography.labelLarge)
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             Text(title, style = MaterialTheme.typography.labelMedium,

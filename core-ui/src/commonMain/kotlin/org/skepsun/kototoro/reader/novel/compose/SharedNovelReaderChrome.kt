@@ -183,10 +183,13 @@ fun NovelReaderBottomChromeContent(
     dockContent: (@Composable (progress: @Composable () -> Unit) -> Unit)? = null,
     onShowControls: (() -> Unit)? = null,
     navigationBarBottomInset: Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+    auxiliaryDock: (@Composable () -> Unit)? = null,
 ) {
     val navigationInset = navigationBarBottomInset
     val bottomHeight = NovelReaderChromeLayout.BottomHeight + BottomGradientExtension + navigationInset
-    val chromeHeight = maxOf(bottomHeight, floatingControlsHeight + 62.dp + navigationInset)
+    val auxiliaryHeight = if (auxiliaryDock == null) 0.dp else 56.dp
+    val chromeHeight = maxOf(bottomHeight, floatingControlsHeight + 62.dp + navigationInset) +
+        auxiliaryHeight + if (auxiliaryDock != null && state.chapterTitleAtBottom) 48.dp else 0.dp
     val progressAvailable = state.progressMax > 0f
     val visibility = resolveReaderChromeVisibility(
         controlsVisible = state.controlsVisible,
@@ -253,7 +256,8 @@ fun NovelReaderBottomChromeContent(
                         enter = slideInVertically { it }.withReaderChromeAnimations(animationsEnabled),
                         exit = slideOutVertically { it }.withReaderChromeAnimations(animationsEnabled),
                         modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                            .padding(end = 16.dp, bottom = 62.dp),
+                            .padding(end = 16.dp, bottom = 62.dp + auxiliaryHeight +
+                                if (auxiliaryDock != null && state.chapterTitleAtBottom) 48.dp else 0.dp),
                     ) {
                         floatingControls()
                     }
@@ -261,38 +265,71 @@ fun NovelReaderBottomChromeContent(
             }
         }
         AnimatedVisibility(
-            visible = !state.controlsVisible && state.showReadingStatus,
+            visible = !state.controlsVisible && state.showReadingStatus && auxiliaryDock == null,
             enter = fadeIn().withReaderChromeAnimations(animationsEnabled),
             exit = fadeOut().withReaderChromeAnimations(animationsEnabled),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            val textColor = colors.content.copy(alpha = .78f)
-            Surface(
-                color = if (state.transparentReadingStatus) Color.Transparent else colors.background.copy(alpha = .72f),
-                contentColor = textColor,
-                modifier = Modifier.fillMaxWidth().testTag("novel-reading-status")
-                    .then(if (onShowControls != null) Modifier.clickable(onClick = onShowControls) else Modifier),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(
-                        start = state.statusHorizontalPadding, top = 5.dp,
-                        end = state.statusHorizontalPadding, bottom = navigationInset + 5.dp,
-                    ),
-                ) {
-                    Text(
-                        text = state.chapterTitle, color = textColor,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
-                    if (state.progressLabel.isNotBlank()) Text(
-                        text = state.progressLabel, color = textColor,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        modifier = Modifier.padding(start = 10.dp).testTag("novel-progress"),
-                    )
+            NovelReadingStatus(state, colors, navigationInset, onShowControls)
+        }
+        if (auxiliaryDock != null) {
+            if (state.controlsVisible) {
+                // Separate from the progress slot, including when the chapter has one page.
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp)
+                        .padding(bottom = navigationInset + when {
+                            state.chapterTitleAtBottom -> 112.dp
+                            progressAvailable -> 62.dp
+                            else -> 8.dp
+                        }),
+                    contentAlignment = Alignment.Center,
+                ) { auxiliaryDock() }
+            } else {
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                            .padding(bottom = if (state.showReadingStatus) 4.dp else navigationInset + 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { auxiliaryDock() }
+                    if (state.showReadingStatus) NovelReadingStatus(state, colors, navigationInset, onShowControls)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NovelReadingStatus(
+    state: NovelReaderChromeState,
+    colors: NovelReaderChromeColors,
+    navigationInset: Dp,
+    onShowControls: (() -> Unit)?,
+) {
+    val textColor = colors.content.copy(alpha = .78f)
+    Surface(
+        color = if (state.transparentReadingStatus) Color.Transparent else colors.background.copy(alpha = .72f),
+        contentColor = textColor,
+        modifier = Modifier.fillMaxWidth().testTag("novel-reading-status")
+            .then(if (onShowControls != null) Modifier.clickable(onClick = onShowControls) else Modifier),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(
+                start = state.statusHorizontalPadding, top = 5.dp,
+                end = state.statusHorizontalPadding, bottom = navigationInset + 5.dp,
+            ),
+        ) {
+            Text(
+                text = state.chapterTitle, color = textColor,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            if (state.progressLabel.isNotBlank()) Text(
+                text = state.progressLabel, color = textColor,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                modifier = Modifier.padding(start = 10.dp).testTag("novel-progress"),
+            )
         }
     }
 }

@@ -5001,4 +5001,18 @@
     <string name="details_anilist_episode_unavailable">需要绑定已完结的 追踪网站 TV 动画，且分集数一致。未作改动。</string>
     <string name="tracker_two_way_progress_experimental">双向同步追踪进度（实验）</string>
     <string name="tracker_two_way_progress_experimental_summary">开启后，可在作品的追踪面板手动比较并同步进度。不会在后台自动同步。</string>
+    <string name="novel_reader_tts_controls">朗读控制</string>
+    <string name="novel_reader_tts_playing">正在朗读</string>
+    <string name="novel_reader_tts_paused">已暂停</string>
+    <string name="novel_reader_tts_preparing">正在准备朗读…</string>
+    <string name="novel_reader_tts_stop">停止朗读</string>
+    <string name="novel_reader_tts_previous_segment">上一段朗读</string>
+    <string name="novel_reader_tts_next_segment">下一段朗读</string>
+    <string name="novel_reader_tts_voice">声音</string>
+    <string name="novel_reader_tts_jump">跳到朗读位置</string>
+    <string name="novel_reader_tts_jump_unavailable">无法定位朗读位置</string>
+    <string name="novel_selection_listen_from_here">从这里朗读</string>
+    <string name="novel_reader_tts_previous_short">上一段</string>
+    <string name="novel_reader_tts_next_short">下一段</string>
+    <string name="novel_reader_tts_stop_short">停止</string>
 </resources>
