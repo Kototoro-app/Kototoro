@@ -138,6 +138,7 @@ import org.skepsun.kototoro.reader.ui.compose.EInkRefreshOverlay
 import org.skepsun.kototoro.reader.ui.compose.ReaderEInkRefresh
 import org.skepsun.kototoro.reader.ui.eink.EInkPageIdentity
 import org.skepsun.kototoro.reader.ui.eink.EInkRefreshPolicy
+import org.skepsun.kototoro.reader.novel.compose.nextSpokenChapter
 import org.skepsun.kototoro.reader.novel.compose.NovelComposeReaderViewModel
 import org.skepsun.kototoro.reader.novel.compose.NovelComposeImageContext
 import org.skepsun.kototoro.reader.novel.compose.NovelComposeChapterContent
@@ -441,8 +442,8 @@ class NovelReaderActivity :
     private var isUiVisible: Boolean = false
     private var currentPageIndex: Int = 0
     private var desiredProgressRatio: Float? = null
-    private var pendingTtsAutoStart: Boolean = false
-    private var isHandlingTtsCompletion: Boolean = false  // Guard against re-entrant handleTtsPageCompleted
+    private var ttsContinuation: Job? = null
+    private var ttsSessionGeneration = 0L
     private var sessionStartAt: Long = 0L
     private var sessionStartState: ReaderState? = null
     private var sessionStartPercent: Float = 0f
@@ -475,7 +476,6 @@ class NovelReaderActivity :
 
     private var ttsService: org.skepsun.kototoro.reader.novel.tts.TtsService? = null
     private var isTtsBound = false
-    private var ttsScrollModeChapterIndex: Int = -1
     private var ttsPlaybackChapterId: Long? = null
     private var readerPalette: NovelReaderPalette? = null
     private var ttsVoiceDialogState by mutableStateOf<NovelTtsVoiceDialogState?>(null)
@@ -520,19 +520,19 @@ class NovelReaderActivity :
                         // Highlighting is driven by getPlayingTokenIndex() below
                     } else if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.IDLE) {
                         ttsPlaybackChapterId = null
-                        composeReaderViewModel.publishTtsHighlight(null, null)
+                        composeReaderViewModel.endTtsSession()
                     } else if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.ERROR) {
                         val message = ttsService?.getFailureMessage()
                             ?: getString(R.string.novel_reader_tts_engine_failed)
                         showReaderMessage(message, 3500L)
-                        ttsService?.stopTts()
+                        onTtsStopClicked()
                     }
 
-                    // 当当前页朗读完成时，自动翻页并继续朗读
+                    // Continue the speech queue independently of the reader viewport.
                     if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.COMPLETED) {
                         // Guard: skip if we're already handling a completion event
-                        if (!isHandlingTtsCompletion) {
-                            handleTtsPageCompleted()
+                        if (composeReaderViewModel.uiState.value.hasTtsSession) {
+                            handleTtsChapterCompleted()
                         }
                     }
                 }
@@ -552,6 +552,7 @@ class NovelReaderActivity :
             isTtsBound = false
             ttsService = null
             ambience?.speechChanged(org.skepsun.kototoro.reader.novel.tts.TtsState.IDLE)
+            onTtsStopClicked()
         }
     }
 
@@ -975,10 +976,9 @@ class NovelReaderActivity :
             onTtsSpeedChange = ::onTtsSpeedChange,
             onTtsVoice = ::showVoiceSelectionDialog,
             onHideTtsControls = composeReaderViewModel::hideTtsControls,
-            onTtsClose = {
-                onTtsStopClicked()
-                composeReaderViewModel.hideTtsControls()
-            },
+            onShowTtsControls = composeReaderViewModel::showTtsControls,
+            onJumpToTts = ::jumpToSpokenText,
+            onTtsClose = ::onTtsStopClicked,
         )
         composeReaderViewModel.publishChrome(
             controlsVisible = isUiVisible,
@@ -1517,16 +1517,7 @@ class NovelReaderActivity :
         }
     }
 
-    /**
-     * 关闭工具/朗读弹层。朗读控制就挂在这个弹层里，如果只清可见标记而不停引擎，
-     * 弹层关掉之后仍然在念，遥控器（以及手机上）就再也没有停下来的入口了。
-     */
-    private fun onToolsPanelDismissed() {
-        if (composeReaderViewModel.uiState.value.ttsControlsVisible) {
-            onTtsStopClicked()
-        }
-        dismissReaderPanel(composeReaderViewModel::dismissTools)
-    }
+    private fun onToolsPanelDismissed() = dismissReaderPanel(composeReaderViewModel::dismissTools)
 
     private fun hasReaderSubOverlay(): Boolean {
         val uiState = composeReaderViewModel.uiState.value
@@ -1565,8 +1556,7 @@ class NovelReaderActivity :
                 keyCode = event.keyCode,
                 action = event.action,
                 isTvPresentation = isTvPresentation,
-                // 朗读条是独立可见层：它可见时必须让方向键进 Compose 焦点遍历，
-                // 否则会被下面的翻页分支全部吃掉，六个按钮永远拿不到焦点。
+                // The modal panel owns D-pad focus; a collapsed dock must not take over page keys.
                 controlsVisible = isReaderControlsVisible ||
                     composeReaderViewModel.uiState.value.ttsControlsVisible ||
                     composeReaderViewModel.uiState.value.autoScroll.visible,
@@ -2531,74 +2521,87 @@ class NovelReaderActivity :
     }
 
     private fun startTtsFromOffset(text: String, chapterId: Long, startOffset: Int) {
+        if (::scrollTimer.isInitialized && scrollTimer.isActive.value) setAutoScrollActive(false)
+        val state = composeReaderViewModel.uiState.value
+        val isPaged = readerSettings.readingMode == ReadingMode.PAGED
+        val pages = if (isPaged) composeReaderViewModel.renderedTtsPages(chapterId) else emptyList()
+        val currentPage = pages.indexOfLast { it.start == state.currentPageStart && it.text == state.currentPageText }
+        val currentMatch = pages.getOrNull(currentPage)?.let { page ->
+            text.takeIf { it.isNotBlank() }?.let {
+                org.skepsun.kototoro.reader.novel.findNovelTextRangeNear(page.text, it, startOffset - page.start)
+            }?.let { page.start + it.first }
+        }
+        val adjustedOffset = currentMatch ?: startOffset
+        val chapterText = state.continuousChapters.firstOrNull { it.chapterId == chapterId }?.content
+            ?: state.content.takeIf { state.chapterId == chapterId }
+        val readingPage = currentPage.takeIf { state.chapterId == chapterId && it >= 0 &&
+            (text.isBlank() || currentMatch != null) }
+        val tokens = when {
+            pages.isNotEmpty() -> tokenizeTtsPages(if (readingPage == null) pages else pages.drop(readingPage))
+            !chapterText.isNullOrBlank() -> org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(chapterText)
+            else -> org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(text).map {
+                it.copy(range = (it.range.first + startOffset)..(it.range.last + startOffset))
+            }
+        }
+        val startIndex = tokens.indexOfFirst { it.text.isNotBlank() && it.range.last >= adjustedOffset }
+        if (startIndex < 0) return
+        ttsContinuation?.cancel()
+        ttsSessionGeneration++
+        startTtsTokens(chapterId, tokens, startIndex)
+    }
+
+    private fun tokenizeTtsPages(pages: List<org.skepsun.kototoro.reader.novel.compose.NovelTtsRenderedPage>) =
+        pages.flatMap { page ->
+            org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(page.text).map { token ->
+                token.copy(range = (token.range.first + page.start)..(token.range.last + page.start))
+            }
+        }
+
+    private fun startTtsTokens(
+        chapterId: Long,
+        tokens: List<org.skepsun.kototoro.reader.novel.tts.model.Token>,
+        startIndex: Int = 0,
+    ) {
         val service = ttsService
-        if (service == null) {
+        if (service == null || tokens.isEmpty()) {
+            onTtsStopClicked()
             showReaderMessage(getString(R.string.novel_reader_tts_not_ready), 1800L)
             return
         }
-        val composeState = composeReaderViewModel.uiState.value
-        val isScrollMode = readerSettings.readingMode == org.skepsun.kototoro.reader.novel.ReadingMode.SCROLL
-        val (tokens, startIndex) = if (!isScrollMode &&
-            chapterId == composeState.chapterId &&
-            composeState.currentPageText.isNotBlank()
-        ) {
-            val pageText = composeState.currentPageText
-            val pageStart = composeState.currentPageStart
-            val localExpected = (startOffset - pageStart).takeIf { it in 0 until pageText.length }
-            val localMatch = if (text.isNotBlank()) {
-                org.skepsun.kototoro.reader.novel.findNovelTextRangeNear(pageText, text, localExpected)
-            } else {
-                null
-            }
-            val localOffset = localMatch?.first ?: localExpected
-            if (localOffset != null) {
-                val pageTokens = org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(pageText).map {
-                    if (pageStart > 0) {
-                        it.copy(range = IntRange(it.range.first + pageStart, it.range.last + pageStart))
-                    } else {
-                        it
-                    }
-                }
-                val absoluteOffset = pageStart + localOffset
-                val index = pageTokens.indexOfFirst { it.range.last >= absoluteOffset }.coerceAtLeast(0)
-                pageTokens to index
-            } else {
-                tokenizeChapterFromOffset(composeState, chapterId, text, startOffset)
-            }
-        } else {
-            tokenizeChapterFromOffset(composeState, chapterId, text, startOffset)
-        }
-
-        if (tokens.isEmpty()) return
         ttsPlaybackChapterId = chapterId
-        composeReaderViewModel.showTtsControls()
-        composeReaderViewModel.publishTtsHighlight(tokens.getOrNull(startIndex)?.range, chapterId)
+        composeReaderViewModel.beginTtsSession()
+        composeReaderViewModel.publishTtsHighlight(tokens[startIndex].range, chapterId)
         runCatching {
             val intent = Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
             androidx.core.content.ContextCompat.startForegroundService(this, intent)
             ambience?.interrupt()
             service.startTts(tokens, startIndex)
         }.onFailure {
-            android.util.Log.e("NovelReaderActivity", "Failed to start selected text TTS", it)
-            showReaderMessage(getString(R.string.novel_reader_tts_start_failed, it.message ?: ""), 2000L)
+            onTtsStopClicked()
+            android.util.Log.e("NovelReaderActivity", "Failed to start TTS", it)
+            showReaderMessage(getString(R.string.novel_reader_tts_start_failed, it.message.orEmpty()), 2000L)
         }
     }
 
-    private fun tokenizeChapterFromOffset(
-        composeState: org.skepsun.kototoro.reader.novel.compose.NovelComposeReaderUiState,
-        chapterId: Long,
-        text: String,
-        startOffset: Int,
-    ): Pair<List<org.skepsun.kototoro.reader.novel.tts.model.Token>, Int> {
-        val chapterText = composeState.continuousChapters
-            .firstOrNull { it.chapterId == chapterId }?.content
-            ?: composeState.content.takeIf { composeState.chapterId == chapterId }
-        return if (!chapterText.isNullOrBlank()) {
-            val allTokens = org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(chapterText)
-            val index = allTokens.indexOfFirst { it.range.last >= startOffset }.coerceAtLeast(0)
-            allTokens to index
-        } else {
-            org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(text) to 0
+    private fun jumpToSpokenText() {
+        val state = composeReaderViewModel.uiState.value
+        val chapterId = state.ttsHighlightChapterId ?: return
+        val range = state.ttsHighlightRange ?: return
+        val chapterIndex = chapters.indexOfFirst { it.id == chapterId }
+        if (chapterIndex < 0) {
+            showReaderMessage(R.string.novel_reader_tts_jump_unavailable)
+            return
+        }
+        val target = org.skepsun.kototoro.reader.novel.compose.NovelMarkingTarget(
+            chapterId = chapterId, chapterIndex = chapterIndex,
+            startOffset = range.first, endOffset = range.last + 1,
+            selectedText = ttsService?.getPlayingTokenIndex()?.value?.let { ttsService?.getToken(it)?.text }.orEmpty(),
+        )
+        composeReaderViewModel.jumpToTts(target)
+        if (state.continuousChapters.none { it.chapterId == chapterId } && state.chapterId != chapterId) {
+            currentChapterIndex = chapterIndex
+            currentPageIndex = 0
+            loadChapter(chapterIndex)
         }
     }
 
@@ -2863,17 +2866,11 @@ class NovelReaderActivity :
 
     private fun onTtsClick() {
         if (!isContentInitialized) return
-        if (::scrollTimer.isInitialized && scrollTimer.isActive.value) {
-            setAutoScrollActive(false)
-        }
-        composeReaderViewModel.showTtsControls()
-        val state = ttsService?.getState()?.value
-        if (state == null ||
-            state == org.skepsun.kototoro.reader.novel.tts.TtsState.IDLE ||
-            state == org.skepsun.kototoro.reader.novel.tts.TtsState.COMPLETED ||
-            state == org.skepsun.kototoro.reader.novel.tts.TtsState.ERROR
-        ) {
-            onTtsPlayPauseClicked()
+        composeReaderViewModel.dismissReaderToolsForTts()
+        if (composeReaderViewModel.uiState.value.hasTtsSession) {
+            composeReaderViewModel.showTtsControls()
+        } else {
+            startTtsFromCurrentPage()
         }
     }
 
@@ -2891,66 +2888,39 @@ class NovelReaderActivity :
     }
 
     private fun startTtsFromCurrentPage() {
-        if (ttsService == null) return
-
-        val isScrollMode = readerSettings.readingMode == org.skepsun.kototoro.reader.novel.ReadingMode.SCROLL
-        if (isScrollMode) {
-            val composeState = composeReaderViewModel.uiState.value
+        val state = composeReaderViewModel.uiState.value
+        if (readerSettings.readingMode == ReadingMode.PAGED) {
+            startTtsFromOffset("", state.chapterId, state.currentPageStart)
+        } else {
             val anchor = composeReaderViewModel.resolveVisibleTtsAnchor()
-            val targetChapterId = anchor?.chapterId ?: composeState.chapterId
-            val targetChapterIndex = anchor?.chapterIndex ?: composeState.chapterIndex
-            val targetOffset = anchor?.sourceOffset ?: 0
-            ttsScrollModeChapterIndex = targetChapterIndex
-            startTtsFromOffset("", targetChapterId, targetOffset)
-            return
-        }
-
-        val composeState = composeReaderViewModel.uiState.value
-        val text = composeState.currentPageText
-        if (text.isBlank()) return
-        var tokens = org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(text)
-        if (tokens.isEmpty()) return
-
-        // Paged Mode relative token calibration
-        val pageStart = composeState.currentPageStart
-        if (pageStart > 0) {
-            tokens = tokens.map {
-                it.copy(range = IntRange(it.range.first + pageStart, it.range.last + pageStart))
-            }
-        }
-
-        ttsPlaybackChapterId = composeState.chapterId
-        composeReaderViewModel.publishTtsHighlight(tokens.firstOrNull()?.range, composeState.chapterId)
-        try {
-            val intent = android.content.Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
-            androidx.core.content.ContextCompat.startForegroundService(this, intent)
-            ambience?.interrupt()
-            ttsService?.startTts(tokens, 0)
-        } catch (e: Exception) {
-            // On Android 12+, ForegroundServiceStartNotAllowedException can be thrown.
-            // Also catches SecurityException and IllegalStateException.
-            android.util.Log.e("NovelReaderActivity", "Failed to start TTS foreground service", e)
-            showReaderMessage(getString(R.string.novel_reader_tts_start_failed, e.message ?: ""), 2000L)
+            startTtsFromOffset("", anchor?.chapterId ?: state.chapterId, anchor?.sourceOffset ?: 0)
         }
     }
 
     private fun onTtsPlayPauseClicked() {
-        if (!isContentInitialized || ttsService == null) return
-        val state = ttsService?.getState()?.value
-
-        if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.PLAYING) {
-            ttsService?.pause()
-        } else if (state == org.skepsun.kototoro.reader.novel.tts.TtsState.PAUSED) {
-            val intent = android.content.Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
-            androidx.core.content.ContextCompat.startForegroundService(this, intent)
-            ambience?.interrupt()
-            ttsService?.resume()
-        } else {
-            startTtsFromCurrentPage()
+        val service = ttsService ?: return
+        when (service.getState().value) {
+            org.skepsun.kototoro.reader.novel.tts.TtsState.PLAYING -> service.pause()
+            org.skepsun.kototoro.reader.novel.tts.TtsState.PAUSED -> {
+                val intent = Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
+                runCatching {
+                    androidx.core.content.ContextCompat.startForegroundService(this, intent)
+                    ambience?.interrupt()
+                    service.resume()
+                }.onFailure {
+                    showReaderMessage(getString(R.string.novel_reader_tts_start_failed, it.message.orEmpty()), 2000L)
+                }
+            }
+            else -> Unit
         }
     }
 
     private fun onTtsStopClicked() {
+        ttsSessionGeneration++
+        ttsContinuation?.cancel()
+        ttsContinuation = null
+        ttsPlaybackChapterId = null
+        composeReaderViewModel.endTtsSession()
         ttsService?.stopTts()
     }
 
@@ -2959,79 +2929,55 @@ class NovelReaderActivity :
         org.skepsun.kototoro.reader.novel.tts.TtsPlaybackSpeed.write(settings.prefs, speed)
     }
 
-    /**
-     * 当前页朗读完成后自动翻页并继续朗读
-     */
-    private fun handleTtsPageCompleted() {
-        if (!isContentInitialized) return
-        // Re-entrant guard: if already handling a completion, skip
-        if (isHandlingTtsCompletion) return
-        isHandlingTtsCompletion = true
-
-        try {
-            val isScrollMode = readerSettings.readingMode == org.skepsun.kototoro.reader.novel.ReadingMode.SCROLL
-            if (isScrollMode) {
-                val composeState = composeReaderViewModel.uiState.value
-                val finishedChapterId = ttsPlaybackChapterId ?: composeState.chapterId
-                val finishedIndex = chapters.indexOfFirst { it.id == finishedChapterId }
-                    .takeIf { it >= 0 } ?: currentChapterIndex
-                val nextIndex = finishedIndex + 1
-                if (nextIndex in chapters.indices) {
-                    val nextChapterId = chapters[nextIndex].id
-                    val preloadedNext = composeState.continuousChapters.firstOrNull { it.chapterId == nextChapterId }
-                    if (preloadedNext != null && preloadedNext.content.isNotBlank()) {
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            isHandlingTtsCompletion = false
-                            if (composeReaderViewModel.uiState.value.ttsControlsVisible) {
-                                startTtsFromOffset(preloadedNext.content, preloadedNext.chapterId, 0)
-                            }
-                        }
-                        return
+    /** Follow speech's chapter, never the chapter the reader has since browsed to. */
+    private fun handleTtsChapterCompleted() {
+        val finishedId = ttsPlaybackChapterId ?: return
+        val index = chapters.indexOfFirst { it.id == finishedId }
+        val next = nextSpokenChapter(chapters, finishedId) { it.id }
+        if (next == null) {
+            onTtsStopClicked()
+            return
+        }
+        val generation = ttsSessionGeneration
+        val cachedChapter = composeReaderViewModel.uiState.value.continuousChapters
+            .firstOrNull { it.chapterId == next.id }?.content
+        val rendered = composeReaderViewModel.renderedTtsPages(next.id)
+        val nextUrl = chapters.getOrNull(index + 2)?.url
+        ttsContinuation?.cancel()
+        ttsContinuation = lifecycleScope.launch {
+            try {
+                val tokens = withContext(Dispatchers.IO) {
+                    if (rendered.isNotEmpty()) {
+                        tokenizeTtsPages(rendered)
                     } else {
-                        currentChapterIndex = nextIndex
-                        currentPageIndex = 0
-                        pendingTtsAutoStart = true
-                        loadChapter(currentChapterIndex)
+                        val text = cachedChapter?.takeIf { it.isNotBlank() } ?: if (
+                            next.url.startsWith("epub://") || next.url.contains("#chapter/")
+                        ) {
+                            processEpubChapterText(epubInternalChapterLoader.loadEpubInternalChapter(next).getOrThrow().content, next)
+                        } else {
+                            var chapterText = ""
+                            novelContentLoader.loadChapterContentFlow(
+                                mangaRepositoryFactory.create(next.source), next,
+                                priority = org.skepsun.kototoro.core.parser.legado.RequestPriority.FOREGROUND,
+                                nextChapterUrl = nextUrl, scopeName = manga.title,
+                                replaceRulesEnabled = replaceRulesEnabled,
+                                disabledReplaceRuleIds = disabledReplaceRuleIds,
+                            ).collect { chapterText = it }
+                            chapterText
+                        }
+                        org.skepsun.kototoro.reader.novel.tts.Tokenizer.tokenize(text)
                     }
-                } else {
-                    ttsService?.stopTts()
                 }
-                return
-            }
-
-            // 尝试翻到下一页
-            val position = composeReaderViewModel.uiState.value.position
-            val hasNextPage = position != null && position.page + 1 < position.pageCount
-            if (hasNextPage) {
-                composeReaderViewModel.requestPage(position!!.page + 1)
-                // 翻页后延迟一小段时间等待页面渲染完成，然后开始朗读新页面
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    isHandlingTtsCompletion = false
-                    if (composeReaderViewModel.uiState.value.ttsControlsVisible) {
-                        startTtsFromCurrentPage()
-                    }
-                }, 300)
-                return  // Don't reset flag yet — the delayed callback will
-            } else {
-                // 当前页是本章最后一页，尝试切换到下一章。
-                // 有意不停在章节过渡页上：连续听书要一直读下去，所以即使开启了章节过渡页，
-                // 朗读读完（pageCount 不含过渡页）也直接进入下一章。
-                val targetIndex = currentChapterIndex + 1
-                if (targetIndex in chapters.indices) {
-                    currentChapterIndex = targetIndex
-                    currentPageIndex = 0
-                    // 设置标志，在章节加载完成后自动开始朗读
-                    pendingTtsAutoStart = true
-                    loadChapter(currentChapterIndex)
-                } else {
-                    // 已经是最后一章最后一页
-                    ttsService?.stopTts()
+                if (generation == ttsSessionGeneration && composeReaderViewModel.uiState.value.hasTtsSession) {
+                    if (tokens.isEmpty()) onTtsStopClicked() else startTtsTokens(next.id, tokens)
                 }
-            }
-        } finally {
-            // Reset guard unless we returned early for the delayed handler
-            if (isHandlingTtsCompletion) {
-                isHandlingTtsCompletion = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation == ttsSessionGeneration) {
+                    onTtsStopClicked()
+                    showReaderMessage(getString(R.string.novel_reader_tts_start_failed, e.message.orEmpty()), 2500L)
+                }
             }
         }
     }
@@ -3779,6 +3725,7 @@ class NovelReaderActivity :
             translation = chapterTranslations[chapterIndex],
         )
         val hasPendingMarking = composeReaderViewModel.uiState.value.pendingMarkingTarget?.chapterId == chapter.id ||
+            composeReaderViewModel.uiState.value.ttsJump?.chapterId == chapter.id ||
             composeReaderViewModel.uiState.value.bookmarkRequest?.bookmark?.chapterId == chapter.id
         if (!hasPendingMarking) restoreComposePosition(chapter)
         publishComposeImageContext(epubFile, chapterHref)
@@ -3802,6 +3749,7 @@ class NovelReaderActivity :
             translation = chapterTranslations[chapterIndex],
         )
         val hasPendingMarkingInChapter = composeReaderViewModel.uiState.value.pendingMarkingTarget?.chapterId == chapter.id ||
+            composeReaderViewModel.uiState.value.ttsJump?.chapterId == chapter.id ||
             composeReaderViewModel.uiState.value.bookmarkRequest?.bookmark?.chapterId == chapter.id
         if (!hasPendingMarkingInChapter) restoreComposePosition(chapter)
         resolveComposeImageContext(chapterIndex, chapter)
@@ -3949,14 +3897,6 @@ class NovelReaderActivity :
         updateNovelDiscordRpc()
         if (settings.isReaderChapterToastEnabled) {
             showReaderMessage(chapter.title ?: getString(R.string.unnamed_chapter), 2000L)
-        }
-        if (pendingTtsAutoStart) {
-            pendingTtsAutoStart = false
-            contentRoot.postDelayed({
-                if (composeReaderViewModel.uiState.value.ttsControlsVisible) {
-                    startTtsFromCurrentPage()
-                }
-            }, 500L)
         }
         if (readerSettings.isTranslationEnabled) {
             startTranslation()
