@@ -549,11 +549,15 @@ final class SuggestionsTests: XCTestCase {
         // The position sits in the page's own top line; only the page on screen carries the identifier.
         let position = app.staticTexts["browse.hero.position"]
         XCTAssertTrue(position.waitForExistence(timeout: 20), app.debugDescription)
-        let first = position.label
-        XCTAssertTrue(first.contains("1"))
-        XCTAssertTrue(first.contains("12"), "The lead holds all 12 fixture works (limit 20)")
+        // Accept either the localized accessibility label or its compact visible form.
+        let firstPagePattern = #"[^0-9]*1[^0-9]+12[^0-9]*"#
+        let secondPagePattern = #"[^0-9]*2[^0-9]+12[^0-9]*"#
+        XCTAssertNotNil(position.label.range(of: firstPagePattern, options: .regularExpression),
+                        "Expected page 1 of the 12 fixture works, got: \(position.label)")
         app.scrollViews["browse.hero.pages"].swipeLeft()
-        let turned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: position)
+        let turned = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label MATCHES %@", secondPagePattern), object: position
+        )
         await fulfillment(of: [turned], timeout: 5)
         app.buttons["browse.hero.details"].firstMatch.tap()
         let search = app.buttons["tracking.searchWork"]

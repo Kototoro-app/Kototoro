@@ -60,7 +60,8 @@ struct BrowseSourceShortcuts: View {
                         }
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .contentShape(.capsule)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("browse.pins.all")
                 }
@@ -86,7 +87,8 @@ struct BrowseSourceShortcuts: View {
             }
             .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
             .background(.background.secondary, in: .capsule)
-            .contentShape(.capsule)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
     }
 }
