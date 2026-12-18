@@ -30,6 +30,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.assisted.AssistedFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -57,6 +58,8 @@ import okio.buffer
 import okio.sink
 import okio.source
 import okio.use
+import org.skepsun.kototoro.aniyomi.AniyomiAnimeRepository
+import org.skepsun.kototoro.aniyomi.AniyomiHostedStream
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
@@ -2391,22 +2394,40 @@ class DownloadWorker @AssistedInject constructor(
             )
             // An episode the source offers no stream for fails the task: skipping it left a "downloaded" task with
             // nothing on disk (issue #707). Not an IOException, which would be retried as a network error.
-            val target = checkNotNull(resolveVideoTarget(repo, chapter.value, task)) {
+            val candidate = checkNotNull(resolveVideoTarget(repo, chapter.value, task)) {
                 "No downloadable video for episode: ${chapter.value.title ?: chapter.value.id}"
             }
-            val torrentStream = if (target.isTorrent) {
-                torrentStreamService.openStream(target.url, target.headers.orEmpty())
+            val hostedStream = if (AniyomiHostedStream.needsServer(
+                    candidate.url, (candidate.subtitles + candidate.audios).map { it.url },
+                )
+            ) {
+                val source = (repo as? AniyomiAnimeRepository)?.aniyomiSource as? AnimeHttpSource
+                    ?: error("Aniyomi download is missing its source")
+                AniyomiHostedStream.open(source)
             } else {
                 null
             }
-            val downloadAsHls = torrentStream == null &&
-                shouldDownloadVideoAsHls(target.mediaKind, target.url) {
-                    probeResponsePrefix(repo.source, target.url, target.headers)
-                }
-            val fileName = buildVideoFileName(chapter, target.extension(torrentStream, downloadAsHls))
-            val outputFile = mangaDir.findOrCreateFile(fileName)
-            val partialFile = mangaDir.findOrCreateFile("$fileName.part")
+            var torrentStream: TorrentResolvedStream? = null
             try {
+                val target = hostedStream?.let { listener ->
+                    candidate.copy(
+                        url = listener.rewrite(candidate.url),
+                        subtitles = candidate.subtitles.map { it.copy(url = listener.rewrite(it.url)) },
+                        audios = candidate.audios.map { it.copy(url = listener.rewrite(it.url)) },
+                    )
+                } ?: candidate
+                torrentStream = if (target.isTorrent) {
+                    torrentStreamService.openStream(target.url, target.headers.orEmpty())
+                } else {
+                    null
+                }
+                val downloadAsHls = torrentStream == null &&
+                    shouldDownloadVideoAsHls(target.mediaKind, target.url) {
+                        probeResponsePrefix(repo.source, target.url, target.headers)
+                    }
+                val fileName = buildVideoFileName(chapter, target.extension(torrentStream, downloadAsHls))
+                val outputFile = mangaDir.findOrCreateFile(fileName)
+                val partialFile = mangaDir.findOrCreateFile("$fileName.part")
                 if (outputFile.exists() && outputFile.length() > 0L) {
                     partialFile.delete()
                     mangaDir.findFile("$fileName.part.state")?.delete()
@@ -2486,7 +2507,11 @@ class DownloadWorker @AssistedInject constructor(
                 // request instead of starting a multi-hundred-megabyte video over.
                 throw e
             } finally {
-                torrentStream?.let { torrentStreamService.release(it.streamUrl) }
+                try {
+                    torrentStream?.let { torrentStreamService.release(it.streamUrl) }
+                } finally {
+                    hostedStream?.close()
+                }
             }
         }
         publishState(currentState.copy(isCompleted = true, isIndeterminate = false, eta = -1L, isStuck = false))

@@ -80,6 +80,11 @@
     public protected *;
 }
 
+# Aniyomi HttpServer plug-ins link to NanoHTTPD types and probe them by reflection.
+# Keep the real host ABI in release APKs, not just methods statically used by the app.
+-keep class fi.iki.elonen.NanoHTTPD** { *; }
+-keep interface fi.iki.elonen.NanoHTTPD** { *; }
+
 # QuickJS compat classes for extensions
 -keep class app.cash.quickjs.** { *; }
 -keep interface app.cash.quickjs.** { *; }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import org.skepsun.kototoro.aniyomi.AniyomiHostedStream
 import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.video.domain.VideoCandidate
 import javax.inject.Inject
@@ -24,7 +25,7 @@ class VideoQualitySizeProber @Inject constructor(
         candidates: List<VideoCandidate>,
         onMeasured: suspend (title: String, size: MeasuredVideoSize) -> Unit,
     ) = coroutineScope {
-        candidates.map { candidate ->
+        candidates.filterNot { AniyomiHostedStream.isPlaceholder(it.url) }.map { candidate ->
             async {
                 val size = withTimeoutOrNull(MEASURE_TIMEOUT_MS) {
                     probe.measure(candidate.url, candidate.headers.orEmpty())
