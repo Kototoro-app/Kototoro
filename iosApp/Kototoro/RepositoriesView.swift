@@ -563,7 +563,7 @@ struct RepositoriesView: View {
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             if model.repositoryErrors[RepositoriesModel.key(repository)] != nil {
                                 Label("刷新失败", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
-                            } else if let count = model.catalogs[RepositoriesModel.key(repository)]?.extensions.count {
+                            } else if let count = model.extensionCount(repository) {
                                 Text("\(count) 个扩展").font(.caption).foregroundStyle(.secondary)
                             }
                         }

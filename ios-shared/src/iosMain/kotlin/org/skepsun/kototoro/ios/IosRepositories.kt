@@ -8,6 +8,20 @@ import org.skepsun.kototoro.tvbox.TvBoxImport
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import platform.Foundation.NSData
+import platform.posix.memcpy
+
+/** One `memcpy` from Foundation data into a Kotlin array. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun nsDataBytes(data: NSData): ByteArray {
+    val size = data.length.toInt()
+    val result = ByteArray(size)
+    val source = data.bytes
+    if (size > 0 && source != null) {
+        result.usePinned { memcpy(it.addressOf(0), source, data.length) }
+    }
+    return result
+}
 
 data class IosRepository(val kind: String, val url: String, val title: String, val fingerprint: String)
 data class IosCatalogSource(
@@ -80,6 +94,12 @@ class IosRepositories(private val library: IosLibrary) {
             data[1] == 0xbb.toByte() && data[2] == 0xbf.toByte()
         ) data.copyOfRange(3, data.size) else data
     }
+
+    /**
+     * A downloaded index as a Kotlin array in one copy. Filling a `KotlinByteArray` from Swift costs one bridged call
+     * per byte, millions for a large index.
+     */
+    fun bytesOf(data: NSData): ByteArray = nsDataBytes(data)
 
     /** Check the same direct MacCMS paths as the importer without contacting a site. */
     fun isCmsEndpoint(url: String): Boolean = TvBoxImport.macCmsApiUrl(url) != null
