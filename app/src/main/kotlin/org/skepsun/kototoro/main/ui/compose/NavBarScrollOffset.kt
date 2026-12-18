@@ -1,10 +1,8 @@
 package org.skepsun.kototoro.main.ui.compose
 
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.layout.layout
 
 // The auto-hiding bottom bar is driven from both sides of the collapsing top bar in the nested scroll
 // chain. The top bar can consume the collapse delta while it is moving, so:
@@ -23,14 +21,6 @@ internal fun revealNavBarOffset(currentOffsetPx: Float, rawDeltaY: Float, navBar
 internal fun hideNavBarOffset(currentOffsetPx: Float, leftoverDeltaY: Float, navBarHeightPx: Float): Float {
     if (leftoverDeltaY >= 0f) return currentOffsetPx
     return (currentOffsetPx - leftoverDeltaY).coerceIn(0f, navBarHeightPx.coerceAtLeast(0f))
-}
-
-/** Keep the slot measured without leaving any pointer or focus targets for fully hidden chrome. */
-internal fun Modifier.placeOnlyWhen(shouldPlace: () -> Boolean): Modifier = layout { measurable, constraints ->
-    val child = measurable.measure(constraints)
-    layout(child.width, child.height) {
-        if (shouldPlace()) child.placeRelative(0, 0)
-    }
 }
 
 internal fun isMainTopChromeOffscreen(offsetPx: Float, measuredHeightPx: Int): Boolean =

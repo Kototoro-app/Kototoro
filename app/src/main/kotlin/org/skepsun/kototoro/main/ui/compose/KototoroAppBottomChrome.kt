@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
+import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
 import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.material3.MaterialTheme
@@ -166,127 +167,128 @@ internal fun BoxScope.MainBottomChrome(
     val glassMotion = LocalGlassDetailsMotion.current
     val fadeOriginBottomChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
     val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
-    Box(
-        modifier = Modifier
-            .align(
-                when {
-                    !isLandscapeNavigation -> Alignment.BottomCenter
-                    isTvPresentation -> Alignment.CenterStart
-                    // The vertical bar follows the hardware edge, not the layout direction.
-                    isNavBarOnLeft -> AbsoluteAlignment.CenterLeft
-                    else -> AbsoluteAlignment.CenterRight
-                },
-            )
-            .placeOnlyWhen { isLandscapeNavigation || shouldPlacePortraitNav() }
-            .renderChromeInSharedTransitionOverlay(
-                sharedTransitionScope = chromeSharedTransitionScope,
-                zIndexInOverlay = 1f,
-                renderInOverlay = {
-                    !fadeOriginBottomChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
-                },
-            )
-            .suppressTransitionInput(fadeOriginBottomChrome)
-            .graphicsLayer {
-                if (fadeOriginBottomChrome) {
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                    alpha = GlassDetailsMotion.originChromeAlpha(glassMotion.revealMillis?.value ?: 0f)
-                } else {
-                    compositingStrategy = CompositingStrategy.Auto
-                    alpha = 1f
-                }
-            }
-            .then(
-                if (isLandscapeNavigation) {
-                    Modifier.pointerInteropFilter { event ->
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN -> onLandscapeRailInteractingChange(true)
-                            MotionEvent.ACTION_UP,
-                            MotionEvent.ACTION_CANCEL -> onLandscapeRailInteractingChange(false)
-                        }
-                        false
-                    }
-                } else {
-                    Modifier
-                }
-            )
-            .offset {
-                val offsetPx = effectiveBottomNavOffset()
-                if (isLandscapeNavigation) {
-                    val towardsEdge = if (isTvPresentation || isNavBarOnLeft) -1 else 1
-                    androidx.compose.ui.unit.IntOffset((towardsEdge * offsetPx).toInt(), 0)
-                } else {
-                    val collapseProgressProvider = floatingContinueBarCollapseProgress
-                    val extraHidePx = if (floatingContinueBar != null && collapseProgressProvider != null) {
-                        resolveContinueBarHideExtraOffsetPx(
-                            bottomNavOffsetPx = offsetPx,
-                            bottomNavHeightPx = bottomNavHeightPx.toFloat(),
-                            collapseProgress = collapseProgressProvider(),
-                            expandedBarHeightPx = expandedContinueBarHeightPx,
-                            barNavGapPx = expandedContinueBarGapPx,
-                        )
-                    } else {
-                        0f
-                    }
-                    androidx.compose.ui.unit.IntOffset(0, (offsetPx + extraHidePx).roundToInt())
-                }
-            }
-            .then(
-                if (usesMorphingContinueBar) {
-                    Modifier
-                } else {
-                    Modifier.onGloballyPositioned { coords ->
-                        val measuredDimensionPx = if (isLandscapeNavigation) coords.size.width else coords.size.height
-                        onBottomNavHeightMeasured(measuredDimensionPx)
-                    }
-                },
-            ),
-    ) {
-        val bottomNavContent: @Composable () -> Unit = {
-            if (isTvPresentation) {
-                TvNavigationRail(
-                    state = navStateFlow,
-                    onItemSelected = onItemSelected,
-                    onItemReselected = onItemReselected,
-                    railHeaderContent = railHeaderContent,
-                    showContinueReadingButton = isResumeEnabled,
-                    onContinueReadingClick = onResumeClick,
-                    continueReadingIconRes = resumeAction.iconRes,
-                    continueReadingContentDescriptionRes = resumeAction.contentDescriptionRes,
+    OriginChromeVisibilityHost(isVisible = { isLandscapeNavigation || shouldPlacePortraitNav() }) {
+        Box(
+            modifier = Modifier
+                .align(
+                    when {
+                        !isLandscapeNavigation -> Alignment.BottomCenter
+                        isTvPresentation -> Alignment.CenterStart
+                        // The vertical bar follows the hardware edge, not the layout direction.
+                        isNavBarOnLeft -> AbsoluteAlignment.CenterLeft
+                        else -> AbsoluteAlignment.CenterRight
+                    },
                 )
-            } else {
-                KototoroBottomNav(
-                    railActionsContent = railActionsContent,
-                    state = navStateFlow,
-                    onItemSelected = onItemSelected,
-                    onItemReselected = onItemReselected,
-                    railHeaderContent = railHeaderContent,
-                    adjacentAction = adjacentAction,
-                    floatingAccessory = floatingContinueBar?.let { barData ->
-                        { collapseProgressProvider, expandedBarWidthPxProvider ->
-                            IosFloatingContinueBar(
-                                data = barData,
-                                collapseProgressProvider = collapseProgressProvider,
-                                expandedBarWidthPxProvider = expandedBarWidthPxProvider,
-                                modifier = Modifier.fillMaxSize(),
+                .renderChromeInSharedTransitionOverlay(
+                    sharedTransitionScope = chromeSharedTransitionScope,
+                    zIndexInOverlay = 1f,
+                    renderInOverlay = {
+                        !fadeOriginBottomChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
+                    },
+                )
+                .suppressTransitionInput(fadeOriginBottomChrome)
+                .graphicsLayer {
+                    if (fadeOriginBottomChrome) {
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        alpha = GlassDetailsMotion.originChromeAlpha(glassMotion.revealMillis?.value ?: 0f)
+                    } else {
+                        compositingStrategy = CompositingStrategy.Auto
+                        alpha = 1f
+                    }
+                }
+                .then(
+                    if (isLandscapeNavigation) {
+                        Modifier.pointerInteropFilter { event ->
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> onLandscapeRailInteractingChange(true)
+                                MotionEvent.ACTION_UP,
+                                MotionEvent.ACTION_CANCEL -> onLandscapeRailInteractingChange(false)
+                            }
+                            false
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+                .offset {
+                    val offsetPx = effectiveBottomNavOffset()
+                    if (isLandscapeNavigation) {
+                        val towardsEdge = if (isTvPresentation || isNavBarOnLeft) -1 else 1
+                        androidx.compose.ui.unit.IntOffset((towardsEdge * offsetPx).toInt(), 0)
+                    } else {
+                        val collapseProgressProvider = floatingContinueBarCollapseProgress
+                        val extraHidePx = if (floatingContinueBar != null && collapseProgressProvider != null) {
+                            resolveContinueBarHideExtraOffsetPx(
+                                bottomNavOffsetPx = offsetPx,
+                                bottomNavHeightPx = bottomNavHeightPx.toFloat(),
+                                collapseProgress = collapseProgressProvider(),
+                                expandedBarHeightPx = expandedContinueBarHeightPx,
+                                barNavGapPx = expandedContinueBarGapPx,
                             )
+                        } else {
+                            0f
+                        }
+                        androidx.compose.ui.unit.IntOffset(0, (offsetPx + extraHidePx).roundToInt())
+                    }
+                }
+                .then(
+                    if (usesMorphingContinueBar) {
+                        Modifier
+                    } else {
+                        Modifier.onGloballyPositioned { coords ->
+                            val measuredDimensionPx = if (isLandscapeNavigation) coords.size.width else coords.size.height
+                            onBottomNavHeightMeasured(measuredDimensionPx)
                         }
                     },
-                    floatingAccessoryCollapseProgress = floatingContinueBarCollapseProgress,
-                    onNavBarHeightMeasured = if (usesMorphingContinueBar) onBottomNavHeightMeasured else null,
-                )
+                ),
+        ) {
+            val bottomNavContent: @Composable () -> Unit = {
+                if (isTvPresentation) {
+                    TvNavigationRail(
+                        state = navStateFlow,
+                        onItemSelected = onItemSelected,
+                        onItemReselected = onItemReselected,
+                        railHeaderContent = railHeaderContent,
+                        showContinueReadingButton = isResumeEnabled,
+                        onContinueReadingClick = onResumeClick,
+                        continueReadingIconRes = resumeAction.iconRes,
+                        continueReadingContentDescriptionRes = resumeAction.contentDescriptionRes,
+                    )
+                } else {
+                    KototoroBottomNav(
+                        railActionsContent = railActionsContent,
+                        state = navStateFlow,
+                        onItemSelected = onItemSelected,
+                        onItemReselected = onItemReselected,
+                        railHeaderContent = railHeaderContent,
+                        adjacentAction = adjacentAction,
+                        floatingAccessory = floatingContinueBar?.let { barData ->
+                            { collapseProgressProvider, expandedBarWidthPxProvider ->
+                                IosFloatingContinueBar(
+                                    data = barData,
+                                    collapseProgressProvider = collapseProgressProvider,
+                                    expandedBarWidthPxProvider = expandedBarWidthPxProvider,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        },
+                        floatingAccessoryCollapseProgress = floatingContinueBarCollapseProgress,
+                        onNavBarHeightMeasured = if (usesMorphingContinueBar) onBottomNavHeightMeasured else null,
+                    )
+                }
             }
-        }
-        if (isLayeredSurface && !isLandscapeNavigation && !isTvPresentation) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shadowElevation = 6.dp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
+            if (isLayeredSurface && !isLandscapeNavigation && !isTvPresentation) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    bottomNavContent()
+                }
+            } else {
                 bottomNavContent()
             }
-        } else {
-            bottomNavContent()
         }
     }
 

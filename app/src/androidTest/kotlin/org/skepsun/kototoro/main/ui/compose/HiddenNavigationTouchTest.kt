@@ -24,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.core.dev.IdleProbeActivity
+import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
 
 @RunWith(AndroidJUnit4::class)
 class HiddenNavigationTouchTest {
@@ -48,12 +49,13 @@ class HiddenNavigationTouchTest {
                         bottom.set(coords.localToWindow(Offset(midX, coords.size.height - edgeTapPx)))
                     }) {
                         Box(Modifier.fillMaxSize().clickable { pageTaps++ })
-                        for (edge in listOf(Alignment.TopCenter, Alignment.BottomCenter)) {
-                            Box(
-                                Modifier.align(edge).fillMaxWidth().height(60.dp)
-                                    .placeOnlyWhen { showing.value }
-                                    .clickable { navTaps++ },
-                            )
+                        OriginChromeVisibilityHost(isVisible = { showing.value }) {
+                            for (edge in listOf(Alignment.TopCenter, Alignment.BottomCenter)) {
+                                Box(
+                                    Modifier.align(edge).fillMaxWidth().height(60.dp)
+                                        .clickable { navTaps++ },
+                                )
+                            }
                         }
                     }
                 }
