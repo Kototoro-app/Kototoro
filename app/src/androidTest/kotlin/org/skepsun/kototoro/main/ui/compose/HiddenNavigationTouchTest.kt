@@ -31,7 +31,7 @@ class HiddenNavigationTouchTest {
     fun sameEdgeCoordinatesTapThePageOnlyWhenChromeIsHidden() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val intent = Intent(instrumentation.targetContext, IdleProbeActivity::class.java)
-            .putExtra(IdleProbeActivity.EXTRA_SCENE_RECOVERY, true)
+            .putExtra("scene_recovery", true)
         val showing = mutableStateOf(true)
         val top = AtomicReference<Offset>()
         val bottom = AtomicReference<Offset>()
