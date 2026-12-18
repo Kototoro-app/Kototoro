@@ -1246,15 +1246,7 @@ private fun DetailsScreenContent(
                     ) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 },
         ) {
-            if (reveal != null) {
-                Box(Modifier.matchParentSize().dimOrigin(reveal).background(baseDetailsSurfaceColor))
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .detailsReveal(RevealGroup.Artwork)
-                    .then(detailsBackgroundSourceModifier),
-            ) {
+            DetailsArtworkRevealLayer(sourceModifier = detailsBackgroundSourceModifier) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()

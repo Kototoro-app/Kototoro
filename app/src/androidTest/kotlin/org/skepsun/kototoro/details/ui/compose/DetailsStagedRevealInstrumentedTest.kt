@@ -219,6 +219,64 @@ class DetailsStagedRevealInstrumentedTest {
         }
     }
 
+    @Test
+    @SdkSuppress(minSdkVersion = 31)
+    fun stagedArtworkDoesNotDarkenOriginBetweenEquallyBrightEndpoints() {
+        hiltRule.inject()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(context, IdleProbeActivity::class.java).putExtra("scene_recovery", true)
+        val origin = Color(0xFFFF8080)
+        val artwork = Color(0xFF8080FF)
+        val time = mutableFloatStateOf(450f)
+        ActivityScenario.launch<IdleProbeActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    MaterialTheme(colorScheme = darkColorScheme(surface = Color.Black)) {
+                        val host = remember {
+                            requireNotNull(
+                                GlassDetailsMotion.create(
+                                    InterfaceStyle.IOS, ListToDetailsTransition.HERO_EXPAND, false,
+                                ),
+                            )
+                        }
+                        val reveal = remember(host) { DetailsReveal(time, host) }
+                        Box(Modifier.fillMaxSize().background(origin)) {
+                            CompositionLocalProvider(LocalDetailsReveal provides reveal) {
+                                DetailsArtworkRevealLayer {
+                                    Box(Modifier.fillMaxSize().background(artwork))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            var previousRed = 0
+            var previousBlue = 255
+            // The same paused frames are visited on return or an interrupted predictive Back.
+            for (millis in listOf(450f, 205f, 190f, 165f, 110f, 85f, 50f, 20f, 0f)) {
+                scenario.onActivity { time.floatValue = millis }
+                awaitFrames(scenario)
+                val frame = captureWindow(scenario)
+                try {
+                    val pixel = frame.getPixel(frame.width / 2, frame.height / 2)
+                    val red = android.graphics.Color.red(pixel)
+                    val green = android.graphics.Color.green(pixel)
+                    val blue = android.graphics.Color.blue(pixel)
+                    // A direct blend holds green at 128. The old independent
+                    // black scrim decreased it to about 96 at 110 ms.
+                    assertTrue("Background flashed at ${millis} ms: green=$green", green in 125..131)
+                    assertTrue("Origin red regressed at ${millis} ms", red >= previousRed - 2)
+                    assertTrue("Artwork blue reappeared at ${millis} ms", blue <= previousBlue + 2)
+                    previousRed = red
+                    previousBlue = blue
+                } finally {
+                    frame.recycle()
+                }
+            }
+            assertTrue("The final frame must be the unobscured origin", previousRed >= 252 && previousBlue in 125..131)
+        }
+    }
+
     private fun blueCover() = Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888).apply {
         eraseColor(android.graphics.Color.BLUE)
     }

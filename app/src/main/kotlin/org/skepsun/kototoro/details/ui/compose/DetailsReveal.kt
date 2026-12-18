@@ -4,6 +4,9 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -216,13 +219,26 @@ internal fun Modifier.detailsReveal(group: RevealGroup, modulateAlpha: Boolean =
     }
 }
 
-// Only the solid scrim changes. Keep the route and its backdrop recording
-// outside this draw invalidation, and avoid a second full-screen alpha buffer.
-internal fun Modifier.dimOrigin(reveal: DetailsReveal): Modifier =
-    onPlaced { reveal.origin = it.positionInRoot() }.graphicsLayer {
-        compositingStrategy = CompositingStrategy.ModulateAlpha
-        val time = reveal.millis.value
-        alpha = if (time < RevealGroup.Artwork.end) {
-            0.65f * smoothOpacity((time / 165f).coerceIn(0f, 1f))
-        } else 0f
+/**
+ * Crossfade the artwork directly over the still-mounted origin scene. An
+ * independent surface-color scrim between them darkens the visible list during
+ * Back, even when the two backgrounds are equally bright.
+ */
+@Composable
+internal fun DetailsArtworkRevealLayer(
+    sourceModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val reveal = LocalDetailsReveal.current
+    val trackOrigin = if (reveal == null) Modifier else Modifier.onPlaced {
+        reveal.origin = it.positionInRoot()
     }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(trackOrigin)
+            .detailsReveal(RevealGroup.Artwork)
+            .then(sourceModifier),
+        content = content,
+    )
+}
