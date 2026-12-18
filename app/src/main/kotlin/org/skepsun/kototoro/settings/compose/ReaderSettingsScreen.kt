@@ -1059,6 +1059,7 @@ private fun ReaderMangaSettingsPage(
         icons = ReaderDisplaySettingsIcons(
             chapterTitleAtBottom = painterResource(R.drawable.ic_format_size),
             pageNumbers = painterResource(R.drawable.ic_list_detailed),
+            liveSeek = painterResource(R.drawable.ic_gesture_vertical),
         ),
         platformControlsBefore = {
             SettingsSwitchPreference(
@@ -1069,16 +1070,6 @@ private fun ReaderMangaSettingsPage(
                     isReaderKeepScreenOn
                 }.value,
                 onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_SCREEN_ON, it) } },
-            )
-            SettingsRowDivider()
-            SettingsSwitchPreference(
-                title = stringResource(R.string.reader_slider_preview),
-                summary = stringResource(R.string.reader_slider_preview_summary),
-                iconRes = R.drawable.ic_eye,
-                checked = settings.observeAsState(AppSettings.KEY_READER_SLIDER_PREVIEW) {
-                    isReaderSliderPreviewEnabled
-                }.value,
-                onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, it) } },
             )
             SettingsRowDivider()
             SettingsSwitchPreference(
@@ -1119,6 +1110,21 @@ private fun ReaderMangaSettingsPage(
                     isReaderChapterBreakEnabled
                 }.value,
                 onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_CHAPTER_BREAK, it) } },
+            )
+        },
+        sliderPreview = { enabled ->
+            SettingsSwitchPreference(
+                title = stringResource(R.string.reader_slider_preview),
+                summary = stringResource(
+                    if (enabled) R.string.reader_slider_preview_summary else R.string.reader_slider_preview_live_seek,
+                ),
+                iconRes = R.drawable.ic_eye,
+                enabled = enabled,
+                checked = settings.observeAsState(
+                    AppSettings.KEY_READER_SLIDER_PREVIEW,
+                    AppSettings.KEY_READER_LIVE_SEEK,
+                ) { isReaderSliderPreviewEnabled }.value,
+                onCheckedChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, it) } },
             )
         },
         platformControlsAfter = {

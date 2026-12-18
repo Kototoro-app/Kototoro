@@ -2754,10 +2754,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
 
     val isReaderLiveSeekEnabled: Boolean
-        get() = prefs.getBoolean(KEY_READER_LIVE_SEEK, false)
+        get() = prefs.getBoolean(KEY_READER_LIVE_SEEK, true)
 
     val isReaderSliderPreviewEnabled: Boolean
-        get() = prefs.getBoolean(KEY_READER_SLIDER_PREVIEW, false)
+        get() = !isReaderLiveSeekEnabled && prefs.getBoolean(KEY_READER_SLIDER_PREVIEW, false)
 
     val isReadingBreakReminderEnabled: Boolean
         get() = prefs.getBoolean(KEY_READING_BREAK_REMINDER, false)

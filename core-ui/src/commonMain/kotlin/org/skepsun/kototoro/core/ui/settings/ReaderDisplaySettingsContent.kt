@@ -20,6 +20,7 @@ data class ReaderDisplaySettingsUiState(
 data class ReaderDisplaySettingsIcons(
     val chapterTitleAtBottom: Painter? = null,
     val pageNumbers: Painter? = null,
+    val liveSeek: Painter? = null,
 )
 
 /** Shared display group, including labels, summaries, switch semantics and TV focus. Hosts own scrolling. */
@@ -35,6 +36,7 @@ fun ReaderDisplaySettingsContent(
     platformControlsBefore: (@Composable ColumnScope.() -> Unit)? = null,
     platformControlsAfter: (@Composable ColumnScope.() -> Unit)? = null,
     onLiveSeekChange: (Boolean) -> Unit = {},
+    sliderPreview: (@Composable (enabled: Boolean) -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth().testTag("reader-display-settings-content")) {
         SettingsSectionHeader(uiString("reader_settings_group_display"))
@@ -45,7 +47,12 @@ fun ReaderDisplaySettingsContent(
             }
             SettingsSwitchRow(uiString("reader_live_seek"), uiString("reader_live_seek_summary"),
                 state.liveSeek, enabled, onLiveSeekChange, testTag = "reader-setting-live-seek",
+                leadingIcon = icons.liveSeek,
                 modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            if (sliderPreview != null) {
+                SettingsRowDivider()
+                sliderPreview(enabled && !state.liveSeek)
+            }
             SettingsRowDivider()
             SettingsSwitchRow(uiString("reader_chapter_title_at_bottom"),
                 uiString("reader_chapter_title_at_bottom_summary"), state.chapterTitleAtBottom,

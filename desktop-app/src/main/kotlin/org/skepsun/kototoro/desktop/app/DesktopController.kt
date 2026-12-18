@@ -4633,7 +4633,7 @@ class DesktopController(
             (snapshot["reader_chapter_break"] as? SourcePreferenceValue.Toggle)?.value ?: false,
             ((snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value ?: 100)
                 .coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
-            liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: false,
+            liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: true,
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }
     }
 

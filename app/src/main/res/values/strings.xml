@@ -1572,6 +1572,7 @@
     <string name="reading_break_reminder_summary">Remind me to rest my eyes after each hour of reading</string>
     <string name="reading_break_message">You\'ve been reading for an hour. Look away from the screen and rest your eyes for a moment.</string>
     <string name="reader_slider_preview">Page preview on the slider</string>
+    <string name="reader_slider_preview_live_seek">Turn off “Change pages while dragging” to use page previews.</string>
     <string name="reader_live_seek">Change pages while dragging</string>
     <string name="reader_live_seek_summary">Show the full page as you drag the slider or page wheel. Uncached pages may be downloaded.</string>
     <string name="reader_slider_preview_summary">Show the page while dragging the slider. Pages that are not cached yet are downloaded</string>
