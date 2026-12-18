@@ -68,6 +68,7 @@ internal fun BoxScope.MainTopChrome(
     navigationInsetEdge: NavigationInsetEdge,
     verticalBarActions: VerticalBarActionsHost?,
     effectiveTopBarOffset: Float,
+    autoHidden: Boolean = false,
     chromeAlpha: Float,
     glassOriginChromeActive: Boolean = false,
     searchOverlayFadeProvider: () -> Float = { 1f },
@@ -139,6 +140,7 @@ internal fun BoxScope.MainTopChrome(
     val topChromeModifier = Modifier
         .align(if (isLandscapeNavigation) Alignment.TopStart else Alignment.TopCenter)
         .then(if (isLandscapeNavigation) Modifier.fillMaxWidth() else Modifier)
+        .placeOnlyWhen { !autoHidden }
         .renderChromeInSharedTransitionOverlay(
             sharedTransitionScope = chromeSharedTransitionScope,
             zIndexInOverlay = 2f,

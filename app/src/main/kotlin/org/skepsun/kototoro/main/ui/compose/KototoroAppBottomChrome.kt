@@ -144,6 +144,7 @@ internal fun BoxScope.MainBottomChrome(
     // Lambda, not a Float: chatty scroll offsets must be read in the layout phase below, never in
     // composition of the caller (which wraps the whole shell).
     effectiveBottomNavOffset: () -> Float,
+    shouldPlacePortraitNav: () -> Boolean = { true },
     onLandscapeRailInteractingChange: (Boolean) -> Unit,
     onBottomNavHeightMeasured: (Int) -> Unit,
     navStateFlow: StateFlow<BottomNavState>,
@@ -176,6 +177,7 @@ internal fun BoxScope.MainBottomChrome(
                     else -> AbsoluteAlignment.CenterRight
                 },
             )
+            .placeOnlyWhen { isLandscapeNavigation || shouldPlacePortraitNav() }
             .renderChromeInSharedTransitionOverlay(
                 sharedTransitionScope = chromeSharedTransitionScope,
                 zIndexInOverlay = 1f,

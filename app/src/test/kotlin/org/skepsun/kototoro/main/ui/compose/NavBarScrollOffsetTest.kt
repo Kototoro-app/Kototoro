@@ -1,6 +1,11 @@
 package org.skepsun.kototoro.main.ui.compose
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class NavBarScrollOffsetTest {
@@ -33,5 +38,36 @@ class NavBarScrollOffsetTest {
     fun `unmeasured bar stays in place`() {
         assertEquals(0f, revealNavBarOffset(currentOffsetPx = 0f, rawDeltaY = 10f, navBarHeightPx = 0f))
         assertEquals(0f, hideNavBarOffset(currentOffsetPx = 0f, leftoverDeltaY = -10f, navBarHeightPx = 0f))
+    }
+
+    @Test
+    fun collapsedTopChromeLeavesOnlySystemInsetOnPhones() {
+        assertEquals(24, resolveMainTopInsetPx(88, 24, -88f, keepExistingFloor = false))
+        assertEquals(48, resolveMainTopInsetPx(88, 24, -40f, keepExistingFloor = false))
+        assertEquals(88, resolveMainTopInsetPx(88, 24, 0f, keepExistingFloor = false))
+        assertEquals(64, resolveMainTopInsetPx(88, 24, -88f, keepExistingFloor = true))
+    }
+
+    @Test
+    fun topChromePlacementFollowsIntegerLayoutOffset() {
+        assertFalse(isMainTopChromeOffscreen(0f, 0))
+        assertFalse(isMainTopChromeOffscreen(-87.9f, 88))
+        assertTrue(isMainTopChromeOffscreen(-88f, 88))
+    }
+
+    @Test
+    fun reverseDragReachesListWhileMaterialRevealsToolbar() {
+        var toolbarDrag = 0f
+        val connection = scrollContentWhileRevealingTopBar(object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                toolbarDrag += available.y
+                return available
+            }
+        })
+        val source = NestedScrollSource.UserInput
+        assertEquals(Offset(3f, 0f), connection.onPreScroll(Offset(3f, 30f), source))
+        assertEquals(30f, toolbarDrag)
+        assertEquals(Offset(0f, -25f), connection.onPreScroll(Offset(0f, -25f), source))
+        assertEquals(5f, toolbarDrag)
     }
 }

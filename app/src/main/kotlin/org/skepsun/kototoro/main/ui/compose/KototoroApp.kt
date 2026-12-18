@@ -672,6 +672,14 @@ fun KototoroApp(
                 !isNavBarPinned
         },
     )
+    val materialTopBarConnection = topAppBarScrollBehavior.nestedScrollConnection
+    val topBarConnection = remember(materialTopBarConnection, isLandscapeNavigation, presentationConfig.isTv) {
+        if (isLandscapeNavigation || presentationConfig.isTv) {
+            materialTopBarConnection
+        } else {
+            scrollContentWhileRevealingTopBar(materialTopBarConnection)
+        }
+    }
     val nestedScrollConnection = remember(
         isNavBarPinned,
         isLandscapeNavigation,
@@ -1090,9 +1098,14 @@ fun KototoroApp(
         topBarHeightPx,
         statusBarHeightPx + with(density) { interfaceStyleTokens.mainTopBarHeight.roundToPx() },
     )
-    val maxCollapsePx = (reservedTopBarHeightPx - statusBarHeightPx).coerceAtLeast(0)
-    val listTopInsetPx = (reservedTopBarHeightPx + effectiveTopBarOffset).toInt()
-        .coerceIn(maxCollapsePx, reservedTopBarHeightPx)
+    val keepExistingTopInsetFloor = isNavBarPinned || isLandscapeNavigation ||
+        presentationConfig.isTv || shouldKeepTabsVisible
+    val listTopInsetPx = resolveMainTopInsetPx(
+        reservedHeightPx = reservedTopBarHeightPx,
+        statusBarHeightPx = statusBarHeightPx,
+        offsetPx = effectiveTopBarOffset,
+        keepExistingFloor = keepExistingTopInsetFloor,
+    )
     val contentTopInsetPx = if (shouldReserveChromeInsets) listTopInsetPx else 0
     val layoutDirection = LocalLayoutDirection.current
     val displayCutoutPadding = WindowInsets.displayCutout.asPaddingValues()
@@ -1580,6 +1593,9 @@ fun KototoroApp(
                         navigationInsetEdge = navigationInsetEdge,
                         verticalBarActions = verticalBarActions,
                         effectiveTopBarOffset = effectiveTopBarOffset,
+                        autoHidden = !isNavBarPinned && !isLandscapeNavigation && !presentationConfig.isTv &&
+                            !shouldKeepTabsVisible &&
+                            isMainTopChromeOffscreen(effectiveTopBarOffset, topBarHeightPx),
                         chromeAlpha = chromeAlpha,
                         glassOriginChromeActive = glassOriginChromeActive,
                         searchOverlayFadeProvider = searchOverlayFadeProvider,
@@ -1712,6 +1728,10 @@ fun KototoroApp(
                         isDetailsChromeTransitionPending = isDetailsChromeTransitionPending,
                         glassOriginChromeActive = glassOriginChromeActive,
                         effectiveBottomNavOffset = { effectiveBottomNavOffsetState.value },
+                        shouldPlacePortraitNav = {
+                            isNavBarPinned || bottomNavHeightPx <= 0 ||
+                                effectiveBottomNavOffsetState.value < bottomNavHeightPx
+                        },
                         onLandscapeRailInteractingChange = { isLandscapeRailInteracting = it },
                         onBottomNavHeightMeasured = { newHeight ->
                             if (bottomNavHeightPx != newHeight) {
@@ -1802,7 +1822,7 @@ fun KototoroApp(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .nestedScroll(navBarRevealConnection)
-                    .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
+                    .nestedScroll(topBarConnection)
                     .nestedScroll(nestedScrollConnection)
                     .nestedScroll(continueBarNestedScrollConnection)
                     .onGloballyPositioned { coordinates ->
