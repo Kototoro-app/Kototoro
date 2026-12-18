@@ -486,14 +486,12 @@ fun ReaderProgressBar(
     }
     val backdrop = if (pageRuler && isIosStyle) LocalLiquidGlassBackdrop.current else null
     val trackLayer = if (backdrop != null) rememberLayerBackdrop() else null
-    var scrubbingLine by remember(max) { mutableStateOf(false) }
     var sliderVisualPosition by remember(max) { mutableStateOf<Float?>(null) }
     val onDrag: (Float) -> Unit = { raw ->
         dragValue = raw
         onValueChange(if (pageRuler) raw.roundToInt().toFloat() else raw)
     }
     val finish: () -> Unit = {
-        scrubbingLine = false
         sliderVisualPosition = null
         dragValue?.let { target ->
             if (pageRuler) releasedPage = target.roundToInt().toFloat()
@@ -578,11 +576,7 @@ fun ReaderProgressBar(
                     backdrop = backdrop,
                     trackLayer = trackLayer,
                     stateDescriptionText = "${displayedValue.toInt() + 1}/${max.toInt() + 1}",
-                    onScrubStart = { scrubbingLine = true },
-                    onScrubValue = { raw ->
-                        scrubbingLine = true
-                        onDrag(raw)
-                    },
+                    onScrubValue = onDrag,
                     onScrubVisualPosition = { live ->
                         sliderVisualPosition = live
                     },
@@ -590,7 +584,6 @@ fun ReaderProgressBar(
                     onSemanticSetProgress = { target ->
                         dragValue = null
                         sliderVisualPosition = null
-                        scrubbingLine = false
                         releasedPage = target.roundToInt().toFloat()
                         onValueChange(target.roundToInt().toFloat())
                         onValueChangeFinished()
@@ -656,9 +649,10 @@ fun ReaderProgressBar(
         if (pageRuler) {
             val wheel: @Composable (Modifier) -> Unit = { wheelModifier ->
                 ReaderPageRuler(
-                    value = if (scrubbingLine) sliderVisualPosition ?: position else position,
+                    value = if (dragValue != null) sliderVisualPosition ?: position else position,
                     lastPage = max.toInt(),
-                    scrubbingLine = scrubbingLine || releasedPage != null,
+                    // The pending page is a destination, not a pointer still holding the wheel.
+                    animateChanges = animationsEnabled && dragValue == null,
                     backdrop = backdrop,
                     onDrag = onDrag,
                     onFinish = finish,

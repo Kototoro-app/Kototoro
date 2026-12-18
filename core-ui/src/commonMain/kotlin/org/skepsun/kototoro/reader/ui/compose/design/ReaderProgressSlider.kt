@@ -139,10 +139,10 @@ internal class ReaderDampedSliderState(
         }
     }
 
-    fun release(page: Float) {
+    fun release(page: Float, animate: Boolean) {
         // End pointer ownership synchronously. A delayed release can otherwise end a newer drag.
         isInteracting = false
-        snapValue(page)
+        if (animate) updateValue(page, trackVelocity = false) else snapValue(page)
         animationScope.launch {
             launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
             launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
@@ -194,7 +194,6 @@ internal fun ReaderLiquidProgressSlider(
     backdrop: Backdrop?,
     trackLayer: LayerBackdrop?,
     stateDescriptionText: String,
-    onScrubStart: () -> Unit,
     onScrubValue: (Float) -> Unit,
     onScrubVisualPosition: (Float?) -> Unit,
     onScrubFinished: () -> Unit,
@@ -216,7 +215,6 @@ internal fun ReaderLiquidProgressSlider(
 
     val scope = rememberCoroutineScope()
     val damped = remember(effectiveMax) { ReaderDampedSliderState(scope, value, effectiveMax) }
-    val currentOnScrubStart by rememberUpdatedState(onScrubStart)
     val currentOnScrubValue by rememberUpdatedState(onScrubValue)
     val currentOnVisualPosition by rememberUpdatedState(onScrubVisualPosition)
     val currentOnScrubFinished by rememberUpdatedState(onScrubFinished)
@@ -281,7 +279,7 @@ internal fun ReaderLiquidProgressSlider(
                     true
                 }
             }
-            .pointerInput(effectiveMax, forward, insetPx, vertical) {
+            .pointerInput(effectiveMax, forward, insetPx, vertical, animationsEnabled) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val length = if (vertical) size.height else size.width
@@ -294,7 +292,8 @@ internal fun ReaderLiquidProgressSlider(
 
                     val initialTarget = pointerToValue(down.position.alongTrack())
                     var lastTarget = initialTarget
-                    currentOnScrubStart()
+                    // Seed the wheel before the first drag update, while snapshotFlow is still idle.
+                    currentOnVisualPosition(damped.value)
                     damped.press()
                     damped.updateValue(initialTarget)
                     currentOnScrubValue(initialTarget)
@@ -315,7 +314,7 @@ internal fun ReaderLiquidProgressSlider(
                         }
                         change.consume()
                     }
-                    damped.release(lastTarget.fastRoundToInt().toFloat())
+                    damped.release(lastTarget.fastRoundToInt().toFloat(), animationsEnabled)
                     currentOnScrubFinished()
                 }
             },

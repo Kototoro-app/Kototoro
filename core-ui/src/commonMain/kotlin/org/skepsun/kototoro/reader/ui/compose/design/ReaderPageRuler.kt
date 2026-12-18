@@ -154,7 +154,7 @@ internal fun ReaderRulerSurface(backdrop: Backdrop?, modifier: Modifier, content
 internal fun ReaderPageRuler(
     value: Float,
     lastPage: Int,
-    scrubbingLine: Boolean,
+    animateChanges: Boolean,
     backdrop: Backdrop?,
     onDrag: (Float) -> Unit,
     onFinish: () -> Unit,
@@ -191,10 +191,14 @@ internal fun ReaderPageRuler(
             }
             Canvas(Modifier.fillMaxSize()) { drawRect(tint) }
         }
-        val position by animateFloatAsState(
+        val animatedPosition by animateFloatAsState(
             targetValue = value,
-            animationSpec = if (scrubbingLine || value % 1f != 0f) snap() else spring(0.95f, 580f),
+            animationSpec = if (animateChanges) {
+                spring(dampingRatio = 0.85f, stiffness = 400f, visibilityThreshold = 0.002f)
+            } else snap(),
         )
+        val position = animatedPosition.coerceIn(0f, lastPage.toFloat())
+        val visiblePosition by rememberUpdatedState(position)
         // Interpolate between two complete cylindrical layouts. Each side keeps its own foreshortened
         // spacing across digit changes such as 99 -> 100, including while the pointer is between pages.
         val lower = position.toInt().coerceIn(0, lastPage)
@@ -221,7 +225,8 @@ internal fun ReaderPageRuler(
                 }
                 .pointerInput(step, lastPage, vertical) {
                     var page = 0f
-                    val start: (Offset) -> Unit = { page = current }
+                    // Catch the moving wheel where it is if another drag interrupts the spring.
+                    val start: (Offset) -> Unit = { page = visiblePosition }
                     val move: (PointerInputChange, Float) -> Unit = { change, delta ->
                         change.consume()
                         page = (page - delta / step).coerceIn(0f, lastPage.toFloat())
