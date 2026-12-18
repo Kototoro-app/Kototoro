@@ -149,55 +149,43 @@ struct LocalHomeView: View {
 
     // MARK: Lead
 
+    /// The lead with no row of controls under it: each page shows its position in its top line, and the pages are
+    /// swiped (or turned with VoiceOver's actions on the work).
+    @ViewBuilder
     private func heroPager(_ entries: [HeroEntry], current: HeroEntry) -> some View {
-        let index = entries.firstIndex { $0.key == current.key } ?? 0
-        return VStack(spacing: 8) {
-            if entries.count == 1 {
-                heroView(current)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(entries) { entry in
-                            heroView(entry)
-                                .containerRelativeFrame(.horizontal)
-                                .id(entry.key)
-                        }
+        if entries.count == 1 {
+            heroView(current, pages: entries)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 0) {
+                    ForEach(entries) { entry in
+                        heroView(entry, pages: entries)
+                            .containerRelativeFrame(.horizontal)
+                            .id(entry.key)
                     }
-                    .scrollTargetLayout()
                 }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroKey = key } }))
-                .frame(height: heroHeight)
-                .transaction { if reduceMotion { $0.disablesAnimations = true } }
-                .accessibilityIdentifier("local.hero.pages")
-                HStack(spacing: 4) {
-                    pageButton("上一部", icon: "chevron.left", entries: entries, index: index - 1)
-                    Text(verbatim: "\(index + 1) / \(entries.count)")
-                        .font(.caption.monospacedDigit())
-                        .accessibilityLabel(String(localized: "第 \(index + 1) 页，共 \(entries.count) 页"))
-                    pageButton("下一部", icon: "chevron.right", entries: entries, index: index + 1)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 16)
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroKey = key } }))
+            .frame(height: heroHeight)
+            .transaction { if reduceMotion { $0.disablesAnimations = true } }
+            .accessibilityIdentifier("local.hero.pages")
         }
     }
 
-    private func pageButton(_ title: LocalizedStringKey, icon: String, entries: [HeroEntry], index: Int) -> some View {
-        Button {
-            if entries.indices.contains(index) { heroKey = entries[index].key }
-        } label: {
-            Label(title, systemImage: icon).labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-        }
-        .buttonStyle(.plain)
-        .disabled(!entries.indices.contains(index))
-    }
-
-    private func heroView(_ entry: HeroEntry) -> some View {
+    private func heroView(_ entry: HeroEntry, pages: [HeroEntry]) -> some View {
         let video = entry.content.mediaKind == "VIDEO"
+        let index = pages.firstIndex { $0.key == entry.key } ?? 0
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
-            Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.tint)
+            HStack(spacing: 8) {
+                Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.tint).lineLimit(1)
+                if pages.count > 1 {
+                    Spacer(minLength: 0)
+                    HeroPageBadge(index: index, count: pages.count)
+                }
+            }
             HStack(alignment: .bottom, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.content.title)
@@ -210,6 +198,12 @@ struct LocalHomeView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                .accessibilityAction(named: Text("上一部")) {
+                    if pages.indices.contains(index - 1) { heroKey = pages[index - 1].key }
+                }
+                .accessibilityAction(named: Text("下一部")) {
+                    if pages.indices.contains(index + 1) { heroKey = pages[index + 1].key }
+                }
                 if let runtime = sources.runtime {
                     if entry.resumable {
                         Button { openResume(CategoryContent(content: entry.content)) } label: {

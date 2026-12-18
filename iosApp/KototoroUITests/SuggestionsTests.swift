@@ -546,13 +546,15 @@ final class SuggestionsTests: XCTestCase {
             "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
         app.mainTab("浏览").tap()
-        let next = app.buttons["browse.hero.next"]
-        XCTAssertTrue(next.waitForExistence(timeout: 20), app.debugDescription)
+        // The position sits in the page's own top line; only the page on screen carries the identifier.
         let position = app.staticTexts["browse.hero.position"]
-        XCTAssertTrue(position.label.contains("1"))
-        XCTAssertTrue(position.label.contains("12"), "The lead holds all 12 fixture works (limit 20)")
-        next.tap()
-        XCTAssertTrue(position.label.contains("2"))
+        XCTAssertTrue(position.waitForExistence(timeout: 20), app.debugDescription)
+        let first = position.label
+        XCTAssertTrue(first.contains("1"))
+        XCTAssertTrue(first.contains("12"), "The lead holds all 12 fixture works (limit 20)")
+        app.scrollViews["browse.hero.pages"].swipeLeft()
+        let turned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", first), object: position)
+        await fulfillment(of: [turned], timeout: 5)
         app.buttons["browse.hero.details"].firstMatch.tap()
         let search = app.buttons["tracking.searchWork"]
         XCTAssertTrue(search.waitForExistence(timeout: 15), app.debugDescription)

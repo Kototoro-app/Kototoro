@@ -15,7 +15,9 @@ extension EnvironmentValues {
     }
 }
 
-/// One quiet row below the lead, shared by local and tracking homes. No discovery or package controls here.
+/// The sources under the lead, shared by local and tracking homes: always shown once the catalog is ready, as small
+/// wrapping capsules, pinned sources first and then the most recently used ones, at most `limit`. No discovery or
+/// package controls here; “全部来源” opens the full list.
 struct BrowseSourceShortcuts: View {
     let kind: String?
     @EnvironmentObject private var model: SourcesModel
@@ -24,6 +26,10 @@ struct BrowseSourceShortcuts: View {
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("sources.hiddenEcosystems") private var hiddenEcosystems = ""
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// Two short rows of capsules on a phone; more room on a wide screen.
+    private var limit: Int { sizeClass == .regular ? 12 : 8 }
 
     var body: some View {
         if model.runtime != nil, model.catalogRevision > 0 {
@@ -31,38 +37,35 @@ struct BrowseSourceShortcuts: View {
             let custom = spacesEnabled && ContentSpace.isCustom(space)
             let rule = custom ? customSpaces.space(space) : nil
             let hidden = SourceFilterOption.decode(hiddenEcosystems)
-            let pins = inventory.pins.lazy.filter { source in
+            let shown: (IosSource) -> Bool = { source in
                 (kind == nil || source.mediaKind == kind) &&
                     (!custom || rule?.admits(source: source) == true) &&
                     !hidden.contains(SourceFilterOption.ecosystemKey(source))
-            }.prefix(6)
-            if !pins.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(pins), id: \.name) { source in
-                            NavigationLink(value: SourceRoute(source: source)) {
-                                HStack(spacing: 7) {
-                                    SourceIcon(runtime: model.runtime, source: source, size: 24)
-                                    Text(source.title).lineLimit(1).frame(maxWidth: 150)
-                                }
-                                .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 7)
-                                .background(.background.secondary, in: .capsule)
-                                .frame(minHeight: 44)
-                                .contentShape(.capsule)
-                            }
-                            .accessibilityIdentifier("browse.pin.\(source.name)")
-                        }
-                        NavigationLink(value: SourceCatalogRoute.catalog) {
-                            Label("全部来源", systemImage: "chevron.forward").frame(minHeight: 44)
+            }
+            let pins = Array(inventory.pins.lazy.filter(shown).prefix(limit))
+            let others = Array(inventory.others.lazy.filter(shown).prefix(limit - pins.count))
+            if !pins.isEmpty || !others.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(pins, id: \.name) { source in
+                        capsule(source).accessibilityIdentifier("browse.pin.\(source.name)")
+                    }
+                    ForEach(others, id: \.name) { source in
+                        capsule(source).accessibilityIdentifier("browse.source.\(source.name)")
+                    }
+                    NavigationLink(value: SourceCatalogRoute.catalog) {
+                        HStack(spacing: 3) {
+                            Text("全部来源")
+                            Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
                         }
                         .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("browse.pins.all")
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .contentShape(.capsule)
                     }
-                    .font(.subheadline.weight(.medium))
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
+                    .accessibilityIdentifier("browse.pins.all")
                 }
-                .scrollIndicators(.hidden)
+                .font(.footnote.weight(.medium))
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16)
             } else if !inventory.hasOnlineSource && !model.isLoading && model.error == nil && model.extensionError == nil {
                 NavigationLink(value: SourceCatalogRoute.market) {
                     Label("插件市场", systemImage: "shippingbox")
@@ -71,6 +74,18 @@ struct BrowseSourceShortcuts: View {
                 .padding(.horizontal, 16)
                 .accessibilityIdentifier("browse.market")
             }
+        }
+    }
+
+    private func capsule(_ source: IosSource) -> some View {
+        NavigationLink(value: SourceRoute(source: source)) {
+            HStack(spacing: 5) {
+                SourceIcon(runtime: model.runtime, source: source, size: 18)
+                Text(source.title).lineLimit(1).frame(maxWidth: 120)
+            }
+            .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
+            .background(.background.secondary, in: .capsule)
+            .contentShape(.capsule)
         }
     }
 }
@@ -613,18 +628,18 @@ struct BrowseHomeView: View {
 
     // MARK: Lead
 
+    /// The lead fills its frame with no row of controls under it: each page carries its section entry and its position
+    /// in its top line, and the pages are swiped (or turned with VoiceOver's actions on the work).
+    @ViewBuilder
     private func heroPager(_ items: [IosTrackingItem], current: IosTrackingItem) -> some View {
-        let index = items.firstIndex { $0.key == current.key } ?? 0
-        let position = String(localized: "第 \(index + 1) 页，共 \(items.count) 页")
-        return VStack(spacing: 8) {
+        Group {
             if items.count == 1 {
-                heroView(current)
-                heroControls(for: current) { EmptyView() }
+                heroView(current, current: current, pages: items)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 0) {
                         ForEach(items, id: \.key) { item in
-                            heroView(item)
+                            heroView(item, current: current, pages: items)
                                 .containerRelativeFrame(.horizontal)
                                 .id(item.key)
                         }
@@ -636,18 +651,6 @@ struct BrowseHomeView: View {
                 .frame(height: heroHeight)
                 .transaction { if reduceMotion { $0.disablesAnimations = true } }
                 .accessibilityIdentifier("browse.hero.pages")
-                heroControls(for: current) {
-                    HStack(spacing: 4) {
-                        heroPageButton(named: "上一部", icon: "chevron.left", identifier: "previous",
-                                       items: items, index: index - 1)
-                        Text(verbatim: "\(index + 1) / \(items.count)")
-                            .font(.caption.monospacedDigit())
-                            .accessibilityLabel(position)
-                            .accessibilityIdentifier("browse.hero.position")
-                        heroPageButton(named: "下一部", icon: "chevron.right", identifier: "next",
-                                       items: items, index: index + 1)
-                    }
-                }
             }
         }
         .background(alignment: .top) { heroArtwork(current) }
@@ -675,48 +678,33 @@ struct BrowseHomeView: View {
         return leadSection
     }
 
-    /// The row under the lead: the page controls on the leading side and the explicit section “全部” entry
-    /// on the trailing side, clearly indicating which section it opens.
-    private func heroControls<Pages: View>(for current: IosTrackingItem, @ViewBuilder pages: () -> Pages) -> some View {
-        HStack(spacing: 8) {
-            pages()
-            Spacer(minLength: 0)
-            if let targetSection = heroTargetSection(for: current) {
-                NavigationLink {
-                    TrackingDiscoveryView(
-                        service: Int(selectedSite?.id ?? 0),
-                        mediaKind: siteKind,
-                        sectionId: targetSection.id,
-                        date: targetSection.parameter == "DATE" ? (targetSection.isSchedule ? selectedDay : today) : nil,
-                        season: railRequest(targetSection).season
-                    )
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("\(targetSection.title) · 全部")
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .shelfAllEntry(targetSection.title, identifier: "browse.hero.all")
+    /// The page's “站点 · 分区” line, opening that section's “全部” on the discovery page.
+    @ViewBuilder
+    private func heroSectionEntry(for item: IosTrackingItem, isCurrent: Bool) -> some View {
+        let label = HStack(spacing: 3) {
+            Text("\(item.siteTitle) · \(heroSourceTitle(for: item))")
+                .lineLimit(1)
+            Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+        }
+        .font(.caption.weight(.bold))
+        .foregroundStyle(.tint)
+        if let targetSection = heroTargetSection(for: item) {
+            NavigationLink {
+                TrackingDiscoveryView(
+                    service: Int(selectedSite?.id ?? 0),
+                    mediaKind: siteKind,
+                    sectionId: targetSection.id,
+                    date: targetSection.parameter == "DATE" ? (targetSection.isSchedule ? selectedDay : today) : nil,
+                    season: railRequest(targetSection).season
+                )
+            } label: {
+                label.frame(minHeight: 30).contentShape(Rectangle())
             }
+            // Only the page on screen carries the identifier, so tests find one entry.
+            .shelfAllEntry(targetSection.title, identifier: isCurrent ? "browse.hero.all" : "browse.hero.all.\(item.key)")
+        } else {
+            label
         }
-        .padding(.horizontal, 16)
-    }
-
-    private func heroPageButton(named title: LocalizedStringKey, icon: String, identifier: String,
-                                items: [IosTrackingItem], index: Int) -> some View {
-        Button {
-            if items.indices.contains(index) { heroSelection = items[index].key }
-        } label: {
-            Label(title, systemImage: icon).labelStyle(.iconOnly)
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .buttonStyle(.plain)
-        .disabled(!items.indices.contains(index))
-        .accessibilityIdentifier("browse.hero.\(identifier)")
     }
 
     private func heroSourceTitle(for item: IosTrackingItem) -> String {
@@ -748,7 +736,10 @@ struct BrowseHomeView: View {
         return String(localized: "今日排期")
     }
 
-    private func heroView(_ item: IosTrackingItem) -> some View {
+    private func heroView(_ item: IosTrackingItem, current: IosTrackingItem,
+                          pages: [IosTrackingItem]) -> some View {
+        let isCurrent = item.key == current.key
+        let index = pages.firstIndex { $0.key == item.key } ?? 0
         let sup = heroSupplements[item.key]
         let quote: String? = {
             if let c = sup?.comments.first, !c.content.isEmpty {
@@ -763,9 +754,8 @@ struct BrowseHomeView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Text("\(item.siteTitle) · \(heroSourceTitle(for: item))")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.tint)
+                heroSectionEntry(for: item, isCurrent: isCurrent)
+                    .layoutPriority(1)
                 if let score = item.score, item.scoreMax > 0 {
                     HStack(spacing: 3) {
                         Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
@@ -779,6 +769,11 @@ struct BrowseHomeView: View {
                     Text(verbatim: String(year.intValue))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                }
+                if pages.count > 1 {
+                    Spacer(minLength: 0)
+                    HeroPageBadge(index: index, count: pages.count)
+                        .accessibilityIdentifier(isCurrent ? "browse.hero.position" : "browse.hero.position.\(index)")
                 }
             }
             if let date = releaseDateLabel(item) {
@@ -815,13 +810,19 @@ struct BrowseHomeView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                .accessibilityAction(named: Text("上一部")) {
+                    if pages.indices.contains(index - 1) { heroSelection = pages[index - 1].key }
+                }
+                .accessibilityAction(named: Text("下一部")) {
+                    if pages.indices.contains(index + 1) { heroSelection = pages[index + 1].key }
+                }
                 Button { onPreview(item) } label: {
                     Label("作品详情", systemImage: "chevron.right")
                         .labelStyle(TrailingIconLabelStyle())
                         .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.glassProminent)
-                .accessibilityIdentifier("browse.hero.details")
+                .accessibilityIdentifier(isCurrent ? "browse.hero.details" : "browse.hero.details.\(item.key)")
             }
         }
         .padding(.horizontal, 16)
@@ -1317,6 +1318,21 @@ private struct TrailingIconLabelStyle: LabelStyle {
             configuration.title
             configuration.icon.font(.caption.weight(.bold))
         }
+    }
+}
+
+/// A lead page's position, small in the page's top line instead of a row of controls under the lead.
+struct HeroPageBadge: View {
+    let index: Int
+    let count: Int
+
+    var body: some View {
+        Text(verbatim: "\(index + 1)/\(count)")
+            .font(.caption2.weight(.semibold).monospacedDigit())
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(.ultraThinMaterial, in: .capsule)
+            .accessibilityLabel(String(localized: "第 \(index + 1) 页，共 \(count) 页"))
     }
 }
 
