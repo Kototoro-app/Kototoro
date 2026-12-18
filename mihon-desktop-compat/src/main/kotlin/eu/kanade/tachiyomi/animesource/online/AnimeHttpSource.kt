@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -26,6 +27,9 @@ import java.security.MessageDigest
  */
 @Suppress("unused")
 abstract class AnimeHttpSource : AnimeCatalogueSource {
+    /** Used only by extensions opting into host-owned loopback streaming. */
+    open fun createHttpServer(): HttpServer? = null
+
     /**
      * Network service.
      */

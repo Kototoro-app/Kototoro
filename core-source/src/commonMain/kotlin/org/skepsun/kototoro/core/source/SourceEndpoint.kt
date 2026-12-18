@@ -18,6 +18,7 @@ class SourceEndpoint(
     private val reportFailure: (SourceRequest, Exception) -> Unit,
     /** Recognises a host library's own challenge exceptions anywhere in a failure's cause chain. */
     private val challengeOf: (Throwable) -> SourceChallengeException?,
+    private val releasePlaybackLease: (String) -> Unit = {},
 ) : SourceTransport {
     constructor(runtime: SourceRuntime, reportFailure: (SourceRequest, Exception) -> Unit) :
         this(runtime, reportFailure, { null })
@@ -42,6 +43,7 @@ class SourceEndpoint(
         } catch (_: IllegalArgumentException) {
             return failure(requestId, SourceErrorCode.INVALID_REQUEST, "Invalid source request")
         }
+        var orphanPlaybackLeases = emptyList<String>()
         val response = try {
             val result = when (val call = decoded.call) {
                 SourceCall.Sources -> SourceResult.Sources(runtime.getSources())
@@ -56,7 +58,9 @@ class SourceEndpoint(
                     runtime.getList(call.sourceName, call.offset, call.order, call.filter),
                 )
                 is SourceCall.Details -> SourceResult.Details(runtime.getDetails(call.content, call.fetchMode))
-                is SourceCall.Pages -> SourceResult.Pages(runtime.getPages(call.chapter, call.nextChapterUrl))
+                is SourceCall.Pages -> SourceResult.Pages(runtime.getPages(call.chapter, call.nextChapterUrl).also { pages ->
+                    orphanPlaybackLeases = pages.mapNotNull(SourcePage::playbackLeaseId).distinct()
+                })
                 is SourceCall.PageUrl -> SourceResult.PageUrl(runtime.getPageUrl(call.page))
                 is SourceCall.ChapterContent -> SourceResult.ChapterContent(
                     runtime.getChapterContent(call.chapter, call.nextChapterUrl),
@@ -72,6 +76,7 @@ class SourceEndpoint(
             currentCoroutineContext().ensureActive()
             SourceProtocolJson.encodeToString(SourceResponse(requestId = decoded.requestId, result = result))
         } catch (error: CancellationException) {
+            discardPlaybackLeases(orphanPlaybackLeases)
             throw error
         } catch (_: SourceUnavailableException) {
             failure(decoded.requestId, SourceErrorCode.SOURCE_UNAVAILABLE, "Source unavailable")
@@ -80,6 +85,8 @@ class SourceEndpoint(
         } catch (_: SourceOperationUnsupportedException) {
             failure(decoded.requestId, SourceErrorCode.UNSUPPORTED_OPERATION, "Unsupported source operation")
         } catch (error: Exception) {
+            discardPlaybackLeases(orphanPlaybackLeases)
+            orphanPlaybackLeases = emptyList()
             val challenge = challenge(error)
             val rateLimit = if (challenge == null) SourceRateLimitException.find(error) else null
             if (challenge != null) {
@@ -98,8 +105,17 @@ class SourceEndpoint(
                 failure(decoded.requestId, SourceErrorCode.RUNTIME_FAILURE, "Source operation failed")
             }
         }
-        currentCoroutineContext().ensureActive()
-        return response
+        try {
+            currentCoroutineContext().ensureActive()
+            return response
+        } catch (error: CancellationException) {
+            discardPlaybackLeases(orphanPlaybackLeases)
+            throw error
+        }
+    }
+
+    private fun discardPlaybackLeases(leaseIds: List<String>) {
+        leaseIds.forEach { id -> runCatching { releasePlaybackLease(id) } }
     }
 
     private fun challenge(error: Throwable): SourceChallengeException? {

@@ -30,6 +30,7 @@ import org.skepsun.kototoro.core.source.SourcePreferenceScreen
 import org.skepsun.kototoro.core.source.SourcePreferenceUpdate
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceRuntime
+import java.io.Closeable
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -42,7 +43,12 @@ class AniyomiSourceRuntime @JvmOverloads constructor(
     private val imageStore: SourceImageStore? = null,
     /** The compatibility runtime's Context; settings screens need it, as for Mihon sources. */
     private val preferenceContext: Any? = null,
-) : SourceRuntime {
+) : SourceRuntime, Closeable {
+    private val playbackLeases = AniyomiPlaybackLeases()
+
+    fun retainPlaybackLease(leaseId: String): String? = playbackLeases.retain(leaseId)
+    fun releasePlaybackLease(leaseId: String): Boolean = playbackLeases.release(leaseId)
+    override fun close() = playbackLeases.close()
     private class Execution {
         val mutex = Mutex()
         var pendingCall: CompletableDeferred<Unit>? = null
@@ -181,16 +187,32 @@ class AniyomiSourceRuntime @JvmOverloads constructor(
         }
 
     /** The episode's streams, as Aniyomi's own loader finds them: the plain video list, else the hosters'. */
-    override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?): List<SourcePage> =
-        execute(chapter.source.name) { lease, session ->
-            val adapter = AniyomiModelAdapter(lease)
-            val episode = session.episodes[chapter.id]?.let(adapter::copyEpisode) ?: adapter.episode(chapter)
-            val videos = retrying { compatibleVideos(lease, session, episode) }
-            // The extension's own preference decides which stream is offered first; the sort is stable.
-            videos.mapIndexedNotNull { index, video -> adapter.page(video, chapter, index)?.let { video to it } }
-                .sortedBy { (video, _) -> if (adapter.preferred(video)) 0 else 1 }
-                .map { (_, page) -> page }
+    override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?): List<SourcePage> {
+        var token: String? = null
+        try {
+            return execute(chapter.source.name) { lease, session ->
+                val adapter = AniyomiModelAdapter(lease)
+                val episode = session.episodes[chapter.id]?.let(adapter::copyEpisode) ?: adapter.episode(chapter)
+                val videos = retrying { compatibleVideos(lease, session, episode) }
+                // The extension's own preference decides which stream is offered first; the sort is stable.
+                val pages = videos.mapIndexedNotNull { index, video -> adapter.page(video, chapter, index)?.let { video to it } }
+                    .sortedBy { (video, _) -> if (adapter.preferred(video)) 0 else 1 }
+                    .map { (_, page) -> page }
+                if (pages.none(SourcePage::needsAniyomiLoopback)) return@execute pages
+                val (id, port) = playbackLeases.open(lease.instance, lease::retain) {
+                    val returned = MihonReflection.optional(lease.instance, "createHttpServer")
+                    returned as? AniyomiManagedHttpServer
+                }
+                token = id
+                pages.map { it.withAniyomiLoopback(id, port) }
+            }
+        } catch (failure: Throwable) {
+            token?.let {
+                try { releasePlaybackLease(it) } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+            }
+            throw failure
         }
+    }
 
     private suspend fun compatibleVideos(lease: MihonJarRegistry.SourceLease, session: Session, episode: Any): List<Any> {
         var legacyFailure: Throwable? = null

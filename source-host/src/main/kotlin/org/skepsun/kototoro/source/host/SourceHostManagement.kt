@@ -16,6 +16,7 @@ import java.util.zip.ZipFile
 internal data class HostManagementRequest(
     val managementVersion: Int, val operation: String, val path: String = "", val sha256: String = "",
     val packageName: String = "", val versionCode: Long = 0, val ecosystem: String = "",
+    val playbackLeaseId: String? = null,
 )
 @Serializable
 internal data class HostManagementResult(
@@ -24,6 +25,7 @@ internal data class HostManagementResult(
     val sourceTitles: Map<String, String> = emptyMap(),
     val activePluginOwners: Map<String, String> = emptyMap(),
     val icon: String? = null,
+    val playbackLeaseId: String? = null,
 )
 @Serializable
 internal data class HostInstalled(val packageName: String, val versionCode: Long, val sha256: String, val ecosystem: String,
@@ -40,6 +42,8 @@ internal class SourceHostManagement(
     private val pluginTitles: () -> Map<String, String> = { emptyMap() },
     private val pluginSources: () -> Map<String, List<SourceRef>> = { emptyMap() },
     private val activePluginOwners: () -> Map<String, String> = { emptyMap() },
+    private val retainAniyomi: (String) -> String? = { null },
+    private val releaseAniyomi: (String) -> Boolean = { false },
     private val installPlugins: (List<SourceHostPlugin>, beforePublish: () -> Unit) -> Unit,
 ) {
     private val json = Json { ignoreUnknownKeys = false; encodeDefaults = true }
@@ -61,6 +65,15 @@ internal class SourceHostManagement(
         if (input.operation == "icon") {
             val icon = registry.icon(input.packageName)?.let { java.util.Base64.getEncoder().encodeToString(it) }
             return json.encodeToString(HostManagementResult(icon = icon))
+        }
+        if (input.operation == "retainAniyomiPlaybackLease") {
+            return json.encodeToString(HostManagementResult(
+                playbackLeaseId = input.playbackLeaseId?.let(retainAniyomi),
+            ))
+        }
+        if (input.operation == "releaseAniyomiPlaybackLease") {
+            input.playbackLeaseId?.let(releaseAniyomi)
+            return json.encodeToString(HostManagementResult())
         }
         when (input.operation) {
             "list" -> Unit

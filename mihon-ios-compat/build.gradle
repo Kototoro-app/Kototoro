@@ -33,6 +33,7 @@ sourceSets.main.kotlin.srcDir(rootProject.file('mihon-desktop-compat/src/main/ko
 
 dependencies {
     implementation project(':source-host')
+    implementation libs.nanohttpd
     implementation project(':mihon-ios-shims')
     implementation project(':core-source')
     // kototoro / kotatsu / UMA parser JARs share the Mobile API's OkHttp client and cookie store.
@@ -52,7 +53,27 @@ tasks.withType(Test).configureEach { useJUnitPlatform() }
 def iosHostProjects = configurations.runtimeClasspath.incoming.artifactView {
     componentFilter { it instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier }
 }.files
+def iosLoopbackRuntime = configurations.runtimeClasspath.incoming.artifactView {
+    componentFilter {
+        it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
+            it.group == 'org.nanohttpd' && it.module == 'nanohttpd'
+    }
+}.files
+
+// stagePreview assembles a complete profile; stageIosHost also refreshes already staged profiles.
+def verifyIosLoopbackRuntime = tasks.register('verifyIosLoopbackRuntime') {
+    inputs.files(iosLoopbackRuntime)
+    doLast {
+        def jar = iosLoopbackRuntime.singleFile
+        def expected = 'de864c47818157141a24c9acb36df0c47d7bf15b7ff48c90610f3eb4e5df0e58'
+        def actual = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
+        if (actual != expected) throw new GradleException("iOS NanoHTTPD artifact digest mismatch: ${jar.name}")
+    }
+}
+
 tasks.register('stageIosHost', Sync) {
+    dependsOn verifyIosLoopbackRuntime
+    from(iosLoopbackRuntime)
     from(tasks.named('jar'))
     from(iosHostProjects)
     rename { name ->
@@ -66,7 +87,7 @@ tasks.register('stageIosHost', Sync) {
 }
 
 tasks.register('stagePreview', Sync) {
-    dependsOn tasks.named('jar')
+    dependsOn tasks.named('jar'), verifyIosLoopbackRuntime
     def target = rootProject.layout.projectDirectory.dir('iosApp/build/jvm/ios-adapter')
     from(tasks.named('jar'))
     // Runtime dependencies (source-host, parser-host, parser-api, ...); the staging script drops any artifact the

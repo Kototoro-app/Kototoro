@@ -12,6 +12,7 @@ import java.nio.file.Path
 class SourceHostSession private constructor(
     private val endpoint: SourceEndpoint,
     private val registry: MihonJarRegistry,
+    private val anime: AniyomiSourceRuntime,
     private val platform: SourceHostPlatform,
     private val preferences: FileSourcePreferenceStore?,
     private val extraRuntimes: SourceHostRuntimes?,
@@ -49,7 +50,7 @@ class SourceHostSession private constructor(
             if (active > 0) CompletableDeferred<Unit>().also { idle = it } else null
         }
         running?.let { runBlocking { it.await() } }
-        closeResources(*(retiredRuntimes + listOf(extraRuntimes, registry, platform, preferences)).toTypedArray())
+        closeResources(*(retiredRuntimes + listOf(extraRuntimes, anime, registry, platform, preferences)).toTypedArray())
     }
 
     companion object {
@@ -61,6 +62,7 @@ class SourceHostSession private constructor(
             var preferences: FileSourcePreferenceStore? = null
             var registry: MihonJarRegistry? = null
             var extra: SourceHostRuntimes? = null
+            var ownedAnime: AniyomiSourceRuntime? = null
             try {
                 // Preferences remain available during the platform's shutdown callbacks.
                 preferences = config.preferenceDirectory?.let {
@@ -92,7 +94,7 @@ class SourceHostSession private constructor(
                 val context = (platform as? SourceHostPreferenceUiPlatform)?.preferenceContext()
                 // Same routing as the desktop session: one registry serves manga/novels and anime separately.
                 val mihon = MihonSourceRuntime(registry, images, context)
-                val anime = AniyomiSourceRuntime(registry, images, context)
+                val anime = AniyomiSourceRuntime(registry, images, context).also { ownedAnime = it }
                 val seedPlugins = config.plugins.map { it.copy(path = configurationDirectory.resolve(it.path).normalize().toString()) }
                 val installedPlugins = installed.plugins.map {
                     it.copy(path = SourceHostManagement.resolveInstalledPath(configurationDirectory, it.path).toString())
@@ -118,7 +120,8 @@ class SourceHostSession private constructor(
                 val ownedPreferences = preferences
                 val manager = SourceHostManagement(configurationDirectory, config.copy(plugins = seedPlugins), registry,
                     { pluginTitles.get()() }, { pluginSources.get()() },
-                    { livePlugins.get()?.activeSourceOwners?.invoke().orEmpty() }) { next, publish ->
+                    { livePlugins.get()?.activeSourceOwners?.invoke().orEmpty() },
+                    anime::retainPlaybackLease, anime::releasePlaybackLease) { next, publish ->
                     require(platform is SourceHostRuntimePlatform)
                     // Prefer changing the live plugin runtimes in place; a full reopen reloads every plugin.
                     if (livePlugins.get()?.update?.invoke(next, publish) == true) return@SourceHostManagement
@@ -132,11 +135,11 @@ class SourceHostSession private constructor(
                 }
                 return SourceHostSession(
                     SourceEndpoint(RoutedSourceRuntime { primaryRoutes + pluginRoutes.get() }, ::reportFailure,
-                        HostChallenges::of),
-                    ownedRegistry, platform, preferences, extra, manager, retired,
+                        HostChallenges::of, { anime.releasePlaybackLease(it) }),
+                    ownedRegistry, anime, platform, preferences, extra, manager, retired,
                 )
             } catch (failure: Throwable) {
-                try { closeResources(extra, registry, platform, preferences) } catch (cleanup: Throwable) {
+                try { closeResources(extra, ownedAnime, registry, platform, preferences) } catch (cleanup: Throwable) {
                     failure.addSuppressed(cleanup)
                 }
                 throw failure

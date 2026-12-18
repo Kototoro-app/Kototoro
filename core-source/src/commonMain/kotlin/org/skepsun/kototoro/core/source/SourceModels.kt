@@ -105,6 +105,8 @@ data class SourcePage(
     val requestContext: SourcePageRequestContext? = null,
     /** Alternative audio the player can add next to the stream (Aniyomi Video.audioTracks). */
     val externalAudioTracks: List<SourceExternalTrack> = emptyList(),
+    /** Opaque owner of the optional Aniyomi loopback server; never persist or log it. */
+    val playbackLeaseId: String? = null,
 )
 
 /** Enum names and BCP 47 language tags leave JVM enums and java.util.Locale at the adapter boundary. */
