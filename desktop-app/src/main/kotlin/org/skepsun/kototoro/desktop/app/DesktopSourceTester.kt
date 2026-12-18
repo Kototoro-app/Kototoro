@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
 import org.skepsun.kototoro.core.source.SourceErrorCode
 import org.skepsun.kototoro.core.source.SourceFilter
 import org.skepsun.kototoro.core.source.SourceRemoteException
+import org.skepsun.kototoro.core.source.SourcePage
 import org.skepsun.kototoro.core.source.SourceRuntime
 
 /** Android's `SourceTestStep`, one per thing a source can be asked for. */
@@ -85,9 +86,11 @@ internal class DesktopSourceTester(
     /** Loads one cover through the same pipeline the grids use, so a COVERS pass means the image really landed. */
     private val loadCover: suspend (SourceContent) -> Unit,
     /** Probes one stream URL; null when it answered, the reason otherwise. */
-    private val probeUrl: suspend (String) -> String?,
+    private val probeUrl: suspend (String, Boolean) -> String?,
     /** The query the SEARCH step sends, Android's first (`listOf("a", "one")`). */
     private val searchQuery: String = "a",
+    private val releasePlaybackLeases: (Set<String>) -> Unit = {},
+    private val acquirePlaybackLease: (SourcePage) -> java.io.Closeable? = { null },
 ) {
     private val mutableProgress = MutableStateFlow(SourceTestProgress())
     val progress: StateFlow<SourceTestProgress> = mutableProgress.asStateFlow()
@@ -256,19 +259,26 @@ internal class DesktopSourceTester(
                 }
             }
             DesktopReaderKind.VIDEO -> {
-                val streams = sources.getPages(chapter, next).filter { it.url.isNotBlank() }
-                if (streams.isEmpty()) {
-                    verdict(SourceTestStatus.FAIL, AndroidStrings["source_test_msg_no_pages"])
-                } else {
-                    val url = sources.getPageUrl(streams.first())
-                    val reason = probeUrl(url)
-                    if (reason == null) {
-                        verdict(SourceTestStatus.PASS,
-                            AndroidStrings.format("source_test_msg_video_stream", streams.size))
+                val response = sources.getPages(chapter, next)
+                try {
+                    val streams = response.filter { it.url.isNotBlank() }
+                    if (streams.isEmpty()) {
+                        verdict(SourceTestStatus.FAIL, AndroidStrings["source_test_msg_no_pages"])
                     } else {
-                        verdict(SourceTestStatus.FAIL,
-                            AndroidStrings.format("source_test_msg_stream_failed", reason))
+                        val first = streams.first()
+                        val reason = acquirePlaybackLease(first).use {
+                            probeUrl(sources.getPageUrl(first), first.playbackLeaseId != null)
+                        }
+                        if (reason == null) {
+                            verdict(SourceTestStatus.PASS,
+                                AndroidStrings.format("source_test_msg_video_stream", streams.size))
+                        } else {
+                            verdict(SourceTestStatus.FAIL,
+                                AndroidStrings.format("source_test_msg_stream_failed", reason))
+                        }
                     }
+                } finally {
+                    releasePlaybackLeases(response.desktopPlaybackLeaseIds())
                 }
             }
         }
