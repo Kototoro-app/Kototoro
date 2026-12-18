@@ -25,7 +25,7 @@ pins.each { name, expected ->
 }
 def apis = fileTree(directory) {
     include '*.jar'
-    exclude '000-*', 'kotlin-stdlib*', 'kotlinx-coroutines*', 'kotlinx-serialization-core*', 'kotlinx-serialization-json*'
+    exclude '000-*', 'kotlin-stdlib*', 'kotlinx-coroutines*', 'kotlinx-serialization-core*', 'kotlinx-serialization-json*', 'nanohttpd*.jar'
 }
 // The Aniyomi animesource ABI is not part of the Mobile API. Compile the same sources the Windows adapter ports
 // (they only use OkHttp/Rx/Injekt/jsoup types both APIs provide) instead of keeping a second copy.
