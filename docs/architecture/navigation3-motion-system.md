@@ -64,8 +64,12 @@ The details entry's seekable visibility transition supplies one 450 ms timeline.
 travels for 385 ms, with horizontal movement and sizing slightly ahead of vertical travel
 and up to 9 dp of lift. The 280 ms return launches immediately from the details cover with an
 ease-out deceleration back into the list slot, keeping only the bare poster artwork in flight
-while card badges and progress bars fade on the stationary slot. Predictive Back seeks this
-timeline directly. Chrome protection follows the scene lifecycle.
+while card badges and progress bars fade on the stationary slot. On Back (including interactive
+Predictive Back seek and cancel unwind), foreground details groups dismiss early (`0–38%` of
+return progress) while `Artwork` dissolves monotonically across `0–98%` directly into the
+origin list without re-applying the `dimOrigin` scrim, avoiding a dark dip or late brightness
+flash. Predictive Back seeks this timeline directly. Chrome protection follows the scene
+lifecycle.
 
 | Group | Nominal interval | Motion |
 | --- | --- | --- |

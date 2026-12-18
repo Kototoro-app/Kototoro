@@ -228,4 +228,43 @@ class DetailsRevealTest {
             previous = current
         }
     }
+
+    @Test
+    fun `return backdrop crossfades gradually across Back while foreground content clears early`() {
+        val openMillis = GlassDetailsMotion.OpenMillis.toFloat()
+        for (group in RevealGroup.entries) {
+            assertEquals(1f, group.returnFraction(openMillis))
+            assertEquals(1f, group.returnOpacity(openMillis))
+            assertEquals(0f, group.returnFraction(0f))
+            assertEquals(0f, group.returnOpacity(0f))
+        }
+        // Foreground details chrome/text dismisses before 40% of Back so it never fights the list.
+        val fortyPercentBack = openMillis * 0.60f
+        for (group in listOf(
+            RevealGroup.Tags,
+            RevealGroup.Frame,
+            RevealGroup.Description,
+            RevealGroup.Dock,
+            RevealGroup.Metadata,
+            RevealGroup.Title,
+            RevealGroup.Toolbar,
+        )) {
+            assertEquals(0f, group.returnOpacity(fortyPercentBack), 0.001f, "$group should clear by 40% of Back")
+        }
+        // Artwork fades monotonically across nearly the whole return without a late brightness cliff.
+        val steps = 28
+        var prevArtwork = 1f
+        var maxStepDrop = 0f
+        for (step in 1..steps) {
+            val millis = openMillis * (1f - step / steps.toFloat())
+            val artwork = RevealGroup.Artwork.returnOpacity(millis)
+            assertTrue(artwork <= prevArtwork, "Artwork return opacity must decrease monotonically")
+            maxStepDrop = maxOf(maxStepDrop, prevArtwork - artwork)
+            prevArtwork = artwork
+        }
+        assertTrue(maxStepDrop < 0.06f, "Expected gentle per-frame Artwork step (< 0.06), was $maxStepDrop")
+        // Halfway through Back, the origin list is already meaningfully revealed (not locked behind an opaque wall).
+        val midBackArtwork = RevealGroup.Artwork.returnOpacity(openMillis * 0.5f)
+        assertTrue(midBackArtwork in 0.30f..0.55f, "Mid-Back Artwork opacity should be mid-crossfade, was $midBackArtwork")
+    }
 }
