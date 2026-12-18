@@ -186,7 +186,7 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
     func confirmAniListProgress(_ consent: IosAniListProgressConsent) async throws -> IosAniListProgressReport {
         guard let api else { throw TrackingError.message(String(localized: "正在准备账号，请稍后重试")) }
         let value = try await api.confirmAniListProgress(consent: consent)
-        try await persist(2)
+        try await persist(consent.serviceId)
         return value
     }
 

@@ -58,6 +58,8 @@ class IosAniListProgressConsent internal constructor(
     internal val value: AniListAdvanceProposal,
     internal val service: Int,
 ) {
+    // Keep credential persistence tied to the same provider as the approved operation.
+    val serviceId: Int get() = service
     val towardLocal: Boolean get() = value.direction == TrackingProgressDirection.TO_LOCAL
     val target: Int get() = value.target
 }
