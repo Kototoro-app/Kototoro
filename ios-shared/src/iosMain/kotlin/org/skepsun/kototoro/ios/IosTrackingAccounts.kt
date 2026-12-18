@@ -29,9 +29,16 @@ import org.skepsun.kototoro.tracking.domain.TrackingChapter
 import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
 import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 import platform.Foundation.NSString
+import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.Foundation.precomposedStringWithCompatibilityMapping
 import org.skepsun.kototoro.tracking.domain.resolveAbsoluteChapterNumber
+
+/** Only the new manual progress exchange is experimental; ordinary tracking is unaffected. */
+object IosTrackerProgressSettings {
+    val enabledKey = "tracking.twoWayProgressEnabled"
+    val isEnabled: Boolean get() = NSUserDefaults.standardUserDefaults.boolForKey(enabledKey)
+}
 
 class IosTrackingAccount internal constructor(
     val service: Int,
@@ -428,9 +435,11 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** Deliberately manual: existing automatic uploads do not call this coordinator. */
     @Throws(Exception::class)
     suspend fun syncAniListProgress(content: IosSourceContent, item: IosTrackingItem): IosAniListProgressReport {
+        if (!IosTrackerProgressSettings.isEnabled) return IosAniListProgressReport("unavailable")
         require(supportsProgressComparison(item.service, content.mediaKind) && content.mediaKind in listOf("MANGA", "NOVEL", "VIDEO") &&
             item.mediaKind == content.mediaKind)
         return authenticated(item.service) { session ->
+            if (!IosTrackerProgressSettings.isEnabled) return@authenticated IosAniListProgressReport("unavailable")
             val (store, binding, branch) = aniListBinding(content, item, session)
                 ?: return@authenticated IosAniListProgressReport("unavailable")
             AniListProgressSync(api, store).sync(binding, session).iosReport(branch.value, content.mediaKind == "VIDEO", item.service)
@@ -440,6 +449,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** Local preview does not fetch the tracker or change reading history. Minus one means unknown. */
     @Throws(Exception::class)
     suspend fun aniListCompletedChapters(content: IosSourceContent, item: IosTrackingItem): Int = mutex.withLock {
+        if (!IosTrackerProgressSettings.isEnabled) return@withLock -1
         val session = sessions[item.service] ?: return@withLock -1
         val (store, binding) = aniListBinding(content, item, session) ?: return@withLock -1
         store.observe(binding)?.count ?: -1
@@ -468,18 +478,21 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     }
 
     @Throws(Exception::class)
-    suspend fun confirmAniListProgress(consent: IosAniListProgressConsent): IosAniListProgressReport =
-        authenticated(consent.service) { session ->
+    suspend fun confirmAniListProgress(consent: IosAniListProgressConsent): IosAniListProgressReport {
+        if (!IosTrackerProgressSettings.isEnabled) return IosAniListProgressReport("unavailable")
+        return authenticated(consent.service) { session ->
+            if (!IosTrackerProgressSettings.isEnabled) return@authenticated IosAniListProgressReport("unavailable")
             AniListProgressSync(api, aniListStore(consent.branch, consent.episodes, consent.service))
                 .confirmAdvance(consent.value, session).iosReport(consent.branch, consent.episodes, consent.service)
         }
+    }
 
     fun supportsProgressComparison(service: Int, mediaKind: String): Boolean =
         supportsTrackerProgress(service, mediaKind)
 
     private fun aniListStore(branch: String?, episodes: Boolean, service: Int) =
         RoomAniListProgressStore(library.database, branch, episodes, service) {
-            sessions[service]?.userId?.toIntOrNull()
+            sessions[service]?.userId?.toIntOrNull()?.takeIf { IosTrackerProgressSettings.isEnabled }
         }
 
     private fun AniListSyncResult.iosReport(branch: String?, episodes: Boolean, service: Int): IosAniListProgressReport = when (this) {

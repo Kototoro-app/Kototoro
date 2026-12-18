@@ -48,8 +48,16 @@ synchronized. The imported count is not a playback event and does not change res
 
 ### Client pilot behavior
 
+The foreground comparison ships as a default-off experiment on Android/TV, iOS and desktop.
+Enable the separate two-way progress switch in settings to show the manual comparison in a
+compatible work's tracking panel. Disabling the switch hides the control and rejects new
+comparison and confirmation requests without clearing previously imported completion. The
+setting does not enable background two-way sync or change existing binding and one-way
+report preferences. Progress already sent to a tracker cannot be recalled by disabling it.
+
 The manual action belongs inside the existing tracking-details sheet, not the old metadata save
-action. Show it only for AniList, a signed-in account, and a compatible manual work binding.
+action. Show it only on opted-in clients for a supported tracker, a signed-in account, and a
+compatible manual work binding (see the provider table).
 Display the recorded local completion separately from the precise resume position. On first
 mismatch or concurrent advancement, offer only an explicitly confirmed forward move, with both
 counts visible; cancelling keeps both untouched. A regression/reset is reported without applying it.

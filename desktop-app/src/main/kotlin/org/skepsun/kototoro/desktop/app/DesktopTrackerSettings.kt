@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,10 +29,19 @@ import org.skepsun.kototoro.settings.compose.SettingsSwitchPreference
 @Composable
 internal fun DesktopTrackerSettings(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
     val tracker = state.trackerSettings
+    val twoWayProgress by controller.trackerProgressSettings.enabled.collectAsState()
     val frequencies = desktopTrackerFrequencies()
     val active = enabled && tracker.enabled
     var choosingFrequency by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SettingsGroup {
+            SettingsSwitchRow(
+                AndroidStrings["tracker_two_way_progress_experimental"],
+                AndroidStrings["tracker_two_way_progress_experimental_summary"],
+                twoWayProgress, enabled, controller.trackerProgressSettings::setEnabled,
+                testTag = "settings-tracker-two-way-progress",
+            )
+        }
         controller.progressTrackerAccounts.forEach { account ->
             key(account.site) { DesktopAniListSettings(account, enabled) }
         }

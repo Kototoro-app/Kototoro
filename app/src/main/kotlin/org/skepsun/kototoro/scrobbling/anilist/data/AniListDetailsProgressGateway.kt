@@ -13,6 +13,7 @@ import org.skepsun.kototoro.core.library.AniListSyncResult
 import org.skepsun.kototoro.core.library.RoomAniListProgressStore
 import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.network.createKtorOkHttpClient
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -30,6 +31,7 @@ class AniListDetailsProgressGateway @Inject constructor(
     @ScrobblerType(ScrobblerService.SHIKIMORI) private val shikimoriStorage: ScrobblerStorage,
     @ScrobblerType(ScrobblerService.BANGUMI) private val bangumiStorage: ScrobblerStorage,
     private val database: MangaDatabase,
+    private val settings: AppSettings,
 ) {
     private val progressOperations = Mutex()
 
@@ -46,12 +48,14 @@ class AniListDetailsProgressGateway @Inject constructor(
     }
 
     suspend fun supports(target: Target): Boolean {
+        if (!settings.trackerTwoWayProgressEnabled) return false
         val account = account(target.service) ?: return false
         val store = store(target, account)
         return store.observe(binding(target, account, store.mappingScope)) != null
     }
 
     suspend fun importedCompletion(target: Target): Int? {
+        if (!settings.trackerTwoWayProgressEnabled) return null
         val account = account(target.service) ?: return null
         val store = store(target, account)
         return store.importedCompletion(binding(target, account, store.mappingScope))
@@ -62,8 +66,9 @@ class AniListDetailsProgressGateway @Inject constructor(
         proposal: AniListAdvanceProposal?,
         isCurrentTarget: () -> Boolean,
     ): AniListSyncResult = progressOperations.withLock {
+        if (!settings.trackerTwoWayProgressEnabled) return@withLock AniListSyncResult.Stale
         val account = account(target.service) ?: return@withLock AniListSyncResult.Stale
-        val store = store(target, account, isCurrentTarget)
+        val store = store(target, account) { settings.trackerTwoWayProgressEnabled && isCurrentTarget() }
         val session = TrackingSession(target.service.id, account.token, userId = account.id.toString())
         val coordinator = AniListProgressSync(api, store)
         if (proposal == null) {

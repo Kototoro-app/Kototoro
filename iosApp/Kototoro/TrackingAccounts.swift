@@ -655,7 +655,11 @@ struct TrackingProgressView: View {
 
     private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
     private var supportsProgress: Bool { site?.supportsProgress ?? true }
-    private var supportsProgressComparison: Bool { tracking.accounts.supportsProgressComparison(service: item.service, mediaKind: item.mediaKind) }
+    @AppStorage(IosTrackerProgressSettings.shared.enabledKey) private var progressSyncEnabled = false
+
+    private var supportsProgressComparison: Bool {
+        progressSyncEnabled && tracking.accounts.supportsProgressComparison(service: item.service, mediaKind: item.mediaKind)
+    }
     private var scoreStep: Double { item.service == 2 ? 0.1 : (item.service == 4 || item.service == 9) ? 0.5 : 1 }
     private var isMovie: Bool { item.service == 7 && item.remoteType == "movies" }
     private var validProgress: Int32? {
@@ -759,7 +763,13 @@ struct TrackingProgressView: View {
         }
         .navigationTitle("追踪进度").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(saving)
-        .task(id: model.accounts[item.service]) { await load() }
+        .task(id: [model.accounts[item.service], progressSyncEnabled ? "on" : "off"]) { await load() }
+        .onChange(of: progressSyncEnabled) { _, enabled in
+            if !enabled {
+                showSyncConfirmation = false
+                syncReport = nil
+            }
+        }
         .interactiveDismissDisabled(saving)
         .alert("确认同步进度", isPresented: $showSyncConfirmation, presenting: syncReport) { report in
             if let consent = report.consent {
@@ -806,13 +816,14 @@ struct TrackingProgressView: View {
     }
 
     private func runAniListSync(confirming consent: IosAniListProgressConsent? = nil) async {
-        guard !saving, model.accounts[item.service] != nil else { return }
+        guard supportsProgressComparison, !saving, model.accounts[item.service] != nil else { return }
         saving = true; error = nil; syncNotice = nil
         defer { saving = false }
         do {
             let value: IosAniListProgressReport
             if let consent { value = try await model.confirmAniListProgress(consent) }
             else { value = try await model.syncAniListProgress(content: content, item: item) }
+            guard progressSyncEnabled else { return }
             if value.localCount >= 0 { completionCount = value.localCount }
             switch value.state {
             case "review":

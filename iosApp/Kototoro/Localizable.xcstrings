@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "双向同步进度（实验）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two-way progress sync (experimental)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙向同步進度（實驗）"
+          }
+        }
+      }
+    },
+    "开启后，可在已绑定作品的追踪进度页面手动同步。不会开启后台同步，也不影响已有的自动上报。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once enabled, you can sync manually from the tracking progress screen of a linked work. This does not turn on background sync or change existing automatic progress reporting."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟後，可在已連結作品的追蹤進度頁面手動同步。不會開啟背景同步，也不影響既有的自動回報。"
+          }
+        }
+      }
+    },
     "本地已看集数": {
       "localizations": {
         "en": {

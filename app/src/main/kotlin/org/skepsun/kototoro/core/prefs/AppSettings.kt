@@ -1252,6 +1252,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getLong(KEY_TRACKER_WEBHOOK_LAST_SENT, 0L)
         set(value) = prefs.edit { putLong(KEY_TRACKER_WEBHOOK_LAST_SENT, value) }
 
+    var trackerTwoWayProgressEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TRACKER_TWO_WAY_PROGRESS, false)
+        set(value) = prefs.edit { putBoolean(KEY_TRACKER_TWO_WAY_PROGRESS, value) }
+
     var automaticTrackingSuggestions: Boolean
         get() = prefs.getBoolean(KEY_AUTO_TRACKING_SUGGESTIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_TRACKING_SUGGESTIONS, value) }
@@ -3586,6 +3590,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_TRACKER_WEBHOOK_ENABLED = "tracker_webhook_enabled"
         const val KEY_TRACKER_WEBHOOK_URL = "tracker_webhook_url"
         const val KEY_TRACKER_WEBHOOK_LAST_SENT = "tracker_webhook_last_sent"
+        const val KEY_TRACKER_TWO_WAY_PROGRESS = "tracker_two_way_progress"
         const val KEY_AUTO_TRACKING_SUGGESTIONS = "auto_tracking_suggestions"
         const val KEY_AUTO_TRACKING_IMAGE_COLLECTIONS = "auto_tracking_image_collections"
         const val KEY_ENABLED_TRACKING_SOURCES = "enabled_tracking_suggestion_sources"

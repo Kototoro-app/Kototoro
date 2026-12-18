@@ -507,23 +507,34 @@ class DesktopController(
     private val installs = mutableMapOf<String, Job>()
     private val actionState = Any()
     private var pendingActions = 0
-    internal val aniListAccount = DesktopAniListAccount(desktopAniListCredentialStore(session.storage.paths.root))
+    internal val trackerProgressSettings = DesktopTrackerProgressSettings(
+        session.storage.preferences.open("desktop_tracking"),
+    )
+    private val trackerProgressAllowed: () -> Boolean = { trackerProgressSettings.enabled.value }
+    internal val aniListAccount = DesktopAniListAccount(
+        desktopAniListCredentialStore(session.storage.paths.root),
+        progressAllowed = trackerProgressAllowed,
+    )
     internal val malAccount = DesktopAniListAccount(
         desktopMalCredentialStore(session.storage.paths.root),
         site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.MAL,
+        progressAllowed = trackerProgressAllowed,
     )
 
     internal val kitsuAccount = DesktopAniListAccount(
         desktopAdditionalTrackerCredentialStore(session.storage.paths.root, "kitsu"),
         site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.KITSU,
+        progressAllowed = trackerProgressAllowed,
     )
     internal val shikimoriAccount = DesktopAniListAccount(
         desktopAdditionalTrackerCredentialStore(session.storage.paths.root, "shikimori"),
         site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.SHIKIMORI,
+        progressAllowed = trackerProgressAllowed,
     )
     internal val bangumiAccount = DesktopAniListAccount(
         desktopAdditionalTrackerCredentialStore(session.storage.paths.root, "bangumi"),
         site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.BANGUMI,
+        progressAllowed = trackerProgressAllowed,
     )
     internal val progressTrackerAccounts
         get() = listOf(aniListAccount, malAccount, kitsuAccount, shikimoriAccount, bangumiAccount)

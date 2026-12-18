@@ -4999,4 +4999,6 @@
     <string name="details_anilist_episode_imported">已导入 追踪网站 至第 %1$d 集，续播位置不变。</string>
     <string name="details_anilist_episode_uploaded">追踪网站 已更新至第 %1$d 集。</string>
     <string name="details_anilist_episode_unavailable">需要绑定已完结的 追踪网站 TV 动画，且分集数一致。未作改动。</string>
+    <string name="tracker_two_way_progress_experimental">双向同步追踪进度（实验）</string>
+    <string name="tracker_two_way_progress_experimental_summary">开启后，可在作品的追踪面板手动比较并同步进度。不会在后台自动同步。</string>
 </resources>

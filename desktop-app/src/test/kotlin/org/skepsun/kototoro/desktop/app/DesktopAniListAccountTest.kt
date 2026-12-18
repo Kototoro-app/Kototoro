@@ -6,11 +6,34 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.nio.file.Path
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.io.TempDir
+import org.skepsun.kototoro.core.library.AniListSyncResult
+import org.skepsun.kototoro.desktop.runtime.DesktopRuntime
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 internal class DesktopAniListAccountTest {
+    @TempDir
+    lateinit var directory: Path
+
+    @Test
+    fun compareHonorsOptInAndOptOutBeforeReadingProgress() = runBlocking {
+        DesktopRuntime.open(directory).use { runtime ->
+            val settings = DesktopTrackerProgressSettings(runtime.preferences.open("desktop_tracking"))
+            val client = HttpClient(MockEngine { error("Not linked; should not request remote progress") })
+            DesktopAniListAccount(MemoryCredentials(), client, progressAllowed = { settings.enabled.value }).use { account ->
+                suspend fun compare() = account.compareProgress(runtime.database, 42, null, false).result
+                assertSame(AniListSyncResult.Stale, compare())
+                settings.setEnabled(true)
+                assertTrue(compare() is AniListSyncResult.Held)
+                settings.setEnabled(false)
+                assertSame(AniListSyncResult.Stale, compare())
+            }
+        }
+    }
+
     @Test
     fun verifiesThenRestoresAndDisconnectsOnlyTheLocalCredential() = runBlocking {
         val store = MemoryCredentials()

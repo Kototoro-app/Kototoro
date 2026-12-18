@@ -4784,4 +4784,6 @@
     <string name="details_anilist_episode_imported">已匯入 追蹤網站 至第 %1$d 集，續播位置不變。</string>
     <string name="details_anilist_episode_uploaded">追蹤網站 已更新至第 %1$d 集。</string>
     <string name="details_anilist_episode_unavailable">須綁定已完結的 追蹤網站 TV 動畫，且分集數一致。未變更。</string>
+    <string name="tracker_two_way_progress_experimental">雙向同步追蹤進度（實驗）</string>
+    <string name="tracker_two_way_progress_experimental_summary">開啟後，可在作品的追蹤面板手動比較並同步進度。不會在背景自動同步。</string>
 </resources>

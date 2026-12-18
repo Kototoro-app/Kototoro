@@ -89,6 +89,10 @@ fun UsersSettingsRoute(
         automaticTrackingSuggestionsForImageCollections
     }.value
 
+    val twoWayProgress by settings.observeAsState(AppSettings.KEY_TRACKER_TWO_WAY_PROGRESS) {
+        trackerTwoWayProgressEnabled
+    }
+
     UsersSettingsScreen(
         trackingAccountsTitle = context.getString(R.string.tracking_accounts),
         state = UsersSettingsUiState(
@@ -96,6 +100,7 @@ fun UsersSettingsRoute(
             preferredTrackingSite = preferredTrackingSite,
             preferredTrackingSiteOptions = preferredTrackingSiteOptions,
             autoSuggestions = masterEnabled,
+            twoWayProgress = twoWayProgress,
             autoSuggestionsForImageCollections = imagesEnabled,
         ),
         snackbarHostState = snackbarHostState,
@@ -109,6 +114,7 @@ fun UsersSettingsRoute(
                 }
             }
         },
+        onTwoWayProgressChange = { settings.trackerTwoWayProgressEnabled = it },
         onAutoSuggestionsChange = { settings.automaticTrackingSuggestions = it },
         onAutoSuggestionsForImageCollectionsChange = { settings.automaticTrackingSuggestionsForImageCollections = it },
         onManageSources = { manageSources = true },

@@ -37,6 +37,7 @@ internal class DesktopAniListAccount(
         }
     },
     val site: PublicTrackingSite = PublicTrackingSite.ANILIST,
+    private val progressAllowed: () -> Boolean = { false },
 ) : Closeable {
     enum class Failure { CREDENTIAL_STORE, CONNECTION }
     data class Ui(val name: String? = null, val busy: Boolean = false, val failure: Failure? = null)
@@ -87,6 +88,9 @@ internal class DesktopAniListAccount(
     suspend fun compareProgress(database: MangaDatabase, workId: Long, branch: String?, episodes: Boolean, kind: String = if (episodes) "VIDEO" else "MANGA"): ProgressReview =
         withContext(Dispatchers.IO) {
             gate.withLock {
+                if (!progressAllowed()) {
+                    return@withLock ProgressReview(AniListSyncResult.Stale, branch, episodes, accountEpoch)
+                }
                 val account = session
                 val accountId = account?.userId?.toIntOrNull()
                 val remoteId = database.getTrackingSiteDao().findLinksByManga(service, workId).singleOrNull()
@@ -107,7 +111,7 @@ internal class DesktopAniListAccount(
             gate.withLock {
                 val account = session
                 val proposal: AniListAdvanceProposal? = (review.result as? AniListSyncResult.Held)?.proposal
-                if (account == null || proposal == null || review.accountEpoch != accountEpoch) {
+                if (!progressAllowed() || account == null || proposal == null || review.accountEpoch != accountEpoch) {
                     return@withLock AniListSyncResult.Stale
                 }
                 AniListProgressSync(api, progressStore(database, review.branch, review.episodes)).confirmAdvance(proposal, account)
@@ -115,7 +119,9 @@ internal class DesktopAniListAccount(
         }
 
     private fun progressStore(database: MangaDatabase, branch: String?, episodes: Boolean) =
-        RoomAniListProgressStore(database, branch, episodes, service) { session?.userId?.toIntOrNull() }
+        RoomAniListProgressStore(database, branch, episodes, service) {
+            if (progressAllowed()) session?.userId?.toIntOrNull() else null
+        }
 
     suspend fun restore() = guarded {
         if (restored) return@guarded

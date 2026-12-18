@@ -75,6 +75,10 @@ struct SettingsView: View {
                 #endif
                 NavigationLink { TrackingSitesView() } label: { SettingsEntry("追踪网站", symbol: "link", color: .red) }
                     .accessibilityIdentifier("settings.tracking")
+                NavigationLink { TrackerProgressSettingsPage() } label: {
+                    SettingsEntry("双向同步进度（实验）", symbol: "arrow.left.arrow.right", color: .red)
+                }
+                .accessibilityIdentifier("settings.tracking.progressSync")
                 NavigationLink { TrackingSuggestionSettingsView() } label: {
                     SettingsEntry("自动推荐追踪关联", symbol: "sparkles", color: .red)
                 }
@@ -358,5 +362,22 @@ struct AboutSettingsPage: View {
             }
         }
         .navigationTitle("关于")
+    }
+}
+
+private struct TrackerProgressSettingsPage: View {
+    @AppStorage(IosTrackerProgressSettings.shared.enabledKey) private var enabled = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("双向同步进度", isOn: $enabled)
+                    .accessibilityIdentifier("tracking.progressSync.enabled")
+            } footer: {
+                Text("开启后，可在已绑定作品的追踪进度页面手动同步。不会开启后台同步，也不影响已有的自动上报。")
+            }
+        }
+        .navigationTitle("双向同步进度（实验）")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

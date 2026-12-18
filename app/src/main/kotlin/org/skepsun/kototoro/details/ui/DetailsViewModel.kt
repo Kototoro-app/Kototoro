@@ -3204,7 +3204,10 @@ class DetailsViewModel @Inject constructor(
     val trackerProgressTargets: StateFlow<List<AniListDetailsProgressGateway.Target>> = combine(
         currentObservedLocalMangaId,
         combine(selectedBranch, mangaDetails) { branch, details -> branch to details },
-        isWorkDetails,
+        combine(
+            isWorkDetails,
+            settings.observeAsFlow(AppSettings.KEY_TRACKER_TWO_WAY_PROGRESS) { trackerTwoWayProgressEnabled },
+        ) { isWork, enabled -> isWork && enabled },
         observedTrackingLinks,
         authorizedTrackingServices,
     ) { workId, (branch, _), isWork, links, authorized ->
@@ -3234,7 +3237,7 @@ class DetailsViewModel @Inject constructor(
     private var aniListSyncJob: Job? = null
 
     fun syncAniListProgress(target: AniListDetailsProgressGateway.Target, proposal: AniListAdvanceProposal? = null) {
-        if (target !in trackerProgressTargets.value) return
+        if (!settings.trackerTwoWayProgressEnabled || target !in trackerProgressTargets.value) return
         if (proposal != null && (aniListSyncFeedback.value?.result as? AniListSyncResult.Held)?.proposal !== proposal) return
         if (!trackingEditBusy.compareAndSet(false, true)) return
         aniListSyncFeedback.value = null
@@ -3246,7 +3249,7 @@ class DetailsViewModel @Inject constructor(
                 }
             }.getOrNull()
             ensureActive()
-            if (target in trackerProgressTargets.value) {
+            if (settings.trackerTwoWayProgressEnabled && target in trackerProgressTargets.value) {
                 aniListSyncFeedback.value = AniListDetailsSyncFeedback(target, result)
             }
         }.also { job ->

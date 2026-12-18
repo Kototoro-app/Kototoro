@@ -47,7 +47,10 @@ internal fun DesktopAniListProgress(controller: DesktopController, workId: Long,
     account: DesktopAniListAccount = controller.aniListAccount,
     kind: String = if (episodes) "VIDEO" else "MANGA",
 ) {
-    // Disposing this key also cancels any comparison when the user switches work or chapter branch.
+    val enabled by controller.trackerProgressSettings.enabled.collectAsState()
+    if (!enabled) return
+
+    // Disposing this also cancels work when the user opts out, switches work, or changes branch.
     key(workId, branch, kind, account.site) {
         val credentials by account.ui.collectAsState()
         val database = controller.session.storage.database
