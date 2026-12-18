@@ -32,10 +32,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -73,6 +76,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import kotlin.math.roundToInt
@@ -382,12 +387,37 @@ fun ReaderProgressBar(
     wheelOnLeft: Boolean = false,
     rightToLeft: Boolean = false,
     animationsEnabled: Boolean = true,
+    /** Sample the latest page while dragging. The final position is always committed on release. */
+    onLiveSeek: (suspend (Int) -> Unit)? = null,
     /** Optional thumbnail above the controls while seeking. The ruler already displays the page number. */
     preview: (@Composable (Int) -> Unit)? = null,
 ) {
     var dragValue by remember(max) { mutableStateOf<Float?>(null) }
     val effectiveMax = max.coerceAtLeast(1f)
-    val position = (dragValue ?: value).coerceIn(0f, effectiveMax)
+    // The pager acknowledges seeks asynchronously. Keep the released target visible until the
+    // host reports a new position, with a bounded fallback for rejected or interrupted requests.
+    var releasedPage by remember(max) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(releasedPage, value) {
+        val target = releasedPage ?: return@LaunchedEffect
+        if (target != value) delay(1500)
+        if (releasedPage == target) releasedPage = null
+    }
+    val liveSeek by rememberUpdatedState(onLiveSeek)
+    val sampledPage = if (pageRuler && (onLiveSeek != null || preview != null) && dragValue != null) {
+        var sample by remember(max) { mutableStateOf(dragValue!!.roundToInt()) }
+        LaunchedEffect(max) {
+            snapshotFlow { dragValue?.roundToInt() }.conflate().collect { page ->
+                if (page != null && dragValue?.roundToInt() == page) {
+                    sample = page
+                    liveSeek?.invoke(page)
+                    // Limit decode work during a fling without waiting for the pointer to stop.
+                    delay(80)
+                }
+            }
+        }
+        sample
+    } else null
+    val position = (dragValue ?: releasedPage ?: value).coerceIn(0f, effectiveMax)
     val displayedValue = if (pageRuler) position.roundToInt().toFloat() else position
     // Material 3 1.5 keeps the thumb/track slots only on the state overload; the range lives in the state.
     val sliderState = remember(effectiveMax) { SliderState(displayedValue, 0, 0f..effectiveMax) }
@@ -439,6 +469,7 @@ fun ReaderProgressBar(
         val next = (sliderState.value + delta).coerceIn(0f, effectiveMax)
         if (next != sliderState.value) {
             sliderState.value = next
+            if (pageRuler) releasedPage = next
             dragValue = null
             onValueChange(next)
             onValueChangeFinished()
@@ -461,9 +492,11 @@ fun ReaderProgressBar(
         dragValue = raw
         onValueChange(if (pageRuler) raw.roundToInt().toFloat() else raw)
     }
-    val finish = {
+    val finish: () -> Unit = {
         scrubbingLine = false
-        if (dragValue != null) {
+        sliderVisualPosition = null
+        dragValue?.let { target ->
+            if (pageRuler) releasedPage = target.roundToInt().toFloat()
             dragValue = null
             onValueChangeFinished()
         }
@@ -494,13 +527,15 @@ fun ReaderProgressBar(
                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Keep the caption and image on the same sample while the wheel moves continuously.
+                        val previewPage = sampledPage ?: displayedValue.toInt()
                         preview?.let { content ->
                             Box(Modifier.size(PreviewWidth, PreviewHeight).testTag("reader-slider-preview")) {
-                                content(displayedValue.toInt())
+                                content(previewPage)
                             }
                         }
                         Text(
-                            text = "${displayedValue.toInt() + 1}/${max.toInt() + 1}",
+                            text = "${previewPage + 1}/${max.toInt() + 1}",
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(8.dp),
                         )
@@ -556,6 +591,7 @@ fun ReaderProgressBar(
                         dragValue = null
                         sliderVisualPosition = null
                         scrubbingLine = false
+                        releasedPage = target.roundToInt().toFloat()
                         onValueChange(target.roundToInt().toFloat())
                         onValueChangeFinished()
                     },
@@ -620,9 +656,9 @@ fun ReaderProgressBar(
         if (pageRuler) {
             val wheel: @Composable (Modifier) -> Unit = { wheelModifier ->
                 ReaderPageRuler(
-                    value = sliderVisualPosition ?: position,
+                    value = if (scrubbingLine) sliderVisualPosition ?: position else position,
                     lastPage = max.toInt(),
-                    scrubbingLine = scrubbingLine || sliderVisualPosition != null,
+                    scrubbingLine = scrubbingLine || releasedPage != null,
                     backdrop = backdrop,
                     onDrag = onDrag,
                     onFinish = finish,

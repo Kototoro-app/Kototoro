@@ -1042,6 +1042,9 @@ private fun ReaderMangaSettingsPage(
     val sideControlsEnabled = readerProgressVisible && sideProgress.modes.isNotEmpty()
     ReaderDisplaySettingsContent(
         state = ReaderDisplaySettingsUiState(
+            liveSeek = settings.observeAsState(AppSettings.KEY_READER_LIVE_SEEK) {
+                isReaderLiveSeekEnabled
+            }.value,
             chapterTitleAtBottom = settings.observeAsState(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
                 isReaderChapterTitleAtBottom
             }.value,
@@ -1049,6 +1052,7 @@ private fun ReaderMangaSettingsPage(
                 prefs.getBoolean(AppSettings.KEY_PAGES_NUMBERS, false)
             }.value,
         ),
+        onLiveSeekChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_LIVE_SEEK, it) } },
         onChapterTitleAtBottomChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM, it) } },
         onPageNumbersChange = { prefs.edit { putBoolean(AppSettings.KEY_PAGES_NUMBERS, it) } },
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),

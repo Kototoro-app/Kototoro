@@ -42,6 +42,61 @@ import java.io.File
 @OptIn(ExperimentalTestApi::class)
 class ReaderPageRulerTest {
     @Test
+    fun scrubKeepsReleasedPageUntilHostCatchesUp() = runDesktopComposeUiTest(width = 480, height = 320) {
+        var page by mutableIntStateOf(2)
+        var live by mutableStateOf(false)
+        var target = 2
+        val samples = mutableListOf<Int>()
+        val commits = mutableListOf<Int>()
+        setContent {
+            MaterialTheme {
+                ReaderProgressBar(
+                    value = page.toFloat(),
+                    max = 100f,
+                    onValueChange = { target = it.toInt() },
+                    onValueChangeFinished = { commits.add(target) },
+                    onLiveSeek = if (live) ({ samples.add(it); page = it }) else null,
+                    onPreviousChapter = {},
+                    onNextChapter = {},
+                    previousDescription = "Previous",
+                    nextDescription = "Next",
+                    pageRuler = true,
+                    animationsEnabled = false,
+                )
+            }
+        }
+        val slider = onNodeWithTag("reader-page-slider")
+        val wheel = onNodeWithTag("reader-page-ruler")
+        slider.performTouchInput { down(center) }
+        waitForIdle()
+        assertTrue(samples.isEmpty() && commits.isEmpty())
+        slider.performTouchInput { up() }
+        waitForIdle()
+        slider.assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(50f, 0f..100f))
+        assertEquals(listOf(50), commits)
+        runOnIdle { page = 50 }
+        waitForIdle()
+        wheel.performTouchInput { swipe(center, center - Offset(100f, 0f)) }
+        waitForIdle()
+        assertTrue(target > 50)
+        slider.assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(target.toFloat(), 0f..100f))
+        runOnIdle { page = target; live = true }
+        waitForIdle()
+        slider.performTouchInput { down(center + Offset(100f, 0f)) }
+        waitForIdle()
+        assertTrue(samples.last() > 60)
+        assertEquals(2, commits.size)
+        slider.performTouchInput { up() }
+        waitForIdle()
+        wheel.performTouchInput { down(center); moveBy(Offset(100f, 0f)) }
+        waitForIdle()
+        assertTrue(samples.last() < commits.last())
+        wheel.performTouchInput { up() }
+        waitForIdle()
+        assertEquals(samples.last(), commits.last())
+    }
+
+    @Test
     fun narrowReader() = exerciseControls(320, 540)
 
     @Test

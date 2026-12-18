@@ -33,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
@@ -89,13 +90,26 @@ internal fun BoxWithConstraintsScope.DesktopReaderChrome(
     val sideProgress = state.readerSettings.mode.isVerticalStrip && state.pages.size > 1 &&
         sideSpace >= ReaderProgressMinimumSideHeight
     val progress: @Composable (Modifier) -> Unit = { modifier ->
-        var target by remember(state.chapter?.id, state.pageIndex) { mutableStateOf<Int?>(null) }
+        var target by remember(state.chapter?.id) { mutableStateOf<Int?>(null) }
+        var liveJob by remember(state.chapter?.id) { mutableStateOf<Job?>(null) }
         ReaderProgressBar(
             value = state.pageIndex.toFloat(),
             max = state.pages.lastIndex.toFloat(),
             onValueChange = { target = it.toInt().coerceIn(0, state.pages.lastIndex) },
+            onLiveSeek = if (state.readerSettings.liveSeek) {
+                { page ->
+                    if (enabled && page != state.pageIndex) {
+                        val job = controller.page(page)
+                        liveJob = job
+                        job.join()
+                    }
+                }
+            } else null,
             onValueChangeFinished = {
-                target?.let { if (enabled && it != state.pageIndex) controller.page(it) }
+                // A live load owns the busy flag. Queue the last page even if that load is still running.
+                val loading = liveJob?.isActive == true
+                target?.let { if (loading || (enabled && it != state.pageIndex)) controller.page(it) }
+                liveJob = null
                 target = null
                 onInteraction()
             },

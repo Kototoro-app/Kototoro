@@ -14,6 +14,7 @@ import org.skepsun.kototoro.core.ui.text.uiString
 data class ReaderDisplaySettingsUiState(
     val chapterTitleAtBottom: Boolean,
     val pageNumbers: Boolean,
+    val liveSeek: Boolean = false,
 )
 
 data class ReaderDisplaySettingsIcons(
@@ -33,6 +34,7 @@ fun ReaderDisplaySettingsContent(
     pageNumbersSummary: String? = uiString("show_pages_numbers_summary"),
     platformControlsBefore: (@Composable ColumnScope.() -> Unit)? = null,
     platformControlsAfter: (@Composable ColumnScope.() -> Unit)? = null,
+    onLiveSeekChange: (Boolean) -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().testTag("reader-display-settings-content")) {
         SettingsSectionHeader(uiString("reader_settings_group_display"))
@@ -41,6 +43,10 @@ fun ReaderDisplaySettingsContent(
                 platformControlsBefore()
                 SettingsRowDivider()
             }
+            SettingsSwitchRow(uiString("reader_live_seek"), uiString("reader_live_seek_summary"),
+                state.liveSeek, enabled, onLiveSeekChange, testTag = "reader-setting-live-seek",
+                modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            SettingsRowDivider()
             SettingsSwitchRow(uiString("reader_chapter_title_at_bottom"),
                 uiString("reader_chapter_title_at_bottom_summary"), state.chapterTitleAtBottom,
                 enabled, onChapterTitleAtBottomChange, testTag = "reader-setting-chapter-title-bottom",

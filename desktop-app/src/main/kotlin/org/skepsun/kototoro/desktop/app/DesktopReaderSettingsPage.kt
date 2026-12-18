@@ -84,7 +84,8 @@ internal fun DesktopReaderSettingsPage(controller: DesktopController, state: Des
             enabled = active,
         )
         ReaderDisplaySettingsContent(
-            state = ReaderDisplaySettingsUiState(settings.chapterTitleAtBottom, settings.pageNumbers),
+            state = ReaderDisplaySettingsUiState(settings.chapterTitleAtBottom, settings.pageNumbers, settings.liveSeek),
+            onLiveSeekChange = { controller.readerSettings(settings.copy(liveSeek = it)) },
             onChapterTitleAtBottomChange = { controller.readerSettings(settings.copy(chapterTitleAtBottom = it)) },
             onPageNumbersChange = { controller.readerSettings(settings.copy(pageNumbers = it)) },
             enabled = active,

@@ -34,6 +34,7 @@ class ReaderDisplaySettingsContentTest {
                             ReaderDisplaySettingsContent(state,
                                 { state = state.copy(chapterTitleAtBottom = it); titleWrites++ },
                                 { state = state.copy(pageNumbers = it); numberWrites++ },
+                                onLiveSeekChange = { state = state.copy(liveSeek = it) },
                                 platformControlsBefore = { Text("Device display controls") },
                                 platformControlsAfter = { Text("Color depth controls") })
                         }
@@ -53,6 +54,8 @@ class ReaderDisplaySettingsContentTest {
                 assertEquals(ReaderDisplaySettingsUiState(true, false), state)
                 assertEquals(1, numberWrites)
             }
+            onNodeWithTag("reader-setting-live-seek").assertIsOff().performClick().assertIsOn()
+            runOnIdle { assertEquals(ReaderDisplaySettingsUiState(true, false, true), state) }
             // External preference changes update the same switches without writing back to the host.
             runOnIdle { state = ReaderDisplaySettingsUiState(false, true) }
             onNodeWithTag("reader-setting-chapter-title-bottom").assertIsOff()

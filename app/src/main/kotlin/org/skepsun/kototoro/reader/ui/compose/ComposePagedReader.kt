@@ -29,10 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.IntRect
 import coil3.ImageLoader
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlin.math.roundToInt
@@ -41,6 +44,8 @@ import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.prefs.ReaderAnimation
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
+import org.skepsun.kototoro.reader.ui.loadSeekPreview
+import org.skepsun.kototoro.reader.ui.pager.ReaderPageSplit
 import org.skepsun.kototoro.reader.ui.resolvePagedReaderAnchorPosition
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 
@@ -258,11 +263,23 @@ fun ComposePagedReader(
             }
     }
 
+    val context = LocalContext.current
+    var seekPreview by remember(displayedPages) { mutableStateOf<Pair<Long, ImageBitmap>?>(null) }
     LaunchedEffect(requestedPage, requestedPageSmooth, isAnimationEnabled, displayedPages) {
         requestedPage?.takeIf { it in displayedPages.indices && it != pagerState.currentPage }?.let {
             if (shouldAnimatePageNavigation(pagerState.currentPage, it, requestedPageSmooth, isAnimationEnabled)) {
                 pagerState.animateScrollToPage(it)
             } else {
+                val page = displayedPages[it]
+                val offscreen = kotlin.math.abs(pagerState.currentPage - it) >
+                    resolveReaderBeyondViewportPageCount(isPreloadReductionEnabled)
+                if (!requestedPageSmooth && offscreen && !page.isChapterBreak && page.split == ReaderPageSplit.NONE) {
+                    // Keep the last frame visible while obtaining a small local image. The full renderer
+                    // must still get a chance to load if storage is slow or the thumbnail is unavailable.
+                    seekPreview = withTimeoutOrNull(120L) {
+                        loadSeekPreview(context, page, imagePipeline, imageLoader, allowNetwork = false)
+                    }?.let { bitmap -> page.readerKey to bitmap }
+                }
                 pagerState.scrollToPage(it)
             }
         }
@@ -335,6 +352,7 @@ fun ComposePagedReader(
                 zoomMode = zoomMode,
                 isCropEnabled = isCropEnabled,
                 isPageVisible = pagerState.settledPage == position,
+                seekPreview = seekPreview?.takeIf { it.first == page.readerKey }?.second,
                 modifier = Modifier.fillMaxSize(),
             )
             when (pageAnimation) {

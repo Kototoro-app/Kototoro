@@ -91,6 +91,7 @@ internal fun ComposePagedTelephotoImage(
     onImageError: (Throwable) -> Unit,
     onZoomedChanged: (Boolean) -> Unit = {},
     contentAlignmentOverride: Alignment? = null,
+    placeholder: (@Composable () -> Unit)? = null,
     isEnhanced: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -109,6 +110,7 @@ internal fun ComposePagedTelephotoImage(
         contentAlignment = contentAlignmentOverride
             ?: if (zoomMode == ZoomMode.KEEP_START) Alignment.TopCenter else Alignment.Center,
         initialZoomMode = zoomMode,
+        placeholder = placeholder,
         gestures = if (isZoomEnabled) EnabledZoomGestures.ZoomAndPan else EnabledZoomGestures.None,
         zoomCommand = zoomCommand,
         isAnimationEnabled = isAnimationEnabled,

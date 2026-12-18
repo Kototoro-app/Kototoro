@@ -25,22 +25,30 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.core.dev.IdleProbeActivity
+import org.skepsun.kototoro.core.image.CbzFetcher
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.prefs.ReaderAnimation
+import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.reader.core.SceneReadingDirection
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.reader.image.ReaderScalingConfig
+import org.skepsun.kototoro.reader.ui.compose.ComposePagedReader
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImagePipeline
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderImageState
 import org.skepsun.kototoro.reader.ui.compose.ComposeScenePagedReader
+import org.skepsun.kototoro.reader.ui.loadSeekPreview
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
 
@@ -61,6 +69,99 @@ class ScenePagedBlankFrameTest {
 
     @get:Rule
     val hiltRule = HiltAndroidRule(this)
+
+    @Test
+    fun archivePopupAndPagerShareOneDecode() {
+        hiltRule.inject()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val archive = File(context.cacheDir, "seek-fixture.cbz")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("5.png"))
+            createFixture(context, 5, Color.GREEN).inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
+        val uri = Uri.fromFile(archive).buildUpon().scheme("file+zip").fragment("5.png").build()
+        val page = ReaderPage(5, uri.toString(), null, null, 1, 5, LocalMangaSource)
+        val pipeline = object : ComposeReaderImagePipeline {
+            override fun observe(page: ReaderPage, force: Boolean) = error("unexpected full-size load")
+        }
+        val requests = AtomicLong()
+        val loader = ImageLoader.Builder(context).components {
+            add(CbzFetcher.Factory())
+            add(Interceptor { chain ->
+                requests.incrementAndGet()
+                chain.proceed()
+            })
+        }.build()
+        try {
+            runBlocking {
+                val popup = checkNotNull(loadSeekPreview(context, page, pipeline, loader, allowNetwork = true))
+                val placeholder = checkNotNull(loadSeekPreview(context, page, pipeline, loader, allowNetwork = false))
+                assertEquals(popup.width, placeholder.width)
+                assertEquals(1L, requests.get())
+            }
+        } finally {
+            loader.shutdown()
+        }
+    }
+
+    @Test
+    fun downloadedSeekShowsDestinationWhileFullPageLoads() {
+        hiltRule.inject()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val pages = List(6) { index ->
+            val color = if (index == 5) Color.GREEN else Color.BLUE
+            val uri = Uri.fromFile(createFixture(context, index, color, width = 1080))
+            ReaderPage(index.toLong(), uri.toString(), null, null, 1, index, LocalMangaSource)
+        }
+        val pipeline = object : ComposeReaderImagePipeline {
+            override fun observe(page: ReaderPage, force: Boolean) = flow {
+                // A downloaded source still needs a decode. Hold the full image back long enough
+                // to distinguish the destination thumbnail from both a blank and the previous page.
+                if (page.index == 5) delay(1200)
+                emit(ComposeReaderImageState.OriginalReady(Uri.parse(page.url)))
+            }
+        }
+        val loader = ImageLoader(context)
+        val active = AtomicLong(-1)
+        var requested by mutableStateOf<Int?>(null)
+        try {
+            ActivityScenario.launch<IdleProbeActivity>(
+                Intent(context, IdleProbeActivity::class.java)
+                    .putExtra("scene_recovery", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            ).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        MaterialTheme {
+                            ComposePagedReader(
+                                pages = pages,
+                                initialPage = 0,
+                                mode = ReaderMode.REVERSED,
+                                imageLoader = loader,
+                                imagePipeline = pipeline,
+                                requestedPage = requested,
+                                requestedPageSmooth = false,
+                                onPageChanged = { active.set(it.id) },
+                            )
+                        }
+                    }
+                }
+                SystemClock.sleep(1500)
+                checkCentreColor(Color.BLUE, "initial page")
+                scenario.onActivity { requested = 5 }
+                val deadline = SystemClock.uptimeMillis() + 2000
+                while (active.get() != 5L && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(10)
+                assertEquals(5L, active.get())
+                SystemClock.sleep(100)
+                checkCentreColor(Color.GREEN, "local seek before full decode")
+                SystemClock.sleep(1400)
+                checkCentreColor(Color.GREEN, "local seek after full decode")
+            }
+        } finally {
+            loader.shutdown()
+        }
+    }
 
     @Test
     fun instantTurnsShowDecodedNeighbours() = verifyAdjacentTurns(ReaderAnimation.NONE)

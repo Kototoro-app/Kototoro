@@ -4548,6 +4548,7 @@ class DesktopController(
             "background" to SourcePreferenceValue.Text(settings.background.name),
             "page_numbers" to SourcePreferenceValue.Toggle(settings.pageNumbers),
             "reader_chapter_title_bottom" to SourcePreferenceValue.Toggle(settings.chapterTitleAtBottom),
+            "reader_live_seek" to SourcePreferenceValue.Toggle(settings.liveSeek),
             "reader_reduce_offscreen_quality" to SourcePreferenceValue.Toggle(settings.reducePagePreloading),
             "vertical" to SourcePreferenceValue.Toggle(settings.vertical),
             "crop_paged" to SourcePreferenceValue.Toggle(settings.cropPaged),
@@ -4632,6 +4633,7 @@ class DesktopController(
             (snapshot["reader_chapter_break"] as? SourcePreferenceValue.Toggle)?.value ?: false,
             ((snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value ?: 100)
                 .coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
+            liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: false,
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }
     }
 

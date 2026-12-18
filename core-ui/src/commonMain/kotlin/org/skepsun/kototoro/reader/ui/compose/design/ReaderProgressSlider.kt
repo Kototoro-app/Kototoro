@@ -75,8 +75,6 @@ import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -141,19 +139,15 @@ internal class ReaderDampedSliderState(
         }
     }
 
-    fun release() {
+    fun release(page: Float) {
+        // End pointer ownership synchronously. A delayed release can otherwise end a newer drag.
+        isInteracting = false
+        snapValue(page)
         animationScope.launch {
-            if (abs(valueAnimation.value - valueAnimation.targetValue) > span * 0.02f) {
-                val threshold = (span * 0.025f).coerceAtLeast(0.05f)
-                snapshotFlow { valueAnimation.value }
-                    .filter { abs(it - valueAnimation.targetValue) <= threshold }
-                    .first()
-            }
             launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
             launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
             launch { scaleXAnimation.animateTo(RestScaleX, scaleXAnimationSpec) }
             launch { scaleYAnimation.animateTo(RestScaleY, scaleYAnimationSpec) }
-            isInteracting = false
         }
     }
 
@@ -300,7 +294,6 @@ internal fun ReaderLiquidProgressSlider(
 
                     val initialTarget = pointerToValue(down.position.alongTrack())
                     var lastTarget = initialTarget
-                    var moved = false
                     currentOnScrubStart()
                     damped.press()
                     damped.updateValue(initialTarget)
@@ -314,9 +307,6 @@ internal fun ReaderLiquidProgressSlider(
                             change.consume()
                             break
                         }
-                        if (abs(change.position.alongTrack() - down.position.alongTrack()) > 1f) {
-                            moved = true
-                        }
                         val nextTarget = pointerToValue(change.position.alongTrack())
                         if (abs(nextTarget - lastTarget) > 0.0005f) {
                             lastTarget = nextTarget
@@ -325,11 +315,7 @@ internal fun ReaderLiquidProgressSlider(
                         }
                         change.consume()
                     }
-                    if (!moved) {
-                        damped.updateValue(lastTarget)
-                        currentOnScrubValue(lastTarget)
-                    }
-                    damped.release()
+                    damped.release(lastTarget.fastRoundToInt().toFloat())
                     currentOnScrubFinished()
                 }
             },
