@@ -4982,4 +4982,23 @@
     <string name="tracking_manage_batch_disable">为 %1$d 个来源关闭</string>
     <string name="tracking_manage_batch_confirm">只会更改当前结果中选中的来源。</string>
     <string name="tracking_manage_apply">应用</string>
+    <string name="details_anilist_sync_progress">同步阅读进度</string>
+    <string name="details_anilist_sync_review_title">核对 追踪网站 进度</string>
+    <string name="details_anilist_sync_review_import">本地：%1$d 章。追踪网站：%2$d 章。将本地已读进度同步到第 %3$d 章？不会改变续读位置。</string>
+    <string name="details_anilist_sync_review_upload">本地：%1$d 章。追踪网站：%2$d 章。将 追踪网站 的进度更新到第 %3$d 章？</string>
+    <string name="details_anilist_sync_failed">无法同步 追踪网站 进度，请重试。</string>
+    <string name="details_anilist_sync_stale">阅读进度或账号已变化，请重新检查后再同步。</string>
+    <string name="details_anilist_sync_aligned">两边都已读到第 %1$d 章。</string>
+    <string name="details_anilist_sync_imported">已导入 追踪网站 的第 %1$d 章进度，续读位置未改变。</string>
+    <string name="details_anilist_sync_uploaded">追踪网站 已更新至第 %1$d 章。</string>
+    <string name="details_anilist_sync_missing">无法验证 追踪网站 条目的进度，请确认它已加入你的 追踪网站 清单。</string>
+    <string name="details_anilist_sync_held">未改动。章节编号或进度无法安全同步。</string>
+    <string name="details_anilist_episode_review_import">本地：%1$d 集。追踪网站：%2$d 集。如两边是同一季，要将本地已看进度更新到第 %3$d 集吗？不改变续播位置。</string>
+    <string name="details_anilist_episode_review_upload">本地：%1$d 集。追踪网站：%2$d 集。如两边是同一季，要将 追踪网站 的进度更新到第 %3$d 集吗？</string>
+    <string name="details_anilist_episode_aligned">两边的进度一致：%1$d 集。</string>
+    <string name="details_anilist_episode_imported">已导入 追踪网站 至第 %1$d 集，续播位置不变。</string>
+    <string name="details_anilist_episode_uploaded">追踪网站 已更新至第 %1$d 集。</string>
+    <string name="details_anilist_episode_unavailable">需要绑定已完结的 追踪网站 TV 动画，且分集数一致。未作改动。</string>
+    <string name="tracker_two_way_progress_experimental">双向同步追踪进度（实验）</string>
+    <string name="tracker_two_way_progress_experimental_summary">开启后，可在作品的追踪面板手动比较并同步进度。不会在后台自动同步。</string>
 </resources>

@@ -81,7 +81,7 @@ import org.skepsun.kototoro.community.data.CommunityOutboxEntity
 import org.skepsun.kototoro.community.data.CommunityRatingEntity
 import org.skepsun.kototoro.community.data.CommunityResolutionEntity
 
-const val DATABASE_VERSION = 93
+const val DATABASE_VERSION = 94
 
 @Database(
     entities = [
@@ -89,6 +89,7 @@ const val DATABASE_VERSION = 93
         FavouriteCategoryEntity::class, FavouriteEntity::class, MangaPrefsEntity::class, TrackEntity::class,
         TrackLogEntity::class, TrackScheduleEntity::class, SuggestionEntity::class, BookmarkEntity::class,
         ScrobblingEntity::class,
+        org.skepsun.kototoro.core.db.entity.TrackerProgressEntity::class,
         MangaSourceEntity::class, StatsEntity::class, LocalContentIndexEntity::class, EpubChapterMappingEntity::class,
         JsonSourceEntity::class, ExternalExtensionRepoEntity::class,
         TrackingSiteItemEntity::class, TrackingSiteLinkEntity::class, SourcePresetEntity::class,
@@ -139,6 +140,8 @@ abstract class MangaDatabase : RoomDatabase() {
     abstract fun getBookmarksDao(): BookmarksDao
 
     abstract fun getScrobblingDao(): ScrobblingDao
+
+    abstract fun getTrackerProgressDao(): org.skepsun.kototoro.core.db.dao.TrackerProgressDao
 
     abstract fun getSourcesDao(): MangaSourcesDao
 

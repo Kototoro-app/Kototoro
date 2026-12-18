@@ -208,6 +208,402 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         }
     }
 
+    data class AniListProgressSnapshot(
+        val entryId: Int,
+        val progress: Int,
+        val revision: Int,
+        val completedSeriesEpisodes: Int? = null,
+    )
+
+    /** Unlike the generic catalog view, malformed progress is never normalized to zero. */
+    suspend fun readAniListProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        verifyEpisodes: Boolean = false,
+    ): AniListProgressSnapshot? {
+        val userId = aniListProgressUser(session, mediaId)
+        val media = if (verifyEpisodes) " Media(id: $mediaId, type: ANIME) { id type format status episodes }" else ""
+        val response = graphql(
+            "query { Viewer { id } MediaList(userId: $userId, mediaId: $mediaId) { id userId mediaId progress updatedAt }$media }",
+            session, allowMissing = true,
+        )
+        if ((response["Viewer"] as? JsonObject)?.integer("id") != userId) return null
+        val row = response["MediaList"] as? JsonObject ?: return null
+        val snapshot = row.aniListProgressSnapshot(userId, mediaId) ?: return null
+        if (!verifyEpisodes) return snapshot
+        val series = response["Media"] as? JsonObject ?: return null
+        fun mediaText(key: String) = (series[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (series.integer("id") != mediaId || mediaText("type") != "ANIME" ||
+            mediaText("format") !in setOf("TV", "TV_SHORT") || mediaText("status") != "FINISHED"
+        ) return null
+        val count = series.integer("episodes")?.takeIf { it in 2..100_000 && snapshot.progress <= it } ?: return null
+        return snapshot.copy(completedSeriesEpisodes = count)
+    }
+
+    /** Reader-generated reports can only advance the existing list entry for this account. */
+    suspend fun reportAniListProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        entryId: Int,
+        progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        if (entryId <= 0 || progress !in 1..100_000 || !stillCurrent()) return false
+        val expected = readAniListProgress(session, mediaId) ?: return false
+        if (expected.entryId != entryId || progress <= expected.progress) return false
+        return advanceAniListProgress(session, mediaId, expected, progress, stillCurrent)
+    }
+
+    /**
+     * A progress-only view for the reconciliation engine. MAL has no distinct list-row ID:
+     * the account and media type/ID address a row, and updated_at detects changes before writing.
+     */
+    data class TrackerProgressSnapshot(
+        val entryId: Int,
+        val progress: Int,
+        val revision: String,
+        val completedSeriesEpisodes: Int? = null,
+        val uploadLimit: Int = 100_000,
+        val catalogEpisodeIds: List<Int> = emptyList(),
+    ) {
+        fun canAdvanceTo(target: Int): Boolean = target > progress && target <= uploadLimit &&
+            completedSeriesEpisodes?.let { target <= it } != false
+    }
+
+    suspend fun readTrackerProgress(session: TrackingSession, mediaId: Int, kind: String): TrackerProgressSnapshot? =
+        when (session.service) {
+            PublicTrackingSite.ANILIST.id -> readAniListProgress(session, mediaId, kind == "VIDEO")?.let {
+                TrackerProgressSnapshot(it.entryId, it.progress, it.revision.toString(), it.completedSeriesEpisodes)
+            }
+            PublicTrackingSite.MAL.id -> readMalProgress(session, mediaId, kind)
+            PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id -> readCatalogTrackerProgress(session, mediaId, kind)
+            PublicTrackingSite.BANGUMI.id -> if (kind == "VIDEO") readBangumiEpisodeProgress(session, mediaId) else null
+            else -> null
+        }
+
+    suspend fun advanceTrackerProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        kind: String,
+        expected: TrackerProgressSnapshot,
+        progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        if (!expected.canAdvanceTo(progress)) return false
+        return when (session.service) {
+            PublicTrackingSite.ANILIST.id -> advanceAniListProgress(
+                session, mediaId,
+                AniListProgressSnapshot(expected.entryId, expected.progress,
+                    expected.revision.toIntOrNull() ?: return false, expected.completedSeriesEpisodes),
+                progress, stillCurrent,
+            )
+            PublicTrackingSite.MAL.id -> {
+                val wire = malProgressWire(kind) ?: return false
+                if (expected.entryId != mediaId || expected.completedSeriesEpisodes?.let { progress > it } == true ||
+                    readMalProgress(session, mediaId, kind) != expected || !stillCurrent()
+                ) return false
+                // MAL documents this as an upsert; the final reread is not a server CAS.
+                putMalProgress(session, mediaId, wire, progress)
+            }
+            PublicTrackingSite.BANGUMI.id -> {
+                if (kind != "VIDEO" || expected.entryId != mediaId ||
+                    expected.catalogEpisodeIds.size != expected.completedSeriesEpisodes ||
+                    readBangumiEpisodeProgress(session, mediaId) != expected || !stillCurrent()
+                ) return false
+                val episodeIds = expected.catalogEpisodeIds.subList(expected.progress, progress)
+                request("https://api.bgm.tv/v0/users/-/collections/$mediaId/episodes", "PATCH",
+                    session = session, redact = true, body = buildJsonObject {
+                        putJsonArray("episode_id") { episodeIds.forEach { add(it) } }
+                        put("type", 2)
+                    })
+                val confirmed = readBangumiEpisodeProgress(session, mediaId)
+                confirmed?.catalogEpisodeIds == expected.catalogEpisodeIds && confirmed?.progress == progress
+            }
+            PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id -> {
+                if (readCatalogTrackerProgress(session, mediaId, kind) != expected || !stillCurrent()) return false
+                writeCatalogTrackerProgress(session, mediaId, kind, expected.entryId, progress)
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * Bangumi stores episode states independently; ep_status is not proof of a watched prefix.
+     * Only normal, already-aired TV episodes with an exact 1-based sequence are mapped.
+     */
+    private suspend fun readBangumiEpisodeProgress(session: TrackingSession, mediaId: Int): TrackerProgressSnapshot? {
+        val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        if (mediaId <= 0 || session.accessToken.isBlank()) return null
+        val viewer = request("https://api.bgm.tv/v0/me", session = session, redact = true) as? JsonObject ?: return null
+        if (viewer.integer("id") != account) return null
+        val username = viewer.str("username")?.takeIf { it.length in 1..128 && it !in setOf(".", "..", "-") } ?: return null
+        val collectionUrl = URLBuilder("https://api.bgm.tv/v0/users").apply {
+            appendPathSegments(username, "collections", mediaId.toString(), encodeSlash = true)
+        }.buildString()
+        val collection = request(collectionUrl, session = session, missing = true, redact = true) as? JsonObject ?: return null
+        if (collection.integer("subject_id") != mediaId || collection.integer("subject_type") != 2) return null
+        val status = collection.integer("type")?.takeIf { it in 1..5 } ?: return null
+        val revision = collection.str("updated_at") ?: return null
+        val subject = request("https://api.bgm.tv/v0/subjects/$mediaId", missing = true, redact = true)
+            as? JsonObject ?: return null
+        if (subject.integer("id") != mediaId || subject.integer("type") != 2 || subject.str("platform") != "TV") return null
+        val total = subject.integer("eps")?.takeIf { it in 2..1000 } ?: return null
+        val page = request("https://api.bgm.tv/v0/users/-/collections/$mediaId/episodes",
+            params = mapOf("episode_type" to "0", "limit" to "1000", "offset" to "0"),
+            session = session, missing = true, redact = true) as? JsonObject ?: return null
+        val data = page["data"] as? JsonArray ?: return null
+        if (page.integer("offset") != 0 || page.integer("total") != total || data.size != total) return null
+        val today = kotlin.time.Clock.System.now().toString().take(10)
+        val episodes = data.map { value ->
+            val row = value as? JsonObject ?: return null
+            val episode = row.obj("episode")
+            val id = episode.integer("id")?.takeIf { it > 0 } ?: return null
+            val number = episode.integer("sort")?.takeIf { it in 1..total } ?: return null
+            val episodeNumber = episode["ep"]
+            if (episode.integer("type") != 0 || (episodeNumber != null && episodeNumber != JsonNull &&
+                episode.integer("ep") != number)) return null
+            val date = episode.str("airdate")?.takeIf { TrackingDates.isDate(it) && it < today } ?: return null
+            val state = row.integer("type")?.takeIf { it in 0..3 } ?: return null
+            val updatedAt = row.number("updated_at")?.takeIf { it >= 0 } ?: return null
+            BangumiProgressEpisode(id, number, state, date, updatedAt)
+        }.sortedBy { it.number }
+        if (episodes.withIndex().any { (index, episode) -> episode.number != index + 1 } ||
+            episodes.map { it.id }.distinct().size != total) return null
+        val watched = episodes.takeWhile { it.state == 2 }.size
+        val tail = episodes.drop(watched)
+        // Never fill a hole over viewed or dropped entries, or turn the work into "completed".
+        val cap = if (status == 3 && tail.none { it.state == 2 }) {
+            minOf(total - 1, watched + tail.takeWhile { it.state in 0..1 }.size)
+        } else 0
+        val episodeRevision = episodes.joinToString(";") { "${it.id}:${it.number}:${it.state}:${it.airdate}:${it.updatedAt}" }
+        return TrackerProgressSnapshot(mediaId, watched, "$revision:$status:$episodeRevision",
+            completedSeriesEpisodes = total, uploadLimit = cap, catalogEpisodeIds = episodes.map { it.id })
+    }
+
+    private data class BangumiProgressEpisode(
+        val id: Int, val number: Int, val state: Int, val airdate: String, val updatedAt: Long,
+    )
+
+    /** Keep legacy progress reporting forward-only without limiting it to released catalog entries. */
+    suspend fun reportCatalogTrackerChapter(
+        session: TrackingSession, mediaId: Int, entryId: Int, video: Boolean, progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        if (session.service !in setOf(PublicTrackingSite.KITSU.id, PublicTrackingSite.SHIKIMORI.id) ||
+            entryId <= 0 || progress !in 1..100_000 || !stillCurrent()
+        ) return false
+        val kind = if (video) "VIDEO" else "MANGA"
+        val expected = readCatalogTrackerProgress(session, mediaId, kind, verifyMedia = false) ?: return false
+        if (entryId != expected.entryId || !expected.canAdvanceTo(progress) ||
+            readCatalogTrackerProgress(session, mediaId, kind, verifyMedia = false) != expected || !stillCurrent()
+        ) return false
+        return writeCatalogTrackerProgress(session, mediaId, kind, entryId, progress, requireActiveStatus = false)
+    }
+
+    private suspend fun readCatalogTrackerProgress(
+        session: TrackingSession, mediaId: Int, kind: String, verifyMedia: Boolean = true,
+    ): TrackerProgressSnapshot? {
+        val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        if (mediaId <= 0 || session.accessToken.isBlank() || !supportsTrackerProgress(session.service, kind)) return null
+        val anime = kind == "VIDEO"
+        val kitsu = session.service == PublicTrackingSite.KITSU.id
+        val mediaType = if (anime) "anime" else "manga"
+        val field = if (kitsu) "progress" else if (anime) "episodes" else "chapters"
+        val viewer = if (kitsu) {
+            val users = request("https://kitsu.app/api/edge/users", params = mapOf("filter[self]" to "true"),
+                session = session, redact = true) as? JsonObject ?: return null
+            val user = (users["data"] as? JsonArray)?.singleOrNull() as? JsonObject ?: return null
+            user.takeIf { it.str("type") == "users" }
+        } else request("https://shikimori.io/api/users/whoami", session = session, redact = true) as? JsonObject
+        if (viewer?.integer("id") != account) return null
+        val row = if (kitsu) {
+            val rates = request("https://kitsu.app/api/edge/library-entries", params = mapOf(
+                "filter[userId]" to account.toString(), "filter[${mediaType}Id]" to mediaId.toString(),
+                "include" to "user,media",
+            ), session = session, redact = true) as? JsonObject ?: return null
+            if (rates.obj("links").str("next") != null) return null
+            (rates["data"] as? JsonArray)?.singleOrNull() as? JsonObject
+        } else {
+            val rates = request("https://shikimori.io/api/v2/user_rates", params = mapOf(
+                "user_id" to account.toString(), "target_id" to mediaId.toString(),
+                "target_type" to if (anime) "Anime" else "Manga",
+            ), session = session, redact = true)
+            (rates as? JsonArray)?.singleOrNull() as? JsonObject
+        } ?: return null
+        val entryId = row.ownedCatalogEntryId(session, mediaId, anime) ?: return null
+        val attrs = if (kitsu) row.obj("attributes") else row
+        val progress = attrs.integer(field)?.takeIf { it in 0..(if (kitsu) 100_000 else 9999) } ?: return null
+        val revision = attrs.str(if (kitsu) "updatedAt" else "updated_at") ?: return null
+        val status = attrs.str("status") ?: return null
+        if (!verifyMedia) return TrackerProgressSnapshot(
+            entryId, progress, "$revision|$status", uploadLimit = if (kitsu) 100_000 else 9999,
+        )
+        val media = if (kitsu) {
+            val payload = request("https://kitsu.app/api/edge/$mediaType/$mediaId", missing = true, redact = true)
+                as? JsonObject ?: return null
+            val data = payload.obj("data")
+            if (data.integer("id") != mediaId || data.str("type") != mediaType) return null
+            data.obj("attributes")
+        } else {
+            val path = if (anime) "animes" else if (kind == "NOVEL") "ranobe" else "mangas"
+            val data = request("https://shikimori.io/api/$path/$mediaId", missing = true, redact = true)
+                as? JsonObject ?: return null
+            if (data.integer("id") != mediaId) return null
+            data
+        }
+        val format = media.str(if (kitsu) "subtype" else "kind")?.lowercase()
+        if (anime && (format != "tv" || media.str("status") != (if (kitsu) "finished" else "released"))) return null
+        if (kind == "NOVEL" && (if (kitsu) format != "novel" else format !in setOf("light_novel", "novel"))) return null
+        if (kind == "MANGA" && format !in setOf("manga", "manhwa", "manhua", "one_shot", "oneshot", "doujin", "doujinshi", "oel")) return null
+        val total = media.integer(if (kitsu) if (anime) "episodeCount" else "chapterCount" else field)
+            ?.takeIf { it in 1..100_000 }
+        if ((anime && (total == null || total < 2)) || total?.let { progress > it } == true) return null
+        // Both sites can implicitly change status at completion, and Shikimori can fill volume counts.
+        // Kitsu can also move non-current entries to current. Allow pulls; never propose these writes.
+        val active = if (kitsu) status == "current" else status == "watching" && progress > 0
+        val writeCap = if (active && total != null) minOf(total - 1, if (kitsu) 100_000 else 9999) else 0
+        return TrackerProgressSnapshot(entryId, progress, revision, if (anime) total else null, writeCap)
+    }
+
+    private fun JsonObject.ownedCatalogEntryId(session: TrackingSession, mediaId: Int, anime: Boolean): Int? {
+        val owner = session.userId.toIntOrNull()
+        val matches = if (session.service == PublicTrackingSite.KITSU.id) {
+            val relations = obj("relationships")
+            val user = relations.obj("user").obj("data")
+            val media = relations.obj("media").obj("data")
+            str("type") == "libraryEntries" && user.str("type") == "users" && user.integer("id") == owner &&
+                media.str("type") == (if (anime) "anime" else "manga") && media.integer("id") == mediaId
+        } else {
+            integer("user_id") == owner && integer("target_id") == mediaId &&
+                str("target_type") == if (anime) "Anime" else "Manga"
+        }
+        return integer("id")?.takeIf { matches && it > 0 }
+    }
+
+    private suspend fun writeCatalogTrackerProgress(
+        session: TrackingSession, mediaId: Int, kind: String, entryId: Int, progress: Int,
+        requireActiveStatus: Boolean = true,
+    ): Boolean {
+        val anime = kind == "VIDEO"
+        val kitsu = session.service == PublicTrackingSite.KITSU.id
+        val field = if (anime) "episodes" else "chapters"
+        val result = if (kitsu) {
+            val response = request("https://kitsu.app/api/edge/library-entries/$entryId", "PATCH",
+                params = mapOf("include" to "user,media"), session = session, redact = true, body = buildJsonObject {
+                    putJsonObject("data") {
+                        put("id", entryId.toString())
+                        put("type", "libraryEntries")
+                        putJsonObject("attributes") { put("progress", progress) }
+                    }
+                }) as? JsonObject ?: return false
+            response.obj("data")
+        } else request("https://shikimori.io/api/v2/user_rates/$entryId", "PATCH", session = session, redact = true,
+            body = buildJsonObject { putJsonObject("user_rate") { put(field, progress) } }) as? JsonObject ?: return false
+        if (result.ownedCatalogEntryId(session, mediaId, anime) != entryId) return false
+        return if (kitsu) result.obj("attributes").integer("progress") == progress &&
+            (!requireActiveStatus || result.obj("attributes").str("status") == "current")
+        else result.integer(field) == progress && (!requireActiveStatus || result.str("status") == "watching")
+    }
+
+    /** Protect an existing, enabled legacy MAL scrobble without changing its chapter-number policy. */
+    suspend fun reportMalReaderProgress(
+        session: TrackingSession, mediaId: Int, video: Boolean, progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        if (session.service != PublicTrackingSite.MAL.id || progress !in 1..100_000 || !stillCurrent()) return false
+        val kind = if (video) "VIDEO" else "MANGA"
+        val expected = readMalProgress(session, mediaId, kind, verifyMedia = false) ?: return false
+        if (progress <= expected.progress || readMalProgress(session, mediaId, kind, verifyMedia = false) != expected ||
+            !stillCurrent()
+        ) return false
+        return putMalProgress(session, mediaId, requireNotNull(malProgressWire(kind)), progress)
+    }
+
+    private suspend fun putMalProgress(session: TrackingSession, mediaId: Int, wire: MalProgressWire, progress: Int): Boolean {
+        // The official sample and existing Android/iOS adapter use PUT with a single progress field.
+        val result = request(
+            "https://api.myanimelist.net/v2/${wire.path}/$mediaId/my_list_status", "PUT",
+            session = session, form = mapOf(wire.writeField to progress.toString()), redact = true,
+        ) as? JsonObject ?: return false
+        return result.integer(wire.field) == progress
+    }
+
+    private data class MalProgressWire(val path: String, val field: String, val writeField: String = field)
+
+    private fun malProgressWire(kind: String): MalProgressWire? = when (kind) {
+        "MANGA", "NOVEL" -> MalProgressWire("manga", "num_chapters_read")
+        "VIDEO" -> MalProgressWire("anime", "num_episodes_watched", "num_watched_episodes")
+        else -> null
+    }
+
+    private suspend fun readMalProgress(
+        session: TrackingSession, mediaId: Int, kind: String, verifyMedia: Boolean = true,
+    ): TrackerProgressSnapshot? {
+        val account = session.userId.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        if (mediaId <= 0 || session.accessToken.isBlank()) return null
+        val wire = malProgressWire(kind) ?: return null
+        val viewer = request("https://api.myanimelist.net/v2/users/@me", session = session, redact = true) as? JsonObject
+        if (viewer?.integer("id") != account) return null
+        val fields = when {
+            !verifyMedia -> "id,my_list_status"
+            kind == "VIDEO" -> "id,my_list_status,media_type,status,num_episodes"
+            else -> "id,my_list_status,media_type"
+        }
+        val media = request("https://api.myanimelist.net/v2/${wire.path}/$mediaId", params = mapOf("fields" to fields),
+            session = session, missing = true, redact = true) as? JsonObject ?: return null
+        if (media.integer("id") != mediaId) return null
+        val type = media.str("media_type")
+        if (verifyMedia) when (kind) {
+            "MANGA" -> if (type !in setOf("manga", "one_shot", "doujinshi", "manhwa", "manhua", "oel")) return null
+            "NOVEL" -> if (type !in setOf("novel", "light_novel")) return null
+            "VIDEO" -> if (type != "tv" || media.str("status") != "finished_airing") return null
+        }
+        val list = media["my_list_status"] as? JsonObject ?: return null
+        if (list.str("status").isNullOrBlank()) return null
+        val progress = list.integer(wire.field)?.takeIf { it in 0..100_000 } ?: return null
+        val revision = list.str("updated_at")?.takeIf { it.isNotBlank() } ?: return null
+        val total = if (verifyMedia && kind == "VIDEO")
+            media.integer("num_episodes")?.takeIf { it in 2..100_000 && progress <= it } ?: return null
+        else null
+        return TrackerProgressSnapshot(mediaId, progress, revision, total)
+    }
+
+    /** Best-effort check, not a server CAS. Address the existing entry by ID and only write progress. */
+    suspend fun advanceAniListProgress(
+        session: TrackingSession,
+        mediaId: Int,
+        expected: AniListProgressSnapshot,
+        progress: Int,
+        stillCurrent: suspend () -> Boolean,
+    ): Boolean {
+        val userId = aniListProgressUser(session, mediaId)
+        require(progress > expected.progress && progress <= 100_000)
+        if (expected.completedSeriesEpisodes?.let { progress > it } == true ||
+            readAniListProgress(session, mediaId, expected.completedSeriesEpisodes != null) != expected ||
+            !stillCurrent()
+        ) return false
+        val entryId = expected.entryId
+        val result = graphql(
+            "mutation { SaveMediaListEntry(id: $entryId, progress: $progress) { id userId mediaId progress updatedAt } }",
+            session,
+        )["SaveMediaListEntry"] as? JsonObject ?: return false
+        val updated = result.aniListProgressSnapshot(userId, mediaId) ?: return false
+        return updated.entryId == expected.entryId && updated.progress == progress
+    }
+
+    private fun aniListProgressUser(session: TrackingSession, mediaId: Int): Int {
+        require(session.service == PublicTrackingSite.ANILIST.id && session.accessToken.isNotBlank() && mediaId > 0)
+        return requireNotNull(session.userId.toIntOrNull()?.takeIf { it > 0 })
+    }
+
+    private fun JsonObject.aniListProgressSnapshot(userId: Int, mediaId: Int): AniListProgressSnapshot? {
+        if (integer("userId") != userId || integer("mediaId") != mediaId) return null
+        val id = integer("id")?.takeIf { it > 0 } ?: return null
+        val progress = integer("progress")?.takeIf { it in 0..100_000 } ?: return null
+        val revision = integer("updatedAt")?.takeIf { it >= 0 } ?: return null
+        return AniListProgressSnapshot(id, progress, revision)
+    }
+
     /** Lists stay remote until the user selects a local work; fetching does not import or overwrite library records. */
     suspend fun collection(session: TrackingSession, kind: String, status: String, page: Int): List<TrackingCollectionItem> {
         require(page > 0 && site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))

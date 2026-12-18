@@ -63,6 +63,7 @@ data class UserTrackingAccountItem(
 data class UsersSettingsUiState(
     val accounts: List<UserTrackingAccountItem>,
     val autoSuggestions: Boolean,
+    val twoWayProgress: Boolean,
     val autoSuggestionsForImageCollections: Boolean,
     val preferredTrackingSite: ScrobblerService,
     val preferredTrackingSiteOptions: List<SettingsChoiceOption<ScrobblerService>>,
@@ -76,6 +77,7 @@ fun UsersSettingsScreen(
     pendingAuthService: ScrobblerService?,
     onDismissAuthPrompt: () -> Unit,
     onConfirmAuthPrompt: (ScrobblerService) -> Unit,
+    onTwoWayProgressChange: (Boolean) -> Unit,
     onAutoSuggestionsChange: (Boolean) -> Unit,
     onAutoSuggestionsForImageCollectionsChange: (Boolean) -> Unit,
     onManageSources: () -> Unit,
@@ -148,6 +150,14 @@ fun UsersSettingsScreen(
             }
             item(key = "tracking_accounts") {
                 SettingsPreferenceGroup(title = trackingAccountsTitle) {
+                    item {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.tracker_two_way_progress_experimental),
+                            summary = stringResource(R.string.tracker_two_way_progress_experimental_summary),
+                            checked = state.twoWayProgress,
+                            onCheckedChange = onTwoWayProgressChange,
+                        )
+                    }
                     item {
                         val filterLabel = stringResource(R.string.tracking_catalog_filter)
                         LazyRow(

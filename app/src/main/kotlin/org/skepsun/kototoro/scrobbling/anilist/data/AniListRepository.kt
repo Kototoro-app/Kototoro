@@ -68,6 +68,7 @@ class AniListRepository @Inject constructor(
     @ScrobblerType(ScrobblerService.ANILIST) private val okHttp: OkHttpClient,
     @ScrobblerType(ScrobblerService.ANILIST) private val storage: ScrobblerStorage,
     private val db: MangaDatabase,
+    private val progressGateway: AniListDetailsProgressGateway,
 ) : ScrobblerRepository, ScrobblerUserProfileRepository {
 
     private val clientId = context.getString(R.string.anilist_clientId)
@@ -283,6 +284,9 @@ class AniListRepository @Inject constructor(
         )
         saveRate(response.getJSONObject("data").getJSONObject("SaveMediaListEntry"), mangaId)
     }
+
+    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) =
+        progressGateway.reportChapterProgress(entry, chapter)
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
         val response = doRequest(

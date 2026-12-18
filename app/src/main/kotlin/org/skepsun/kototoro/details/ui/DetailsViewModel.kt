@@ -13,6 +13,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
@@ -139,6 +140,9 @@ import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordSnapshot
 import org.skepsun.kototoro.reader.ui.FULLY_READ_CHAPTER_ID
 import org.skepsun.kototoro.reader.ui.ReaderState
+import org.skepsun.kototoro.core.library.AniListAdvanceProposal
+import org.skepsun.kototoro.core.library.AniListSyncResult
+import org.skepsun.kototoro.scrobbling.anilist.data.AniListDetailsProgressGateway
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
 import org.skepsun.kototoro.scrobbling.common.domain.tryScrobble
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingInfo
@@ -337,6 +341,11 @@ private data class DetailsPaneSummaryUiState(
     val activeLocalBrowserContent: Content? = null,
 )
 
+data class AniListDetailsSyncFeedback(
+    val target: AniListDetailsProgressGateway.Target,
+    val result: AniListSyncResult? = null,
+)
+
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -369,6 +378,7 @@ class DetailsViewModel @Inject constructor(
     private val contentSourceResolutionPipeline: ContentSourceResolutionPipeline,
     private val sourcePresetsRepository: SourcePresetsRepository,
     private val trackingSiteMatcher: TrackingSiteMatcher,
+    private val aniListProgressGateway: AniListDetailsProgressGateway,
     private val migrateUseCase: MigrateUseCase,
     private val dataRepository: org.skepsun.kototoro.core.parser.ContentDataRepository,
     private val detailsTranslationCache: DetailsTranslationCache,
@@ -3189,6 +3199,68 @@ class DetailsViewModel @Inject constructor(
                 trackingEditBusy.value = false
             }
         }
+    }
+
+    val trackerProgressTargets: StateFlow<List<AniListDetailsProgressGateway.Target>> = combine(
+        currentObservedLocalMangaId,
+        combine(selectedBranch, mangaDetails) { branch, details -> branch to details },
+        combine(
+            isWorkDetails,
+            settings.observeAsFlow(AppSettings.KEY_TRACKER_TWO_WAY_PROGRESS) { trackerTwoWayProgressEnabled },
+        ) { isWork, enabled -> isWork && enabled },
+        observedTrackingLinks,
+        authorizedTrackingServices,
+    ) { workId, (branch, _), isWork, links, authorized ->
+        val type = bindingType() ?: return@combine emptyList()
+        if (!isWork || workId == null || type !in setOf(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO)) {
+            return@combine emptyList()
+        }
+        ScrobblerService.entries
+            .filter { it in authorized && org.skepsun.kototoro.tracking.discovery.supportsTrackerProgress(it.id, type.name) }.mapNotNull { service ->
+            val mediaId = links.filter { it.service == service.id && it.mangaId == workId }
+                .singleOrNull()?.takeIf { it.isManual }?.remoteId?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
+                ?: return@mapNotNull null
+            val target = AniListDetailsProgressGateway.Target(workId, mediaId.toInt(), branch, service, type.name)
+            runCatchingCancellable { target.takeIf { aniListProgressGateway.supports(it) } }.getOrNull()
+        }
+    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000), emptyList())
+
+    val aniListSyncFeedback: MutableStateFlow<AniListDetailsSyncFeedback?> = MutableStateFlow(null)
+    val trackerImportedCompletion: StateFlow<Map<AniListDetailsProgressGateway.Target, Int>> =
+        combine(trackerProgressTargets, aniListSyncFeedback) { targets, _ ->
+            targets.mapNotNull { target ->
+                runCatchingCancellable { aniListProgressGateway.importedCompletion(target) }.getOrNull()
+                    ?.let { target to it }
+            }.toMap()
+        }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(), emptyMap())
+
+    private var aniListSyncJob: Job? = null
+
+    fun syncAniListProgress(target: AniListDetailsProgressGateway.Target, proposal: AniListAdvanceProposal? = null) {
+        if (!settings.trackerTwoWayProgressEnabled || target !in trackerProgressTargets.value) return
+        if (proposal != null && (aniListSyncFeedback.value?.result as? AniListSyncResult.Held)?.proposal !== proposal) return
+        if (!trackingEditBusy.compareAndSet(false, true)) return
+        aniListSyncFeedback.value = null
+        aniListSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatchingCancellable {
+                aniListProgressGateway.sync(target, proposal) {
+                    target in trackerProgressTargets.value && isWorkDetails.value &&
+                        target.branch == selectedBranch.value && target.workId == currentObservedLocalMangaId.value
+                }
+            }.getOrNull()
+            ensureActive()
+            if (settings.trackerTwoWayProgressEnabled && target in trackerProgressTargets.value) {
+                aniListSyncFeedback.value = AniListDetailsSyncFeedback(target, result)
+            }
+        }.also { job ->
+            // Also release the shared edit gate when cancellation wins before dispatch.
+            job.invokeOnCompletion { trackingEditBusy.value = false }
+        }
+    }
+
+    fun dismissAniListSyncFeedback() {
+        aniListSyncJob?.cancel()
+        aniListSyncFeedback.value = null
     }
 
     fun saveTrackingProgress(linked: LinkedTrackingItemUiModel, progress: Int, rating: Float, status: ScrobblingStatus?) {

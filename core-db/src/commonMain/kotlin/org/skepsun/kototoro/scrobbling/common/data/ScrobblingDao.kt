@@ -206,6 +206,13 @@ abstract class ScrobblingDao {
     @Upsert
     abstract suspend fun upsert(entity: ScrobblingEntity)
 
+    @Query("""
+        UPDATE scrobblings SET chapter = :progress
+        WHERE scrobbler = :service AND id = :entryId AND manga_id = :workId AND target_id = :mediaId
+        AND media_type = :mediaType AND chapter < :progress
+    """)
+    abstract suspend fun advanceCachedChapter(service: Int, entryId: Int, workId: Long, mediaId: Long, mediaType: String, progress: Int)
+
     /** Keep the online library entry while disconnecting it from this reading source. */
     @Transaction
     open suspend fun detachLocalBindings(scrobbler: Int, mangaId: Long, keepTargetId: Long? = null) {

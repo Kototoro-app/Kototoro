@@ -69,7 +69,7 @@ class MALBindingRepositoryTest {
                 chain.proceed(request.newBuilder().url(localUrl).build())
             }
             .build()
-        return MALScrobbler(MALRepository(context, client, storage, db, mockk()), db, mockk())
+        return MALScrobbler(MALRepository(context, client, storage, db, mockk(), mockk()), db, mockk())
     }
 
     @Test

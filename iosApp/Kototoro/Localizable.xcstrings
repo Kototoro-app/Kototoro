@@ -1,6 +1,342 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "双向同步进度（实验）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two-way progress sync (experimental)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙向同步進度（實驗）"
+          }
+        }
+      }
+    },
+    "开启后，可在已绑定作品的追踪进度页面手动同步。不会开启后台同步，也不影响已有的自动上报。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once enabled, you can sync manually from the tracking progress screen of a linked work. This does not turn on background sync or change existing automatic progress reporting."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟後，可在已連結作品的追蹤進度頁面手動同步。不會開啟背景同步，也不影響既有的自動回報。"
+          }
+        }
+      }
+    },
+    "本地已看集数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Episodes completed on this device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機已看集數"
+          }
+        }
+      }
+    },
+    "只同步已看集数，不移动续播位置。仅支持分集可以对应的已完结动画。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncs completed episodes without moving your resume position. Requires a finished anime with matching episode numbering."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只同步已看集數，不會變更續播位置。僅支援集數能對應的已完結動畫。"
+          }
+        }
+      }
+    },
+    "本地：%lld 集 · 网站：%lld 集。请确认两边是同一季。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local: %1$lld episodes · Site: %2$lld episodes. Confirm that both are the same season."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機：%lld 集 · 網站：%lld 集。請確認兩邊是同一季。"
+          }
+        }
+      }
+    },
+    "已同步到本地：第 %lld 集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced episode %lld to this device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至本機：第 %lld 集"
+          }
+        }
+      }
+    },
+    "已同步到追踪网站：第 %lld 集": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced episode %lld to the tracking site"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至追蹤網站：第 %lld 集"
+          }
+        }
+      }
+    },
+    "无法确认这一季的分集与追踪网站对应，未同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not verify that this season’s episodes match the tracking site. Nothing changed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認這一季的集數是否與追蹤網站對應，未同步"
+          }
+        }
+      }
+    },
+    "本地已读章节": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed on this device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機已讀章節"
+          }
+        }
+      }
+    },
+    "双向同步进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync progress both ways"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙向同步進度"
+          }
+        }
+      }
+    },
+    "只同步已读章数，不移动续读位置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync completed chapters without moving your reading position."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只同步已讀章數，不會變更續讀位置。"
+          }
+        }
+      }
+    },
+    "确认同步进度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm progress sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認同步進度"
+          }
+        }
+      }
+    },
+    "导入到本地": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import to this device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入至本機"
+          }
+        }
+      }
+    },
+    "上传到追踪网站": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to the tracking site"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上傳至追蹤網站"
+          }
+        }
+      }
+    },
+    "本地：第 %lld 章 · 网站：第 %lld 章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this device: chapter %1$lld · Site: chapter %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本機：第 %lld 章 · 網站：第 %lld 章"
+          }
+        }
+      }
+    },
+    "已同步到本地：第 %lld 章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced chapter %lld to this device"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至本機：第 %lld 章"
+          }
+        }
+      }
+    },
+    "已同步到追踪网站：第 %lld 章": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced chapter %lld to the tracking site"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步至追蹤網站：第 %lld 章"
+          }
+        }
+      }
+    },
+    "两边的进度一致": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress is already in sync"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兩邊的進度一致"
+          }
+        }
+      }
+    },
+    "进度或绑定已变化，请重新同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress or the link changed. Try syncing again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "進度或連結已變更，請重新同步"
+          }
+        }
+      }
+    },
+    "检测到进度回退，未覆盖任何记录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress went backward. No records were changed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "偵測到進度倒退，未覆寫任何紀錄"
+          }
+        }
+      }
+    },
+    "无法确认本地章节与追踪网站的对应关系，未同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local chapters could not be matched to the tracking site. Nothing was synced."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認本機章節是否與追蹤網站對應，未同步"
+          }
+        }
+      }
+    },
     "跟随默认": {
       "localizations": {
         "en": {

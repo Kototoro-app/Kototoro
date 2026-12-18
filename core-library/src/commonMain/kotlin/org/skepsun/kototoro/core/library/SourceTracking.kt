@@ -39,13 +39,29 @@ class SourceTracking(
             database.getTrackingSiteDao().findItem(it.service, it.remoteId)
         }
 
-    suspend fun bind(content: SourceContent, item: TrackingSiteItemEntity, useMetadata: Boolean = true) =
-        database.useWriterConnection { connection ->
+    suspend fun bind(content: SourceContent, item: TrackingSiteItemEntity, useMetadata: Boolean = true) {
+        bindInternal(content, item, useMetadata, requireUnbound = false)
+    }
+
+    /** Manual linking from a new-binding UI must not replace a link created after its preview. */
+    suspend fun bindIfUnbound(content: SourceContent, item: TrackingSiteItemEntity): Boolean =
+        bindInternal(content, item, useMetadata = false, requireUnbound = true)
+
+    private suspend fun bindInternal(
+        content: SourceContent,
+        item: TrackingSiteItemEntity,
+        useMetadata: Boolean,
+        requireUnbound: Boolean,
+    ): Boolean = database.useWriterConnection { connection ->
             connection.immediateTransaction {
                 requireStoredIdentity(content)
+                if (requireUnbound && database.getTrackingSiteDao().findLinksByManga(item.service, content.id).isNotEmpty()) {
+                    return@immediateTransaction false
+                }
                 require(item.service > 0 && item.remoteId > 0 && item.title.isNotBlank())
-                requireTrackingCatalogIdentity(database.getTrackingSiteDao().findItem(item.service, item.remoteId), item)
-                database.getTrackingSiteDao().upsertItem(item)
+                val existing = database.getTrackingSiteDao().findItem(item.service, item.remoteId)
+                requireTrackingCatalogIdentity(existing, item)
+                if (existing == null || !requireUnbound) database.getTrackingSiteDao().upsertItem(item)
                 database.getTrackingSiteDao().confirmManualTrackingLink(item.service, item.remoteId, content.id,
                     content.source.name, clock())
                 if (useMetadata) selectInTransaction(content.id, item) else {
@@ -53,6 +69,7 @@ class SourceTracking(
                     if (prefs?.metadataSourceKind == "tracking" && prefs.metadataSourceService == item.service &&
                         prefs.metadataSourceRemoteId != item.remoteId) selectInTransaction(content.id, null)
                 }
+                true
             }
         }
 

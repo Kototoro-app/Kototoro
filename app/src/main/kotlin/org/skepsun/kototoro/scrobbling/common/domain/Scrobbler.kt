@@ -99,7 +99,7 @@ abstract class Scrobbler(
         }
         val number = resolveAbsoluteChapterNumber(chapters, chapter)
         val entity = resolveScrobblingEntity(manga.id) ?: return
-        repository.updateRate(entity.id, entity.mangaId, number)
+        repository.reportChapterProgress(entity, number)
     }
 
     suspend fun getScrobblingInfoOrNull(mangaId: Long): ScrobblingInfo? {

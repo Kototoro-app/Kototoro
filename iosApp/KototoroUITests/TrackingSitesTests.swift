@@ -1,6 +1,29 @@
 import XCTest
 
 final class TrackingSitesTests: XCTestCase {
+
+    @MainActor
+    func testExperimentalProgressSyncSettingStartsOffAndPersists() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        app.openSettings("settings.tracking.progressSync")
+        let toggle = app.switches["tracking.progressSync.enabled"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        defer {
+            if toggle.exists, toggle.value as? String == "1" { toggle.tap() }
+        }
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.terminate()
+        app.launch()
+        app.openSettings("settings.tracking.progressSync")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
     @MainActor
     func testSourceSuggestionManagementConfirmsOnlySelectedSources() {
         continueAfterFailure = false

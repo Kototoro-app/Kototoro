@@ -4728,4 +4728,6 @@
     <string name="tracking_eligible_count">适用 %1$d/%2$d 部</string>
     <string name="tracking_no_eligible_site">暂无可关联所选作品的追踪网站。</string>
     <string name="tracking_catalog_filter">按可关联类型筛选</string>
+    <string name="tracker_two_way_progress_experimental">双向同步追踪进度（实验）</string>
+    <string name="tracker_two_way_progress_experimental_summary">开启后，可在作品的追踪面板手动比较并同步进度。不会在后台自动同步。</string>
 </resources>

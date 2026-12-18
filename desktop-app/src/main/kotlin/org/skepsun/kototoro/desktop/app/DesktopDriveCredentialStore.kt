@@ -52,6 +52,36 @@ internal fun desktopLanCredentialStore(root: Path): DesktopDriveCredentialStore 
         linuxAccountPrefix = "lan-peer-v1-",
     ))
 
+/** A separate per-profile slot; never reuse a Drive, community or LAN credential. */
+internal fun desktopAniListCredentialStore(root: Path): DesktopDriveCredentialStore =
+    desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "anilist-account"),
+        macService = "org.skepsun.kototoro.desktop.anilist",
+        windowsPrefix = "Kototoro/AniList",
+        linuxLabel = "Kototoro AniList account",
+        linuxAccountPrefix = "anilist-",
+    ))
+
+internal fun desktopMalCredentialStore(root: Path): DesktopDriveCredentialStore =
+    desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "myanimelist-account"),
+        macService = "org.skepsun.kototoro.desktop.myanimelist",
+        windowsPrefix = "Kototoro/MyAnimeList",
+        linuxLabel = "Kototoro MyAnimeList account",
+        linuxAccountPrefix = "myanimelist-",
+    ))
+
+internal fun desktopAdditionalTrackerCredentialStore(root: Path, provider: String): DesktopDriveCredentialStore {
+    require(provider in setOf("kitsu", "shikimori", "bangumi"))
+    return desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "$provider-account"),
+        macService = "org.skepsun.kototoro.desktop.$provider",
+        windowsPrefix = "Kototoro/$provider",
+        linuxLabel = "Kototoro $provider account",
+        linuxAccountPrefix = "$provider-",
+    ))
+}
+
 /** One secret in the system credential store, named per data directory so two profiles never share it. */
 private class DesktopCredentialSlot(
     val identity: String,

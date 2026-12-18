@@ -5032,4 +5032,23 @@
     <string name="tracking_manage_batch_disable">Disable %1$d sources</string>
     <string name="tracking_manage_batch_confirm">Only the selected sources shown in these results will change.</string>
     <string name="tracking_manage_apply">Apply</string>
+    <string name="details_anilist_sync_progress">Sync reading progress</string>
+    <string name="details_anilist_sync_review_title">Review tracking site progress</string>
+    <string name="details_anilist_sync_review_import">Local: %1$d chapters. tracking site: %2$d chapters. Mark through chapter %3$d as completed here? Your resume position will not change.</string>
+    <string name="details_anilist_sync_review_upload">Local: %1$d chapters. tracking site: %2$d chapters. Update the tracking site entry to chapter %3$d?</string>
+    <string name="details_anilist_sync_failed">Could not sync tracking site progress. Try again.</string>
+    <string name="details_anilist_sync_stale">Reading progress or the account changed. Check again before syncing.</string>
+    <string name="details_anilist_sync_aligned">Both sides are at chapter %1$d.</string>
+    <string name="details_anilist_sync_imported">tracking site progress imported through chapter %1$d. Your resume position is unchanged.</string>
+    <string name="details_anilist_sync_uploaded">tracking site updated to chapter %1$d.</string>
+    <string name="details_anilist_sync_missing">Could not verify progress for this tracking site entry. Check that it is on your tracking list.</string>
+    <string name="details_anilist_sync_held">No changes made. The chapter numbering or progress could not be reconciled safely.</string>
+    <string name="details_anilist_episode_review_import">Local: %1$d episodes. tracking site: %2$d episodes. If these are the same season, mark through episode %3$d here? Your resume position will not change.</string>
+    <string name="details_anilist_episode_review_upload">Local: %1$d episodes. tracking site: %2$d episodes. If these are the same season, update tracking site through episode %3$d?</string>
+    <string name="details_anilist_episode_aligned">Both sides match at %1$d episodes.</string>
+    <string name="details_anilist_episode_imported">tracking site progress imported through episode %1$d. Your resume position is unchanged.</string>
+    <string name="details_anilist_episode_uploaded">tracking site updated through episode %1$d.</string>
+    <string name="details_anilist_episode_unavailable">Sync requires a linked entry for a finished tracking site TV anime and matching episode counts. Nothing changed.</string>
+    <string name="tracker_two_way_progress_experimental">Two-way tracker progress (experimental)</string>
+    <string name="tracker_two_way_progress_experimental_summary">Manually compare and sync progress from the tracking panel. Does not sync in the background.</string>
 </resources>

@@ -52,7 +52,7 @@ class AniListBindingSearchTest {
             .body(body.toResponseBody("application/json".toMediaType()))
             .build()
     }.build()
-    private val repository = AniListRepository(context, client, storage, mockk())
+    private val repository = AniListRepository(context, client, storage, mockk(), mockk())
     private val scrobbler = AniListScrobbler(repository, mockk(), mockk())
 
     @Test
