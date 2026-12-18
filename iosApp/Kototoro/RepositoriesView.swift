@@ -542,7 +542,12 @@ struct RepositoriesView: View {
     }
 
     private func extensionRow(_ row: ExtensionSummary) -> some View {
-        ExtensionRow(row: row, model: model) { selection = ExtensionSelection(id: row.id) }
+        ExtensionRow(row: row, status: ExtensionRow.Status(model, row)) {
+            selection = ExtensionSelection(id: row.id)
+        } install: {
+            Task { await model.install(row) }
+        }
+        .equatable()
     }
 
     @ViewBuilder private var repositorySections: some View {
@@ -815,10 +820,35 @@ private enum ExtensionIconLoader {
     }
 }
 
-private struct ExtensionRow: View {
+/// Built from values, not the model: observing `RepositoriesModel` redrew every visible row on each status line,
+/// progress step or install of another package. `Equatable` over what the row draws lets SwiftUI skip the rest.
+private struct ExtensionRow: View, Equatable {
+    /// The model state a row shows.
+    struct Status: Equatable {
+        let busy: Bool
+        /// A batch update is running and this row is not the package in progress.
+        let waiting: Bool
+
+        @MainActor init(_ model: RepositoriesModel, _ row: ExtensionSummary) {
+            busy = model.busy
+            waiting = model.batchProgress != nil && model.activeID != row.id
+        }
+    }
+
     let row: ExtensionSummary
-    @ObservedObject var model: RepositoriesModel
+    let status: Status
     let details: () -> Void
+    let install: () -> Void
+
+    nonisolated static func == (lhs: ExtensionRow, rhs: ExtensionRow) -> Bool {
+        let a = lhs.row, b = rhs.row
+        return lhs.status == rhs.status && a.id == b.id && a.state == b.state && a.title == b.title &&
+            a.ecosystem == b.ecosystem && a.version == b.version && a.installedVersion == b.installedVersion &&
+            a.available?.version == b.available?.version && (a.available == nil) == (b.available == nil) &&
+            a.isAdult == b.isAdult && a.languages == b.languages && a.sourceNames.count == b.sourceNames.count &&
+            a.iconURL == b.iconURL
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Button(action: details) {
@@ -842,7 +872,7 @@ private struct ExtensionRow: View {
             }.buttonStyle(.plain).accessibilityIdentifier("extension.details.\(row.id)")
             if row.state == .installing {
                 ProgressView().accessibilityLabel("正在安装 \(row.title)")
-            } else if model.batchProgress != nil && row.state == .update && model.activeID != row.id {
+            } else if status.waiting && row.state == .update {
                 Text("等待中")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -851,8 +881,8 @@ private struct ExtensionRow: View {
                 Menu {
                     Button("查看详情", systemImage: "info.circle", action: details)
                     if row.permitsInstallation {
-                        Button("重新安装", systemImage: "arrow.clockwise") { Task { await model.install(row) } }
-                            .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
+                        Button("重新安装", systemImage: "arrow.clockwise", action: install)
+                            .disabled(status.busy || NativeSourceTransport.isFixtureRuntime)
                     }
                 } label: {
                     // Says the state in words; the menu behind it holds the details and a reinstall.
@@ -867,9 +897,9 @@ private struct ExtensionRow: View {
                     .accessibilityLabel("\(row.title)，已安装")
                     .accessibilityIdentifier("extension.install.\(row.packageName)")
             } else {
-                Button(row.stateTitle) { Task { await model.install(row) } }
+                Button(row.stateTitle, action: install)
                     .buttonStyle(.glass).controlSize(.small).frame(minHeight: 44)
-                    .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
+                    .disabled(status.busy || NativeSourceTransport.isFixtureRuntime)
                     .accessibilityIdentifier("extension.install.\(row.packageName)")
             }
         }.padding(.vertical, 4).accessibilityElement(children: .contain)
@@ -1042,9 +1072,12 @@ private struct RepositoryDetailsView: View {
                 .filter { $0.isAdult && $0.installed == nil && ExtensionFilter(query: query, showAdult: true).matches($0) }.count
             Section {
                 ForEach(rows) { row in
-                    ExtensionRow(row: row, model: model) {
+                    ExtensionRow(row: row, status: ExtensionRow.Status(model, row)) {
                         selection = ExtensionSelection(id: row.id, repositoryID: repositoryID)
+                    } install: {
+                        Task { await model.install(row) }
                     }
+                    .equatable()
                 }
             } header: {
                 Text("扩展 · \(rows.count)")

@@ -369,7 +369,6 @@ struct SourceToggleRow: View {
     var provider: String? = nil
     let source: IosSource
     @EnvironmentObject private var sources: SourcesModel
-    @EnvironmentObject private var library: LibraryModel
     @State private var migration: LibraryMigrationRequest?
 
     var body: some View {
@@ -392,6 +391,8 @@ struct SourceToggleRow: View {
         .contextMenu {
             if source.ecosystem != "LOCAL" {
                 Button("迁移此来源的收藏与历史", systemImage: "arrow.triangle.swap") {
+                    // Read when tapped: observing the library would redraw every switch on each library change.
+                    let library = LibraryModel.shared
                     migration = LibraryMigrationRequest(contents: (library.favourites + library.history)
                         .map(\.content).filter { $0.sourceName == source.name })
                 }
