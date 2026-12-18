@@ -2427,7 +2427,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         // Only the exact source object that produced the selected catalog can open this listener.
         val selectedCatalog = videoCatalog
         val hostedSource = selectedCatalog.hostedSource
-        if (hostedSource == null || selectedCatalog.videos.getOrNull(currentVideoIndex)?.videoUrl != url) {
+        if (hostedSource == null || source?.name != "ANIYOMI_${hostedSource.id}" ||
+            selectedCatalog.videos.getOrNull(currentVideoIndex)?.videoUrl != url
+        ) {
             showPlayerMessage(R.string.error_occurred, SnackbarDuration.Long)
             return
         }
