@@ -379,7 +379,8 @@ enum SourceSort: String, CaseIterable, Identifiable {
 /// The browse tab: one home page (lead, up next, the site's rail, suggestions); the source list is one tap away under
 /// “内容源”, and every rail's “全部” opens the existing full page.
 struct SourcesView: View {
-    /// Held without observing here: the home page observes what it shows, and the preview sheet only reads it.
+    /// Only an action reads it, so this body does not depend on it: an `@Observable` model is tracked wherever a body
+    /// reads it, however the view holds it. The home page observes what it shows; the preview sheet only reads it.
     let library: LibraryModel
     var model: SourcesModel
     /// The tracking work opened from the home, pushed as a full details page.
@@ -429,8 +430,9 @@ struct SourcesView: View {
 /// The installed sources, formerly the browse tab's first segment: search, grouping, sort, layout, pins, repositories
 /// and extensions, migration and the switches, unchanged. Pushed from the browse home's “内容源”.
 struct SourceCatalogView: View {
-    /// Held without observing: the library publishes often (update checks, refreshes) and every publish would rebuild
-    /// and re-diff the whole source list mid-scroll; only actions read it.
+    /// Read only in actions, never in this body: an `@Observable` model is tracked wherever a body reads it, and the
+    /// library changes often (update checks, refreshes), which would rebuild and re-diff the whole source list
+    /// mid-scroll.
     let library: LibraryModel
     var model: SourcesModel
     @State private var query = ""

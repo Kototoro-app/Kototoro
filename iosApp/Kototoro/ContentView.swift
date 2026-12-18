@@ -9,7 +9,9 @@ struct ContentView: View {
     @StateObject private var downloads = ReaderDownloadQueue(
         file: NativeSourceTransport.downloadQueueFile
     )
-    @State private var repositories = RepositoriesModel()
+    /// The shared instance, like `sources`: a `State` default is evaluated on every initialization of this view, and
+    /// a new model reads and decodes the extension display metadata from disk on the main actor.
+    @State private var repositories = RepositoriesModel.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var incomingLink: IncomingRepositoryLink?
     @State private var openedFileMessage: String?

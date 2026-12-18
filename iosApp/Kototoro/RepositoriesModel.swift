@@ -32,6 +32,10 @@ enum RepositoryImportResult {
 @MainActor
 @Observable
 final class RepositoriesModel {
+    /// The app's one extension manager, like `LibraryModel.shared` and `SourcesModel.shared`: built once, not each
+    /// time the scene's root view is initialized.
+    static let shared = RepositoriesModel()
+
     private(set) var saved: [IosRepository] = []
     private(set) var catalogs: [String: IosRepositoryCatalog] = [:] { didSet { rebuildRows() } }
     private(set) var repositoryErrors: [String: String] = [:]
