@@ -1,4 +1,5 @@
 import KototoroShared
+import os
 import SwiftUI
 
 /// The user's languages for default source selection: multilingual extensions start with only these enabled.
@@ -12,16 +13,27 @@ enum SourceLanguage {
         return code(of: value).map(preferred.contains) ?? false
     }
 
+    /// A catalog has thousands of sources but only a few dozen locales, and lists ask again on every filter pass:
+    /// each answer builds a `Locale` and queries ICU once, then is reused. The app restarts on a language change.
+    private static let codes = OSAllocatedUnfairLock(initialState: [String: String?]())
+    private static let titles = OSAllocatedUnfairLock(initialState: [String: String]())
+
     static func code(of identifier: String) -> String? {
+        if let cached = codes.withLock({ $0[identifier] }) { return cached }
         let normalized = identifier.replacingOccurrences(of: "_", with: "-")
-        return Locale(identifier: normalized).language.languageCode?.identifier.lowercased()
+        let code = Locale(identifier: normalized).language.languageCode?.identifier.lowercased()
             ?? normalized.split(separator: "-").first.map { String($0).lowercased() }
+        codes.withLock { $0[identifier] = .some(code) }
+        return code
     }
 
     static func title(_ locale: String) -> String {
+        if let cached = titles.withLock({ $0[locale] }) { return cached }
         let value = locale.lowercased()
-        if value.isEmpty || value == "all" || value == "multi" { return String(localized: "多语言") }
-        return Locale.current.localizedString(forIdentifier: locale.replacingOccurrences(of: "_", with: "-")) ?? locale
+        let title = value.isEmpty || value == "all" || value == "multi" ? String(localized: "多语言")
+            : Locale.current.localizedString(forIdentifier: locale.replacingOccurrences(of: "_", with: "-")) ?? locale
+        titles.withLock { $0[locale] = title }
+        return title
     }
 }
 
@@ -395,12 +407,14 @@ struct SourceToggleRow: View {
 struct SourceGroupHeader: View {
     let title: String
     let members: [IosSource]
+    /// Counted by a caller that already holds the members as `SourceFacts`, without bridging each name again.
+    var enabledCount: Int? = nil
     // The extension details page reuses the header without a disclosure.
     var disclosure: (key: String, expanded: Binding<Bool>)?
     @EnvironmentObject private var sources: SourcesModel
 
     var body: some View {
-        let enabled = members.filter(sources.isEnabled).count
+        let enabled = enabledCount ?? members.filter(sources.isEnabled).count
         let label = HStack {
             Text(title).lineLimit(1)
             Text("\(enabled)/\(members.count)").monospacedDigit().foregroundStyle(.secondary)

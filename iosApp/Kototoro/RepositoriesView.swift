@@ -16,6 +16,8 @@ struct RepositoriesView: View {
 
     @State private var tab: Page
     @State private var query = ""
+    /// [query] once typing pauses; the lists filter on this, so a keystroke does not refilter every page.
+    @State private var appliedQuery = ""
     @State private var searching = false
     @State private var addingRepository = false
     @State private var incomingReview: RepositoryImportResult?
@@ -43,7 +45,7 @@ struct RepositoriesView: View {
     }
 
     private var filter: ExtensionFilter {
-        ExtensionFilter(query: query, ecosystem: ecosystem, languages: selectedLanguages,
+        ExtensionFilter(query: appliedQuery, ecosystem: ecosystem, languages: selectedLanguages,
                         scope: scope, showAdult: showAdult)
     }
     private var visibleRows: [ExtensionSummary] { model.rows.filter(filter.matches) }
@@ -141,7 +143,14 @@ struct RepositoriesView: View {
         .sensoryFeedback(.selection, trigger: tab)
         .sensoryFeedback(.selection, trigger: scope)
         .sensoryFeedback(.selection, trigger: sourceScope)
-        .onChange(of: query) { collapsedSearchGroups.removeAll() }
+        .task(id: query) {
+            // Clearing applies at once; typing waits for a pause.
+            if !query.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            }
+            appliedQuery = query
+        }
+        .onChange(of: appliedQuery) { collapsedSearchGroups.removeAll() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("添加", systemImage: "plus") {
@@ -469,24 +478,25 @@ struct RepositoriesView: View {
     /// Every source with its switch, grouped by the extension or plugin providing it (native sites together),
     /// filtered by the same search, language, ecosystem and adult settings as the extension list.
     @ViewBuilder private var sourceSections: some View {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         // Installed rows carry the readable title (repository name for plugins, whose host reply has none).
         let titles = Dictionary(model.rows.filter { $0.installed != nil }.map { ($0.packageName, $0.title) },
                                 uniquingKeysWith: { first, _ in first })
-        let visible = sources.sources.filter { source in
-            let key = SourceFilterOption.ecosystemKey(source)
+        // The selected languages' codes, resolved once rather than per source.
+        let wantedCodes = Set(selectedLanguages.map { SourceLanguage.code(of: $0) })
+        let multilingual = String(localized: "多语言")
+        // Swift snapshots of the catalog: a keystroke refilters thousands of sources without bridging each one.
+        let visible = sources.catalog.filter { source in
+            let key = source.ecosystemKey
             let languageMatches = selectedLanguages.isEmpty || source.kind == "video" ||
-                selectedLanguages.contains { SourceLanguage.code(of: $0) == SourceLanguage.code(of: source.locale) } ||
-                SourceLanguage.title(source.locale) == String(localized: "多语言")
+                wantedCodes.contains(source.languageCode) || source.languageTitle == multilingual
             let state = sources.isEnabled(source)
             return (ecosystem.isEmpty || key == ecosystem || (ecosystem == "JAR" && key == "JAR")) &&
                 (showAdult || !source.isAdult) && languageMatches &&
                 (sourceScope == 0 || (sourceScope == 1) == state) &&
-                (text.isEmpty || source.title.localizedCaseInsensitiveContains(text) ||
-                 source.name.localizedCaseInsensitiveContains(text) ||
-                 SourceLanguage.title(source.locale).localizedCaseInsensitiveContains(text))
+                (text.isEmpty || source.matches(text) || source.languageTitle.localizedCaseInsensitiveContains(text))
         }
-        SharedWebsiteSection(visible: visible)
+        SharedWebsiteSection(visible: visible.map(\.source))
         let groups = Dictionary(grouping: visible) { source in
             source.kind == "video" ? "TVBOX" : source.group.isEmpty ? source.ecosystem : source.group
         }
@@ -503,9 +513,10 @@ struct RepositoriesView: View {
             ContentUnavailableView.search(text: text).listRowBackground(Color.clear)
         }
         ForEach(keys, id: \.self) { key in
-            let members = (groups[key] ?? []).sorted {
-                ($0.locale, $0.title.lowercased()) < ($1.locale, $1.title.lowercased())
-            }
+            // Lower-cased once per source, not twice per comparison.
+            let members = (groups[key] ?? []).map { (facts: $0, title: $0.title.lowercased()) }
+                .sorted { ($0.facts.locale, $0.title) < ($1.facts.locale, $1.title) }
+                .map(\.facts)
             // Search reveals matches without changing which groups were folded in the full list.
             let collapsed = text.isEmpty ? $collapsedSourceGroups : $collapsedSearchGroups
             let expanded = Binding(
@@ -517,12 +528,14 @@ struct RepositoriesView: View {
             )
             Section {
                 if expanded.wrappedValue {
-                    ForEach(members, id: \.name) { SourceToggleRow(source: $0) }
+                    ForEach(members, id: \.name) { SourceToggleRow(source: $0.source) }
                 }
             } header: {
                 SourceGroupHeader(
                     title: key == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[key] ?? key,
-                    members: members, disclosure: (key, expanded)
+                    members: members.map(\.source),
+                    enabledCount: members.reduce(0) { sources.isEnabled($1) ? $0 + 1 : $0 },
+                    disclosure: (key, expanded)
                 )
             }
         }
@@ -533,7 +546,7 @@ struct RepositoriesView: View {
     }
 
     @ViewBuilder private var repositorySections: some View {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let repositories = model.saved.filter {
             query.isEmpty || [$0.title, $0.url, $0.kind].contains { $0.localizedCaseInsensitiveContains(query) }
         }

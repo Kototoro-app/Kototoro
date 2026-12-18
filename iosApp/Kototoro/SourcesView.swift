@@ -10,10 +10,17 @@ final class SourcesModel: ObservableObject {
 
     @Published private(set) var sources: [IosSource] = [] {
         didSet {
-            byName = Dictionary(sources.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            catalog = sources.map(SourceFacts.init)
+            byName = Dictionary(catalog.map { ($0.name, $0.source) }, uniquingKeysWith: { first, _ in first })
+            ecosystemKeys = Set(catalog.map(\.ecosystemKey))
             revision += 1
         }
     }
+    /// [sources] as Swift values in the same order, bridged once per catalog change: the source list and the source
+    /// switches filter and sort thousands of these on every search keystroke.
+    private(set) var catalog: [SourceFacts] = []
+    /// Ecosystems with at least one installed source (the display menu's toggles).
+    private(set) var ecosystemKeys: Set<String> = []
     /// Bumped whenever the catalog or the source settings change, for values views derive from both.
     private(set) var revision = 0
     /// Rows look their source up while scrolling; a linear scan bridged every Kotlin name of a large catalog.
@@ -90,6 +97,34 @@ final class SourcesModel: ObservableObject {
     func isEnabled(_ source: IosSource) -> Bool { settings[source.name]?.enabled ?? Self.defaultEnabled(source) }
     func isPinned(_ source: IosSource) -> Bool { settings[source.name]?.pinned ?? false }
     func isNewSource(_ source: IosSource) -> Bool { settings[source.name]?.addedIn == appVersion }
+
+    func isEnabled(_ facts: SourceFacts) -> Bool { settings[facts.name]?.enabled ?? facts.enabledByDefault }
+    func isPinned(_ facts: SourceFacts) -> Bool { settings[facts.name]?.pinned ?? false }
+    func isNewSource(_ facts: SourceFacts) -> Bool { settings[facts.name]?.addedIn == appVersion }
+
+    /// [ordered(_:by:)] over snapshots: each source's sort keys are read once, not twice per comparison.
+    func ordered(_ list: [SourceFacts], by sort: SourceSort) -> [SourceFacts] {
+        guard !list.isEmpty else { return [] }
+        let keyed = list.enumerated().map { offset, facts in
+            let setting = settings[facts.name]
+            return (facts: facts, offset: offset, sortKey: setting?.sortKey ?? Int32.max,
+                    lastUsed: setting?.lastUsedAt ?? 0, count: setting?.storedContentCount ?? 0)
+        }
+        return keyed.sorted { lhs, rhs in
+            switch sort {
+            case .manual:
+                break
+            case .title:
+                let comparison = lhs.facts.title.localizedStandardCompare(rhs.facts.title)
+                if comparison != .orderedSame { return comparison == .orderedAscending }
+            case .lastUsed:
+                if lhs.lastUsed != rhs.lastUsed { return lhs.lastUsed > rhs.lastUsed }
+            case .popularity:
+                if lhs.count != rhs.count { return lhs.count > rhs.count }
+            }
+            return lhs.sortKey != rhs.sortKey ? lhs.sortKey < rhs.sortKey : lhs.offset < rhs.offset
+        }.map(\.facts)
+    }
 
     /// The unsaved browse order groups ecosystems before preserving each catalog's own positions.
     private static func catalogOrder(_ list: [IosSource]) -> [IosSource] {
@@ -395,6 +430,8 @@ struct SourceCatalogView: View {
     let library: LibraryModel
     @ObservedObject var model: SourcesModel
     @State private var query = ""
+    /// [query] once typing pauses: every applied query filters and regroups the whole catalog.
+    @State private var appliedQuery = ""
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("sources.layout") private var layout = SourceListLayout.list
     @AppStorage(ContentSpace.key) private var space = ""
@@ -411,7 +448,7 @@ struct SourceCatalogView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private struct DisplaySources {
-        let sections: [(id: String, title: String, sources: [IosSource])]
+        let sections: [(id: String, title: String, sources: [SourceFacts])]
         let newSourceCount: Int
     }
 
@@ -427,39 +464,35 @@ struct SourceCatalogView: View {
     private var displaySources: DisplaySources {
         let hidden = SourceFilterOption.decode(hiddenEcosystems)
         let selectedKind = kind
-        let text = query.trimmingCharacters(in: .whitespaces)
+        let text = appliedQuery.trimmingCharacters(in: .whitespaces)
         let custom = spacesEnabled ? ContentSpace.activeCustom() : nil
 
-        let filtered = model.sources.filter { source in
+        let filtered = model.catalog.filter { source in
             guard model.isEnabled(source) else { return false }
             if !showAdult && source.isAdult { return false }
             if let selectedKind, source.mediaKind != selectedKind { return false }
-            if let custom, !custom.admits(source: source) { return false }
-            let eco = SourceFilterOption.ecosystemKey(source)
-            if hidden.contains(eco) { return false }
-            if !text.isEmpty {
-                let matchesTitle = source.title.localizedCaseInsensitiveContains(text)
-                let matchesName = source.name.localizedCaseInsensitiveContains(text)
-                if !matchesTitle && !matchesName { return false }
-            }
+            if hidden.contains(source.ecosystemKey) { return false }
+            if !text.isEmpty && !source.matches(text) { return false }
+            // Last: the only check that still calls into Kotlin.
+            if let custom, !custom.admits(source: source.source) { return false }
             return true
         }
 
         let newCount = filtered.reduce(0) { model.isNewSource($1) ? $0 + 1 : $0 }
         let visible = model.ordered(filtered.filter { !newOnly || model.isNewSource($0) }, by: sort)
-        var pinned: [IosSource] = []
-        var rest: [IosSource] = []
+        var pinned: [SourceFacts] = []
+        var rest: [SourceFacts] = []
         pinned.reserveCapacity(min(visible.count, 8))
         rest.reserveCapacity(visible.count)
         for source in visible {
             if model.isPinned(source) { pinned.append(source) }
             else { rest.append(source) }
         }
-        var result: [(id: String, title: String, sources: [IosSource])] = []
+        var result: [(id: String, title: String, sources: [SourceFacts])] = []
         if !pinned.isEmpty { result.append(("pinned", String(localized: "置顶"), pinned)) }
         switch effectiveGrouping {
         case .ecosystem:
-            let grouped = Dictionary(grouping: rest, by: { SourceFilterOption.ecosystemKey($0) })
+            let grouped = Dictionary(grouping: rest, by: \.ecosystemKey)
             for ecosystem in SourcesModel.ecosystems {
                 if let members = grouped[ecosystem.id], !members.isEmpty {
                     result.append((ecosystem.id, ecosystem.title, members))
@@ -478,7 +511,7 @@ struct SourceCatalogView: View {
         return DisplaySources(sections: result, newSourceCount: newCount)
     }
 
-    private var disabledCount: Int { model.sources.reduce(0) { !model.isEnabled($1) ? $0 + 1 : $0 } }
+    private var disabledCount: Int { model.catalog.reduce(0) { !model.isEnabled($1) ? $0 + 1 : $0 } }
     private var isKindSelected: Bool { kind != nil }
 
     /// Grouping by content type only means something while every kind is shown; a single kind groups by source
@@ -520,6 +553,13 @@ struct SourceCatalogView: View {
         }
         .overlay { if model.isLoading && model.sources.isEmpty { ProgressView("正在读取源…") } }
         .pageSearch(text: $query, prompt: String(localized: "搜索源"))
+        .task(id: query) {
+            // Clearing applies at once; typing waits for a pause instead of refiltering on every keystroke.
+            if !query.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            }
+            appliedQuery = query
+        }
         .refreshable { await model.load() }
     }
 
@@ -536,18 +576,19 @@ struct SourceCatalogView: View {
             if display.newSourceCount > 0 { Section { newSourcesNotice(count: display.newSourceCount) } }
             ForEach(display.sections, id: \.id) { section in
                 Section("\(section.title) · \(section.sources.count)") {
-                    ForEach(section.sources, id: \.name) { source in
-                        sourceLink(source)
+                    ForEach(section.sources, id: \.name) { facts in
+                        let source = facts.source
+                        sourceLink(facts)
                             .contextMenu { sourceActions(source) }
                             .swipeActions(edge: .leading) {
-                                let pinned = model.isPinned(source)
+                                let pinned = model.isPinned(facts)
                                 Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
                                     Task { await model.setPinned(source, !pinned) }
                                 }
                                 .tint(.orange)
                             }
                             .swipeActions {
-                                if source.kind == "video" {
+                                if facts.kind == "video" {
                                     Button("删除", systemImage: "trash", role: .destructive) { Task { await model.delete(source) } }
                                 } else {
                                     Button("关闭", systemImage: "eye.slash") { Task { await model.setEnabled([source], false) } }
@@ -603,13 +644,13 @@ struct SourceCatalogView: View {
                             .padding(.horizontal, 20)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimum), spacing: Self.tileSpacing)],
                                   spacing: Self.tileSpacing) {
-                            ForEach(section.sources, id: \.name) { source in
-                                NavigationLink(value: SourceRoute(source: source)) {
-                                    SourceTile(runtime: model.runtime, source: source)
+                            ForEach(section.sources, id: \.name) { facts in
+                                NavigationLink(value: SourceRoute(source: facts.source)) {
+                                    SourceTile(runtime: model.runtime, source: facts.source)
                                 }
                                     .buttonStyle(.plain)
-                                    .accessibilityIdentifier("source.\(source.name)")
-                                    .contextMenu { sourceActions(source) }
+                                    .accessibilityIdentifier("source.\(facts.name)")
+                                    .contextMenu { sourceActions(facts.source) }
                             }
                         }
                         // Lazy grids report estimated heights for rows out of view, and returning from a source or
@@ -715,7 +756,7 @@ struct SourceCatalogView: View {
             }
             .listRowBackground(Color.clear)
         } else if !model.sources.isEmpty && !hasSections {
-            if newOnly || query.trimmingCharacters(in: .whitespaces).isEmpty {
+            if newOnly || appliedQuery.trimmingCharacters(in: .whitespaces).isEmpty {
                 ContentUnavailableView {
                     Label("没有符合条件的来源", systemImage: "line.3.horizontal.decrease")
                 } description: {
@@ -728,7 +769,7 @@ struct SourceCatalogView: View {
                 }
                 .listRowBackground(Color.clear)
             } else {
-                ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
+                ContentUnavailableView.search(text: appliedQuery).listRowBackground(Color.clear)
             }
         }
     }
@@ -772,7 +813,7 @@ struct SourceCatalogView: View {
                     .accessibilityIdentifier("sources.reorder")
             }
             Section("显示哪些来源") {
-                ForEach(SourcesModel.ecosystems.filter { eco in model.sources.contains { SourceFilterOption.ecosystemKey($0) == eco.id } },
+                ForEach(SourcesModel.ecosystems.filter { model.ecosystemKeys.contains($0.id) },
                         id: \.id) { ecosystem in
                     Toggle(isOn: hiddenBinding(ecosystem.id, in: $hiddenEcosystems)) {
                         Label(ecosystem.title, systemImage: ecosystem.icon)
@@ -798,28 +839,28 @@ struct SourceCatalogView: View {
                 })
     }
 
-    private func sourceLink(_ source: IosSource) -> some View {
-        NavigationLink(value: SourceRoute(source: source)) {
-            SourceRow(runtime: model.runtime, source: source, pinned: model.isPinned(source))
+    private func sourceLink(_ facts: SourceFacts) -> some View {
+        NavigationLink(value: SourceRoute(source: facts.source)) {
+            SourceRow(runtime: model.runtime, facts: facts, pinned: model.isPinned(facts))
         }
-        .accessibilityIdentifier("source.\(source.name)")
+        .accessibilityIdentifier("source.\(facts.name)")
     }
 }
 
 /// A browse row built from plain values, so a publish that leaves the source unchanged does not redraw it.
 private struct SourceRow: View {
     let runtime: IosSources?
-    let source: IosSource
+    let facts: SourceFacts
     let pinned: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            SourceIcon(runtime: runtime, source: source)
+            SourceIcon(runtime: runtime, source: facts.source)
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.title)
-                Text(source.kind == "video" ? String(localized: "影视站点")
-                     : source.kind == "local" ? String(localized: "导入的\(SourcesView.kindName(source.mediaKind))文件")
-                     : [SourceLanguage.title(source.locale), SourcesView.kindName(source.mediaKind)].joined(separator: " · "))
+                Text(facts.title)
+                Text(facts.kind == "video" ? String(localized: "影视站点")
+                     : facts.kind == "local" ? String(localized: "导入的\(SourcesView.kindName(facts.mediaKind))文件")
+                     : [facts.languageTitle, SourcesView.kindName(facts.mediaKind)].joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if pinned {
@@ -837,6 +878,47 @@ extension SourcesView {
         case "NOVEL": String(localized: "小说")
         default: String(localized: "漫画")
         }
+    }
+}
+
+/// A source's fields as Swift values. Every read of an `IosSource` property bridges a Kotlin string, so lists that
+/// filter, group and sort the whole catalog read these copies, made once per catalog change by `SourcesModel`.
+struct SourceFacts {
+    let source: IosSource
+    let name: String
+    let title: String
+    let kind: String
+    let ecosystem: String
+    /// `SourceFilterOption.ecosystemKey`: native video sites group as TVBOX.
+    let ecosystemKey: String
+    let mediaKind: String
+    let locale: String
+    let group: String
+    let isAdult: Bool
+    let languageCode: String?
+    let languageTitle: String
+    /// `SourcesModel.defaultEnabled`.
+    let enabledByDefault: Bool
+
+    init(_ source: IosSource) {
+        self.source = source
+        name = source.name
+        title = source.title
+        kind = source.kind
+        ecosystem = source.ecosystem
+        ecosystemKey = kind == "video" ? "TVBOX" : ecosystem
+        mediaKind = source.mediaKind
+        locale = source.locale
+        group = source.group
+        isAdult = source.isAdult
+        languageCode = SourceLanguage.code(of: locale)
+        languageTitle = SourceLanguage.title(locale)
+        enabledByDefault = kind != "extension" || source.groupLanguages <= 1 || SourceLanguage.isUserLanguage(locale)
+    }
+
+    /// The source list's search: title or internal name.
+    func matches(_ text: String) -> Bool {
+        title.localizedCaseInsensitiveContains(text) || name.localizedCaseInsensitiveContains(text)
     }
 }
 
