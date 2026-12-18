@@ -29,7 +29,12 @@ import javax.inject.Singleton
  * Page count and on-disk size of a downloaded chapter; [bytes] is null when the storage cannot report it and [pages]
  * is null for a video episode, which is a single file. A novel chapter reports only [words].
  */
-data class LocalChapterStats(val pages: Int?, val bytes: Long?, val words: Int? = null)
+data class LocalChapterStats(
+    val pages: Int?,
+    val bytes: Long?,
+    val words: Int? = null,
+    val durationMillis: Long? = null,
+)
 
 /**
  * Reads the page count and size of a downloaded image chapter, the size of a downloaded video, or the length of a downloaded novel chapter, for the chapter list (#703).
@@ -46,6 +51,10 @@ class LocalChapterStatsResolver @Inject constructor(
 
     private val cache = LruCache<String, LocalChapterStats>(MAX_CACHED_CHAPTERS)
     private val permits = Semaphore(MAX_CONCURRENT_LOOKUPS)
+    private val durationReader = LocalVideoDurationReader(context)
+    private val durationCache = LruCache<String, Long>(MAX_CACHED_CHAPTERS)
+    // Provider/native metadata may take longer than a size lookup. Do not compete for the existing size permits.
+    private val durationPermit = Semaphore(1)
 
     private fun ContentChapter.isVideo(): Boolean = source.getContentType().let {
         it == ContentType.VIDEO || it == ContentType.HENTAI_VIDEO
@@ -77,6 +86,18 @@ class LocalChapterStatsResolver @Inject constructor(
                 }
             }.getOrNull()
         }?.also { cache.put(key, it) }
+    }
+
+    /** Called independently after the existing row stats, so a slow/failed duration never delays size. */
+    suspend fun videoDurationMillis(chapter: ContentChapter, videoStatsUri: String?): Long? {
+        if (!chapter.isVideo()) return null
+        val uri = (videoStatsUri ?: chapter.url).toUri()
+        if (!isLocalVideoMetadataScheme(uri.scheme)) return null
+        val key = "${chapter.id}:$uri"
+        durationCache[key]?.let { return it }
+        return durationPermit.withPermit {
+            durationCache[key] ?: durationReader.read(uri)?.also { durationCache.put(key, it) }
+        }
     }
 
     /**
