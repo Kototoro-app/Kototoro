@@ -60,18 +60,10 @@ final class VideoSourceLeases {
     deinit { Self.release(ids, runtime: runtime) }
 }
 
-/// An opaque lease and its loopback address are process-local. Persist only enough source metadata to find
-/// the selected option again after a new resolution. A moved/reordered result must not silently download another option.
-struct VideoDownloadSelection: Codable, Equatable, Sendable {
-    let id: String
-    let label: String?
-    let quality: Int32
-
+extension VideoDownloadSelection {
     init?(leased page: IosSourcePage) {
         guard page.playbackLeaseId != nil else { return nil }
-        id = page.id
-        label = page.label
-        quality = page.quality
+        self.init(id: page.id, label: page.label, quality: page.quality)
     }
 
     func select(from pages: [IosSourcePage]) -> IosSourcePage? {

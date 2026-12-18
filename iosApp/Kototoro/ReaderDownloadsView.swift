@@ -17,7 +17,7 @@ struct ReaderDownloadsSheet: View {
 
 struct ReaderDownloadsView: View {
     @EnvironmentObject private var queue: ReaderDownloadQueue
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @State private var actionError: String?
     @State private var works = DownloadedWorks()
 

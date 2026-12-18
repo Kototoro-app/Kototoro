@@ -37,8 +37,8 @@ private struct CategoryEditor: Identifiable {
 
 /// The library tab: favourites in the shared work layouts, with categories as a compact chip bar.
 struct LibraryView: View {
-    @ObservedObject var library: LibraryModel
-    @ObservedObject var sources: SourcesModel
+    var library: LibraryModel
+    var sources: SourcesModel
     @AppStorage("listMode.library") private var mode = ContentListMode.grid
     @AppStorage("list.gridSize.library") private var gridSize = ContentGridSize.legacyDefault
     @AppStorage("library.sort") private var sort = LibrarySort.updated
@@ -615,7 +615,7 @@ struct LibraryView: View {
 
 /// Edit a local snapshot so cancelling never writes ordering or visibility changes.
 private struct CategoryManagementSheet: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var ordered: [IosCategory] = []
     @State private var visible: Set<Int32> = []
@@ -733,7 +733,7 @@ private struct CategoryManagementSheet: View {
 
 private struct CategoryEditorSheet: View {
     @State var editor: CategoryEditor
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
 

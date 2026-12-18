@@ -65,7 +65,7 @@ final class BackgroundUpdates {
 
 /// Settings rows: the switch asks for notification permission, the interval is the earliest gap between checks.
 struct BackgroundUpdateSettingsRows: View {
-    @ObservedObject var library: LibraryModel
+    var library: LibraryModel
     @AppStorage(BackgroundUpdates.enabledKey) private var enabled = false
     @AppStorage(BackgroundUpdates.intervalKey) private var interval = 6
     @AppStorage("tracker_skip_completed") private var skipCompleted = false

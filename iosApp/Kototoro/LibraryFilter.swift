@@ -64,7 +64,7 @@ extension LibraryShelfSelection {
 struct LibraryFilterSheet: View {
     @Binding var selection: LibraryShelfSelection
     let entries: [IosLibraryEntry]
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
 
     static let readings: [(String, String)] = [("ALL", String(localized: "全部")), ("UNREAD", String(localized: "未读")),

@@ -2,6 +2,13 @@ import Combine
 import CryptoKit
 import Foundation
 
+/// Persist the stream identity, not the process-local lease or its loopback URL.
+struct VideoDownloadSelection: Codable, Equatable, Sendable {
+    let id: String
+    let label: String?
+    let quality: Int32
+}
+
 struct ReaderDownloadRequest: Codable, Equatable, Sendable {
     let source: String
     let contentID: String

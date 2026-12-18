@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import KototoroShared
 import SwiftUI
 import UIKit
@@ -18,7 +19,7 @@ extension EnvironmentValues {
 /// One quiet row below the lead, shared by local and tracking homes. No discovery or package controls here.
 struct BrowseSourceShortcuts: View {
     let kind: String?
-    @EnvironmentObject private var model: SourcesModel
+    @Environment(SourcesModel.self) private var model
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
@@ -80,9 +81,9 @@ struct BrowseSourceShortcuts: View {
 /// Everything here follows the selected tracking site; “接下来” lives on the records page and “为你推荐” on the library
 /// page. A site section's “全部” opens that section on the discovery page; the sources list sits behind “内容源”.
 struct BrowseHomeView: View {
-    @ObservedObject var model: SourcesModel
+    var model: SourcesModel
     let onPreview: (IosTrackingItem) -> Void
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -118,28 +119,34 @@ struct BrowseHomeView: View {
     @State private var today = Date()
     /// Loaded first pages of the home sections by their full query; today's schedule also feeds the lead. Every site's
     /// and kind's rails stay here, so switching back to a site shows its works at once instead of reloading them.
-    @State private var rails: [TrackingSectionRequest: RailState] = [:]
+    @State private var rails: [TrackingSectionRequest: RailState] = [:] { didSet { worksRevision &+= 1 } }
     /// The newest trend/release load per home identity; an older one finishing late is dropped.
     @State private var trendRequests: [String: UUID] = [:]
     /// Book trends per home identity (`baseIdentity`), kept for every site visited this session.
-    @State private var trends: [String: [IosTrackingItem]] = [:]
+    @State private var trends: [String: [IosTrackingItem]] = [:] { didSet { worksRevision &+= 1 } }
     @State private var releaseRequests: [String: UUID] = [:]
     /// Why the release lead could not load, per home identity; cleared by any volume arriving or a retry.
     @State private var releaseFailures: [String: String] = [:]
     /// Recently released volumes per home identity; a day change alters the identity, so a stale set only waits for
     /// its replacement.
-    @State private var releases: [String: ReleaseSelection] = [:]
+    @State private var releases: [String: ReleaseSelection] = [:] { didSet { worksRevision &+= 1 } }
     @State private var heroSelection: String?
     @State private var heroTint: (identity: String, color: Color)?
     @State private var heroSampleSalt = Int.random(in: 0..<100_000)
     @State private var heroSupplements: [String: IosTrackingSupplement] = [:]
     /// Account-specific recommendations kept only in memory and cleared immediately on account changes.
-    @State private var personalRecommendations: [String: [IosTrackingItem]] = [:]
+    @State private var personalRecommendations: [String: [IosTrackingItem]] = [:] { didSet { worksRevision &+= 1 } }
     @State private var personalRecommendationTokens: [String: UUID] = [:]
     @State private var accountSheetSite: AccountSheetTarget?
     @State private var showingBangumiConnection = false
     @State private var topInset: CGFloat = 0
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
+
+    /// Bumped by every change to the loaded works (rails, trends, releases, personal picks), so the values derived
+    /// from them are recomputed only when the works change, not on every body evaluation (paging the lead, a
+    /// geometry report, a tint arriving).
+    @State private var worksRevision = 0
+    @State private var derivations = HomeDerivations()
 
     private struct AccountSheetTarget: Identifiable {
         let site: IosTrackingSite
@@ -171,7 +178,7 @@ struct BrowseHomeView: View {
     }
 
     private var tracking: IosTracking? { library.library?.tracking }
-    private var allSites: [IosTrackingSite] { (tracking?.sites ?? []).filter(\.supportsCharts) }
+    private var allSites: [IosTrackingSite] { derivations.chartSites(of: tracking) }
     private var sites: [IosTrackingSite] { allSites.filter { $0.supports(mediaKind: siteKind) } }
 
     /// Whether the page shows the reader's own reading, library and community instead of a tracking site.
@@ -195,18 +202,23 @@ struct BrowseHomeView: View {
     /// The site's native sections for the kind (`IosTrackingDiscovery`).
     private var sections: [IosTrackingDiscoverySection] {
         guard tracking != nil, let selectedSite else { return [] }
-        return IosTrackingDiscovery.shared.sections(service: selectedSite.id, mediaKind: siteKind)
+        return derivations.layout(service: selectedSite.id, kind: siteKind, series: seriesSchedule,
+                                  anime: tmdbAnime).sections
     }
 
     /// The home's preview rails when the lead is empty: at most two sections that load without a choice, the most
     /// time-bound first.
     private var previewSections: [IosTrackingDiscoverySection] {
-        IosBrowseHome.shared.homeSections(sections: sections, preferSeries: seriesSchedule, preferAnime: tmdbAnime)
+        guard tracking != nil, let selectedSite else { return [] }
+        return derivations.layout(service: selectedSite.id, kind: siteKind, series: seriesSchedule,
+                                  anime: tmdbAnime).preview
     }
 
     /// The section the lead stands for, among all of the site's sections for the kind (not only the preview rails).
     private var leadSection: IosTrackingDiscoverySection? {
-        IosBrowseHome.shared.heroSection(sections: sections, preferSeries: seriesSchedule, preferAnime: tmdbAnime)
+        guard tracking != nil, let selectedSite else { return nil }
+        return derivations.layout(service: selectedSite.id, kind: siteKind, series: seriesSchedule,
+                                  anime: tmdbAnime).lead
     }
 
     /// The rails shown under the lead. Keeps the lead's section in place so its header, controls and "全部" entry
@@ -314,7 +326,21 @@ struct BrowseHomeView: View {
         releases[baseIdentity]?.selection
     }
 
+    /// What the derived works depend on besides `rails`, `trends`, `releases` and personal picks, which
+    /// `worksRevision` stands for.
+    private var worksKey: HomeDerivations.WorksKey {
+        let personal = selectedSite.map { trackingAccounts.accounts[$0.id] != nil } ?? false
+        return HomeDerivations.WorksKey(base: baseIdentity, revision: worksRevision, salt: heroSampleSalt,
+                                        releaseDates: selectedReleaseDates, dayOffset: dayOffset,
+                                        personal: personalRecommendationIdentity + "|\(personal)")
+    }
+
+    /// The lead's works; sorted and filtered once per change of the works, not on every page turn of the lead.
     private var heroes: [IosTrackingItem] {
+        derivations.heroes(worksKey) { computeHeroes() }
+    }
+
+    private func computeHeroes() -> [IosTrackingItem] {
         let planned = scheduleSection.flatMap { rails[railRequest($0)]?.items } ?? []
         let recentLeadRaw = recentLeadSection.flatMap { rails[railRequest($0)]?.items } ?? []
         let recentLeadDate = recentLeadSection.flatMap { selectedReleaseDates[$0.id] }
@@ -347,13 +373,17 @@ struct BrowseHomeView: View {
         var combined = Array(primarySource.prefix(primaryCount))
         var seen = Set(combined.map(\.key))
         if combined.count < limit {
+            // Each work's sampling hash and key are bridged once, not twice per comparison.
             let belowPool = previewSections.flatMap { rails[railRequest($0)]?.items ?? [] }
-                .filter { $0.coverUrl != nil && !seen.contains($0.key) }
-                .sorted { lhs, rhs in
-                    var h1 = Hasher(); h1.combine(lhs.key); h1.combine(heroSampleSalt)
-                    var h2 = Hasher(); h2.combine(rhs.key); h2.combine(heroSampleSalt)
-                    return h1.finalize() < h2.finalize()
+                .compactMap { item -> (item: IosTrackingItem, rank: Int)? in
+                    guard item.coverUrl != nil else { return nil }
+                    let key = item.key
+                    guard !seen.contains(key) else { return nil }
+                    var hasher = Hasher(); hasher.combine(key); hasher.combine(heroSampleSalt)
+                    return (item, hasher.finalize())
                 }
+                .sorted { $0.rank < $1.rank }
+                .map(\.item)
             for item in belowPool where combined.count < limit {
                 if seen.insert(item.key).inserted {
                     combined.append(item)
@@ -429,7 +459,87 @@ struct BrowseHomeView: View {
         return .immersivePoster
     }
 
-    private struct HomeRail: Identifiable {
+    /// Values the page derives from its state, kept between body evaluations. Not observed: every input that can
+    /// change them is part of the keys, so a body evaluation that changes nothing reads the stored value instead of
+    /// bridging, filtering and sorting the site's works again.
+    @MainActor fileprivate final class HomeDerivations {
+        struct WorksKey: Equatable {
+            let base: String
+            let revision: Int
+            let salt: Int
+            let releaseDates: [String: String]
+            let dayOffset: Int
+            let personal: String
+        }
+
+        struct Layout {
+            let sections: [IosTrackingDiscoverySection]
+            let preview: [IosTrackingDiscoverySection]
+            let lead: IosTrackingDiscoverySection?
+        }
+
+        private var sitesOwner: ObjectIdentifier?
+        private var sites: [IosTrackingSite] = []
+        private var layoutKey: String?
+        private var cachedLayout = Layout(sections: [], preview: [], lead: nil)
+        private var heroesKey: WorksKey?
+        private var cachedHeroes: [IosTrackingItem] = []
+        private var personalKey: WorksKey?
+        private var cachedPersonal: [IosTrackingItem] = []
+        private var railsKey: WorksKey?
+        private var cachedRails: [HomeRail] = []
+        private var poolKey: WorksKey?
+        private var cachedPool: [IosTrackingItem] = []
+
+        /// The chart sites of [tracking]; its site list is fixed for the instance.
+        func chartSites(of tracking: IosTracking?) -> [IosTrackingSite] {
+            guard let tracking else { return [] }
+            let owner = ObjectIdentifier(tracking)
+            if sitesOwner != owner {
+                sitesOwner = owner
+                sites = tracking.sites.filter(\.supportsCharts)
+            }
+            return sites
+        }
+
+        /// The site's sections for the kind come from a static catalog, so they only change with these inputs.
+        func layout(service: Int32, kind: String, series: Bool, anime: Bool) -> Layout {
+            let key = "\(service)|\(kind)|\(series)|\(anime)"
+            if layoutKey != key {
+                let sections = IosTrackingDiscovery.shared.sections(service: service, mediaKind: kind)
+                cachedLayout = Layout(
+                    sections: sections,
+                    preview: IosBrowseHome.shared.homeSections(sections: sections, preferSeries: series,
+                                                               preferAnime: anime),
+                    lead: IosBrowseHome.shared.heroSection(sections: sections, preferSeries: series,
+                                                           preferAnime: anime))
+                layoutKey = key
+            }
+            return cachedLayout
+        }
+
+        func heroes(_ key: WorksKey, _ compute: () -> [IosTrackingItem]) -> [IosTrackingItem] {
+            if heroesKey != key { cachedHeroes = compute(); heroesKey = key }
+            return cachedHeroes
+        }
+
+        func personal(_ key: WorksKey, _ compute: () -> [IosTrackingItem]) -> [IosTrackingItem] {
+            if personalKey != key { cachedPersonal = compute(); personalKey = key }
+            return cachedPersonal
+        }
+
+        func rails(_ key: WorksKey, _ compute: () -> [HomeRail]) -> [HomeRail] {
+            if railsKey != key { cachedRails = compute(); railsKey = key }
+            return cachedRails
+        }
+
+        func pool(_ key: WorksKey, _ compute: () -> [IosTrackingItem]) -> [IosTrackingItem] {
+            if poolKey != key { cachedPool = compute(); poolKey = key }
+            return cachedPool
+        }
+    }
+
+    fileprivate struct HomeRail: Identifiable {
         let section: IosTrackingDiscoverySection
         let items: [IosTrackingItem]
         /// The first rail, whose “全部” keeps the home's original identifier.
@@ -447,10 +557,13 @@ struct BrowseHomeView: View {
     // MARK: Body
 
     var body: some View {
-        let items = heroes
+        let key = worksKey
+        let items = derivations.heroes(key) { computeHeroes() }
         let lead = items.first(where: { $0.key == heroSelection }) ?? items.first
-        let tintIdentity = lead.map { baseIdentity + "|" + $0.key }
-        let personal = personalItems(excluding: items)
+        let tintIdentity = lead.map { key.base + "|" + $0.key }
+        let personal = derivations.personal(key) { personalItems(excluding: items) }
+        let homeRails = derivations.rails(key) { railItems(leading: items, personal: personal) }
+        let artworkPool = derivations.pool(key) { loadedArtworkPool(leading: items) }
         ScrollView {
             if showsLocal {
                 VStack(alignment: .leading, spacing: 22) {
@@ -490,7 +603,7 @@ struct BrowseHomeView: View {
                 BrowseSourceShortcuts(kind: siteKind)
                 status
                 releaseFailureNotice
-                ForEach(railItems(leading: items, personal: personal)) { rail in
+                ForEach(homeRails) { rail in
                     let rawEmpty = rails[railRequest(rail.section)]?.items.isEmpty ?? true
                     if rail.section.isSchedule || !rail.items.isEmpty || rawEmpty {
                         siteSection(rail.section, items: rail.items, primary: rail.primary, style: rail.style)
@@ -500,7 +613,7 @@ struct BrowseHomeView: View {
                     personalRecommendationSection(site: selectedSite, items: personal)
                 }
                 if let genreSection, let selectedSite {
-                    genreWallSection(genreSection, site: selectedSite, pool: loadedArtworkPool(leading: items))
+                    genreWallSection(genreSection, site: selectedSite, pool: artworkPool)
                 }
                 if let selectedSite, let tracking {
                     BrowseCommunitySection(
@@ -508,7 +621,7 @@ struct BrowseHomeView: View {
                         mediaKind: siteKind,
                         tracking: tracking,
                         accountsModel: library.trackingAccounts,
-                        suggestedWorks: loadedArtworkPool(leading: items),
+                        suggestedWorks: artworkPool,
                         onOpenWork: onPreview,
                         onLogin: { accountSheetSite = AccountSheetTarget(site: selectedSite) }
                     )
@@ -878,17 +991,25 @@ struct BrowseHomeView: View {
         heroTint = rgb.map { (identity, Color(red: $0[0], green: $0[1], blue: $0[2]).opacity(0.38)) }
     }
 
-    /// The cover's average colour as red, green and blue in 0…1.
+    /// One context for every tint: a Core Image context holds a lot of state and is meant to be reused.
+    nonisolated private static let tintContext = CIContext(options: [.workingColorSpace: NSNull()])
+
+    /// The cover's average colour as red, green and blue in 0…1. The average of a small ImageIO thumbnail is the
+    /// same colour, without decoding the full cover first.
     nonisolated private static func averageColor(_ data: Data) -> [Double]? {
-        guard let image = CIImage(data: data),
-              let filter = CIFilter(name: "CIAreaAverage",
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 64,
+              ] as CFDictionary) else { return nil }
+        let image = CIImage(cgImage: thumbnail)
+        guard let filter = CIFilter(name: "CIAreaAverage",
                                     parameters: [kCIInputImageKey: image,
                                                  kCIInputExtentKey: CIVector(cgRect: image.extent)]),
               let output = filter.outputImage else { return nil }
         var pixel = [UInt8](repeating: 0, count: 4)
-        CIContext(options: [.workingColorSpace: NSNull()]).render(
-            output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-            format: .RGBA8, colorSpace: nil)
+        tintContext.render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: nil)
         return pixel.prefix(3).map { Double($0) / 255 }
     }
 
@@ -1124,14 +1245,15 @@ struct BrowseHomeView: View {
     /// The menu tag of the local entry; a tracking site's tag is its (positive) service id.
     private static let localTag = -1
 
-    /// Fills the current site's rails, trends and releases from `TrackingDiscoveryCache` before any load starts, so a
-    /// site switched back to shows what it last loaded at once (a stale entry is then revalidated quietly).
+    /// Fills the current site's rails, trends and releases from what `TrackingDiscoveryCache` holds in memory before
+    /// any load starts, so a site switched back to shows what it last loaded at once (a stale entry is then
+    /// revalidated quietly). Only memory is consulted here: the loaders read the disk cache asynchronously.
     @MainActor private func restoreCachedHome() {
         guard tracking != nil else { return }
         for request in allRailRequests where rails[request]?.items.isEmpty ?? true {
             // A rail that failed on an earlier visit tries again when its site comes back.
             if rails[request]?.error != nil { rails[request] = nil }
-            guard rails[request]?.loading != true, let cached = TrackingDiscoveryCache.cached(request, page: 1),
+            guard rails[request]?.loading != true, let cached = TrackingDiscoveryCache.memoryCached(request, page: 1),
                   !cached.entry.items.isEmpty else { continue }
             rails[request] = RailState(items: cached.entry.items)
         }
@@ -1140,7 +1262,8 @@ struct BrowseHomeView: View {
         if trends[identity] == nil, providesBookTrends {
             let key = TrackingDiscoveryCache.bookTrendsKey(service: Int(site.id), mediaKind: siteKind,
                                                            endpoint: bangumiApiBase)
-            if let cached = TrackingDiscoveryCache.cachedList(key: key, freshness: TrackingDiscoveryCache.trendFreshness) {
+            if let cached = TrackingDiscoveryCache.memoryCachedList(key: key,
+                                                                    freshness: TrackingDiscoveryCache.trendFreshness) {
                 trends[identity] = cached.entry.items
             }
         }
@@ -1148,8 +1271,8 @@ struct BrowseHomeView: View {
             let date = TrackingLocalDate.string(today)
             let key = TrackingDiscoveryCache.bookReleasesKey(service: Int(site.id), mediaKind: siteKind, date: date,
                                                              endpoint: bangumiApiBase)
-            if let cached = TrackingDiscoveryCache.cachedList(key: key,
-                                                              freshness: TrackingDiscoveryCache.releaseFreshness) {
+            if let cached = TrackingDiscoveryCache.memoryCachedList(key: key,
+                                                                    freshness: TrackingDiscoveryCache.releaseFreshness) {
                 releases[identity] = ReleaseSelection(
                     selection: IosBrowseHome.shared.doNewReleases(items: cached.entry.items, today: date)
                 )
@@ -1180,15 +1303,21 @@ struct BrowseHomeView: View {
         if let state = rails[request], state.loading || state.error != nil { return }
         // Works kept from an earlier visit only revalidate once the shared cache marks them stale.
         if rails[request]?.items.isEmpty == false,
-           TrackingDiscoveryCache.cached(request, page: 1)?.isFresh != false { return }
+           await TrackingDiscoveryCache.cached(request, page: 1)?.isFresh != false { return }
         await loadRail(request, force: false)
     }
 
     @MainActor private func loadRail(_ request: TrackingSectionRequest, force: Bool) async {
         guard let tracking else { return }
-        var state = rails[request] ?? RailState()
         var silentRevalidate = false
-        if !force, let cached = TrackingDiscoveryCache.cached(request, page: 1) {
+        var cached: TrackingDiscoveryCache.CachedEntry?
+        if !force {
+            cached = await TrackingDiscoveryCache.cached(request, page: 1)
+            // Another load of this rail (a pull to refresh) took over while the cache file was read.
+            if rails[request]?.loading == true || Task.isCancelled { return }
+        }
+        var state = rails[request] ?? RailState()
+        if let cached {
             if cached.isFresh {
                 rails[request] = RailState(items: cached.entry.items)
                 return
@@ -1228,8 +1357,9 @@ struct BrowseHomeView: View {
         let date = TrackingLocalDate.string(today)
         let key = TrackingDiscoveryCache.bookReleasesKey(service: Int(site.id), mediaKind: siteKind, date: date,
                                                          endpoint: bangumiApiBase)
-        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
-                                                                  freshness: TrackingDiscoveryCache.releaseFreshness) {
+        if !force, let cached = await TrackingDiscoveryCache.cachedList(key: key,
+                                                                        freshness: TrackingDiscoveryCache.releaseFreshness) {
+            guard !Task.isCancelled else { return }
             releases[identity] = ReleaseSelection(
                 selection: IosBrowseHome.shared.doNewReleases(items: cached.entry.items, today: date)
             )
@@ -1267,8 +1397,9 @@ struct BrowseHomeView: View {
         guard providesBookTrends, let tracking, let site = selectedSite else { return }
         let kind = siteKind
         let key = TrackingDiscoveryCache.bookTrendsKey(service: Int(site.id), mediaKind: kind, endpoint: bangumiApiBase)
-        if !force, let cached = TrackingDiscoveryCache.cachedList(key: key,
-                                                                  freshness: TrackingDiscoveryCache.trendFreshness) {
+        if !force, let cached = await TrackingDiscoveryCache.cachedList(key: key,
+                                                                        freshness: TrackingDiscoveryCache.trendFreshness) {
+            guard !Task.isCancelled else { return }
             trends[identity] = cached.entry.items
             if cached.isFresh { return }
         }
@@ -2020,7 +2151,7 @@ private struct TrackingPersonalRecommendationsView: View {
     let mediaKind: String
     let caption: String
     @ObservedObject var accounts: TrackingAccountsModel
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var items: [IosTrackingItem] = []
     @State private var page: Int32 = 0

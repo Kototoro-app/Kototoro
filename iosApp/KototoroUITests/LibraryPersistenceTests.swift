@@ -2,14 +2,15 @@ import XCTest
 
 final class LibraryPersistenceTests: XCTestCase {
     @MainActor
-    func testRecordsNavigationTitleIsCentered() {
+    func testRecordsUsesTheLargeNavigationTitle() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         app.mainTab("记录").tap()
         let title = app.navigationBars.staticTexts["记录"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(title.frame.midX, app.frame.midX, accuracy: 2)
+        // A main tab's large title, like the other tabs: leading, not centred as the former inline title was.
+        XCTAssertLessThan(title.frame.minX, 40, app.debugDescription)
         XCTAssertTrue(app.buttons["space.menu"].exists)
     }
 
@@ -22,7 +23,7 @@ final class LibraryPersistenceTests: XCTestCase {
         app.mainTab("记录").tap()
         let title = app.navigationBars.staticTexts["记录"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(title.frame.midX, app.frame.midX, accuracy: 2)
+        XCTAssertLessThan(title.frame.minX, 40, "The records tab uses a large title: \(app.debugDescription)")
         // "Mark all read" lives in this menu now that updates share the timeline.
         XCTAssertTrue(app.buttons["records.more"].exists)
         XCTAssertTrue(app.staticTexts["本期概览"].waitForExistence(timeout: 20), app.debugDescription)

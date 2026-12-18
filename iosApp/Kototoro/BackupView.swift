@@ -4,8 +4,8 @@ import KototoroShared
 
 /// Library backup in the Android/Kotatsu ZIP format. Restore merges; it never clears local records.
 struct BackupView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @State private var importing = false
     @State private var exportFile: BackupFile?
     @State private var exporting = false

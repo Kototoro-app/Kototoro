@@ -1,5 +1,6 @@
 import UIKit
 import Combine
+import Observation
 import CryptoKit
 import Foundation
 import KototoroShared
@@ -27,56 +28,95 @@ enum RepositoryImportResult {
     case chooseKind(URL)
 }
 
+/// Observed property by property: a status line or a progress step redraws only the views that show it.
 @MainActor
-final class RepositoriesModel: ObservableObject {
-    @Published private(set) var saved: [IosRepository] = []
-    @Published private(set) var catalogs: [String: IosRepositoryCatalog] = [:] { didSet { rebuildRows() } }
-    @Published private(set) var repositoryErrors: [String: String] = [:]
-    @Published private(set) var isRefreshing = false
-    @Published private(set) var activeID: String? { didSet { rebuildRows() } }
-    @Published private(set) var error: String?
-    @Published private(set) var status: String?
-    @Published private(set) var busy = false
-    @Published private(set) var installed: [InstalledExtension] = [] { didSet { rebuildRows() } }
-    @Published private(set) var rows: [ExtensionSummary] = []
-    @Published private(set) var updatesCount: Int = 0
-    @Published private(set) var batchProgress: BatchUpdateProgress?
-    @Published private(set) var batchResults: [BatchInstallResult] = []
-    @Published private(set) var availableLanguages: [String] = []
+@Observable
+final class RepositoriesModel {
+    /// The app's one extension manager, like `LibraryModel.shared` and `SourcesModel.shared`: built once, not each
+    /// time the scene's root view is initialized.
+    static let shared = RepositoriesModel()
+
+    private(set) var saved: [IosRepository] = []
+    private(set) var catalogs: [String: IosRepositoryCatalog] = [:] { didSet { rebuildRows() } }
+    private(set) var repositoryErrors: [String: String] = [:]
+    private(set) var isRefreshing = false
+    private(set) var activeID: String? { didSet { rebuildRows() } }
+    private(set) var error: String?
+    private(set) var status: String?
+    private(set) var busy = false
+    private(set) var installed: [InstalledExtension] = [] { didSet { rebuildRows() } }
+    private(set) var rows: [ExtensionSummary] = []
+    private(set) var updatesCount: Int = 0
+    private(set) var batchProgress: BatchUpdateProgress?
+    private(set) var batchResults: [BatchInstallResult] = []
+    private(set) var availableLanguages: [String] = []
     private(set) var repositoryRows: [String: [ExtensionSummary]] = [:]
     private(set) var siteIndex = InstalledSiteIndex()
-    private var store: IosRepositories?
-    private weak var sources: SourcesModel?
-    private var displayMetadata = RepositoriesModel.readDisplayMetadata()
-    private var hasInstalledSnapshot = false
-    private var batchCancelled = false
+    // Plumbing that no view reads.
+    @ObservationIgnored private var store: IosRepositories?
+    @ObservationIgnored private weak var sources: SourcesModel?
+    @ObservationIgnored private var displayMetadata = RepositoriesModel.readDisplayMetadata()
+    @ObservationIgnored private var hasInstalledSnapshot = false
+    @ObservationIgnored private var batchCancelled = false
     private static let lastCheckKey = "extensions.lastCheckTimestamp"
     private static let checkInterval: TimeInterval = 12 * 3600
 
-    static func key(_ repository: IosRepository) -> String { repository.kind + ":" + repository.url }
-    static func key(_ catalog: IosRepositoryCatalog) -> String { catalog.kind + ":" + catalog.url }
+    nonisolated static func key(_ repository: IosRepository) -> String { repository.kind + ":" + repository.url }
+    nonisolated static func key(_ catalog: IosRepositoryCatalog) -> String { catalog.kind + ":" + catalog.url }
+
+    /// A downloaded catalog with its extensions already read out of Kotlin, both produced off the main actor.
+    private struct ParsedCatalog {
+        /// The `catalogs` key the entries were built for: the saved repository's key on refresh, which can differ
+        /// from the catalog's own normalized key, else the catalog's.
+        let key: String
+        let catalog: IosRepositoryCatalog
+        let entries: [CatalogExtension]
+    }
+
+    /// Swift copies of each catalog's extensions, by repository key. Reading them from Kotlin bridges every string
+    /// and list of every extension, so it happens once per download instead of on every row rebuild.
+    private var catalogEntries: [String: [CatalogExtension]] = [:]
+
+    /// Number of extensions a saved repository lists, without bridging its Kotlin rows.
+    func extensionCount(_ repository: IosRepository) -> Int? {
+        let key = Self.key(repository)
+        guard let catalog = catalogs[key] else { return nil }
+        return catalogEntries[key]?.count ?? catalog.extensions.count
+    }
+
+    /// Stores a fetched catalog; the entries are set first because `catalogs` rebuilds the rows.
+    private func adopt(_ parsed: ParsedCatalog) {
+        catalogEntries[parsed.key] = parsed.entries
+        catalogs[parsed.key] = parsed.catalog
+    }
+
+    /// [key] becomes each entry's `repositoryID`, which installation looks up in `catalogs`.
+    private nonisolated static func entries(of catalog: IosRepositoryCatalog, key: String) -> [CatalogExtension] {
+        let isCuratedSiteIconCatalog = MarketRecommendationEvidence.isOwnedParserIndex(
+            ecosystem: catalog.kind, packageName: "org.skepsun.kototoro.parsers", repositoryID: key)
+        return catalog.extensions.map { item in
+            CatalogExtension(packageName: item.id, ecosystem: catalog.kind, title: item.title,
+                             version: item.version, versionCode: item.versionCode, languages: item.languages,
+                             sourceNames: item.sourceNames, isAdult: item.isAdult,
+                             repositoryID: key, repositoryTitle: catalog.title,
+                             iconURL: Self.resourceURL(item.iconUrl, catalog: catalog),
+                             sourceKeys: item.sourceKeys(kind: catalog.kind),
+                             sites: item.catalogSources(kind: catalog.kind).map {
+                                MarketSiteMetadata(title: $0.name, locale: $0.locale, homeURL: $0.homeUrl,
+                                                   runtimeKey: $0.runtimeKey, contentType: $0.contentType,
+                                                   iconURL: MarketIconLink.resolve($0.iconUrl, homepage: $0.homeUrl,
+                                                       repositoryBase: catalog.resourceBaseUrl,
+                                                       allowSiteOrigin: isCuratedSiteIconCatalog &&
+                                                           item.id == "org.skepsun.kototoro.parsers"))
+                             })
+        }
+    }
+
     private func rebuildRows() {
         var entries: [CatalogExtension] = []
         var byRepository: [String: [ExtensionSummary]] = [:]
         for (key, catalog) in catalogs {
-            let isCuratedSiteIconCatalog = MarketRecommendationEvidence.isOwnedParserIndex(
-                ecosystem: catalog.kind, packageName: "org.skepsun.kototoro.parsers", repositoryID: key)
-            let available = catalog.extensions.map { item in
-                CatalogExtension(packageName: item.id, ecosystem: catalog.kind, title: item.title,
-                                 version: item.version, versionCode: item.versionCode, languages: item.languages,
-                                 sourceNames: item.sourceNames, isAdult: item.isAdult,
-                                 repositoryID: key, repositoryTitle: catalog.title,
-                                 iconURL: Self.resourceURL(item.iconUrl, catalog: catalog),
-                                 sourceKeys: item.sourceKeys(kind: catalog.kind),
-                                 sites: item.catalogSources(kind: catalog.kind).map {
-                                    MarketSiteMetadata(title: $0.name, locale: $0.locale, homeURL: $0.homeUrl,
-                                                       runtimeKey: $0.runtimeKey, contentType: $0.contentType,
-                                                       iconURL: MarketIconLink.resolve($0.iconUrl, homepage: $0.homeUrl,
-                                                           repositoryBase: catalog.resourceBaseUrl,
-                                                           allowSiteOrigin: isCuratedSiteIconCatalog &&
-                                                               item.id == "org.skepsun.kototoro.parsers"))
-                                 })
-            }
+            let available = catalogEntries[key] ?? Self.entries(of: catalog, key: key)
             entries += available
             byRepository[key] = ExtensionIndex.summaries(installed: installed, available: available,
                                                         activeID: activeID, metadata: displayMetadata)
@@ -117,7 +157,7 @@ final class RepositoriesModel: ObservableObject {
         return (try? JSONDecoder().decode([String: ExtensionDisplayMetadata].self, from: data)) ?? [:]
     }
 
-    private static func resourceURL(_ path: String, catalog: IosRepositoryCatalog) -> URL? {
+    private nonisolated static func resourceURL(_ path: String, catalog: IosRepositoryCatalog) -> URL? {
         guard !path.isEmpty, let url = URL(string: catalog.resolve(path: path)),
               ["http", "https"].contains(url.scheme ?? "") else { return nil }
         return url
@@ -142,13 +182,17 @@ final class RepositoriesModel: ObservableObject {
             saved = try await store?.saved() ?? []
             if NativeSourceTransport.isAvailable { try await manage(["managementVersion": 1, "operation": "list"]) }
         } catch { report(error) }
-        // Fetch repository catalogs concurrently in parallel rather than sequentially
-        await withTaskGroup(of: (IosRepository, Result<IosRepositoryCatalog, Error>).self) { group in
+        // Fetch repository catalogs concurrently in parallel rather than sequentially; download, decoding and the
+        // Swift copies of the rows all run off the main actor, which only stores the results.
+        let store = self.store
+        await withTaskGroup(of: (IosRepository, Result<ParsedCatalog, Error>).self) { group in
             for repository in saved {
                 group.addTask {
                     do {
+                        guard let store else { throw CancellationError() }
                         let link = try RepositoryLink.parse(repository.url, defaultKind: repository.kind)
-                        let fetched = try await self.fetch(link)
+                        let fetched = try await Self.fetchCatalog(link, store: store,
+                                                                  key: Self.key(repository))
                         return (repository, .success(fetched))
                     } catch {
                         return (repository, .failure(error))
@@ -161,8 +205,8 @@ final class RepositoriesModel: ObservableObject {
                 case .success(let fetched):
                     do {
                         guard let store = self.store else { break }
-                        try await store.save(catalog: fetched, fingerprint: self.fingerprint(fetched))
-                        self.catalogs[key] = fetched
+                        try await store.save(catalog: fetched.catalog, fingerprint: self.fingerprint(fetched.catalog))
+                        self.adopt(fetched)
                         self.repositoryErrors[key] = nil
                     } catch {
                         self.repositoryErrors[key] = error.localizedDescription
@@ -194,28 +238,29 @@ final class RepositoriesModel: ObservableObject {
                                                          title: title.trimmingCharacters(in: .whitespacesAndNewlines))
                 return status == nil ? nil : .saved(kind: link.kind, repositoryKey: nil, packageIDs: [])
             }
-            let fetched: IosRepositoryCatalog
+            let parsed: ParsedCatalog
             do {
-                fetched = try await fetch(link)
+                parsed = try await fetch(link)
             } catch RepositoryDetectionError.ambiguous {
                 return .chooseKind(link.url)
             } catch RepositoryDetectionError.video {
                 return .confirmVideo(link.url)
             }
+            let fetched = parsed.catalog
             guard let store else { throw CancellationError() }
             try Task.checkCancellation()
-            let key = Self.key(fetched)
+            let key = parsed.key
             let wasAlreadySaved = try await store.saved().contains { Self.key($0) == key }
             try await store.save(catalog: fetched, fingerprint: fingerprint(fetched))
-            catalogs[key] = fetched
+            adopt(parsed)
             repositoryErrors[key] = nil
             saved = try await store.saved()
-            status = String(localized: "已添加 \(fetched.title)，共 \(fetched.extensions.count) 个扩展")
+            status = String(localized: "已添加 \(fetched.title)，共 \(parsed.entries.count) 个扩展")
             let candidates = (repositoryRows[key] ?? []).filter {
                 $0.installed == nil && $0.available?.sites.isEmpty == true
             }
             let shouldOfferInstall = !wasAlreadySaved && fetched.kind == "JAR" &&
-                !NativeSourceTransport.isFixtureRuntime && fetched.extensions.allSatisfy { $0.sourceNames.isEmpty }
+                !NativeSourceTransport.isFixtureRuntime && parsed.entries.allSatisfy { $0.sourceNames.isEmpty }
             return .saved(kind: fetched.kind, repositoryKey: key, packageIDs: shouldOfferInstall ? candidates.map(\.id) : [])
         } catch {
             report(error)
@@ -259,9 +304,9 @@ final class RepositoriesModel: ObservableObject {
         let key = Self.key(repository)
         do {
             guard let store else { throw CancellationError() }
-            let fetched = try await fetch(RepositoryLink.parse(repository.url, defaultKind: repository.kind))
-            try await store.save(catalog: fetched, fingerprint: fingerprint(fetched))
-            catalogs[key] = fetched
+            let fetched = try await fetch(RepositoryLink.parse(repository.url, defaultKind: repository.kind), key: key)
+            try await store.save(catalog: fetched.catalog, fingerprint: fingerprint(fetched.catalog))
+            adopt(fetched)
             repositoryErrors[key] = nil
             saved = try await store.saved()
         } catch let error where !Self.isCancellation(error) { repositoryErrors[key] = error.localizedDescription }
@@ -274,6 +319,7 @@ final class RepositoriesModel: ObservableObject {
         do {
             try await store?.remove(repository: repository)
             saved = try await store?.saved() ?? []
+            catalogEntries[Self.key(repository)] = nil
             catalogs[Self.key(repository)] = nil
             repositoryErrors[Self.key(repository)] = nil
             status = String(localized: "已移除 \(repository.title)")
@@ -479,8 +525,26 @@ final class RepositoriesModel: ObservableObject {
         SourceIconStore.shared.artifactsChanged(result.installed, prepare: request["operation"] as? String != "list")
     }
 
-    private func fetch(_ link: RepositoryLink) async throws -> IosRepositoryCatalog {
+    /// Downloads and decodes [link] off the main actor. [key] is the `catalogs` key the result will be stored under
+    /// (the saved repository's on refresh); a new import keys it by the catalog itself.
+    private func fetch(_ link: RepositoryLink, key: String? = nil) async throws -> ParsedCatalog {
         guard let store else { throw CancellationError() }
+        return try await Self.fetchCatalog(link, store: store, key: key)
+    }
+
+    /// Nonisolated, so the downloads, the copy into Kotlin, the decoding and the Swift copies of the rows never run
+    /// on the main actor; only the caller's storing of the result does. The Kotlin calls here are synchronous and
+    /// touch no shared state, which Kotlin/Native allows from any thread.
+    private nonisolated static func fetchCatalog(_ link: RepositoryLink, store: IosRepositories,
+                                                 key: String?) async throws -> ParsedCatalog {
+        let catalog = try await decodeCatalog(link, store: store)
+        try Task.checkCancellation()
+        let key = key ?? Self.key(catalog)
+        return ParsedCatalog(key: key, catalog: catalog, entries: entries(of: catalog, key: key))
+    }
+
+    private nonisolated static func decodeCatalog(_ link: RepositoryLink,
+                                                  store: IosRepositories) async throws -> IosRepositoryCatalog {
         let path = link.url.pathComponents.filter { $0 != "/" }
         let automatic = link.kind == RepositoryLink.automatic
         if (link.kind == "JAR" || automatic) && link.url.host == "github.com" && path.count == 2 {
@@ -506,12 +570,14 @@ final class RepositoriesModel: ObservableObject {
                 last = error
                 continue
             }
+            try Task.checkCancellation()
             do {
                 let normalizedUrl = Self.normalizeRepoURL(actual.absoluteString)
                 // One download, including externally referenced lists; only the shared decoder decides the type.
                 let resultFromIndex: IosRepositoryCatalog
                 do {
-                    resultFromIndex = try store.decode(bytes: kotlinBytes(bytes), protobuf: url.pathExtension.lowercased() == "pb",
+                    resultFromIndex = try store.decode(bytes: store.bytesOf(data: bytes),
+                                                       protobuf: url.pathExtension.lowercased() == "pb",
                                                        url: normalizedUrl, kind: link.kind)
                 } catch where automatic {
                     throw RepositoryDetectionError.ambiguous
@@ -521,8 +587,10 @@ final class RepositoriesModel: ObservableObject {
                 if let external = result.externalList {
                     guard let target = URL(string: external, relativeTo: actual)?.absoluteURL else { throw URLError(.badURL) }
                     let (list, listURL) = try await indexData(target)
+                    try Task.checkCancellation()
                     do {
-                        result = try store.external(catalog: result, bytes: kotlinBytes(list), protobuf: target.pathExtension.lowercased() == "pb",
+                        result = try store.external(catalog: result, bytes: store.bytesOf(data: list),
+                                                    protobuf: target.pathExtension.lowercased() == "pb",
                                                     url: listURL.absoluteString)
                     } catch where automatic {
                         throw RepositoryDetectionError.ambiguous
@@ -541,7 +609,7 @@ final class RepositoriesModel: ObservableObject {
         if sawAmbiguousIndex { throw RepositoryDetectionError.ambiguous }
         throw last
     }
-    private func indexData(_ url: URL) async throws -> (Data, URL) {
+    private nonisolated static func indexData(_ url: URL) async throws -> (Data, URL) {
         guard ["https", "http"].contains(url.scheme ?? ""), url.user == nil, url.password == nil else { throw URLError(.badURL) }
         var request = URLRequest(url: url); request.timeoutInterval = 30
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -550,7 +618,7 @@ final class RepositoriesModel: ObservableObject {
         guard data.count <= 20 * 1024 * 1024, let actual = response.url else { throw URLError(.dataLengthExceedsMaximum) }
         return (data, actual)
     }
-    static func normalizeRepoURL(_ urlString: String) -> String {
+    nonisolated static func normalizeRepoURL(_ urlString: String) -> String {
         var clean = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         for suffix in ["/index.min.json", "/index.json", "/index.pb", "/repo.json"] {
             if clean.hasSuffix(suffix) {
@@ -571,11 +639,6 @@ final class RepositoriesModel: ObservableObject {
         let fallbackKey = key.isEmpty ? normUrl : key
         return SHA256.hash(data: Data(fallbackKey.utf8))
             .map { String(format: "%02x", $0) }.joined()
-    }
-    private func kotlinBytes(_ data: Data) -> KotlinByteArray {
-        let bytes = KotlinByteArray(size: Int32(data.count))
-        for (index, byte) in data.enumerated() { bytes.set(index: Int32(index), value: Int8(bitPattern: byte)) }
-        return bytes
     }
 }
 private enum RepositoryDetectionError: Error { case ambiguous, video }

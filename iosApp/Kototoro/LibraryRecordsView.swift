@@ -30,8 +30,8 @@ struct LibraryRecordsView: View {
 }
 
 struct RecordsPage: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @EnvironmentObject private var downloadQueue: ReaderDownloadQueue
     @StateObject private var downloaded = DownloadedWorksModel()
     @State private var timelineFilter = TimelineFilter.all
@@ -405,7 +405,7 @@ private struct RecordsOverview: View {
 private struct RecordUpdateDownloadButton: View {
     let event: IosTimelineEvent
     let runtime: IosSources
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @EnvironmentObject private var queue: ReaderDownloadQueue
     @State private var preparedEvent: IosTimelineEvent?
     @State private var offline = Set<String>()
@@ -502,7 +502,7 @@ private struct RecordsTimeline: View {
     @State private var reading: PlaybackRequest?
     @State private var openedWork: IosSourceContent?
     @State private var bookmarkError: String?
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @State private var seenEvents = Set<String>()
     /// Days whose folded updates were opened.
     @State private var expandedDays = Set<String>()
@@ -975,7 +975,7 @@ private struct RecordsTimeline: View {
 
 /// The favourite update check on the records page: its running counts while it goes, then the result until dismissed.
 private struct UpdateCheckStatus: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

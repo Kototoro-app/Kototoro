@@ -393,8 +393,8 @@ import SwiftUI
 
 /** Foreground reconnect is independent of the optional native pairing module. */
 struct IosLanSyncSettings: View {
-    @ObservedObject var model: LibraryModel
-    @ObservedObject var sources = SourcesModel.shared
+    var model: LibraryModel
+    var sources = SourcesModel.shared
     @Environment(\.scenePhase) private var phase
 
     @State private var trust: IosLanPeerTrust?
