@@ -128,7 +128,7 @@ enum CustomSpaceText {
 private struct CustomSpaceEditor: View {
     let space: IosCustomSpace?
     @ObservedObject private var store = CustomSpaceStore.shared
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var types: Set<String> = []

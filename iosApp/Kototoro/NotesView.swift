@@ -69,8 +69,8 @@ struct NotesOverviewView: View {
 struct WorkNotesView: View {
     let notes: IosNotes
     let content: IosSourceContent
-    @EnvironmentObject private var sources: SourcesModel
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(SourcesModel.self) private var sources
+    @Environment(LibraryModel.self) private var library
     @State private var items: [IosMediaNote] = []
     @State private var markings: [IosNovelMarking] = []
     @State private var editingMarking: IosNovelMarking?

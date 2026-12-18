@@ -5,9 +5,9 @@ import CryptoKit
 import ImageIO
 
 struct RepositoriesView: View {
-    @EnvironmentObject private var model: RepositoriesModel
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(RepositoriesModel.self) private var model
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     // The raw values remain the same for deep links and source-management entry points.
     private enum Page: Int, CaseIterable, Identifiable {
         case extensions = 0, sources = 2, repositories = 1
@@ -908,7 +908,7 @@ private struct ExtensionRow: View, Equatable {
 }
 
 struct RepositoryStatusView: View {
-    @ObservedObject var model: RepositoriesModel
+    var model: RepositoriesModel
 
     /// Host install failures arrive as "…SourceJarException: Source JAR failure: NAME"; explain the known ones.
     static func readable(_ message: String) -> String {
@@ -951,7 +951,7 @@ struct RepositoryStatusView: View {
 }
 
 private struct AddRepositoryView: View {
-    @ObservedObject var model: RepositoriesModel
+    var model: RepositoriesModel
     @Environment(\.dismiss) private var dismiss
     @State private var address: String
     @State private var kind: String
@@ -1034,7 +1034,7 @@ private struct AddRepositoryView: View {
 }
 
 private struct RepositoryDetailsView: View {
-    @ObservedObject var model: RepositoriesModel
+    var model: RepositoriesModel
     let repository: IosRepository
     @State private var query = ""
     @State private var selection: ExtensionSelection?
@@ -1120,8 +1120,8 @@ private struct RepositoryDetailsView: View {
 }
 
 private struct ExtensionDetailsView: View {
-    @ObservedObject var model: RepositoriesModel
-    @EnvironmentObject private var sources: SourcesModel
+    var model: RepositoriesModel
+    @Environment(SourcesModel.self) private var sources
     @AppStorage("sources.showAdult") private var showAdult = false
     let extensionID: String
     var repositoryID: String? = nil
@@ -1309,7 +1309,7 @@ private struct ExtensionDetailsView: View {
 /// Alternate view of the current filtered sources. No separate tab or bulk changes.
 private struct SharedWebsiteSection: View {
     let visible: [IosSource]
-    @EnvironmentObject private var model: RepositoriesModel
+    @Environment(RepositoriesModel.self) private var model
     @State private var expanded = false
 
     var body: some View {

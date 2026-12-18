@@ -443,7 +443,7 @@ struct TrackingDiscoveryView: View {
     private let initialSeason: String?
     private let initialOption: String?
 
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
     @AppStorage("browse.home.tmdbAnime") private var tmdbAnime = false
     // The display mode of the former website charts page, kept so the reader's choice carries over.

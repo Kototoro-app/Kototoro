@@ -1,21 +1,24 @@
 import Foundation
-import Combine
 import KototoroShared
+import Observation
 
+/// Observed property by property: a view redraws only when a value its body read changes, not on every update
+/// check, progress report or records refresh the way `ObservableObject` redrew every subscriber.
 @MainActor
-final class LibraryModel: ObservableObject {
+@Observable
+final class LibraryModel {
     /// The app's one library: the scene and the background sync share it, so the database is opened once.
     static let shared = LibraryModel()
 
     let trackingAccounts = TrackingAccountsModel()
     let googleDrive = GoogleDriveSyncModel()
-    @Published private(set) var categories: [IosCategory] = []
-    @Published private(set) var isLoading = true
-    @Published private(set) var error: String?
-    @Published private(set) var schemaVersion: Int32?
+    private(set) var categories: [IosCategory] = []
+    private(set) var isLoading = true
+    private(set) var error: String?
+    private(set) var schemaVersion: Int32?
     /// Shared with the browse tab once the database is open; nil until then.
-    @Published private(set) var library: IosLibrary?
-    @Published private(set) var favourites: [IosLibraryEntry] = [] {
+    private(set) var library: IosLibrary?
+    private(set) var favourites: [IosLibraryEntry] = [] {
         didSet {
             favouriteIndex = LibraryCollectionIndex(entries: favourites, mediaKind: { $0.content.mediaKind },
                                                      categoryIDs: { $0.categoryIds.map(\.int32Value) })
@@ -27,9 +30,9 @@ final class LibraryModel: ObservableObject {
         mediaKind: { $0.content.mediaKind }, categoryIDs: { $0.categoryIds.map(\.int32Value) }
     )
     private(set) var favouriteKeys: Set<String> = []
-    @Published private(set) var history: [IosLibraryEntry] = []
+    private(set) var history: [IosLibraryEntry] = []
     /// Last opened details per space, independent of the work offered for continued reading.
-    @Published private(set) var spaceArtwork: [String: IosSourceContent] = [:]
+    private(set) var spaceArtwork: [String: IosSourceContent] = [:]
     private static let spaceArtworkKey = "space.artwork.ids"
 
     func recordSpaceVisit(_ content: IosSourceContent) {
@@ -52,7 +55,7 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    @Published private(set) var updates: [IosUpdate] = [] {
+    private(set) var updates: [IosUpdate] = [] {
         didSet {
             var counts: [String: Int] = [:]
             for update in updates { counts[ContentMarks.key(update.content)] = Int(update.newChapters) }
@@ -60,19 +63,19 @@ final class LibraryModel: ObservableObject {
         }
     }
     private(set) var updateChapterCounts: [String: Int] = [:]
-    @Published private(set) var unseenUpdates: [IosSourceContent] = []
+    private(set) var unseenUpdates: [IosSourceContent] = []
     /// The records tab counts unseen works, as Android does; chapter counters belong to each work.
     var unreadUpdatesCount: Int {
         unseenUpdates.filter { !AdultContentFilter.hides($0, in: .feed) }.count
     }
-    @Published private(set) var isCheckingUpdates = false
+    private(set) var isCheckingUpdates = false
     /// The running check's counts (Android's checking notification); nil before the first report and when idle.
-    @Published private(set) var updateProgress: IosUpdateProgress?
-    @Published private(set) var updateSummary: String?
-    @Published private(set) var recordsRevision = 0
+    private(set) var updateProgress: IosUpdateProgress?
+    private(set) var updateSummary: String?
+    private(set) var recordsRevision = 0
     /// Bumped after a backup or sync merge, which may also change source switches, pins and order.
-    @Published private(set) var mergeRevision = 0
-    @Published private(set) var missingSources: [IosMissingSource] = []
+    private(set) var mergeRevision = 0
+    private(set) var missingSources: [IosMissingSource] = []
 
     func refreshMissingSources(installed: [String]) async {
         guard let library else { return }

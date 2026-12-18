@@ -12,8 +12,8 @@ struct LocalHomeView: View {
     /// The content space (and adult) rules of the page.
     let admits: (IosSourceContent) -> Bool
 
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.openContinueReading) private var openResume
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

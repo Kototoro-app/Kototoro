@@ -151,8 +151,8 @@ struct SpaceMenu: View {
 private struct SpaceSwitcherPresentation: ViewModifier {
     let resume: (CategoryContent) -> Void
     @AppStorage(ContentSpace.key) private var kind = ""
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @State private var presented = false
     @State private var pendingResume: CategoryContent?
 
@@ -169,8 +169,8 @@ private struct SpaceSwitcherPresentation: ViewModifier {
                     pendingResume = CategoryContent(content: entry.content)
                     presented = false
                 }
-                .environmentObject(library)
-                .environmentObject(sources)
+                .environment(library)
+                .environment(sources)
                 .presentationDetents([.height(540), .large])
                 .presentationDragIndicator(.visible)
             }
@@ -198,8 +198,8 @@ private struct ContentSpacePanel: View {
     @Binding var selection: String
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
     let resume: (IosLibraryEntry) -> Void
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -368,7 +368,7 @@ struct SpaceEmptyView: View {
 struct SourceToggleRow: View {
     var provider: String? = nil
     let source: IosSource
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @State private var migration: LibraryMigrationRequest?
 
     var body: some View {
@@ -412,7 +412,7 @@ struct SourceGroupHeader: View {
     var enabledCount: Int? = nil
     // The extension details page reuses the header without a disclosure.
     var disclosure: (key: String, expanded: Binding<Bool>)?
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
 
     var body: some View {
         let enabled = enabledCount ?? members.filter(sources.isEnabled).count
@@ -510,7 +510,7 @@ struct SourceTile: View {
 
 /// Drag to arrange the browse order (all enabled sources; pinned ones stay in their own section on top).
 struct SourceOrderSheet: View {
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.dismiss) private var dismiss
     @State private var pinned: [IosSource] = []
     @State private var others: [IosSource] = []

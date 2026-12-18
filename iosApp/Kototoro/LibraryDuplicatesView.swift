@@ -4,8 +4,8 @@ import SwiftUI
 /// Android's duplicate finder: favourites that are one work (same title or alt title, 繁/简 folded) are listed in
 /// groups; the user picks which entry stays and merges the rest into it, or dismisses the group as not duplicates.
 struct LibraryDuplicatesView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     /// Groups dismissed as "not duplicates", one sorted id list per line.
     @AppStorage("library.ignoredDuplicates") private var ignoredRaw = ""
     @State private var groups: [IosDuplicateGroup]?

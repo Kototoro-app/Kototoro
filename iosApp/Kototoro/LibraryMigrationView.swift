@@ -9,8 +9,8 @@ struct LibraryMigrationRequest: Identifiable {
 
 /// Both entry points take a snapshot: a refreshed library must not change a batch being reviewed.
 struct LibraryMigrationView: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     let favourites: [IosSourceContent]
     @State private var mode = 0
     @State private var selected: Set<String> = []
@@ -289,8 +289,8 @@ final class BatchMigrationModel: ObservableObject {
 }
 
 struct BatchMigrationView: View {
-    @EnvironmentObject private var sources: SourcesModel
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(SourcesModel.self) private var sources
+    @Environment(LibraryModel.self) private var library
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @AppStorage("sources.showAdult") private var showAdult = false

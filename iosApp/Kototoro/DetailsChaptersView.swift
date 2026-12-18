@@ -389,7 +389,7 @@ struct DetailsBookmarksView: View {
     @ObservedObject var model: SourceDetailsModel
     @Binding var bookmarks: [IosBookmark]
     let refreshRecords: () async -> Void
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @State private var reading: PlaybackRequest?
     @State private var error: String?
 

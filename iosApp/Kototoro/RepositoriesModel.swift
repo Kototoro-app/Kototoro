@@ -1,5 +1,6 @@
 import UIKit
 import Combine
+import Observation
 import CryptoKit
 import Foundation
 import KototoroShared
@@ -27,29 +28,32 @@ enum RepositoryImportResult {
     case chooseKind(URL)
 }
 
+/// Observed property by property: a status line or a progress step redraws only the views that show it.
 @MainActor
-final class RepositoriesModel: ObservableObject {
-    @Published private(set) var saved: [IosRepository] = []
-    @Published private(set) var catalogs: [String: IosRepositoryCatalog] = [:] { didSet { rebuildRows() } }
-    @Published private(set) var repositoryErrors: [String: String] = [:]
-    @Published private(set) var isRefreshing = false
-    @Published private(set) var activeID: String? { didSet { rebuildRows() } }
-    @Published private(set) var error: String?
-    @Published private(set) var status: String?
-    @Published private(set) var busy = false
-    @Published private(set) var installed: [InstalledExtension] = [] { didSet { rebuildRows() } }
-    @Published private(set) var rows: [ExtensionSummary] = []
-    @Published private(set) var updatesCount: Int = 0
-    @Published private(set) var batchProgress: BatchUpdateProgress?
-    @Published private(set) var batchResults: [BatchInstallResult] = []
-    @Published private(set) var availableLanguages: [String] = []
+@Observable
+final class RepositoriesModel {
+    private(set) var saved: [IosRepository] = []
+    private(set) var catalogs: [String: IosRepositoryCatalog] = [:] { didSet { rebuildRows() } }
+    private(set) var repositoryErrors: [String: String] = [:]
+    private(set) var isRefreshing = false
+    private(set) var activeID: String? { didSet { rebuildRows() } }
+    private(set) var error: String?
+    private(set) var status: String?
+    private(set) var busy = false
+    private(set) var installed: [InstalledExtension] = [] { didSet { rebuildRows() } }
+    private(set) var rows: [ExtensionSummary] = []
+    private(set) var updatesCount: Int = 0
+    private(set) var batchProgress: BatchUpdateProgress?
+    private(set) var batchResults: [BatchInstallResult] = []
+    private(set) var availableLanguages: [String] = []
     private(set) var repositoryRows: [String: [ExtensionSummary]] = [:]
     private(set) var siteIndex = InstalledSiteIndex()
-    private var store: IosRepositories?
-    private weak var sources: SourcesModel?
-    private var displayMetadata = RepositoriesModel.readDisplayMetadata()
-    private var hasInstalledSnapshot = false
-    private var batchCancelled = false
+    // Plumbing that no view reads.
+    @ObservationIgnored private var store: IosRepositories?
+    @ObservationIgnored private weak var sources: SourcesModel?
+    @ObservationIgnored private var displayMetadata = RepositoriesModel.readDisplayMetadata()
+    @ObservationIgnored private var hasInstalledSnapshot = false
+    @ObservationIgnored private var batchCancelled = false
     private static let lastCheckKey = "extensions.lastCheckTimestamp"
     private static let checkInterval: TimeInterval = 12 * 3600
 

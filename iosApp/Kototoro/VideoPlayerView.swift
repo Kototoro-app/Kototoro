@@ -471,7 +471,7 @@ final class VideoPlayerModel: ObservableObject {
 /// seconds of playback, always shown while paused. PiP and AirPlay use the system controllers.
 struct VideoPlayerView: View {
     private let controlDiameter: CGFloat = 44
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @StateObject private var model: VideoPlayerModel
     @Environment(\.dismiss) private var dismiss

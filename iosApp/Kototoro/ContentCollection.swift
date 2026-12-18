@@ -238,11 +238,11 @@ struct ContentCollection<Destination: View, Actions: View>: View {
     @ViewBuilder let destination: (ContentItem) -> Destination
     @ViewBuilder let actions: (ContentItem) -> Actions
 
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @EnvironmentObject private var downloads: DownloadedContent
     @ObservedObject private var tagFilter = TagFilterStore.shared
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
-    @EnvironmentObject private var sourcesModel: SourcesModel
+    @Environment(SourcesModel.self) private var sourcesModel
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(AdultContentFilter.Target.favourites.rawValue) private var hideAdultFavourites = false
     @AppStorage(AdultContentFilter.Target.suggestions.rawValue) private var hideAdultSuggestions = false

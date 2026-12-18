@@ -3,13 +3,13 @@ import KototoroShared
 
 struct ContentView: View {
     private enum MainTab: Hashable { case browse, library, records, settings, search }
-    @ObservedObject var library: LibraryModel
-    @StateObject private var sources = SourcesModel.shared
+    var library: LibraryModel
+    @State private var sources = SourcesModel.shared
     @StateObject private var storage = ReaderStorageModel()
     @StateObject private var downloads = ReaderDownloadQueue(
         file: NativeSourceTransport.downloadQueueFile
     )
-    @StateObject private var repositories = RepositoriesModel()
+    @State private var repositories = RepositoriesModel()
     @Environment(\.scenePhase) private var scenePhase
     @State private var incomingLink: IncomingRepositoryLink?
     @State private var openedFileMessage: String?
@@ -74,12 +74,12 @@ struct ContentView: View {
             guard let latest, let runtime = sources.runtime else { return }
             ContinueReadingCover.shared.image = try? await CoverImage.image(runtime: runtime, content: latest.content)
         }
-        .environmentObject(library)
-        .environmentObject(sources)
+        .environment(library)
+        .environment(sources)
         .environmentObject(downloads)
         .environmentObject(downloads.downloaded)
         .environmentObject(storage)
-        .environmentObject(repositories)
+        .environment(repositories)
         .task(id: library.library != nil) {
             await library.googleDrive.sync(library, trigger: .launch)
         }
@@ -140,12 +140,12 @@ struct ContentView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("完成") { incomingLink = nil } } }
             }
             // A sheet on this modifier chain sits outside the injected environment; pass the models explicitly.
-            .environmentObject(library)
-            .environmentObject(sources)
+            .environment(library)
+            .environment(sources)
             .environmentObject(downloads)
             .environmentObject(downloads.downloaded)
             .environmentObject(storage)
-            .environmentObject(repositories)
+            .environment(repositories)
         }
         .task(id: library.library == nil) {
             guard let database = library.library else { return }
@@ -183,7 +183,7 @@ struct FavouriteCategoryRequest: Identifiable {
 struct FavouriteCategoriesView: View {
     let contents: [IosSourceContent]
     let onSaved: (() -> Void)?
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var memberships: [String: Set<Int32>] = [:]
     @State private var changes: [Int32: Bool] = [:]

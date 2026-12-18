@@ -1402,7 +1402,7 @@ struct SourceReaderView: View {
     private let controlDiameter: CGFloat = 44
     @StateObject private var model: SourceReaderModel
     @StateObject private var settings: ReaderSettings
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

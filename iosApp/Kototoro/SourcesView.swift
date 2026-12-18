@@ -1,14 +1,16 @@
-import Combine
 import KototoroShared
+import Observation
 import SwiftUI
 
 /// Owns the routed source runtime for the app's lifetime: Apple CMS sites run natively, extensions use the JVM.
+/// Observed property by property, so a view redraws only for the values its body read.
 @MainActor
-final class SourcesModel: ObservableObject {
+@Observable
+final class SourcesModel {
     /// The app's one runtime: the scene and the background update check share it, so the JVM session opens once.
     static let shared = SourcesModel()
 
-    @Published private(set) var sources: [IosSource] = [] {
+    private(set) var sources: [IosSource] = [] {
         didSet {
             catalog = sources.map(SourceFacts.init)
             byName = Dictionary(catalog.map { ($0.name, $0.source) }, uniquingKeysWith: { first, _ in first })
@@ -35,16 +37,16 @@ final class SourcesModel: ObservableObject {
         )
     }
 
-    @Published private(set) var catalogRevision = 0
-    @Published private(set) var extensionError: String?
-    @Published private(set) var error: String?
-    @Published private(set) var isLoading = false
-    @Published private(set) var runtime: IosSources?
+    private(set) var catalogRevision = 0
+    private(set) var extensionError: String?
+    private(set) var error: String?
+    private(set) var isLoading = false
+    private(set) var runtime: IosSources?
     /// Shared source switches, pins, manual positions and usage metrics; absent rows use defaults.
-    @Published private(set) var settings: [String: IosSourceSetting] = [:] { didSet { revision += 1 } }
-    nonisolated(unsafe) private var ownedRuntime: IosSources?
-    private var videoSources: IosVideoSources?
-    private var library: IosLibrary?
+    private(set) var settings: [String: IosSourceSetting] = [:] { didSet { revision += 1 } }
+    @ObservationIgnored nonisolated(unsafe) private var ownedRuntime: IosSources?
+    @ObservationIgnored private var videoSources: IosVideoSources?
+    @ObservationIgnored private var library: IosLibrary?
     private let appVersion = max(
         1, Int32(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1") ?? 1
     )
@@ -72,7 +74,9 @@ final class SourcesModel: ObservableObject {
         var pins: [IosSource] = []
         var hasOnlineSource = false
     }
-    private var inventoryCache: (key: String, inventory: BrowseInventory)?
+    /// Written while a view's body reads `browseInventory`, so it must not be observed: a tracked write there would
+    /// invalidate the reading view again.
+    @ObservationIgnored private var inventoryCache: (key: String, inventory: BrowseInventory)?
 
     /// One Kotlin catalog pass per settings/catalog revision, not per hero or recommendation refresh.
     /// Global availability must not depend on the selected Space or the content-source page's filters.
@@ -377,7 +381,7 @@ enum SourceSort: String, CaseIterable, Identifiable {
 struct SourcesView: View {
     /// Held without observing here: the home page observes what it shows, and the preview sheet only reads it.
     let library: LibraryModel
-    @ObservedObject var model: SourcesModel
+    var model: SourcesModel
     /// The tracking work opened from the home, pushed as a full details page.
     @State private var trackingWork: TrackingPreviewSelection?
     /// Content types hidden by the former display-menu toggles; migrated once into the page's kind switch.
@@ -428,7 +432,7 @@ struct SourceCatalogView: View {
     /// Held without observing: the library publishes often (update checks, refreshes) and every publish would rebuild
     /// and re-diff the whole source list mid-scroll; only actions read it.
     let library: LibraryModel
-    @ObservedObject var model: SourcesModel
+    var model: SourcesModel
     @State private var query = ""
     /// [query] once typing pauses: every applied query filters and regroups the whole catalog.
     @State private var appliedQuery = ""

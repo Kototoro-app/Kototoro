@@ -138,7 +138,7 @@ final class GoogleDriveSyncModel: ObservableObject {
 
 struct GoogleDriveSyncView: View {
     @ObservedObject var model: GoogleDriveSyncModel
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @AppStorage(GoogleDriveSyncModel.onStartKey) private var syncOnStart = false
     @AppStorage(GoogleDriveSyncModel.backgroundIntervalKey) private var backgroundInterval = 0
 

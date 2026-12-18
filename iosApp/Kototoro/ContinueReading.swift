@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Ongoing reading in the tab bar bottom accessory; hidden when there is nothing to resume.
 struct ContinueReadingAccessory: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
@@ -78,8 +78,8 @@ enum ContinueReadingDetail {
 
 private struct ContinueReadingPresentation: ViewModifier {
     @Binding var opened: CategoryContent?
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @EnvironmentObject private var downloads: ReaderDownloadQueue
 
     func body(content: Content) -> some View {
@@ -96,8 +96,8 @@ private struct ContinueReadingPresentation: ViewModifier {
                         }
                 }
                 // A cover sits outside the injected environment; pass the models explicitly.
-                .environmentObject(library)
-                .environmentObject(sources)
+                .environment(library)
+                .environment(sources)
                 .environmentObject(downloads)
                 .environmentObject(downloads.downloaded)
             }

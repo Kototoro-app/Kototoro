@@ -19,7 +19,7 @@ extension EnvironmentValues {
 /// One quiet row below the lead, shared by local and tracking homes. No discovery or package controls here.
 struct BrowseSourceShortcuts: View {
     let kind: String?
-    @EnvironmentObject private var model: SourcesModel
+    @Environment(SourcesModel.self) private var model
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
@@ -81,9 +81,9 @@ struct BrowseSourceShortcuts: View {
 /// Everything here follows the selected tracking site; “接下来” lives on the records page and “为你推荐” on the library
 /// page. A site section's “全部” opens that section on the discovery page; the sources list sits behind “内容源”.
 struct BrowseHomeView: View {
-    @ObservedObject var model: SourcesModel
+    var model: SourcesModel
     let onPreview: (IosTrackingItem) -> Void
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -2151,7 +2151,7 @@ private struct TrackingPersonalRecommendationsView: View {
     let mediaKind: String
     let caption: String
     @ObservedObject var accounts: TrackingAccountsModel
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var items: [IosTrackingItem] = []
     @State private var page: Int32 = 0

@@ -140,7 +140,7 @@ private struct TrackingSuggestionSourceSettingsView: View {
         let targets: [IosSource]
     }
 
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(SourcesModel.self) private var sources
     @AppStorage(TrackingSuggestionPreferences.enabledKey) private var enabled = true
     @AppStorage(TrackingSuggestionPreferences.excludedKey) private var storedSources = "{}"
     @AppStorage(TrackingSuggestionPreferences.includedKey) private var storedIncluded = "{}"
@@ -346,7 +346,7 @@ private struct TrackingSuggestionSourceSettingsView: View {
 
 /// Public catalog search and the metadata authority of a source work share the same picker.
 struct TrackingSitesView: View {
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
     var content: IosSourceContent? = nil
     var initialMediaKind = "MANGA"
@@ -914,8 +914,8 @@ struct TrackingItemPreview: View {
     @State private var error: String?
     @State private var loading = true
     @State private var saving = false
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @State private var choosingWork = false
     @State private var searchingWork = false
     @State private var sourceQuery = ""
@@ -1576,7 +1576,7 @@ struct TmdbApiKeyView: View {
 struct TrackingLocalWorkPicker: View {
     let mediaKind: String
     let onSelect: (IosSourceContent) -> Void
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
@@ -1619,8 +1619,8 @@ private struct TrackingPanelSheet: Identifiable {
 /// The works a title is bound to — the source's own plus each tracker's — as compact covers or rows. Tapping one makes
 /// it the data the details page shows; the menu manages that tracker's progress, opens the site or removes the link.
 struct TrackingBindingsPanel: View {
-    @EnvironmentObject private var library: LibraryModel
-    @EnvironmentObject private var sources: SourcesModel
+    @Environment(LibraryModel.self) private var library
+    @Environment(SourcesModel.self) private var sources
     @AppStorage("tracking.bindings.layout") private var layout = "grid"
     let content: IosSourceContent
     let bindings: [IosTrackingItem]

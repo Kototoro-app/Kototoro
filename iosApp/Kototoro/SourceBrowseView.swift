@@ -200,8 +200,8 @@ final class SourceBrowseModel: ObservableObject {
 
 struct SourceBrowseView: View {
     @StateObject private var model: SourceBrowseModel
-    @EnvironmentObject private var sources: SourcesModel
-    @EnvironmentObject private var library: LibraryModel
+    @Environment(SourcesModel.self) private var sources
+    @Environment(LibraryModel.self) private var library
     @Environment(\.isSearching) private var isSearching
     @State private var editingFilter = false
     @State private var settingsOpen = false
