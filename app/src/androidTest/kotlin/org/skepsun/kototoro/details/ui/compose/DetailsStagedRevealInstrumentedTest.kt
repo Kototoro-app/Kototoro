@@ -272,7 +272,7 @@ class DetailsStagedRevealInstrumentedTest {
                                         DetailsCoverFrame(
                                             coverModel = image,
                                             contentDescription = "Novel cover",
-                                            showNsfwBadge = false,
+                                            showNsfwBadge = true,
                                             sharedElementKey = "novel_shadow_key",
                                             onClick = { coverClicks.incrementAndGet() },
                                             isBookCover = true,
@@ -301,6 +301,27 @@ class DetailsStagedRevealInstrumentedTest {
             val bitmap = captureWindow(scenario)
             try {
                 val rect = requireNotNull(coverBounds.get())
+                // Check the rendered background, not the layout wrapper, which is intentionally cover-sized.
+                var minBadgeX = bitmap.width
+                var maxBadgeX = -1
+                var minBadgeY = bitmap.height
+                var maxBadgeY = -1
+                for (y in rect.top.toInt().coerceAtLeast(0) until rect.bottom.toInt().coerceAtMost(bitmap.height)) {
+                    for (x in rect.left.toInt().coerceAtLeast(0) until rect.right.toInt().coerceAtMost(bitmap.width)) {
+                        val color = bitmap.getPixel(x, y)
+                        if (color == android.graphics.Color.rgb(212, 50, 44)) {
+                            minBadgeX = minOf(minBadgeX, x)
+                            maxBadgeX = maxOf(maxBadgeX, x)
+                            minBadgeY = minOf(minBadgeY, y)
+                            maxBadgeY = maxOf(maxBadgeY, y)
+                        }
+                    }
+                }
+                assertTrue("Expected the adult badge in the settled frame", maxBadgeX >= minBadgeX)
+                assertTrue("Adult badge must stay at the bottom end of the cover",
+                    minBadgeX > rect.center.x && minBadgeY > rect.center.y)
+                assertTrue("Adult badge must not inherit the cover height",
+                    maxBadgeY - minBadgeY < rect.height / 3f)
                 val centerX = rect.center.x.toInt().coerceIn(0, bitmap.width - 1)
                 var minBelowLuminance = 1f
                 val startY = (rect.bottom + 2f).toInt().coerceIn(0, bitmap.height - 1)

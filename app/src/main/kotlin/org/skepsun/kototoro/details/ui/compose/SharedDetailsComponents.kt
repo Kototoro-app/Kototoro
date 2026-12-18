@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -82,6 +83,15 @@ import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabl
 import androidx.compose.ui.tooling.preview.Preview
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
+
+/** Keep artwork-sized minimum constraints out of the painted and interactive badge bounds. */
+@Composable
+private fun BoxScope.detailsCornerBadge(alignment: Alignment): Modifier =
+    Modifier
+        .align(alignment)
+        .detailsReveal(RevealGroup.Frame)
+        .padding(8.dp)
+        .wrapContentSize(alignment)
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -369,13 +379,7 @@ fun DetailsCoverFrame(
                 }
                 val badgeShape = RoundedCornerShape(12.dp)
                 Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .detailsReveal(RevealGroup.Frame)
-                        .padding(8.dp)
-                        // The staged cover passes its minimum width to overlays.
-                        // Keep only the score itself painted and clickable.
-                        .wrapContentSize(Alignment.TopEnd)
+                    modifier = detailsCornerBadge(Alignment.TopEnd)
                         .then(
                             if (onTopBadgeClick != null) {
                                 Modifier
@@ -423,10 +427,7 @@ fun DetailsCoverFrame(
             }
             if (showNsfwBadge) {
                 Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .detailsReveal(RevealGroup.Frame)
-                        .padding(8.dp),
+                    modifier = detailsCornerBadge(Alignment.BottomEnd),
                     shape = RoundedCornerShape(10.dp),
                     color = Color(0xFFD4322C),
                     contentColor = Color.White,
