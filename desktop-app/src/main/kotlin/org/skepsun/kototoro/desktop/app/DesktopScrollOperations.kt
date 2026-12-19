@@ -75,10 +75,10 @@ internal class DesktopScrollOperations(private val state: MutableStateFlow<Deskt
         }
     }
 
-    fun report(chapterId: Long, first: Int, offset: Float, last: Int, atEnd: Boolean) {
+    fun report(chapterId: Long, navigation: Long, first: Int, offset: Float, last: Int, atEnd: Boolean) {
         if (!offset.isFinite() || offset < 0f) return
         state.update {
-            if (!accepts(it, chapterId) || it.busy || first !in it.pages.indices || last !in first..it.pages.lastIndex ||
+            if (!accepts(it, chapterId) || it.readerNavigation != navigation || it.busy || first !in it.pages.indices || last !in first..it.pages.lastIndex ||
                 (first..last).any { position -> it.pages[position].id !in it.readerImages ||
                     it.pages[position].id in it.readerFailedPages }) it else {
                 it.copy(pageIndex = first, readerScroll = offset, readerLastVisible = last,
@@ -98,7 +98,7 @@ internal class DesktopScrollOperations(private val state: MutableStateFlow<Deskt
         if (!accepts(snapshot, chapter.id) || !snapshot.readerScrollReady) return
         val content = snapshot.content ?: return
         // Android's incognito session keeps the position on screen only.
-        if (!snapshot.savesProgress) return
+        if (!snapshot.savesReaderPosition) return
         val position = Position(content.id, chapter.id, snapshot.pageIndex, snapshot.readerScroll, snapshot.readerLastVisible)
         if (position == lastSaved) return
         session.library.recordPage(content, chapter, position.first, snapshot.pages.size, position.last, position.offset)

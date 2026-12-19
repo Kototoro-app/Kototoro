@@ -284,6 +284,16 @@ class DesktopAppTest {
     }
 
     @Test
+    fun `Windows reader saves only the page where the offline scrubber is released`() {
+        probe("reader-scrub", directory.resolve("offline scrub reader"), seconds = 90)
+    }
+
+    @Test
+    fun `Windows continuous reader does not flush a scrub preview or a stale viewport`() {
+        probe("reader-strip-scrub", directory.resolve("offline strip scrub reader"), seconds = 90)
+    }
+
+    @Test
     fun `Windows browser UI opens an interactive page synchronizes cookies and keeps its live session`() {
         assumeTrue(Files.isRegularFile(Path.of(System.getProperty("kototoro.desktop.bridge.exe"))),
             "Windows WebView2 bridge must be built")
