@@ -53,6 +53,21 @@ def main():
     header = {"meta": {"name": "SwiftUI 体验仓库", "shortName": "UI", "website": "http://127.0.0.1:8766/ui/"},
               "index_v2": "index.min.json"}
     (ui / "repo.json").write_text(json.dumps(header, ensure_ascii=False), encoding="utf-8")
+    # A longer catalog-only fixture with no adult entries, so the management lists scroll under the default
+    # filters on every device size (the search drawer regression needs more rows than one iPad screen).
+    scroll = ui / "scroll"
+    scroll.mkdir(exist_ok=True)
+    scroll_entries = [
+        {"name": f"滚动扩展 {i:02d}", "pkg": f"fixture.scroll.e{i:02d}", "version": "1.0.0", "code": 10,
+         "apk": "unused.apk", "nsfw": 0,
+         "sources": [{"id": str(1000 + i), "name": f"滚动来源 {i:02d}", "lang": "zh"}]}
+        for i in range(24)
+    ]
+    (scroll / "index.min.json").write_text(json.dumps(scroll_entries, ensure_ascii=False), encoding="utf-8")
+    scroll_header = {"meta": {"name": "滚动体验仓库", "shortName": "Scroll",
+                              "website": "http://127.0.0.1:8766/ui/scroll/"},
+                     "index_v2": "index.min.json"}
+    (scroll / "repo.json").write_text(json.dumps(scroll_header, ensure_ascii=False), encoding="utf-8")
     server = ThreadingHTTPServer(("127.0.0.1", 8766), partial(SimpleHTTPRequestHandler, directory=str(root)))
     print("Repository fixture: http://127.0.0.1:8766/index.min.json", flush=True)
     try:
