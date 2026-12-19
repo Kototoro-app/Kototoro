@@ -24,6 +24,19 @@ import org.skepsun.kototoro.parsers.model.RATING_UNKNOWN
 
 // ============ SManga <-> Content ============
 
+/** Map extension ABI ratings to the app's three levels without overriding source/genre policy. */
+internal fun SManga.readKotoContentRating(): ContentRating? = try {
+    when (contentRating) {
+        SManga.ContentRating.SAFE, SManga.ContentRating.Everyone -> ContentRating.SAFE
+        SManga.ContentRating.SUGGESTIVE, SManga.ContentRating.Teen -> ContentRating.SUGGESTIVE
+        SManga.ContentRating.ADULT, SManga.ContentRating.Mature, SManga.ContentRating.Adults -> ContentRating.ADULT
+        null -> null
+    }
+} catch (e: NoSuchMethodError) {
+    // Legacy extension implementations may not have the rating getter.
+    null
+}
+
 /**
  * Convert Mihon SManga to Kototoro Content.
  */
@@ -94,21 +107,8 @@ fun SManga.toKotoContent(
         url = stableUrl,
         publicUrl = if (publicUrl.isNotBlank()) publicUrl else absolutePublicUrl,
         rating = calculatedRating,
-        contentRating = run {
-            val explicitRating = try {
-                when (contentRating) {
-                    SManga.ContentRating.SAFE -> ContentRating.SAFE
-                    SManga.ContentRating.SUGGESTIVE -> ContentRating.SUGGESTIVE
-                    SManga.ContentRating.ADULT -> ContentRating.ADULT
-                    else -> null
-                }
-            } catch (e: NoSuchMethodError) {
-                null
-            }
-
-            MihonModelRules.contentRating(source.isNsfw, explicitRating?.name, safeGenres.orEmpty())
-                ?.let(ContentRating::valueOf)
-        },
+        contentRating = MihonModelRules.contentRating(source.isNsfw, readKotoContentRating()?.name, safeGenres.orEmpty())
+            ?.let(ContentRating::valueOf),
         coverUrl = absoluteThumbnailUrl,
         largeCoverUrl = safeBanner ?: absoluteThumbnailUrl,
         tags = safeGenres?.mapNotNull { genreName: String ->
