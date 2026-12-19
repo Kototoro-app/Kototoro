@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
 import org.skepsun.kototoro.desktop.runtime.DesktopRuntime
@@ -23,8 +24,12 @@ internal object DesktopReaderProbe {
         try {
             if (mode != "reader-read") runBlocking { controller.importJar(Path.of(args[6])).join() }
             check(session.startupErrors.isEmpty()) { session.startupErrors.joinToString() }
-            runDesktopComposeUiTest(width = if (mode == "reader-read") 920 else 1260,
-                height = if (mode == "reader-read") 620 else 850) {
+            val width = when (mode) {
+                "reader-read" -> 920
+                "reader-adaptive-width-narrow" -> 620
+                else -> 1260
+            }
+            runDesktopComposeUiTest(width = width, height = if (mode == "reader-read") 620 else 850) {
                 setContent { DesktopApp(controller) }
                 fun settled(allowError: Boolean = false) {
                     waitUntil(timeoutMillis = 15_000) { !controller.state.value.busy }
@@ -82,6 +87,31 @@ internal object DesktopReaderProbe {
                 settled()
                 val chapters = requireNotNull(controller.state.value.content?.chapters)
                 check(chapters.size == 2)
+                if (mode.startsWith("reader-adaptive-width-")) {
+                    val settings = controller.state.value.readerSettings.copy(
+                        mode = DesktopReaderMode.CONTINUOUS, readerModeDetection = false,
+                    )
+                    runBlocking { controller.readerSettings(settings).join() }
+                    onNodeWithTag("preview-read").performClick()
+                    waitUntil(timeoutMillis = 15_000) { controller.state.value.readerScrollReady }
+                    settled()
+                    val viewport = onNodeWithTag("reader-viewport").fetchSemanticsNode().boundsInRoot
+                    val available = viewport.width - with(density) { 16.dp.roundToPx() }
+                    val cap = with(density) { AUTO_WEBTOON_MAX_WIDTH_DP.dp.roundToPx() }
+                    if (mode.endsWith("wide")) check(available > cap) else check(available < cap)
+                    fun verifyStrip(expectedWidth: Float) {
+                        val strip = onNodeWithTag("reader-scroll-list").fetchSemanticsNode().boundsInRoot
+                        val expectedLeft = viewport.left + (available - expectedWidth) / 2f
+                        check(kotlin.math.abs(strip.width - expectedWidth) <= 2f) { "Width: $strip vs $expectedWidth" }
+                        check(kotlin.math.abs(strip.left - expectedLeft) <= 2f) { "Position: $strip vs $expectedLeft" }
+                    }
+                    verifyStrip(minOf(available, cap.toFloat()))
+                    snapshot("auto")
+                    runBlocking { controller.readerSettings(settings.copy(webtoonWidthPercent = 100)).join() }
+                    settled()
+                    verifyStrip(available)
+                    return@runDesktopComposeUiTest
+                }
                 if (mode == "reader-scrub" || mode == "reader-strip-scrub") {
                     val strip = mode == "reader-strip-scrub"
                     val chapter = chapters.first()
