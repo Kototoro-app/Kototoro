@@ -278,6 +278,41 @@ final class SuggestionsTests: XCTestCase {
     }
 
     @MainActor
+    func testGlobalSearchNoResultsOffersFilterRetryAndSources() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // Hide every content type so the search has no target sources and reaches the no-results state deterministically.
+        app.launchArguments = ["-search.kinds", "MANGA,NOVEL,VIDEO"]
+        app.launch()
+        app.mainTab("搜索").tap()
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+        search.tap()
+        search.typeText("没有结果的作品P1测试\n")
+        let noResults = app.descendants(matching: .any)["search.noResults"].firstMatch
+        XCTAssertTrue(noResults.waitForExistence(timeout: 10), app.debugDescription)
+        let filter = app.descendants(matching: .any)["search.noResults.filter"].firstMatch
+        let retry = app.descendants(matching: .any)["search.noResults.retry"].firstMatch
+        let sources = app.descendants(matching: .any)["search.noResults.sources"].firstMatch
+        if app.keyboards.firstMatch.exists { app.swipeDown() }
+        XCTAssertTrue(filter.waitForExistence(timeout: 5) && filter.isHittable, app.debugDescription)
+        XCTAssertTrue(retry.exists && retry.isHittable, app.debugDescription)
+        XCTAssertTrue(sources.exists && sources.isHittable, app.debugDescription)
+
+        filter.tap()
+        XCTAssertTrue(app.switches["仅搜索置顶来源"].waitForExistence(timeout: 5)
+                      || app.buttons["仅搜索置顶来源"].waitForExistence(timeout: 5))
+        app.navigationBars.firstMatch.tap()
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        retry.tap()
+        XCTAssertTrue(noResults.waitForExistence(timeout: 10), app.debugDescription)
+
+        sources.tap()
+        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10), app.debugDescription)
+        attach(app, "全局搜索无结果入口")
+    }
+
+    @MainActor
     func testWebsiteDetailsSearchesSourcesAndOpensTheBoundWork() async throws {
         let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
         guard (try? await URLSession.shared.data(for: health)) != nil else {

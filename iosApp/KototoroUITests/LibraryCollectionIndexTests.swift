@@ -57,6 +57,50 @@ final class LibraryCollectionIndexTests: XCTestCase {
         XCTAssertEqual(index.slice(mediaKind: nil).categoryCounts, [2: 1])
     }
 
+    func testNilCategoryReturnsWholeSpaceWhileMissingCategoryIsEmpty() {
+        let index = makeIndex([
+            Entry(id: 1, kind: "VIDEO", categories: [1]),
+            Entry(id: 2, kind: "VIDEO", categories: [2]),
+        ])
+        let video = index.slice(mediaKind: "VIDEO")
+        XCTAssertEqual(video.entries(in: nil).map(\.id), [1, 2])
+        XCTAssertEqual(video.entries(in: 2).map(\.id), [2])
+        XCTAssertTrue(video.entries(in: 3).isEmpty,
+                      "Other categories having works must not fall back to the whole space")
+        XCTAssertTrue(index.slice(mediaKind: "MANGA").entries(in: 1).isEmpty)
+    }
+
+    func testRemovingLastWorkLeavesSelectedCategoryEmptyAndAllStillAvailable() {
+        let before = makeIndex([
+            Entry(id: 1, kind: "VIDEO", categories: [1]),
+            Entry(id: 2, kind: "VIDEO", categories: [2]),
+        ])
+        XCTAssertEqual(before.slice(mediaKind: "VIDEO").entries(in: 1).map(\.id), [1])
+        let after = makeIndex([
+            Entry(id: 2, kind: "VIDEO", categories: [2]),
+        ])
+        let video = after.slice(mediaKind: "VIDEO")
+        XCTAssertTrue(video.entries(in: 1).isEmpty)
+        XCTAssertEqual(video.entries(in: nil).map(\.id), [2])
+        XCTAssertEqual(video.categoryCounts[1], nil)
+    }
+
+    func testVisibleSelectionExcludesHiddenItemsAndKeepsOtherPages() {
+        let visible = [
+            Entry(id: 1, kind: "VIDEO", categories: [1]),
+            Entry(id: 2, kind: "VIDEO", categories: [1]),
+        ]
+        let hidden = Entry(id: 3, kind: "VIDEO", categories: [1])
+        let visibleKeys = LibrarySelectionScope.keys(visible, key: { "video-\($0.id)" })
+        let selected = BatchSelection.toggling(visible: visibleKeys, in: ["video-9"])
+        XCTAssertEqual(selected, ["video-1", "video-2", "video-9"])
+        XCTAssertFalse(selected.contains("video-\(hidden.id)"))
+        let summary = LibrarySelectionScope.summary(visible: visible, selected: selected, key: { "video-\($0.id)" })
+        XCTAssertEqual(summary.selected, 2)
+        XCTAssertEqual(summary.other, 1)
+        XCTAssertTrue(LibrarySelectionScope.keys([Entry](), key: { "video-\($0.id)" }).isEmpty)
+    }
+
     private func makeIndex(_ entries: [Entry]) -> LibraryCollectionIndex<Entry> {
         LibraryCollectionIndex(entries: entries, mediaKind: { $0.kind }, categoryIDs: { $0.categories })
     }

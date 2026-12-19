@@ -972,6 +972,51 @@ final class LocalImportTests: XCTestCase {
         attach("普通分页跨章与首末章停止")
     }
 
+    @MainActor
+    func testProgressJumpAndManualChapterSwitchOfferReturnToOrigin() throws {
+        importFile(source: "LOCAL", file: "fixture_reader_paged", reuse: true)
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30))
+        _ = revealChapter(in: app, timeout: 30)
+        app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "chapter.", "01"
+        )).firstMatch.tap()
+        XCTAssertTrue(app.images["reader.image"].firstMatch.waitForExistence(timeout: 30))
+        selectReaderMode("默认（从左到右）")
+        selectReaderAnimation("禁用")
+        let canvas = app.scrollViews["reader.canvas"]
+        app.sliders["reader.progress"].adjust(toNormalizedSliderPosition: 0)
+        waitForPage("1")
+        dragPage(canvas, forward: true)
+        waitForPage("2")
+        XCTAssertFalse(app.buttons["reader.returnToOrigin"].exists, "普通翻页不应产生返回原位记录")
+
+        app.sliders["reader.progress"].adjust(toNormalizedSliderPosition: 0.5)
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (app.staticTexts["reader.currentPage"].value as? String) != "2"
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 15), .completed)
+        let returnButton = app.buttons["reader.returnToOrigin"]
+        XCTAssertTrue(returnButton.waitForExistence(timeout: 5))
+        returnButton.tap()
+        waitForPage("2")
+        XCTAssertFalse(returnButton.exists)
+
+        app.buttons["reader.chapters"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["reader.chapterPanel"].waitForExistence(timeout: 5))
+        let second = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "reader.chapter.", "02"
+        )).firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 10), app.debugDescription)
+        second.tap()
+        waitForReaderChapter("02")
+        XCTAssertTrue(returnButton.waitForExistence(timeout: 5))
+        returnButton.tap()
+        waitForReaderChapter("01")
+        waitForPage("2")
+        XCTAssertFalse(returnButton.exists)
+        attach("进度跳转与手动跨章返回原位")
+    }
+
     private func openChapterWindowFixture() {
         importFile(source: "LOCAL", file: "fixture_reader_chapters", reuse: true)
         XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30))

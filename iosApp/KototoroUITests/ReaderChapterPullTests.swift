@@ -74,4 +74,22 @@ final class ReaderChapterPullTests: XCTestCase {
         XCTAssertEqual(ReaderChapterPull.resolve(distance: -100, atStart: true, atEnd: false, threshold: threshold),
                        .previous)
     }
+
+    func testScrubClampsPagesAndDisablesWhenThereIsNothingToScrub() {
+        XCTAssertEqual(ReaderScrubPolicy.clamp(-3, pageCount: 8), 0)
+        XCTAssertEqual(ReaderScrubPolicy.clamp(3, pageCount: 8), 3)
+        XCTAssertEqual(ReaderScrubPolicy.clamp(20, pageCount: 8), 7)
+        XCTAssertEqual(ReaderScrubPolicy.clamp(4, pageCount: 0), 0)
+        XCTAssertTrue(ReaderScrubPolicy.canScrub(pageCount: 2, isLoading: false))
+        XCTAssertFalse(ReaderScrubPolicy.canScrub(pageCount: 1, isLoading: false))
+        XCTAssertFalse(ReaderScrubPolicy.canScrub(pageCount: 2, isLoading: true))
+    }
+
+    func testScrubCommitsOnlyAChangedPreview() {
+        XCTAssertNil(ReaderScrubPolicy.commitTarget(preview: nil, current: 2, pageCount: 8))
+        XCTAssertNil(ReaderScrubPolicy.commitTarget(preview: 2, current: 2, pageCount: 8))
+        XCTAssertEqual(ReaderScrubPolicy.commitTarget(preview: 5, current: 2, pageCount: 8), 5)
+        XCTAssertEqual(ReaderScrubPolicy.commitTarget(preview: 99, current: 2, pageCount: 8), 7)
+        XCTAssertEqual(ReaderScrubPolicy.commitTarget(preview: -1, current: 2, pageCount: 8), 0)
+    }
 }

@@ -293,7 +293,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
         VStack(spacing: 12) {
             collection(shown)
             if shown.count < items.count {
-                Label("已按标签黑名单隐藏 \(items.count - shown.count) 部", systemImage: "eye.slash")
+                Label("已按当前规则隐藏 \(items.count - shown.count) 部", systemImage: "eye.slash")
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("\(identifierPrefix)hiddenByTags")
                     // Paging asks for more when the caller's last work appears; when that one is hidden (or a whole

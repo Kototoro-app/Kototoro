@@ -4,6 +4,12 @@ struct LibraryCollectionIndex<Entry> {
         fileprivate(set) var entries: [Entry] = []
         fileprivate(set) var categoryCounts: [Int32: Int] = [:]
         fileprivate(set) var byCategory: [Int32: [Entry]] = [:]
+
+        /// `nil` is the whole space; an explicit category with no works is empty, never the whole space.
+        func entries(in category: Int32?) -> [Entry] {
+            guard let category else { return entries }
+            return byCategory[category] ?? []
+        }
     }
 
     let availableKinds: Set<String>
@@ -33,5 +39,19 @@ struct LibraryCollectionIndex<Entry> {
     func slice(mediaKind: String?) -> Slice {
         guard let mediaKind else { return all }
         return byKind[mediaKind] ?? Slice()
+    }
+}
+
+/// Selection scope for the works currently visible on one library page. Choices made under other filters or
+/// categories stay in `selected` and are kept across pages for bulk actions and counts.
+enum LibrarySelectionScope {
+    static func keys<Item>(_ visible: [Item], key: (Item) -> String) -> Set<String> {
+        Set(visible.map(key))
+    }
+
+    static func summary<Item>(visible: [Item], selected: Set<String>,
+                              key: (Item) -> String) -> (selected: Int, other: Int) {
+        let visibleKeys = keys(visible, key: key)
+        return (visibleKeys.intersection(selected).count, selected.subtracting(visibleKeys).count)
     }
 }

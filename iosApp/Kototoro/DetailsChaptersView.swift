@@ -80,13 +80,11 @@ struct DetailsChaptersView: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        if !model.isVideo {
-                            Button(selecting ? "完成" : "选择") {
-                                if selecting { finishSelection() } else { editMode = .active }
-                            }
-                            .disabled(chapters.isEmpty && !selecting)
-                            .accessibilityIdentifier("details.chapters.select")
+                        Button(selecting ? "完成" : "选择") {
+                            if selecting { finishSelection() } else { editMode = .active }
                         }
+                        .disabled(chapters.isEmpty && !selecting)
+                        .accessibilityIdentifier("details.chapters.select")
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu("章节选项", systemImage: "ellipsis") {
@@ -138,8 +136,10 @@ struct DetailsChaptersView: View {
                         ToolbarSpacer(.flexible, placement: .bottomBar)
                         ToolbarItem(placement: .bottomBar) {
                             Button("下载所选（\(selectedIDs.count)）", systemImage: "arrow.down.circle") {
-                                enqueue(model.chapterList(query: "", newestFirst: newestFirst)
-                                    .filter { selectedIDs.contains($0.id) })
+                                let visible = Set(model.visibleChapters.map(\.id))
+                                enqueue(model.chapterList(query: "", newestFirst: newestFirst).filter {
+                                    selectedIDs.contains($0.id) && (!model.isVideo || visible.contains($0.id))
+                                })
                             }
                             .disabled(selectedIDs.isEmpty)
                             .buttonStyle(.borderedProminent)
@@ -156,6 +156,7 @@ struct DetailsChaptersView: View {
         .toolbar(selecting ? .visible : .hidden, for: .bottomBar)
         .toolbar(.hidden, for: .tabBar)
         .onChange(of: model.selectedBranch) { _, _ in finishSelection() }
+        .onChange(of: model.selectedLine) { _, _ in finishSelection() }
         .onChange(of: chapterOrder) { _, value in model.orderByNumber = value == "number" }
         .onChange(of: model.chapters.map(\.id)) { _, ids in selectedIDs.formIntersection(ids) }
         .navigationDestination(item: $reading) { DetailsReaderDestination(runtime: model.runtime, request: $0) }

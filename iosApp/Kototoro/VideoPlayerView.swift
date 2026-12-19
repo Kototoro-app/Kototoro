@@ -65,6 +65,24 @@ final class VideoPlayerModel: ObservableObject {
     /// An incognito session (`IncognitoGate`) records no history, progress, statistics or tracker updates.
     var incognito = false
     private var lastSavedAt = 0.0
+    fileprivate struct ProgressSnapshot {
+        let chapter: IosSourceChapter
+        let seconds: Double
+        let progress: Int
+    }
+
+    fileprivate struct ClosingState {
+        fileprivate let snapshot: ProgressSnapshot?
+        fileprivate let library: IosLibrary?
+        fileprivate let request: UUID?
+        fileprivate let player: AVPlayer?
+        fileprivate let chapterID: String
+    }
+
+    private var playbackGeneration = 0
+    private var isClosing = false
+    private var latestSaveSequence = 0
+    private var persistChain: Task<Void, Never>?
 
     init(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter) {
         self.runtime = runtime
@@ -93,6 +111,7 @@ final class VideoPlayerModel: ObservableObject {
     func load() async {
         let request = UUID()
         self.request = request
+        isClosing = false
         let selected = chapter
         isLoading = true
         error = nil
@@ -165,7 +184,10 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     func move(to target: IosSourceChapter) async {
+        let expectedPlayer = player
+        let expectedChapterID = chapter.id
         await persist()
+        guard !isClosing, chapter.id == expectedChapterID, player === expectedPlayer else { return }
         stop()
         chapter = target
         await load()
@@ -337,15 +359,101 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     func persist() async {
-        guard !incognito else { return }
-        guard position.isFinite, position > 0, let library else { return }
-        let duration = player?.currentItem?.duration.seconds ?? 0
-        let progress = duration.isFinite && duration > 0 ? min(999, Int(position / duration * 1000)) : 0
-        activity.update(library: library, chapter: chapter, index: progress, count: 1000, scroll: Float(position))
-        await activity.flush()
-        do { try await library.recordPosition(content: content, chapter: chapter, index: Int32(progress),
-                                              count: 1000, scroll: Float(position)) }
-        catch { self.error = error.localizedDescription }
+        guard !incognito, !isClosing, let library,
+              let snapshot = makeSnapshot(chapter: chapter, seconds: position, duration: currentDuration()) else { return }
+        await enqueuePersist(snapshot, library: library).value
+    }
+
+    /// Pauses and captures the final position synchronously; the view saves and cleans up asynchronously.
+    fileprivate func beginClosing() -> ClosingState {
+        let closingRequest = request
+        request = nil
+        let closingPlayer = player
+        let closingChapterID = chapter.id
+        isClosing = true
+        playbackGeneration += 1
+        player?.pause()
+        let seconds = currentPlaybackSeconds()
+        if seconds.isFinite, seconds > 0 { position = seconds }
+        let snapshot = incognito ? nil
+            : makeSnapshot(chapter: chapter, seconds: seconds, duration: currentDuration())
+        return ClosingState(snapshot: snapshot, library: library, request: closingRequest,
+                            player: closingPlayer, chapterID: closingChapterID)
+    }
+
+    /// Saves the closing snapshot, then stops only if this playback was not replaced meanwhile.
+    @discardableResult
+    fileprivate func finishClosing(_ closing: ClosingState) async -> Bool {
+        guard isCurrent(closing) else { return false }
+        if let snapshot = closing.snapshot, let library = closing.library {
+            await enqueuePersist(snapshot, library: library).value
+        }
+        guard isCurrent(closing) else { return false }
+        await finishReadingActivity()
+        guard isCurrent(closing) else { return false }
+        stop()
+        return true
+    }
+
+    private func isCurrent(_ closing: ClosingState) -> Bool {
+        guard isClosing, (request == nil || request == closing.request),
+              chapter.id == closing.chapterID else { return false }
+        switch (player, closing.player) {
+        case (nil, nil): return true
+        case let (current?, expected?): return current === expected
+        default: return false
+        }
+    }
+
+    private func currentPlaybackSeconds() -> Double {
+        let current = player?.currentTime().seconds ?? .nan
+        return current.isFinite && current > 0 ? current : position
+    }
+
+    private func currentDuration() -> Double {
+        let current = player?.currentItem?.duration.seconds ?? .nan
+        if current.isFinite, current > 0 { return current }
+        return duration.isFinite && duration > 0 ? duration : 0
+    }
+
+    private func makeSnapshot(chapter: IosSourceChapter, seconds: Double, duration: Double) -> ProgressSnapshot? {
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        let total = duration.isFinite && duration > 0 ? duration : 0
+        let progress = total > 0 ? max(0, min(999, Int(seconds / total * 1000))) : 0
+        return ProgressSnapshot(chapter: chapter, seconds: seconds, progress: progress)
+    }
+
+    private func schedulePersist() {
+        guard !incognito, !isClosing, let library,
+              let snapshot = makeSnapshot(chapter: chapter, seconds: position, duration: currentDuration()) else { return }
+        enqueuePersist(snapshot, library: library)
+    }
+
+    @discardableResult
+    private func enqueuePersist(_ snapshot: ProgressSnapshot, library: IosLibrary) -> Task<Void, Never> {
+        latestSaveSequence += 1
+        let sequence = latestSaveSequence
+        let previous = persistChain
+        let task = Task { @MainActor [weak self] in
+            if let previous { await previous.value }
+            guard let self else { return }
+            defer { if self.latestSaveSequence == sequence { self.persistChain = nil } }
+            self.activity.update(library: library, chapter: snapshot.chapter, index: snapshot.progress,
+                                 count: 1000, scroll: Float(snapshot.seconds))
+            await self.activity.flush()
+            guard sequence == self.latestSaveSequence else { return }
+            do {
+                try await library.recordPosition(content: self.content, chapter: snapshot.chapter,
+                                                 index: Int32(snapshot.progress), count: 1000,
+                                                 scroll: Float(snapshot.seconds))
+            } catch {
+                if sequence == self.latestSaveSequence, self.chapter.id == snapshot.chapter.id {
+                    self.error = error.localizedDescription
+                }
+            }
+        }
+        persistChain = task
+        return task
     }
 
     private func play(url: URL, headers: [String: String], from start: Double = 0) {
@@ -355,40 +463,56 @@ final class VideoPlayerModel: ObservableObject {
         let asset = AVURLAsset(url: url, options: headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: item)
+        isClosing = false
+        playbackGeneration += 1
+        let generation = playbackGeneration
+        self.player = player
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
                                                       queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self, time.seconds.isFinite else { return }
+                guard let self, self.playbackGeneration == generation, !self.isClosing,
+                      time.seconds.isFinite else { return }
                 self.position = time.seconds
-                if let seconds = player.currentItem?.duration.seconds, seconds.isFinite, seconds > 0 { self.duration = seconds }
+                if let seconds = self.player?.currentItem?.duration.seconds, seconds.isFinite, seconds > 0 {
+                    self.duration = seconds
+                }
                 if abs(self.position - self.lastSavedAt) >= 5 {
                     self.lastSavedAt = self.position
-                    Task { await self.persist() }
+                    self.schedulePersist()
                 }
             }
         }
         NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: item)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                guard let self, let next = self.next else { return }
-                Task { await self.move(to: next) }
+                guard let self, self.player === player, self.playbackGeneration == generation,
+                      !self.isClosing, let next = self.next else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.player === player, self.playbackGeneration == generation,
+                          !self.isClosing else { return }
+                    await self.move(to: next)
+                }
             }
             .store(in: &observers)
         player.publisher(for: \.timeControlStatus)
             .receive(on: RunLoop.main)
             .sink { [weak self] status in
-                self?.isPlaying = status != .paused
-                self?.isBuffering = status == .waitingToPlayAtSpecifiedRate
-                self?.publishNowPlaying()
-                self?.activity.setActive(status == .playing)
-                Task { await self?.persist() }
+                guard let self, self.player === player, self.playbackGeneration == generation,
+                      !self.isClosing else { return }
+                self.isPlaying = status != .paused
+                self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                self.publishNowPlaying()
+                self.activity.setActive(status == .playing)
+                self.schedulePersist()
             }
             .store(in: &observers)
         item.publisher(for: \.status)
             .receive(on: RunLoop.main)
             .sink { [weak self] status in
-                if status == .readyToPlay { Task { await self?.loadTracks(item) } }
-                guard let self, status == .failed else { return }
+                guard let self, self.player === player, self.playbackGeneration == generation,
+                      !self.isClosing else { return }
+                if status == .readyToPlay { Task { await self.loadTracks(item) } }
+                guard status == .failed else { return }
                 // Hosters go stale independently; try the episode's next stream before reporting a failure.
                 if self.streamIndex + 1 < self.streams.count {
                     self.select(stream: self.streamIndex + 1)
@@ -397,7 +521,6 @@ final class VideoPlayerModel: ObservableObject {
                 }
             }
             .store(in: &observers)
-        self.player = player
         registerRemoteCommands()
         if start > 1 { player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
         player.playImmediately(atRate: rate)
@@ -492,9 +615,11 @@ struct VideoPlayerView: View {
     @State private var noteMessage: String?
 
     init(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter, incognito: Bool = false) {
-        let model = VideoPlayerModel(runtime: runtime, content: content, chapter: chapter)
-        model.incognito = incognito
-        _model = StateObject(wrappedValue: model)
+        _model = StateObject(wrappedValue: {
+            let model = VideoPlayerModel(runtime: runtime, content: content, chapter: chapter)
+            model.incognito = incognito
+            return model
+        }())
     }
 
     var body: some View {
@@ -577,11 +702,11 @@ struct VideoPlayerView: View {
             Button("好") { noteMessage = nil }
         }
         .onDisappear {
+            let closing = model.beginClosing()
             screenRotation.restore()
             Task {
-                await model.persist()
-                await model.finishReadingActivity()
-                model.stop()
+                let closed = await model.finishClosing(closing)
+                guard closed else { return }
                 await library.refresh()
                 if !model.incognito {
                     await library.trackingAccounts.syncAfterReading(model.content, tracking: library.library?.tracking)

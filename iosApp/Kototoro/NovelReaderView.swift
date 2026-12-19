@@ -33,6 +33,13 @@ struct NovelReadingTarget: Equatable {
     let atEnd: Bool
 }
 
+/// A reading position remembered in memory before an explicit jump.
+struct NovelReturnOrigin {
+    let chapter: IosSourceChapter
+    let block: Int
+    let scroll: Float?
+}
+
 @MainActor
 final class NovelReaderModel: NSObject, ObservableObject {
     private lazy var activity = ReadingActivityRecorder(content: content)
@@ -87,13 +94,18 @@ final class NovelReaderModel: NSObject, ObservableObject {
     @Published private(set) var challenge: IosChallenge?
     @Published private(set) var isLoading = false
     let runtime: IosSources
-    let content: IosSourceContent
+    @Published private(set) var content: IosSourceContent
     private var request: UUID?
+    private var bookListingTask: Task<IosSourceContent, Never>?
+    private var booksListed = false
+    private var offlineReadRequest: UUID?
+    private var offlineReadTask: Task<(IosChapterText, [String: URL])?, Error>?
     var library: IosLibrary?
     /// An incognito session (`IncognitoGate`) records no history, progress, statistics or tracker updates.
     var incognito = false
     @Published private(set) var resumeIndex = 0
     @Published private(set) var visibleIndex = 0
+    @Published private(set) var returnOrigin: NovelReturnOrigin?
     /// Where the reader should go: the restored position after a load, a bookmark, or the end of the previous chapter.
     @Published private(set) var target = NovelReadingTarget(block: 0, scroll: 0, atEnd: false)
     /// Increases whenever a chapter finishes loading, so the paged reader lays the new text out.
@@ -111,8 +123,6 @@ final class NovelReaderModel: NSObject, ObservableObject {
     init(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter,
          initialBookmark: IosBookmark? = nil, initialIndex: Int? = nil) {
         self.runtime = runtime
-        // Downloaded books are read by their chapters; a download listed that way opens at the first of them.
-        let content = NovelDownloads.listingBooks(content)
         self.content = content
         let listed = content.listedChapter(chapter: chapter)
         self.chapter = listed
@@ -302,14 +312,33 @@ final class NovelReaderModel: NSObject, ObservableObject {
         await activity.flush()
         let request = UUID()
         self.request = request
-        let selected = chapter
         isLoading = true
         visibleIndices = []
         error = nil; challenge = nil
         defer { if self.request == request { isLoading = false } }
         do {
+            if !booksListed {
+                let listed = await listedBooks()
+                try Task.checkCancellation()
+                guard self.request == request else { return }
+                if listed !== content { content = listed }
+                booksListed = true
+                bookListingTask = nil
+                // Downloaded books are read by their chapters; a download listed that way opens at the first of them.
+                let resolved = content.listedChapter(chapter: chapter)
+                if resolved.id != chapter.id { chapter = resolved }
+            }
+            let selected = chapter
             // A downloaded chapter reads offline; a damaged download falls back to the source.
-            let offline = try? NovelDownloads.offline(content: content, chapter: selected)
+            let offline: (IosChapterText, [String: URL])?
+            do {
+                offline = try await offlineText(content: content, chapter: selected)
+            } catch {
+                if Task.isCancelled || self.request != request { return }
+                offline = nil
+            }
+            try Task.checkCancellation()
+            guard self.request == request else { return }
             let text = if let offline { offline.0 } else { try await onlineText(selected) }
             try Task.checkCancellation()
             guard self.request == request else { return }
@@ -321,11 +350,13 @@ final class NovelReaderModel: NSObject, ObservableObject {
                 await Task.detached(priority: .userInitiated) { text.document() }.value
             } else { nil }
             // Android's text replacement rules, on the lines and the chapter title.
+            var replacementTitle: String?
             if let converted = document, let library {
                 document = (try? await library.replaceRules.apply(document: converted, content: content)) ?? converted
-                displayTitle = (try? await library.replaceRules.title(title: selected.title, content: content)) ?? selected.title
+                replacementTitle = (try? await library.replaceRules.title(title: selected.title, content: content)) ?? selected.title
             }
-            guard self.request == request else { return }
+            guard !Task.isCancelled, self.request == request else { return }
+            if let replacementTitle { displayTitle = replacementTitle }
             self.sourceDocument = document
             self.document = document
             translations = [:]
@@ -341,10 +372,16 @@ final class NovelReaderModel: NSObject, ObservableObject {
             } else if let initialIndex {
                 resumeIndex = min(max(0, initialIndex), max(0, blocks.count - 1))
                 self.initialIndex = nil
-            } else if let library, let position = try await library.position(content: content), position.chapterId == selected.id {
-                // The stored chapter progress also places positions saved by Android; the line index is the fallback.
-                resumeIndex = Int(document?.index(scroll: position.scroll, index: position.index) ?? 0)
-                scroll = position.scroll
+            } else if let library {
+                let position = try await library.position(content: content)
+                guard !Task.isCancelled, self.request == request else { return }
+                if let position, position.chapterId == selected.id {
+                    // The stored chapter progress also places positions saved by Android; the line index is the fallback.
+                    resumeIndex = Int(document?.index(scroll: position.scroll, index: position.index) ?? 0)
+                    scroll = position.scroll
+                } else {
+                    resumeIndex = openAtEnd ? max(0, blocks.count - 1) : 0
+                }
             } else { resumeIndex = openAtEnd ? max(0, blocks.count - 1) : 0 }
             visibleIndex = resumeIndex
             pagedScroll = scroll > 0 ? scroll : nil
@@ -359,6 +396,31 @@ final class NovelReaderModel: NSObject, ObservableObject {
                 self.error = SourceErrorText.describe(error)
                 challenge = SourceErrorText.challenge(error)
             }
+        }
+    }
+
+    /// Expands downloaded books once on the first load; concurrent loads share the same background scan.
+    private func listedBooks() async -> IosSourceContent {
+        if let task = bookListingTask { return await task.value }
+        let base = content
+        let task = Task { await NovelDownloads.listingBooks(base) }
+        bookListingTask = task
+        return await task.value
+    }
+
+    /// Reads the chapter's download off the main actor; a newer load cancels the previous read.
+    private func offlineText(content: IosSourceContent, chapter: IosSourceChapter)
+        async throws -> (IosChapterText, [String: URL])? {
+        offlineReadTask?.cancel()
+        let readRequest = UUID()
+        let read = Task { try await NovelDownloads.offline(content: content, chapter: chapter) }
+        offlineReadRequest = readRequest
+        offlineReadTask = read
+        defer { if offlineReadRequest == readRequest { offlineReadTask = nil; offlineReadRequest = nil } }
+        return try await withTaskCancellationHandler {
+            try await read.value
+        } onCancel: {
+            read.cancel()
         }
     }
 
@@ -386,6 +448,46 @@ final class NovelReaderModel: NSObject, ObservableObject {
         seek(to: target)
         saveTask?.cancel()
         await persist()
+    }
+
+    /// Records the current position once for an explicit jump; ordinary page turns and speech never call this.
+    func recordOrigin() {
+        guard !isLoading, error == nil, blocks.indices.contains(visibleIndex) else { return }
+        returnOrigin = NovelReturnOrigin(chapter: chapter, block: visibleIndex, scroll: pagedScroll)
+    }
+
+    var canReturnToOrigin: Bool {
+        guard let returnOrigin else { return false }
+        return returnOrigin.chapter.id != chapter.id
+            || returnOrigin.block != visibleIndex
+            || returnOrigin.scroll != pagedScroll
+    }
+
+    /// Returns to the remembered position; another chapter is loaded first and validated before restoring the offset.
+    func returnToOrigin() async {
+        guard !isLoading, let origin = returnOrigin else { return }
+        if origin.chapter.id != chapter.id {
+            let target = content.chapters.first(where: { $0.id == origin.chapter.id }) ?? origin.chapter
+            await move(to: target)
+            guard !Task.isCancelled else { return }
+            guard let current = returnOrigin,
+                  current.chapter.id == origin.chapter.id,
+                  current.block == origin.block,
+                  current.scroll == origin.scroll else { return }
+        }
+        guard chapter.id == origin.chapter.id, error == nil, document != nil,
+              blocks.indices.contains(origin.block) else { return }
+        restore(origin)
+        returnOrigin = nil
+    }
+
+    /// Same-chapter restoration keeps the paged scroll offset so the reader lands on the exact page.
+    private func restore(_ origin: NovelReturnOrigin) {
+        guard blocks.indices.contains(origin.block) else { return }
+        seek(to: origin.block)
+        pagedScroll = origin.scroll
+        let scroll = origin.scroll ?? document?.scroll(index: Int32(origin.block)) ?? 0
+        target = NovelReadingTarget(block: origin.block, scroll: scroll, atEnd: false)
     }
 
     /// Update the reading target immediately, including accessibility slider adjustments; debounce disk writes.
@@ -664,14 +766,18 @@ struct NovelReaderView: View {
     @State private var moreTab = 0
     @State private var scrubPosition: Double?
     @State private var isScrubbing = false
+    @State private var scrubStartPosition: Double?
+    @State private var scrubChapter: IosSourceChapter?
     @State private var scrollParagraph: Int?
 
     init(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter,
          initialBookmark: IosBookmark? = nil, initialIndex: Int? = nil, incognito: Bool = false) {
-        let model = NovelReaderModel(runtime: runtime, content: content, chapter: chapter,
-                                     initialBookmark: initialBookmark, initialIndex: initialIndex)
-        model.incognito = incognito
-        _model = StateObject(wrappedValue: model)
+        _model = StateObject(wrappedValue: {
+            let model = NovelReaderModel(runtime: runtime, content: content, chapter: chapter,
+                                         initialBookmark: initialBookmark, initialIndex: initialIndex)
+            model.incognito = incognito
+            return model
+        }())
     }
 
     private var style: NovelStyle {
@@ -748,6 +854,7 @@ struct NovelReaderView: View {
             case .search:
                 NovelChapterSearchSheet(lines: model.searchableLines) { index in
                     activeSheet = nil
+                    model.recordOrigin()
                     Task { await model.jump(to: index) }
                 }
             }
@@ -768,9 +875,11 @@ struct NovelReaderView: View {
         .onAppear { model.setReadingActive(scenePhase == .active) }
         .onChange(of: scenePhase) { _, phase in
             model.setReadingActive(phase == .active)
+            if phase != .active { cancelScrub() }
             Task { await model.persist() }
         }
         .onDisappear {
+            cancelScrub()
             model.speech.stop()
             model.setReadingActive(false)
             Task {
@@ -783,7 +892,7 @@ struct NovelReaderView: View {
             }
         }
         .onChange(of: model.chapter.id) { _, _ in
-            showingMore = false; showingChapters = false; scrubPosition = nil; isScrubbing = false
+            showingMore = false; showingChapters = false; cancelScrub()
         }
         .translationTask(model.translationConfiguration) { session in await model.translate(using: session) }
         .onChange(of: replaceRulesRevision) { _, _ in
@@ -816,6 +925,13 @@ struct NovelReaderView: View {
 
     private func closePanels() {
         withAnimation(chromeAnimation) { showingMore = false; showingChapters = false }
+    }
+
+    private func cancelScrub() {
+        isScrubbing = false
+        scrubPosition = nil
+        scrubStartPosition = nil
+        scrubChapter = nil
     }
 
     private func perform(_ action: NovelReaderAction) {
@@ -885,6 +1001,17 @@ struct NovelReaderView: View {
                 if !panelOpen {
                     NovelSpeechBarIfActive(speech: model.speech, glassNamespace: chrome) { model.skipSpeech($0) }
                 }
+                if !panelOpen, model.canReturnToOrigin {
+                    Button("返回原位", systemImage: "arrow.uturn.backward") {
+                        Task { await model.returnToOrigin() }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .disabled(model.isLoading)
+                    .accessibilityLabel("返回原位")
+                    .accessibilityIdentifier("novel.returnOrigin")
+                }
                 progressControl
             }.padding(12)
         }
@@ -904,14 +1031,36 @@ struct NovelReaderView: View {
                 Slider(value: Binding(
                     get: { isScrubbing ? (scrubPosition ?? model.progress) : model.progress },
                     set: { value in
-                        if isScrubbing { scrubPosition = value }
-                        model.seek(progress: value)
+                        if isScrubbing {
+                            scrubPosition = value
+                        } else {
+                            let current = model.progress
+                            guard abs(value - current) > 1e-9 else { return }
+                            model.recordOrigin()
+                            model.seek(progress: value)
+                        }
                     }
                 ), in: 0...1, onEditingChanged: { editing in
-                    isScrubbing = editing
-                    if !editing {
+                    if editing {
+                        guard !isScrubbing else { return }
+                        let start = model.progress
+                        scrubStartPosition = start
+                        scrubPosition = start
+                        scrubChapter = model.chapter
+                        isScrubbing = true
+                    } else {
+                        guard isScrubbing, scenePhase == .active,
+                              UIApplication.shared.applicationState == .active,
+                              scrubChapter?.id == model.chapter.id else { cancelScrub(); return }
+                        let start = scrubStartPosition ?? model.progress
+                        let position = scrubPosition ?? model.progress
+                        isScrubbing = false
                         scrubPosition = nil
-                        Task { await model.persist() }
+                        scrubStartPosition = nil
+                        scrubChapter = nil
+                        guard abs(position - start) > 1e-9 else { return }
+                        model.recordOrigin()
+                        model.seek(progress: position)
                     }
                 }).disabled(model.blocks.count <= 1 || model.isLoading)
                     .accessibilityLabel("章节进度")
@@ -1180,6 +1329,7 @@ struct NovelReaderView: View {
     private func chapterRow(_ item: IosSourceChapter) -> some View {
         let current = item.id == model.chapter.id
         return Button {
+            model.recordOrigin()
             closePanels()
             Task { await model.move(to: item) }
         } label: {
@@ -1277,6 +1427,7 @@ struct NovelReaderView: View {
                 List {
                     ForEach(model.bookmarks, id: \.id) { bookmark in
                         Button {
+                            model.recordOrigin()
                             closePanels()
                             Task {
                                 if bookmark.chapterId != model.chapter.id,

@@ -157,7 +157,7 @@ struct ReaderChapterPanel: View {
                     initialChapter: model.chapter,
                     initialPages: model.pages,
                     currentReadingPage: model.index,
-                    memoryImages: model.images,
+                    memoryImages: model.chapterImages,
                     resume: nil,
                     onSelectPage: { chapter, pageIndex in
                         if let onSelectPage {
