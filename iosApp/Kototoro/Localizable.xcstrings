@@ -8242,6 +8242,22 @@
         }
       }
     },
+    "全部展开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand all"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部展開"
+          }
+        }
+      }
+    },
     "全部已读": {
       "localizations": {
         "en": {
@@ -8270,6 +8286,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部開啟"
+          }
+        }
+      }
+    },
+    "全部折叠": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse all"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部摺疊"
           }
         }
       }

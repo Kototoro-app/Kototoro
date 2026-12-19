@@ -526,7 +526,7 @@ struct GlobalSearchView: View {
                     }
                     .accessibilityIdentifier("search.noResults.retry")
                     NavigationLink {
-                        SourceCatalogView(library: library, model: sources)
+                        RepositoriesView(startTab: RepositoriesView.sourcesTab)
                     } label: {
                         Label("管理来源", systemImage: "square.grid.2x2")
                     }

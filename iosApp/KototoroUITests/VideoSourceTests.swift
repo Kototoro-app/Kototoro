@@ -832,13 +832,10 @@ final class VideoSourceTests: XCTestCase {
     }
 }
 
-/// Apple CMS / TVBox sites are added and listed in extension management (仓库与扩展 → 添加仓库, type 苹果 CMS /
-/// TVBox), then the test returns to the browse list.
+/// Apple CMS / TVBox sites are added and listed on 内容源's 仓库 tab (添加 → 输入仓库或站点地址, type 苹果 CMS /
+/// TVBox), then the test returns to the page's 来源 tab, the browse list.
 func importVideoSite(_ app: XCUIApplication, url: String, title: String?, timeout: TimeInterval = 30) {
     app.openSourceCatalog()
-    let repositories = app.buttons["sources.repositories"]
-    XCTAssertTrue(repositories.waitForExistence(timeout: 30))
-    repositories.tap()
     let actions = app.buttons["repository.actions"]
     XCTAssertTrue(actions.waitForExistence(timeout: 30))
     _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: actions)],
@@ -884,7 +881,8 @@ func importVideoSite(_ app: XCUIApplication, url: String, title: String?, timeou
             app.buttons[label].firstMatch.tap(); break
         }
     }
-    app.navigationBars.buttons.element(boundBy: 0).tap()
+    // The site was listed on this page's 仓库 tab; its 来源 tab is the browse list.
+    app.openManagementTab("来源")
 }
 
 /// Menus that stay open while toggling are closed by tapping outside them: the empty leading part of the

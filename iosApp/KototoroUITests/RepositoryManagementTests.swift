@@ -7,67 +7,60 @@ final class RepositoryManagementTests: XCTestCase {
     /// `repository.row.<KIND>.<url>` identifiers use this base address rather than the imported one.
     private static let scrollRepositoryBaseURL = "http://127.0.0.1:8766/ui/scroll"
 
-    /// The ordinary entries (内容源 toolbar, Settings) open one page whose native segmented control swaps the
-    /// three lists in place: repeated switching never pushes a screen, and one back leaves the page.
+    /// The browse home's 内容源 entry opens one page whose tabs, in the navigation bar, swap the three lists in place
+    /// (来源 first): repeated switching never pushes a screen, and one back leaves the page.
     @MainActor
     func testManagementTabsSwitchInPlaceAndOneBackReturns() {
         let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
-        let entry = app.buttons["sources.repositories"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30))
-        entry.tap()
         let tabs = app.segmentedControls["repository.tabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
-        // An ordinary entry opens the extensions list, with its 全部 / 已安装 / 更新 filter next to it.
-        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
-        XCTAssertTrue(app.segmentedControls["extension.scope"].waitForExistence(timeout: 15), app.debugDescription)
-        for (title, filter) in [("来源", "source.scope"), ("仓库", nil), ("扩展", "extension.scope"),
-                                ("仓库", nil), ("来源", "source.scope"), ("扩展", "extension.scope")] {
+        // The ordinary entry opens the installed sources, the former 内容源 page.
+        XCTAssertTrue(tabs.buttons["来源"].isSelected, app.debugDescription)
+        // The tabs sit in the navigation bar itself, not in a bar under it.
+        XCTAssertTrue(app.navigationBars["内容源"].segmentedControls["repository.tabs"].exists, app.debugDescription)
+        for title in ["扩展", "仓库", "来源", "仓库", "扩展", "来源"] {
             tabs.buttons[title].tap()
             XCTAssertTrue(tabs.buttons[title].isSelected, "\(title): \(app.debugDescription)")
-            if let filter {
-                let scope = app.segmentedControls[filter]
-                XCTAssertTrue(scope.waitForExistence(timeout: 10), "\(title): \(app.debugDescription)")
-                let language = app.descendants(matching: .any)["extension.language"].firstMatch
-                XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
-                XCTAssertGreaterThan(language.frame.minX, scope.frame.minX + 4, "Leave the rounded list edge clear")
-                XCTAssertGreaterThan(language.frame.width, language.frame.height, "Keep the language label horizontal")
-                if title == "来源" {
-                    let screenshot = XCTAttachment(screenshot: app.screenshot())
-                    screenshot.name = "Sources with language capsule"
-                    screenshot.lifetime = .keepAlways
-                    add(screenshot)
-                }
+            if title == "扩展" {
+                // 全部 / 可安装 / 已安装 / 更新 stay on the list; the other filters are in the bar's 筛选 menu.
+                let scope = app.segmentedControls["extension.scope"]
+                XCTAssertTrue(scope.waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertEqual(scope.buttons.allElementsBoundByIndex.map(\.label), ["全部", "可安装", "已安装", "更新"])
+                XCTAssertTrue(app.buttons["extension.filters"].exists, app.debugDescription)
+            } else {
+                XCTAssertFalse(app.segmentedControls["extension.scope"].exists, "\(title): \(app.debugDescription)")
             }
             // Switching lists never leaves the page: its own navigation bar stays on screen.
-            XCTAssertTrue(app.navigationBars["仓库与扩展"].exists, app.debugDescription)
+            XCTAssertTrue(app.navigationBars["内容源"].exists, app.debugDescription)
         }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Management tabs"
         shot.lifetime = .keepAlways
         add(shot)
-        // One back returns to 内容源; the page opens again on 扩展.
+        // One back returns to the browse home; the page opens again on 来源.
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10), app.debugDescription)
-        entry.tap()
+        XCTAssertTrue(app.navigationBars["内容源"].waitForNonExistence(timeout: 10), app.debugDescription)
+        app.openSourceCatalog()
         XCTAssertTrue(tabs.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+        XCTAssertTrue(tabs.buttons["来源"].isSelected)
     }
 
+    /// Swipes move between adjacent tabs: 来源's grid on to 扩展 (its list keeps horizontal swipes for the rows),
+    /// 扩展 both ways, 仓库 back only. A swipe back on 来源 is the navigation's.
     @MainActor
     func testManagementPagesSwipeInExistingTabOrder() {
         continueAfterFailure = false
         let app = XCUIApplication.isolated()
+        // The grid, for this run only (the argument domain is not saved).
+        app.launchArguments += ["-sources.layout", "grid"]
         app.launch()
         app.openSourceCatalog()
-        let entry = app.buttons["sources.repositories"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30))
-        entry.tap()
 
         let tabs = app.segmentedControls["repository.tabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+        XCTAssertTrue(tabs.buttons["来源"].isSelected)
         let area = app.windows.firstMatch
         func swipe(from start: CGFloat, to end: CGFloat, selects title: String) {
             area.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.58))
@@ -75,16 +68,15 @@ final class RepositoryManagementTests: XCTestCase {
                        thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.58)))
             expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: tabs.buttons[title])
             waitForExpectations(timeout: 8)
-            XCTAssertTrue(app.navigationBars["仓库与扩展"].exists, app.debugDescription)
+            XCTAssertTrue(app.navigationBars["内容源"].exists, app.debugDescription)
         }
-        swipe(from: 0.84, to: 0.15, selects: "来源")
-        XCTAssertTrue(app.segmentedControls["source.scope"].waitForExistence(timeout: 5))
-        swipe(from: 0.84, to: 0.15, selects: "仓库")
-        swipe(from: 0.16, to: 0.85, selects: "来源")
-        swipe(from: 0.16, to: 0.85, selects: "扩展")
+        swipe(from: 0.84, to: 0.15, selects: "扩展")
         XCTAssertTrue(app.segmentedControls["extension.scope"].waitForExistence(timeout: 5))
+        swipe(from: 0.84, to: 0.15, selects: "仓库")
+        swipe(from: 0.16, to: 0.85, selects: "扩展")
+        swipe(from: 0.16, to: 0.85, selects: "来源")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["内容源"].waitForNonExistence(timeout: 10))
     }
 
     /// Every management list is long enough to scroll: pulling down reveals its search drawer, scrolling up
@@ -105,16 +97,15 @@ final class RepositoryManagementTests: XCTestCase {
         // filter left behind by another run cannot shorten the lists. Adult entries stay hidden (the default);
         // the scroll catalog has none.
         app.launchArguments += ["-extensions.filter.scope", "all", "-extensions.filter.ecosystem", "",
-                                "-extensions.filter.languages", "<>", "-sources.showAdult", "NO"]
+                                "-extensions.filter.languages", "<>", "-sources.showAdult", "NO",
+                                "-sources.layout", "list"]
         app.launch()
         // 256 CMS sites make both 来源 and 仓库 longer than one screen.
         importVideoSite(app, url: "http://127.0.0.1:8765/recommendation-sites.json", title: nil)
         app.openSourceCatalog()
-        let entry = app.buttons["sources.repositories"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30), app.debugDescription)
-        entry.tap()
         let tabs = app.segmentedControls["repository.tabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
+        app.openManagementTab("扩展")
         // The 24-entry, adult-free scroll catalog in three ecosystems gives 扩展 72 rows, longer than any screen.
         let kinds = [("Mihon", "MIHON"), ("Tsundoku", "TSUNDOKU"), ("Aniyomi", "ANIYOMI")]
         for (title, kind) in kinds {
@@ -129,8 +120,8 @@ final class RepositoryManagementTests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 10), "\(kind) repository missing: \(app.debugDescription)")
         }
         assertUnfilteredExtensions(in: app, kinds: kinds.map(\.1))
-        verifySearchDrawer(on: "扩展", rows: ["extension.row."], in: app)
-        verifySearchDrawer(on: "来源", rows: ["source.toggle.", "source.site.toggle."], in: app)
+        verifySearchDrawer(on: "扩展", rows: ["extension.row.", "source.disclosure."], in: app)
+        verifySearchDrawer(on: "来源", rows: ["source."], in: app)
         verifySearchDrawer(on: "仓库", rows: ["repository.row.", "site."], in: app)
     }
 
@@ -139,20 +130,16 @@ final class RepositoryManagementTests: XCTestCase {
         let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
-        let entry = app.buttons["sources.repositories"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30), app.debugDescription)
-        entry.tap()
-
         let tabs = app.segmentedControls["repository.tabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(tabs.buttons["扩展"].isSelected)
+        XCTAssertTrue(tabs.buttons["来源"].isSelected)
         let query = "MangaDex"
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
         search.tap()
         search.typeText(query)
 
-        for title in ["来源", "仓库", "扩展"] {
+        for title in ["扩展", "仓库", "来源"] {
             tabs.buttons[title].tap()
             XCTAssertTrue(tabs.buttons[title].isSelected, app.debugDescription)
             let matchingSearch = app.searchFields.matching(NSPredicate(format: "value == %@", query)).firstMatch
@@ -161,50 +148,200 @@ final class RepositoryManagementTests: XCTestCase {
         }
     }
 
+    /// 扩展's groups start folded. Opening and folding them, one or all, never changes a switch, and each source's
+    /// switch and menu act on that source alone, also two to a row.
     @MainActor
     func testSourceGroupCollapsesAndRestoresWithoutChangingSwitch() throws {
         let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
-        let entry = app.buttons["sources.repositories"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 30))
-        entry.tap()
-        app.openManagementTab("来源")
-        let first = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle.")).firstMatch
-        guard first.waitForExistence(timeout: 15) else { throw XCTSkip("Requires an installed visible source") }
-        let row = app.switches[first.identifier]
-        let value = row.value as? String
+        app.openManagementTab("扩展")
+        app.resetExtensionFilters()
+        let switches = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle."))
         let header = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.disclosure.")).firstMatch
-        XCTAssertTrue(header.waitForExistence(timeout: 5), app.debugDescription)
+        guard header.waitForExistence(timeout: 15) else { throw XCTSkip("Requires an installed visible source") }
+        XCTAssertFalse(switches.firstMatch.exists, "Groups should start folded: \(app.debugDescription)")
+        let expandAll = app.buttons["source.expandAll"], collapseAll = app.buttons["source.collapseAll"]
+        XCTAssertTrue(expandAll.exists && expandAll.isEnabled, app.debugDescription)
+        XCTAssertFalse(collapseAll.isEnabled)
+
+        // One group.
         let disclosure = app.buttons[header.identifier]
         disclosure.tap()
-        XCTAssertTrue(row.waitForNonExistence(timeout: 5), app.debugDescription)
-        app.openManagementTab("扩展")
-        app.openManagementTab("来源")
-        XCTAssertFalse(row.exists)
+        XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        let shown = switches.allElementsBoundByIndex.filter(\.exists).prefix(2).map(\.identifier)
+        let values = shown.map { app.switches[$0].value as? String }
         disclosure.tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertEqual(row.value as? String, value)
+        XCTAssertTrue(switches.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+
+        // All of them, across a tab switch.
+        expandAll.tap()
+        XCTAssertTrue(app.switches[shown[0]].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(shown.map { app.switches[$0].value as? String }, values)
+        collapseAll.tap()
+        XCTAssertTrue(switches.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        app.openManagementTab("来源")
+        app.openManagementTab("扩展")
+        XCTAssertFalse(switches.firstMatch.exists, "Folding should survive a tab switch")
+        expandAll.tap()
+        XCTAssertTrue(app.switches[shown[0]].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(shown.map { app.switches[$0].value as? String }, values,
+                       "Opening and folding groups must not change any switch")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Expanded source groups"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        guard shown.count == 2 else { return }
+        let first = app.switches[shown[0]], second = app.switches[shown[1]]
+        // The knob, at the trailing end: the label does not switch, in one column or two.
+        func flip(_ toggle: XCUIElement) { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
+        flip(first)
+        expectation(for: NSPredicate(format: "value != %@", values[0] ?? ""), evaluatedWith: first)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(second.value as? String, values[1], "Switching one source must leave its neighbour alone")
+        flip(first)
+        expectation(for: NSPredicate(format: "value == %@", values[0] ?? ""), evaluatedWith: first)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(second.value as? String, values[1])
+        // Each source's own menu, from a long press on its name.
+        for (toggle, value) in [(second, values[1]), (first, values[0])] {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).press(forDuration: 1.2)
+            let migrate = app.buttons["迁移此来源的收藏与历史"]
+            if migrate.waitForExistence(timeout: 5) {
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+                XCTAssertTrue(migrate.waitForNonExistence(timeout: 5), app.debugDescription)
+            }
+            XCTAssertEqual(toggle.value as? String, value, "A long press must not switch")
+        }
     }
 
-    /// A special entry keeps its own destination: the 内容源 footer opens the 来源 list directly.
+    /// The status switch: 可安装 lists what is not installed yet with its install button and no installed groups,
+    /// 已安装 the installed groups only. 已开启 / 已关闭 narrow installed sources, so picking 可安装 or 更新 clears
+    /// them, and picking one of them leaves 可安装 for 全部.
+    @MainActor
+    func testExtensionStatusListsInstallableAndClearsSourceState() throws {
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        app.openManagementTab("扩展")
+        app.resetExtensionFilters()
+        let scope = app.segmentedControls["extension.scope"]
+        let groups = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.disclosure."))
+        let installable = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "extension.install."))
+        scope.buttons["可安装"].tap()
+        XCTAssertTrue(scope.buttons["可安装"].isSelected)
+        XCTAssertTrue(groups.firstMatch.waitForNonExistence(timeout: 5), "可安装 lists no installed group")
+        if installable.firstMatch.waitForExistence(timeout: 30) {
+            // Shown, not used: installing would reach a real repository.
+            XCTAssertTrue(installable.firstMatch.isHittable, app.debugDescription)
+        } else {
+            print("No repository with installable extensions on this simulator; only the empty state is checked")
+        }
+        scope.buttons["已安装"].tap()
+        XCTAssertTrue(installable.firstMatch.waitForNonExistence(timeout: 5), "已安装 lists no installable row")
+        guard groups.firstMatch.waitForExistence(timeout: 10) else { throw XCTSkip("Requires an installed source") }
+
+        // 已关闭 from the bar's menu, then 可安装 clears it.
+        func chooseSourceState(_ title: String) {
+            app.buttons["extension.filters"].tap()
+            let state = app.buttons["source.scope"].firstMatch
+            XCTAssertTrue(state.waitForExistence(timeout: 5), app.debugDescription)
+            state.tap()
+            let option = app.buttons[title].firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 5), app.debugDescription)
+            option.tap()
+            // The menu stays open after a choice: tap outside it.
+            if option.exists { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
+        }
+        let clear = app.buttons["extension.filters.clear"]
+        chooseSourceState("已关闭")
+        XCTAssertTrue(clear.waitForExistence(timeout: 5), app.debugDescription)
+        scope.buttons["可安装"].tap()
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 5), "可安装 should clear 已关闭")
+        chooseSourceState("已开启")
+        XCTAssertTrue(clear.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(scope.buttons["全部"].isSelected, "已开启 should leave 可安装 for 全部")
+        XCTAssertTrue(groups.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        app.resetExtensionFilters()
+    }
+
+    /// The 来源 tab's “已关闭 · 去开启” opens 扩展 on the same page, narrowed to switched-off sources whatever status
+    /// or search was left before; clearing the filter shows everything again.
     @MainActor
     func testSourceManagementEntryOpensTheSourceTab() throws {
         let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
+        // A status that would hide installed sources, left behind on 扩展.
+        app.openManagementTab("扩展")
+        app.segmentedControls["extension.scope"].buttons["可安装"].tap()
+        app.openManagementTab("来源")
         let manage = app.buttons["sources.manage"]
         for _ in 0..<8 where !manage.exists { app.swipeUp() }
         guard manage.waitForExistence(timeout: 10) else {
+            app.openManagementTab("扩展")
+            app.resetExtensionFilters()
             throw XCTSkip("The fixture profile has every source enabled, so the 内容源 footer is absent")
         }
         manage.tap()
         let tabs = app.segmentedControls["repository.tabs"]
-        XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(tabs.buttons["来源"].isSelected, app.debugDescription)
-        XCTAssertTrue(app.segmentedControls["source.scope"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["扩展"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["扩展"].isSelected, app.debugDescription)
+        XCTAssertTrue(app.segmentedControls["extension.scope"].buttons["全部"].isSelected, app.debugDescription)
+        let clear = app.buttons["extension.filters.clear"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "已关闭")).firstMatch.exists)
+        app.buttons["source.expandAll"].tap()
+        let switches = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle."))
+        XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: 10), "A switched-off source should be listed")
+        XCTAssertTrue(switches.allElementsBoundByIndex.filter(\.exists).allSatisfy { $0.value as? String == "0" })
+        clear.tap()
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 5), app.debugDescription)
+        app.openManagementTab("来源")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["内容源"].waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
+    /// The add menu on 来源: a repository saved there continues on 扩展, which shows its status and the offer to
+    /// install (nothing is installed here).
+    @MainActor
+    func testRepositoryAddedFromSourcesShowsItsResultOnExtensions() async throws {
+        let repositoryFixture = URLRequest(url: URL(string: Self.scrollRepository)!, timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: repositoryFixture)) != nil else {
+            throw XCTSkip("Start iosApp/Scripts/serve-repository-fixture.py first")
+        }
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.buttons["来源"].isSelected)
+        // addRepository checks the status line, which only 扩展 and 仓库 show.
+        addRepository(in: app, address: Self.scrollRepository, kind: "Mihon", expectedKind: "MIHON")
+        XCTAssertTrue(tabs.buttons["扩展"].isSelected, app.debugDescription)
+        let later = app.buttons["market.installLater"]
+        if later.waitForExistence(timeout: 3) { later.tap() }
+        XCTAssertTrue(app.staticTexts["repository.status"].exists, "The first fetch must keep the status")
+    }
+
+    /// Closing the file picker opened from 来源 is not a failure: the page stays on 来源 with nothing to report.
+    @MainActor
+    func testCancelledFileImportStaysOnSources() throws {
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        app.buttons["repository.actions"].tap()
+        let importFile = app.buttons["repository.importFile"]
+        XCTAssertTrue(importFile.waitForExistence(timeout: 5), app.debugDescription)
+        guard importFile.isEnabled else { throw XCTSkip("Installing from a file is off in the fixture runtime") }
+        importFile.tap()
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["取消", "Cancel"])).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+        cancel.tap()
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(tabs.buttons["来源"].isSelected, "Cancelling must not change tabs")
+        XCTAssertFalse(app.descendants(matching: .any)["repository.error"].exists, app.debugDescription)
     }
 
     /// The add-repository link is another entry into the same page; it keeps its 完成 control and the
@@ -228,7 +365,6 @@ final class RepositoryManagementTests: XCTestCase {
         let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
-        app.buttons["sources.repositories"].tap()
         let actions = app.buttons["repository.actions"]
         XCTAssertTrue(actions.waitForExistence(timeout: 15), app.debugDescription)
         actions.tap()
@@ -252,7 +388,6 @@ final class RepositoryManagementTests: XCTestCase {
         let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
-        app.buttons["sources.repositories"].tap()
         app.buttons["repository.actions"].tap()
         app.buttons["repository.add"].tap()
         let address = app.textFields["repository.address"]
@@ -271,45 +406,36 @@ final class RepositoryManagementTests: XCTestCase {
     }
 
     /// The 扩展 tab opens on 全部 status, every type and every language, without adult entries, and lists the
-    /// scroll catalog's first package in each imported ecosystem.
+    /// scroll catalog's first package in each imported ecosystem, after the installed groups; 可安装 lists them first.
     @MainActor
     private func assertUnfilteredExtensions(in app: XCUIApplication, kinds: [String]) {
         app.openManagementTab("扩展")
         let scope = app.segmentedControls["extension.scope"]
         XCTAssertTrue(scope.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(scope.buttons["全部"].isSelected, "Extension status should be 全部: \(app.debugDescription)")
-        XCTAssertFalse(app.buttons["extension.ecosystem.clear"].exists,
-                       "A saved ecosystem filter is still active: \(app.debugDescription)")
+        // Any type, language or source-state choice in the bar's menu names itself in a line with 清除筛选.
+        // Whether the `<>` launch argument really clears a saved language set is unproven on device, so a filter
+        // still showing is cleared through that line.
+        let clear = app.buttons["extension.filters.clear"]
+        if clear.exists { clear.tap() }
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 5), "A saved filter is still active: \(app.debugDescription)")
         let filters = app.buttons["extension.filters"]
         XCTAssertTrue(filters.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(filters.label.contains("全部类型") && !filters.label.contains("含成人"),
-                      "Type filter should be 全部类型 without adult entries: \(filters.label)")
-        let language = app.descendants(matching: .any)["extension.language"].firstMatch
-        XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
-        // Whether the `<>` launch argument really clears a saved language set is unproven on device, so any
-        // language filter still showing is cleared through the menu's own 全部语言 item.
-        if !language.label.contains("全部语言") {
-            language.tap()
-            let all = app.buttons["extension.language.all"]
-            XCTAssertTrue(all.waitForExistence(timeout: 5), "全部语言 item missing: \(app.debugDescription)")
-            all.tap()
-            // The menu keeps itself open after a choice (menuActionDismissBehavior(.disabled)): tap outside it.
-            if all.exists {
-                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
-            }
-            let cleared = NSPredicate(format: "label CONTAINS %@", "全部语言")
-            let wait = XCTNSPredicateExpectation(predicate: cleared, object: language)
-            XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 5), .completed,
-                           "Language filter did not return to 全部语言: \(language.label)")
-        }
-        XCTAssertTrue(language.label.contains("全部语言"), "Language filter should be 全部语言: \(language.label)")
-        XCTAssertFalse(app.buttons["extension.language.reset"].exists,
-                       "A saved language filter is still active: \(app.debugDescription)")
+        XCTAssertEqual(filters.value as? String ?? "", "", "No filter should narrow 扩展: \(app.debugDescription)")
         for kind in kinds {
             let row = app.descendants(matching: .any)["extension.row.\(kind):fixture.scroll.e00"]
-            for _ in 0..<12 where !row.exists { app.windows.firstMatch.swipeUp() }
+            for _ in 0..<16 where !row.exists { app.windows.firstMatch.swipeUp() }
             XCTAssertTrue(row.waitForExistence(timeout: 5), "\(kind) catalog rows missing: \(app.debugDescription)")
         }
+        // 可安装: the same packages near the top, with their install buttons, and no installed group.
+        for _ in 0..<12 where !scope.isHittable { app.windows.firstMatch.swipeDown() }
+        scope.buttons["可安装"].tap()
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.disclosure."))
+            .firstMatch.exists, app.debugDescription)
+        let install = app.buttons["extension.install.fixture.scroll.e00"].firstMatch
+        XCTAssertTrue(install.waitForExistence(timeout: 10), "可安装 should offer the install button: \(app.debugDescription)")
+        scope.buttons["全部"].tap()
+        XCTAssertTrue(scope.buttons["全部"].isSelected)
     }
 
     /// Opens [title], checks its list really is longer than the screen (rows whose identifiers start with one of
@@ -320,7 +446,7 @@ final class RepositoryManagementTests: XCTestCase {
         app.openManagementTab(title)
         let prompt = switch title {
         case "扩展": "搜索扩展、来源或语言"
-        case "来源": "搜索来源"
+        case "来源": "搜索源"
         default: "搜索仓库"
         }
         let search = app.searchFields[prompt]
@@ -357,6 +483,16 @@ final class RepositoryManagementTests: XCTestCase {
         }
 
         reveal("Pull down should reveal the search")
+        // A short swipe up may or may not tuck the drawer away; either way the tabs keep their place in the bar
+        // and their selection once the list settles.
+        let tabs = app.segmentedControls["repository.tabs"]
+        let tabsFrame = tabs.frame
+        area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+            .press(forDuration: 0.05, thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(tabs.isHittable && tabs.buttons[title].isSelected, "\(title): \(app.debugDescription)")
+        XCTAssertEqual(tabs.frame.midY, tabsFrame.midY, accuracy: 1, "The tabs moved after a short swipe on \(title)")
+        reveal("Pull down should reveal the search after a short swipe")
         // Back at the top of the list (pull down until the first rows stop changing); 扩展 may have been
         // scrolled deep while checking each ecosystem's rows.
         var top = visibleRows()

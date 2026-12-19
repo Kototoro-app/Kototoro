@@ -500,7 +500,11 @@ private struct RecordsTimeline: View {
     @State private var selected: TimelineItem?
     /// A bookmark opened in its reader, or a work opened from a bookmark's menu.
     @State private var reading: PlaybackRequest?
-    @State private var openedWork: IosSourceContent?
+    /// The row whose work is open: one work can sit on several days and events at once, and its details page zooms
+    /// out of (and back into) the cover of the row that opened it.
+    @State private var openedWork: TimelineItem?
+    /// The covers a work's details page zooms out of and back into, as in the library.
+    @Namespace private var zoomNamespace
     @State private var bookmarkError: String?
     @Environment(LibraryModel.self) private var library
     @State private var seenEvents = Set<String>()
@@ -527,6 +531,10 @@ private struct RecordsTimeline: View {
         var downloadCount: Int? { if case .download(let count) = kind { count } else { nil } }
         var bookmark: IosBookmark? { if case .bookmark(let bookmark) = kind { bookmark } else { nil } }
     }
+    private func zoom(_ row: String) -> DetailsZoom {
+        DetailsZoom(id: DetailsZoom.sourceID(scope: "records.timeline", key: row), namespace: zoomNamespace)
+    }
+
     private struct TimelineDayGroup {
         let date: String
         let all: [TimelineItem]
@@ -614,7 +622,12 @@ private struct RecordsTimeline: View {
             .padding(.horizontal)
             .accessibilityIdentifier("records.timeline")
             .navigationDestination(item: $reading) { DetailsReaderDestination(runtime: runtime, request: $0) }
-            .navigationDestination(item: $openedWork) { SourceDetailsView(runtime: runtime, content: $0) }
+            .navigationDestination(item: $openedWork) { item in
+                // A download's chapters are reread from storage on the details page.
+                SourceDetailsView(runtime: runtime,
+                                  content: item.downloadCount == nil ? item.content : item.content.withoutChapters)
+                    .environment(\.detailsZoom, zoom(item.id))
+            }
             .alert("书签操作失败", isPresented: Binding(get: { bookmarkError != nil }, set: { if !$0 { bookmarkError = nil } })) {
                 Button("好") { bookmarkError = nil }
             } message: { Text(bookmarkError ?? "") }
@@ -655,9 +668,19 @@ private struct RecordsTimeline: View {
                             }
                         }
                     }
-                    NavigationLink("打开作品") {
+                    // Zooms out of this page's own cover; the timeline row behind it is not on screen.
+                    DetailsZoomLink(scope: "records.detail", key: item.id) {
                         SourceDetailsView(runtime: runtime,
                                           content: item.downloadCount == nil ? item.content : item.content.withoutChapters)
+                    } label: {
+                        HStack(spacing: 12) {
+                            CoverImage(runtime: runtime, content: item.content)
+                                .frame(width: 32, height: 48)
+                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                .detailsZoomSource(cornerRadius: 4)
+                                .accessibilityHidden(true)
+                            Text("打开作品")
+                        }
                     }
                 }
                 .navigationTitle(recordTitle(item))
@@ -808,12 +831,14 @@ private struct RecordsTimeline: View {
         Button {
             if let bookmark = item.bookmark { open(bookmark, of: item.content); return }
             // A record leads straight to its work; the record's own facts stay one long press away.
-            openedWork = item.downloadCount == nil ? item.content : item.content.withoutChapters
+            openedWork = item
             markSeen(item)
         } label: {
             let cover = CoverImage(runtime: runtime, content: item.content)
                 .frame(width: 32, height: 48)
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .detailsZoomSource(cornerRadius: 4)
+                .environment(\.detailsZoom, zoom(item.id))
                 .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 8) {
                 if alignment == .leading { cover }
@@ -870,11 +895,11 @@ private struct RecordsTimeline: View {
         .contextMenu {
             if let bookmark = item.bookmark {
                 Button("继续阅读", systemImage: "book") { open(bookmark, of: item.content) }
-                Button("打开作品", systemImage: "info.circle") { openedWork = item.content }
+                Button("打开作品", systemImage: "info.circle") { openedWork = item }
                 Button("删除书签", systemImage: "trash", role: .destructive) { remove(bookmark, of: item.content) }
             } else {
                 Button("打开作品", systemImage: "book") {
-                    openedWork = item.downloadCount == nil ? item.content : item.content.withoutChapters
+                    openedWork = item
                     markSeen(item)
                 }
                 Button("记录详情", systemImage: "info.circle") { selected = item; markSeen(item) }

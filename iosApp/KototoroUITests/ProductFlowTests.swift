@@ -896,10 +896,9 @@ final class ProductFlowTests: XCTestCase {
         app.terminate(); app.launch()
         app.openSourceCatalog()
         XCTAssertTrue(app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90))
-        app.buttons["sources.repositories"].tap()
-        // Another test may have left the persisted ecosystem filter on a different runtime.
-        let ecosystemFilter = app.buttons["extension.ecosystem.clear"]
-        if ecosystemFilter.waitForExistence(timeout: 5) { ecosystemFilter.tap() }
+        app.openManagementTab("扩展")
+        // Another test may have left the persisted filters on a different runtime or state.
+        app.resetExtensionFilters()
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 30))
         search.tap(); search.typeText(packageName + "\n")
@@ -979,7 +978,6 @@ final class ProductFlowTests: XCTestCase {
         guard app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90) else {
             throw XCTSkip("Requires the real API JVM profile and the local repository fixture")
         }
-        app.buttons["sources.repositories"].tap()
         app.openManagementTab("扩展")
         let refreshing = app.descendants(matching: .any)["repository.refreshing"]
         let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !refreshing.exists }, object: nil)
@@ -1013,7 +1011,8 @@ final class ProductFlowTests: XCTestCase {
         app.terminate(); app.launch()
         app.openSourceCatalog()
         XCTAssertTrue(app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90), app.debugDescription)
-        app.buttons["sources.repositories"].tap()
+        app.openManagementTab("扩展")
+        app.resetExtensionFilters()
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 30))
         search.tap()

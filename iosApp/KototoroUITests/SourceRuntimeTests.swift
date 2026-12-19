@@ -91,7 +91,7 @@ final class SourceRuntimeTests: XCTestCase {
             throw XCTSkip("Select the independent fixture preview profile to run this test")
         }
         XCTAssertTrue(app.buttons["source.MIHON_9007199254740993"].waitForExistence(timeout: 90))
-        app.buttons["sources.repositories"].tap()
+        app.openManagementTab("扩展")
         XCTAssertTrue(app.descendants(matching: .any)["repository.fixtureRuntime"].waitForExistence(timeout: 10))
         app.buttons["repository.actions"].tap()
         let install = app.buttons["repository.importFile"]
