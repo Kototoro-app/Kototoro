@@ -612,6 +612,7 @@ internal fun ComposeReaderActivityScaffold(
             topInset = topInset,
             bottomInset = bottomInset,
             blurEnabled = !state.eInkModeEnabled && !glassPrefs.isReducedVisualEffectsEnabled,
+            hideMenuBlur = state.options.hideMenuBlur,
             animationsEnabled = !state.eInkModeEnabled,
             content = content,
         )

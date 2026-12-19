@@ -4582,6 +4582,7 @@ class DesktopController(
             "page_numbers" to SourcePreferenceValue.Toggle(settings.pageNumbers),
             "reader_chapter_title_bottom" to SourcePreferenceValue.Toggle(settings.chapterTitleAtBottom),
             "reader_live_seek" to SourcePreferenceValue.Toggle(settings.liveSeek),
+            "reader_hide_menu_blur" to SourcePreferenceValue.Toggle(settings.hideMenuBlur),
             "reader_reduce_offscreen_quality" to SourcePreferenceValue.Toggle(settings.reducePagePreloading),
             "vertical" to SourcePreferenceValue.Toggle(settings.vertical),
             "crop_paged" to SourcePreferenceValue.Toggle(settings.cropPaged),
@@ -4608,6 +4609,7 @@ class DesktopController(
             readerImages = if (reload) emptyMap() else it.readerImages) }
         if (state.value.screen == DesktopScreen.READER &&
             previous.copy(animation = settings.animation,
+                hideMenuBlur = settings.hideMenuBlur,
                 colorFilter = settings.colorFilter, background = settings.background, pageNumbers = settings.pageNumbers,
                 autoScrollSpeed = settings.autoScrollSpeed, tapGrid = settings.tapGrid) != settings) {
             pageOnIo(state.value.pageIndex)
@@ -4667,6 +4669,7 @@ class DesktopController(
             (snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value
                 ?.coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
             liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: true,
+            hideMenuBlur = (snapshot["reader_hide_menu_blur"] as? SourcePreferenceValue.Toggle)?.value ?: false,
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }
     }
 

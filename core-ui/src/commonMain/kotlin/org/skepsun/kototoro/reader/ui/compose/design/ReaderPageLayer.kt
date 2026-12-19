@@ -35,13 +35,16 @@ fun ReaderPageLayer(
     bottomInset: Dp = 0.dp,
     blurEnabled: Boolean = true,
     animationsEnabled: Boolean = true,
+    hideMenuBlur: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val visibility = remember { MutableTransitionState(controlsVisible) }
-    visibility.targetState = controlsVisible
+    // Hide the tint as well as the blur, even on devices that only render the tint.
+    val showEdges = controlsVisible && !hideMenuBlur
+    val visibility = remember { MutableTransitionState(showEdges) }
+    visibility.targetState = showEdges
     val blur = blurEnabled && isRenderEffectSupported()
     // Material needs a source only for the duration of the menu, including its exit transition.
-    val source = glassBackdrop ?: if (blur && (controlsVisible || !visibility.isIdle)) rememberLayerBackdrop() else null
+    val source = glassBackdrop ?: if (blur && (showEdges || !visibility.isIdle)) rememberLayerBackdrop() else null
     Box(Modifier.fillMaxSize().then(if (source != null) Modifier.layerBackdrop(source) else Modifier)) {
         content()
     }

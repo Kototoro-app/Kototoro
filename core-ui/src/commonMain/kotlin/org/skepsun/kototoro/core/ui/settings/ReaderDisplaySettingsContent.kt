@@ -15,12 +15,14 @@ data class ReaderDisplaySettingsUiState(
     val chapterTitleAtBottom: Boolean,
     val pageNumbers: Boolean,
     val liveSeek: Boolean = false,
+    val hideMenuBlur: Boolean = false,
 )
 
 data class ReaderDisplaySettingsIcons(
     val chapterTitleAtBottom: Painter? = null,
     val pageNumbers: Painter? = null,
     val liveSeek: Painter? = null,
+    val hideMenuBlur: Painter? = null,
 )
 
 /** Shared display group, including labels, summaries, switch semantics and TV focus. Hosts own scrolling. */
@@ -29,6 +31,7 @@ fun ReaderDisplaySettingsContent(
     state: ReaderDisplaySettingsUiState,
     onChapterTitleAtBottomChange: (Boolean) -> Unit,
     onPageNumbersChange: (Boolean) -> Unit,
+    onHideMenuBlurChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icons: ReaderDisplaySettingsIcons = ReaderDisplaySettingsIcons(),
@@ -63,6 +66,11 @@ fun ReaderDisplaySettingsContent(
             SettingsSwitchRow(uiString("show_pages_numbers"), pageNumbersSummary,
                 state.pageNumbers, enabled, onPageNumbersChange, testTag = "reader-setting-page-numbers",
                 leadingIcon = icons.pageNumbers,
+                modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            SettingsRowDivider()
+            SettingsSwitchRow(uiString("reader_hide_menu_blur"), uiString("reader_hide_menu_blur_summary"),
+                state.hideMenuBlur, enabled, onHideMenuBlurChange, testTag = "reader-setting-hide-menu-blur",
+                leadingIcon = icons.hideMenuBlur,
                 modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
             if (platformControlsAfter != null) {
                 SettingsRowDivider()

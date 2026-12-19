@@ -508,6 +508,7 @@ class ReaderActivity :
                         settings.isReaderChapterTitleAtBottom = enabled
                         composeReaderController.updateOptions { copy(chapterTitleAtBottom = enabled) }
                     },
+                    onHideMenuBlurChanged = { settings.isReaderMenuBlurHidden = it },
                     onSuperResolutionChanged = { enabled ->
                         settings.isReaderSuperResolutionEnabled = enabled
                         composeReaderController.updateOptions { copy(superResolution = enabled) }
@@ -930,6 +931,11 @@ class ReaderActivity :
             isReaderChapterTitleAtBottom
         }.onEach { enabled ->
             composeReaderController.updateOptions { copy(chapterTitleAtBottom = enabled) }
+        }.launchIn(lifecycleScope)
+        settings.observeAsFlow(AppSettings.KEY_READER_HIDE_MENU_BLUR) {
+            isReaderMenuBlurHidden
+        }.onEach { hidden ->
+            composeReaderController.updateOptions { copy(hideMenuBlur = hidden) }
         }.launchIn(lifecycleScope)
         // Same reasoning for the pinned floating column (issue #683): the column is pure chrome
         // outside the options sheet, so the setting has to reach it without opening the sheet.
@@ -1371,6 +1377,7 @@ class ReaderActivity :
                 optimization = settings.isReaderOptimizationEnabled,
                 preloadReduction = settings.isReaderPreloadReductionEnabled,
                 chapterTitleAtBottom = settings.isReaderChapterTitleAtBottom,
+                hideMenuBlur = settings.isReaderMenuBlurHidden,
                 floatingControlsPinned = settings.isReaderFloatingControlsPinned,
                 superResolution = settings.isReaderSuperResolutionEnabled,
                 background = settings.readerBackground,

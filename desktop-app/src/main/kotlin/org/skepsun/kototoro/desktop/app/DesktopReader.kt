@@ -119,7 +119,11 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
             val onToggleControls: () -> Unit = { controlsVisible = !controlsVisible; panel = null; focus.requestFocus() }
             // Android's "show menu" action opens the reader options with the controls.
             val showMenu = { controlsVisible = true; panel = DesktopReaderPanel.OPTIONS }
-            ReaderPageLayer(controlsVisible, backdrop, blurEnabled = LocalDesktopGlassEnabled.current) {
+            ReaderPageLayer(
+                controlsVisible, backdrop,
+                blurEnabled = LocalDesktopGlassEnabled.current,
+                hideMenuBlur = settings.hideMenuBlur,
+            ) {
                 val pageModifier = Modifier.fillMaxSize().background(pageStyle.background)
                 if (continuous) DesktopScrollReader(controller, displayState, focus, closing, pageModifier,
                     onToggleControls = onToggleControls, autoScroll, showMenu, horizontal = horizontalStrip,
