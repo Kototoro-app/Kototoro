@@ -30,6 +30,11 @@ class MihonDesktopPlatformTest {
     }
 
     @Test
+    fun `extension reordering keeps ordinary requests and reports verification instead of a linkage error`() {
+        probe("extension-client-reordered", directory.resolve("extension network compatibility"))
+    }
+
+    @Test
     fun `a proxy selector supplied at startup carries the SDK client's requests`() {
         probe("proxy", directory.resolve("中文 proxy space"))
     }

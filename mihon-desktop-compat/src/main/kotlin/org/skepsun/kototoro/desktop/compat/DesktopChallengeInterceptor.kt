@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import okhttp3.Authenticator
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import org.skepsun.kototoro.core.network.CloudflareHostCooldown
 import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolver
@@ -73,7 +74,7 @@ internal class DesktopChallengeInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (challenges == null) {
-            val response = chain.proceed(request)
+            val response = proceedWithSdkLinkageGuard(chain, request)
             if (response.isMihonCloudflareChallenge()) {
                 response.close()
                 throw IOException(DesktopChallengeMessages.text(
@@ -89,7 +90,7 @@ internal class DesktopChallengeInterceptor(
                 "The web verification request was cancelled.",
             ),
         )
-        val response = chain.proceed(request)
+        val response = proceedWithSdkLinkageGuard(chain, request)
         if (!response.isMihonCloudflareChallenge()) {
             if (response.isSuccessful) challenges.reportPassed(request.url)
             return guarded(response)
@@ -143,6 +144,25 @@ internal class DesktopChallengeInterceptor(
             ))
         }
         return guarded(retried)
+    }
+
+    private fun proceedWithSdkLinkageGuard(chain: Interceptor.Chain, request: Request): Response {
+        try {
+            return chain.proceed(request)
+        } catch (error: NoClassDefFoundError) {
+            // Some extensions move the real SDK interceptor below this guard in a derived client.
+            // Keep its binary type, but do not let its server-only linkage failure escape as an app error.
+            val origin = error.stackTrace.firstOrNull()
+            if (!guardSdkHandler || error.message != "suwayomi/tachidesk/server/ServerConfigKt" ||
+                origin?.className != CloudflareInterceptor::class.java.name || origin.methodName != "intercept"
+            ) throw error
+            // The SDK threw before handing the response back. Cancel the exchange rather than leaving its body open.
+            chain.call().cancel()
+            throw IOException(DesktopChallengeMessages.text(
+                "challenge.error.sourceRejected",
+                "The source refused this request. Open the source in your browser to check access.",
+            ), error)
+        }
     }
 
     private fun guarded(response: Response): Response {

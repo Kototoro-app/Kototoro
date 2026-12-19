@@ -55,6 +55,62 @@ object DesktopPlatformProbe {
                 platform.close()
                 check(Files.readString(blocked) == "preserved")
                 check(GlobalContext.getOrNull() == null && Looper.getMainLooper() == null)
+            } else if (args[0] == "extension-client-reordered") {
+                // Exercise the production SDK client and an extension's derived client against a loopback fixture.
+                val platform = MihonDesktopPlatform(root.resolve("compat"),
+                    bridgeExecutable = root.resolve("absent-bridge").toFile(), enableBrowserChallenges = true)
+                platform.initialize(prefs)
+                platform.use {
+                    val helper = Injekt.getInstance<NetworkHelper>(NetworkHelper::class.java)
+                    val client = platform.sharedHttpClient()
+                    check(client === helper.client && client === helper.cloudflareClient)
+                    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+                    server.createContext("/") { exchange ->
+                        val status = exchange.requestURI.path.substring(1).toInt()
+                        val body = "fixture".toByteArray()
+                        if (status in listOf(403, 503)) exchange.responseHeaders.add("Server", "cloudflare")
+                        exchange.sendResponseHeaders(status, body.size.toLong())
+                        exchange.responseBody.use { it.write(body) }
+                    }
+                    server.start()
+                    try {
+                        val builder = client.newBuilder()
+                        val interceptors = builder.interceptors()
+                        val named = interceptors.single { it.javaClass.simpleName == "CloudflareInterceptor" }
+                        check(named is eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor)
+                        interceptors.remove(named)
+                        builder.addInterceptor(named)
+                        for (candidate in listOf(client, builder.build())) {
+                            fun request(status: Int) = Request.Builder()
+                                .url("http://127.0.0.1:${server.address.port}/$status").build()
+                            candidate.newCall(request(200)).execute().use { response ->
+                                check(response.code == 200 && response.body.string() == "fixture")
+                            }
+                            candidate.newCall(request(404)).execute().use { response ->
+                                check(response.code == 404 && response.body.string() == "fixture")
+                            }
+                            for (status in listOf(403, 503)) {
+                                val call = candidate.newCall(request(status))
+                                val failure = runCatching { call.execute().close() }.exceptionOrNull()
+                                check(failure is IOException) { "Expected an HTTP refusal for $status, got $failure" }
+                                if (candidate === client) {
+                                    check(failure.message == DesktopChallengeMessages.text(
+                                        "challenge.error.browserUnavailable",
+                                        "This source needs web verification, but the browser component is unavailable.",
+                                    ))
+                                } else {
+                                    check(failure.message == DesktopChallengeMessages.text(
+                                        "challenge.error.sourceRejected",
+                                        "The source refused this request. Open the source in your browser to check access.",
+                                    ))
+                                    check(failure.cause is NoClassDefFoundError && call.isCanceled())
+                                }
+                            }
+                        }
+                    } finally {
+                        server.stop(0)
+                    }
+                }
             } else if (args[0] == "proxy") {
                 // Android's proxy page hands its selector to the SDK client. A loopback server plays the proxy, so the
                 // routing of a plain HTTP request is observable without touching the network.
