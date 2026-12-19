@@ -3,6 +3,9 @@ import XCTest
 final class RepositoryManagementTests: XCTestCase {
     /// serve-repository-fixture.py's adult-free 24-entry catalog for the scrolling regressions.
     private static let scrollRepository = "http://127.0.0.1:8766/ui/scroll/repo.json"
+    /// The address a saved repository is listed under: saving strips the `/repo.json` index suffix, so the
+    /// `repository.row.<KIND>.<url>` identifiers use this base address rather than the imported one.
+    private static let scrollRepositoryBaseURL = "http://127.0.0.1:8766/ui/scroll"
 
     /// The ordinary entries (内容源 toolbar, Settings) open one page whose native segmented control swaps the
     /// three lists in place: repeated switching never pushes a screen, and one back leaves the page.
@@ -120,7 +123,7 @@ final class RepositoryManagementTests: XCTestCase {
         // Each import is saved under the ecosystem that was picked, not an automatically detected one.
         app.openManagementTab("仓库")
         for (_, kind) in kinds {
-            let row = app.buttons["repository.row.\(kind).\(Self.scrollRepository)"]
+            let row = app.buttons["repository.row.\(kind).\(Self.scrollRepositoryBaseURL)"]
             // Repositories kept from earlier runs on a reused simulator may push this row below the fold.
             for _ in 0..<8 where !row.exists { app.windows.firstMatch.swipeUp() }
             XCTAssertTrue(row.waitForExistence(timeout: 10), "\(kind) repository missing: \(app.debugDescription)")
@@ -275,8 +278,6 @@ final class RepositoryManagementTests: XCTestCase {
         let scope = app.segmentedControls["extension.scope"]
         XCTAssertTrue(scope.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(scope.buttons["全部"].isSelected, "Extension status should be 全部: \(app.debugDescription)")
-        XCTAssertFalse(app.buttons["extension.language.reset"].exists,
-                       "A saved language filter is still active: \(app.debugDescription)")
         XCTAssertFalse(app.buttons["extension.ecosystem.clear"].exists,
                        "A saved ecosystem filter is still active: \(app.debugDescription)")
         let filters = app.buttons["extension.filters"]
@@ -285,7 +286,25 @@ final class RepositoryManagementTests: XCTestCase {
                       "Type filter should be 全部类型 without adult entries: \(filters.label)")
         let language = app.descendants(matching: .any)["extension.language"].firstMatch
         XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
+        // Whether the `<>` launch argument really clears a saved language set is unproven on device, so any
+        // language filter still showing is cleared through the menu's own 全部语言 item.
+        if !language.label.contains("全部语言") {
+            language.tap()
+            let all = app.buttons["extension.language.all"]
+            XCTAssertTrue(all.waitForExistence(timeout: 5), "全部语言 item missing: \(app.debugDescription)")
+            all.tap()
+            // The menu keeps itself open after a choice (menuActionDismissBehavior(.disabled)): tap outside it.
+            if all.exists {
+                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+            }
+            let cleared = NSPredicate(format: "label CONTAINS %@", "全部语言")
+            let wait = XCTNSPredicateExpectation(predicate: cleared, object: language)
+            XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 5), .completed,
+                           "Language filter did not return to 全部语言: \(language.label)")
+        }
         XCTAssertTrue(language.label.contains("全部语言"), "Language filter should be 全部语言: \(language.label)")
+        XCTAssertFalse(app.buttons["extension.language.reset"].exists,
+                       "A saved language filter is still active: \(app.debugDescription)")
         for kind in kinds {
             let row = app.descendants(matching: .any)["extension.row.\(kind):fixture.scroll.e00"]
             for _ in 0..<12 where !row.exists { app.windows.firstMatch.swipeUp() }
@@ -400,7 +419,8 @@ final class RepositoryManagementTests: XCTestCase {
                       "\(expectedKind): \(status.label)")
     }
 
-    /// Waits until the field's visibility is [visible] and stays so for a moment, letting a scroll settle.
+    /// Waits until the field's visibility is [visible] and stays so for 0.6 s, letting a scroll settle; false if it
+    /// does not hold that long before [timeout].
     @MainActor
     private func waitForSearch(_ search: XCUIElement, visible: Bool, timeout: TimeInterval = 4) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -414,6 +434,7 @@ final class RepositoryManagementTests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
-        return (search.exists && search.isHittable) == visible
+        // Timing out means the visibility never held for the full settle window: not a success.
+        return false
     }
 }

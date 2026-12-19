@@ -236,7 +236,8 @@ final class LibraryPersistenceTests: XCTestCase {
                 }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             }
-            return visible() == visibility
+            // Timing out means the visibility never held for the full settle window: not a success.
+            return false
         }
         func reveal(_ message: String) {
             for _ in 0..<4 where !visible() {
