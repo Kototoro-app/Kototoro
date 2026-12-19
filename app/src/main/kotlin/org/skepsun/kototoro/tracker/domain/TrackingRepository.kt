@@ -302,15 +302,21 @@ class TrackingRepository @Inject constructor(
         }
     }
 
-    suspend fun clearUpdates(mangaIds: Collection<Long>) {
+    suspend fun clearUpdates(mangaIds: Collection<Long>, onCleared: ((Set<Long>) -> Unit)? = null) {
         if (mangaIds.isEmpty()) {
             return
         }
-        db.withTransaction {
+        val cleared = db.withTransaction {
+            val changed = mutableSetOf<Long>()
             for (mangaId in mangaIds) {
+                if (onCleared != null && (db.getTracksDao().find(mangaId)?.newChapters ?: 0) > 0) {
+                    changed += mangaId
+                }
                 clearTrackUpdates(mangaId)
             }
+            changed
         }
+        onCleared?.invoke(cleared)
     }
 
     suspend fun clearReadUpdates(mangaId: Long) {

@@ -44,6 +44,7 @@ fun ContentPosterCard(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isSelected: Boolean = false,
+    range: RangeSelectionCover? = null,
     isHighlighted: Boolean = false,
     compactOverlay: Boolean = false,
     cellContentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
@@ -59,16 +60,17 @@ fun ContentPosterCard(
 ) {
     Column(modifier.fillMaxWidth()
         .cardInteraction(RoundedCornerShape(style.cornerRadius), isSelected, isHighlighted, enabled,
-            focusModifier, onClick, onLongClick)
+            focusModifier, onClick, onLongClick, range)
         .padding(cellContentPadding), horizontalAlignment = Alignment.CenterHorizontally) {
         TabletPosterCover(model.title, style, rimBorderBrush, cover,
             modifier = Modifier.fillMaxWidth().aspectRatio(style.itemWidth.value / style.posterHeight.value)
-                .then(coverModifier),
+                .then(coverModifier).rangeSelectionCover(range, isSelected, RoundedCornerShape(style.cornerRadius)),
+            reserveCheck = range?.active == true,
             compactOverlay = compactOverlay, titleBottomInset = titleBottomInset, isFolder = isFolder,
             coverElementModifier = coverElementModifier,
             overlayModifier = overlayModifier,
             overlays = {
-                if (isSelected) {
+                if (isSelected && range == null) {
                     Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .4f)))
                     SelectionIndicator(model.id, Modifier.align(Alignment.Center).size(32.dp)
                         .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)).padding(4.dp),
@@ -108,19 +110,20 @@ fun ContentCompactCard(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isSelected: Boolean = false,
+    range: RangeSelectionCover? = null,
     isHighlighted: Boolean = false,
     focusModifier: Modifier = Modifier,
     titleLeading: @Composable () -> Unit = {},
     status: @Composable () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().cardInteraction(RoundedCornerShape(16.dp), isSelected, isHighlighted, enabled,
-        focusModifier, onClick, onLongClick)) {
+        focusModifier, onClick, onLongClick, range)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             cover()
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isSelected) SelectionIndicator(model.id, Modifier.size(18.dp))
+                    if (isSelected && range == null) SelectionIndicator(model.id, Modifier.size(18.dp))
                     titleLeading()
                     Text(model.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp, lineHeight = 20.sp), color = MaterialTheme.colorScheme.onSurface,
@@ -165,16 +168,18 @@ private fun Modifier.cardInteraction(
     focusModifier: Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    range: RangeSelectionCover?,
 ): Modifier = this
     .semantics { selected = isSelected }
     .background(when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = .3f)
+        isSelected && range == null -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = .3f)
         isHighlighted -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .24f)
         else -> Color.Transparent
     }, shape)
     .then(if (isHighlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
     .then(focusModifier)
-    .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+    .rangeLongClick(range, onLongClick)
+    .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick.takeIf { range == null })
 
 @Composable
 private fun SelectionIndicator(id: Long, modifier: Modifier, tint: Color = MaterialTheme.colorScheme.primary) {

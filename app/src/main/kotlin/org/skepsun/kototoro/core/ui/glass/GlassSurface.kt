@@ -455,6 +455,7 @@ fun GlassTopBarContainer(
 fun GlassBottomBarContainer(
     modifier: Modifier = Modifier,
     style: GlassStyle = GlassDefaults.bottomBarChromeStyle(),
+    pressFeedbackEnabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     GlassSurface(
@@ -462,6 +463,7 @@ fun GlassBottomBarContainer(
         style = style,
         shape = RoundedRectangle(32.dp),
         componentRole = GlassComponentRole.BottomBar,
+        pressFeedbackEnabled = pressFeedbackEnabled,
         content = content,
     )
 }

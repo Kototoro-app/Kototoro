@@ -7,6 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
@@ -93,6 +95,7 @@ fun FavoriteCategoryDialogRoute(
     manga: Collection<Content>,
     onManageCategories: () -> Unit,
     onDismiss: () -> Unit,
+    feedback: ((org.skepsun.kototoro.favourites.domain.FavouriteSelectionChange) -> Unit)? = null,
     viewModel: FavoriteDialogViewModel = hiltViewModel(key = "favorite-dialog-${manga.hashCode()}"),
 ) {
     LaunchedEffect(manga) {
@@ -100,15 +103,42 @@ fun FavoriteCategoryDialogRoute(
     }
 
     val content by viewModel.content.collectAsStateWithLifecycle()
+    // Glass selection submits one net change on dismissal. Leave the ordinary favourite
+    // dialog's immediate writes intact. Reverting a checkbox discards the pending edit.
+    val pending = remember(viewModel) { mutableStateMapOf<Long, Boolean>() }
+    val rows = content.items.map { row ->
+        if (row !is ContentCategoryItem) return@map row
+        val checked = pending[row.category.id] ?: return@map row
+        row.copy(checkedState = if (checked) MaterialCheckBox.STATE_CHECKED else MaterialCheckBox.STATE_UNCHECKED)
+    }
     FavoriteCategoryDialog(
         contentTitle = manga.joinToStringWithLimit(LocalContext.current, 92) { it.title },
-        items = content.items,
-        onCategoryToggle = viewModel::setChecked,
+        items = rows,
+        onCategoryToggle = { id, checked ->
+            if (feedback == null) {
+                viewModel.setChecked(id, checked)
+            } else {
+                val original = content.items.firstOrNull { it is ContentCategoryItem && it.category.id == id }
+                if (original is ContentCategoryItem) pending.setCategoryChoice(id, original.checkedState, checked)
+            }
+        },
         onManageCategories = onManageCategories,
-        onDismiss = onDismiss,
+        onDismiss = {
+            if (feedback != null && pending.isNotEmpty()) {
+                viewModel.applySelection(manga.toList(), pending.toMap(), feedback)
+                pending.clear()
+            }
+            onDismiss()
+        },
         hasHiddenCategories = content.hasHiddenCategories,
         onShowAllCategories = { viewModel.setShowAllCategories(true) },
     )
+}
+
+// A mixed initial state differs from both "all" and "none".
+internal fun MutableMap<Long, Boolean>.setCategoryChoice(id: Long, original: Int, checked: Boolean) {
+    val target = if (checked) MaterialCheckBox.STATE_CHECKED else MaterialCheckBox.STATE_UNCHECKED
+    if (original == target) remove(id) else this[id] = checked
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.favourites.ui.container
 
+import org.skepsun.kototoro.favourites.domain.FavouriteSelectionChange
 import org.skepsun.kototoro.list.ui.ListDisplaySection
 import android.content.Context
 import kotlinx.coroutines.flow.first
@@ -375,12 +376,16 @@ class FavouritesContainerViewModel @Inject constructor(
     // ------------------------------------------------------------ list actions
 
     /** Remove the selection (entity row ids) from favourites or from one category. */
-    internal fun removeFromFavourites(categoryId: Long, ids: Set<Long>) {
+    internal fun removeFromFavourites(categoryId: Long, ids: Set<Long>, feedback: ((FavouriteSelectionChange) -> Unit)? = null) {
         if (ids.isEmpty()) {
             return
         }
         launchJob(Dispatchers.Default) {
             val mangaIds = expandToMangaIds(ids)
+            if (feedback != null) {
+                feedback(favouritesRepository.removeSelection(categoryId, mangaIds))
+                return@launchJob
+            }
             val handle = if (categoryId == NO_ID) {
                 favouritesRepository.removeFromFavourites(mangaIds)
             } else {
@@ -393,9 +398,15 @@ class FavouritesContainerViewModel @Inject constructor(
     internal suspend fun isPinned(ids: Set<Long>): Boolean =
         favouritesRepository.isPinned(expandToMangaIds(ids))
 
-    internal fun setPinned(ids: Set<Long>, isPinned: Boolean) {
+    internal fun setPinned(
+        ids: Set<Long>,
+        isPinned: Boolean,
+        feedback: ((FavouriteSelectionChange) -> Unit)? = null,
+    ) {
         launchJob(Dispatchers.Default) {
-            favouritesRepository.setPinned(expandToMangaIds(ids), isPinned)
+            val mangaIds = expandToMangaIds(ids)
+            if (feedback == null) favouritesRepository.setPinned(mangaIds, isPinned)
+            else feedback(favouritesRepository.pinSelection(mangaIds, isPinned))
         }
     }
 
@@ -407,12 +418,13 @@ class FavouritesContainerViewModel @Inject constructor(
     }
 
     /** Mark the selected entities as read through their stored manga. */
-    internal fun markAsRead(entityIds: Collection<Long>) {
+    internal fun markAsRead(entityIds: Collection<Long>, onChanged: ((Int) -> Unit)? = null) {
         if (entityIds.isEmpty()) return
         launchLoadingJob(Dispatchers.Default) {
             val contents = resolveSelectedContents(entityIds)
             if (contents.isNotEmpty()) {
-                markAsReadUseCase(contents)
+                if (onChanged == null) markAsReadUseCase(contents)
+                else markAsReadUseCase.markSelection(contents, onChanged)
             }
         }
     }
@@ -440,10 +452,12 @@ class FavouritesContainerViewModel @Inject constructor(
         return memberships.any { it.folder != null && it.entityId in ids }
     }
 
-    internal fun moveToFolder(categoryId: Long, ids: Set<Long>, folder: String?) {
+    internal fun moveToFolder(categoryId: Long, ids: Set<Long>, folder: String?, feedback: ((FavouriteSelectionChange) -> Unit)? = null) {
         if (ids.isEmpty() || categoryId == NO_ID) return
         launchJob(Dispatchers.Default) {
-            favouritesRepository.setFolder(categoryId, expandToMangaIds(ids), folder)
+            if (feedback != null) {
+                feedback(favouritesRepository.moveSelection(expandToMangaIds(ids), categoryId, folder))
+            } else favouritesRepository.setFolder(categoryId, expandToMangaIds(ids), folder)
         }
     }
 

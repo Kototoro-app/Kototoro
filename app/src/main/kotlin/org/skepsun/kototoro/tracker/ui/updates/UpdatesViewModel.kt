@@ -57,6 +57,9 @@ import org.skepsun.kototoro.tracker.work.UpdateCheckRequest
 import org.skepsun.kototoro.tracker.work.messageRes
 import javax.inject.Inject
 
+internal fun countClearedGroups(groups: List<Collection<Long>>, changed: Set<Long>): Int =
+    groups.count { group -> group.any(changed::contains) }
+
 @HiltViewModel
 class UpdatesViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
@@ -179,13 +182,13 @@ class UpdatesViewModel @Inject constructor(
 
     override fun onRetry() = Unit
 
-    fun remove(ids: Set<Long>) {
+    fun remove(ids: Set<Long>, onCleared: ((Int) -> Unit)? = null) {
         launchJob(Dispatchers.Default) {
-            repository.clearUpdates(
-                ids.flatMapTo(LinkedHashSet()) { groupId ->
-                    groupsById[groupId]?.mangaIds.orEmpty().ifEmpty { setOf(groupId) }
-                },
-            )
+            val snapshot = groupsById
+            val groups = ids.map { groupId -> snapshot[groupId]?.mangaIds.orEmpty().ifEmpty { setOf(groupId) } }
+            repository.clearUpdates(groups.flatten().toSet(), onCleared?.let { report ->
+                { changed -> report(countClearedGroups(groups, changed)) }
+            })
         }
     }
 

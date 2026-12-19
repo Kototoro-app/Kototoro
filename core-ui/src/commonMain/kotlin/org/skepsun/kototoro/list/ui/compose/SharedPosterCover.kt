@@ -37,6 +37,7 @@ fun TabletPosterCover(
     compactOverlay: Boolean = true,
     titleBottomInset: Dp = 0.dp,
     isFolder: Boolean = false,
+    reserveCheck: Boolean = false,
     coverElementModifier: Modifier = Modifier,
     overlayModifier: Modifier = Modifier,
     overlays: @Composable BoxScope.() -> Unit = {},
@@ -59,7 +60,7 @@ fun TabletPosterCover(
                 overlays()
                 if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
                     compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
-                    bottomInset = titleBottomInset)
+                    bottomInset = titleBottomInset, reserveCheck = reserveCheck)
                 progress()
             }
         }
@@ -85,7 +86,7 @@ fun TabletPosterCover(
                 overlays()
                 if (compactOverlay) CompactGridTitleOverlay(title, compactGridTitleOverlayHeight(style.posterHeight),
                     compactPosterTitleFontSize(style), Modifier.align(Alignment.BottomCenter),
-                    bottomInset = titleBottomInset)
+                    bottomInset = titleBottomInset, reserveCheck = reserveCheck)
                 progress()
             }
         }
@@ -158,6 +159,7 @@ fun CompactGridTitleOverlay(
     fontSize: TextUnit,
     modifier: Modifier = Modifier,
     bottomInset: Dp = 0.dp,
+    reserveCheck: Boolean = false,
 ) {
     val overlayBrush = remember {
         Brush.verticalGradient(colorStops = CompactGridScrimStops)
@@ -167,7 +169,8 @@ fun CompactGridTitleOverlay(
             .fillMaxWidth()
             .height(height)
             .background(overlayBrush)
-            .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp + bottomInset),
+            .absolutePadding(left = 8.dp, right = if (reserveCheck) 32.dp else 8.dp,
+                top = 6.dp, bottom = 6.dp + bottomInset),
         contentAlignment = Alignment.BottomStart,
     ) {
         Text(

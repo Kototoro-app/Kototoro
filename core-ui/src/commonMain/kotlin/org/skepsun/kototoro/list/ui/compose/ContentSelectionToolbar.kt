@@ -1,6 +1,16 @@
 package org.skepsun.kototoro.list.ui.compose
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -108,16 +118,120 @@ fun ContentSelectionToolbar(
                             Icon(ReaderPanelIcons.MoreVert, uiString("more"), modifier = Modifier.size(iconSize))
                         }
                         renderOverflow(SelectionOverflowContent(expanded, { expanded = false }, anchorBounds, anchorFocus) {
-                            overflow.forEach { item ->
-                                DropdownMenuItem(text = { Text(item.label) }, enabled = enabled && item.enabled,
-                                    onClick = { expanded = false; onAction(item.action) },
-                                    modifier = Modifier.testTag(item.tag).tvFocusable(enabled = enabled && item.enabled,
-                                        shape = RoundedCornerShape(10.dp), addFocusTarget = false))
-                            }
+                            SelectionMenuItems(overflow, enabled) { expanded = false; onAction(it) }
                         })
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SelectionMenuItems(
+    overflow: List<SelectionToolbarItem>,
+    enabled: Boolean,
+    showIcons: Boolean = false,
+    onAction: (SelectionAction) -> Unit,
+) {
+    overflow.forEach { item ->
+        val destructive = showIcons && item.action == SelectionAction.REMOVE
+        if (destructive && item != overflow.first()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        val tint = if (destructive) MaterialTheme.colorScheme.error else LocalContentColor.current
+        DropdownMenuItem(
+            text = { Text(item.label, color = if (destructive) tint else LocalContentColor.current) },
+            leadingIcon = if (showIcons && item.icon != null) {
+                { Icon(item.icon, null, Modifier.size(20.dp), tint = tint) }
+            } else null,
+            enabled = enabled && item.enabled,
+            onClick = { onAction(item.action) },
+            modifier = Modifier.testTag(item.tag).tvFocusable(enabled = enabled && item.enabled,
+                shape = RoundedCornerShape(10.dp), addFocusTarget = false))
+    }
+}
+
+/** Keep the actions in the same order in the compact dock and the expanded selection. */
+@Composable
+fun FloatingSelectionActions(
+    items: List<SelectionToolbarItem>,
+    enabled: Boolean,
+    onAction: (SelectionAction) -> Unit,
+    showLabels: Boolean,
+    enabledFraction: Float,
+    vertical: Boolean = false,
+    renderOverflow: @Composable (SelectionOverflowContent) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val focus = remember { FocusRequester() }
+    val layout = if (vertical) Modifier.fillMaxSize().padding(vertical = 6.dp)
+        else Modifier.fillMaxWidth().height(if (showLabels) 68.dp else 60.dp).padding(horizontal = 6.dp)
+    BoxWithConstraints(layout) {
+        val length = if (vertical) maxHeight else maxWidth
+        val slots = (length / 48.dp).toInt().coerceIn(1, if (showLabels) 4 else 3)
+        // Keep More in a consistent slot for three-action sources, including extension browse.
+        // A destructive third action (e.g. Delete) then also retains its explicit menu label.
+        val inline = items.filter { it.icon != null && it.action != SelectionAction.SELECT_ALL }
+            .take(if (items.size == 1) 1 else slots - 1)
+        val overflow = items - inline.toSet()
+        val number = (inline.size + if (overflow.isEmpty()) 0 else 1).coerceAtLeast(1)
+        val labels = !vertical && showLabels && maxWidth / number >= 74.dp * LocalDensity.current.fontScale
+        LaunchedEffect(enabled, overflow.isEmpty()) {
+            if (!enabled || overflow.isEmpty()) expanded = false
+        }
+        val buttons: @Composable (Modifier) -> Unit = { slot ->
+            inline.forEach { item ->
+                FloatingAction(item.label, enabled && item.enabled, if (item.enabled) enabledFraction else 0f, labels,
+                    slot.testTag(item.tag), { onAction(item.action) }) {
+                    Icon(requireNotNull(item.icon), null, Modifier.size(24.dp))
+                }
+            }
+            if (overflow.isNotEmpty()) {
+                Box(slot.onGloballyPositioned { bounds = it.boundsInRoot() }, propagateMinConstraints = true) {
+                    FloatingAction(uiString("more"), enabled, enabledFraction, labels,
+                        Modifier.fillMaxWidth().testTag("selection-more").focusRequester(focus),
+                        { expanded = !expanded }) {
+                        Icon(ReaderPanelIcons.MoreVert, null, Modifier.size(24.dp).rotate(90f))
+                    }
+                    renderOverflow(SelectionOverflowContent(expanded, { expanded = false }, bounds, focus) {
+                        SelectionMenuItems(overflow, enabled, showIcons = true) { expanded = false; onAction(it) }
+                    })
+                }
+            }
+        }
+        if (vertical) {
+            Column(Modifier.fillMaxSize()) { buttons(Modifier.weight(1f).fillMaxWidth()) }
+        } else {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                buttons(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingAction(
+    label: String,
+    enabled: Boolean,
+    enabledFraction: Float,
+    labels: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    val color = MaterialTheme.colorScheme.onSurface
+    // Tint follows the dock motion. Clicks and accessibility follow the selection immediately.
+    val tint = color.copy(alpha = .38f + .62f * enabledFraction)
+    Column(modifier.height(56.dp).clip(RoundedCornerShape(24.dp))
+        .semantics { if (!labels) contentDescription = label }
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides tint) { icon() }
+        }
+        if (labels) Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            fontSize = 12.sp, lineHeight = 15.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold,
+            overflow = TextOverflow.Ellipsis, color = tint)
     }
 }

@@ -5068,4 +5068,60 @@
     <string name="novel_reader_tts_previous_short">Previous</string>
     <string name="novel_reader_tts_next_short">Next</string>
     <string name="novel_reader_tts_stop_short">Stop</string>
+    <string name="selection_clear_all">Clear all</string>
+    <string name="selection_favourite">Favourite</string>
+    <string name="selection_loaded">%1$d loaded</string>
+    <string name="selection_start">Select</string>
+    <string name="selection_review">Review</string>
+    <string name="selection_review_description">Review selection</string>
+    <string name="selection_review_hint">Tap a cover to deselect</string>
+    <string name="selection_deselect">Deselect %1$s</string>
+    <plurals name="selection_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="selection_categories_changed">
+        <item quantity="one">Favourite categories updated for %1$d title</item>
+        <item quantity="other">Favourite categories updated for %1$d titles</item>
+    </plurals>
+    <plurals name="selection_added">
+        <item quantity="one">%1$d title added to %2$s</item>
+        <item quantity="other">%1$d titles added to %2$s</item>
+    </plurals>
+    <plurals name="selection_removed">
+        <item quantity="one">%1$d title removed from favorites</item>
+        <item quantity="other">%1$d titles removed from favorites</item>
+    </plurals>
+    <plurals name="selection_removed_category">
+        <item quantity="one">%1$d title removed from %2$s</item>
+        <item quantity="other">%1$d titles removed from %2$s</item>
+    </plurals>
+    <plurals name="selection_pinned">
+        <item quantity="one">%1$d title pinned</item>
+        <item quantity="other">%1$d titles pinned</item>
+    </plurals>
+    <plurals name="selection_unpinned">
+        <item quantity="one">%1$d title unpinned</item>
+        <item quantity="other">%1$d titles unpinned</item>
+    </plurals>
+    <plurals name="selection_moved">
+        <item quantity="one">%1$d title moved</item>
+        <item quantity="other">%1$d titles moved</item>
+    </plurals>
+    <plurals name="selection_completed">
+        <item quantity="one">%1$d title marked complete</item>
+        <item quantity="other">%1$d titles marked complete</item>
+    </plurals>
+    <plurals name="selection_history">
+        <item quantity="one">%1$d title removed from history</item>
+        <item quantity="other">%1$d titles removed from history</item>
+    </plurals>
+    <plurals name="selection_deleted">
+        <item quantity="one">%1$d title deleted</item>
+        <item quantity="other">%1$d titles deleted</item>
+    </plurals>
+    <plurals name="selection_updates">
+        <item quantity="one">%1$d title cleared from updates</item>
+        <item quantity="other">%1$d titles cleared from updates</item>
+    </plurals>
 </resources>

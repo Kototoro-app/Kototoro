@@ -16,7 +16,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
@@ -114,6 +118,7 @@ internal data class RootGlassMenuRequest(
     // the screen (the navigation rail) - on a remote that means losing your place in the top bar.
     // Anchors that care pass their requester and get the ring back when the menu closes.
     val anchorFocusRequester: FocusRequester? = null,
+    val openBesideAnchor: Boolean = false,
 )
 
 @Composable
@@ -122,6 +127,8 @@ internal fun RootGlassMenuOverlay(
     modifier: Modifier = Modifier,
 ) {
     val request = host.request ?: return
+    val prefs = LocalGlassPrefs.current
+    val useBlur = prefs?.isGlassEffectEnabled != false && prefs?.isReducedVisualEffectsEnabled != true
     val dismissClick: () -> Unit = {
         host.request = null
         request.onDismissRequest()
@@ -160,6 +167,8 @@ internal fun RootGlassMenuOverlay(
             anchorBounds = request.anchorBounds,
             gapPx = menuGapPx,
             openAboveAnchor = request.openAboveAnchor,
+            openBesideAnchor = request.openBesideAnchor,
+            rtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
             edgeInsetPx = if (isTvPresentation) {
                 with(density) { TV_MENU_EDGE_INSET_DP.dp.roundToPx() }
             } else {
@@ -188,7 +197,7 @@ internal fun RootGlassMenuOverlay(
                 if (w > 0 && h > 0) {
                     Box(
                         modifier = Modifier
-                            .offset { IntOffset(x, y) }
+                            .align(AbsoluteAlignment.TopLeft).absoluteOffset { IntOffset(x, y) }
                             .width(with(density) { w.toDp() })
                             .height(with(density) { h.toDp() })
                             .then(scrimModifier),
@@ -210,7 +219,8 @@ internal fun RootGlassMenuOverlay(
         }
         Box(
             modifier = Modifier
-                .offset { menuOffset }
+                .align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { menuOffset }
                 .alpha(if (measuredMenuWidthPx > 0 && measuredMenuHeightPx > 0) 1f else 0f)
                 // The menu is composed after the key press that opened it, so a single request
                 // misses it; this keeps asking until the first item holds the focus, and starts
@@ -229,7 +239,7 @@ internal fun RootGlassMenuOverlay(
                     MaterialTheme.colorScheme.surfaceContainer.copy(alpha = FilterPanelGlassBaseAlpha),
                     request.shape,
                 )
-                .drawBackdrop(
+                .then(if (!useBlur) Modifier.background(surfaceColor, request.shape) else Modifier.drawBackdrop(
                     backdrop = request.backdrop,
                     shape = { request.shape },
                     effects = {
@@ -242,7 +252,7 @@ internal fun RootGlassMenuOverlay(
                     onDrawSurface = {
                         drawRect(surfaceColor.copy(alpha = request.surfaceAlpha))
                     },
-                )
+                ))
                 .border(1.dp, Color.White.copy(alpha = 0.22f), request.shape),
         ) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -274,17 +284,24 @@ internal fun calculateRootGlassMenuOffset(
     gapPx: Int,
     openAboveAnchor: Boolean,
     edgeInsetPx: Int = 0,
+    openBesideAnchor: Boolean = false,
+    rtl: Boolean = false,
 ): IntOffset {
     // A television cuts roughly 5% off each edge as overscan, so a menu pinned to x = 0 or to the
     // right edge loses its plate border and the end of its labels. Keep the whole panel between the
     // insets instead; off TV the inset is zero and this is the old clamp.
     val maxX = (rootSize.width - menuSize.width - edgeInsetPx).coerceAtLeast(0)
     val minX = edgeInsetPx.coerceAtMost(maxX)
-    val x = (anchorBounds.right.toInt() - menuSize.width).coerceIn(minX, maxX)
-    val preferredY = if (openAboveAnchor) {
-        anchorBounds.top.toInt() - menuSize.height - gapPx
-    } else {
-        anchorBounds.bottom.toInt() + gapPx
+    val x = when {
+        !openBesideAnchor && rtl -> anchorBounds.left.toInt()
+        !openBesideAnchor -> anchorBounds.right.toInt() - menuSize.width
+        anchorBounds.center.x < rootSize.width / 2 -> anchorBounds.right.toInt() + gapPx
+        else -> anchorBounds.left.toInt() - menuSize.width - gapPx
+    }.coerceIn(minX, maxX)
+    val preferredY = when {
+        openBesideAnchor -> anchorBounds.center.y.toInt() - menuSize.height / 2
+        openAboveAnchor -> anchorBounds.top.toInt() - menuSize.height - gapPx
+        else -> anchorBounds.bottom.toInt() + gapPx
     }
     val maxY = (rootSize.height - menuSize.height - edgeInsetPx).coerceAtLeast(0)
     val minY = edgeInsetPx.coerceAtMost(maxY)
@@ -308,6 +325,7 @@ fun GlassDropdownMenu(
     anchorFocusRequester: FocusRequester? = null,
     surfaceAlpha: Float = DefaultMenuSurfaceAlpha,
     blurRadius: Dp = DefaultMenuBlurRadius,
+    openBesideAnchor: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -348,6 +366,7 @@ fun GlassDropdownMenu(
                 anchorBounds = anchorBounds!!,
                 shape = shape,
                 openAboveAnchor = openAboveAnchor,
+                openBesideAnchor = openBesideAnchor,
                 scrollState = scrollState,
                 onDismissRequest = onDismissRequest,
                 content = content,

@@ -3,6 +3,7 @@ package org.skepsun.kototoro.favourites.domain
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
+import org.skepsun.kototoro.R
 import dagger.Reusable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -364,7 +365,17 @@ class FavouritesRepository @Inject constructor(
     }
 
     suspend fun addToCategory(categoryId: Long, mangas: Collection<Content>) {
-        if (mangas.isEmpty()) return
+        insertCategoryMembers(categoryId, mangas, null)
+        emitFavoriteAdded(mangas)
+    }
+
+    private suspend fun insertCategoryMembers(
+        categoryId: Long,
+        mangas: Collection<Content>,
+        changes: MutableList<FavouriteEdit>?,
+    ): List<Content> {
+        if (mangas.isEmpty()) return emptyList()
+        val added = mutableListOf<Content>()
         db.withTransaction {
             val currentTime = System.currentTimeMillis()
             val existing = db.getFavouritesDao().findActive(categoryId).associateBy { it.mangaId }
@@ -376,21 +387,115 @@ class FavouritesRepository @Inject constructor(
                 db.getTagsDao().upsert(tags)
                 db.getMangaDao().upsert(stored.toEntity(), tags)
                 if (!addedIds.add(stored.id)) continue
-                db.getFavouritesDao().upsert(
-                    FavouriteEntity(
-                        mangaId = stored.id,
-                        categoryId = categoryId,
-                        createdAt = currentTime,
-                        sortKey = nextSortKey++,
-                        deletedAt = 0L,
-                        isPinned = false,
-                        updatedAt = currentTime,
-                    ),
+                val entry = FavouriteEntity(
+                    mangaId = stored.id,
+                    categoryId = categoryId,
+                    createdAt = currentTime,
+                    sortKey = nextSortKey++,
+                    deletedAt = 0L,
+                    isPinned = false,
+                    updatedAt = currentTime,
                 )
+                changes?.add(FavouriteEdit(db.getFavouritesDao().find(stored.id, categoryId), entry))
+                if (changes != null) added.add(stored)
+                db.getFavouritesDao().upsert(entry)
             }
         }
-        emitFavoriteAdded(mangas)
+        return added
     }
+
+    internal suspend fun addSelection(categoryId: Long, mangas: List<Content>): FavouriteSelectionChange =
+        applySelectionCategories(mangas, mapOf(categoryId to true))
+
+    internal suspend fun applySelectionCategories(
+        mangas: List<Content>,
+        choices: Map<Long, Boolean>,
+    ): FavouriteSelectionChange {
+        val changes = mutableListOf<FavouriteEdit>()
+        val added = mutableListOf<Content>()
+        val ids = mangas.map { it.id }
+        val title = db.withTransaction {
+            val titles = choices.keys.associateWith { getCategory(it).title }
+            for ((categoryId, checked) in choices) {
+                if (checked) {
+                    added += insertCategoryMembers(categoryId, mangas, changes)
+                } else {
+                    changes += editSelection(ids, categoryId) { rows, now ->
+                        rows.edits { it.copy(deletedAt = now, updatedAt = now) }
+                    }
+                }
+            }
+            changes.map { it.after.categoryId }.distinct().singleOrNull()?.let(titles::get)
+        }
+        emitFavoriteAdded(added.distinctBy { it.id })
+        emitUnfavoriteIfLastCategory(changes.filter { it.after.deletedAt != 0L }.map { it.after.mangaId }.distinct())
+        val message = when {
+            title == null -> R.plurals.selection_categories_changed
+            changes.first().after.deletedAt == 0L -> R.plurals.selection_added
+            else -> R.plurals.selection_removed_category
+        }
+        return selectionChange(changes, message, title)
+    }
+
+    internal suspend fun removeSelection(categoryId: Long, ids: Collection<Long>): FavouriteSelectionChange {
+        val title = if (categoryId == FavouriteCategory.NO_ID) null else getCategory(categoryId).title
+        val change = editSelection(ids, categoryId) { rows, now ->
+            rows.edits { it.copy(deletedAt = now, updatedAt = now) }
+        }
+        emitUnfavoriteIfLastCategory(change.map { it.after.mangaId }.distinct())
+        return selectionChange(change, if (title == null) R.plurals.selection_removed
+            else R.plurals.selection_removed_category, title)
+    }
+
+    internal suspend fun pinSelection(ids: Collection<Long>, pin: Boolean): FavouriteSelectionChange {
+        val change = editSelection(ids, FavouriteCategory.NO_ID) { rows, _ ->
+            rows.edits { it.copy(isPinned = pin) }
+        }
+        return selectionChange(change, if (pin) R.plurals.selection_pinned else R.plurals.selection_unpinned)
+    }
+
+    internal suspend fun moveSelection(
+        ids: Collection<Long>, categoryId: Long, folder: String?,
+    ): FavouriteSelectionChange {
+        val name = folder?.trim()?.takeIf(String::isNotEmpty)
+        val change = editSelection(ids, categoryId) { rows, now ->
+            rows.edits { if (it.folder == name) it else it.copy(folder = name, updatedAt = now) }
+        }
+        return selectionChange(change, R.plurals.selection_moved)
+    }
+
+    private suspend fun editSelection(
+        ids: Collection<Long>,
+        categoryId: Long,
+        edit: (List<FavouriteEntity>, Long) -> List<FavouriteEdit>,
+    ): List<FavouriteEdit> = db.withTransaction {
+        val dao = db.getFavouritesDao()
+        val rows = ids.distinct().chunked(900).flatMap { dao.findAllActiveByMangaIds(it) }
+            .filter { categoryId == FavouriteCategory.NO_ID || it.categoryId == categoryId }
+        val changes = edit(rows, System.currentTimeMillis())
+        dao.upsert(changes.map { it.after })
+        changes
+    }
+
+    private fun selectionChange(
+        changes: List<FavouriteEdit>, message: Int, title: String? = null,
+    ) = FavouriteSelectionChange(changes.changedTitles(), message, title, ReversibleHandle {
+        val restored = db.withTransaction {
+            val dao = db.getFavouritesDao()
+            val now = System.currentTimeMillis()
+            val rows = changes.mapNotNull { edit ->
+                edit.restore(dao.find(edit.after.mangaId, edit.after.categoryId), now)
+            }
+            dao.upsert(rows)
+            rows
+        }
+        if (message != R.plurals.selection_pinned && message != R.plurals.selection_unpinned &&
+            message != R.plurals.selection_moved) {
+            val (removed, added) = restored.partition { it.deletedAt != 0L }
+            emitUnfavoriteIfLastCategory(removed.map { it.mangaId }.distinct())
+            emitFavoriteAdded(added.distinctBy { it.mangaId }.mapNotNull { db.getMangaDao().find(it.mangaId)?.toContent() })
+        }
+    })
 
     suspend fun addToCategoryAsSeparateWorks(categoryId: Long, mangas: Collection<Content>) {
         addToCategory(categoryId, mangas)
