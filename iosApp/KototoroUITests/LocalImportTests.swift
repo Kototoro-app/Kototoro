@@ -173,12 +173,26 @@ final class LocalImportTests: XCTestCase {
         XCTAssertFalse(app.sheets.firstMatch.exists, "The work belongs to the records navigation stack")
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
         XCTAssertTrue(app.buttons["timeline.filter.all"].waitForExistence(timeout: 10))
+        // The details page zooms back into the row it came from: that row and its cover are on screen again.
+        XCTAssertTrue(event.waitForExistence(timeout: 10) && event.isHittable, app.debugDescription)
+        let coverBack = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.fixturePagePixelFraction(event) > 0.025
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [coverBack], timeout: 10), .completed,
+                       "The row's cover should show again after closing the details")
         // The record's own facts stay in the row's context menu.
         event.press(forDuration: 1)
         let detail = app.buttons["记录详情"]
         XCTAssertTrue(detail.waitForExistence(timeout: 5), app.debugDescription)
         detail.tap()
         XCTAssertTrue(app.staticTexts["阅读时长"].waitForExistence(timeout: 5), app.debugDescription)
+        // The record page opens the work too, out of its own cover.
+        let openWork = app.buttons["打开作品"].firstMatch
+        XCTAssertTrue(openWork.waitForExistence(timeout: 5), app.debugDescription)
+        openWork.tap()
+        XCTAssertTrue(app.detailsReadButton().waitForExistence(timeout: 20), app.debugDescription)
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["阅读时长"].waitForExistence(timeout: 10), app.debugDescription)
         app.navigationBars.buttons["BackButton"].firstMatch.tap()
         XCTAssertTrue(app.buttons["timeline.filter.all"].waitForExistence(timeout: 10))
     }

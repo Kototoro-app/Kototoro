@@ -8,17 +8,37 @@ struct RepositoriesView: View {
     @Environment(RepositoriesModel.self) private var model
     @Environment(LibraryModel.self) private var library
     @Environment(SourcesModel.self) private var sources
-    // The raw values remain the same for deep links and source-management entry points.
+    /// The tabs, in display order. Raw values stay those of the former pages for deep links and entry points; 2,
+    /// the former per-source switches, opens 扩展, where each extension's sources are now switched.
     private enum Page: Int, CaseIterable, Identifiable {
-        case extensions = 0, sources = 2, repositories = 1
+        case sources = 3, extensions = 0, repositories = 1
         var id: Self { self }
+        var title: LocalizedStringKey {
+            switch self {
+            case .sources: "来源"
+            case .extensions: "扩展"
+            case .repositories: "仓库"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .sources: "square.stack.3d.up"
+            case .extensions: "puzzlepiece.extension"
+            case .repositories: "shippingbox"
+            }
+        }
     }
+
+    /// `startTab` of the 来源 tab, the installed sources (the browse home's “内容源” and search's “管理来源”).
+    static let sourcesTab = Page.sources.rawValue
 
     @State private var tab: Page
     @State private var query = ""
     /// [query] once typing pauses; the lists filter on this, so a keystroke does not refilter every page.
     @State private var appliedQuery = ""
     @State private var addingRepository = false
+    /// The add sheet's preselected kind when the 来源 tab's empty state opens it.
+    @State private var addingKind: String?
     @State private var incomingReview: RepositoryImportResult?
     @State private var importingFile = false
     @State private var stagedImport: RepositoryImportResult?
@@ -35,19 +55,25 @@ struct RepositoriesView: View {
     /// Opens the add sheet with this repository kind preselected (the browse tab's "add site" entry uses TVBOX).
     let addKind: String?
 
+    /// 全部 · 已开启 · 已关闭 for the sources inside the 扩展 tab's groups.
     @State private var sourceScope = 0
-    @State private var collapsedSourceGroups: Set<String> = []
+    /// Groups opened in the full list; every group starts folded.
+    @State private var expandedGroups: Set<String> = []
+    /// Groups folded while searching; matches start open so they can be switched at once.
     @State private var collapsedSearchGroups: Set<String> = []
+    /// Whether 扩展 or 仓库 has fetched the repositories in this page's lifetime.
+    @State private var managementLoaded = false
+    /// Set when an action started on 来源 moves to the tab that shows its progress and result, which the
+    /// repositories' first fetch must then keep.
+    @State private var keepsResult = false
+    @AppStorage("sources.layout") private var sourceLayout = SourceListLayout.list
+    /// The list's width, measured once at the list and not by its rows; picks the grouped sources' columns.
+    @State private var listWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     init(incoming: String? = nil, addKind: String? = nil, startTab: Int = 0) {
         self.incoming = incoming; self.addKind = addKind
         _tab = State(initialValue: Page(rawValue: startTab) ?? .extensions)
     }
-
-    private var filter: ExtensionFilter {
-        ExtensionFilter(query: appliedQuery, ecosystem: ecosystem, languages: selectedLanguages,
-                        scope: scope, showAdult: showAdult)
-    }
-    private var visibleRows: [ExtensionSummary] { model.rows.filter(filter.matches) }
 
     var body: some View {
         content
@@ -64,9 +90,21 @@ struct RepositoriesView: View {
                     default: installOffer = result
                     }
                 }
-                await model.load(preserveMessage: incoming != nil)
+                // 来源 lists installed sources only; the repositories are fetched when a tab that lists them opens.
+                if incoming != nil || tab != .sources { await loadManagement(preserveMessage: incoming != nil) }
             }
-            .refreshable { await model.load() }
+            .onChange(of: tab) { _, page in
+                // Not tied to the tab: switching on before the repositories arrive must not cancel the fetch.
+                if page != .sources && !managementLoaded { Task { await loadManagement(preserveMessage: keepsResult) } }
+            }
+            .onChange(of: model.busy) { _, busy in
+                // The first fetch a busy model skipped, once the work is done, if a tab that lists repositories is
+                // still showing (来源 fetches when one opens). The work's result stays on screen.
+                if !busy && tab != .sources && !managementLoaded { Task { await loadManagement(preserveMessage: true) } }
+            }
+            .refreshable {
+                if tab == .sources { await sources.load() } else { await model.load() }
+            }
             .onAppear { if addKind != nil && !addingRepository && model.status == nil { addingRepository = true } }
             .confirmationDialog("移除仓库？", isPresented: Binding(
                 get: { removingRepository != nil }, set: { if !$0 { removingRepository = nil } }
@@ -84,10 +122,131 @@ struct RepositoriesView: View {
             }
     }
 
-    /// The selected list, sharing the existing search and filter state.
+    /// The selected tab's list under one search field. The tab's own list is the page's only scroll view, which
+    /// the search drawer under the title follows as it scrolls.
     private var content: some View {
+        ZStack {
+            if tab == .sources {
+                SourceCatalogContent(library: library, model: sources, appliedQuery: appliedQuery,
+                                     manage: showSwitchedOffSources, add: {
+                    addingKind = NativeSourceTransport.isAvailable ? nil : "TVBOX"
+                    addingRepository = true
+                })
+            } else {
+                managementList
+            }
+        }
+        .gesture(HorizontalSwipeGesture(edgeInset: 24, canMove: canSwipe, onEnded: swipe))
+        .navigationTitle("内容源")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
+                    prompt: tab == .sources ? "搜索源" : tab == .extensions ? "搜索扩展、来源或语言" : "搜索仓库")
+        // The tabs stay in the bar while searching, so a query can be carried to another tab.
+        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .sensoryFeedback(.selection, trigger: tab)
+        .sensoryFeedback(.selection, trigger: scope)
+        .sensoryFeedback(.selection, trigger: sourceScope)
+        // 已开启 and 已关闭 narrow installed sources, which 可安装 and 更新 do not list: choosing one clears the other.
+        .onChange(of: scope) { _, value in
+            if value == .available || value == .updates { sourceScope = 0 }
+        }
+        .onChange(of: sourceScope) { _, value in
+            if value != 0 && (scope == .available || scope == .updates) { scope = .all }
+        }
+        .task(id: query) {
+            // Clearing applies at once; typing waits for a pause.
+            if !query.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            }
+            appliedQuery = query
+        }
+        .onChange(of: appliedQuery) { collapsedSearchGroups.removeAll() }
+        .toolbar {
+            // The tabs sit in the navigation bar itself (as Phone's Recents does). A bar below it was laid out
+            // against the safe area that the search drawer changes while it tucks away, so a short scroll that
+            // folded the drawer moved the tabs back and forth with it.
+            ToolbarItem(placement: .principal) { tabPicker }
+            ToolbarItem(placement: .topBarTrailing) { addMenu }
+            if tab == .extensions {
+                ToolbarItem(placement: .topBarTrailing) { extensionFilterMenu }
+            }
+        }
+        .sheet(isPresented: $addingRepository, onDismiss: {
+            installOffer = stagedImport
+            stagedImport = nil
+            incomingReview = nil
+            addingKind = nil
+        }) {
+            AddRepositoryView(model: model, initialAddress: incoming ?? "",
+                              initialKind: addingKind ?? addKind ?? RepositoryLink.automatic,
+                              review: incomingReview) { result in
+                stagedImport = result
+                // A native site lives in the repository list; show it where the user just added it. Another
+                // repository or a plugin link continues on 扩展, with its status and the offer to install.
+                if case .saved(let kind, _, _) = result, kind == "TVBOX" {
+                    keepsResult = true
+                    tab = .repositories
+                } else {
+                    showResult()
+                }
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { shouldPresentOffer }, set: { if !$0 { installOffer = nil } }
+        )) {
+            installOfferView
+        }
+        .sheet(item: $selection) { selected in
+            ExtensionDetailsView(model: model, extensionID: selected.id, preferredRuntimeKey: selected.runtimeKey)
+        }
+        .fileImporter(isPresented: $importingFile,
+                      allowedContentTypes: [UTType(filenameExtension: "apk") ?? .data,
+                                            UTType(filenameExtension: "jar") ?? .archive, .archive, .data]) { result in
+            switch result {
+            case .success(let url):
+                showResult()
+                Task { await model.installFile(url) }
+            case .failure(let error):
+                // Closing the picker is not a failure to show, nor a reason to change tabs.
+                if (error as? CocoaError)?.code == .userCancelled { return }
+                showResult()
+                model.reportError(error.localizedDescription)
+            }
+        }
+    }
+
+    private func loadManagement(preserveMessage: Bool = false) async {
+        // Loading skips a busy model (an install started with the switch, or a link being read): the first fetch
+        // waits for `busy` to clear, see the `.onChange(of: model.busy)` in `body`.
+        guard !managementLoaded, library.library != nil, !model.busy else { return }
+        managementLoaded = true
+        await model.load(preserveMessage: preserveMessage)
+    }
+
+    /// The add menu and its sheets are on 来源 too, whose list has no room for an install's progress, failure or
+    /// result: an action started there continues on 扩展, which shows them.
+    private func showResult() {
+        guard tab == .sources else { return }
+        keepsResult = true
+        withAnimation(.snappy) { tab = .extensions }
+    }
+
+    /// Where a switched-off source is turned back on: 扩展, narrowed to switched-off sources. Every other narrowing
+    /// (a search, 可更新, a type or language) goes, so none of them hides the source that was counted.
+    private func showSwitchedOffSources() {
+        query = ""
+        appliedQuery = ""
+        ecosystem = ""
+        setLanguages([])
+        if scope == .updates || scope == .available { scope = .all }
+        sourceScope = 2
+        withAnimation(.snappy) { tab = .extensions }
+    }
+
+    /// 扩展 and 仓库 share one list, as before the tabs moved into the bar.
+    private var managementList: some View {
         List {
-            if tab != .repositories { filterSection(for: tab) }
+            if tab == .extensions { extensionFilterSection }
             if !library.missingSources.isEmpty {
                 Section {
                     NavigationLink { MissingSourcesView() } label: {
@@ -105,90 +264,53 @@ struct RepositoriesView: View {
             if model.error != nil || model.status != nil || model.busy {
                 Section { RepositoryStatusView(model: model) }
             }
-            switch tab {
-            case .extensions: extensionSections
-            case .sources: sourceSections
-            case .repositories: repositorySections
-            }
+            if tab == .repositories { repositorySections } else { extensionSections }
         }
         .listStyle(.insetGrouped)
-        .gesture(HorizontalSwipeGesture(canMove: canSwipe, onEnded: swipe))
-        .navigationTitle("仓库与扩展")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
-                    prompt: tab == .extensions ? "搜索扩展、来源或语言" : tab == .sources ? "搜索来源" : "搜索仓库")
-        .safeAreaBar(edge: .top, spacing: 0) {
-            // The order is the usual path: install an extension, switch its sources on, then where they came from.
-            // The page opens on the first one.
-            Picker("管理内容", selection: $tab.animation()) {
-                Text("扩展").tag(Page.extensions)
-                Text("来源").tag(Page.sources)
-                Text("仓库").tag(Page.repositories)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal).padding(.vertical, 6)
-            .accessibilityIdentifier("repository.tabs")
-        }
-        .sensoryFeedback(.selection, trigger: tab)
-        .sensoryFeedback(.selection, trigger: scope)
-        .sensoryFeedback(.selection, trigger: sourceScope)
-        .task(id: query) {
-            // Clearing applies at once; typing waits for a pause.
-            if !query.isEmpty {
-                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-            }
-            appliedQuery = query
-        }
-        .onChange(of: appliedQuery) { collapsedSearchGroups.removeAll() }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("添加", systemImage: "plus") {
-                    Button("输入仓库或站点地址…", systemImage: "link.badge.plus") { addingRepository = true }
-                        .accessibilityIdentifier("repository.add")
-                    Button("从文件安装扩展…", systemImage: "doc.badge.plus") { importingFile = true }
-                        .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
-                        .accessibilityIdentifier("repository.importFile")
-                    Link(destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!) {
-                        Label("在 Repo Hub 查找仓库", systemImage: "safari")
-                    }
-                }.disabled(library.library == nil || model.busy)
-                    .accessibilityIdentifier("repository.actions")
-            }
-        }
-        .sheet(isPresented: $addingRepository, onDismiss: {
-            installOffer = stagedImport
-            stagedImport = nil
-            incomingReview = nil
-        }) {
-            AddRepositoryView(model: model, initialAddress: incoming ?? "", initialKind: addKind ?? RepositoryLink.automatic,
-                              review: incomingReview) { result in
-                stagedImport = result
-                // A native site lives in the repository list; show it where the user just added it.
-                if case .saved(let kind, _, _) = result, kind == "TVBOX" { tab = .repositories }
-            }
-        }
-        .sheet(isPresented: Binding(
-            get: { shouldPresentOffer }, set: { if !$0 { installOffer = nil } }
-        )) {
-            installOfferView
-        }
-        .sheet(item: $selection) { selected in
-            ExtensionDetailsView(model: model, extensionID: selected.id, preferredRuntimeKey: selected.runtimeKey)
-        }
-        .fileImporter(isPresented: $importingFile,
-                      allowedContentTypes: [UTType(filenameExtension: "apk") ?? .data,
-                                            UTType(filenameExtension: "jar") ?? .archive, .archive, .data]) { result in
-            switch result {
-            case .success(let url): Task { await model.installFile(url) }
-            case .failure(let error): model.reportError(error.localizedDescription)
-            }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
+    }
+
+    /// The page's tabs: named where the bar's middle has room for them (beside back, filter and add), else as
+    /// symbols that keep the names for VoiceOver, as with a larger text size or a longer language.
+    private var tabPicker: some View {
+        ViewThatFits(in: .horizontal) {
+            tabSegments { Text($0.title) }
+            tabSegments { page in Image(systemName: page.symbol).accessibilityLabel(Text(page.title)) }
         }
     }
 
-    /// Adjacent pages move with a horizontal swipe. The first page leaves the back swipe to the navigation
-    /// controller, and the last one leaves left swipes to the repository rows' delete actions.
+    private func tabSegments<Segment: View>(@ViewBuilder _ label: @escaping (Page) -> Segment) -> some View {
+        Picker("管理内容", selection: $tab.animation()) {
+            ForEach(Page.allCases) { page in
+                label(page).tag(page)
+            }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        .accessibilityIdentifier("repository.tabs")
+    }
+
+    private var addMenu: some View {
+        Menu("添加", systemImage: "plus") {
+            Button("输入仓库或站点地址…", systemImage: "link.badge.plus") { addingRepository = true }
+                .accessibilityIdentifier("repository.add")
+            Button("从文件安装扩展…", systemImage: "doc.badge.plus") { importingFile = true }
+                .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
+                .accessibilityIdentifier("repository.importFile")
+            Link(destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!) {
+                Label("在 Repo Hub 查找仓库", systemImage: "safari")
+            }
+        }.disabled(library.library == nil || model.busy)
+            .accessibilityIdentifier("repository.actions")
+    }
+
+    /// Adjacent pages move with a horizontal swipe, besides the bar's tabs on every page:
+    /// - 来源 swipes on to 扩展 in its grid; its list keeps horizontal swipes for the rows' pin and close actions.
+    ///   A swipe back on 来源 is the navigation's, leaving the page.
+    /// - 扩展 swipes both ways; a swipe from the leading edge still goes back (see `edgeInset`).
+    /// - 仓库 swipes back only, leaving left swipes to its rows' delete actions.
     private func canSwipe(_ forward: Bool) -> Bool {
-        if tab == .extensions && !forward { return false }
+        if tab == .sources { return forward && sourceLayout == .grid }
         if tab == .repositories && forward { return false }
         guard let index = Page.allCases.firstIndex(of: tab) else { return false }
         return Page.allCases.indices.contains(index + (forward ? 1 : -1))
@@ -200,96 +322,98 @@ struct RepositoriesView: View {
         withAnimation(.snappy) { tab = Page.allCases[next] }
     }
 
-    private func filterSection(for page: Page) -> some View {
+    /// Kept on the list: the status switch. Type, languages, source state and adult entries sit in the bar's
+    /// filter menu; while any of them narrows the list, a line here names them with a way back to everything.
+    private var extensionFilterSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 10) {
-                if page == .extensions {
-                    // “可安装” no longer has a chip of its own; an older saved value falls back to 全部.
-                    Picker("扩展状态", selection: Binding(
-                        get: { scope == .available ? .all : scope }, set: { scope = $0 }
-                    )) {
-                        Text(ExtensionScope.all.title).tag(ExtensionScope.all)
-                        Text(ExtensionScope.installed.title).tag(ExtensionScope.installed)
-                        Text(ExtensionScope.updates.title).tag(ExtensionScope.updates)
+            VStack(alignment: .leading, spacing: 8) {
+                // 可安装 lists what is not installed yet, ahead of the installed groups that 全部 shows first.
+                Picker("扩展状态", selection: $scope) {
+                    ForEach([ExtensionScope.all, .available, .installed, .updates]) { item in
+                        Text(item.title).tag(item)
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("extension.scope")
-                } else {
-                    Picker("来源状态", selection: $sourceScope) {
-                        Text("全部").tag(0); Text("已开启").tag(1); Text("已关闭").tag(2)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("source.scope")
                 }
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Menu {
-                            Button("全部语言") { setLanguages([]) }
-                                .accessibilityIdentifier("extension.language.all")
-                            Section("可多选，匹配任一种语言") {
-                                ForEach(languages, id: \.self) { code in
-                                    Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
-                                        .accessibilityIdentifier("extension.language.option.\(code)")
-                                }
-                            }
-                        } label: {
-                            Label(languageSelectionTitle, systemImage: "globe")
-                                .labelStyle(.titleAndIcon)
-                                .lineLimit(1)
-                        }.menuActionDismissBehavior(.disabled)
-                            .buttonStyle(.glass).controlSize(.small)
-                            .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
-                                ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
-                            .accessibilityIdentifier("extension.language")
-                        if !selectedLanguages.isEmpty {
-                            Button("重置") { setLanguages([]) }
-                                .font(.subheadline).accessibilityIdentifier("extension.language.reset")
-                        }
-                        // Every filter sits in this one row. The type choice persists, so its chip names it and
-                        // a clear button sits beside it: a narrowed list never looks like missing extensions.
-                        typeMenu
-                        if let selected = ExtensionEcosystem(rawValue: ecosystem) {
-                            Button { ecosystem = "" } label: {
-                                Image(systemName: "xmark.circle.fill")
-                            }
-                            .buttonStyle(.glass).controlSize(.small)
-                            .accessibilityLabel("仅显示\(selected.title)，点按清除")
-                            .accessibilityIdentifier("extension.ecosystem.clear")
-                        }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("extension.scope")
+                let active = activeFilterTitles
+                if !active.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Label(active.joined(separator: " · "), systemImage: "line.3.horizontal.decrease.circle.fill")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .lineLimit(2)
                         Spacer(minLength: 0)
+                        Button("清除筛选") { clearExtensionFilters() }
+                            .font(.footnote)
+                            .accessibilityIdentifier("extension.filters.clear")
                     }
+                    // A transparent inset-grouped row still clips its bottom corners.
+                    .padding(.horizontal, 10)
                 }
-                // A transparent inset-grouped row still clips its bottom corners.
-                // Inset only the glass controls, keeping the segmented picker full width.
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
             }
+            .padding(.bottom, 2)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             .listRowBackground(Color.clear)
         }
     }
 
-    /// Picks one extension type, each named with what it provides, plus the adult switch, which narrows the
-    /// same lists.
-    private var typeMenu: some View {
+    /// The narrowing filters in effect, named as the menu names them.
+    private var activeFilterTitles: [String] {
+        var titles: [String] = []
+        if let selected = ExtensionEcosystem(rawValue: ecosystem) { titles.append(selected.title) }
+        if !selectedLanguages.isEmpty { titles.append(languageSelectionTitle) }
+        if sourceScope == 1 { titles.append(String(localized: "已开启")) }
+        if sourceScope == 2 { titles.append(String(localized: "已关闭")) }
+        return titles
+    }
+
+    private func clearExtensionFilters() {
+        ecosystem = ""
+        setLanguages([])
+        sourceScope = 0
+    }
+
+    /// Type, languages, the state of the grouped sources and adult entries, which narrow (or widen) the same lists.
+    private var extensionFilterMenu: some View {
         Menu {
-            Picker("类型", selection: $ecosystem) {
+            if !activeFilterTitles.isEmpty {
+                Button("清除筛选", systemImage: "arrow.counterclockwise") { clearExtensionFilters() }
+                    .accessibilityIdentifier("extension.filters.reset")
+            }
+            Picker("类型", systemImage: "square.stack", selection: $ecosystem) {
                 Text("全部类型").tag("")
                 ForEach(ExtensionEcosystem.allCases) { item in
                     Text(verbatim: "\(item.title) · \(item.description)").tag(item.rawValue)
                 }
             }
-            .pickerStyle(.inline)
+            .pickerStyle(.menu)
+            Menu {
+                Button("全部语言") { setLanguages([]) }
+                    .accessibilityIdentifier("extension.language.all")
+                Section("可多选，匹配任一种语言") {
+                    ForEach(languages, id: \.self) { code in
+                        Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
+                            .accessibilityIdentifier("extension.language.option.\(code)")
+                    }
+                }
+            } label: {
+                Label(languageSelectionTitle, systemImage: "globe")
+            }
+            .menuActionDismissBehavior(.disabled)
+            .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
+                ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
+            .accessibilityIdentifier("extension.language")
+            Picker("来源状态", systemImage: "switch.2", selection: $sourceScope) {
+                Text("全部").tag(0); Text("已开启").tag(1); Text("已关闭").tag(2)
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("source.scope")
             Toggle("显示成人内容", isOn: $showAdult)
         } label: {
-            let kindTitle = ExtensionEcosystem(rawValue: ecosystem)?.title ?? String(localized: "全部类型")
-            Label(showAdult ? kindTitle + " · " + String(localized: "含成人") : kindTitle,
-                  systemImage: "square.stack")
-                .labelStyle(.titleAndIcon)
-                .lineLimit(1)
+            Label("筛选", systemImage: activeFilterTitles.isEmpty
+                  ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .menuActionDismissBehavior(.disabled)
-        .buttonStyle(.glass).controlSize(.small)
+        .accessibilityValue(activeFilterTitles.joined(separator: "、"))
         .accessibilityIdentifier("extension.filters")
     }
 
@@ -306,12 +430,14 @@ struct RepositoriesView: View {
                 case .directJar(let url):
                     Button("安装 \(url.lastPathComponent)") {
                         installOffer = nil
+                        showResult()
                         Task { await model.installDirectJar(url) }
                     }.buttonStyle(.glassProminent)
                 case .saved(_, let key?, let ids):
                     ForEach((model.repositoryRows[key] ?? []).filter { ids.contains($0.id) }) { row in
                         Button("安装 \(row.title)") {
                             installOffer = nil
+                            showResult()
                             Task { await model.install(row) }
                         }.buttonStyle(.glassProminent)
                     }
@@ -369,12 +495,12 @@ struct RepositoriesView: View {
         query = ""
         ecosystem = ""
         scope = .all
+        sourceScope = 0
         setLanguages([])
     }
 
     private struct PartitionedRows {
         var updates: [ExtensionSummary] = []
-        var installed: [ExtensionSummary] = []
         var availableGroups: [String: [ExtensionSummary]] = [:]
         var availableLanguages: [String] = []
 
@@ -382,9 +508,7 @@ struct RepositoriesView: View {
             for row in rows {
                 if row.state == .update {
                     updates.append(row)
-                } else if row.installed != nil {
-                    installed.append(row)
-                } else {
+                } else if row.installed == nil {
                     let lang = row.isMultilingual ? "all" : (row.languages.first ?? "")
                     availableGroups[lang, default: []].append(row)
                 }
@@ -393,13 +517,113 @@ struct RepositoriesView: View {
         }
     }
 
+    /// The sources one extension or plugin provides (native sites together, other sources by ecosystem), with the
+    /// installed package's own row when there is one.
+    struct ProviderGroup {
+        let key: String
+        let title: String
+        let row: ExtensionSummary?
+        let members: [SourceFacts]
+    }
+
+    /// Every source, so sites and sources without a package keep their switches, grouped by provider and filtered
+    /// by the same search, type, language, state and adult settings as the extensions. An installed package that has
+    /// no source to show here (not loaded, or all of them filtered out) keeps a group of its own, so it stays
+    /// reachable. A static function of its inputs, so the rules can be checked away from the view.
+    static func providerGroups(catalog: [SourceFacts], rows: [ExtensionSummary], text: String, ecosystem: String,
+                               languages: Set<String>, showAdult: Bool, sourceScope: Int,
+                               isEnabled: (SourceFacts) -> Bool) -> [ProviderGroup] {
+        // Ecosystem and package together, as the runtime identifies a package: equal package names from two
+        // ecosystems are two groups. Installed rows carry the readable title (repository name for plugins).
+        var installed: [String: ExtensionSummary] = [:]
+        for row in rows where row.installed != nil {
+            let id = InstalledExtension.identity(ecosystem: row.ecosystem, package: row.packageName)
+            if installed[id] == nil { installed[id] = row }
+        }
+        // The selected languages' codes, resolved once rather than per source.
+        let wantedCodes = Set(languages.map { SourceLanguage.code(of: $0) })
+        let multilingual = String(localized: "多语言")
+        let sites = String(localized: "苹果 CMS / TVBox 站点")
+        // The package's type, language and adult filters. The search is matched against its name below: its source
+        // names would open a whole package of hundreds of sources for one of them.
+        let rowFilter = ExtensionFilter(ecosystem: ecosystem, languages: languages, scope: .all, showAdult: showAdult)
+        // Swift snapshots of the catalog: a keystroke refilters thousands of sources without bridging each one.
+        // Sources without a package (sites, older hosts) group by ecosystem under a key no package can have.
+        let byProvider = Dictionary(grouping: catalog) { source in
+            source.kind == "video" ? "TVBOX"
+                : InstalledExtension.identity(ecosystem: source.ecosystem, package: source.group)
+        }
+        func names(_ title: String, _ row: ExtensionSummary?) -> Bool {
+            !text.isEmpty && ([title] + (row.map { [$0.title, $0.packageName] } ?? []))
+                .contains { $0.localizedCaseInsensitiveContains(text) }
+        }
+        var groups: [ProviderGroup] = []
+        for (key, all) in byProvider {
+            let row = installed[key]
+            let first = all[0]
+            let title = key == "TVBOX" ? sites : row?.title ?? (first.group.isEmpty
+                ? ExtensionEcosystem(rawValue: first.ecosystem)?.title ?? first.ecosystem : first.group)
+            // A search naming the extension shows all of its sources.
+            let named = names(title, row)
+            let members = all.filter { source in
+                let languageMatches = languages.isEmpty || source.kind == "video" ||
+                    wantedCodes.contains(source.languageCode) || source.languageTitle == multilingual
+                return (ecosystem.isEmpty || source.ecosystemKey == ecosystem) && (showAdult || !source.isAdult) &&
+                    languageMatches && (sourceScope == 0 || (sourceScope == 1) == isEnabled(source)) &&
+                    (text.isEmpty || named || source.matches(text) || source.languageTitle.localizedCaseInsensitiveContains(text))
+            }
+            if members.isEmpty { continue }
+            // Lower-cased once per source, not twice per comparison.
+            let sorted = members.map { (facts: $0, title: $0.title.lowercased()) }
+                .sorted { ($0.facts.locale, $0.title) < ($1.facts.locale, $1.title) }
+                .map(\.facts)
+            groups.append(ProviderGroup(key: key, title: title, row: row, members: sorted))
+        }
+        // An installed package with nothing shown above: its sources not loaded, or all hidden (adult ones while
+        // adult content is off). Its row stays, unless the sources are narrowed by state or it is listed in 可更新.
+        if sourceScope == 0 {
+            let shown = Set(groups.map(\.key))
+            for (key, row) in installed where !shown.contains(key) && row.state != .update && rowFilter.matches(row) &&
+                (text.isEmpty || names(row.title, row)) {
+                groups.append(ProviderGroup(key: key, title: row.title, row: row, members: []))
+            }
+        }
+        return groups.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// Whether [key]'s group shows its rows: folded by default in the full list, open by default while searching.
+    private func isExpanded(_ key: String, searching: Bool) -> Bool {
+        searching ? !collapsedSearchGroups.contains(key) : expandedGroups.contains(key)
+    }
+
+    private func setExpanded(_ keys: [String], _ open: Bool, searching: Bool) {
+        if searching {
+            if open { collapsedSearchGroups.subtract(keys) } else { collapsedSearchGroups.formUnion(keys) }
+        } else {
+            if open { expandedGroups.formUnion(keys) } else { expandedGroups.subtract(keys) }
+        }
+    }
+
+    /// 扩展: installing and switching on in one list. Updates first, then each installed provider's sources under
+    /// its own switch (folded until opened), then what can still be installed.
     @ViewBuilder private var extensionSections: some View {
-        let rows = visibleRows
-        let partitioned = PartitionedRows(rows)
-        let updates = partitioned.updates
-        let installed = partitioned.installed
+        // Decoded once for this pass, not once per source.
+        let languages = selectedLanguages
+        let partitioned = PartitionedRows(model.rows.filter(ExtensionFilter(
+            query: appliedQuery, ecosystem: ecosystem, languages: languages, scope: scope, showAdult: showAdult
+        ).matches))
+        // Narrowed to switched-on or switched-off sources, updates show in their groups instead: an update of a
+        // package without such sources does not belong here.
+        let showsUpdates = sourceScope == 0
+        let updates = showsUpdates ? partitioned.updates : []
         let availableGroups = partitioned.availableGroups
-        let availableLanguages = partitioned.availableLanguages
+        // Narrowed to switched-on or switched-off sources, the list holds installed packages only.
+        let availableLanguages = sourceScope == 0 ? partitioned.availableLanguages : []
+        let text = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let groups = scope == .updates || scope == .available ? [] : Self.providerGroups(
+            catalog: sources.catalog, rows: model.rows, text: text, ecosystem: ecosystem, languages: languages,
+            showAdult: showAdult, sourceScope: sourceScope, isEnabled: sources.isEnabled
+        )
         if model.isRefreshing {
             Section { ProgressView("正在检查仓库…").accessibilityIdentifier("repository.refreshing") }
         }
@@ -410,14 +634,16 @@ struct RepositoriesView: View {
                 Button("查看仓库") { tab = .repositories }
             }
         }
-        if rows.isEmpty && !model.isRefreshing {
+        if updates.isEmpty && groups.isEmpty && availableLanguages.isEmpty && !model.isRefreshing {
             Section {
                 ContentUnavailableView {
-                    Label(model.rows.isEmpty ? "发现更多内容" : "没有符合条件的扩展", systemImage: "shippingbox")
+                    Label(model.rows.isEmpty && sources.sources.isEmpty ? "发现更多内容" : "没有符合条件的扩展",
+                          systemImage: "shippingbox")
                 } description: {
-                    Text(model.rows.isEmpty ? "添加扩展仓库，获取漫画、小说和视频来源。" : "试试其他关键词，或调整语言与类型筛选。")
+                    Text(model.rows.isEmpty && sources.sources.isEmpty ? "添加扩展仓库，获取漫画、小说和视频来源。"
+                                                                        : "试试其他关键词，或调整语言与类型筛选。")
                 } actions: {
-                    if model.rows.isEmpty {
+                    if model.rows.isEmpty && sources.sources.isEmpty {
                         Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent)
                     } else { Button("清除筛选") { resetFilter() }.buttonStyle(.glass) }
                 }.listRowBackground(Color.clear)
@@ -468,8 +694,8 @@ struct RepositoriesView: View {
                 }
             }
         }
-        if !installed.isEmpty {
-            Section("已安装 · \(installed.count)") { ForEach(installed) { extensionRow($0) } }
+        if !groups.isEmpty {
+            providerSections(groups, searching: !text.isEmpty, updatesListed: showsUpdates)
         }
         ForEach(availableLanguages, id: \.self) { language in
             let group = availableGroups[language] ?? []
@@ -479,69 +705,109 @@ struct RepositoriesView: View {
         }
     }
 
-    /// Every source with its switch, grouped by the extension or plugin providing it (native sites together),
-    /// filtered by the same search, language, ecosystem and adult settings as the extension list.
-    @ViewBuilder private var sourceSections: some View {
-        let text = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Installed rows carry the readable title (repository name for plugins, whose host reply has none).
-        let titles = Dictionary(model.rows.filter { $0.installed != nil }.map { ($0.packageName, $0.title) },
-                                uniquingKeysWith: { first, _ in first })
-        // The selected languages' codes, resolved once rather than per source.
-        let wantedCodes = Set(selectedLanguages.map { SourceLanguage.code(of: $0) })
-        let multilingual = String(localized: "多语言")
-        // Swift snapshots of the catalog: a keystroke refilters thousands of sources without bridging each one.
-        let visible = sources.catalog.filter { source in
-            let key = source.ecosystemKey
-            let languageMatches = selectedLanguages.isEmpty || source.kind == "video" ||
-                wantedCodes.contains(source.languageCode) || source.languageTitle == multilingual
-            let state = sources.isEnabled(source)
-            return (ecosystem.isEmpty || key == ecosystem || (ecosystem == "JAR" && key == "JAR")) &&
-                (showAdult || !source.isAdult) && languageMatches &&
-                (sourceScope == 0 || (sourceScope == 1) == state) &&
-                (text.isEmpty || source.matches(text) || source.languageTitle.localizedCaseInsensitiveContains(text))
-        }
-        SharedWebsiteSection(visible: visible.map(\.source))
-        let groups = Dictionary(grouping: visible) { source in
-            source.kind == "video" ? "TVBOX" : source.group.isEmpty ? source.ecosystem : source.group
-        }
-        let keys = groups.keys.sorted { lhs, rhs in
-            let left = lhs == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[lhs] ?? lhs
-            let right = rhs == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[rhs] ?? rhs
-            return left.localizedStandardCompare(right) == .orderedAscending
-        }
-        if sources.sources.isEmpty {
-            ContentUnavailableView("还没有来源", systemImage: "list.bullet.rectangle",
-                                   description: Text("安装扩展或添加影视站点后，可在这里逐个开启或关闭来源。"))
-                .listRowBackground(Color.clear)
-        } else if keys.isEmpty {
-            ContentUnavailableView.search(text: text).listRowBackground(Color.clear)
-        }
-        ForEach(keys, id: \.self) { key in
-            // Lower-cased once per source, not twice per comparison.
-            let members = (groups[key] ?? []).map { (facts: $0, title: $0.title.lowercased()) }
-                .sorted { ($0.facts.locale, $0.title) < ($1.facts.locale, $1.title) }
-                .map(\.facts)
-            // Search reveals matches without changing which groups were folded in the full list.
-            let collapsed = text.isEmpty ? $collapsedSourceGroups : $collapsedSearchGroups
-            let expanded = Binding(
-                get: { !collapsed.wrappedValue.contains(key) },
-                set: { open in
-                    if open { collapsed.wrappedValue.remove(key) }
-                    else { collapsed.wrappedValue.insert(key) }
+    /// The installed providers. Opening or folding a group, one at a time or all together, only changes what is
+    /// shown; every source keeps its own switch, and the header's menu switches the group's shown sources at once.
+    @ViewBuilder private func providerSections(_ groups: [ProviderGroup], searching: Bool,
+                                               updatesListed: Bool) -> some View {
+        let keys = groups.map(\.key)
+        let columns = Self.sourceColumns(listWidth: listWidth, largeText: dynamicTypeSize > .xLarge)
+        SharedWebsiteSection(visible: groups.flatMap { $0.members.map(\.source) })
+        Section {
+            // A row of its own: buttons in a section header are easy to miss and leave nothing when it is empty.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text("已安装 · \(groups.count)").foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    expandButtons(keys, searching: searching)
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("已安装 · \(groups.count)").foregroundStyle(.secondary)
+                    HStack(spacing: 16) { expandButtons(keys, searching: searching) }
+                }
+            }
+            .font(.footnote)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
+        }
+        ForEach(groups, id: \.key) { group in
+            let expanded = Binding(
+                get: { isExpanded(group.key, searching: searching) },
+                set: { setExpanded([group.key], $0, searching: searching) }
             )
             Section {
                 if expanded.wrappedValue {
-                    ForEach(members, id: \.name) { SourceToggleRow(source: $0.source) }
+                    // An update is listed (once) in 可更新 above while that section shows.
+                    if let row = group.row, row.state != .update || !updatesListed { extensionRow(row) }
+                    if columns == 2 && group.members.count >= Self.pairedGroupSize {
+                        // Two sources to a list row, so a group of thousands still loads row by row as it scrolls.
+                        ForEach(Self.sourcePairs(group.members), id: \.id) { pair in
+                            HStack(alignment: .top, spacing: Self.sourceColumnSpacing) {
+                                SourceToggleRow(source: pair.first.source, compact: true)
+                                if let second = pair.second {
+                                    SourceToggleRow(source: second.source, compact: true)
+                                } else {
+                                    // The odd last source keeps its column, at the leading side.
+                                    Color.clear.frame(maxWidth: .infinity).accessibilityHidden(true)
+                                }
+                            }
+                            .listRowInsets(EdgeInsets(top: 2, leading: Self.sourceRowInset,
+                                                      bottom: 2, trailing: Self.sourceRowInset))
+                        }
+                    } else {
+                        ForEach(group.members, id: \.name) { SourceToggleRow(source: $0.source) }
+                    }
                 }
             } header: {
                 SourceGroupHeader(
-                    title: key == "TVBOX" ? String(localized: "苹果 CMS / TVBox 站点") : titles[key] ?? key,
-                    members: members.map(\.source),
-                    enabledCount: members.reduce(0) { sources.isEnabled($1) ? $0 + 1 : $0 },
-                    disclosure: (key, expanded)
+                    title: group.title,
+                    members: group.members.map(\.source),
+                    enabledCount: group.members.reduce(0) { sources.isEnabled($1) ? $0 + 1 : $0 },
+                    disclosure: (group.key, expanded)
                 )
             }
+        }
+    }
+
+    @ViewBuilder private func expandButtons(_ keys: [String], searching: Bool) -> some View {
+        Button("全部展开") { withAnimation { setExpanded(keys, true, searching: searching) } }
+            .buttonStyle(.borderless)
+            .disabled(keys.allSatisfy { isExpanded($0, searching: searching) })
+            .accessibilityIdentifier("source.expandAll")
+        Button("全部折叠") { withAnimation { setExpanded(keys, false, searching: searching) } }
+            .buttonStyle(.borderless)
+            .disabled(keys.allSatisfy { !isExpanded($0, searching: searching) })
+            .accessibilityIdentifier("source.collapseAll")
+    }
+
+    /// Groups this large go in two columns where they fit; a few sources read better one to a row.
+    static let pairedGroupSize = 4
+    /// The narrowest a compact switch cell gets: its name and a native switch beside it.
+    static let sourceCellMinWidth: CGFloat = 158
+    static let sourceColumnSpacing: CGFloat = 12
+    /// Side insets of a two-column row, narrower than a list row's own.
+    static let sourceRowInset: CGFloat = 12
+
+    /// 2 where two cells and their gap fit inside the list's inset-grouped margins and the rows' insets, else 1.
+    /// A 390 pt phone fits two; a 375 pt one, a larger text size or an unmeasured list keeps one column.
+    static func sourceColumns(listWidth: CGFloat, largeText: Bool) -> Int {
+        guard !largeText else { return 1 }
+        // The inset-grouped list's side margins: 16 pt on most phones, 20 pt from 414 pt wide.
+        let margin: CGFloat = listWidth >= 414 ? 20 : 16
+        let content = listWidth - 2 * margin - 2 * sourceRowInset
+        return content >= 2 * sourceCellMinWidth + sourceColumnSpacing ? 2 : 1
+    }
+
+    struct SourcePair {
+        let first: SourceFacts
+        let second: SourceFacts?
+        /// The first source's name: unique within the group, and the same as long as the pairing is.
+        var id: String { first.name }
+    }
+
+    /// Sources two by two in the group's order; an odd count leaves the last one alone.
+    static func sourcePairs(_ members: [SourceFacts]) -> [SourcePair] {
+        stride(from: 0, to: members.count, by: 2).map { index in
+            SourcePair(first: members[index], second: index + 1 < members.count ? members[index + 1] : nil)
         }
     }
 

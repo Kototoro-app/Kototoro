@@ -368,23 +368,45 @@ struct SpaceEmptyView: View {
 struct SourceToggleRow: View {
     var provider: String? = nil
     let source: IosSource
+    /// One of two cells in a list row of a large group: no icon (the group's header names the package), a name that
+    /// may wrap to a second line, and the language and type on one line under it.
+    var compact = false
     @Environment(SourcesModel.self) private var sources
     @State private var migration: LibraryMigrationRequest?
 
     var body: some View {
-        Toggle(isOn: Binding(get: { sources.isEnabled(source) },
-                             set: { value in Task { await sources.setEnabled([source], value) } })) {
-            HStack(spacing: 10) {
-                SourceIcon(runtime: sources.runtime, source: source, size: 28)
+        let details = [source.kind == "video" ? String(localized: "影视站点") : SourceLanguage.title(source.locale),
+                       SourcesView.kindName(source.mediaKind)].joined(separator: " · ")
+        let toggle = Toggle(isOn: Binding(get: { sources.isEnabled(source) },
+                                          set: { value in Task { await sources.setEnabled([source], value) } })) {
+            if compact {
+                // A cut name or detail is still read in full by VoiceOver, which reads the label's text.
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(source.title).lineLimit(1)
-                    if let provider {
-                        Text(provider).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    Text([source.kind == "video" ? String(localized: "影视站点") : SourceLanguage.title(source.locale),
-                          SourcesView.kindName(source.mediaKind)].joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(source.title).font(.subheadline).lineLimit(2)
+                    Text(details).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
+            } else {
+                HStack(spacing: 10) {
+                    SourceIcon(runtime: sources.runtime, source: source, size: 28)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(source.title).lineLimit(1)
+                        if let provider {
+                            Text(provider).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+        }
+        Group {
+            if compact {
+                // A compact cell shares its list row: it fills its own column, keeps a full touch height, and lifts
+                // alone for its menu.
+                toggle
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10))
+            } else {
+                toggle
             }
         }
         .accessibilityIdentifier(provider == nil ? "source.toggle.\(source.name)" : "source.site.toggle.\(source.name)")
@@ -418,7 +440,10 @@ struct SourceGroupHeader: View {
         let enabled = enabledCount ?? members.filter(sources.isEnabled).count
         let label = HStack {
             Text(title).lineLimit(1)
-            Text("\(enabled)/\(members.count)").monospacedDigit().foregroundStyle(.secondary)
+            // An installed extension whose sources are not loaded has no switches to count or change.
+            if !members.isEmpty {
+                Text("\(enabled)/\(members.count)").monospacedDigit().foregroundStyle(.secondary)
+            }
             Spacer(minLength: 0)
         }
         HStack {
@@ -442,23 +467,27 @@ struct SourceGroupHeader: View {
             } else {
                 label
             }
-            Menu {
-                Button("全部开启", systemImage: "checkmark.circle") { Task { await sources.setEnabled(members, true) } }
-                Button("全部关闭", systemImage: "circle") { Task { await sources.setEnabled(members, false) } }
-                Button("仅开启我的语言", systemImage: "globe") {
-                    Task {
-                        let mine = members.filter { SourceLanguage.isUserLanguage($0.locale) }
-                        await sources.setEnabled(mine, true)
-                        await sources.setEnabled(members.filter { !SourceLanguage.isUserLanguage($0.locale) }, false)
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large)
-            }
-            .textCase(nil)
-            .accessibilityLabel("批量开关\(title)")
-            .accessibilityIdentifier("source.group.\(title)")
+            if !members.isEmpty { bulkMenu }
         }
+    }
+
+    private var bulkMenu: some View {
+        Menu {
+            Button("全部开启", systemImage: "checkmark.circle") { Task { await sources.setEnabled(members, true) } }
+            Button("全部关闭", systemImage: "circle") { Task { await sources.setEnabled(members, false) } }
+            Button("仅开启我的语言", systemImage: "globe") {
+                Task {
+                    let mine = members.filter { SourceLanguage.isUserLanguage($0.locale) }
+                    await sources.setEnabled(mine, true)
+                    await sources.setEnabled(members.filter { !SourceLanguage.isUserLanguage($0.locale) }, false)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").imageScale(.large)
+        }
+        .textCase(nil)
+        .accessibilityLabel("批量开关\(title)")
+        .accessibilityIdentifier("source.group.\(title)")
     }
 }
 

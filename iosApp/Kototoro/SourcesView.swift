@@ -506,7 +506,8 @@ struct SourcesView: View {
                 // home's toolbar was dropped and re-pushed when a source was opened from the catalog.
                 .navigationDestination(for: SourceCatalogRoute.self) { route in
                     switch route {
-                    case .catalog: SourceCatalogView(library: library, model: model)
+                    // One page: the source list is its first tab, extensions and repositories the other two.
+                    case .catalog: RepositoriesView(startTab: RepositoriesView.sourcesTab)
                     case .market: RepositoriesView()
                     }
                 }
@@ -549,17 +550,20 @@ struct SourcesView: View {
     }
 }
 
-/// The installed sources, formerly the browse tab's first segment: search, grouping, sort, layout, pins, repositories
-/// and extensions, migration and the switches, unchanged. Pushed from the browse home's “内容源”.
-struct SourceCatalogView: View {
+/// The installed sources: grouping, sort, layout, pins, migration and the display menu. The 来源 tab of the
+/// 内容源 page (`RepositoriesView`), which owns the search field, the tabs and the add menu.
+struct SourceCatalogContent: View {
     /// Read only in actions, never in this body: an `@Observable` model is tracked wherever a body reads it, and the
     /// library changes often (update checks, refreshes), which would rebuild and re-diff the whole source list
     /// mid-scroll.
     let library: LibraryModel
     var model: SourcesModel
-    @State private var query = ""
-    /// [query] once typing pauses: every applied query filters and regroups the whole catalog.
-    @State private var appliedQuery = ""
+    /// The page's search text once typing pauses: every applied query filters and regroups the whole catalog.
+    let appliedQuery: String
+    /// Shows the switched-off sources on the page's 扩展 tab, without pushing another screen.
+    let manage: () -> Void
+    /// Opens the page's add sheet.
+    let add: () -> Void
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("sources.layout") private var layout = SourceListLayout.list
     @AppStorage(ContentSpace.key) private var space = ""
@@ -639,7 +643,10 @@ struct SourceCatalogView: View {
         return DisplaySources(sections: result, newSourceCount: newCount)
     }
 
-    private var disabledCount: Int { model.catalog.reduce(0) { !model.isEnabled($1) ? $0 + 1 : $0 } }
+    /// Switched-off sources the 扩展 tab will list: adult ones only while adult content is shown there too.
+    private var disabledCount: Int {
+        model.catalog.reduce(0) { !model.isEnabled($1) && (showAdult || !$1.isAdult) ? $0 + 1 : $0 }
+    }
     private var isKindSelected: Bool { kind != nil }
 
     /// Grouping by content type only means something while every kind is shown; a single kind groups by source
@@ -654,19 +661,13 @@ struct SourceCatalogView: View {
 
     var body: some View {
         sourcePage
-            .navigationTitle("内容源")
-            .navigationBarTitleDisplayMode(.large)
             .incognitoNavigationSubtitle()
             .toolbar {
+                // The tabs take the bar's middle, so the space switch keeps its compact icon form.
                 ToolbarItem(placement: .topBarLeading) {
-                    if spacesEnabled { SpaceMenu() }
+                    if spacesEnabled { SpaceMenu(compact: true) }
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    NavigationLink(value: SourceCatalogRoute.market) {
-                        Label("仓库与扩展", systemImage: "shippingbox")
-                    }.accessibilityIdentifier("sources.repositories")
-                    displayMenu
-                }
+                ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .sheet(isPresented: $reordering) { SourceOrderSheet() }
             .sheet(item: $migration) { request in
@@ -680,15 +681,6 @@ struct SourceCatalogView: View {
             if layout == .grid { grid(display) } else { list(display) }
         }
         .overlay { if model.isLoading && model.sources.isEmpty { ProgressView("正在读取源…") } }
-        .pageSearch(text: $query, prompt: String(localized: "搜索源"))
-        .task(id: query) {
-            // Clearing applies at once; typing waits for a pause instead of refiltering on every keystroke.
-            if !query.isEmpty {
-                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-            }
-            appliedQuery = query
-        }
-        .refreshable { await model.load() }
     }
 
     // MARK: Layouts
@@ -773,7 +765,7 @@ struct SourceCatalogView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimum), spacing: Self.tileSpacing)],
                                   spacing: Self.tileSpacing) {
                             ForEach(section.sources, id: \.name) { facts in
-                                NavigationLink(value: SourceRoute(source: facts.source)) {
+                                NavigationLink { SourceBrowseDestination(source: facts.source) } label: {
                                     SourceTile(runtime: model.runtime, source: facts.source)
                                 }
                                     .buttonStyle(.plain)
@@ -876,9 +868,7 @@ struct SourceCatalogView: View {
             } description: {
                 Text("在“仓库与扩展”中添加扩展仓库，或苹果 CMS / TVBox 影视站点。")
             } actions: {
-                NavigationLink { RepositoriesView(addKind: NativeSourceTransport.isAvailable ? nil : "TVBOX") } label: {
-                    Text("添加来源")
-                }
+                Button("添加来源", action: add)
                 .buttonStyle(.glassProminent)
                 .accessibilityIdentifier("sources.addVideo.inline")
             }
@@ -903,7 +893,7 @@ struct SourceCatalogView: View {
     }
 
     private var disabledFooter: some View {
-        NavigationLink { RepositoriesView(startTab: 2) } label: {
+        Button(action: manage) {
             // Says where a source that was switched off went and what the link does, in the switches' own words.
             Label("已关闭 \(disabledCount) 个来源 · 去开启", systemImage: "slider.horizontal.3")
                 .font(.footnote)
@@ -968,10 +958,26 @@ struct SourceCatalogView: View {
     }
 
     private func sourceLink(_ facts: SourceFacts) -> some View {
-        NavigationLink(value: SourceRoute(source: facts.source)) {
+        NavigationLink { SourceBrowseDestination(source: facts.source) } label: {
             SourceRow(runtime: model.runtime, facts: facts, pinned: model.isPinned(facts))
         }
         .accessibilityIdentifier("source.\(facts.name)")
+    }
+}
+
+/// A source's browse page behind a destination link, so the 内容源 page opens it from every stack it is pushed on
+/// (Browse, Settings, search, recovery), not only the browse home's, which registers `SourceRoute`. Nothing it
+/// shows appends a value to the stack's path, so it stays above a value-pushed page.
+struct SourceBrowseDestination: View {
+    let source: IosSource
+    @Environment(SourcesModel.self) private var sources
+
+    var body: some View {
+        if let runtime = sources.runtime {
+            SourceBrowseView(runtime: runtime, source: source)
+        } else {
+            ProgressView()
+        }
     }
 }
 

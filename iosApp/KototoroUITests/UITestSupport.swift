@@ -31,7 +31,11 @@ extension XCUIApplication {
     func openSourceCatalog(file: StaticString = #filePath, line: UInt = #line) {
         mainTab("浏览").tap()
         if navigationBars.buttons["关闭"].exists { navigationBars.buttons["关闭"].tap() }
-        if navigationBars["内容源"].exists { return }
+        if navigationBars["内容源"].exists {
+            // The page may have been left on its 扩展 or 仓库 tab.
+            if segmentedControls["repository.tabs"].exists { openManagementTab("来源", file: file, line: line) }
+            return
+        }
         let entry = buttons["browse.sources"]
         XCTAssertTrue(entry.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
         entry.tap()
@@ -266,11 +270,22 @@ func synthesizeTouches(_ touches: [SyntheticTouch], file: StaticString = #filePa
 }
 
 extension XCUIApplication {
-    /// The management page's native segmented control (源 / 扩展 / 仓库), which swaps the list in place.
+    /// 内容源's tabs in its navigation bar (来源 / 扩展 / 仓库), which swap the list in place without pushing a
+    /// page. Narrow bars show the tabs as symbols; their accessibility labels keep the names.
     func openManagementTab(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         let tabs = segmentedControls["repository.tabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
         tabs.buttons[title].tap()
         XCTAssertTrue(tabs.buttons[title].isSelected, debugDescription, file: file, line: line)
+    }
+
+    /// 扩展's persisted status (全部) and filter menu choices, which another test may have left narrowed.
+    func resetExtensionFilters(file: StaticString = #filePath, line: UInt = #line) {
+        let scope = segmentedControls["extension.scope"]
+        XCTAssertTrue(scope.waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+        if !scope.buttons["全部"].isSelected { scope.buttons["全部"].tap() }
+        let clear = buttons["extension.filters.clear"]
+        if clear.waitForExistence(timeout: 1) { clear.tap() }
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 5), debugDescription, file: file, line: line)
     }
 }

@@ -484,12 +484,11 @@ final class ExtensionEcosystemTests: XCTestCase {
         try readFirstAvailable(["MANGAKAKALOT", "MANGANATO", "MANGABUDDY", "COMICEXTRA"], enabling: true)
     }
 
-    /// Switches sources on in extension management (来源 tab), as a user would for another language.
+    /// Switches sources on in 内容源's 扩展 tab, as a user would for another language: a search opens the groups
+    /// holding the matching sources.
     private func enableSources(_ names: [String]) {
-        app.buttons["sources.repositories"].tap()
-        app.openManagementTab("来源")
-        let clearEcosystem = app.buttons["extension.ecosystem.clear"]
-        if clearEcosystem.exists { clearEcosystem.tap() }
+        app.openManagementTab("扩展")
+        app.resetExtensionFilters()
         let field = app.pageSearchField()
         for name in names {
             XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
@@ -957,11 +956,11 @@ final class ExtensionEcosystemTests: XCTestCase {
     func testSourceSwitchesLayoutAndFiltersInBrowse() throws {
         let browseSource = app.buttons["source.MANGADEX"]
         let toggle = app.switches["source.toggle.MANGADEX"]
-        /// Opens the 来源 tab searched for MangaDex and sets its switch.
+        /// Opens the 扩展 tab searched for MangaDex and sets its switch, then returns to 来源, the browse list.
         func setMangaDex(_ enabled: Bool) {
             dismissSearch()
-            app.buttons["sources.repositories"].tap()
-            app.openManagementTab("来源")
+            app.openManagementTab("扩展")
+            app.resetExtensionFilters()
             let search = app.pageSearchField()
             search.tap()
             search.typeText("MANGADEX")
@@ -970,7 +969,7 @@ final class ExtensionEcosystemTests: XCTestCase {
             XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
             attach("Source switches \(enabled)")
             dismissSearch()
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.openManagementTab("来源")
         }
         func searchBrowse() {
             let field = searchField()
@@ -986,12 +985,11 @@ final class ExtensionEcosystemTests: XCTestCase {
         XCTAssertTrue(app.buttons["sources.manage"].waitForExistence(timeout: 10), app.debugDescription)
         // A multilingual parser plugin starts with only some of its sources (system language) enabled.
         dismissSearch()
-        app.buttons["sources.repositories"].tap()
-        app.openManagementTab("来源")
+        app.openManagementTab("扩展")
         let header = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]+/[0-9]+.*")).firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10), app.debugDescription)
         attach("Source groups")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.openManagementTab("来源")
         setMangaDex(true)
         searchBrowse()
         XCTAssertTrue(browseSource.waitForExistence(timeout: 10), app.debugDescription)

@@ -1182,11 +1182,14 @@ private struct LibraryTrackingSheet: View {
 /// takes, so the links never see that touch end. Vertical drags, the chip bar's horizontal scroll and segmented
 /// controls are left alone.
 struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
+    /// A swipe back that starts this close to the window's leading edge is left to the navigation's back swipe.
+    var edgeInset: CGFloat = 0
     let canMove: (_ forward: Bool) -> Bool
     let onEnded: (_ forward: Bool) -> Void
 
-    init(canMove: @escaping (_ forward: Bool) -> Bool = { _ in true },
+    init(edgeInset: CGFloat = 0, canMove: @escaping (_ forward: Bool) -> Bool = { _ in true },
          onEnded: @escaping (_ forward: Bool) -> Void) {
+        self.edgeInset = edgeInset
         self.canMove = canMove
         self.onEnded = onEnded
     }
@@ -1195,6 +1198,7 @@ struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
         let pan = UIPanGestureRecognizer()
         context.coordinator.canMove = canMove
         context.coordinator.onEnded = onEnded
+        context.coordinator.edgeInset = edgeInset
         pan.delegate = context.coordinator
         pan.cancelsTouchesInView = true
         return pan
@@ -1204,6 +1208,7 @@ struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
         let coordinator = context.coordinator
         coordinator.canMove = canMove
         coordinator.onEnded = onEnded
+        coordinator.edgeInset = edgeInset
         coordinator.rightToLeft = recognizer.view.map { $0.effectiveUserInterfaceLayoutDirection == .rightToLeft } ?? false
     }
 
@@ -1225,6 +1230,7 @@ struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
         var canMove: (_ forward: Bool) -> Bool = { _ in true }
         var onEnded: (_ forward: Bool) -> Void = { _ in }
         var rightToLeft = false
+        var edgeInset: CGFloat = 0
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
@@ -1236,14 +1242,20 @@ struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
                 ?? self.rightToLeft
             self.rightToLeft = rightToLeft
             let forward = rightToLeft ? motion.x > 0 : motion.x < 0
+            if !forward, edgeInset > 0, let window = pan.view?.window {
+                let start = pan.location(in: window).x - pan.translation(in: window).x
+                let fromEdge = rightToLeft ? window.bounds.width - start : start
+                if fromEdge < edgeInset { return false }
+            }
             return canMove(forward)
         }
 
-        /// Touches in a horizontally scrolling view (the category chips) or a segmented control use that control.
+        /// Touches in a horizontally scrolling view (the category chips), a segmented control or a switch use that
+        /// control: dragging a switch's knob does not turn the page.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             var view = touch.view
             while let current = view {
-                if current is UISegmentedControl { return false }
+                if current is UISegmentedControl || current is UISwitch { return false }
                 if let scroll = current as? UIScrollView,
                    scroll.contentSize.width > scroll.bounds.width + 1 { return false }
                 view = current.superview
