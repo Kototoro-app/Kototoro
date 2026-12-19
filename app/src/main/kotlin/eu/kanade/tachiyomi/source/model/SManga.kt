@@ -91,7 +91,9 @@ interface SManga : Serializable {
         }
     }
 
-    enum class ContentRating { SAFE, SUGGESTIVE, ADULT }
+    // The extension ABI includes the enum field names, not just the setter descriptor.
+    // Keep the legacy entries (and their ordinals) alongside TachiyomiX 1.7 names.
+    enum class ContentRating { SAFE, SUGGESTIVE, ADULT, Everyone, Teen, Mature, Adults }
     // TachiyomiX 1.7 converts by exact name. Keep the older JVM fields and ordinals
     // for already-published extensions that use the original names.
     enum class ReadingMode { RIGHT_TO_LEFT, LEFT_TO_RIGHT, LONG_STRIP, RightToLeft, LeftToRight, LongStrip }

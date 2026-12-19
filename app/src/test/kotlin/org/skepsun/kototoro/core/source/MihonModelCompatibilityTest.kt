@@ -62,6 +62,32 @@ class MihonModelCompatibilityTest {
     }
 
     @Test
+    fun `extension ABI rating names and public fields load and preserve age policy`() {
+        val ratingType = SManga.ContentRating::class.java
+        val setter = SManga::class.java.getMethod("setContentRating", ratingType)
+        val manga = SManga.create().apply { url = "/series/fixture"; title = "Fixture" }
+        val expected = mapOf(
+            "SAFE" to ContentRating.SAFE,
+            "SUGGESTIVE" to ContentRating.SUGGESTIVE,
+            "ADULT" to ContentRating.ADULT,
+            "Everyone" to ContentRating.SAFE,
+            "Teen" to ContentRating.SUGGESTIVE,
+            "Mature" to ContentRating.ADULT,
+            "Adults" to ContentRating.ADULT,
+        )
+        for ((name, rating) in expected) {
+            // Exercise both named lookup (the reported failure) and the field used by compiled APKs.
+            val fromName = java.lang.Enum.valueOf(ratingType, name)
+            assertEquals(fromName, ratingType.getField(name).get(null), name)
+            setter.invoke(manga, fromName)
+            assertEquals(fromName, manga.copy().contentRating, name)
+            assertEquals(rating, manga.toKotoContent(source).contentRating, name)
+            assertEquals(ContentRating.ADULT, manga.toKotoContent(source.copy(isNsfw = true)).contentRating, name)
+        }
+        assertEquals(listOf("SAFE", "SUGGESTIVE", "ADULT"), ratingType.enumConstants.take(3).map { it.name })
+    }
+
+    @Test
     fun `shared rating and genre cleanup preserve Android mapping precedence`() {
         val manga = SManga.create().apply {
             url = "/manga"; title = "Fixture"
