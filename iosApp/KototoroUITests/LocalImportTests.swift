@@ -2346,7 +2346,15 @@ final class LocalImportTests: XCTestCase {
         let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= 3 }, object: nil)
         wait(for: [playing], timeout: 30)
         showVideoControls()
-        app.buttons["player.note"].tap()
+        // Narrow windows with picture in picture keep the note button in the more menu.
+        let noteButton = app.buttons["player.note"]
+        if !noteButton.waitForExistence(timeout: 2) {
+            let more = app.buttons["player.more"]
+            XCTAssertTrue(more.waitForExistence(timeout: 10), app.debugDescription)
+            more.tap()
+        }
+        XCTAssertTrue(noteButton.waitForExistence(timeout: 10), app.debugDescription)
+        noteButton.tap()
         let videoNote = app.textFields["写下想法（可选）"]
         XCTAssertTrue(videoNote.waitForExistence(timeout: 10), app.debugDescription)
         videoNote.typeText("片头")
@@ -3194,6 +3202,56 @@ final class LocalImportTests: XCTestCase {
             XCTAssertLessThan(firstTextInkOffset(text), 40, "TextKit must not add a second top safe-area inset")
             attach("小说\(Int(margin))点边距的沉浸正文")
         }
+    }
+
+    @MainActor
+    func testNovelHardwareKeysTurnPages() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "硬件键盘按键注入仅在 iPad 上验证")
+        openNovelControls(mode: "PAGED")
+        let text = app.staticTexts.matching(NSPredicate(format: "identifier IN %@",
+            ["novel.firstParagraph", "novel.page"])).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 30), app.debugDescription)
+        let first = text.label
+        for key: XCUIKeyboardKey in [.rightArrow, .pageDown] {
+            let previous = text.label
+            app.typeKey(key.rawValue, modifierFlags: [])
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                text.exists && text.label != previous
+            }, object: nil)
+            wait(for: [changed], timeout: 10)
+        }
+        app.typeKey(XCUIKeyboardKey.pageUp.rawValue, modifierFlags: [])
+        app.typeKey(XCUIKeyboardKey.leftArrow.rawValue, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["novel.firstParagraph"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(text.label, first)
+        // Escape closes the panel above the text and leaves the reader open.
+        app.buttons["novel.more"].tap()
+        XCTAssertTrue(app.buttons["novel.panel.close"].waitForExistence(timeout: 10))
+        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+        XCTAssertTrue(app.buttons["novel.panel.close"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["novel.more"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    @MainActor
+    func testNovelRapidFontChangesKeepTheText() throws {
+        openNovelControls(mode: "PAGED")
+        let text = app.staticTexts.matching(NSPredicate(format: "identifier IN %@",
+            ["novel.firstParagraph", "novel.page"])).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 30), app.debugDescription)
+        let first = text.label
+        app.buttons["novel.more"].tap()
+        app.buttons["novel.typography"].tap()
+        XCTAssertTrue(app.navigationBars["阅读设置"].waitForExistence(timeout: 10))
+        let size = app.sliders["novel.settings.fontSize"]
+        XCTAssertTrue(size.waitForExistence(timeout: 10))
+        for index in 0..<10 { size.adjust(toNormalizedSliderPosition: index.isMultiple(of: 2) ? 0.8 : 0.3) }
+        app.buttons["完成"].firstMatch.tap()
+        let opening = String(first.prefix(8))
+        let kept = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            text.exists && text.label.hasPrefix(opening)
+        }, object: nil)
+        wait(for: [kept], timeout: 20)
+        attach("小说连续改字号后保留原段落")
     }
 
     @MainActor

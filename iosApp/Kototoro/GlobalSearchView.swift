@@ -194,7 +194,7 @@ struct GlobalSearchView: View {
             }
             submit(query)
         }
-        .onChange(of: [hiddenKinds, String(pinnedOnly), String(showAdult)] + targets.map(\.name)) { _, _ in
+        .onChange(of: searchPlan.signature) { _, _ in
             if !model.submitted.isEmpty { submit(model.submitted) }
         }
         .onDisappear { if onSelect != nil || (autoSubmit && !embedded) { model.cancel() } }
@@ -255,18 +255,13 @@ struct GlobalSearchView: View {
         return ""
     }
 
-    /// Enabled sources in browse order (pinned first, then manual order), after the search filters.
-    private var targets: [IosSource] {
-        let kinds = SourceFilterOption.decode(hiddenKinds)
-        let custom = activeCustomSpace
-        let enabled = sources.sources.filter { source in
-            sources.isEnabled(source) && (showAdult || !source.isAdult) &&
-                (selectionMediaKind.map { source.mediaKind == $0 } ?? !kinds.contains(source.mediaKind)) &&
-                (!pinnedOnly || sources.isPinned(source)) && (custom?.admits(source: source) ?? true)
-        }
-        let ordered = sources.ordered(enabled)
-        return ordered.filter(sources.isPinned) + ordered.filter { !sources.isPinned($0) }
+    /// Enabled sources in browse order (pinned first, then manual order), cached on the inputs that can change the list.
+    private var searchPlan: SourcesModel.SearchPlan {
+        sources.searchPlan(hiddenKinds: hiddenKinds, selectionMediaKind: selectionMediaKind,
+                           pinnedOnly: pinnedOnly, showAdult: showAdult, customSpace: activeCustomSpace)
     }
+
+    private var targets: [IosSource] { searchPlan.sources }
 
     private func submit(_ text: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -276,8 +271,9 @@ struct GlobalSearchView: View {
         if onSelect == nil {
             storedRecent = ([value] + recent.filter { $0 != value }).prefix(12).joined(separator: "\n")
         }
+        let plan = searchPlan
         let kinds = SourceFilterOption.decode(hiddenKinds)
-        let pinned = Set(sources.sources.filter(sources.isPinned).map(\.name))
+        let pinned = plan.allPinnedNames
         func matches(_ item: IosSourceContent) -> Bool {
             (selectionMediaKind.map { item.mediaKind == $0 } ?? !kinds.contains(item.mediaKind)) &&
                 (showAdult || !item.isNsfw) &&
@@ -294,17 +290,13 @@ struct GlobalSearchView: View {
         // Every fresh search restarts at the combined view and folds the problem card; retrying failed sources does not.
         scope = .all
         problemsExpanded = false
-        model.search(value, sources: targets, runtime: runtime)
+        model.search(value, sources: plan.sources, runtime: runtime)
     }
 
     // MARK: Before searching
 
     /// Pinned sources first, then the most recently used: the places a search here most often continues into.
-    private var featuredSources: [IosSource] {
-        let list = targets
-        let pinned = list.filter(sources.isPinned)
-        return Array((pinned + sources.ordered(list.filter { !sources.isPinned($0) }, by: .lastUsed)).prefix(8))
-    }
+    private var featuredSources: [IosSource] { sources.featuredSources(of: searchPlan) }
 
     @ViewBuilder
     private var idle: some View {

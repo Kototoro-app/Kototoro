@@ -854,9 +854,13 @@ private struct TrackingArtwork: View {
 
 private struct TrackingPreviewHero: View {
     let item: IosTrackingItem
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: 18) {
+        // Beside the cover the text column is too narrow for accessibility sizes, so it moves below.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
+        layout {
             TrackingArtwork(url: item.coverUrl).frame(width: 104, height: 156)
                 .clipShape(.rect(cornerRadius: 12)).shadow(color: .black.opacity(0.3), radius: 12, y: 6)
             VStack(alignment: .leading, spacing: 10) {
@@ -867,7 +871,8 @@ private struct TrackingPreviewHero: View {
                             .background(.white.opacity(0.16), in: .capsule)
                     }.foregroundStyle(.white.opacity(0.9))
                 }
-                Text(item.title).font(.title3.bold()).lineLimit(4).textSelection(.enabled)
+                Text(item.title).font(.title3.bold()).lineLimit(typeSize.isAccessibilitySize ? nil : 4)
+                    .textSelection(.enabled)
                     .accessibilityIdentifier("tracking.preview.title")
                 HStack(spacing: 8) {
                     Text(ContentSpace.title(item.mediaKind))
@@ -1633,6 +1638,7 @@ struct TrackingBindingsPanel: View {
     @State private var sheet: TrackingPanelSheet?
 
     private var model: TrackingAccountsModel { library.trackingAccounts }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1651,7 +1657,10 @@ struct TrackingBindingsPanel: View {
                 }
             }
             if layout == "grid" {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62, maximum: 76), spacing: 8, alignment: .top)], spacing: 10) {
+                // Wider tiles for large text, so captions stay readable.
+                let widths: (CGFloat, CGFloat) = typeSize.isAccessibilitySize ? (120, 160) : (62, 76)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: widths.0, maximum: widths.1), spacing: 8, alignment: .top)],
+                          spacing: 10) {
                     sourceTile
                     ForEach(bindings, id: \.key) { tile($0) }
                 }
@@ -1746,11 +1755,13 @@ struct TrackingBindingsPanel: View {
                 .overlay(alignment: .bottomLeading) {
                     if let rating {
                         HStack(spacing: 2) {
-                            Image(systemName: "star.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.yellow)
-                            Text(rating).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                            Image(systemName: "star.fill").font(.caption2.weight(.bold)).imageScale(.small)
+                                .foregroundStyle(.yellow)
+                            Text(rating).font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
                         }
                             .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(.black.opacity(0.6), in: .capsule).padding(4)
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
@@ -1759,7 +1770,7 @@ struct TrackingBindingsPanel: View {
                             .padding(4).background(.black.opacity(0.55), in: .circle).padding(4)
                     }
                 }
-            Text(caption).font(.system(size: 10, weight: .semibold)).foregroundStyle(selected ? Color.accentColor : .secondary).lineLimit(1)
+            Text(caption).font(.caption2.weight(.semibold)).foregroundStyle(selected ? Color.accentColor : .secondary).lineLimit(1)
             Text(title).font(.caption2).lineLimit(2).multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

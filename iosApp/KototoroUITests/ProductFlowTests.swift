@@ -1055,6 +1055,97 @@ final class ProductFlowTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "history.")).firstMatch.waitForExistence(timeout: 30))
     }
 
+    private static let largestText = ["-UIPreferredContentSizeCategoryName",
+                                      "UICTContentSizeCategoryAccessibilityXXXL"]
+
+    /// The lead and shelves of a work with real reading history, at the largest text size: the title stays clear of
+    /// the resume button, the targets stay usable and the details page keeps its reading button.
+    @MainActor
+    func testLargestTextKeepsLocalHomeAndVideoDetailsUsable() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication(); app.launch()
+        importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "大字适配测试")
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+        search.tap(); search.typeText("大字适配测试")
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "source.JSON_TVBOX_", "大字适配测试")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription); source.tap()
+        let item = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.content.")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 30)); item.tap()
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30))
+        let chapter = revealChapter(in: app, timeout: 30)
+        XCTAssertTrue(chapter.exists); chapter.tap()
+        let position = app.staticTexts["player.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 30))
+        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            Int(position.label.components(separatedBy: " ").dropFirst().first ?? "") ?? 0 >= 4
+        }, object: nil)
+        wait(for: [advanced], timeout: 30)
+        playerControl(app, "player.close").tap()
+        app.terminate()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
+                               "-browse.local.choice", "local"] + Self.largestText
+        app.launch()
+        app.mainTab("浏览").tap()
+        let resume = app.buttons["local.hero.resume"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<4 where !resume.isHittable { app.swipeUp() }
+        XCTAssertTrue(resume.isHittable, app.debugDescription)
+        XCTAssertGreaterThanOrEqual(resume.frame.height, 44)
+        let title = app.descendants(matching: .any).matching(identifier: "local.hero.title").firstMatch
+        XCTAssertTrue(title.exists, app.debugDescription)
+        XCTAssertFalse(title.frame.intersects(resume.frame), "The button moves under the title")
+        keepScreenshot(app, "最大字号：头图")
+        let history = app.buttons["local.history.all"]
+        for _ in 0..<8 where !(history.exists && history.isHittable) { app.swipeUp() }
+        XCTAssertTrue(history.isHittable, app.debugDescription)
+        XCTAssertGreaterThanOrEqual(history.frame.height, 43.5)
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND NOT identifier BEGINSWITH %@",
+                                                    "local.upNext.", "local.upNext.resume.")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(card.label.contains("测试"), card.label)
+        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
+        keepScreenshot(app, "最大字号：历史卡片")
+        card.tap()
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30))
+        let read = app.detailsReadButton()
+        for _ in 0..<4 where !read.isHittable { app.swipeUp() }
+        XCTAssertTrue(read.isHittable, app.debugDescription)
+        XCTAssertLessThanOrEqual(read.frame.maxX, app.frame.maxX)
+        keepScreenshot(app, "最大字号：视频详情")
+    }
+
+    /// The information strip of an imported novel pairs caption and value line by line at the largest text size.
+    @MainActor
+    func testLargestTextStacksDetailsInformation() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-space.enabled", "NO",
+                               "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "",
+                               "-sources.newOnly", "NO"] + Self.largestText
+        app.launch()
+        app.tabBars.buttons["Browse"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 30), app.debugDescription)
+        field.tap(); field.typeText("Local novels")
+        let source = app.buttons["source.LOCAL_NOVEL"]
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
+        source.tap()
+        app.buttons["browse.importLocal"].tap()
+        pickFixture(app, name: "fixture_plain_english")
+        let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "source.content.", "fixture_plain_english")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 30), app.debugDescription)
+        item.tap()
+        let chapters = app.buttons["details.meta.chapters"]
+        for _ in 0..<6 where !(chapters.exists && chapters.isHittable) { app.swipeUp() }
+        XCTAssertTrue(chapters.isHittable, app.debugDescription)
+        XCTAssertGreaterThanOrEqual(chapters.frame.height, 44)
+        XCTAssertGreaterThan(chapters.frame.width, app.frame.width / 2, "Each item takes its own line")
+        keepScreenshot(app, "最大字号：详情信息")
+    }
+
     @MainActor private func keepScreenshot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

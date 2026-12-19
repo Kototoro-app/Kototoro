@@ -23,6 +23,38 @@ final class ReaderDownloadQueueTests: XCTestCase {
         XCTFail("Queue did not reach the expected state", file: file, line: line)
     }
 
+    func testChapterRevisionFollowsASwapWithAnUnchangedCountAndIgnoresProgress() async throws {
+        let queue = ReaderDownloadQueue(file: try file())
+        let first = request("1")
+        let second = request("2")
+        var unfinished: CheckedContinuation<Void, Never>?
+        queue.attach { request, progress in
+            if request.chapterID == "2" {
+                try await progress(1, 2)
+                await withCheckedContinuation { unfinished = $0 }
+            }
+            try await progress(2, 2)
+        }
+        func revision(_ contentID: String? = nil) -> Int {
+            queue.downloaded.chapterRevision(source: first.source, contentID: contentID ?? first.contentID)
+        }
+        try await queue.enqueue([first])
+        try await eventually { queue.entries.first?.state == .completed }
+        let oneDone = revision()
+        let marks = queue.downloaded.revision
+        try await queue.enqueue([second])
+        try await eventually { unfinished != nil }
+        XCTAssertEqual(revision(), oneDone, "Page progress must not invalidate offline marks")
+        // One chapter finishes while another is removed: the count stays one, the chapter differs.
+        try await queue.remove(first.id)
+        unfinished?.resume()
+        try await eventually { queue.entries.first?.state == .completed }
+        XCTAssertGreaterThan(revision(), oneDone)
+        XCTAssertEqual(queue.downloaded.keys.count, 1)
+        XCTAssertGreaterThanOrEqual(queue.downloaded.revision, marks)
+        XCTAssertEqual(revision("another work"), 0)
+    }
+
     func testPauseAndImmediateResumeWaitForUninterruptibleRequest() async throws {
         let queue = ReaderDownloadQueue(file: try file())
         let first = request("9223372036854775807")
