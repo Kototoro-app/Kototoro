@@ -471,7 +471,7 @@ private struct UpdateTile: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: featured ? 14 : 8, style: .continuous)
-        NavigationLink {
+        DetailsZoomLink(scope: "local.updates", key: update.content.contentKey) {
             if let runtime { SourceDetailsView(runtime: runtime, content: update.content) }
         } label: {
             if titleBelow {
@@ -537,6 +537,8 @@ private struct UpdateTile: View {
             .background(shape.fill(.quaternary))
             .shadow(color: .black.opacity(0.1), radius: featured ? 6 : 3, y: 2)
             .contentShape(shape)
+            .coverHover(cornerRadius: featured ? 14 : 8)
+            .detailsZoomSource(cornerRadius: featured ? 14 : 8)
     }
 }
 

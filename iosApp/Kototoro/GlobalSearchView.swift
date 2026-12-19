@@ -379,6 +379,8 @@ struct GlobalSearchView: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .contentShape(.hoverEffect, shape)
+        .hoverEffect(.highlight)
         .accessibilityIdentifier("search.browse.\(source.name)")
     }
 
@@ -477,7 +479,12 @@ struct GlobalSearchView: View {
         }
         .accessibilityIdentifier(identifier)
         .accessibilityAddTraits(scope == value ? .isSelected : [])
-        if scope == value { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.glass) }
+        // Not `.searchScopes`: the sources' chips arrive while searching, with icons and counts.
+        Group {
+            if scope == value { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.glass) }
+        }
+        .contentShape(.hoverEffect, .capsule)
+        .hoverEffect(.highlight)
     }
 
     @ViewBuilder
@@ -616,6 +623,7 @@ struct GlobalSearchView: View {
                 moreLabel
             }
             .buttonStyle(.plain)
+            .hoverEffect(.highlight)
             .accessibilityIdentifier("search.more.\(source.name)")
         }
         .padding(.horizontal, 20)

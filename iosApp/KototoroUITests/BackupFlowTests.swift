@@ -4,7 +4,7 @@ final class BackupFlowTests: XCTestCase {
     /// Full round trip through the system document picker: export → save → pick the same file → preview → merge.
     @MainActor
     func testExportSaveAndRestoreThroughDocumentPicker() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.tabBars.buttons["设置"].tap()
         let entry = app.buttons["settings.backup"]
@@ -43,7 +43,7 @@ final class BackupFlowTests: XCTestCase {
     /// `.tachibk` in "On My iPhone"; it is recognised, previewed and imported with the uninstalled extension reported.
     @MainActor
     func testImportMihonBackupThroughDocumentPicker() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.tabBars.buttons["设置"].tap()
         let entry = app.buttons["settings.backup"]

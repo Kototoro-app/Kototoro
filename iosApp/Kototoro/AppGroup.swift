@@ -1,4 +1,6 @@
+import AppIntents
 import Foundation
+import Observation
 import os
 
 /// The App Group the app and its widget share. A sideloading store re-signs both under its own team and renames the
@@ -53,5 +55,31 @@ enum AppGroup {
                   from: data[start.lowerBound..<end.upperBound], format: nil) as? [String: Any],
               let entitlements = plist["Entitlements"] as? [String: Any] else { return [] }
         return entitlements["com.apple.security.application-groups"] as? [String] ?? []
+    }
+}
+
+// MARK: - Continue reading intent
+
+// Compiled into both the app and the widget, so that the shortcut and Control Center share one intent. Nothing here
+// may depend on app-only types.
+
+/// A "continue reading" asked for by that intent, held until a window takes it: `ContentView` opens the latest work
+/// through the same gate as links and Spotlight results, after the app lock.
+@MainActor @Observable
+final class ContinueReadingRequest {
+    static let shared = ContinueReadingRequest()
+    var pending = false
+}
+
+/// The "continue reading" shortcut and Control Center button. It brings the app to the foreground and runs there.
+struct ContinueReadingIntent: AppIntent {
+    static let title: LocalizedStringResource = "在 Kototoro 中继续阅读"
+    static let description: IntentDescription? = IntentDescription("打开最近阅读的作品")
+    static let supportedModes: IntentModes = .foreground(.immediate)
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ContinueReadingRequest.shared.pending = true
+        return .result()
     }
 }

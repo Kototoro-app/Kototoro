@@ -1,6 +1,13 @@
 import XCTest
 
 extension XCUIApplication {
+    /// The app under test, marked so that it keeps no window state and indexes nothing (`AutomatedRun`).
+    static func isolated() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["KOTOTORO_UI_TEST"] = "1"
+        return app
+    }
+
     /// The readers' back control: the navigation bar's back button, or the reader's own button when its controls sit
     /// at the bottom.
     var readerBackButton: XCUIElement {

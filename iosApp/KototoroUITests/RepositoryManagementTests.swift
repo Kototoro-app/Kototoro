@@ -5,7 +5,7 @@ final class RepositoryManagementTests: XCTestCase {
     /// three lists in place: repeated switching never pushes a screen, and one back leaves the page.
     @MainActor
     func testManagementTabsSwitchInPlaceAndOneBackReturns() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         let entry = app.buttons["sources.repositories"]
@@ -52,7 +52,7 @@ final class RepositoryManagementTests: XCTestCase {
     @MainActor
     func testManagementPagesSwipeInExistingTabOrder() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         let entry = app.buttons["sources.repositories"]
@@ -83,7 +83,7 @@ final class RepositoryManagementTests: XCTestCase {
 
     @MainActor
     func testManagementTabsKeepTheActiveSearchQuery() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         let entry = app.buttons["sources.repositories"]
@@ -110,7 +110,7 @@ final class RepositoryManagementTests: XCTestCase {
 
     @MainActor
     func testSourceGroupCollapsesAndRestoresWithoutChangingSwitch() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         let entry = app.buttons["sources.repositories"]
@@ -137,7 +137,7 @@ final class RepositoryManagementTests: XCTestCase {
     /// A special entry keeps its own destination: the 内容源 footer opens the 来源 list directly.
     @MainActor
     func testSourceManagementEntryOpensTheSourceTab() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         let manage = app.buttons["sources.manage"]
@@ -158,7 +158,7 @@ final class RepositoryManagementTests: XCTestCase {
     /// extensions list, so the flattened page did not change the link's route.
     @MainActor
     func testIncomingRepositoryLinkOpensTheSamePage() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         let address = "not-a-repository".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         app.open(URL(string: "kototoro://add-repo?url=\(address)&kind=MIHON")!)
@@ -172,7 +172,7 @@ final class RepositoryManagementTests: XCTestCase {
 
     @MainActor
     func testAutomaticCMSRecognitionWaitsForConfirmation() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         app.buttons["sources.repositories"].tap()
@@ -196,7 +196,7 @@ final class RepositoryManagementTests: XCTestCase {
 
     @MainActor
     func testRepositoryImportRejectsMalformedAddressAndKeepsManagementOpen() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         app.buttons["sources.repositories"].tap()

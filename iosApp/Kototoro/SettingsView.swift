@@ -268,6 +268,8 @@ struct TabBarSettingsPage: View {
 
 /// The app lock, incognito reading and what the lists leave out.
 struct PrivacySettingsPage: View {
+    @AppStorage(SpotlightLibraryIndex.enabledKey) private var spotlight = true
+
     var body: some View {
         Form {
             Section {
@@ -281,6 +283,16 @@ struct PrivacySettingsPage: View {
                 Text("无痕阅读")
             } footer: {
                 Text("无痕阅读时不记录历史、进度、统计与追踪；书签和下载不受影响。")
+            }
+            Section {
+                Toggle("在系统搜索（Spotlight）中显示收藏", isOn: $spotlight)
+                    .accessibilityIdentifier("settings.spotlightIndex")
+                    .onChange(of: spotlight) { _, enabled in
+                        if enabled { SpotlightLibraryIndex.sync(favourites: LibraryModel.shared.favourites) }
+                        else { SpotlightLibraryIndex.clear() }
+                    }
+            } footer: {
+                Text("仅索引非成人收藏，关闭后立即清除索引")
             }
             Section("内容过滤") {
                 NavigationLink { TagBlacklistView() } label: { Text("标签黑名单") }

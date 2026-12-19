@@ -39350,6 +39350,114 @@
           }
         }
       }
+    },
+    "跟随外观": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow appearance"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟隨外觀"
+          }
+        }
+      }
+    },
+    "本章还剩 %lld 页": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld page left in chapter"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pages left in chapter"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本章還剩 %lld 頁"
+          }
+        }
+      }
+    },
+    "在系统搜索（Spotlight）中显示收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show favorites in Spotlight"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系統搜尋（Spotlight）中顯示收藏"
+          }
+        }
+      }
+    },
+    "仅索引非成人收藏，关闭后立即清除索引": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only non-adult favorites are indexed. Turning this off clears the index immediately."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅索引非成人收藏，關閉後立即清除索引"
+          }
+        }
+      }
+    },
+    "在 Kototoro 中继续阅读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue Reading in Kototoro"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Kototoro 中繼續閱讀"
+          }
+        }
+      }
+    },
+    "打开最近阅读的作品": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the most recently read title"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟最近閱讀的作品"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
