@@ -494,7 +494,7 @@ struct SourcesView: View {
     let library: LibraryModel
     var model: SourcesModel
     /// The tracking work opened from the home, pushed as a full details page.
-    @State private var trackingWork: TrackingPreviewSelection?
+    @State private var trackingWork: HomeTrackingWork?
     /// Content types hidden by the former display-menu toggles; migrated once into the page's kind switch.
     @AppStorage("sources.hiddenKinds") private var hiddenKinds = ""
     @AppStorage("sources.kind") private var pageKind = ""
@@ -516,16 +516,28 @@ struct SourcesView: View {
                     }
                 }
                 // Presentation belongs to the screen, not a row that can be recreated as source usage changes.
-                .navigationDestination(item: $trackingWork) { selection in
-                    SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+                .navigationDestination(item: $trackingWork) { work in
+                    SourceDetailsView(trackingItem: work.selection.item, tracking: work.selection.tracking)
+                        .environment(\.detailsZoom, work.zoom)
                 }
                 .onAppear(perform: migrateHiddenKinds)
         }
     }
 
-    private func previewTracking(_ item: IosTrackingItem) {
+    private func previewTracking(_ item: IosTrackingItem, zoom: DetailsZoom?) {
         guard let tracking = library.library?.tracking else { return }
-        trackingWork = TrackingPreviewSelection(item: item, tracking: tracking)
+        trackingWork = HomeTrackingWork(selection: TrackingPreviewSelection(item: item, tracking: tracking), zoom: zoom)
+    }
+
+    /// A tracking work with the home cover it zooms out of, carried together into the destination.
+    private struct HomeTrackingWork: Hashable {
+        let selection: TrackingPreviewSelection
+        let zoom: DetailsZoom?
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.selection == rhs.selection && lhs.zoom?.id == rhs.zoom?.id }
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(selection)
+            hasher.combine(zoom?.id)
+        }
     }
 
     /// The former menu hid kinds; one remaining kind becomes the switch's selection, anything else shows all.

@@ -262,7 +262,7 @@ struct LocalHomeView: View {
     /// Pages of one feature card and a 2 × 3 grid of smaller ones, swiped sideways.
     private func updatesSection(_ items: [IosUpdate]) -> some View {
         let pages = stride(from: 0, to: items.count, by: Self.updatesPerPage).map {
-            Array(items[$0..<min($0 + Self.updatesPerPage, items.count)])
+            UpdatesPageItems(updates: Array(items[$0..<min($0 + Self.updatesPerPage, items.count)]))
         }
         return VStack(alignment: .leading, spacing: 8) {
             ShelfHeader(title: String(localized: "更新"), caption: String(localized: "\(items.count) 部有新章节")) {
@@ -278,8 +278,8 @@ struct LocalHomeView: View {
                                 .frame(width: 150)
                         }
                     } else {
-                        ForEach(pages.indices, id: \.self) { page in
-                            UpdatesPage(updates: pages[page], runtime: sources.runtime)
+                        ForEach(pages) { page in
+                            UpdatesPage(updates: page.updates, runtime: sources.runtime)
                                 .containerRelativeFrame(.horizontal) { width, _ in width - 32 }
                         }
                     }
@@ -425,6 +425,12 @@ struct LocalHomeView: View {
             suggestionSnapshot = nil
         }
     }
+}
+
+/// Pages hold disjoint works, so the first one's key names the page.
+private struct UpdatesPageItems: Identifiable {
+    let updates: [IosUpdate]
+    var id: String { updates.first?.content.contentKey ?? "" }
 }
 
 /// One page of the updates row: a feature card and two rows of three smaller ones beside it, together as tall as the

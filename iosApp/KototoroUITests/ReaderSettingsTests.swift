@@ -255,6 +255,19 @@ final class ReaderSettingsTests: XCTestCase {
         XCTAssertEqual(store.settings("work-b").value.background, 1)
     }
 
+    @MainActor
+    func testResetWithoutASavedDefaultRestoresTheFactorySettingsAndKeepsSaving() async throws {
+        let store = try makeStore()
+        let settings = store.settings("work-a")
+        settings.value.mode = 3
+        settings.resetToDefault()
+        XCTAssertEqual(settings.value, ReaderPreferences())
+        XCTAssertEqual(try store.files(), [], "A reset must not leave an override behind")
+        settings.value.background = 2
+        XCTAssertEqual(try store.storedPreferences(), settings.value)
+        XCTAssertNil(store.defaults.data(forKey: "reader.defaults"))
+    }
+
     func testBackgroundKeepsStoredValuesAndCanFollowTheAppearance() throws {
         XCTAssertEqual(ReaderBackground.allCases.map(\.rawValue), [0, 1, 2, 3])
         XCTAssertEqual(ReaderPreferences().background, ReaderBackground.black.rawValue)

@@ -491,14 +491,26 @@ private struct ContentRow: View {
 private struct CardProgressBar: View {
     let progress: Float
     var body: some View {
-        GeometryReader { geometry in
-            Capsule().fill(.white.opacity(0.35))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(Color.accentColor)
-                        .frame(width: max(0, geometry.size.width * CGFloat(min(max(progress, 0), 1))))
-                }
-        }
-        .frame(height: 3)
+        ProgressView(value: Double(min(max(progress, 0), 1)))
+            .progressViewStyle(CardProgressStyle())
+            .frame(height: 3)
+    }
+}
+
+/// A thin capsule over artwork: the system linear style offers neither this height nor a light track.
+private struct CardProgressStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Capsule().fill(.white.opacity(0.35))
+            .overlay { LeadingCapsule(fraction: configuration.fractionCompleted ?? 0).fill(Color.accentColor) }
+    }
+}
+
+/// A capsule over the leading [fraction] of its frame; shapes mirror themselves in right-to-left layouts.
+private struct LeadingCapsule: Shape {
+    let fraction: Double
+    func path(in rect: CGRect) -> Path {
+        guard fraction > 0 else { return Path() }
+        return Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: rect.width * fraction, height: rect.height))
     }
 }
 

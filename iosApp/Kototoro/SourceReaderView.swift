@@ -232,6 +232,11 @@ final class SourceReaderModel: ObservableObject {
         }
         return result
     }
+    /// The decoded image on hand for page [page] of the current chapter. Looked up by chapter and page index, so a
+    /// neighbouring chapter's page at the same place in the window is never returned.
+    func cachedImage(page: Int) -> UIImage? {
+        windowPositions[pageIdentity(IosReaderPage(chapterId: chapter.id, index: Int32(page)))].flatMap { images[$0] }
+    }
     var previousChapter: IosSourceChapter? { content.adjacentChapter(chapter: chapter, forward: false) }
     var nextChapter: IosSourceChapter? { content.adjacentChapter(chapter: chapter, forward: true) }
     var isBookmarked: Bool { bookmarks.contains { $0.chapterId == chapter.id && Int($0.index) == index } }
@@ -1516,6 +1521,27 @@ struct ReaderPNG: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
+/// A downloaded page's thumbnail for the progress slider, read from its offline file only: dragging never asks the
+/// source for anything (unlike `ReaderDownloads.thumbnailImage`, a missing or damaged file is just no thumbnail).
+private enum ReaderScrubThumbnail {
+    /// Twice the bubble's points, enough on a Retina screen without decoding a full page.
+    static let maxPixelSize = 400
+
+    static func offline(content: IosSourceContent, chapter: IosSourceChapter, page: Int) async -> UIImage? {
+        guard ReaderDownloads.isDownloaded(content: content, chapter: chapter) else { return nil }
+        return try? await withReaderStorage { () -> UIImage? in
+            let directory = try ReaderDownloads.directory(content: content, chapter: chapter)
+            guard let manifest = try await ReaderDownloadStore.shared.read(in: directory),
+                  manifest.images.indices.contains(page) else { return nil }
+            let record = manifest.images[page]
+            let (folder, filename) = try manifest.page(at: page, in: directory)
+            return try await ReaderImageArtifact.thumbnailImage(directory: folder, relativePath: filename,
+                                                                sha256: record.hash, byteSize: record.bytes,
+                                                                maxPixelSize: maxPixelSize)
+        }
+    }
+}
+
 struct SourceReaderView: View {
     private let controlDiameter: CGFloat = 44
     private static let readingKeys: Set<KeyEquivalent> = [
@@ -1529,6 +1555,7 @@ struct SourceReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.appUnlocked) private var appUnlocked
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.displayScale) private var displayScale
     @Namespace private var chrome
@@ -1538,6 +1565,8 @@ struct SourceReaderView: View {
     @State private var scrubbing = false
     /// The page shown under the progress thumb while dragging; committed only when the drag ends.
     @State private var scrubPreviewIndex: Int?
+    /// The offline thumbnail last decoded while dragging, shown only for the page it was read for.
+    @State private var scrubThumbnail: (key: String, image: UIImage)?
     /// The chapter button whose chapter is loading: -1 previous, 1 next.
     @State private var movingChapter: Int?
     @State private var export: ReaderPNG?
@@ -1599,6 +1628,7 @@ struct SourceReaderView: View {
                     // Handled keys stop here, so UIKit's own keyboard scrolling never turns the same press twice.
                     .onKeyPress(keys: Self.readingKeys, phases: [.down, .repeat]) { handleKey($0, size: geometry.size) }
                     .onAppear { bindAccessibilityTurn(size: geometry.size) }
+                    .focusedSceneValue(\.readerMenuActions, menuActions(size: geometry.size))
                     .onChange(of: geometry.size) { _, size in bindAccessibilityTurn(size: size) }
                     .onChange(of: geometry.size, initial: true) { _, size in
                         model.configure(size: size, preferences: settings.value.layout(for: size,
@@ -2047,22 +2077,55 @@ struct SourceReaderView: View {
         }
     }
 
-    /// "page / total" over the slider's thumb. The thumb's centre runs half a thumb in from each end of the track.
+    /// "page / total" over the slider's thumb, under the page's thumbnail when one is on hand. The thumb's centre
+    /// runs half a thumb in from each end of the track.
     private var scrubBubble: some View {
         GeometryReader { geometry in
             let last = max(1, model.pages.count - 1)
             let inset: CGFloat = 14
             let page = previewPageIndex
             let x = inset + (geometry.size.width - 2 * inset) * CGFloat(min(page, last)) / CGFloat(last)
-            Text("\(page + 1) / \(model.pages.count)")
-                .font(.footnote.weight(.semibold).monospacedDigit())
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
-                .fixedSize()
-                .position(x: x, y: -30)
+            let thumbnail = scrubImage(page: page)
+            let height: CGFloat = 260
+            VStack(spacing: 6) {
+                if let thumbnail {
+                    Image(uiImage: thumbnail).resizable().scaledToFit()
+                        .frame(maxWidth: 140, maxHeight: 200)
+                        .clipShape(.rect(cornerRadius: 8))
+                }
+                Text("\(page + 1) / \(model.pages.count)")
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .fixedSize()
+            }
+            .padding(.horizontal, thumbnail == nil ? 12 : 8).padding(.vertical, thumbnail == nil ? 6 : 8)
+            .glassEffect(.regular, in: thumbnail == nil ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 14)))
+            // The bubble's bottom stays put above the slider whether or not there is a picture in it.
+            .frame(width: 200, height: height, alignment: .bottom)
+            .position(x: x, y: -15 - height / 2)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .task(id: scrubThumbnailKey(page: previewPageIndex)) { await loadScrubThumbnail(page: previewPageIndex) }
+        .onDisappear { scrubThumbnail = nil }
+    }
+
+    private func scrubThumbnailKey(page: Int) -> String { "\(model.chapter.id):\(page)" }
+
+    /// The reader's decoded page first, then an offline thumbnail already read for this very page.
+    private func scrubImage(page: Int) -> UIImage? {
+        if let image = model.cachedImage(page: page) { return image }
+        guard let scrubThumbnail, scrubThumbnail.key == scrubThumbnailKey(page: page) else { return nil }
+        return scrubThumbnail.image
+    }
+
+    private func loadScrubThumbnail(page: Int) async {
+        guard model.cachedImage(page: page) == nil else { return }
+        let key = scrubThumbnailKey(page: page), content = model.content, chapter = model.chapter
+        // A fast drag passes pages without reading them: the task is replaced before the wait ends.
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        let image = await ReaderScrubThumbnail.offline(content: content, chapter: chapter, page: page)
+        guard !Task.isCancelled, let image else { return }
+        scrubThumbnail = (key, image)
     }
 
     private var previewPageIndex: Int {
@@ -2436,6 +2499,45 @@ struct SourceReaderView: View {
         }
         return .turned
     }
+
+    /// The "阅读" menu's commands, only while this reader is in front, unlocked, with no sheet over it and no scrub.
+    private func menuActions(size: CGSize) -> ReaderMenuActions? {
+        guard isReaderVisible, scenePhase == .active, appUnlocked == true, !scrubbing,
+              !showingDownloads, !exporting, !cropping, sharing == nil else {
+            return nil
+        }
+        return ReaderMenuActions(
+            hasPreviousChapter: model.previousChapter != nil && !model.isLoadingPages,
+            hasNextChapter: model.nextChapter != nil && !model.isLoadingPages,
+            controlsVisible: controls,
+            context: "\(model.content.id)|\(model.chapter.id)|\(size.width)x\(size.height)|\(reduceMotion)"
+        ) { performMenu($0, size: size) }
+    }
+
+    private func performMenu(_ command: ReaderMenuCommand, size: CGSize) {
+        switch command {
+        case .nextPage, .previousPage:
+            if panel != nil { closePanel() }
+            turn(forward: command == .nextPage, size: size)
+        case .nextChapter, .previousChapter:
+            let forward = command == .nextChapter
+            guard !model.isLoadingPages, let target = forward ? model.nextChapter : model.previousChapter else { return }
+            movingChapter = forward ? 1 : -1
+            Task {
+                await model.moveChapterExplicit(target)
+                movingChapter = nil
+            }
+        case .contents, .settings:
+            withAnimation(chromeAnimation) {
+                controls = true
+                panel = command == .contents ? .chapters : .more
+            }
+        case .toggleControls:
+            if panel != nil { closePanel() }
+            withAnimation(chromeAnimation) { controls.toggle() }
+        }
+    }
+
     private var chromeAnimation: Animation? { reduceMotion ? nil : .spring }
     /// The navigation bar carries the top controls; an open panel takes the top in its place.
     private var showsNavigationBar: Bool { controls && panel == nil && !settings.value.bottomPanels }

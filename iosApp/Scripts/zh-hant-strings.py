@@ -20,6 +20,8 @@ written.
 * a zh-Hant value contains a form that OVERRIDES replaces (e.g. 型別),
 * the format specifiers of a zh-Hant value differ from the English one,
 * a shipped catalog is missing a localization for zh-Hant,
+* an App Shortcut phrase (AppShortcuts.xcstrings, `stringSet` values) lacks the
+  `${applicationName}` placeholder that Siri requires in every phrase,
 * the Xcode project no longer falls back to English (developmentRegion must be
   `en`, so ja/de and other unshipped languages keep falling back to English).
 
@@ -45,7 +47,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CATALOGS = (
     REPO_ROOT / "iosApp" / "Kototoro" / "Localizable.xcstrings",
     REPO_ROOT / "iosApp" / "Kototoro" / "InfoPlist.xcstrings",
+    REPO_ROOT / "iosApp" / "Kototoro" / "AppShortcuts.xcstrings",
 )
+APP_NAME_PLACEHOLDER = "${applicationName}"
 PROJECT_FILE = REPO_ROOT / "iosApp" / "Kototoro.xcodeproj" / "project.pbxproj"
 LOCALE = "zh-Hant"
 # %@ %d %lld %1$@ %.1f %% and friends; the leading % is kept so the comparison
@@ -104,22 +108,18 @@ def dump_catalog(path: Path, catalog: dict) -> None:
         handle.write("\n")
 
 
-def zh_hant_unit(entry: dict) -> dict | None:
-    localizations = entry.get("localizations") or {}
-    return localizations.get(LOCALE) or {}
-
-
-def hant_value(entry: dict) -> str | None:
-    unit = zh_hant_unit(entry).get("stringUnit") or {}
-    value = unit.get("value")
-    return value if isinstance(value, str) else None
-
-
-def en_value(entry: dict) -> str | None:
-    localizations = entry.get("localizations") or {}
-    unit = (localizations.get("en") or {}).get("stringUnit") or {}
-    value = unit.get("value")
-    return value if isinstance(value, str) else None
+def localized_values(entry: dict, locale: str) -> tuple[str | None, list[str]]:
+    """State and values of one localization: a `stringUnit`, or the `stringSet` of App Shortcut phrases."""
+    localization = (entry.get("localizations") or {}).get(locale) or {}
+    if "stringSet" in localization:
+        unit = localization["stringSet"] or {}
+        values = unit.get("values")
+    else:
+        unit = localization.get("stringUnit") or {}
+        values = [unit.get("value")]
+    if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+        values = []
+    return unit.get("state"), values
 
 
 def specifiers(value: str) -> list[str]:
@@ -144,10 +144,16 @@ def generate() -> int:
             if not localizations:
                 # Keys the app resolves at runtime carry no localizations at all.
                 continue
-            value = apply_overrides(s2twp.convert(key))
+            source = (localizations.get("zh-Hans") or {}).get("stringSet")
             # Keep the existing key order inside localizations (Xcode sorts them).
             unit = localizations.get(LOCALE) or {}
-            unit["stringUnit"] = {"state": "translated", "value": value}
+            if source:
+                # The key is only the first phrase; the source language set holds all of them.
+                values = [apply_overrides(s2twp.convert(phrase)) for phrase in source["values"]]
+                unit["stringSet"] = {"state": "translated", "values": values}
+            else:
+                value = apply_overrides(s2twp.convert(key))
+                unit["stringUnit"] = {"state": "translated", "value": value}
             localizations[LOCALE] = unit
             localizations.update(sorted(localizations.items()))
             written += 1
@@ -173,34 +179,39 @@ def check() -> int:
             localizations = entry.get("localizations") or {}
             if not localizations:
                 continue
-            unit = zh_hant_unit(entry).get("stringUnit") or {}
-            value = hant_value(entry)
-            if value is None:
+            state, values = localized_values(entry, LOCALE)
+            if not values:
                 problems.append(f"{rel}: {key!r} has no zh-Hant value")
                 continue
-            if not value.strip():
-                problems.append(f"{rel}: {key!r} has an empty zh-Hant value")
-                continue
-            if unit.get("state") != "translated":
-                problems.append(f"{rel}: {key!r} zh-Hant state is {unit.get('state')!r}")
-            traditional = s2t.convert(value)
-            if fold_s2t_variants(traditional) != value:
-                problems.append(
-                    f"{rel}: {key!r} zh-Hant value still contains Simplified text "
-                    f"({value!r} converts to {traditional!r})"
-                )
-            for source, target in OVERRIDES.items():
-                if source in value:
+            if state != "translated":
+                problems.append(f"{rel}: {key!r} zh-Hant state is {state!r}")
+            english = localized_values(entry, "en")[1]
+            for value in values:
+                if not value.strip():
+                    problems.append(f"{rel}: {key!r} has an empty zh-Hant value")
+                    continue
+                traditional = s2t.convert(value)
+                if fold_s2t_variants(traditional) != value:
                     problems.append(
-                        f"{rel}: {key!r} zh-Hant value uses {source!r}, the catalog "
-                        f"wording is {target!r} (see OVERRIDES in this script)"
+                        f"{rel}: {key!r} zh-Hant value still contains Simplified text "
+                        f"({value!r} converts to {traditional!r})"
                     )
-            english = en_value(entry)
-            if english is not None and specifiers(english) != specifiers(value):
-                problems.append(
-                    f"{rel}: {key!r} format specifiers differ "
-                    f"(en {specifiers(english)}, zh-Hant {specifiers(value)})"
-                )
+                for source, target in OVERRIDES.items():
+                    if source in value:
+                        problems.append(
+                            f"{rel}: {key!r} zh-Hant value uses {source!r}, the catalog "
+                            f"wording is {target!r} (see OVERRIDES in this script)"
+                        )
+                if english and specifiers(english[0]) != specifiers(value):
+                    problems.append(
+                        f"{rel}: {key!r} format specifiers differ "
+                        f"(en {specifiers(english[0])}, zh-Hant {specifiers(value)})"
+                    )
+            if path.name == "AppShortcuts.xcstrings":
+                for locale in localizations:
+                    phrases = localized_values(entry, locale)[1]
+                    if not phrases or any(APP_NAME_PLACEHOLDER not in phrase for phrase in phrases):
+                        problems.append(f"{rel}: {key!r} has a {locale} phrase without {APP_NAME_PLACEHOLDER}")
 
     if PROJECT_FILE.exists():
         project = PROJECT_FILE.read_text(encoding="utf-8")
