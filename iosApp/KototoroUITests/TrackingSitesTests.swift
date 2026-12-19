@@ -5,7 +5,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testExperimentalProgressSyncSettingStartsOffAndPersists() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSettings("settings.tracking.progressSync")
         let toggle = app.switches["tracking.progressSync.enabled"]
@@ -24,10 +24,37 @@ final class TrackingSitesTests: XCTestCase {
         toggle.tap()
         XCTAssertEqual(toggle.value as? String, "0")
     }
+    /// The tracking lead at the largest text size, with whatever today's Bangumi schedule returns (skipped offline).
+    @MainActor
+    func testLargestTextKeepsTrackingLeadReachable() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication.isolated()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-space.enabled", "NO",
+                               "-browse.local.choice", "site", "-tracking.preferredSite", "5",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        app.mainTab("浏览").tap()
+        app.showSiteBrowse()
+        let details = app.buttons["browse.hero.details"]
+        try XCTSkipUnless(details.waitForExistence(timeout: 30), "The schedule needs the network")
+        XCTAssertTrue(details.label.hasPrefix("查看《") && details.label.hasSuffix("》详情"), details.label)
+        XCTAssertGreaterThanOrEqual(details.frame.height, 44)
+        XCTAssertLessThanOrEqual(details.frame.maxX, app.frame.maxX)
+        let title = app.descendants(matching: .any).matching(identifier: "browse.hero.title").firstMatch
+        XCTAssertTrue(title.exists, app.debugDescription)
+        XCTAssertFalse(title.frame.intersects(details.frame), "The button moves under the title")
+        let section = app.buttons["browse.hero.all"]
+        if section.exists { XCTAssertGreaterThanOrEqual(section.frame.height, 43.5) }
+        for _ in 0..<4 where !details.isHittable { app.swipeUp() }
+        XCTAssertTrue(details.isHittable, app.debugDescription)
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = "最大字号：追踪头图"; image.lifetime = .keepAlways; add(image)
+    }
+
     @MainActor
     func testSourceSuggestionManagementConfirmsOnlySelectedSources() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("设置").tap()
         let entry = app.buttons["settings.tracking.suggestions"]
@@ -56,7 +83,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testTurningOffAutomaticSuggestionsDoesNotHideManualSearch() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("设置").tap()
         let entry = app.buttons["settings.tracking.suggestions"]
@@ -85,7 +112,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testBangumiCustomConnectionRejectsInsecureAddresses() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-tracking.preferredSite", "5"]
         app.launch()
         app.mainTab("设置").tap()
@@ -111,7 +138,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testSevenAccountsAreDiscoverableAndConnectionDoesNotRequireCredentialsForBrowsing() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openBrowseSection("browse.site.all")
         let entry = app.buttons["sources.tracking"]
@@ -145,7 +172,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testCatalogFiltersWebsitesByMediaTypeAndKeepsSearchVisible() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("设置").tap()
         app.buttons["settings.tracking"].tap()

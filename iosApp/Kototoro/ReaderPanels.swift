@@ -157,7 +157,7 @@ struct ReaderChapterPanel: View {
                     initialChapter: model.chapter,
                     initialPages: model.pages,
                     currentReadingPage: model.index,
-                    memoryImages: model.images,
+                    memoryImages: model.chapterImages,
                     resume: nil,
                     onSelectPage: { chapter, pageIndex in
                         if let onSelectPage {
@@ -373,6 +373,11 @@ struct ReaderMorePanel: View {
         settings.value.floatingActions.filter { $0 != "bookmark" }.count + (settings.value.bookmarkButton ? 1 : 0)
     }
 
+    private func setContinuousEditing(_ editing: Bool) {
+        if editing { settings.beginContinuousEditing() }
+        else { settings.endContinuousEditing() }
+    }
+
     var body: some View {
         VStack {
             Picker("选项", selection: $section) {
@@ -395,6 +400,8 @@ struct ReaderMorePanel: View {
                 }.padding(.horizontal, 12).padding(.vertical, 14)
             }
         }
+        .onChange(of: section) { _, _ in settings.flush() }
+        .onDisappear { settings.flush() }
     }
 
     @ViewBuilder private var quickTab: some View {
@@ -417,6 +424,8 @@ struct ReaderMorePanel: View {
                     Image(systemName: "tortoise").accessibilityLabel("慢")
                 } maximumValueLabel: {
                     Image(systemName: "hare").accessibilityLabel("快")
+                } onEditingChanged: { editing in
+                    setContinuousEditing(editing)
                 }
             }
         }
@@ -472,7 +481,8 @@ struct ReaderMorePanel: View {
     @ViewBuilder private var displayTab: some View {
         PanelGroup("背景") {
             Picker("背景", selection: $settings.value.background) {
-                Text("黑色").tag(0); Text("白色").tag(1); Text("纸色").tag(2)
+                Text("黑色").tag(ReaderBackground.black.rawValue); Text("白色").tag(ReaderBackground.white.rawValue)
+                Text("纸色").tag(ReaderBackground.sepia.rawValue); Text("跟随外观").tag(ReaderBackground.system.rawValue)
             }
             .pickerStyle(.segmented)
         }
@@ -488,6 +498,8 @@ struct ReaderMorePanel: View {
                 Image(systemName: "sun.min")
             } maximumValueLabel: {
                 Image(systemName: "sun.max")
+            } onEditingChanged: { editing in
+                setContinuousEditing(editing)
             }
             Slider(value: $settings.value.contrast, in: 0.5...2) {
                 Text("对比度")
@@ -495,6 +507,8 @@ struct ReaderMorePanel: View {
                 Image(systemName: "circle.lefthalf.filled").opacity(0.5)
             } maximumValueLabel: {
                 Image(systemName: "circle.lefthalf.filled").opacity(1)
+            } onEditingChanged: { editing in
+                setContinuousEditing(editing)
             }
         }
     }
@@ -530,6 +544,12 @@ struct ReaderMorePanel: View {
                 settings.saveAsDefault(); savedDefault = true
             }
             .buttonStyle(.glass).frame(maxWidth: .infinity)
+            // Drops this work's own settings; the global default is left as it is.
+            Button("恢复默认") {
+                settings.resetToDefault(); savedDefault = false
+            }
+            .buttonStyle(.glass).frame(maxWidth: .infinity)
+            .accessibilityIdentifier("reader.settings.resetDefault")
             Text("其他设置自动保存在本作品。").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
         }
     }

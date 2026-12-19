@@ -128,7 +128,10 @@ struct SourceFilterSheet: View {
                 if panel.isDynamic {
                     ForEach(Array(dynamicSections.enumerated()), id: \.offset) { _, section in
                         Section(section.title) {
-                            ForEach(section.controls, id: \.id) { control in controlRow(control) }
+                            ForEach(section.controls, id: \.id) { control in
+                                FilterControlRow(control: control, draft: $draft, tagQuery: tagQuery,
+                                                 expandedGroups: $expandedGroups)
+                            }
                         }
                     }
                 } else {
@@ -240,121 +243,6 @@ struct SourceFilterSheet: View {
         return result
     }
 
-    private func value(_ control: IosFilterControl) -> IosFilterValue { draft.dynamic[control.id] ?? control.initial }
-
-    private func set(_ control: IosFilterControl, _ value: IosFilterValue) {
-        draft.dynamic[control.id] = value == control.initial ? nil : value
-    }
-
-    private func binding<T>(_ control: IosFilterControl, get: @escaping (IosFilterValue) -> T,
-                            set update: @escaping (IosFilterValue, T) -> IosFilterValue) -> Binding<T> {
-        Binding(get: { get(value(control)) }, set: { set(control, update(value(control), $0)) })
-    }
-
-    private func controlRow(_ control: IosFilterControl) -> AnyView {
-        switch control.kind {
-        case "checkbox":
-            return AnyView(Toggle(control.name, isOn: binding(control, get: \.toggle) { $0.with(toggle: $1) })
-                .accessibilityIdentifier("filter.control.\(control.name)"))
-        case "tristate":
-            return AnyView(Picker(control.name, selection: binding(control, get: \.tri) { $0.with(tri: $1) }) {
-                Text("不限").tag(Int32(0)); Text("包含").tag(Int32(1)); Text("排除").tag(Int32(2))
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("filter.control.\(control.name)"))
-        case "select":
-            return AnyView(Picker(control.name, selection: binding(control, get: \.index) { $0.with(index: $1) }) {
-                ForEach(Array(control.values.enumerated()), id: \.offset) { index, label in Text(label).tag(Int32(index)) }
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("filter.control.\(control.name)"))
-        case "sort":
-            let current = value(control)
-            return AnyView(Group {
-                Picker(control.name, selection: binding(control, get: \.index) { $0.with(index: $1) }) {
-                    Text("默认").tag(Int32(-1))
-                    ForEach(Array(control.values.enumerated()), id: \.offset) { index, label in Text(label).tag(Int32(index)) }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("filter.control.\(control.name)")
-                if current.index >= 0 {
-                    Toggle("升序", isOn: binding(control, get: \.ascending) { $0.with(ascending: $1) })
-                        .accessibilityIdentifier("filter.control.\(control.name).ascending")
-                }
-            })
-        case "text":
-            return AnyView(LabeledContent(control.name) {
-                TextField("输入\(control.name)", text: binding(control, get: \.text) { $0.with(text: $1) })
-                    .multilineTextAlignment(.trailing)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .accessibilityIdentifier("filter.control.\(control.name)")
-            })
-        case "group":
-            return AnyView(groupRow(control))
-        case "header":
-            return AnyView(Text(control.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary))
-        case "separator":
-            return AnyView(EmptyView())
-        default:
-            return AnyView(LabeledContent(control.name, value: String(localized: "暂不支持")).foregroundStyle(.secondary))
-        }
-    }
-
-    /// Genre-style groups (only check boxes / tri-states) render as chips; mixed groups nest their rows.
-    @ViewBuilder
-    private func groupRow(_ group: IosFilterControl) -> some View {
-        let chips = !group.children.isEmpty && group.children.allSatisfy { $0.kind == "checkbox" || $0.kind == "tristate" }
-        let modified = group.children.filter { draft.dynamic[$0.id] != nil }.count
-        let expanded = Binding(get: { !tagQuery.isEmpty || expandedGroups.contains(group.id) },
-                               set: { if $0 { expandedGroups.insert(group.id) } else { expandedGroups.remove(group.id) } })
-        DisclosureGroup(isExpanded: expanded) {
-            if chips {
-                let visible = group.children.filter { tagQuery.isEmpty || $0.name.localizedCaseInsensitiveContains(tagQuery) }
-                FlowLayout(spacing: 8) {
-                    ForEach(visible, id: \.id) { child in controlChip(child) }
-                }
-                .padding(.vertical, 4)
-            } else {
-                ForEach(group.children, id: \.id) { child in controlRow(child) }
-            }
-        } label: {
-            HStack {
-                Text(group.name)
-                Spacer()
-                if modified > 0 { Text("\(modified)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-            }
-            // On the label only: an identifier on the group itself would also name nested groups.
-            .accessibilityIdentifier("filter.group.\(group.name)")
-        }
-    }
-
-    /// Tap cycles a check box on/off and a tri-state through include → exclude → ignore.
-    private func controlChip(_ control: IosFilterControl) -> some View {
-        let current = value(control)
-        let included = control.kind == "tristate" ? current.tri == 1 : current.toggle
-        let excluded = control.kind == "tristate" && current.tri == 2
-        return Button {
-            if control.kind == "tristate" { set(control, current.with(tri: (current.tri + 1) % 3)) }
-            else { set(control, current.with(toggle: !current.toggle)) }
-        } label: {
-            chipLabel(control.name, included: included, excluded: excluded)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("filter.control.\(control.name)")
-        .accessibilityValue(included ? "已包含" : excluded ? "已排除" : "未选择")
-    }
-
-    private func chipLabel(_ title: String, included: Bool, excluded: Bool) -> some View {
-        Label(title, systemImage: excluded ? "minus" : "checkmark")
-            .labelStyle(ChipLabelStyle(showsIcon: included || excluded))
-            .font(.subheadline)
-            .strikethrough(excluded)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(included ? Color.white : excluded ? Color.red : Color.primary)
-            .background(included ? AnyShapeStyle(Color.accentColor) : excluded ? AnyShapeStyle(Color.red.opacity(0.15))
-                        : AnyShapeStyle(.quaternary), in: .capsule)
-    }
-
     private func tagChip(_ tag: IosSourceTag, exclusive: Bool, group: IosFilterGroup) -> some View {
         let included = draft.included.contains(tag.key)
         let excluded = draft.excluded.contains(tag.key)
@@ -371,7 +259,7 @@ struct SourceFilterSheet: View {
                 draft.included.insert(tag.key)
             }
         } label: {
-            chipLabel(tag.title, included: included, excluded: excluded)
+            FilterChipLabel(title: tag.title, included: included, excluded: excluded)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("filter.tag.\(tag.key)")
@@ -455,6 +343,144 @@ struct SourceFilterSheet: View {
         case "NONE": String(localized: "无")
         default: value
         }
+    }
+}
+
+private extension BrowseFilter {
+    func value(of control: IosFilterControl) -> IosFilterValue { dynamic[control.id] ?? control.initial }
+
+    mutating func set(_ value: IosFilterValue, for control: IosFilterControl) {
+        dynamic[control.id] = value == control.initial ? nil : value
+    }
+}
+
+/// One extension (Mihon / Aniyomi) control. A named view, so groups can nest rows without type erasure.
+private struct FilterControlRow: View {
+    let control: IosFilterControl
+    @Binding var draft: BrowseFilter
+    let tagQuery: String
+    @Binding var expandedGroups: Set<String>
+
+    private func binding<T>(get: @escaping (IosFilterValue) -> T,
+                            set update: @escaping (IosFilterValue, T) -> IosFilterValue) -> Binding<T> {
+        Binding(get: { get(draft.value(of: control)) },
+                set: { draft.set(update(draft.value(of: control), $0), for: control) })
+    }
+
+    @ViewBuilder
+    var body: some View {
+        switch control.kind {
+        case "checkbox":
+            Toggle(control.name, isOn: binding(get: \.toggle) { $0.with(toggle: $1) })
+                .accessibilityIdentifier("filter.control.\(control.name)")
+        case "tristate":
+            Picker(control.name, selection: binding(get: \.tri) { $0.with(tri: $1) }) {
+                Text("不限").tag(Int32(0)); Text("包含").tag(Int32(1)); Text("排除").tag(Int32(2))
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("filter.control.\(control.name)")
+        case "select":
+            Picker(control.name, selection: binding(get: \.index) { $0.with(index: $1) }) {
+                ForEach(Array(control.values.enumerated()), id: \.offset) { index, label in Text(label).tag(Int32(index)) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("filter.control.\(control.name)")
+        case "sort":
+            Picker(control.name, selection: binding(get: \.index) { $0.with(index: $1) }) {
+                Text("默认").tag(Int32(-1))
+                ForEach(Array(control.values.enumerated()), id: \.offset) { index, label in Text(label).tag(Int32(index)) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("filter.control.\(control.name)")
+            if draft.value(of: control).index >= 0 {
+                Toggle("升序", isOn: binding(get: \.ascending) { $0.with(ascending: $1) })
+                    .accessibilityIdentifier("filter.control.\(control.name).ascending")
+            }
+        case "text":
+            LabeledContent(control.name) {
+                TextField("输入\(control.name)", text: binding(get: \.text) { $0.with(text: $1) })
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier("filter.control.\(control.name)")
+            }
+        case "group":
+            FilterGroupRow(group: control, draft: $draft, tagQuery: tagQuery, expandedGroups: $expandedGroups)
+        case "header":
+            Text(control.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+        case "separator":
+            EmptyView()
+        default:
+            LabeledContent(control.name, value: String(localized: "暂不支持")).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Genre-style groups (only check boxes / tri-states) render as chips; mixed groups nest their rows.
+private struct FilterGroupRow: View {
+    let group: IosFilterControl
+    @Binding var draft: BrowseFilter
+    let tagQuery: String
+    @Binding var expandedGroups: Set<String>
+
+    var body: some View {
+        let chips = !group.children.isEmpty && group.children.allSatisfy { $0.kind == "checkbox" || $0.kind == "tristate" }
+        let modified = group.children.filter { draft.dynamic[$0.id] != nil }.count
+        let expanded = Binding(get: { !tagQuery.isEmpty || expandedGroups.contains(group.id) },
+                               set: { if $0 { expandedGroups.insert(group.id) } else { expandedGroups.remove(group.id) } })
+        DisclosureGroup(isExpanded: expanded) {
+            if chips {
+                let visible = group.children.filter { tagQuery.isEmpty || $0.name.localizedCaseInsensitiveContains(tagQuery) }
+                FlowLayout(spacing: 8) {
+                    ForEach(visible, id: \.id) { child in controlChip(child) }
+                }
+                .padding(.vertical, 4)
+            } else {
+                ForEach(group.children, id: \.id) { child in
+                    FilterControlRow(control: child, draft: $draft, tagQuery: tagQuery, expandedGroups: $expandedGroups)
+                }
+            }
+        } label: {
+            HStack {
+                Text(group.name)
+                Spacer()
+                if modified > 0 { Text("\(modified)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            }
+            // On the label only: an identifier on the group itself would also name nested groups.
+            .accessibilityIdentifier("filter.group.\(group.name)")
+        }
+    }
+
+    /// Tap cycles a check box on/off and a tri-state through include → exclude → ignore.
+    private func controlChip(_ control: IosFilterControl) -> some View {
+        let current = draft.value(of: control)
+        let included = control.kind == "tristate" ? current.tri == 1 : current.toggle
+        let excluded = control.kind == "tristate" && current.tri == 2
+        return Button {
+            if control.kind == "tristate" { draft.set(current.with(tri: (current.tri + 1) % 3), for: control) }
+            else { draft.set(current.with(toggle: !current.toggle), for: control) }
+        } label: {
+            FilterChipLabel(title: control.name, included: included, excluded: excluded)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("filter.control.\(control.name)")
+        .accessibilityValue(included ? "已包含" : excluded ? "已排除" : "未选择")
+    }
+}
+
+private struct FilterChipLabel: View {
+    let title: String
+    let included: Bool
+    let excluded: Bool
+
+    var body: some View {
+        Label(title, systemImage: excluded ? "minus" : "checkmark")
+            .labelStyle(ChipLabelStyle(showsIcon: included || excluded))
+            .font(.subheadline)
+            .strikethrough(excluded)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .foregroundStyle(included ? Color.white : excluded ? Color.red : Color.primary)
+            .background(included ? AnyShapeStyle(Color.accentColor) : excluded ? AnyShapeStyle(Color.red.opacity(0.15))
+                        : AnyShapeStyle(.quaternary), in: .capsule)
     }
 }
 

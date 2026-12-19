@@ -25,6 +25,9 @@ struct DetailsChaptersView: View {
     @State private var collapsedBooks = Set<String>()
 
     @State private var cache = DirectoryCache()
+    @State private var trackingIndex = TrackingEpisodeNumberIndex<IosTrackingEpisode>()
+    @State private var offlineIndex = ChapterOfflineIndex()
+    @Environment(\.scenePhase) private var scenePhase
 
     private var content: IosSourceContent { model.details ?? model.content }
     /// Download progress republishes the queue for every page; the directory is derived again only when what it
@@ -41,36 +44,22 @@ struct DetailsChaptersView: View {
         cache.ids = chapters.map(\.id)
         cache.idSet = Set(cache.ids)
         cache.rows = text.isEmpty && !selecting ? ChapterRow.rows(chapters, in: content) : chapters.map(ChapterRow.chapter)
-        cache.offline.removeAll()
+        cache.rotor = ChapterRotor(volumes: chapters.map { Int($0.volume) })
         return cache
     }
     private var chapters: [IosSourceChapter] { derived.chapters }
     private var selecting: Bool { editMode.isEditing }
 
-    /// Finished downloads of this work: a new one may mark a chapter offline.
-    private var completedDownloads: Int {
-        downloads.entries.reduce(0) {
-            $1.state == .completed && $1.request.source == content.sourceName && $1.request.contentID == content.id
-                ? $0 + 1 : $0
-        }
-    }
-
-    /// Checking a chapter's download touches the file system; each row asks once per directory revision.
-    private func offlineMark(_ chapter: IosSourceChapter) -> ChapterOfflineMark? {
-        let cache = derived
-        if cache.completed != completedDownloads {
-            cache.completed = completedDownloads
-            cache.offline.removeAll()
-        }
-        if let mark = cache.offline[chapter.id] { return mark }
-        let mark = content.bookOf(chapter: chapter) == nil ? ChapterOfflineMark.of(content, chapter) : nil
-        cache.offline[chapter.id] = .some(mark)
-        return mark
+    /// Completed downloads of this work (also a swap that leaves their number unchanged), the listing, and the return
+    /// to the foreground, where files may have been removed meanwhile. Page progress changes none of them.
+    private var offlineRefreshKey: String {
+        let revision = downloads.downloaded.chapterRevision(source: content.sourceName, contentID: content.id)
+        return "\(content.sourceName)|\(content.id)|\(revision)|\(model.chaptersRevision)|\(scenePhase == .active)"
     }
 
     var body: some View {
         ScrollViewReader { proxy in
-            directory
+            directory(proxy)
                 .onChange(of: derived.ids, initial: true) { _, _ in
                     guard !positioned, !chapters.isEmpty else { return }
                     positioned = true
@@ -78,15 +67,17 @@ struct DetailsChaptersView: View {
                         proxy.scrollTo(id, anchor: .center)
                     }
                 }
+                .task(id: offlineRefreshKey) { offlineIndex.refresh(content) }
+                .onChange(of: trackingEpisodes, initial: true) { _, episodes in
+                    trackingIndex = TrackingEpisodeNumberIndex(episodes: episodes) { $0.number }
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        if !model.isVideo {
-                            Button(selecting ? "完成" : "选择") {
-                                if selecting { finishSelection() } else { editMode = .active }
-                            }
-                            .disabled(chapters.isEmpty && !selecting)
-                            .accessibilityIdentifier("details.chapters.select")
+                        Button(selecting ? "完成" : "选择") {
+                            if selecting { finishSelection() } else { editMode = .active }
                         }
+                        .disabled(chapters.isEmpty && !selecting)
+                        .accessibilityIdentifier("details.chapters.select")
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu("章节选项", systemImage: "ellipsis") {
@@ -138,8 +129,10 @@ struct DetailsChaptersView: View {
                         ToolbarSpacer(.flexible, placement: .bottomBar)
                         ToolbarItem(placement: .bottomBar) {
                             Button("下载所选（\(selectedIDs.count)）", systemImage: "arrow.down.circle") {
-                                enqueue(model.chapterList(query: "", newestFirst: newestFirst)
-                                    .filter { selectedIDs.contains($0.id) })
+                                let visible = Set(model.visibleChapters.map(\.id))
+                                enqueue(model.chapterList(query: "", newestFirst: newestFirst).filter {
+                                    selectedIDs.contains($0.id) && (!model.isVideo || visible.contains($0.id))
+                                })
                             }
                             .disabled(selectedIDs.isEmpty)
                             .buttonStyle(.borderedProminent)
@@ -156,6 +149,7 @@ struct DetailsChaptersView: View {
         .toolbar(selecting ? .visible : .hidden, for: .bottomBar)
         .toolbar(.hidden, for: .tabBar)
         .onChange(of: model.selectedBranch) { _, _ in finishSelection() }
+        .onChange(of: model.selectedLine) { _, _ in finishSelection() }
         .onChange(of: chapterOrder) { _, value in model.orderByNumber = value == "number" }
         .onChange(of: model.chapters.map(\.id)) { _, ids in selectedIDs.formIntersection(ids) }
         .navigationDestination(item: $reading) { DetailsReaderDestination(runtime: model.runtime, request: $0) }
@@ -173,7 +167,7 @@ struct DetailsChaptersView: View {
         } message: { Text(downloadError ?? "") }
     }
 
-    private var directory: some View {
+    private func directory(_ proxy: ScrollViewProxy) -> some View {
         let list = derived
         let statuses = Dictionary(downloads.entries.filter {
             $0.request.source == content.sourceName && $0.request.contentID == content.id
@@ -204,7 +198,35 @@ struct DetailsChaptersView: View {
             }
         }
         .listStyle(.plain)
+        .accessibilityRotor(rotorTitle(list.rotor)) {
+            ForEach(list.rotor.marks, id: \.index) { mark in
+                let chapter = list.chapters[mark.index]
+                AccessibilityRotorEntry(rotorEntryTitle(mark, chapter: chapter), id: chapter.id) {
+                    // The row may not be laid out yet, and a downloaded book may have folded it away.
+                    if let book = content.bookOf(chapter: chapter), collapsedBooks.remove(book.id) != nil {
+                        // The unfolded rows exist only after the next update.
+                        Task { @MainActor in
+                            await Task.yield()
+                            proxy.scrollTo(chapter.id, anchor: .center)
+                        }
+                    } else {
+                        proxy.scrollTo(chapter.id, anchor: .center)
+                    }
+                }
+            }
+        }
         .accessibilityIdentifier("details.chapters.list")
+    }
+
+    private func rotorTitle(_ rotor: ChapterRotor) -> Text {
+        if rotor.kind == .volumes { return Text("卷") }
+        return model.isVideo ? Text("剧集") : Text("章节")
+    }
+
+    /// A volume by its number; a stretch of a long directory by the chapter it starts at.
+    private func rotorEntryTitle(_ mark: ChapterRotor.Mark, chapter: IosSourceChapter) -> Text {
+        if let volume = mark.volume { return Text("第 \(Int32(volume)) 卷") }
+        return Text(verbatim: model.isVideo ? SourceDetailsView.episodeTitle(chapter) : chapter.title)
     }
 
     private func chapterRow(_ chapter: IosSourceChapter, statuses: [String: String]) -> some View {
@@ -234,6 +256,7 @@ struct DetailsChaptersView: View {
                 }
             }
         }
+        .tracksOffline(ChapterOfflineMark.candidate(content, chapter), in: offlineIndex)
         .tag(chapter.id)
         .id(chapter.id)
         .listRowBackground(chapter.id == resume?.chapterId ? Color.accentColor.opacity(0.1) : nil)
@@ -258,24 +281,15 @@ struct DetailsChaptersView: View {
         }
     }
 
-    private var trackingEpisodeLookup: [Int: IosTrackingEpisode] {
-        TrackingEpisodeHelpers.lookupTable(for: trackingEpisodes)
-    }
-
     private func matchedTrackingEpisode(for chapter: IosSourceChapter) -> IosTrackingEpisode? {
-        guard !trackingEpisodes.isEmpty else { return nil }
-        let number = Int(chapter.number.rounded())
-        if number > 0, let found = trackingEpisodeLookup[number] {
-            return found
-        }
-        return nil
+        trackingIndex.match(number: chapter.number)
     }
 
     private func chapterLabel(_ chapter: IosSourceChapter, status: String?) -> some View {
         // A book's chapters are marked once, on the book they are grouped under.
         DetailsChapterLabel(chapter: chapter, resume: resume, isRead: model.isBeforeResume(chapter, resume: resume),
                             isVideo: model.isVideo, downloadStatus: status,
-                            offline: offlineMark(chapter),
+                            offline: ChapterOfflineMark(offlineIndex.states[chapter.id]),
                             trackingEpisode: matchedTrackingEpisode(for: chapter))
     }
 
@@ -481,8 +495,41 @@ private final class DirectoryCache {
     var ids: [String] = []
     var idSet: Set<String> = []
     var rows: [ChapterRow] = []
-    var completed = -1
-    var offline: [String: ChapterOfflineMark?] = [:]
+    var rotor = ChapterRotor(volumes: [])
+}
+
+/// Where the directory's VoiceOver rotor stops, as positions in the listed order: the first listed chapter of each
+/// volume, or every [stride]th chapter of a long directory the volumes do not divide.
+struct ChapterRotor {
+    enum Kind { case volumes, ranges }
+    struct Mark: Equatable {
+        let index: Int
+        /// Nil for a range.
+        let volume: Int?
+    }
+
+    static let stride = 20
+    static let longDirectory = 40
+
+    let kind: Kind
+    let marks: [Mark]
+
+    init(volumes: [Int]) {
+        var seen = Set<Int>()
+        var firsts: [Mark] = []
+        for (index, volume) in volumes.enumerated() where volume > 0 && seen.insert(volume).inserted {
+            firsts.append(Mark(index: index, volume: volume))
+        }
+        // A single volume spanning a long directory is no way to move through it.
+        if firsts.count > 1 || (firsts.count == 1 && volumes.count < Self.longDirectory) {
+            kind = .volumes
+            marks = firsts
+        } else {
+            kind = .ranges
+            marks = volumes.count < Self.longDirectory ? [] :
+                Swift.stride(from: 0, to: volumes.count, by: Self.stride).map { Mark(index: $0, volume: nil) }
+        }
+    }
 }
 
 enum ChapterRow: Identifiable {
@@ -549,5 +596,43 @@ struct ChapterOfflineMark: Equatable {
     static func of(_ content: IosSourceContent, _ chapter: IosSourceChapter) -> ChapterOfflineMark? {
         if content.isLocal { return .local }
         return ReaderDownloads.isDownloaded(content: content, chapter: chapter) ? .downloaded : nil
+    }
+}
+
+extension ChapterOfflineMark {
+    init?(_ state: ChapterOfflineState?) {
+        switch state {
+        case .downloaded: self = .downloaded
+        case .local: self = .local
+        case nil: return nil
+        }
+    }
+
+    /// The Swift values the background check needs, read from the source types on the main actor. With
+    /// [marksBookChapters] off, a book's chapters stay unmarked: the book they are grouped under carries the badge.
+    static func candidate(_ content: IosSourceContent, _ chapter: IosSourceChapter,
+                          marksBookChapters: Bool = false) -> ChapterOfflineCandidate {
+        let book = content.bookOf(chapter: chapter)
+        return ChapterOfflineCandidate(chapterID: chapter.id, directoryChapterID: book?.id ?? chapter.id,
+                                       isLocal: content.isLocal,
+                                       isBookChapter: !marksBookChapters && book != nil)
+    }
+}
+
+extension ChapterOfflineIndex {
+    func refresh(_ content: IosSourceContent) {
+        guard let data = try? NativeSourceTransport.dataDirectory else { return }
+        refresh(Context(contentID: content.id, mediaKind: content.mediaKind,
+                        downloadsRoot: data.appendingPathComponent("downloads", isDirectory: true)))
+    }
+}
+
+extension View {
+    /// Requests a row's offline mark while it is on screen, again if what the row stands for changes. A row without
+    /// a candidate shows no mark and reads nothing.
+    func tracksOffline(_ candidate: ChapterOfflineCandidate?, in index: ChapterOfflineIndex) -> some View {
+        onAppear { if let candidate { index.appeared(candidate) } }
+            .onChange(of: candidate) { _, value in if let value { index.appeared(value) } }
+            .onDisappear { if let candidate { index.disappeared(candidate.chapterID) } }
     }
 }

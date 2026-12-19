@@ -278,8 +278,7 @@ final class ChallengeSolver {
     }
 
     private func obtainClearance(target: BrowserTarget) async -> [String]? {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
-        else { return nil }
+        guard let window = UIApplication.shared.foregroundWindow else { return nil }
         let store = WKWebsiteDataStore.default().httpCookieStore
         let previous = await store.allCookies().filter {
             $0.name == "cf_clearance" && ExtensionWebKit.matches($0, target.url)

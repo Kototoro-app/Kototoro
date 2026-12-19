@@ -73,6 +73,9 @@ final class SourceDetailsModel: ObservableObject {
     @Published private(set) var content: IosSourceContent
     private var detailsRequest: UUID?
     private var relatedRequest: UUID?
+    private var bookListingRequest: UUID?
+    private var bookListingTask: Task<Void, Never>?
+    private var bookListingBase: IosSourceContent?
     /// The shown details came from the source in this screen, not from the cache or the saved record.
     private var fetched = false
 
@@ -245,8 +248,7 @@ final class SourceDetailsModel: ObservableObject {
     /// A book download finished or was removed: list it by its chapters, or as the download again.
     func relistBooks() {
         guard isNovel, let details else { return }
-        let listed = NovelDownloads.listingBooks(details)
-        if listed !== details { apply(listed) }
+        startBookListing(for: details, force: true)
     }
 
     var isVideo: Bool { content.mediaKind == "VIDEO" }
@@ -278,10 +280,47 @@ final class SourceDetailsModel: ObservableObject {
 
     /// Keeps the chosen line and branch when they still exist.
     private func apply(_ result: IosSourceContent) {
-        details = NovelDownloads.listingBooks(result)
+        show(result)
+        startBookListing(for: result)
+    }
+
+    /// Shows details without starting another listing scan, so expanding books does not rescan itself.
+    private func show(_ result: IosSourceContent) {
+        details = result
         if !lines.contains(selectedLine) { selectedLine = lines.first ?? nil }
         if !branches.contains(selectedBranch) { selectedBranch = branches.first ?? nil }
         rebuildVisibleChapters()
+    }
+
+    /// Scans finished book downloads off the main actor; apply shares one in-flight scan, relistBooks forces one.
+    private func startBookListing(for current: IosSourceContent, force: Bool = false) {
+        if !force, bookListingTask != nil, bookListingBase === current { return }
+        bookListingTask?.cancel()
+        bookListingTask = nil
+        bookListingRequest = nil
+        bookListingBase = nil
+        guard current.mediaKind == "NOVEL", !current.isLocal else { return }
+        let request = UUID()
+        let identity = ContentMarks.key(current)
+        let base = current
+        bookListingRequest = request
+        bookListingBase = base
+        bookListingTask = Task { [weak self] in
+            let listed = await NovelDownloads.listingBooks(base)
+            guard !Task.isCancelled else { return }
+            self?.finishBookListing(listed, request: request, identity: identity, base: base)
+        }
+    }
+
+    /// Applies a background listing only if the same details request is still shown.
+    private func finishBookListing(_ listed: IosSourceContent, request: UUID, identity: String,
+                                   base: IosSourceContent) {
+        guard bookListingRequest == request, bookListingBase === base else { return }
+        bookListingRequest = nil
+        bookListingBase = nil
+        bookListingTask = nil
+        guard let current = details, ContentMarks.key(current) == identity else { return }
+        if listed !== current { show(listed) }
     }
 
     func load() async {
@@ -333,6 +372,89 @@ enum DetailsTitlePolicy {
     }
 }
 
+/// The cover a details page zooms out of. The id carries the section it is in, since one work is often shown in
+/// several sections of a page at once.
+struct DetailsZoom {
+    let id: String
+    let namespace: Namespace.ID
+
+    static func sourceID(scope: String, key: String) -> String { "\(scope):\(key)" }
+}
+
+private struct DetailsZoomKey: EnvironmentKey {
+    static var defaultValue: DetailsZoom? { nil }
+}
+
+extension EnvironmentValues {
+    /// Set by [DetailsZoomLink]; nil for every other way into the details page, which keeps the default transition.
+    var detailsZoom: DetailsZoom? {
+        get { self[DetailsZoomKey.self] }
+        set { self[DetailsZoomKey.self] = newValue }
+    }
+}
+
+/// A link whose destination zooms out of the cover its label marks with `detailsZoomSource`.
+struct DetailsZoomLink<Destination: View, Cover: View>: View {
+    let scope: String
+    let key: String
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Cover
+    @Namespace private var namespace
+
+    var body: some View {
+        let zoom = DetailsZoom(id: DetailsZoom.sourceID(scope: scope, key: key), namespace: namespace)
+        NavigationLink {
+            destination().environment(\.detailsZoom, zoom)
+        } label: {
+            label().environment(\.detailsZoom, zoom)
+        }
+    }
+}
+
+private struct DetailsZoomSource: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.detailsZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        if let zoom {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            content.matchedTransitionSource(id: zoom.id, in: zoom.namespace) {
+                $0.clipShape(shape)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct DetailsZoomTransition: ViewModifier {
+    let zoom: DetailsZoom?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Held from the first appearance: switching branches later would rebuild the open page and lose its state.
+    @State private var reducedAtOpen: Bool?
+
+    func body(content: Content) -> some View {
+        Group {
+            if let zoom, !(reducedAtOpen ?? reduceMotion) {
+                content.navigationTransition(.zoom(sourceID: zoom.id, in: zoom.namespace))
+            } else {
+                content
+            }
+        }
+        .onAppear { if reducedAtOpen == nil { reducedAtOpen = reduceMotion } }
+    }
+}
+
+extension View {
+    /// Marks a cover as what [DetailsZoomLink] zooms from; does nothing outside such a link.
+    func detailsZoomSource(cornerRadius: CGFloat) -> some View { modifier(DetailsZoomSource(cornerRadius: cornerRadius)) }
+
+    /// The trackpad and pencil hover of a cover card, rounded like the card.
+    func coverHover(cornerRadius: CGFloat) -> some View {
+        contentShape(.hoverEffect, .rect(cornerRadius: cornerRadius, style: .continuous)).hoverEffect(.lift)
+    }
+}
+
 /// The one details page of a work. Opened with a source work it lists its chapters at once; opened with a tracking-site
 /// work it shows the site's details straight away, then converges in place on a source work — the one already bound to
 /// that entry, or the source the reader picks from the background matches — without pushing another page. Either way
@@ -340,6 +462,7 @@ enum DetailsTitlePolicy {
 struct SourceDetailsView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(SourcesModel.self) private var sources
+    @Environment(\.detailsZoom) private var zoom
     @StateObject private var entry: SourceDetailsEntry
     private let runtime: IosSources?
     private let autoResume: Bool
@@ -371,6 +494,9 @@ struct SourceDetailsView: View {
         .onDisappear {
             if entry.takeBoundChange() { Task { await library.refresh() } }
         }
+        // Pages pushed from this one must not take over its cover.
+        .environment(\.detailsZoom, nil)
+        .modifier(DetailsZoomTransition(zoom: zoom))
     }
 
     static func chapterSubtitle(_ chapter: IosSourceChapter) -> String? { SourceWorkDetailsView.chapterSubtitle(chapter) }
@@ -396,8 +522,10 @@ struct SourceWorkDetailsView: View {
     @State private var destinationDetails: IosSourceContent?
     @State private var browseInitialQuery: String?
     @State private var destinationGlobalSearchQuery: String?
+    @State private var globalSearchQuery = ""
     @State private var isFavourite = false
     @State private var savedElsewhere: IosSourceContent?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private struct FavouriteLookup: Equatable {
         let id: String
@@ -522,6 +650,8 @@ struct SourceWorkDetailsView: View {
     /// Opened from "continue reading": go straight on with the chapter being read, once.
     private let autoResume: Bool
     @State private var resumed = false
+    @State private var previewOffline = ChapterOfflineIndex()
+    @Environment(\.scenePhase) private var previewScenePhase
 
     init(runtime: IosSources, content: IosSourceContent, autoResume: Bool, entry: SourceDetailsEntry) {
         _model = StateObject(wrappedValue: SourceDetailsModel(runtime: runtime, content: content))
@@ -964,8 +1094,8 @@ struct SourceWorkDetailsView: View {
             entry.bindNote = nil
             withAnimation { toastMessage = note }
         }
-        .navigationDestination(item: $destinationGlobalSearchQuery) { q in
-            GlobalSearchView(query: .constant(q))
+        .navigationDestination(item: $destinationGlobalSearchQuery) { _ in
+            GlobalSearchView(query: $globalSearchQuery, autoSubmit: true, embedded: true)
         }
         .onChange(of: reading == nil) { _, closed in if closed { Task { await refreshRecords() } } }
         .navigationDestination(isPresented: $showingAllChapters) {
@@ -1162,22 +1292,33 @@ struct SourceWorkDetailsView: View {
     }
 
     private func videoMetadataLine(_ shown: IosSourceContent) -> some View {
-        HStack(spacing: 12) {
-            stateItem(shown).layoutPriority(1)
-            chapterInfo.layoutPriority(1)
-            if !shown.authors.isEmpty {
-                authorItem(shown)
-            }
+        // One row only while every item fits uncompressed; otherwise each takes its own, wrapping line.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { videoMetadataItems(shown) }
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 8) { videoMetadataItems(shown) }
+                .fixedSize(horizontal: false, vertical: true)
         }
         .labelStyle(DetailsInfoLabelStyle())
         .font(.subheadline)
         .foregroundStyle(.secondary)
-        .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
+    @ViewBuilder
+    private func videoMetadataItems(_ shown: IosSourceContent) -> some View {
+        stateItem(shown)
+        chapterInfo
+        if !shown.authors.isEmpty {
+            authorItem(shown)
+        }
+    }
+
     private func coverRow(_ shown: IosSourceContent) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        // Beside the cover the column is too narrow for accessibility sizes, so it moves below.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
             CoverImage(runtime: model.runtime, content: shown)
                 .frame(width: 112, height: 168)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1357,13 +1498,13 @@ struct SourceWorkDetailsView: View {
                                 }
                             }
                             Button("在全部源搜索【\(author)】") {
+                                globalSearchQuery = author
                                 destinationGlobalSearchQuery = author
                             }
                         }
                     }
                 } label: {
                     Label(shown.authors.joined(separator: "、"), systemImage: "person.circle")
-                        .lineLimit(1)
                 }
                 .buttonStyle(.plain)
             } else {
@@ -1454,6 +1595,7 @@ struct SourceWorkDetailsView: View {
                             }
                         }
                         Button("在全部源搜索【\(author)】") {
+                            globalSearchQuery = author
                             destinationGlobalSearchQuery = author
                         }
                     }
@@ -1578,7 +1720,9 @@ struct SourceWorkDetailsView: View {
                 // One line: stacking the chapter under the title made this button taller than the
                 // options circle beside it, so the pair read as two different thicknesses. The
                 // chapter keeps its place inline and truncates instead of wrapping.
-                HStack(spacing: 6) {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                layout {
                     Text(title).font(.headline)
                     if let chapter = resumeChapter() {
                         Text(chapter.title).font(.caption).opacity(0.85)
@@ -1589,8 +1733,9 @@ struct SourceWorkDetailsView: View {
                             .font(.caption.weight(.semibold)).monospacedDigit().opacity(0.85)
                     }
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.85)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .center)
             } else {
                 Label(title, systemImage: model.isVideo ? "play.fill" : "book.fill")
@@ -1682,11 +1827,14 @@ struct SourceWorkDetailsView: View {
                             DetailsChapterLabel(chapter: chapter, resume: resume,
                                                 isRead: model.isBeforeResume(chapter, resume: resume), isVideo: model.isVideo,
                                                 book: details.bookOf(chapter: chapter)?.title,
-                                                offline: model.isVideo ? nil : ChapterOfflineMark.of(details, chapter))
+                                                offline: model.isVideo ? nil : ChapterOfflineMark(previewOffline.states[chapter.id]))
                                 .padding(.vertical, 4)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("chapter.\(chapter.id)")
+                        .tracksOffline(model.isVideo ? nil
+                                       : ChapterOfflineMark.candidate(details, chapter, marksBookChapters: true),
+                                       in: previewOffline)
                     }
                 }
             }
@@ -1709,6 +1857,7 @@ struct SourceWorkDetailsView: View {
                 .accessibilityIdentifier("details.chapters.showAll")
             }
         }
+        .task(id: previewOfflineRefreshKey(details)) { previewOffline.refresh(details) }
         return Section {
             Group {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1722,6 +1871,11 @@ struct SourceWorkDetailsView: View {
             .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 10, trailing: 0))
         }
         .listRowSeparator(.hidden)
+    }
+
+    private func previewOfflineRefreshKey(_ details: IosSourceContent) -> String {
+        let revision = downloads.downloaded.chapterRevision(source: details.sourceName, contentID: details.id)
+        return "\(details.sourceName)|\(details.id)|\(revision)|\(model.chaptersRevision)|\(previewScenePhase == .active)"
     }
 
     private func episodeButton(_ chapter: IosSourceChapter, from details: IosSourceContent) -> some View {
@@ -1922,13 +2076,125 @@ struct DetailsTitleText: View {
     }
 }
 
+/// Where the items of the details information strip go: one row while every item fits uncompressed, otherwise two
+/// columns (an item wider than a column takes a whole line), and one item per line at accessibility sizes.
+enum DetailsMetaArrangement: Equatable {
+    case strip(widths: [CGFloat])
+    case rows([[Int]])
+
+    static func resolve(ideals: [CGFloat], width: CGFloat, divider: CGFloat, stacked: Bool) -> DetailsMetaArrangement {
+        if stacked { return .rows(ideals.indices.map { [$0] }) }
+        let count = CGFloat(ideals.count)
+        let available = width - divider * max(count - 1, 0)
+        let needed = ideals.reduce(0, +)
+        if needed <= available {
+            // Equal columns, as long as that squeezes no value; else each value plus an equal share of the rest.
+            let equal = available / max(count, 1)
+            if ideals.allSatisfy({ $0 <= equal }) { return .strip(widths: ideals.map { _ in equal }) }
+            let spare = (available - needed) / count
+            return .strip(widths: ideals.map { $0 + spare })
+        }
+        let column = width / 2
+        var rows: [[Int]] = []
+        var open = false
+        for (index, ideal) in ideals.enumerated() {
+            if ideal > column {
+                rows.append([index])
+                open = false
+            } else if open {
+                rows[rows.count - 1].append(index)
+                open = false
+            } else {
+                rows.append([index])
+                open = true
+            }
+        }
+        return .rows(rows)
+    }
+}
+
+private struct DetailsMetaDividerKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
+private struct DetailsMetaArrangementLayout: Layout {
+    let stacked: Bool
+
+    /// Dividers follow the row's axis, as in an `HStack`.
+    static var layoutProperties: LayoutProperties {
+        var properties = LayoutProperties()
+        properties.stackOrientation = .horizontal
+        return properties
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+            ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }
+        return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let arranged = arrange(width: bounds.width, subviews: subviews)
+        for index in subviews.indices {
+            // A divider without a frame is not part of this arrangement and gets no size.
+            let frame = arranged.items[index] ?? .zero
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                                  proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (items: [Int: CGRect], height: CGFloat) {
+        let columns = subviews.indices.filter { !subviews[$0][DetailsMetaDividerKey.self] }
+        let dividers = subviews.indices.filter { subviews[$0][DetailsMetaDividerKey.self] }
+        let divider = dividers.first.map { subviews[$0].sizeThatFits(.unspecified).width } ?? 0
+        let arrangement = DetailsMetaArrangement.resolve(
+            ideals: columns.map { subviews[$0].sizeThatFits(.unspecified).width },
+            width: width, divider: divider, stacked: stacked)
+        func height(_ column: Int, _ width: CGFloat) -> CGFloat {
+            subviews[columns[column]].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        var items: [Int: CGRect] = [:]
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        switch arrangement {
+        case .strip(let widths):
+            for (column, columnWidth) in widths.enumerated() {
+                if column > 0, dividers.indices.contains(column - 1) {
+                    items[dividers[column - 1]] = CGRect(x: x, y: 0, width: divider, height: 36)
+                    x += divider
+                }
+                let columnHeight = height(column, columnWidth)
+                items[columns[column]] = CGRect(x: x, y: 0, width: columnWidth, height: columnHeight)
+                x += columnWidth
+                y = max(y, columnHeight)
+            }
+        case .rows(let rows):
+            for (line, row) in rows.enumerated() {
+                if line > 0 { y += 10 }
+                let single = row.count == 1 && (stacked || subviews[columns[row[0]]].sizeThatFits(.unspecified).width > width / 2)
+                let cell = single ? width : width / 2
+                var rowHeight: CGFloat = 0
+                for (position, column) in row.enumerated() {
+                    let columnHeight = height(column, cell)
+                    items[columns[column]] = CGRect(x: CGFloat(position) * cell, y: y, width: cell, height: columnHeight)
+                    rowHeight = max(rowHeight, columnHeight)
+                }
+                y += rowHeight
+            }
+        }
+        return (items, y)
+    }
+}
+
 /// The information strip under the primary action: columns split by hairlines between two rules.
 struct DetailsMetaStripLayout<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // Top-aligned so a column without a detail line keeps its caption on the others' baseline.
-        HStack(alignment: .top, spacing: 0, content: content)
+        DetailsMetaArrangementLayout(stacked: typeSize.isAccessibilitySize) { content() }
+            .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
             .overlay(alignment: .top) { Divider() }
             .overlay(alignment: .bottom) { Divider() }
@@ -1936,39 +2202,67 @@ struct DetailsMetaStripLayout<Content: View>: View {
 }
 
 struct DetailsMetaDivider: View {
-    var body: some View { Divider().frame(height: 36) }
+    var body: some View {
+        Divider().frame(maxHeight: 36).layoutValue(key: DetailsMetaDividerKey.self, value: true)
+    }
 }
 
-/// [valueLines] lets a long value such as several authors wrap under its caption before it shrinks.
+/// [valueLines] above one marks a value such as several authors that may take as many lines as it needs; values are
+/// never shrunk. At accessibility sizes caption and value pair up on one line, or stack when they do not fit.
 struct DetailsMetaColumn<Detail: View>: View {
     let caption: LocalizedStringKey
     let value: String
     var opensList = false
     var valueLines = 1
     @ViewBuilder let detail: () -> Detail
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 2) {
-                Text(caption)
-                if opensList {
-                    Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold)
+        Group {
+            if typeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        captionLine
+                        Spacer(minLength: 12)
+                        VStack(alignment: .trailing, spacing: 3) { valueLine }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        captionLine
+                        valueLine
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }
-            .font(.caption2).foregroundStyle(.secondary)
-            Text(verbatim: value)
-                .font(.headline)
-                .lineLimit(valueLines)
+            } else {
+                VStack(spacing: 3) {
+                    captionLine
+                    valueLine
+                }
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.7)
-            detail()
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+            }
         }
-        .frame(maxWidth: .infinity)
         .padding(.horizontal, 4)
+        .frame(minHeight: 44, alignment: .top)
         .contentShape(.rect)
+    }
+
+    private var captionLine: some View {
+        HStack(spacing: 2) {
+            Text(caption)
+            if opensList {
+                Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold)
+            }
+        }
+        .font(.caption2).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var valueLine: some View {
+        Text(verbatim: value)
+            .font(.headline)
+            .lineLimit(valueLines > 1 || typeSize.isAccessibilitySize ? nil : 2)
+        detail()
+            .font(.caption2)
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -2293,14 +2587,14 @@ struct PageThumbnailCard: View {
             loadFailed = false
             do {
                 let img = try await ReaderDownloads.image(runtime: runtime, content: content, chapter: chapter, page: page, index: index, cropMargins: false)
+                guard !Task.isCancelled else { return }
                 PageThumbnailStore.shared.putImage(img, key: cacheKey)
                 self.image = img
                 self.isLoading = false
             } catch {
-                if !Task.isCancelled {
-                    self.isLoading = false
-                    self.loadFailed = true
-                }
+                guard !Task.isCancelled else { return }
+                self.isLoading = false
+                self.loadFailed = true
             }
         }
     }
@@ -2319,9 +2613,24 @@ struct ChapterThumbnailsView: View {
 
     @State private var selectedChapter: IosSourceChapter?
     @State private var pages: [IosSourcePage] = []
+    /// The chapter [pages] belong to, which trails [selectedChapter] until its pages start loading.
+    @State private var pagesChapter: IosSourceChapter?
     @State private var isLoading = false
     @State private var errorText: String?
-    @State private var taskToken = UUID()
+
+    /// A grid cell's identity: another chapter's page at the same position must not reuse its card and task.
+    private struct ThumbnailSlot: Identifiable {
+        let id: String
+        let index: Int
+        let page: IosSourcePage
+    }
+
+    private var thumbnailSlots: [ThumbnailSlot] {
+        let chapterID = pagesChapter?.id ?? ""
+        return pages.enumerated().map {
+            ThumbnailSlot(id: "\(chapterID)_\($0.offset)_\($0.element.url)", index: $0.offset, page: $0.element)
+        }
+    }
 
     private var currentChapterIndex: Int {
         guard let selected = selectedChapter else { return 0 }
@@ -2357,7 +2666,7 @@ struct ChapterThumbnailsView: View {
                         .padding(.horizontal, 24)
                     Button("重试") {
                         if let selected = selectedChapter {
-                            loadPages(for: selected)
+                            Task { await loadPages(for: selected) }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -2383,9 +2692,9 @@ struct ChapterThumbnailsView: View {
                         ],
                         spacing: 10
                     ) {
-                        ForEach(pages.indices, id: \.self) { index in
-                            let page = pages[index]
-                            if let chapter = selectedChapter {
+                        ForEach(thumbnailSlots) { slot in
+                            let index = slot.index
+                            if let chapter = pagesChapter {
                                 let isCurrent = currentReadingPage != nil
                                     ? (chapter.id == initialChapter?.id && index == currentReadingPage)
                                     : (resume?.chapterId == chapter.id && resume?.index == Int32(index))
@@ -2393,7 +2702,7 @@ struct ChapterThumbnailsView: View {
                                     runtime: runtime,
                                     content: details,
                                     chapter: chapter,
-                                    page: page,
+                                    page: slot.page,
                                     index: index,
                                     isCurrent: isCurrent,
                                     initialImage: chapter.id == initialChapter?.id ? memoryImages?[index] : nil,
@@ -2441,17 +2750,12 @@ struct ChapterThumbnailsView: View {
         }
         .onAppear {
             if selectedChapter == nil {
-                let initial = initialChapter ?? chapters.first
-                selectedChapter = initial
-                if let initial {
-                    loadPages(for: initial)
-                }
+                selectedChapter = initialChapter ?? chapters.first
             }
         }
-        .onChange(of: selectedChapter?.id) { _, _ in
-            if let chapter = selectedChapter {
-                loadPages(for: chapter)
-            }
+        .task(id: selectedChapter?.id) {
+            guard let chapter = selectedChapter else { return }
+            await loadPages(for: chapter)
         }
     }
 
@@ -2520,29 +2824,28 @@ struct ChapterThumbnailsView: View {
         selectedChapter = chapters[nextIndex]
     }
 
-    private func loadPages(for chapter: IosSourceChapter) {
+    private func loadPages(for chapter: IosSourceChapter) async {
+        guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
         if let initialChapter, chapter.id == initialChapter.id, let initialPages, !initialPages.isEmpty {
             self.pages = initialPages
+            self.pagesChapter = chapter
             self.isLoading = false
             self.errorText = nil
             return
         }
-        let token = UUID()
-        taskToken = token
         isLoading = true
         errorText = nil
         pages = []
-        Task {
-            do {
-                let result = try await ReaderDownloads.pages(runtime: runtime, content: details, chapter: chapter)
-                guard taskToken == token else { return }
-                self.pages = result
-                self.isLoading = false
-            } catch {
-                guard taskToken == token else { return }
-                self.errorText = SourceErrorText.describe(error)
-                self.isLoading = false
-            }
+        do {
+            let result = try await ReaderDownloads.pages(runtime: runtime, content: details, chapter: chapter)
+            guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
+            self.pages = result
+            self.pagesChapter = chapter
+            self.isLoading = false
+        } catch {
+            guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
+            self.errorText = SourceErrorText.describe(error)
+            self.isLoading = false
         }
     }
 }

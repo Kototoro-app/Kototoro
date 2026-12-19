@@ -246,6 +246,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
     @AppStorage(ContentSpace.key) private var space = ""
     @AppStorage(AdultContentFilter.Target.favourites.rawValue) private var hideAdultFavourites = false
     @AppStorage(AdultContentFilter.Target.suggestions.rawValue) private var hideAdultSuggestions = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Android's adult filter target of this list, by its identifier prefix.
     private var adultHidden: Bool {
@@ -256,10 +257,16 @@ struct ContentCollection<Destination: View, Actions: View>: View {
         }
     }
 
+    /// Title overlays would cover the whole card at accessibility sizes, so compact modes then draw titles below.
+    /// The saved mode and grid size stay as they are.
+    private var compactCards: Bool { mode.hasTitleOverlay && !typeSize.isAccessibilitySize }
+
     private var gridColumns: [GridItem] {
-        let compact = mode.hasTitleOverlay
-        let spacing: CGFloat = gridSpacing ?? (compact ? 8 : 14)
-        return [GridItem(.adaptive(minimum: mode.targetWidth(scale: gridSize / 100)), spacing: spacing, alignment: .top)]
+        let spacing: CGFloat = gridSpacing ?? (compactCards ? 8 : 14)
+        var minimum = mode.targetWidth(scale: gridSize / 100)
+        // Fewer, wider columns for large text; 264 and 140 still fit the narrowest (320-point) window.
+        if typeSize.isAccessibilitySize { minimum = max(minimum, mode.isMovie ? 264 : 140) }
+        return [GridItem(.adaptive(minimum: minimum), spacing: spacing, alignment: .top)]
     }
 
     private struct MarksLookup {
@@ -293,7 +300,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
         VStack(spacing: 12) {
             collection(shown)
             if shown.count < items.count {
-                Label("已按标签黑名单隐藏 \(items.count - shown.count) 部", systemImage: "eye.slash")
+                Label("已按当前规则隐藏 \(items.count - shown.count) 部", systemImage: "eye.slash")
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("\(identifierPrefix)hiddenByTags")
                     // Paging asks for more when the caller's last work appears; when that one is hidden (or a whole
@@ -307,7 +314,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
     @ViewBuilder private func collection(_ items: [ContentItem]) -> some View {
         let lookup = self.lookup
         if mode.isGrid {
-            let compact = mode.hasTitleOverlay
+            let compact = compactCards
             LazyVGrid(columns: gridColumns, spacing: compact ? 8 : 16) {
                 ForEach(items, id: \.identity) { rawItem in
                     let item = rawItem.withMarks(lookup.marks(for: rawItem.content, key: rawItem.identity))
@@ -340,7 +347,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
         }
     }
 
-    private func link(_ item: ContentItem, @ViewBuilder label: () -> some View) -> some View {
+    private func link(_ item: ContentItem, @ViewBuilder label: @escaping () -> some View) -> some View {
         Group {
             if let selectedKeys {
                 let selected = selectedKeys.contains(ContentMarks.key(item.content))
@@ -364,6 +371,11 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                 }
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityValue(selected ? "已选中" : "未选中")
+            } else if mode.isGrid {
+                // The library, a source's list and the suggestions each scope their own covers.
+                DetailsZoomLink(scope: identifierPrefix, key: item.identity) { destination(item) } label: {
+                    label().contentShape(Rectangle())
+                }
             } else {
                 NavigationLink { destination(item) } label: { label().contentShape(Rectangle()) }
             }
@@ -383,22 +395,26 @@ struct GridCard: View {
     let runtime: IosSources
     let item: ContentItem
     var movie = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CoverFrame(runtime: runtime, item: item, cornerRadius: 12, aspect: movie ? 16 / 9 : 2 / 3)
+                .coverHover(cornerRadius: 12)
+                .detailsZoomSource(cornerRadius: 12)
             Text(item.content.title)
                 .font(.footnote.weight(.semibold))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: true)
             if let note = item.updateNote {
                 Text(note)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .accessibilityIdentifier("content.updateNote")
             }
             if let line = item.subtitle ?? item.content.summary.map(ContentText.firstLine) {
-                Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(line).font(.caption2).foregroundStyle(.secondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
             }
         }
     }
@@ -425,6 +441,8 @@ private struct CompactCard: View {
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10, style: .continuous))
             }
+            .coverHover(cornerRadius: 10)
+            .detailsZoomSource(cornerRadius: 10)
     }
 }
 
@@ -434,6 +452,7 @@ private struct ContentRow: View {
     let detailed: Bool
     /// Passed in rather than observed, so a source-settings publish does not redraw every row.
     let sourceTitle: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let content = item.content
@@ -448,7 +467,8 @@ private struct ContentRow: View {
                 if detailed, !content.authors.isEmpty {
                     Text(content.authors.joined(separator: "、")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text(item.subtitle ?? sourceLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(item.subtitle ?? sourceLine).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 if detailed {
                     if !content.tags.isEmpty {
                         Text(content.tags.prefix(4).joined(separator: " · ")).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
@@ -471,14 +491,26 @@ private struct ContentRow: View {
 private struct CardProgressBar: View {
     let progress: Float
     var body: some View {
-        GeometryReader { geometry in
-            Capsule().fill(.white.opacity(0.35))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(Color.accentColor)
-                        .frame(width: max(0, geometry.size.width * CGFloat(min(max(progress, 0), 1))))
-                }
-        }
-        .frame(height: 3)
+        ProgressView(value: Double(min(max(progress, 0), 1)))
+            .progressViewStyle(CardProgressStyle())
+            .frame(height: 3)
+    }
+}
+
+/// A thin capsule over artwork: the system linear style offers neither this height nor a light track.
+private struct CardProgressStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Capsule().fill(.white.opacity(0.35))
+            .overlay { LeadingCapsule(fraction: configuration.fractionCompleted ?? 0).fill(Color.accentColor) }
+    }
+}
+
+/// A capsule over the leading [fraction] of its frame; shapes mirror themselves in right-to-left layouts.
+private struct LeadingCapsule: Shape {
+    let fraction: Double
+    func path(in rect: CGRect) -> Path {
+        guard fraction > 0 else { return Path() }
+        return Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: rect.width * fraction, height: rect.height))
     }
 }
 
@@ -494,8 +526,6 @@ private struct CoverFrame: View {
     var showsMarks = true
     /// Title overlays reserve space above the cover's bottom edge for corner marks.
     var bottomMarkInset: CGFloat = 0
-    @ScaledMetric(relativeTo: .caption2) private var adultMark: CGFloat = 9
-    private var adultMarkSize: CGFloat { min(adultMark, 14) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -515,12 +545,15 @@ private struct CoverFrame: View {
                 if showsProgress, let progress = item.progress, !item.isFinished {
                     CardProgressBar(progress: progress)
                         .padding(.horizontal, 6).padding(.bottom, 5)
+                        .accessibilityElement()
                         .accessibilityLabel(String(localized: "已读 \(Int(progress * 100))%"))
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if let counter = item.counter {
+                    // A list row without its own badge spells the new chapters out in its status line.
                     BadgeView(text: counter).padding(5).accessibilityLabel("\(counter) 个新章节")
+                        .accessibilityHidden(!showsMarks && item.badge == nil)
                 } else if showsMarks && item.isFinished {
                     MarkIcon(symbol: "checkmark", tint: .green).padding(5).accessibilityLabel("已读完")
                 }
@@ -539,10 +572,12 @@ private struct CoverFrame: View {
             .overlay(alignment: .bottomTrailing) {
                 if showsMarks && item.marks.adult {
                     Text("18+")
-                        .font(.system(size: adultMarkSize, weight: .heavy))
+                        .font(.caption2.weight(.heavy))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 4).padding(.vertical, 1.5)
                         .background(Color.red.opacity(0.85), in: .rect(cornerRadius: 4, style: .continuous))
+                        // A corner mark, so it stops growing before it covers the artwork.
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.trailing, 5)
                         .padding(.bottom, max(bottomMarkInset,
                                               showsProgress && item.progress != nil && !item.isFinished ? 12 : 5))
@@ -584,6 +619,7 @@ private struct BadgeView: View {
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(Color.red.opacity(0.92), in: .capsule)
             .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
@@ -591,6 +627,7 @@ private struct BadgeView: View {
 /// spelled out.
 private struct ContentStatusLine: View {
     let item: ContentItem
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let parts = [
             item.isFinished ? String(localized: "已读完") : item.progress.map { String(localized: "已读 \(Int($0 * 100))%") },
@@ -600,7 +637,9 @@ private struct ContentStatusLine: View {
         // An explicit badge (the updates list) already shows the count on the cover.
         let newChapters = item.badge == nil ? item.marks.newChapters : 0
         if newChapters > 0 || !parts.isEmpty || item.marks.adult {
-            HStack(spacing: 6) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 6))
+            layout {
                 if newChapters > 0 {
                     Text("\(newChapters) 个新章节")
                         .font(.caption2.weight(.semibold))
@@ -612,7 +651,8 @@ private struct ContentStatusLine: View {
                     Text("18+").font(.caption2.weight(.heavy)).foregroundStyle(.red)
                 }
                 if !parts.isEmpty {
-                    Text(parts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(parts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
             }
         }

@@ -17,6 +17,7 @@ struct LocalHomeView: View {
     @Environment(\.openContinueReading) private var openResume
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
 
     @AppStorage("community_enabled") private var communityEnabled = false
@@ -156,19 +157,16 @@ struct LocalHomeView: View {
         if entries.count == 1 {
             heroView(current, pages: entries)
         } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 0) {
-                    ForEach(entries) { entry in
-                        heroView(entry, pages: entries)
-                            .containerRelativeFrame(.horizontal)
-                            .id(entry.key)
-                    }
+            HeroPagerScroll {
+                ForEach(entries) { entry in
+                    heroView(entry, pages: entries)
+                        .containerRelativeFrame(.horizontal)
+                        .id(entry.key)
                 }
-                .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroKey = key } }))
-            .frame(height: heroHeight)
+            .frame(height: HeroPagerScroll<EmptyView>.fixedHeight(heroHeight, typeSize: typeSize))
             .transaction { if reduceMotion { $0.disablesAnimations = true } }
             .accessibilityIdentifier("local.hero.pages")
         }
@@ -180,35 +178,40 @@ struct LocalHomeView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.tint).lineLimit(1)
+                Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.tint).lineLimit(2)
                 if pages.count > 1 {
                     Spacer(minLength: 0)
                     HeroPageBadge(index: index, count: pages.count)
                 }
             }
-            HStack(alignment: .bottom, spacing: 12) {
+            HeroTitleRow(wide: sizeClass == .regular) { _ in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.content.title)
                         .font(.largeTitle.weight(.bold))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
+                        .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                        .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     if let detail = entry.detail, !detail.isEmpty {
-                        Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(detail).font(.footnote).foregroundStyle(.secondary)
+                            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                .accessibilityAction(named: Text("上一部")) {
-                    if pages.indices.contains(index - 1) { heroKey = pages[index - 1].key }
+                .accessibilityIdentifier("local.hero.title")
+                .accessibilityActions {
+                    if pages.indices.contains(index - 1) {
+                        Button("上一部") { heroKey = pages[index - 1].key }
+                    }
+                    if pages.indices.contains(index + 1) {
+                        Button("下一部") { heroKey = pages[index + 1].key }
+                    }
                 }
-                .accessibilityAction(named: Text("下一部")) {
-                    if pages.indices.contains(index + 1) { heroKey = pages[index + 1].key }
-                }
+            } action: {
                 if let runtime = sources.runtime {
                     if entry.resumable {
                         Button { openResume(CategoryContent(content: entry.content)) } label: {
                             Label(video ? "继续播放" : "继续阅读", systemImage: video ? "play.fill" : "book.fill")
                                 .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 32)
                         }
                         .buttonStyle(.glassProminent)
                         .accessibilityIdentifier("local.hero.resume")
@@ -217,8 +220,10 @@ struct LocalHomeView: View {
                             Label("作品详情", systemImage: "chevron.right")
                                 .labelStyle(TrailingIconLabelStyle())
                                 .font(.subheadline.weight(.semibold))
+                                .frame(minHeight: 32)
                         }
                         .buttonStyle(.glassProminent)
+                        .accessibilityLabel(String(localized: "查看《\(entry.content.title)》详情"))
                         .accessibilityIdentifier("local.hero.details")
                     }
                 }
@@ -257,7 +262,7 @@ struct LocalHomeView: View {
     /// Pages of one feature card and a 2 × 3 grid of smaller ones, swiped sideways.
     private func updatesSection(_ items: [IosUpdate]) -> some View {
         let pages = stride(from: 0, to: items.count, by: Self.updatesPerPage).map {
-            Array(items[$0..<min($0 + Self.updatesPerPage, items.count)])
+            UpdatesPageItems(updates: Array(items[$0..<min($0 + Self.updatesPerPage, items.count)]))
         }
         return VStack(alignment: .leading, spacing: 8) {
             ShelfHeader(title: String(localized: "更新"), caption: String(localized: "\(items.count) 部有新章节")) {
@@ -265,10 +270,18 @@ struct LocalHomeView: View {
                     .shelfAllEntry(String(localized: "更新"), identifier: "local.updates.all")
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
-                    ForEach(pages.indices, id: \.self) { page in
-                        UpdatesPage(updates: pages[page], runtime: sources.runtime)
-                            .containerRelativeFrame(.horizontal) { width, _ in width - 32 }
+                LazyHStack(alignment: .top, spacing: 12) {
+                    if typeSize.isAccessibilitySize {
+                        // The mosaic's small tiles cannot hold large text: one row of cards with titles below.
+                        ForEach(items, id: \.content.contentKey) { update in
+                            UpdateTile(update: update, runtime: sources.runtime, featured: false, titleBelow: true)
+                                .frame(width: 150)
+                        }
+                    } else {
+                        ForEach(pages) { page in
+                            UpdatesPage(updates: page.updates, runtime: sources.runtime)
+                                .containerRelativeFrame(.horizontal) { width, _ in width - 32 }
+                        }
                     }
                 }
                 .scrollTargetLayout()
@@ -285,19 +298,21 @@ struct LocalHomeView: View {
     // MARK: History
 
     private func historySection(_ items: [IosUpNextItem]) -> some View {
-        let width: CGFloat = sizeClass == .regular ? 108 : 92
+        // Titles move under the cover at accessibility sizes: wider cards, with their height left to the title.
+        let large = typeSize.isAccessibilitySize
+        let width: CGFloat = large ? 150 : sizeClass == .regular ? 108 : 92
         return VStack(alignment: .leading, spacing: 8) {
             ShelfHeader(title: String(localized: "历史")) {
                 NavigationLink { RecordsPage() } label: { ShelfAllLabel() }
                     .shelfAllEntry(String(localized: "历史"), identifier: "local.history.all")
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 10) {
+                LazyHStack(alignment: .top, spacing: 10) {
                     ForEach(items, id: \.key) { item in
                         UpNextCard(runtime: sources.runtime, item: item) {
                             openResume(CategoryContent(content: item.content))
                         }
-                        .frame(width: width, height: width * 3 / 2)
+                        .frame(width: width, height: large ? nil : width * 3 / 2)
                     }
                 }
                 .scrollTargetLayout()
@@ -365,7 +380,8 @@ struct LocalHomeView: View {
     }
 
     private func suggestionGrid(_ runtime: IosSources, suggestions: [IosSourceContent]) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: sizeClass == .regular ? 6 : 3)
+        let count = typeSize.isAccessibilitySize ? (sizeClass == .regular ? 4 : 2) : (sizeClass == .regular ? 6 : 3)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: count)
         let shown = suggestions.prefix(suggestionLimit)
         return VStack(spacing: 12) {
             LazyVGrid(columns: columns, spacing: 8) {
@@ -411,6 +427,12 @@ struct LocalHomeView: View {
     }
 }
 
+/// Pages hold disjoint works, so the first one's key names the page.
+private struct UpdatesPageItems: Identifiable {
+    let updates: [IosUpdate]
+    var id: String { updates.first?.content.contentKey ?? "" }
+}
+
 /// One page of the updates row: a feature card and two rows of three smaller ones beside it, together as tall as the
 /// feature card, which is 40% of the page wide.
 private struct UpdatesPage: View {
@@ -451,18 +473,43 @@ private struct UpdateTile: View {
     let update: IosUpdate
     let runtime: IosSources?
     let featured: Bool
+    var titleBelow = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: featured ? 14 : 8, style: .continuous)
-        NavigationLink {
+        DetailsZoomLink(scope: "local.updates", key: update.content.contentKey) {
             if let runtime { SourceDetailsView(runtime: runtime, content: update.content) }
         } label: {
-            Color.clear
-                .overlay { if let runtime { CoverImage(runtime: runtime, content: update.content) } }
-                .overlay(alignment: .bottomLeading) {
+            if titleBelow {
+                VStack(alignment: .leading, spacing: 4) {
+                    cover(shape).aspectRatio(2 / 3, contentMode: .fit)
+                    Text(update.content.title)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(3, reservesSpace: true)
+                        .multilineTextAlignment(.leading)
+                    Text(UpNextText.update(update.newChapters, kind: update.content.mediaKind))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2, reservesSpace: true)
+                }
+                .contentShape(Rectangle())
+            } else {
+                cover(shape)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(update.content.title)，\(UpNextText.update(update.newChapters, kind: update.content.mediaKind))")
+        .accessibilityIdentifier("local.update.\(update.content.id)")
+    }
+
+    private func cover(_ shape: RoundedRectangle) -> some View {
+        Color.clear
+            .overlay { if let runtime { CoverImage(runtime: runtime, content: update.content) } }
+            .overlay(alignment: .bottomLeading) {
+                if !titleBelow {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(update.content.title)
-                            .font(.system(size: featured ? 15 : 9, weight: .semibold))
+                            .font(featured ? .subheadline.weight(.semibold) : .caption2.weight(.semibold))
                             .lineLimit(featured ? 3 : 2)
                             .multilineTextAlignment(.leading)
                         if featured {
@@ -480,24 +527,24 @@ private struct UpdateTile: View {
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.8)],
                                                startPoint: .top, endPoint: .bottom))
                 }
-                .overlay(alignment: .topTrailing) {
-                    Text(verbatim: "+\(update.newChapters)")
-                        .font(.system(size: featured ? 12 : 9, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, featured ? 7 : 4)
-                        .padding(.vertical, 2)
-                        .background(Color.accentColor, in: .capsule)
-                        .padding(featured ? 8 : 4)
-                }
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
-                .background(shape.fill(.quaternary))
-                .shadow(color: .black.opacity(0.1), radius: featured ? 6 : 3, y: 2)
-                .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(update.content.title)，\(UpNextText.update(update.newChapters, kind: update.content.mediaKind))")
-        .accessibilityIdentifier("local.update.\(update.content.id)")
+            }
+            .overlay(alignment: .topTrailing) {
+                Text(verbatim: "+\(update.newChapters)")
+                    .font(featured ? .caption.weight(.bold).monospacedDigit() : .caption2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, featured ? 7 : 4)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor, in: .capsule)
+                    .padding(featured ? 8 : 4)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+            .background(shape.fill(.quaternary))
+            .shadow(color: .black.opacity(0.1), radius: featured ? 6 : 3, y: 2)
+            .contentShape(shape)
+            .coverHover(cornerRadius: featured ? 14 : 8)
+            .detailsZoomSource(cornerRadius: featured ? 14 : 8)
     }
 }
 

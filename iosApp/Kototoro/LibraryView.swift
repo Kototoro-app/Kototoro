@@ -39,6 +39,10 @@ private struct CategoryEditor: Identifiable {
 struct LibraryView: View {
     var library: LibraryModel
     var sources: SourcesModel
+    /// The chosen category chip, owned by the tab container.
+    @Binding var category: Int32?
+    /// Set for a sidebar entry, which shows this one category without chips or paging.
+    var fixedCategory: IosCategory? = nil
     @AppStorage("listMode.library") private var mode = ContentListMode.grid
     @AppStorage("list.gridSize.library") private var gridSize = ContentGridSize.legacyDefault
     @AppStorage("library.sort") private var sort = LibrarySort.updated
@@ -49,10 +53,9 @@ struct LibraryView: View {
     /// Observed so the result count follows the same rule as the cards [ContentCollection] draws.
     @ObservedObject private var tagFilter = TagFilterStore.shared
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
-    @State private var selectedPage: LibraryCategoryPageID = .all
     private var selectedCategory: Int32? {
-        get { selectedPage.categoryID }
-        nonmutating set { selectedPage = LibraryCategoryPageID(newValue) }
+        get { fixedCategory?.id ?? category }
+        nonmutating set { if fixedCategory == nil { category = newValue } }
     }
     @State private var query = ""
     @State private var editor: CategoryEditor?
@@ -118,7 +121,8 @@ struct LibraryView: View {
             // The selection's actions take the bottom bar; the tabs come back when it ends.
             .batchSelectionChrome(selecting)
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(selecting ? String(localized: "已选择 \(selected.count) 部") : String(localized: "作品库"))
+            .navigationTitle(selecting ? String(localized: "已选择 \(selected.count) 部")
+                             : fixedCategory?.title ?? String(localized: "作品库"))
             .navigationBarTitleDisplayMode(.inline)
             .incognitoNavigationSubtitle()
             // The system search field under the title; the search tab stays the app-wide search.
@@ -164,7 +168,7 @@ struct LibraryView: View {
                                     selected.removeAll()
                                     selecting = true
                                 }
-                                .disabled(items.isEmpty)
+                                .disabled(visibleItems(selectedCategory).isEmpty)
                                 .accessibilityIdentifier("library.select")
                                 Button("换源 / 迁移", systemImage: "arrow.triangle.swap") {
                                     migrationSubset = nil
@@ -172,9 +176,9 @@ struct LibraryView: View {
                                 }
                                 .accessibilityIdentifier("library.migrate")
                                 Button("批量关联追踪网站", systemImage: "link") {
-                                    trackingScope = LibraryTrackingScope(works: items.map { $0.content })
+                                    trackingScope = LibraryTrackingScope(works: visibleItems(selectedCategory).map(\.content))
                                 }
-                                .disabled(items.isEmpty || library.library == nil)
+                                .disabled(visibleItems(selectedCategory).isEmpty || library.library == nil)
                                 .accessibilityIdentifier("library.linkTracker")
                                 Button("查找重复", systemImage: "square.on.square") { findingDuplicates = true }
                                     .accessibilityIdentifier("library.duplicates")
@@ -245,11 +249,13 @@ struct LibraryView: View {
     }
 
     private var categoryPager: some View {
-        TabView(selection: $selectedPage) {
+        let current = LibraryCategoryPageID(selectedCategory)
+        return TabView(selection: Binding(get: { LibraryCategoryPageID(selectedCategory) },
+                                          set: { selectedCategory = $0.categoryID })) {
             ForEach(categoryPages) { page in
                 categoryPage(page)
                     .tag(page)
-                    .accessibilityHidden(selectedPage != page)
+                    .accessibilityHidden(current != page)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -263,11 +269,24 @@ struct LibraryView: View {
     private func categoryBody(_ category: Int32?) -> some View {
         // Keep the chip bar inside each page's vertical scroll view: it scrolls
         // away with the works, and its own horizontal scroll is independent.
-        if library.schemaVersion != nil { categoryBar(category) }
+        if library.schemaVersion != nil && fixedCategory == nil { categoryBar(category) }
         if isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty { activeFilterBar(category) }
         MissingSourcesNotice().padding(.horizontal)
         if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
             ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
+        }
+        if selecting {
+            let scope = LibrarySelectionScope.summary(visible: visibleItems(category), selected: selected) {
+                ContentMarks.key($0.content)
+            }
+            if scope.other > 0 {
+                Text("本页 \(scope.selected) 部，其他范围已选 \(scope.other) 部")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 15)
+                    .accessibilityIdentifier("library.selection.scope")
+            }
         }
         if let error = library.error, !library.favourites.isEmpty {
             Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
@@ -295,7 +314,9 @@ struct LibraryView: View {
     /// Selection temporarily replaces the top bar's buttons, as a source's list does.
     @ToolbarContentBuilder
     private var selectionToolbar: some ToolbarContent {
-        let visibleKeys = Set(items.map { ContentMarks.key($0.content) })
+        let visibleKeys = LibrarySelectionScope.keys(visibleItems(selectedCategory)) {
+            ContentMarks.key($0.content)
+        }
         let allSelected = !visibleKeys.isEmpty && visibleKeys.isSubset(of: selected)
         ToolbarItem(placement: .topBarLeading) {
             Button("退出多选", systemImage: "xmark") { endSelection() }
@@ -345,7 +366,8 @@ struct LibraryView: View {
     /// The native pager is keyed by category identity, not the category's
     /// position, so reordering never changes the selected category.
     private var categoryPages: [LibraryCategoryPageID] {
-        [.all] + visibleCategories.map { .category($0.id) }
+        if let fixedCategory { return [.category(fixedCategory.id)] }
+        return [.all] + visibleCategories.map { .category($0.id) }
     }
 
     /// Visible categories in one scrollable row with counts; long-press a chip to rename or delete it.
@@ -414,7 +436,7 @@ struct LibraryView: View {
 
     private func computeResults(for category: Int32?) -> LibraryResults {
         let text = query.trimmingCharacters(in: .whitespaces)
-        let categoryEntries = category.flatMap { collection.byCategory[$0] } ?? kindFavourites
+        let categoryEntries = collection.entries(in: category)
         var baseEntries = categoryEntries
         let updates = library.updateChapterCounts
         if shelf.count > 0 {
@@ -472,9 +494,13 @@ struct LibraryView: View {
     /// The cards the collection will actually draw, by its own visibility rule (tag blacklist, the favourites' adult
     /// target and a custom Space's sources), so "N results" never disagrees with the grid.
     private func visibleCount(_ category: Int32?) -> Int {
+        visibleItems(category).count
+    }
+
+    private func visibleItems(_ category: Int32?) -> [ContentItem] {
         let custom = ContentSpace.isCustom(space) ? ContentSpace.activeCustom() : nil
-        return ContentVisibility.shown(results(for: category).items, hideAdult: hideAdultFavourites, tagFilter: tagFilter, custom: custom,
-                                       sources: sources).count
+        return ContentVisibility.shown(results(for: category).items, hideAdult: hideAdultFavourites,
+                                       tagFilter: tagFilter, custom: custom, sources: sources)
     }
 
     /// The active conditions as removable chips, bound to the same selection as the filter sheet, and the count.

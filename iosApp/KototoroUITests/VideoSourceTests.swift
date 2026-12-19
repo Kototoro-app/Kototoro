@@ -8,7 +8,7 @@ final class VideoSourceTests: XCTestCase {
     func testVideoDetailsFeedbackUsesOneComposerAndDoesNotPublishByDefault() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO",
                                "-details.panorama", "YES", "-community_enabled", "YES"]
         app.launch()
@@ -60,7 +60,7 @@ final class VideoSourceTests: XCTestCase {
     func testRelatedRecommendationsAlignAndOpenDetails() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO"]
         app.launch()
         app.openSourceCatalog()
@@ -106,7 +106,7 @@ final class VideoSourceTests: XCTestCase {
     func testSavedFilterRestoresAndAutoApplies() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         // The CMS site is a video source: browse in the video space whatever an earlier test left selected.
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO"]
         app.launch()
@@ -189,7 +189,7 @@ final class VideoSourceTests: XCTestCase {
     @MainActor
     func testAppleCmsSourceImportsBrowsesAndPlaysNatively() throws {
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         importVideoSite(app, url: api, title: "本地测试影视")
         resetBrowseFilters(app)
@@ -260,6 +260,12 @@ final class VideoSourceTests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "player.close").count, 1)
         XCTAssertTrue(app.sliders["player.scrubber"].exists)
         XCTAssertEqual(app.staticTexts["player.title"].label, "第1集")
+        // First episode: a next button but no previous one, and play stays on the screen's centre line.
+        assertPlayButtonCentred(app)
+        // The video surface carries the progress for assistive technologies.
+        let surface = element(app, "player.view")
+        XCTAssertTrue(surface.exists, app.debugDescription)
+        XCTAssertTrue((surface.value as? String)?.hasPrefix("已播放 ") == true, app.debugDescription)
         attach(app, "Native HLS playback")
 
         playerControl(app, "player.episodes").tap()
@@ -288,6 +294,7 @@ final class VideoSourceTests: XCTestCase {
         // The second episode is the last on its line: no cross-line "next".
         XCTAssertTrue(playerControl(app, "player.close").exists)
         XCTAssertFalse(app.buttons["player.next"].exists)
+        assertPlayButtonCentred(app)
         playerControl(app, "player.episodes").tap()
         let firstEpisode = choices.matching(NSPredicate(format: "label BEGINSWITH %@", "第1集")).firstMatch
         XCTAssertTrue(firstEpisode.waitForExistence(timeout: 5))
@@ -314,7 +321,7 @@ final class VideoSourceTests: XCTestCase {
     /// offline package) and the player then reports it as downloaded.
     func testCmsEpisodeDownloadsThroughTheBackgroundSession() throws {
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         // A site of its own, so no earlier run has the episode already.
         let siteName = "后台下载 \(UUID().uuidString.prefix(6))"
@@ -348,7 +355,7 @@ final class VideoSourceTests: XCTestCase {
     func testGlobalAndPerSourceSearchReturnFixtureResults() throws {
         continueAfterFailure = false
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-search.pinnedOnly", "YES", "-search.kinds", ""]
         app.launch()
         importVideoSite(app, url: api, title: "全局搜索测试")
@@ -406,7 +413,7 @@ final class VideoSourceTests: XCTestCase {
     func testNewSourceFilterAndRestartPreserveBaseline() throws {
         continueAfterFailure = false
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-sources.layout", "list", "-sources.grouping", "none",
                                 "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "",
                                 "-sources.catalogVersion", "0", "-sources.newOnly", "NO"]
@@ -480,7 +487,7 @@ final class VideoSourceTests: XCTestCase {
     func testSourceUsageOrderingPersistsAndKeepsPinsFirst() throws {
         continueAfterFailure = false
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-sources.layout", "list", "-sources.grouping", "none",
                                 "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", ""]
         app.launch()
@@ -563,7 +570,7 @@ final class VideoSourceTests: XCTestCase {
     @MainActor
     func testBrowseGroupingPinningAndOrder() throws {
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         importVideoSite(app, url: api, title: "分组置顶测试")
         resetBrowseFilters(app)
@@ -624,7 +631,7 @@ final class VideoSourceTests: XCTestCase {
     func testBrowseGridScrollPositionSurvivesNavigationAndBackground() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-sources.layout", "grid", "-sources.grouping", "ecosystem", "-sources.sort", "manual",
                                "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "", "-sources.newOnly", "NO",
                                "-space.enabled", "YES", "-space.kind", "",
@@ -692,7 +699,7 @@ final class VideoSourceTests: XCTestCase {
         guard let api = ProcessInfo.processInfo.environment["KOTOTORO_REAL_CMS"], !api.isEmpty else {
             throw XCTSkip("Set TEST_RUNNER_KOTOTORO_REAL_CMS to a real Apple CMS API URL")
         }
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         importVideoSite(app, url: api, title: nil, timeout: 60)
 
@@ -730,7 +737,61 @@ final class VideoSourceTests: XCTestCase {
         attach(app, "Real CMS playback")
     }
 
+    @MainActor
+    func testVideoEpisodeSelectionExitsOnDoneAndLineChangeWithoutDownloading() throws {
+        try requireFixture()
+        let app = XCUIApplication.isolated()
+        app.launch()
+        let title = "视频选集退出 \(Int(Date().timeIntervalSince1970))"
+        importVideoSite(app, url: api, title: title)
+        resetBrowseFilters(app)
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap(); search.typeText(title)
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "source.JSON_TVBOX_", title)).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
+        source.tap()
+        let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "source.content.", "测试动画")).firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 30), app.debugDescription)
+        work.tap()
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 20), app.debugDescription)
+        app.openDetailsChapters()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "chapter.")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        row.press(forDuration: 1.2)
+        let choose = app.buttons["选择剧集"].firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 5), app.debugDescription)
+        choose.tap()
+        let select = app.buttons["details.chapters.select"]
+        XCTAssertEqual(select.label, "完成")
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForExistence(timeout: 5))
+        select.tap()
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(select.label, "选择")
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["选择剧集"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["选择剧集"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForExistence(timeout: 5))
+        app.buttons["details.chapters.options"].tap()
+        if !app.buttons["备用"].waitForExistence(timeout: 2) {
+            let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "线路")).firstMatch
+            if line.waitForExistence(timeout: 2) { line.tap() }
+        }
+        tapMenuItem(app, "备用")
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(select.label, "选择")
+        XCTAssertFalse(app.buttons["player.close"].exists)
+        attach(app, "视频选集退出")
+    }
+
     /// Same Java String hash rule as the shared runtime: positiveHash("item|cms:<id>").
+    private func assertPlayButtonCentred(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let play = playerControl(app, "player.playPause")
+        XCTAssertEqual(play.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1, file: file, line: line)
+    }
+
     private func contentId(_ vodId: Int, _ sourceName: String) -> String {
         var hash: Int64 = 1125899906842597
         for unit in "\(sourceName)|item|cms:\(vodId)".utf16 { hash = hash &* 31 &+ Int64(unit) }

@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import kotlin.math.pow
 import org.skepsun.kototoro.core.ui.compose.CoverPath
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
@@ -40,16 +41,18 @@ internal enum class RevealGroup(
     val initialScale: Float = 1f,
     val hasShadow: Boolean = false,
     val defaultModulateAlpha: Boolean = false,
+    val returnStart: Float = 0f,
+    val returnEnd: Float = 0.38f,
 ) {
-    Artwork(20, 205, initialScale = 1.05f),
-    CoverFallback(25, 230, 6, hasShadow = true),
-    Toolbar(115, 345, -8, hasShadow = true),
-    Title(135, 345, 10, defaultModulateAlpha = true),
-    Metadata(180, 385, 14, 0.98f),
-    Description(225, 425, 16, 0.982f, defaultModulateAlpha = true),
-    Tags(260, 450, 11, defaultModulateAlpha = true),
-    Dock(195, 420, 19, 0.97f, hasShadow = true),
-    Frame(270, 395, hasShadow = true);
+    Artwork(20, 205, initialScale = 1.05f, returnStart = 0f, returnEnd = 0.98f),
+    CoverFallback(25, 230, 6, hasShadow = true, returnStart = 0.04f, returnEnd = 0.45f),
+    Toolbar(115, 345, -8, hasShadow = true, returnStart = 0.04f, returnEnd = 0.38f),
+    Title(135, 345, 10, defaultModulateAlpha = true, returnStart = 0.04f, returnEnd = 0.38f),
+    Metadata(180, 385, 14, 0.98f, returnStart = 0.02f, returnEnd = 0.34f),
+    Description(225, 425, 16, 0.982f, defaultModulateAlpha = true, returnStart = 0f, returnEnd = 0.28f),
+    Tags(260, 450, 11, defaultModulateAlpha = true, returnStart = 0f, returnEnd = 0.24f),
+    Dock(195, 420, 19, 0.97f, hasShadow = true, returnStart = 0f, returnEnd = 0.30f),
+    Frame(270, 395, hasShadow = true, returnStart = 0f, returnEnd = 0.26f);
 
     fun fraction(millis: Float, onset: Int = start): Float {
         val finish = minOf(GlassDetailsMotion.OpenMillis, end + onset - start)
@@ -60,12 +63,36 @@ internal enum class RevealGroup(
         val t = fraction(millis, onset)
         return if (this == Artwork) smoothOpacity(t) else smoothOpacity((t * 1.14f).coerceAtMost(1f))
     }
+
+    // Dedicated Back schedule expressed on return progress (0 at settled Details -> 1 on the
+    // origin list). Foreground Details content clears early while the backdrop dissolves across
+    // nearly the whole return instead of compressing into a sudden late brightness cliff.
+    fun returnFraction(millis: Float): Float {
+        val progress = (1f - millis / GlassDetailsMotion.OpenMillis).coerceIn(0f, 1f)
+        val dismissed = ((progress - returnStart) / (returnEnd - returnStart)).coerceIn(0f, 1f)
+        return 1f - dismissed
+    }
+
+    fun returnOpacity(millis: Float): Float {
+        val dismissed = 1f - returnFraction(millis)
+        return if (this == Artwork) {
+            1f - smoothOpacity(dismissed.pow(0.85f))
+        } else {
+            1f - smoothOpacity(dismissed)
+        }
+    }
 }
 
 internal fun smoothOpacity(t: Float) = t * t * (3f - 2f * t)
 
-internal class DetailsReveal(val millis: State<Float>, val host: GlassDetailsMotion) {
+internal class DetailsReveal(
+    val millis: State<Float>,
+    val host: GlassDetailsMotion,
+    private val returningProvider: () -> Boolean = { false },
+) {
     var origin by mutableStateOf(Offset.Zero)
+    val isReturning: Boolean
+        get() = returningProvider()
 }
 
 internal val LocalDetailsReveal = staticCompositionLocalOf<DetailsReveal?> { null }
@@ -96,7 +123,13 @@ internal fun rememberDetailsReveal(): DetailsReveal? {
         host.revealMillis = millis
         onDispose { if (host.revealMillis === millis) host.revealMillis = null }
     }
-    return remember(millis, host) { DetailsReveal(millis, host) }
+    val returningProvider = remember(transition) {
+        // Stay on the return schedule throughout Back, predictive Back seek, and predictive Back
+        // cancel unwind (currentState stays Visible) while keeping Open (PreEnter -> Visible) on
+        // the forward reveal schedule.
+        { transition.targetState == EnterExitState.PostExit || transition.currentState != EnterExitState.PreEnter }
+    }
+    return remember(millis, host, returningProvider) { DetailsReveal(millis, host, returningProvider) }
 }
 
 internal fun LayoutCoordinates.revealBounds() = Rect(positionInRoot(), size.toSize())
@@ -173,6 +206,8 @@ internal fun Modifier.detailsReveal(group: RevealGroup, modulateAlpha: Boolean =
                 val time = reveal.millis.value
                 if (time >= GlassDetailsMotion.OpenMillis) {
                     false
+                } else if (reveal.isReturning) {
+                    GlassDetailsMotion.shouldBlockTransparentInput(group.returnOpacity(time))
                 } else {
                     val onset = onsetCache?.resolve(reveal.host.overlay.path, reveal.origin, rtl) ?: group.start
                     GlassDetailsMotion.shouldBlockTransparentInput(group.opacity(time, onset))
@@ -195,18 +230,25 @@ internal fun Modifier.detailsReveal(group: RevealGroup, modulateAlpha: Boolean =
             outsets = LayerOutsets.Zero
             return@graphicsLayer
         }
-        val onset = onsetCache?.resolve(reveal.host.overlay.path, reveal.origin, rtl) ?: group.start
-        val t = group.fraction(time, onset)
+        val returning = reveal.isReturning
+        val onset = if (returning) group.start else {
+            onsetCache?.resolve(reveal.host.overlay.path, reveal.origin, rtl) ?: group.start
+        }
+        val t = if (returning) group.returnFraction(time) else group.fraction(time, onset)
         // Keep visible movement through the fade. Previously, at half opacity
         // the cubic translation had already spent 87.5% of its travel.
-        val spatial = if (group == RevealGroup.Artwork) (time / GlassDetailsMotion.CoverMillis).coerceIn(0f, 1f) else t
+        val spatial = if (!returning && group == RevealGroup.Artwork) {
+            (time / GlassDetailsMotion.CoverMillis).coerceIn(0f, 1f)
+        } else {
+            t
+        }
         val remaining = 1f - spatial
         val distance = remaining * remaining
         translationY = group.rise.dp.toPx() * distance
         scaleX = 1f + (group.initialScale - 1f) * distance
         scaleY = scaleX
         if (useModulateAlpha) compositingStrategy = CompositingStrategy.ModulateAlpha
-        val resolvedAlpha = group.opacity(time, onset)
+        val resolvedAlpha = if (returning) group.returnOpacity(time) else group.opacity(time, onset)
         outsets = if (group.hasShadow && !useModulateAlpha && resolvedAlpha > 0f && resolvedAlpha < 1f) {
             shadowOutsets
         } else {
@@ -218,11 +260,12 @@ internal fun Modifier.detailsReveal(group: RevealGroup, modulateAlpha: Boolean =
 
 // Only the solid scrim changes. Keep the route and its backdrop recording
 // outside this draw invalidation, and avoid a second full-screen alpha buffer.
+// On Back, Artwork crossfades directly into the origin list without re-darkening it.
 internal fun Modifier.dimOrigin(reveal: DetailsReveal): Modifier =
     onPlaced { reveal.origin = it.positionInRoot() }.graphicsLayer {
         compositingStrategy = CompositingStrategy.ModulateAlpha
         val time = reveal.millis.value
-        alpha = if (time < RevealGroup.Artwork.end) {
+        alpha = if (!reveal.isReturning && time < RevealGroup.Artwork.end) {
             0.65f * smoothOpacity((time / 165f).coerceIn(0f, 1f))
         } else 0f
     }

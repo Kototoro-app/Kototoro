@@ -1,0 +1,38 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "在 ${applicationName} 中继续阅读": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Continue reading in ${applicationName}",
+              "Continue reading with ${applicationName}"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "new",
+            "values": [
+              "在 ${applicationName} 中继续阅读",
+              "用 ${applicationName} 继续阅读"
+            ]
+          }
+        },
+        "zh-Hant": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "在 ${applicationName} 中繼續閱讀",
+              "用 ${applicationName} 繼續閱讀"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

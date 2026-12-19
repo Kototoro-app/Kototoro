@@ -205,6 +205,24 @@ final class ExtensionWebKit: NSObject {
     }
 }
 
+extension UIApplication {
+    /// Where web views that need a window go: the scene the user is using first, then one that is only visible, then
+    /// any other; within a scene its key window, or else its first visible one.
+    var foregroundWindow: UIWindow? {
+        func rank(_ scene: UIWindowScene) -> Int {
+            switch scene.activationState {
+            case .foregroundActive: return 0
+            case .foregroundInactive: return 1
+            default: return 2
+            }
+        }
+        return connectedScenes.compactMap { $0 as? UIWindowScene }
+            .sorted { rank($0) < rank($1) }
+            .lazy.compactMap { $0.keyWindow ?? $0.windows.first { !$0.isHidden } }
+            .first
+    }
+}
+
 /// C entry point for `IosWebKit.nativeCommand`.
 private let webKitHandler: KTRWebKitHandler = { operation, operationLength, view, payload, payloadLength, resultLength in
     let name = operation.map { String(decoding: UnsafeBufferPointer(start: $0, count: operationLength), as: UTF16.self) } ?? ""
@@ -260,8 +278,7 @@ private final class BridgedWebView: NSObject, WKNavigationDelegate, WKUIDelegate
         webView.alpha = 0.01
         webView.isUserInteractionEnabled = false
         webView.accessibilityElementsHidden = true
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?
-            .insertSubview(webView, at: 0)
+        UIApplication.shared.foregroundWindow?.insertSubview(webView, at: 0)
         observations = [
             webView.observe(\.title) { [id] view, _ in
                 let title = view.title ?? ""
@@ -292,9 +309,8 @@ private final class BridgedWebView: NSObject, WKNavigationDelegate, WKUIDelegate
                     guard let width = payload["width"] as? Double, let height = payload["height"] as? Double,
                           let dpi = payload["densityDpi"] as? Double,
                           width > 0, height > 0, dpi > 0, width <= 16384, height <= 16384,
-                          let window = UIApplication.shared.connectedScenes.compactMap({
-                              ($0 as? UIWindowScene)?.keyWindow
-                          }).first else { return "unavailable:Native browser presentation has no window" }
+                          let window = UIApplication.shared.foregroundWindow
+                    else { return "unavailable:Native browser presentation has no window" }
                     webView.frame = CGRect(x: 0, y: 0, width: width * 160 / dpi, height: height * 160 / dpi)
                     if webView.superview !== window { window.insertSubview(webView, at: 0) }
                     webView.setNeedsLayout()

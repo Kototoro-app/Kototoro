@@ -78,8 +78,27 @@ final class DownloadedContent: ObservableObject {
     @Published private(set) var keys: Set<String> = []
     /// Bumped whenever [keys] changes, for caches keyed by the set.
     private(set) var revision = 0
+    /// Completed chapter ids per work, from the same entry snapshot as [keys]. Not published: only the chapter lists
+    /// read the revisions, and they already observe the queue; publishing would redraw every card for each chapter.
+    private var completedChapters: [String: Set<String>] = [:]
+    private var chapterRevisions: [String: Int] = [:]
 
-    fileprivate func update(_ next: Set<String>) {
+    /// Changes whenever this work's completed chapters do, including a swap that leaves their number unchanged.
+    func chapterRevision(source: String, contentID: String) -> Int {
+        chapterRevisions["\(source)|\(contentID)"] ?? 0
+    }
+
+    fileprivate func update(_ entries: [ReaderDownloadEntry]) {
+        var chapters: [String: Set<String>] = [:]
+        for entry in entries where entry.state == .completed {
+            chapters["\(entry.request.source)|\(entry.request.contentID)", default: []].insert(entry.request.chapterID)
+        }
+        guard chapters != completedChapters else { return }
+        for work in Set(chapters.keys).union(completedChapters.keys) where chapters[work] != completedChapters[work] {
+            chapterRevisions[work, default: 0] += 1
+        }
+        completedChapters = chapters
+        let next = Set(chapters.keys)
         guard next != keys else { return }
         keys = next
         revision += 1
@@ -107,9 +126,7 @@ final class ReaderDownloadQueue: ObservableObject {
 
     @Published private(set) var entries: [ReaderDownloadEntry] = [] {
         didSet {
-            downloaded.update(Set(entries.compactMap {
-                $0.state == .completed ? "\($0.request.source)|\($0.request.contentID)" : nil
-            }))
+            downloaded.update(entries)
         }
     }
     /// Works with a finished download; observed on its own by the work lists, which only show the mark.

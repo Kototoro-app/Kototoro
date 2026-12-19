@@ -23,6 +23,9 @@
 		C7A000000000000000000001 /* ReaderStripZoomSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000004 /* ReaderStripZoomSession.swift */; };
 		C7A000000000000000000002 /* ReaderStripZoomSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000004 /* ReaderStripZoomSession.swift */; };
 		C7A000000000000000000003 /* ReaderStripZoomSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000005 /* ReaderStripZoomSessionTests.swift */; };
+		C7C000000000000000000001 /* ReaderChapterPull.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C000000000000000000004 /* ReaderChapterPull.swift */; };
+		C7C000000000000000000002 /* ReaderChapterPull.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C000000000000000000004 /* ReaderChapterPull.swift */; };
+		C7C000000000000000000003 /* ReaderChapterPullTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C000000000000000000005 /* ReaderChapterPullTests.swift */; };
 		BE0000000000000000000001 /* GoogleDriveAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0000000000000000000011 /* GoogleDriveAuth.swift */; };
 		BE0000000000000000000002 /* GoogleDriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0000000000000000000012 /* GoogleDriveSync.swift */; };
 		BE0000000000000000000003 /* GoogleDriveSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0000000000000000000013 /* GoogleDriveSyncTests.swift */; };
@@ -130,6 +133,7 @@
 		F60000000000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000001 /* Assets.xcassets */; };
 		F60000000000000000000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000002 /* Localizable.xcstrings */; };
 		F60000000000000000000003 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000003 /* InfoPlist.xcstrings */; };
+		F60000000000000000000004 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000004 /* AppShortcuts.xcstrings */; };
 		F80000000000000000000001 /* BackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000002 /* BackupView.swift */; };
 		F80000000000000000000003 /* BackupFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* BackupFlowTests.swift */; };
 		F80000000000000000000005 /* SourceIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000006 /* SourceIcon.swift */; };
@@ -228,6 +232,8 @@
         AD7400000000000000000002 /* SuggestionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionsView.swift; sourceTree = "<group>"; };
 		C7A000000000000000000004 /* ReaderStripZoomSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderStripZoomSession.swift; sourceTree = "<group>"; };
 		C7A000000000000000000005 /* ReaderStripZoomSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderStripZoomSessionTests.swift; sourceTree = "<group>"; };
+		C7C000000000000000000004 /* ReaderChapterPull.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderChapterPull.swift; sourceTree = "<group>"; };
+		C7C000000000000000000005 /* ReaderChapterPullTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderChapterPullTests.swift; sourceTree = "<group>"; };
 		BE0000000000000000000011 /* GoogleDriveAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveAuth.swift; sourceTree = "<group>"; };
 		BE0000000000000000000012 /* GoogleDriveSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveSync.swift; sourceTree = "<group>"; };
 		BE0000000000000000000013 /* GoogleDriveSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveSyncTests.swift; sourceTree = "<group>"; };
@@ -326,6 +332,7 @@
 		F70000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F70000000000000000000002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		F70000000000000000000003 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		F70000000000000000000004 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		F80000000000000000000002 /* BackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupView.swift; sourceTree = "<group>"; };
 		F80000000000000000000004 /* BackupFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupFlowTests.swift; sourceTree = "<group>"; };
 		F80000000000000000000006 /* SourceIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceIcon.swift; sourceTree = "<group>"; };
@@ -422,6 +429,7 @@
 				F70000000000000000000001 /* Assets.xcassets */,
 				F70000000000000000000002 /* Localizable.xcstrings */,
 				F70000000000000000000003 /* InfoPlist.xcstrings */,
+				F70000000000000000000004 /* AppShortcuts.xcstrings */,
 				F80000000000000000000002 /* BackupView.swift */,
 				F80000000000000000000006 /* SourceIcon.swift */,
 				F80000000000000000000025 /* ExtensionArtwork.swift */,
@@ -462,6 +470,7 @@
 				FB0000000000000000000004 /* ReaderPageTurn.swift */,
 				FB00000000000000000000F7 /* ReaderStrip.swift */,
 				C7A000000000000000000004 /* ReaderStripZoomSession.swift */,
+				C7C000000000000000000004 /* ReaderChapterPull.swift */,
 				F30000000000000000000002 /* ReaderDownloadsView.swift */,
 				F10000000000000000000007 /* RepositoryLink.swift */,
 				F10000000000000000000005 /* RepositoriesView.swift */,
@@ -565,6 +574,7 @@
 				A1011A000000000000000006 /* NovelAmbienceTests.swift */,
 				FD0000000000000000000003 /* ReaderSettingsTests.swift */,
 				C7A000000000000000000005 /* ReaderStripZoomSessionTests.swift */,
+				C7C000000000000000000005 /* ReaderChapterPullTests.swift */,
 				C7B000000000000000000005 /* WidgetSnapshotStoreTests.swift */,
 				D00000000000000000000014 /* VideoSourceTests.swift */,
 				E00000000000000000000014 /* ExtensionEcosystemTests.swift */,
@@ -706,6 +716,7 @@
 				A1011A00000000000000000E /* ambience_waves.wav in Resources */,
 				F60000000000000000000002 /* Localizable.xcstrings in Resources */,
 				F60000000000000000000003 /* InfoPlist.xcstrings in Resources */,
+				F60000000000000000000004 /* AppShortcuts.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -789,6 +800,7 @@
 				FA0000000000000000000005 /* ReaderPageTurn.swift in Sources */,
 				FA00000000000000000000F7 /* ReaderStrip.swift in Sources */,
 				C7A000000000000000000001 /* ReaderStripZoomSession.swift in Sources */,
+				C7C000000000000000000001 /* ReaderChapterPull.swift in Sources */,
 				F20000000000000000000002 /* ReaderDownloadsView.swift in Sources */,
 				F80000000000000000000001 /* BackupView.swift in Sources */,
 				F80000000000000000000005 /* SourceIcon.swift in Sources */,
@@ -928,6 +940,8 @@
 				FC0000000000000000000005 /* ReaderSettingsTests.swift in Sources */,
 				C7A000000000000000000002 /* ReaderStripZoomSession.swift in Sources */,
 				C7A000000000000000000003 /* ReaderStripZoomSessionTests.swift in Sources */,
+				C7C000000000000000000002 /* ReaderChapterPull.swift in Sources */,
+				C7C000000000000000000003 /* ReaderChapterPullTests.swift in Sources */,
 				C7B000000000000000000002 /* WidgetSnapshotStore.swift in Sources */,
 				C7B000000000000000000003 /* WidgetSnapshotStoreTests.swift in Sources */,
 				D00000000000000000000004 /* VideoSourceTests.swift in Sources */,
@@ -1017,6 +1031,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				KOTOTORO_GOOGLE_CLIENT_ID = "937269114137-hokgnkluseamu8r7o618c0kj7pcsakrj.apps.googleusercontent.com";
 				KOTOTORO_GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.937269114137-hokgnkluseamu8r7o618c0kj7pcsakrj";
 				KOTOTORO_JVM = 0;
@@ -1079,6 +1094,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				KOTOTORO_GOOGLE_CLIENT_ID = "937269114137-hokgnkluseamu8r7o618c0kj7pcsakrj.apps.googleusercontent.com";
 				KOTOTORO_GOOGLE_REVERSED_CLIENT_ID = "com.googleusercontent.apps.937269114137-hokgnkluseamu8r7o618c0kj7pcsakrj";
 				KOTOTORO_JVM = 0;

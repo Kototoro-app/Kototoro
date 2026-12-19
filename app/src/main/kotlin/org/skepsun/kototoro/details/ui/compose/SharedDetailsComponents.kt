@@ -193,9 +193,15 @@ fun DetailsCoverFrame(
             ).then(
                 if (morphCorners) {
                     Modifier.graphicsLayer {
-                        val t = GlassDetailsMotion.coverFraction(
-                            (reveal.millis.value / GlassDetailsMotion.CoverMillis).coerceIn(0f, 1f),
-                        )
+                        val t = if (reveal.isReturning) {
+                            1f - GlassDetailsMotion.returnCoverFraction(
+                                (1f - reveal.millis.value / GlassDetailsMotion.OpenMillis).coerceIn(0f, 1f),
+                            )
+                        } else {
+                            GlassDetailsMotion.coverFraction(
+                                (reveal.millis.value / GlassDetailsMotion.CoverMillis).coerceIn(0f, 1f),
+                            )
+                        }
                         val start = lerp(originRadius, if (isBookCover) 4.dp else ContentCoverCornerRadius, t)
                         val end = lerp(originRadius, ContentCoverCornerRadius, t)
                         shape = RoundedCornerShape(start, end, end, start)
@@ -210,13 +216,21 @@ fun DetailsCoverFrame(
         stagedState == null -> modifier.detailsReveal(RevealGroup.CoverFallback)
         else -> {
             fun frameAlpha() = if (stagedState.isMatchFound) 1f else {
-                smoothOpacity(RevealGroup.CoverFallback.fraction(reveal.millis.value))
+                if (reveal.isReturning) {
+                    RevealGroup.CoverFallback.returnOpacity(reveal.millis.value)
+                } else {
+                    smoothOpacity(RevealGroup.CoverFallback.fraction(reveal.millis.value))
+                }
             }
             val isBlocked = remember(reveal, stagedState) {
                 {
                     // The destination hit target stays put while the artwork flies in the overlay.
-                    if (stagedState.isMatchFound) reveal.millis.value < GlassDetailsMotion.CoverMillis
-                    else GlassDetailsMotion.shouldBlockTransparentInput(frameAlpha())
+                    if (stagedState.isMatchFound) {
+                        if (reveal.isReturning) reveal.millis.value < GlassDetailsMotion.OpenMillis
+                        else reveal.millis.value < GlassDetailsMotion.CoverMillis
+                    } else {
+                        GlassDetailsMotion.shouldBlockTransparentInput(frameAlpha())
+                    }
                 }
             }
             modifier.suppressTransitionInput(key = stagedState, isBlocked = isBlocked).graphicsLayer {
@@ -341,7 +355,12 @@ fun DetailsCoverFrame(
                             .then(
                                 if (reveal != null && hasResolvedCover) {
                                     Modifier.graphicsLayer {
-                                        alpha = 1f - smoothOpacity(RevealGroup.Frame.fraction(reveal.millis.value))
+                                        val frameOpacity = if (reveal.isReturning) {
+                                            RevealGroup.Frame.returnOpacity(reveal.millis.value)
+                                        } else {
+                                            smoothOpacity(RevealGroup.Frame.fraction(reveal.millis.value))
+                                        }
+                                        alpha = 1f - frameOpacity
                                     }
                                 } else Modifier,
                             )

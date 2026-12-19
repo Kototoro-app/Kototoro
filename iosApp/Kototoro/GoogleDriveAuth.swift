@@ -2,7 +2,6 @@ import AuthenticationServices
 import CryptoKit
 import Foundation
 import Security
-import UIKit
 
 enum GoogleDriveError: LocalizedError {
     case message(String)
@@ -119,10 +118,41 @@ enum GoogleDriveKeychain {
     }
 }
 
+/// Opens an authorization page and returns the callback address. The view that asked supplies it from its
+/// `webAuthenticationSession` environment value, so the page is presented in that view's window.
+typealias AuthorizationOpener = @MainActor (_ url: URL, _ callbackScheme: String) async throws -> URL
+
+/// One authorization page at a time. It is released however the page ends, so the user can try again.
 @MainActor
-final class GoogleDriveAuthorization: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var session: ASWebAuthenticationSession?
-    private var pending: CheckedContinuation<URL, Error>?
+final class AuthorizationPage {
+    private var isOpen = false
+
+    /// [busy] is thrown while another page is open, [unavailable] when the system cannot present one. Closing the
+    /// page stays `ASWebAuthenticationSessionError.canceledLogin`, which callers ignore.
+    func callback(from url: URL, scheme: String, using open: AuthorizationOpener,
+                  busy: Error, unavailable: Error) async throws -> URL {
+        try Task.checkCancellation()
+        guard !isOpen else { throw busy }
+        isOpen = true
+        defer { isOpen = false }
+        do {
+            let callback = try await open(url, scheme)
+            try Task.checkCancellation()
+            return callback
+        } catch {
+            try Task.checkCancellation()
+            // Apart from the user closing the page, the system's errors all mean it could not be presented.
+            if let failure = error as? ASWebAuthenticationSessionError, failure.code != .canceledLogin {
+                throw unavailable
+            }
+            throw error
+        }
+    }
+}
+
+@MainActor
+final class GoogleDriveAuthorization {
+    private let page = AuthorizationPage()
 
     private struct TokenResponse: Decodable {
         let access_token: String
@@ -131,11 +161,14 @@ final class GoogleDriveAuthorization: NSObject, ASWebAuthenticationPresentationC
         let scope: String?
     }
 
-    func connect(_ configuration: GoogleDriveOAuth) async throws -> GoogleDriveCredential {
+    func connect(_ configuration: GoogleDriveOAuth,
+                 using open: AuthorizationOpener) async throws -> GoogleDriveCredential {
         let state = UUID().uuidString
         let verifier = UUID().uuidString + UUID().uuidString
-        let callback = try await authenticate(configuration.authorizationURL(state: state, verifier: verifier),
-                                               scheme: configuration.scheme)
+        let callback = try await page.callback(
+            from: configuration.authorizationURL(state: state, verifier: verifier), scheme: configuration.scheme,
+            using: open, busy: GoogleDriveError.message(String(localized: "正在连接…")),
+            unavailable: GoogleDriveError.message(String(localized: "无法打开 Google 授权页面")))
         let code = try configuration.code(from: callback, state: state)
         let token = try await exchange(["client_id": configuration.clientID, "code": code,
                                        "code_verifier": verifier, "redirect_uri": configuration.redirectURI,
@@ -186,40 +219,5 @@ final class GoogleDriveAuthorization: NSObject, ASWebAuthenticationPresentationC
         let token = try JSONDecoder().decode(TokenResponse.self, from: data)
         guard !token.access_token.isEmpty, token.expires_in > 0 else { throw GoogleDriveError.authorizationRequired }
         return token
-    }
-
-    private func authenticate(_ url: URL, scheme: String) async throws -> URL {
-        try await withTaskCancellationHandler {
-            try Task.checkCancellation()
-            return try await withCheckedThrowingContinuation { continuation in
-                pending = continuation
-                let authentication = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] url, error in
-                    Task { @MainActor in
-                        if let url { self?.finish(.success(url)) }
-                        else { self?.finish(.failure(error ?? GoogleDriveError.message(String(localized: "授权未完成")))) }
-                    }
-                }
-                authentication.presentationContextProvider = self
-                session = authentication
-                if !authentication.start() { finish(.failure(GoogleDriveError.message(String(localized: "无法打开 Google 授权页面")))) }
-            }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                self?.session?.cancel()
-                self?.finish(.failure(CancellationError()))
-            }
-        }
-    }
-
-    private func finish(_ result: Result<URL, Error>) {
-        let continuation = pending
-        pending = nil
-        session = nil
-        continuation?.resume(with: result)
-    }
-
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
     }
 }

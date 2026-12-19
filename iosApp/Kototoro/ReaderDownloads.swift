@@ -303,20 +303,38 @@ enum NovelDownloads {
         let images: [String: String]
     }
 
-    /// The chapter text and its local pictures when downloaded, otherwise nil; a book's chapter gets its own text.
-    static func offline(content: IosSourceContent, chapter: IosSourceChapter) throws -> (IosChapterText, [String: URL])? {
+    /// Reads the downloaded chapter and its local pictures off the main actor; a book's chapter gets its own text.
+    static func offline(content: IosSourceContent, chapter: IosSourceChapter) async throws -> (IosChapterText, [String: URL])? {
+        try Task.checkCancellation()
+        return try await withReaderStorage {
+            let task = Task.detached(priority: .userInitiated) {
+                try Self.offlineSync(content: content, chapter: chapter)
+            }
+            return try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        }
+    }
+
+    private static func offlineSync(content: IosSourceContent, chapter: IosSourceChapter) throws -> (IosChapterText, [String: URL])? {
+        try Task.checkCancellation()
         let dir = try ReaderDownloads.directory(content: content, chapter: chapter)
         let manifestFile = dir.appendingPathComponent(manifestName)
         guard FileManager.default.fileExists(atPath: manifestFile.path) else { return nil }
         let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestFile))
+        try Task.checkCancellation()
         var text = try IosChapterTextArchive().decode(json: String(decoding: Data(contentsOf: dir.appendingPathComponent(textName)),
                                                                    as: UTF8.self))
+        try Task.checkCancellation()
         // A downloaded book's chapter reads its part of the book.
         let index = content.bookIndex(chapter: chapter)
         if index >= 0 {
             guard let section = text.section(index: index) else { return nil }
             text = section
         }
+        try Task.checkCancellation()
         return (text, manifest.images.mapValues { dir.appendingPathComponent($0) })
     }
 
@@ -368,11 +386,31 @@ enum NovelDownloads {
         try JSONEncoder().encode(Manifest(images: images)).write(to: dir.appendingPathComponent(manifestName), options: .atomic)
     }
 
-    /// The work with each finished book download listed by its chapters, as Android lists an EPUB download.
-    static func listingBooks(_ content: IosSourceContent) -> IosSourceContent {
+    /// The work with each finished book download listed by its chapters, scanning off the main actor.
+    static func listingBooks(_ content: IosSourceContent) async -> IosSourceContent {
         guard content.mediaKind == "NOVEL", !content.isLocal else { return content }
+        let books: [String: [String]]
+        do {
+            books = try await withReaderStorage {
+                let task = Task.detached(priority: .utility) {
+                    try Self.scannedBooks(content)
+                }
+                return try await withTaskCancellationHandler {
+                    try await task.value
+                } onCancel: {
+                    task.cancel()
+                }
+            }
+        } catch {
+            return content
+        }
+        return content.withBooks(books: books)
+    }
+
+    private static func scannedBooks(_ content: IosSourceContent) throws -> [String: [String]] {
         var books: [String: [String]] = [:]
         for chapter in content.sourceChapters {
+            try Task.checkCancellation()
             guard let dir = try? ReaderDownloads.directory(content: content, chapter: chapter),
                   FileManager.default.fileExists(atPath: dir.appendingPathComponent(manifestName).path),
                   let data = try? Data(contentsOf: dir.appendingPathComponent(bookName)),
@@ -380,7 +418,8 @@ enum NovelDownloads {
             else { continue }
             books[chapter.id] = titles
         }
-        return content.withBooks(books: books)
+        try Task.checkCancellation()
+        return books
     }
 
     private static func isValidImage(_ file: URL) -> Bool {

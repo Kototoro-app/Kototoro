@@ -147,6 +147,7 @@ class DesktopRepositoriesTest {
                 val extension = catalog.extensions.single()
                 assertEquals("14", extension.extensionLib)
                 assertEquals(server.url + "/owner/repo/apk/anime-v14.1.apk", extension.resources.apkUrl)
+                assertFalse(catalog.isParserPlugin(extension))
                 assertEquals("", extension.resources.jarUrl)
             }
         }
@@ -174,6 +175,28 @@ class DesktopRepositoriesTest {
                 // The repository version travels with the plugin, so a later build is found as an update.
                 assertEquals(134L, managed.versionCode)
                 assertNull(repos.importParserPlugin(managed.path).versionCode)
+            }
+        }
+    }
+
+    @Test
+    fun `legacy parser index with source descriptors still uses the parser update pipeline`() = runBlocking<Unit> {
+        val index = """[{"name":"Kototoro Parsers","pkg":"org.skepsun.kototoro.parsers",
+          "version":"1.0.209","code":209,"apk":"plugin.jar","lang":"all","nsfw":0,
+          "sources":[{"name":"Fixture Catalog","lang":"en","baseUrl":"https://fixture.invalid",
+          "runtimeKey":"FIXTURE"}]}]"""
+        serve(mapOf(
+            "/index.min.json" to index.toByteArray(),
+            "/apk/plugin.jar" to parserJar(),
+        )).use { server ->
+            withRepositories { repos ->
+                val catalog = repos.fetch(server.url + "/index.min.json")
+                val extension = catalog.extensions.single()
+                assertEquals(1, extension.sources.size)
+                assertTrue(catalog.isParserPlugin(extension))
+                val managed = repos.downloadParserPlugin(catalog, extension)
+                assertEquals(DesktopExtensionKind.PARSER, DesktopExtensionFiles.kind(managed.path))
+                assertEquals(209L, managed.versionCode)
             }
         }
     }

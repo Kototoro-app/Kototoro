@@ -99,11 +99,14 @@ struct BrowseSourceShortcuts: View {
 /// page. A site section's “全部” opens that section on the discovery page; the sources list sits behind “内容源”.
 struct BrowseHomeView: View {
     var model: SourcesModel
-    let onPreview: (IosTrackingItem) -> Void
+    /// The zoom is the ranking cover the work was opened from; nil for every other way in.
+    let onPreview: (IosTrackingItem, DetailsZoom?) -> Void
+    @Namespace private var zoomNamespace
     @Environment(LibraryModel.self) private var library
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
     @ObservedObject private var trackingAccounts = LibraryModel.shared.trackingAccounts
 
@@ -113,7 +116,7 @@ struct BrowseHomeView: View {
     @AppStorage("sources.showAdult") private var showAdult = false
     private var preferences = BrowseTrackingPreferences()
 
-    init(model: SourcesModel, onPreview: @escaping (IosTrackingItem) -> Void) {
+    init(model: SourcesModel, onPreview: @escaping (IosTrackingItem, DetailsZoom?) -> Void) {
         self.model = model
         self.onPreview = onPreview
     }
@@ -639,7 +642,7 @@ struct BrowseHomeView: View {
                         tracking: tracking,
                         accountsModel: library.trackingAccounts,
                         suggestedWorks: artworkPool,
-                        onOpenWork: onPreview,
+                        onOpenWork: { onPreview($0, nil) },
                         onLogin: { accountSheetSite = AccountSheetTarget(site: selectedSite) }
                     )
                 }
@@ -751,19 +754,16 @@ struct BrowseHomeView: View {
             if items.count == 1 {
                 heroView(current, current: current, pages: items)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(items, id: \.key) { item in
-                            heroView(item, current: current, pages: items)
-                                .containerRelativeFrame(.horizontal)
-                                .id(item.key)
-                        }
+                HeroPagerScroll {
+                    ForEach(items, id: \.key) { item in
+                        heroView(item, current: current, pages: items)
+                            .containerRelativeFrame(.horizontal)
+                            .id(item.key)
                     }
-                    .scrollTargetLayout()
                 }
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroSelection = key } }))
-                .frame(height: heroHeight)
+                .frame(height: HeroPagerScroll<EmptyView>.fixedHeight(heroHeight, typeSize: typeSize))
                 .transaction { if reduceMotion { $0.disablesAnimations = true } }
                 .accessibilityIdentifier("browse.hero.pages")
             }
@@ -798,7 +798,8 @@ struct BrowseHomeView: View {
     private func heroSectionEntry(for item: IosTrackingItem, isCurrent: Bool) -> some View {
         let label = HStack(spacing: 3) {
             Text("\(item.siteTitle) · \(heroSourceTitle(for: item))")
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
             Image(systemName: "chevron.right").font(.caption2.weight(.bold))
         }
         .font(.caption.weight(.bold))
@@ -813,7 +814,7 @@ struct BrowseHomeView: View {
                     season: railRequest(targetSection).season
                 )
             } label: {
-                label.frame(minHeight: 30).contentShape(Rectangle())
+                label.compactHitTarget()
             }
             // Only the page on screen carries the identifier, so tests find one entry.
             .shelfAllEntry(targetSection.title, identifier: isCurrent ? "browse.hero.all" : "browse.hero.all.\(item.key)")
@@ -868,25 +869,31 @@ struct BrowseHomeView: View {
         }()
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
-            HStack(spacing: 8) {
+            HeroTopLine {
                 heroSectionEntry(for: item, isCurrent: isCurrent)
                     .layoutPriority(1)
+            } facts: {
                 if let score = item.score, item.scoreMax > 0 {
+                    let value = String(format: "%.1f", score.floatValue / item.scoreMax * 10)
                     HStack(spacing: 3) {
                         Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
-                        Text(String(format: "%.1f", score.floatValue / item.scoreMax * 10))
+                        Text(verbatim: value)
                             .font(.caption.weight(.bold).monospacedDigit())
                     }
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(.ultraThinMaterial, in: .capsule)
+                    .fixedSize()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(String(localized: "评分 \(value)"))
                 }
                 if let year = item.year {
                     Text(verbatim: String(year.intValue))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .fixedSize()
                 }
+            } page: {
                 if pages.count > 1 {
-                    Spacer(minLength: 0)
                     HeroPageBadge(index: index, count: pages.count)
                         .accessibilityIdentifier(isCurrent ? "browse.hero.position" : "browse.hero.position.\(index)")
                 }
@@ -897,7 +904,7 @@ struct BrowseHomeView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("browse.hero.releaseDate")
             }
-            HStack(alignment: .bottom, spacing: 12) {
+            HeroTitleRow(wide: sizeClass == .regular) { showsQuote in
                 VStack(alignment: .leading, spacing: 4) {
                     TrackingTitleLogo(
                         urlString: item.logoUrl ?? sup?.logoUrl,
@@ -907,36 +914,46 @@ struct BrowseHomeView: View {
                     ) {
                         Text(item.title)
                             .font(.largeTitle.weight(.bold))
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.7)
+                            .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     }
+                    // Artwork and text stand for the same thing: the work's name.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(item.title)
                     if !item.tags.isEmpty {
                         Text(item.tags.prefix(3).joined(separator: " · "))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
-                    if let quote {
+                    if showsQuote, let quote {
                         Text(verbatim: quote)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
+                            .frame(minWidth: 0, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                .accessibilityAction(named: Text("上一部")) {
-                    if pages.indices.contains(index - 1) { heroSelection = pages[index - 1].key }
+                .accessibilityIdentifier(isCurrent ? "browse.hero.title" : "browse.hero.title.\(item.key)")
+                .accessibilityActions {
+                    if pages.indices.contains(index - 1) {
+                        Button("上一部") { heroSelection = pages[index - 1].key }
+                    }
+                    if pages.indices.contains(index + 1) {
+                        Button("下一部") { heroSelection = pages[index + 1].key }
+                    }
                 }
-                .accessibilityAction(named: Text("下一部")) {
-                    if pages.indices.contains(index + 1) { heroSelection = pages[index + 1].key }
-                }
-                Button { onPreview(item) } label: {
+            } action: {
+                Button { onPreview(item, nil) } label: {
                     Label("作品详情", systemImage: "chevron.right")
                         .labelStyle(TrailingIconLabelStyle())
                         .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 32)
                 }
                 .buttonStyle(.glassProminent)
+                .accessibilityLabel(String(localized: "查看《\(item.title)》详情"))
                 .accessibilityIdentifier(isCurrent ? "browse.hero.details" : "browse.hero.details.\(item.key)")
             }
         }
@@ -1082,7 +1099,8 @@ struct BrowseHomeView: View {
                 } label: { ShelfAllLabel() }
                     .shelfAllEntry(String(localized: "专属推荐"), identifier: "browse.personal.all")
             }
-            FeaturedMixRail(items: items, identifierPrefix: "browse.personal", onPreview: onPreview)
+            FeaturedMixRail(items: items, identifierPrefix: "browse.personal",
+                            zoom: RailZoom(section: "personal", namespace: zoomNamespace), onPreview: onPreview)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(String(localized: "专属推荐"))
         }
@@ -1185,20 +1203,24 @@ struct BrowseHomeView: View {
             } else if visibleItems.isEmpty {
                 Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             } else if style == .coverWall {
-                CompactCoverWall(items: Array(visibleItems.prefix(8)), columns: sizeClass == .regular ? 6 : 4, onPreview: onPreview)
+                CompactCoverWall(items: Array(visibleItems.prefix(8)), columns: sizeClass == .regular ? 6 : 4,
+                                 zoom: RailZoom(section: section.id, namespace: zoomNamespace), onPreview: onPreview)
                     .padding(.horizontal, 16)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
             } else if style == .featuredMix {
-                FeaturedMixRail(items: visibleItems, onPreview: onPreview)
+                FeaturedMixRail(items: visibleItems, zoom: RailZoom(section: section.id, namespace: zoomNamespace),
+                                onPreview: onPreview)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: style == .movieWide ? 12 : 10) {
                         ForEach(visibleItems, id: \.key) { item in
-                            Button { onPreview(item) } label: {
+                            let zoom = RailZoom(section: section.id, namespace: zoomNamespace)(item)
+                            Button { onPreview(item, zoom) } label: {
                                 ImmersiveTrackingCard(item: item, style: style, isFeatured: false)
+                                    .environment(\.detailsZoom, zoom)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("browse.site.\(item.remoteId)")
@@ -1463,6 +1485,7 @@ struct HeroPageBadge: View {
         Text(verbatim: "\(index + 1)/\(count)")
             .font(.caption2.weight(.semibold).monospacedDigit())
             .foregroundStyle(.secondary)
+            .fixedSize()
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(.ultraThinMaterial, in: .capsule)
             .accessibilityLabel(String(localized: "第 \(index + 1) 页，共 \(count) 页"))
@@ -1568,8 +1591,7 @@ private struct ScheduleStrip: View {
     var body: some View {
         let days = TrackingScheduleWindow.upcoming(from: today)
         HStack(spacing: 0) {
-            ForEach(days.indices, id: \.self) { index in
-                let date = days[index]
+            ForEach(Array(days.enumerated()), id: \.element) { index, date in
                 let selected = index == offset
                 Button { withAnimation(reduceMotion ? nil : .snappy) { offset = index } } label: {
                     VStack(spacing: 1) {
@@ -1607,16 +1629,70 @@ private enum HomeRailStyle {
     case coverWall
 }
 
+/// Each ranking scopes its covers, since one work is often listed by several of them.
+private struct RailZoom {
+    let section: String
+    let namespace: Namespace.ID
+
+    func callAsFunction(_ item: IosTrackingItem) -> DetailsZoom {
+        DetailsZoom(id: DetailsZoom.sourceID(scope: "browse.rail.\(section)", key: item.key), namespace: namespace)
+    }
+}
+
+/// A poster's text under its cover, used at accessibility sizes where an overlay would hide the artwork. Every
+/// caption keeps the same lines, so a lazy rail does not clip a later, taller card.
+private struct PosterCaption: View {
+    let title: String
+    var subtitle: String?
+    var score: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption.weight(.semibold)).lineLimit(3, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+            StarScore(value: score ?? "-").font(.caption2).foregroundStyle(.secondary).opacity(score == nil ? 0 : 1)
+            Text(subtitle ?? " ").font(.caption2).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Left 1 large 2:3 poster aligned flush with a 2-row horizontal grid of small 2:3 immersive posters on the right.
 private struct FeaturedMixRail: View {
     let items: [IosTrackingItem]
     var identifierPrefix = "browse.site"
-    let onPreview: (IosTrackingItem) -> Void
+    let zoom: RailZoom
+    let onPreview: (IosTrackingItem, DetailsZoom?) -> Void
 
     @ScaledMetric(relativeTo: .caption) private var smallWidthBase: CGFloat = 84
     private let rowSpacing: CGFloat = 8
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        if typeSize.isAccessibilitySize {
+            // Titles sit under the covers, so the fixed two-row grid gives way to one row of equal cards.
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(items, id: \.key) { item in
+                        Button { onPreview(item, zoom(item)) } label: {
+                            ImmersiveTrackingPoster(item: item, size: CGSize(width: 160, height: 240), cornerRadius: 12,
+                                                    titleFont: .caption.weight(.semibold), showsSubtitle: true,
+                                                    compactBadge: false)
+                                .environment(\.detailsZoom, zoom(item))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("\(identifierPrefix).\(item.remoteId)")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+        } else {
+            mosaic
+        }
+    }
+
+    @ViewBuilder private var mosaic: some View {
         let smallWidth = min(smallWidthBase, 108)
         let smallHeight = smallWidth * 1.5
         let totalHeight = smallHeight * 2 + rowSpacing
@@ -1628,7 +1704,7 @@ private struct FeaturedMixRail: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 8) {
                 if let first = items.first {
-                    Button { onPreview(first) } label: {
+                    Button { onPreview(first, zoom(first)) } label: {
                         ImmersiveTrackingPoster(
                             item: first,
                             size: CGSize(width: largeWidth, height: totalHeight),
@@ -1637,6 +1713,7 @@ private struct FeaturedMixRail: View {
                             showsSubtitle: true,
                             compactBadge: false
                         )
+                        .environment(\.detailsZoom, zoom(first))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("\(identifierPrefix).\(first.remoteId)")
@@ -1644,7 +1721,7 @@ private struct FeaturedMixRail: View {
                 if items.count > 1 {
                     LazyHGrid(rows: rows, spacing: 8) {
                         ForEach(Array(items.dropFirst()), id: \.key) { item in
-                            Button { onPreview(item) } label: {
+                            Button { onPreview(item, zoom(item)) } label: {
                                 ImmersiveTrackingPoster(
                                     item: item,
                                     size: CGSize(width: smallWidth, height: smallHeight),
@@ -1653,6 +1730,7 @@ private struct FeaturedMixRail: View {
                                     showsSubtitle: false,
                                     compactBadge: true
                                 )
+                                .environment(\.detailsZoom, zoom(item))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("\(identifierPrefix).\(item.remoteId)")
@@ -1674,6 +1752,7 @@ private struct ImmersiveTrackingPoster: View {
     let titleFont: Font
     let showsSubtitle: Bool
     let compactBadge: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var formattedScore: String? {
         guard let score = item.score, item.scoreMax > 0, score.floatValue > 0 else { return nil }
@@ -1693,8 +1772,20 @@ private struct ImmersiveTrackingPoster: View {
     }
 
     var body: some View {
+        let below = typeSize.isAccessibilitySize
+        VStack(alignment: .leading, spacing: 4) {
+            poster(overlaid: !below)
+            if below { PosterCaption(title: item.title, subtitle: subtitle, score: formattedScore) }
+        }
+        .frame(width: size.width)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
+            .compactMap { $0 }.joined(separator: "，"))
+    }
+
+    private func poster(overlaid: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        ZStack(alignment: .bottomLeading) {
+        return ZStack(alignment: .bottomLeading) {
             TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: showsSubtitle ? 700 : 450) {
                 Rectangle().fill(.quaternary)
                     .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
@@ -1733,16 +1824,18 @@ private struct ImmersiveTrackingPoster: View {
                 ], startPoint: .top, endPoint: .bottom)
             )
             .allowsHitTesting(false)
+            .opacity(overlaid ? 1 : 0)
         }
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
-            if let formattedScore {
+            if overlaid, let formattedScore {
                 HStack(spacing: 2) {
                     Image(systemName: "star.fill")
-                        .font(.system(size: compactBadge ? 8 : 10, weight: .bold))
+                        .font(.caption2.weight(.bold))
+                        .imageScale(.small)
                         .foregroundStyle(.yellow)
                     Text(verbatim: formattedScore)
-                        .font((compactBadge ? Font.system(size: 10, weight: .bold) : Font.caption.weight(.bold)).monospacedDigit())
+                        .font((compactBadge ? Font.caption2.weight(.bold) : Font.caption.weight(.bold)).monospacedDigit())
                         .foregroundStyle(.white)
                 }
                 .padding(.horizontal, compactBadge ? 5 : 7)
@@ -1759,9 +1852,8 @@ private struct ImmersiveTrackingPoster: View {
             shape.fill(Color(uiColor: .secondarySystemBackground))
                 .shadow(color: .black.opacity(0.14), radius: showsSubtitle ? 5 : 2.5, y: showsSubtitle ? 2.5 : 1)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
-            .compactMap { $0 }.joined(separator: "，"))
+        .coverHover(cornerRadius: cornerRadius)
+        .detailsZoomSource(cornerRadius: cornerRadius)
     }
 }
 
@@ -1770,10 +1862,13 @@ private struct ImmersiveTrackingPoster: View {
 private struct CompactCoverWall: View {
     let items: [IosTrackingItem]
     let columns: Int
-    let onPreview: (IosTrackingItem) -> Void
+    let zoom: RailZoom
+    let onPreview: (IosTrackingItem, DetailsZoom?) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var gridColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 6), count: max(columns, 1))
+        let count = typeSize.isAccessibilitySize ? min(columns, columns > 4 ? 3 : 2) : columns
+        return Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: max(count, 1))
     }
 
     private func formattedScore(_ item: IosTrackingItem) -> String? {
@@ -1783,55 +1878,65 @@ private struct CompactCoverWall: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let below = typeSize.isAccessibilitySize
         LazyVGrid(columns: gridColumns, spacing: 6) {
             ForEach(items, id: \.key) { item in
                 let score = formattedScore(item)
-                Button { onPreview(item) } label: {
-                    Color.clear
-                        .aspectRatio(2 / 3, contentMode: .fit)
-                        .overlay {
-                            TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: 400) {
-                                Rectangle().fill(.quaternary)
-                                    .overlay { Image(systemName: "photo").font(.caption).foregroundStyle(.secondary) }
-                            }
-                        }
-                        .overlay(alignment: .bottomLeading) {
-                            Text(item.title)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .padding(.horizontal, 5)
-                                .padding(.top, 16)
-                                .padding(.bottom, 5)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    LinearGradient(colors: [.clear, .black.opacity(0.76)],
-                                                   startPoint: .top, endPoint: .bottom)
-                                )
-                        }
-                        .overlay(alignment: .topTrailing) {
-                            if let score {
-                                HStack(spacing: 1.5) {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 7.5, weight: .bold))
-                                        .foregroundStyle(.yellow)
-                                    Text(verbatim: score)
-                                        .font(.system(size: 9.5, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(.white)
+                Button { onPreview(item, zoom(item)) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Color.clear
+                            .aspectRatio(2 / 3, contentMode: .fit)
+                            .overlay {
+                                TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: 400) {
+                                    Rectangle().fill(.quaternary)
+                                        .overlay { Image(systemName: "photo").font(.caption).foregroundStyle(.secondary) }
                                 }
-                                .padding(.horizontal, 4.5)
-                                .padding(.vertical, 2)
-                                .background(.black.opacity(0.58), in: .capsule)
-                                .padding(4)
                             }
-                        }
-                        .clipShape(shape)
-                        .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
-                        .background {
-                            shape.fill(Color(uiColor: .secondarySystemBackground))
-                                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-                        }
+                            .overlay(alignment: .bottomLeading) {
+                                if !below {
+                                    Text(item.title)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                        .padding(.horizontal, 5)
+                                        .padding(.top, 16)
+                                        .padding(.bottom, 5)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(
+                                            LinearGradient(colors: [.clear, .black.opacity(0.76)],
+                                                           startPoint: .top, endPoint: .bottom)
+                                        )
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if !below, let score {
+                                    HStack(spacing: 1.5) {
+                                        Image(systemName: "star.fill")
+                                            .font(.caption2.weight(.bold))
+                                            .imageScale(.small)
+                                            .foregroundStyle(.yellow)
+                                        Text(verbatim: score)
+                                            .font(.caption2.weight(.bold).monospacedDigit())
+                                            .foregroundStyle(.white)
+                                    }
+                                    .padding(.horizontal, 4.5)
+                                    .padding(.vertical, 2)
+                                    .background(.black.opacity(0.58), in: .capsule)
+                                    .padding(4)
+                                }
+                            }
+                            .clipShape(shape)
+                            .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+                            .background {
+                                shape.fill(Color(uiColor: .secondarySystemBackground))
+                                    .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+                            }
+                            .coverHover(cornerRadius: 8)
+                            .detailsZoomSource(cornerRadius: 8)
+                        if below { PosterCaption(title: item.title, score: score) }
+                    }
+                    .environment(\.detailsZoom, zoom(item))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel([item.title, score.map { String(localized: "评分 \($0)") }]
@@ -1849,9 +1954,11 @@ private struct GenreCoverMosaicGrid<Destination: View>: View {
     let pool: [IosTrackingItem]
     let columns: Int
     @ViewBuilder let destination: (IosTrackingSectionOption) -> Destination
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var gridColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 8), count: max(columns, 1))
+        let count = typeSize.isAccessibilitySize ? min(columns, 2) : columns
+        return Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: max(count, 1))
     }
 
     private func covers(for option: IosTrackingSectionOption, index: Int) -> [String?] {
@@ -1891,6 +1998,7 @@ private struct GenreCoverMosaicGrid<Destination: View>: View {
             ForEach(Array(options.enumerated()), id: \.element.value) { index, option in
                 let mosaic = covers(for: option, index: index)
                 NavigationLink { destination(option) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
                     VStack(spacing: 2) {
                         HStack(spacing: 2) {
                             tinyTile(mosaic[0])
@@ -1904,22 +2012,30 @@ private struct GenreCoverMosaicGrid<Destination: View>: View {
                     .padding(2)
                     .background(Color(uiColor: .secondarySystemGroupedBackground))
                     .overlay(alignment: .bottomLeading) {
-                        Text(option.title)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.top, 16)
-                            .padding(.bottom, 5)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                LinearGradient(colors: [.clear, .black.opacity(0.78)],
-                                               startPoint: .top, endPoint: .bottom)
-                            )
+                        if !typeSize.isAccessibilitySize {
+                            Text(option.title)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .padding(.horizontal, 6)
+                                .padding(.top, 16)
+                                .padding(.bottom, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    LinearGradient(colors: [.clear, .black.opacity(0.78)],
+                                                   startPoint: .top, endPoint: .bottom)
+                                )
+                        }
                     }
                     .clipShape(shape)
                     .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                     .shadow(color: .black.opacity(0.1), radius: 2.5, y: 1)
+                    .coverHover(cornerRadius: 10)
+                    if typeSize.isAccessibilitySize {
+                        Text(option.title).font(.caption.weight(.bold)).multilineTextAlignment(.leading)
+                    }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(option.title)
@@ -2045,6 +2161,7 @@ private struct ImmersiveTrackingCard: View {
     @ScaledMetric(relativeTo: .caption) private var mixPosterWidth: CGFloat = 120
     @ScaledMetric(relativeTo: .subheadline) private var featuredWidth: CGFloat = 224
     @ScaledMetric(relativeTo: .subheadline) private var movieWidth: CGFloat = 216
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var cardSize: CGSize {
         switch style {
@@ -2087,9 +2204,21 @@ private struct ImmersiveTrackingCard: View {
     }
 
     var body: some View {
+        let below = typeSize.isAccessibilitySize
+        VStack(alignment: .leading, spacing: 4) {
+            card(overlaid: !below)
+            if below { PosterCaption(title: item.title, subtitle: subtitle, score: formattedScore) }
+        }
+        .frame(width: cardSize.width)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
+            .compactMap { $0 }.joined(separator: "，"))
+    }
+
+    private func card(overlaid: Bool) -> some View {
         let size = cardSize
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        ZStack(alignment: .bottomLeading) {
+        return ZStack(alignment: .bottomLeading) {
             TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: isFeatured || style == .movieWide ? 800 : 600) {
                 Rectangle().fill(.quaternary)
                     .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
@@ -2131,13 +2260,15 @@ private struct ImmersiveTrackingCard: View {
                 ], startPoint: .top, endPoint: .bottom)
             )
             .allowsHitTesting(false)
+            .opacity(overlaid ? 1 : 0)
         }
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
-            if let formattedScore {
+            if overlaid, let formattedScore {
                 HStack(spacing: 2.5) {
                     Image(systemName: "star.fill")
-                        .font(.system(size: isFeatured ? 10 : 9, weight: .bold))
+                        .font(.caption2.weight(.bold))
+                        .imageScale(.small)
                         .foregroundStyle(.yellow)
                     Text(verbatim: formattedScore)
                         .font((isFeatured ? Font.caption.weight(.bold) : Font.caption2.weight(.bold)).monospacedDigit())
@@ -2157,9 +2288,8 @@ private struct ImmersiveTrackingCard: View {
             shape.fill(Color(uiColor: .secondarySystemBackground))
                 .shadow(color: .black.opacity(0.14), radius: isFeatured ? 6 : 3, y: isFeatured ? 3 : 1.5)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.title, formattedScore.map { String(localized: "评分 \($0)") }, subtitle]
-            .compactMap { $0 }.joined(separator: "，"))
+        .coverHover(cornerRadius: cornerRadius)
+        .detailsZoomSource(cornerRadius: cornerRadius)
     }
 }
 
@@ -2178,9 +2308,17 @@ private struct TrackingPersonalRecommendationsView: View {
     @State private var error: String?
     @State private var request: UUID?
     @State private var openedWork: TrackingPreviewSelection?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Namespace private var zoomNamespace
+
+    private func zoom(_ item: IosTrackingItem) -> DetailsZoom {
+        DetailsZoom(id: DetailsZoom.sourceID(scope: "browse.personal.page", key: item.key), namespace: zoomNamespace)
+    }
 
     private var identity: String { "\(site.id)|\(mediaKind)|\(accounts.revision)" }
-    private var posterWidth: CGFloat { sizeClass == .regular ? 132 : 108 }
+    private var posterWidth: CGFloat {
+        typeSize.isAccessibilitySize ? 140 : sizeClass == .regular ? 132 : 108
+    }
 
     var body: some View {
         ScrollView {
@@ -2226,6 +2364,7 @@ private struct TrackingPersonalRecommendationsView: View {
                                     showsSubtitle: false,
                                     compactBadge: true
                                 )
+                                .environment(\.detailsZoom, zoom(item))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("tracking.preview.\(item.remoteId)")
@@ -2267,6 +2406,7 @@ private struct TrackingPersonalRecommendationsView: View {
         .task(id: identity) { await load(reset: true) }
         .navigationDestination(item: $openedWork) { selection in
             SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+                .environment(\.detailsZoom, zoom(selection.item))
         }
     }
 
