@@ -99,7 +99,9 @@ struct BrowseSourceShortcuts: View {
 /// page. A site section's “全部” opens that section on the discovery page; the sources list sits behind “内容源”.
 struct BrowseHomeView: View {
     var model: SourcesModel
-    let onPreview: (IosTrackingItem) -> Void
+    /// The zoom is the ranking cover the work was opened from; nil for every other way in.
+    let onPreview: (IosTrackingItem, DetailsZoom?) -> Void
+    @Namespace private var zoomNamespace
     @Environment(LibraryModel.self) private var library
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -114,7 +116,7 @@ struct BrowseHomeView: View {
     @AppStorage("sources.showAdult") private var showAdult = false
     private var preferences = BrowseTrackingPreferences()
 
-    init(model: SourcesModel, onPreview: @escaping (IosTrackingItem) -> Void) {
+    init(model: SourcesModel, onPreview: @escaping (IosTrackingItem, DetailsZoom?) -> Void) {
         self.model = model
         self.onPreview = onPreview
     }
@@ -640,7 +642,7 @@ struct BrowseHomeView: View {
                         tracking: tracking,
                         accountsModel: library.trackingAccounts,
                         suggestedWorks: artworkPool,
-                        onOpenWork: onPreview,
+                        onOpenWork: { onPreview($0, nil) },
                         onLogin: { accountSheetSite = AccountSheetTarget(site: selectedSite) }
                     )
                 }
@@ -944,7 +946,7 @@ struct BrowseHomeView: View {
                     }
                 }
             } action: {
-                Button { onPreview(item) } label: {
+                Button { onPreview(item, nil) } label: {
                     Label("作品详情", systemImage: "chevron.right")
                         .labelStyle(TrailingIconLabelStyle())
                         .font(.subheadline.weight(.semibold))
@@ -1097,7 +1099,8 @@ struct BrowseHomeView: View {
                 } label: { ShelfAllLabel() }
                     .shelfAllEntry(String(localized: "专属推荐"), identifier: "browse.personal.all")
             }
-            FeaturedMixRail(items: items, identifierPrefix: "browse.personal", onPreview: onPreview)
+            FeaturedMixRail(items: items, identifierPrefix: "browse.personal",
+                            zoom: RailZoom(section: "personal", namespace: zoomNamespace), onPreview: onPreview)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(String(localized: "专属推荐"))
         }
@@ -1200,20 +1203,24 @@ struct BrowseHomeView: View {
             } else if visibleItems.isEmpty {
                 Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             } else if style == .coverWall {
-                CompactCoverWall(items: Array(visibleItems.prefix(8)), columns: sizeClass == .regular ? 6 : 4, onPreview: onPreview)
+                CompactCoverWall(items: Array(visibleItems.prefix(8)), columns: sizeClass == .regular ? 6 : 4,
+                                 zoom: RailZoom(section: section.id, namespace: zoomNamespace), onPreview: onPreview)
                     .padding(.horizontal, 16)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
             } else if style == .featuredMix {
-                FeaturedMixRail(items: visibleItems, onPreview: onPreview)
+                FeaturedMixRail(items: visibleItems, zoom: RailZoom(section: section.id, namespace: zoomNamespace),
+                                onPreview: onPreview)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: style == .movieWide ? 12 : 10) {
                         ForEach(visibleItems, id: \.key) { item in
-                            Button { onPreview(item) } label: {
+                            let zoom = RailZoom(section: section.id, namespace: zoomNamespace)(item)
+                            Button { onPreview(item, zoom) } label: {
                                 ImmersiveTrackingCard(item: item, style: style, isFeatured: false)
+                                    .environment(\.detailsZoom, zoom)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("browse.site.\(item.remoteId)")
@@ -1584,8 +1591,7 @@ private struct ScheduleStrip: View {
     var body: some View {
         let days = TrackingScheduleWindow.upcoming(from: today)
         HStack(spacing: 0) {
-            ForEach(days.indices, id: \.self) { index in
-                let date = days[index]
+            ForEach(Array(days.enumerated()), id: \.element) { index, date in
                 let selected = index == offset
                 Button { withAnimation(reduceMotion ? nil : .snappy) { offset = index } } label: {
                     VStack(spacing: 1) {
@@ -1623,6 +1629,16 @@ private enum HomeRailStyle {
     case coverWall
 }
 
+/// Each ranking scopes its covers, since one work is often listed by several of them.
+private struct RailZoom {
+    let section: String
+    let namespace: Namespace.ID
+
+    func callAsFunction(_ item: IosTrackingItem) -> DetailsZoom {
+        DetailsZoom(id: DetailsZoom.sourceID(scope: "browse.rail.\(section)", key: item.key), namespace: namespace)
+    }
+}
+
 /// A poster's text under its cover, used at accessibility sizes where an overlay would hide the artwork. Every
 /// caption keeps the same lines, so a lazy rail does not clip a later, taller card.
 private struct PosterCaption: View {
@@ -1645,7 +1661,8 @@ private struct PosterCaption: View {
 private struct FeaturedMixRail: View {
     let items: [IosTrackingItem]
     var identifierPrefix = "browse.site"
-    let onPreview: (IosTrackingItem) -> Void
+    let zoom: RailZoom
+    let onPreview: (IosTrackingItem, DetailsZoom?) -> Void
 
     @ScaledMetric(relativeTo: .caption) private var smallWidthBase: CGFloat = 84
     private let rowSpacing: CGFloat = 8
@@ -1657,10 +1674,11 @@ private struct FeaturedMixRail: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 10) {
                     ForEach(items, id: \.key) { item in
-                        Button { onPreview(item) } label: {
+                        Button { onPreview(item, zoom(item)) } label: {
                             ImmersiveTrackingPoster(item: item, size: CGSize(width: 160, height: 240), cornerRadius: 12,
                                                     titleFont: .caption.weight(.semibold), showsSubtitle: true,
                                                     compactBadge: false)
+                                .environment(\.detailsZoom, zoom(item))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("\(identifierPrefix).\(item.remoteId)")
@@ -1686,7 +1704,7 @@ private struct FeaturedMixRail: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 8) {
                 if let first = items.first {
-                    Button { onPreview(first) } label: {
+                    Button { onPreview(first, zoom(first)) } label: {
                         ImmersiveTrackingPoster(
                             item: first,
                             size: CGSize(width: largeWidth, height: totalHeight),
@@ -1695,6 +1713,7 @@ private struct FeaturedMixRail: View {
                             showsSubtitle: true,
                             compactBadge: false
                         )
+                        .environment(\.detailsZoom, zoom(first))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("\(identifierPrefix).\(first.remoteId)")
@@ -1702,7 +1721,7 @@ private struct FeaturedMixRail: View {
                 if items.count > 1 {
                     LazyHGrid(rows: rows, spacing: 8) {
                         ForEach(Array(items.dropFirst()), id: \.key) { item in
-                            Button { onPreview(item) } label: {
+                            Button { onPreview(item, zoom(item)) } label: {
                                 ImmersiveTrackingPoster(
                                     item: item,
                                     size: CGSize(width: smallWidth, height: smallHeight),
@@ -1711,6 +1730,7 @@ private struct FeaturedMixRail: View {
                                     showsSubtitle: false,
                                     compactBadge: true
                                 )
+                                .environment(\.detailsZoom, zoom(item))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("\(identifierPrefix).\(item.remoteId)")
@@ -1842,7 +1862,8 @@ private struct ImmersiveTrackingPoster: View {
 private struct CompactCoverWall: View {
     let items: [IosTrackingItem]
     let columns: Int
-    let onPreview: (IosTrackingItem) -> Void
+    let zoom: RailZoom
+    let onPreview: (IosTrackingItem, DetailsZoom?) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var gridColumns: [GridItem] {
@@ -1861,7 +1882,7 @@ private struct CompactCoverWall: View {
         LazyVGrid(columns: gridColumns, spacing: 6) {
             ForEach(items, id: \.key) { item in
                 let score = formattedScore(item)
-                Button { onPreview(item) } label: {
+                Button { onPreview(item, zoom(item)) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Color.clear
                             .aspectRatio(2 / 3, contentMode: .fit)
@@ -1912,8 +1933,10 @@ private struct CompactCoverWall: View {
                                     .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                             }
                             .coverHover(cornerRadius: 8)
+                            .detailsZoomSource(cornerRadius: 8)
                         if below { PosterCaption(title: item.title, score: score) }
                     }
+                    .environment(\.detailsZoom, zoom(item))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel([item.title, score.map { String(localized: "评分 \($0)") }]
@@ -2266,6 +2289,7 @@ private struct ImmersiveTrackingCard: View {
                 .shadow(color: .black.opacity(0.14), radius: isFeatured ? 6 : 3, y: isFeatured ? 3 : 1.5)
         }
         .coverHover(cornerRadius: cornerRadius)
+        .detailsZoomSource(cornerRadius: cornerRadius)
     }
 }
 

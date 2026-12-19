@@ -44,6 +44,7 @@ struct DetailsChaptersView: View {
         cache.ids = chapters.map(\.id)
         cache.idSet = Set(cache.ids)
         cache.rows = text.isEmpty && !selecting ? ChapterRow.rows(chapters, in: content) : chapters.map(ChapterRow.chapter)
+        cache.rotor = ChapterRotor(volumes: chapters.map { Int($0.volume) })
         return cache
     }
     private var chapters: [IosSourceChapter] { derived.chapters }
@@ -58,7 +59,7 @@ struct DetailsChaptersView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            directory
+            directory(proxy)
                 .onChange(of: derived.ids, initial: true) { _, _ in
                     guard !positioned, !chapters.isEmpty else { return }
                     positioned = true
@@ -166,7 +167,7 @@ struct DetailsChaptersView: View {
         } message: { Text(downloadError ?? "") }
     }
 
-    private var directory: some View {
+    private func directory(_ proxy: ScrollViewProxy) -> some View {
         let list = derived
         let statuses = Dictionary(downloads.entries.filter {
             $0.request.source == content.sourceName && $0.request.contentID == content.id
@@ -197,7 +198,35 @@ struct DetailsChaptersView: View {
             }
         }
         .listStyle(.plain)
+        .accessibilityRotor(rotorTitle(list.rotor)) {
+            ForEach(list.rotor.marks, id: \.index) { mark in
+                let chapter = list.chapters[mark.index]
+                AccessibilityRotorEntry(rotorEntryTitle(mark, chapter: chapter), id: chapter.id) {
+                    // The row may not be laid out yet, and a downloaded book may have folded it away.
+                    if let book = content.bookOf(chapter: chapter), collapsedBooks.remove(book.id) != nil {
+                        // The unfolded rows exist only after the next update.
+                        Task { @MainActor in
+                            await Task.yield()
+                            proxy.scrollTo(chapter.id, anchor: .center)
+                        }
+                    } else {
+                        proxy.scrollTo(chapter.id, anchor: .center)
+                    }
+                }
+            }
+        }
         .accessibilityIdentifier("details.chapters.list")
+    }
+
+    private func rotorTitle(_ rotor: ChapterRotor) -> Text {
+        if rotor.kind == .volumes { return Text("卷") }
+        return model.isVideo ? Text("剧集") : Text("章节")
+    }
+
+    /// A volume by its number; a stretch of a long directory by the chapter it starts at.
+    private func rotorEntryTitle(_ mark: ChapterRotor.Mark, chapter: IosSourceChapter) -> Text {
+        if let volume = mark.volume { return Text("第 \(Int32(volume)) 卷") }
+        return Text(verbatim: model.isVideo ? SourceDetailsView.episodeTitle(chapter) : chapter.title)
     }
 
     private func chapterRow(_ chapter: IosSourceChapter, statuses: [String: String]) -> some View {
@@ -466,6 +495,41 @@ private final class DirectoryCache {
     var ids: [String] = []
     var idSet: Set<String> = []
     var rows: [ChapterRow] = []
+    var rotor = ChapterRotor(volumes: [])
+}
+
+/// Where the directory's VoiceOver rotor stops, as positions in the listed order: the first listed chapter of each
+/// volume, or every [stride]th chapter of a long directory the volumes do not divide.
+struct ChapterRotor {
+    enum Kind { case volumes, ranges }
+    struct Mark: Equatable {
+        let index: Int
+        /// Nil for a range.
+        let volume: Int?
+    }
+
+    static let stride = 20
+    static let longDirectory = 40
+
+    let kind: Kind
+    let marks: [Mark]
+
+    init(volumes: [Int]) {
+        var seen = Set<Int>()
+        var firsts: [Mark] = []
+        for (index, volume) in volumes.enumerated() where volume > 0 && seen.insert(volume).inserted {
+            firsts.append(Mark(index: index, volume: volume))
+        }
+        // A single volume spanning a long directory is no way to move through it.
+        if firsts.count > 1 || (firsts.count == 1 && volumes.count < Self.longDirectory) {
+            kind = .volumes
+            marks = firsts
+        } else {
+            kind = .ranges
+            marks = volumes.count < Self.longDirectory ? [] :
+                Swift.stride(from: 0, to: volumes.count, by: Self.stride).map { Mark(index: $0, volume: nil) }
+        }
+    }
 }
 
 enum ChapterRow: Identifiable {

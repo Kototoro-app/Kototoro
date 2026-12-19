@@ -39458,6 +39458,22 @@
           }
         }
       }
+    },
+    "卷": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卷"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -25,9 +25,64 @@ struct KototoroApp: App {
                 .scrollEdgeEffectStyle(.soft, for: .top)
                 .modifier(AppLockGate())
         }
+        .commands { ReaderCommands() }
         // A refresh asked for before checks moved to a processing task: ask for that one instead.
         .backgroundTask(.appRefresh(BackgroundUpdates.legacyIdentifier)) { await BackgroundUpdates.shared.schedule() }
         .onChange(of: scenePhase) { _, phase in AppSession.shared.phaseChanged(phase) }
+    }
+}
+
+enum ReaderMenuCommand {
+    case nextPage, previousPage, nextChapter, previousChapter, contents, settings, toggleControls
+}
+
+/// What the focused window's reader offers the "阅读" menu. Each window publishes its own, so a command never reaches
+/// another window's reader.
+struct ReaderMenuActions: Equatable {
+    let hasPreviousChapter: Bool
+    let hasNextChapter: Bool
+    let controlsVisible: Bool
+    /// Everything else [perform] captured by value: a change publishes the new closure.
+    let context: String
+    let perform: @MainActor (ReaderMenuCommand) -> Void
+
+    static func == (left: Self, right: Self) -> Bool {
+        left.hasPreviousChapter == right.hasPreviousChapter && left.hasNextChapter == right.hasNextChapter
+            && left.controlsVisible == right.controlsVisible && left.context == right.context
+    }
+}
+
+extension FocusedValues {
+    @Entry var readerMenuActions: ReaderMenuActions?
+}
+
+/// The readers' menu bar commands. Arrows and space stay with the readers' own key handling, so only combinations with
+/// Command and Option, which that handling ignores, are bound.
+struct ReaderCommands: Commands {
+    @FocusedValue(\.readerMenuActions) private var actions
+
+    var body: some Commands {
+        CommandMenu("阅读") {
+            Button("下一页") { actions?.perform(.nextPage) }.disabled(actions == nil)
+            Button("上一页") { actions?.perform(.previousPage) }.disabled(actions == nil)
+            Divider()
+            Button("下一章") { actions?.perform(.nextChapter) }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(actions?.hasNextChapter != true)
+            Button("上一章") { actions?.perform(.previousChapter) }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(actions?.hasPreviousChapter != true)
+            Divider()
+            Button("章节列表") { actions?.perform(.contents) }
+                .keyboardShortcut("t", modifiers: [.command, .option])
+                .disabled(actions == nil)
+            Button("阅读设置") { actions?.perform(.settings) }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(actions == nil)
+            Button(actions?.controlsVisible == false ? "显示控件" : "隐藏控件") { actions?.perform(.toggleControls) }
+                .keyboardShortcut("b", modifiers: [.command, .option])
+                .disabled(actions == nil)
+        }
     }
 }
 

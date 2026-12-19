@@ -34,6 +34,28 @@ struct NovelReadingTarget: Equatable {
     let atEnd: Bool
 }
 
+/// A row of the scrolling reader. It names the chapter and whether translation is on, so another chapter's or the
+/// other text's paragraph at the same index never inherits this one's view state.
+struct NovelBlockScrollID: Hashable {
+    let chapter: String
+    let translated: Bool
+    /// The block's index; -1 is the title above the first block.
+    let index: Int
+}
+
+/// The rows on screen. Rows of a chapter or text no longer shown are dropped, so one that went away without reporting
+/// it cannot hold the reading position back.
+struct NovelVisibleBlocks {
+    private var rows = Set<NovelBlockScrollID>()
+
+    /// Notes [row]'s visibility and returns the first block on screen.
+    mutating func update(_ row: NovelBlockScrollID, isVisible: Bool, chapter: String, translated: Bool) -> Int? {
+        if isVisible { rows.insert(row) } else { rows.remove(row) }
+        rows = rows.filter { $0.chapter == chapter && $0.translated == translated }
+        return rows.map(\.index).min()
+    }
+}
+
 /// A reading position remembered in memory before an explicit jump.
 struct NovelReturnOrigin {
     let chapter: IosSourceChapter
@@ -111,7 +133,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
     @Published private(set) var target = NovelReadingTarget(block: 0, scroll: 0, atEnd: false)
     /// Increases whenever a chapter finishes loading, so the paged reader lays the new text out.
     @Published private(set) var revision = 0
-    private var visibleIndices: Set<Int> = []
+    private var visibleBlocks = NovelVisibleBlocks()
     private var saveTask: Task<Void, Never>?
     /// The paged reader's position within a line; the scrolling reader saves line starts.
     private var pagedScroll: Float?
@@ -314,7 +336,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
         let request = UUID()
         self.request = request
         isLoading = true
-        visibleIndices = []
+        visibleBlocks = NovelVisibleBlocks()
         error = nil; challenge = nil
         defer { if self.request == request { isLoading = false } }
         do {
@@ -496,7 +518,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
         guard blocks.indices.contains(target) else { return }
         resumeIndex = target
         visibleIndex = target
-        visibleIndices = []
+        visibleBlocks = NovelVisibleBlocks()
         pagedScroll = nil
         self.target = NovelReadingTarget(block: target, scroll: 0, atEnd: false)
         saveTask?.cancel()
@@ -542,10 +564,13 @@ final class NovelReaderModel: NSObject, ObservableObject {
         saveTask = Task { try? await Task.sleep(for: .milliseconds(600)); if !Task.isCancelled { await persist() } }
     }
 
-    func visible(_ index: Int, isVisible: Bool) {
-        guard blocks.indices.contains(index) else { return }
-        if isVisible { visibleIndices.insert(index) } else { visibleIndices.remove(index) }
-        guard !isLoading, let first = visibleIndices.min(), visibleIndex != first else { return }
+    func scrollID(_ index: Int) -> NovelBlockScrollID {
+        NovelBlockScrollID(chapter: chapter.id, translated: translationEnabled, index: index)
+    }
+
+    func visible(_ row: NovelBlockScrollID, isVisible: Bool) {
+        let first = visibleBlocks.update(row, isVisible: isVisible, chapter: chapter.id, translated: translationEnabled)
+        guard !isLoading, let first, blocks.indices.contains(first), visibleIndex != first else { return }
         visibleIndex = first
         pagedScroll = nil
         saveTask?.cancel()
@@ -732,6 +757,7 @@ struct NovelReaderView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.appUnlocked) private var appUnlocked
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.legibilityWeight) private var legibilityWeight
     @AppStorage(NovelStyle.Key.followSystemSize) private var followSystemSize = false
@@ -773,7 +799,8 @@ struct NovelReaderView: View {
     @State private var isScrubbing = false
     @State private var scrubStartPosition: Double?
     @State private var scrubChapter: IosSourceChapter?
-    @State private var scrollParagraph: Int?
+    @State private var scrollParagraph: NovelBlockScrollID?
+    @State private var isReaderVisible = false
 
     init(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter,
          initialBookmark: IosBookmark? = nil, initialIndex: Int? = nil, incognito: Bool = false) {
@@ -805,6 +832,39 @@ struct NovelReaderView: View {
         case .close: closePanels()
         case .previous: turnRequest = NovelTurnRequest(forward: false)
         case .next: turnRequest = NovelTurnRequest(forward: true)
+        }
+    }
+
+    /// The "阅读" menu's commands, only while this reader is in front, unlocked, with nothing presented over it
+    /// and no scrub.
+    private var menuActions: ReaderMenuActions? {
+        guard isReaderVisible, scenePhase == .active, appUnlocked == true, !isScrubbing,
+              activeSheet == nil, model.editingMarking == nil, downloadError == nil else { return nil }
+        return ReaderMenuActions(
+            hasPreviousChapter: model.previous != nil && !model.isLoading,
+            hasNextChapter: model.next != nil && !model.isLoading,
+            controlsVisible: !chromeHidden,
+            context: "\(model.content.id)|\(model.chapter.id)|\(reduceMotion)"
+        ) { performMenu($0) }
+    }
+
+    private func performMenu(_ command: ReaderMenuCommand) {
+        switch command {
+        case .nextPage, .previousPage:
+            if panelOpen { closePanels() }
+            perform(key: command == .nextPage ? .next : .previous)
+        case .nextChapter, .previousChapter:
+            guard !model.isLoading,
+                  let target = command == .nextChapter ? model.next : model.previous else { return }
+            Task { await model.move(to: target) }
+        case .contents:
+            cancelScrub()
+            withAnimation(chromeAnimation) { chromeHidden = false }
+            perform(.chapters)
+        case .settings:
+            perform(.typography)
+        case .toggleControls:
+            toggleChrome()
         }
     }
 
@@ -859,7 +919,8 @@ struct NovelReaderView: View {
                 .accessibilityHidden(true)
         }
         .background(style.colors.background.ignoresSafeArea())
-        .onAppear { restoreAssistiveChrome() }
+        .onAppear { isReaderVisible = true; restoreAssistiveChrome() }
+        .focusedSceneValue(\.readerMenuActions, menuActions)
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             restoreAssistiveChrome()
         }
@@ -930,6 +991,7 @@ struct NovelReaderView: View {
             Task { await model.persist() }
         }
         .onDisappear {
+            isReaderVisible = false
             cancelScrub()
             model.speech.stop()
             model.setReadingActive(false)
@@ -1271,7 +1333,7 @@ struct NovelReaderView: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(style.colors.text)
                     .padding(.bottom, model.isOffline ? 0 : 8)
-                    .id(-1)
+                    .id(model.scrollID(-1))
                 if model.isOffline {
                     Label("已下载 · 离线阅读", systemImage: "arrow.down.circle.fill")
                         .font(.caption).foregroundStyle(style.colors.secondaryText)
@@ -1291,7 +1353,8 @@ struct NovelReaderView: View {
                 if !model.isLoading && model.error == nil && model.blocks.isEmpty {
                     ContentUnavailableView("本章没有正文", systemImage: "text.page.slash")
                 }
-                ForEach(model.blocks.indices, id: \.self) { index in
+                ForEach(model.blocks.indices.lazy.map { model.scrollID($0) }, id: \.self) { row in
+                    let index = row.index
                     let block = model.blocks[index]
                     Group {
                     switch block {
@@ -1314,9 +1377,9 @@ struct NovelReaderView: View {
                             .frame(maxWidth: .infinity)
                     }
                     }
-                    .id(index)
+                    .id(row)
                     .onScrollVisibilityChange(threshold: 0.5) { visible in
-                        model.visible(index, isVisible: visible)
+                        model.visible(row, isVisible: visible)
                     }
                 }
             }
@@ -1335,7 +1398,7 @@ struct NovelReaderView: View {
         }
         .scrollPosition(id: $scrollParagraph, anchor: .top)
         .onChange(of: model.target, initial: true) { _, target in
-            scrollParagraph = target.block == 0 && !target.atEnd ? -1 : target.block
+            scrollParagraph = model.scrollID(target.block == 0 && !target.atEnd ? -1 : target.block)
         }
     }
 

@@ -2613,8 +2613,24 @@ struct ChapterThumbnailsView: View {
 
     @State private var selectedChapter: IosSourceChapter?
     @State private var pages: [IosSourcePage] = []
+    /// The chapter [pages] belong to, which trails [selectedChapter] until its pages start loading.
+    @State private var pagesChapter: IosSourceChapter?
     @State private var isLoading = false
     @State private var errorText: String?
+
+    /// A grid cell's identity: another chapter's page at the same position must not reuse its card and task.
+    private struct ThumbnailSlot: Identifiable {
+        let id: String
+        let index: Int
+        let page: IosSourcePage
+    }
+
+    private var thumbnailSlots: [ThumbnailSlot] {
+        let chapterID = pagesChapter?.id ?? ""
+        return pages.enumerated().map {
+            ThumbnailSlot(id: "\(chapterID)_\($0.offset)_\($0.element.url)", index: $0.offset, page: $0.element)
+        }
+    }
 
     private var currentChapterIndex: Int {
         guard let selected = selectedChapter else { return 0 }
@@ -2676,9 +2692,9 @@ struct ChapterThumbnailsView: View {
                         ],
                         spacing: 10
                     ) {
-                        ForEach(pages.indices, id: \.self) { index in
-                            let page = pages[index]
-                            if let chapter = selectedChapter {
+                        ForEach(thumbnailSlots) { slot in
+                            let index = slot.index
+                            if let chapter = pagesChapter {
                                 let isCurrent = currentReadingPage != nil
                                     ? (chapter.id == initialChapter?.id && index == currentReadingPage)
                                     : (resume?.chapterId == chapter.id && resume?.index == Int32(index))
@@ -2686,7 +2702,7 @@ struct ChapterThumbnailsView: View {
                                     runtime: runtime,
                                     content: details,
                                     chapter: chapter,
-                                    page: page,
+                                    page: slot.page,
                                     index: index,
                                     isCurrent: isCurrent,
                                     initialImage: chapter.id == initialChapter?.id ? memoryImages?[index] : nil,
@@ -2694,7 +2710,6 @@ struct ChapterThumbnailsView: View {
                                         onSelectPage(chapter, index)
                                     }
                                 )
-                                .id("\(chapter.id)_\(index)_\(page.url)")
                             }
                         }
                     }
@@ -2813,6 +2828,7 @@ struct ChapterThumbnailsView: View {
         guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
         if let initialChapter, chapter.id == initialChapter.id, let initialPages, !initialPages.isEmpty {
             self.pages = initialPages
+            self.pagesChapter = chapter
             self.isLoading = false
             self.errorText = nil
             return
@@ -2824,6 +2840,7 @@ struct ChapterThumbnailsView: View {
             let result = try await ReaderDownloads.pages(runtime: runtime, content: details, chapter: chapter)
             guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
             self.pages = result
+            self.pagesChapter = chapter
             self.isLoading = false
         } catch {
             guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
