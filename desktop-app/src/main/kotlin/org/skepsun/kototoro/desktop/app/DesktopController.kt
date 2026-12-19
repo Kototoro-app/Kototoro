@@ -428,6 +428,8 @@ data class DesktopAppState(
     /** The chapter whose paged "next chapter" break page is showing (chapter break setting), null while pages show. */
     val readerBreakChapterId: Long? = null,
     val readerNavigation: Long = 0,
+    // Interim wheel/slider positions are visible but must not advance saved history.
+    val readerSeekPreview: Boolean = false,
     val readerTargetPage: Int = 0,
     val readerTargetScroll: Float = 0f,
     val readerScrollReady: Boolean = false,
@@ -484,6 +486,7 @@ data class DesktopAppState(
      * read/unread, batch downloads) stay user actions and are never gated.
      */
     val savesProgress: Boolean get() = !readerIncognito
+    val savesReaderPosition: Boolean get() = savesProgress && !readerSeekPreview
 }
 
 /** One owned scope and immutable UI state. Source methods retain their existing cancellation/lease semantics. */
@@ -4209,6 +4212,7 @@ class DesktopController(
             readerSettings = settings.copy(mode = mode),
             readerTargetPage = index, readerTargetScroll = if (startAtEnd) Float.MAX_VALUE else restoredScroll,
             readerLastVisible = index, readerAtEnd = false, readerNavigation = it.readerNavigation + 1, readerScrollReady = false,
+            readerSeekPreview = false,
             readerVisiblePages = emptyList(), readerLoading = emptySet(), readerFailedPages = emptyMap(),
             bookmarks = session.library.bookmarks(content.id)) }
         val loaded = if (candidate.readerSettings.mode.isContinuous) {
@@ -4262,6 +4266,32 @@ class DesktopController(
         (readerPreferences.snapshot()[READER_MODES] as? SourcePreferenceValue.TextSet)?.values?.sorted().orEmpty()
 
     fun page(index: Int) = action { pageOnIo(index) }
+
+    internal fun seekPage(index: Int, chapterId: Long, live: Boolean, after: Job? = null): Job =
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // A sample may still be loading, or its completion may not have reached Compose yet.
+            after?.join()
+            val snapshot = state.value
+            val chapter = snapshot.chapter ?: return@launch
+            if (snapshot.screen != DesktopScreen.READER || chapter.id != chapterId) return@launch
+            if (live) {
+                val contentId = snapshot.content?.id ?: return@launch
+                if (!session.downloadStore.hasOfflinePages(contentId, chapter, snapshot.pages)) return@launch
+            }
+            action {
+                val active = state.value
+                if (active.screen != DesktopScreen.READER || active.chapter?.id != chapterId ||
+                    index !in active.pages.indices) return@action
+                val pendingScroll = active.readerSettings.mode.isContinuous && !active.readerScrollReady
+                val current = if (pendingScroll) active.readerTargetPage else active.pageIndex
+                if (index == current && (live || !active.readerSeekPreview)) return@action
+                if (live && !active.readerSeekPreview && active.readerSettings.mode.isContinuous) {
+                    // Preserve the last ordinary scroll before replacing its viewport with a preview.
+                    continuous.flush()
+                }
+                pageOnIo(index, preview = live)
+            }.join()
+        }
 
     fun toggleBookmark() = action {
         val snapshot = state.value
@@ -4473,7 +4503,7 @@ class DesktopController(
     internal fun continuousChapter(forward: Boolean, chapterId: Long, navigation: Long) = action {
         val snapshot = state.value
         if (snapshot.screen != DesktopScreen.READER || snapshot.chapter?.id != chapterId ||
-            snapshot.readerNavigation != navigation ||
+            snapshot.readerNavigation != navigation || snapshot.readerSeekPreview ||
             !snapshot.readerSettings.mode.isContinuous || !snapshot.readerScrollReady) return@action
         val boundary = if (forward) snapshot.readerAtEnd else snapshot.pageIndex == 0 && snapshot.readerScroll == 0f
         if (boundary) snapshot.adjacentChapter(forward)?.let { readOnIo(it, startAtEnd = !forward) }
@@ -4488,10 +4518,13 @@ class DesktopController(
 
     internal fun continuousImages(chapterId: Long, indices: List<Int>) = continuous.load(chapterId, indices)
 
-    internal fun continuousProgress(chapterId: Long, first: Int, offset: Float, last: Int, atEnd: Boolean) {
+    internal fun continuousProgress(chapterId: Long, navigation: Long, first: Int, offset: Float, last: Int, atEnd: Boolean) {
         val snapshot = state.value
-        if (snapshot.chapter?.id == chapterId && last >= snapshot.pages.lastIndex - NEXT_CHAPTER_LOOKAHEAD) preloadNextChapter(snapshot)
-        continuous.report(chapterId, first, offset, last, atEnd)
+        if (snapshot.chapter?.id != chapterId || snapshot.readerNavigation != navigation) return
+        if (!snapshot.readerSeekPreview && last >= snapshot.pages.lastIndex - NEXT_CHAPTER_LOOKAHEAD) {
+            preloadNextChapter(snapshot)
+        }
+        continuous.report(chapterId, navigation, first, offset, last, atEnd)
     }
 
     private var nextChapter: Pair<Long, List<SourcePage>>? = null
@@ -4548,6 +4581,7 @@ class DesktopController(
             "background" to SourcePreferenceValue.Text(settings.background.name),
             "page_numbers" to SourcePreferenceValue.Toggle(settings.pageNumbers),
             "reader_chapter_title_bottom" to SourcePreferenceValue.Toggle(settings.chapterTitleAtBottom),
+            "reader_live_seek" to SourcePreferenceValue.Toggle(settings.liveSeek),
             "reader_reduce_offscreen_quality" to SourcePreferenceValue.Toggle(settings.reducePagePreloading),
             "vertical" to SourcePreferenceValue.Toggle(settings.vertical),
             "crop_paged" to SourcePreferenceValue.Toggle(settings.cropPaged),
@@ -4632,6 +4666,7 @@ class DesktopController(
             (snapshot["reader_chapter_break"] as? SourcePreferenceValue.Toggle)?.value ?: false,
             ((snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value ?: 100)
                 .coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
+            liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: true,
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }
     }
 
@@ -4681,18 +4716,18 @@ class DesktopController(
         snapshot.chapter?.id ?: 0L, snapshot.readerImages, snapshot.readerSettings, snapshot.pageIndex,
         geometry = snapshot.readerGeometry)
 
-    private suspend fun pageOnIo(index: Int, refresh: Boolean = false) {
+    private suspend fun pageOnIo(index: Int, refresh: Boolean = false, preview: Boolean = false) {
         val snapshot = state.value
         if (index !in snapshot.pages.indices) return
         if (snapshot.readerSettings.mode.isContinuous) {
             mutableState.update { it.copy(readerTargetPage = index, readerTargetScroll = 0f,
-                readerNavigation = it.readerNavigation + 1, readerScrollReady = false, readerAtEnd = false) }
+                readerNavigation = it.readerNavigation + 1, readerScrollReady = false, readerAtEnd = false,
+                readerSeekPreview = preview) }
             return
         }
-        mutableState.value = loadPagedOnIo(snapshot, index, refresh).let {
-            if (it.readerBreakChapterId != null) it.copy(readerBreakChapterId = null) else it
-        }
-        prefetchAroundSlot(state.value)
+        mutableState.value = loadPagedOnIo(snapshot.copy(readerSeekPreview = preview), index, refresh)
+            .copy(readerBreakChapterId = null)
+        if (!preview) prefetchAroundSlot(state.value)
     }
 
     // Android's PageLoader scheduling: every prefetched page is its own job at PRIORITY_PREFETCH in the shared download
@@ -4809,7 +4844,7 @@ class DesktopController(
         // The visible pages are decoded before they are published: the first frame shows them, not a placeholder.
         layout.indices.forEach { position -> images[snapshot.pages[position].id]?.let { DesktopDecodedPages.warm(it) } }
         // Android's incognito session keeps the position on screen only.
-        if (snapshot.savesProgress) {
+        if (snapshot.savesReaderPosition) {
             session.library.recordPage(requireNotNull(snapshot.content), requireNotNull(snapshot.chapter),
                 anchor, snapshot.pages.size, layout.indices.last())
         }

@@ -218,7 +218,7 @@ class ReaderActivity :
     private var lastMangaTranslationToastAtMs: Long = 0L
     private var translationShortcutVisibleForSession = false
     private var enableTranslationAfterSetup = false
-    private var composeSliderValue = 0
+    private var progressSeek: ReaderProgressSeek? = null
     private var areControlsVisible = true
     private var tvPresentationEnabled = false
     private var loadingError by mutableStateOf<Throwable?>(null)
@@ -374,19 +374,30 @@ class ReaderActivity :
                         if (!composeReaderController.closeOptions()) openMenu()
                     },
                     onOptionsLongClick = router::openReaderSettings,
-                        onSliderValueChanged = { value ->
-                            val page = value.toInt()
-                            if (page != composeSliderValue) {
-                                window.decorView.performSegmentHapticFeedback()
-                                composeSliderValue = page
-                            }
-                        },
-                        onSliderValueChangeFinished = { switchPageTo(composeSliderValue) },
-                        sliderPreview = if (settings.isReaderSliderPreviewEnabled) {
-                            { index -> ReaderSliderPagePreview(viewModel.getCurrentChapterPages()?.getOrNull(index)) }
-                        } else {
-                            null
-                        },
+                    onSliderValueChangeStarted = {
+                        val origin = composeReaderController.getCurrentState()?.takeIf { it.page >= 0 }
+                            ?: viewModel.getCurrentState()
+                        progressSeek = origin?.let { ReaderProgressSeek(it, viewModel.content.value.pages) }
+                    },
+                    onSliderValueChanged = { value ->
+                        progressSeek?.let { seek ->
+                            val page = value.roundToInt()
+                            if (page != seek.target) window.decorView.performSegmentHapticFeedback()
+                            seek.target = page
+                        }
+                    },
+                    onLiveSeek = { seekFromProgress(it, commit = false) },
+                    onSliderValueChangeFinished = {
+                        progressSeek?.let { seekFromProgress(it.target, commit = true) }
+                        progressSeek = null
+                    },
+                    sliderPreview = { index ->
+                        val chapter = viewModel.getCurrentState()?.chapterId
+                        val page = viewModel.content.value.pages.firstOrNull {
+                            it.chapterId == chapter && it.index == index && !it.isChapterBreak
+                        }
+                        ReaderSliderPagePreview(page, composeReaderImagePipeline)
+                    },
                 ),
                 autoScroll = ReaderAutoScrollCallbacks(
                     onOpen = {
@@ -933,6 +944,11 @@ class ReaderActivity :
         settings.observeAsFlow(AppSettings.KEY_READER_DOUBLE_TAP_DRAG_REVERSED) {
             isReaderDoubleTapDragReversed
         }.onEach(composeReaderController::setReverseDoubleTapDrag).launchIn(lifecycleScope)
+        settings.observeAsFlow(setOf(AppSettings.KEY_READER_LIVE_SEEK, AppSettings.KEY_READER_SLIDER_PREVIEW)) {
+            isReaderLiveSeekEnabled to isReaderSliderPreviewEnabled
+        }.onEach { (live, preview) ->
+            composeReaderController.updateActions { copy(liveSeek = live, sliderPreviewEnabled = preview) }
+        }.launchIn(lifecycleScope)
         settings.observeAsFlow(AppSettings.KEY_READER_PROGRESS_VISIBLE) {
             isReaderProgressVisible
         }.onEach(composeReaderController::setProgressVisible).launchIn(lifecycleScope)
@@ -1543,6 +1559,18 @@ class ReaderActivity :
         }
     }
 
+    private fun seekFromProgress(index: Int, commit: Boolean) {
+        val seek = progressSeek ?: return
+        if (seek.origin.chapterId != viewModel.getCurrentState()?.chapterId) return
+        seek.seek(
+            index = index,
+            commit = commit,
+            pages = viewModel.content.value.pages,
+            recordJump = { from, to -> viewModel.recordExplicitJump(to, "page", fromState = from) },
+            switchPage = { composeReaderController.switchPageTo(it, smooth = false) },
+        )
+    }
+
     override fun switchPageTo(index: Int) {
         val pages = viewModel.getCurrentChapterPages()
         val page = pages?.getOrNull(index) ?: return
@@ -1556,7 +1584,6 @@ class ReaderActivity :
 
     private fun onUiStateChanged(pair: Pair<ReaderUiState?, ReaderUiState?>) {
         val (previous: ReaderUiState?, uiState: ReaderUiState?) = pair
-        composeSliderValue = uiState?.currentPage ?: 0
         title = uiState?.mangaName ?: getString(R.string.loading_)
         updateReaderInfoBar(uiState)
         updateTranslationToggleButton()

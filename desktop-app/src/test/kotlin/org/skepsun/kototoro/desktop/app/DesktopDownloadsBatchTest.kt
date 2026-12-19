@@ -39,6 +39,24 @@ class DesktopDownloadsBatchTest {
         DesktopDownloadState(SourceChapterDownload(contentId, chapter, revision), status)
 
     @Test
+    fun `live seeking requires a complete download matching the open chapter`() {
+        FileSourcePreferenceStore(directory.resolve("prefs")).use { preferences ->
+            val store = DesktopDownloadStore(preferences)
+            val saved = SourceChapterDownload(12, first, revision, pages.map {
+                val image = SourceImageArtifact(source, it.id, "$revision.img", revision, 1000, "image/png")
+                SourceDownloadPage(it, image, 1000, 1500)
+            })
+            assertFalse(store.hasOfflinePages(12, first, pages))
+            store.save(saved.copy(pages = saved.pages.dropLast(1) + SourceDownloadPage(pages.last())))
+            assertFalse(store.hasOfflinePages(12, first, pages))
+            store.save(saved)
+            assertTrue(store.hasOfflinePages(12, first, pages))
+            assertFalse(store.hasOfflinePages(12, second, pages))
+            assertFalse(store.hasOfflinePages(12, first, pages.reversed()))
+        }
+    }
+
+    @Test
     fun `usage counts saved chapters, completed ones, pages and artifact bytes`() {
         val completed = SourceChapterDownload(12, first, revision, pages.map {
             SourceDownloadPage(it, SourceImageArtifact(source, it.id, "$revision.img", revision, 1000, "image/png"), 1000, 1500)

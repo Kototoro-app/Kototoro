@@ -44,6 +44,8 @@ internal data class ReaderActionsUiState(
     val sliderValue: Float = 0f,
     val sliderMax: Int = 1,
     val sliderEnabled: Boolean = false,
+    val liveSeek: Boolean = false,
+    val sliderPreviewEnabled: Boolean = false,
     val sliderReversed: Boolean = false,
     val previousEnabled: Boolean = true,
     val nextEnabled: Boolean = true,
@@ -76,8 +78,10 @@ internal data class ReaderActionsCallbacks(
     val onTranslateLongClick: () -> Unit = {},
     val onOptions: () -> Unit = {},
     val onOptionsLongClick: () -> Unit = {},
+    val onSliderValueChangeStarted: () -> Unit = {},
     val onSliderValueChanged: (Float) -> Unit = {},
     val onSliderValueChangeFinished: () -> Unit = {},
+    val onLiveSeek: suspend (Int) -> Unit = {},
     val sliderPreview: (@androidx.compose.runtime.Composable (Int) -> Unit)? = null,
 )
 

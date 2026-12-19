@@ -174,7 +174,8 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
             focus.requestFocus()
         }
         val prediction = remember { org.skepsun.kototoro.reader.core.ReaderPrediction() }
-        LaunchedEffect(chapterId, state.readerNavigation, width, horizontal) {
+        val viewportNavigation = state.readerNavigation
+        LaunchedEffect(chapterId, viewportNavigation, width, horizontal) {
             snapshotFlow {
                 val info = list.layoutInfo
                 val geometry = currentLayout
@@ -199,7 +200,7 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                     controller.prefetchPages(chapterId, prediction.predict(geometry.scene, frame)
                         .filter { it.priority != org.skepsun.kototoro.reader.core.PrefetchPriority.IMMEDIATE }
                         .map { geometry.scene.indexOf(it.pageId) }.filter { it >= 0 && it !in viewport.indices })
-                    if (viewport.loaded) controller.continuousProgress(chapterId, viewport.first, viewport.offset,
+                    if (viewport.loaded) controller.continuousProgress(chapterId, viewportNavigation, viewport.first, viewport.offset,
                         viewport.last, viewport.atEnd)
                 }
             }

@@ -1042,6 +1042,12 @@ private fun ReaderMangaSettingsPage(
     val sideControlsEnabled = readerProgressVisible && sideProgress.modes.isNotEmpty()
     ReaderDisplaySettingsContent(
         state = ReaderDisplaySettingsUiState(
+            liveSeek = settings.observeAsState(
+                AppSettings.KEY_READER_LIVE_SEEK,
+                AppSettings.KEY_READER_SLIDER_PREVIEW,
+            ) {
+                isReaderLiveSeekEnabled
+            }.value,
             chapterTitleAtBottom = settings.observeAsState(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
                 isReaderChapterTitleAtBottom
             }.value,
@@ -1049,12 +1055,14 @@ private fun ReaderMangaSettingsPage(
                 prefs.getBoolean(AppSettings.KEY_PAGES_NUMBERS, false)
             }.value,
         ),
+        onLiveSeekChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_LIVE_SEEK, it) } },
         onChapterTitleAtBottomChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM, it) } },
         onPageNumbersChange = { prefs.edit { putBoolean(AppSettings.KEY_PAGES_NUMBERS, it) } },
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
         icons = ReaderDisplaySettingsIcons(
             chapterTitleAtBottom = painterResource(R.drawable.ic_format_size),
             pageNumbers = painterResource(R.drawable.ic_list_detailed),
+            liveSeek = painterResource(R.drawable.ic_gesture_vertical),
         ),
         platformControlsBefore = {
             SettingsSwitchPreference(
@@ -1065,16 +1073,6 @@ private fun ReaderMangaSettingsPage(
                     isReaderKeepScreenOn
                 }.value,
                 onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_SCREEN_ON, it) } },
-            )
-            SettingsRowDivider()
-            SettingsSwitchPreference(
-                title = stringResource(R.string.reader_slider_preview),
-                summary = stringResource(R.string.reader_slider_preview_summary),
-                iconRes = R.drawable.ic_eye,
-                checked = settings.observeAsState(AppSettings.KEY_READER_SLIDER_PREVIEW) {
-                    isReaderSliderPreviewEnabled
-                }.value,
-                onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, it) } },
             )
             SettingsRowDivider()
             SettingsSwitchPreference(
@@ -1115,6 +1113,27 @@ private fun ReaderMangaSettingsPage(
                     isReaderChapterBreakEnabled
                 }.value,
                 onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_CHAPTER_BREAK, it) } },
+            )
+        },
+        sliderPreview = { enabled ->
+            SettingsSwitchPreference(
+                title = stringResource(R.string.reader_slider_preview),
+                summary = stringResource(
+                    if (enabled) R.string.reader_slider_preview_summary else R.string.reader_slider_preview_live_seek,
+                ),
+                iconRes = R.drawable.ic_eye,
+                enabled = enabled,
+                checked = settings.observeAsState(
+                    AppSettings.KEY_READER_SLIDER_PREVIEW,
+                    AppSettings.KEY_READER_LIVE_SEEK,
+                ) { isReaderSliderPreviewEnabled }.value,
+                onCheckedChange = { showPreview ->
+                    prefs.edit {
+                        // Turning off a pre-upgrade preview must not implicitly enable live seeking.
+                        putBoolean(AppSettings.KEY_READER_LIVE_SEEK, false)
+                        putBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, showPreview)
+                    }
+                },
             )
         },
         platformControlsAfter = {

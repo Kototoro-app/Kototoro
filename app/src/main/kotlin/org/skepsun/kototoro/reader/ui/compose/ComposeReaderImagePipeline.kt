@@ -56,6 +56,8 @@ interface ComposeReaderImagePipeline {
 
     fun cachedDisplayUri(pageKey: Long?): Uri? = null
 
+    suspend fun cachedPageFile(url: String): Uri? = null
+
     fun cachedSourceDimensions(pageKey: Long?): IntSize? = null
 
     /**
@@ -154,6 +156,8 @@ class DefaultComposeReaderImagePipeline @Inject constructor(
     private var nextRequestGeneration = 0L
     private val _cacheRevision = MutableStateFlow(0L)
     override val cacheRevision: StateFlow<Long> = _cacheRevision.asStateFlow()
+
+    override suspend fun cachedPageFile(url: String): Uri? = pageLoader.cachedPageUri(url)
 
     fun cachedDisplay(pageKey: Long?): Uri? = cachedDisplayUri(pageKey)
     override fun cachedDisplayUri(pageKey: Long?): Uri? = pageKey?.let { images[it]?.display }

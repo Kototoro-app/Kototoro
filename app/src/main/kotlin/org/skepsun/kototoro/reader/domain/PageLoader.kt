@@ -425,6 +425,9 @@ class PageLoader @Inject constructor(
         error.printStackTraceDebug()
     }.getOrNull()
 
+    /** Probe only the known URL. Resolving an opaque source page can itself make a network request. */
+    internal suspend fun cachedPageUri(url: String): Uri? = cache[url]?.toUri()
+
     suspend fun getPageUrl(page: ContentPage): String {
         val uri = page.url.toUri()
         if (

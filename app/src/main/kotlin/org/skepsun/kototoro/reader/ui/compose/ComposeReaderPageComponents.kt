@@ -7,6 +7,7 @@ import android.view.ViewConfiguration
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -43,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -117,6 +119,7 @@ internal fun ComposeReaderPage(
     onAutoBackgroundResolved: (Int) -> Unit = {},
     onZoomedChanged: (Boolean) -> Unit = {},
     pageAlignment: Alignment? = null,
+    seekPreview: ImageBitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     if (page.isChapterBreak) {
@@ -204,7 +207,27 @@ internal fun ComposeReaderPage(
                 .fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            if (cropBoundsState == ReaderCropBoundsState.Loading) {
+            val placeholder: (@Composable () -> Unit)? = if (seekPreview != null && retryKey == 0) {
+                {
+                    Image(
+                        bitmap = seekPreview,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        colorFilter = imageColorFilter,
+                        alignment = if (zoomMode == ZoomMode.KEEP_START) Alignment.TopCenter else Alignment.Center,
+                        contentScale = when (zoomMode) {
+                            ZoomMode.FIT_WIDTH -> ContentScale.FillWidth
+                            ZoomMode.FIT_HEIGHT -> ContentScale.FillHeight
+                            else -> ContentScale.Fit
+                        },
+                    )
+                }
+            } else null
+            if (placeholder != null && renderError == null && state !is ComposeReaderImageState.Failed &&
+                (displayUri == null || cropBoundsState == ReaderCropBoundsState.Loading)
+            ) {
+                placeholder()
+            } else if (cropBoundsState == ReaderCropBoundsState.Loading) {
                 ReaderPageLoading(progress = null)
             } else if (renderError != null) {
             ReaderPageError(
@@ -255,6 +278,7 @@ internal fun ComposeReaderPage(
                         isPageVisible = isPageVisible,
                         isReaderOptimizationEnabled = isReaderOptimizationEnabled,
                         forceCoil = forceCoil,
+                        placeholder = placeholder,
                         onZoomedChanged = onZoomedChanged,
                         onSubsamplingError = { forceCoil = true },
                         onImageError = { renderError = it },
@@ -494,6 +518,7 @@ private fun PagedReaderImage(
     isReaderOptimizationEnabled: Boolean,
     zoomMode: ZoomMode,
     forceCoil: Boolean,
+    placeholder: (@Composable () -> Unit)?,
     onZoomedChanged: (Boolean) -> Unit,
     onSubsamplingError: () -> Unit,
     onImageError: (Throwable) -> Unit,
@@ -522,6 +547,7 @@ private fun PagedReaderImage(
     } else if (!forceCoil) {
         ComposePagedTelephotoImage(
             uri = uri,
+            placeholder = placeholder,
             pageKey = pageKey,
             split = split,
             cropBounds = cropBounds,

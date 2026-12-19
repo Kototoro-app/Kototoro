@@ -2757,8 +2757,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             }
         }
 
+    val isReaderLiveSeekEnabled: Boolean
+        // Preserve previews selected before live seeking was introduced.
+        get() = prefs.getBoolean(KEY_READER_LIVE_SEEK, !prefs.getBoolean(KEY_READER_SLIDER_PREVIEW, false))
+
     val isReaderSliderPreviewEnabled: Boolean
-        get() = prefs.getBoolean(KEY_READER_SLIDER_PREVIEW, false)
+        get() = !isReaderLiveSeekEnabled && prefs.getBoolean(KEY_READER_SLIDER_PREVIEW, false)
 
     val isReadingBreakReminderEnabled: Boolean
         get() = prefs.getBoolean(KEY_READING_BREAK_REMINDER, false)
@@ -3888,6 +3892,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_WATCHED_THRESHOLD = "video_watched_threshold"
         const val KEY_READER_SCREEN_ON = "reader_screen_on"
         const val KEY_READING_BREAK_REMINDER = "reading_break_reminder"
+        const val KEY_READER_LIVE_SEEK = "reader_live_seek"
         const val KEY_READER_SLIDER_PREVIEW = "reader_slider_preview"
         const val KEY_SHORTCUTS = "dynamic_shortcuts"
         const val KEY_READER_TAP_ACTIONS = "reader_tap_actions"

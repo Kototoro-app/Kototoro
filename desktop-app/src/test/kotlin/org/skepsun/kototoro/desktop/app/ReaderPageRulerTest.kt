@@ -23,7 +23,9 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -41,6 +43,122 @@ import java.io.File
 
 @OptIn(ExperimentalTestApi::class)
 class ReaderPageRulerTest {
+    @Test
+    fun scrubKeepsReleasedPageUntilHostCatchesUp() = runDesktopComposeUiTest(width = 480, height = 320) {
+        var page by mutableIntStateOf(2)
+        var live by mutableStateOf(false)
+        var target = 2
+        val starts = mutableListOf<Int>()
+        val samples = mutableListOf<Int>()
+        val commits = mutableListOf<Int>()
+        setContent {
+            MaterialTheme {
+                ReaderProgressBar(
+                    value = page.toFloat(),
+                    max = 100f,
+                    onValueChange = { target = it.toInt() },
+                    onValueChangeFinished = { commits.add(target) },
+                    onValueChangeStarted = { starts.add(page) },
+                    onLiveSeek = if (live) ({ samples.add(it); page = it }) else null,
+                    onPreviousChapter = {},
+                    onNextChapter = {},
+                    previousDescription = "Previous",
+                    nextDescription = "Next",
+                    pageRuler = true,
+                    animationsEnabled = false,
+                )
+            }
+        }
+        val slider = onNodeWithTag("reader-page-slider")
+        val wheel = onNodeWithTag("reader-page-ruler")
+        slider.performTouchInput { down(center) }
+        waitForIdle()
+        assertTrue(samples.isEmpty() && commits.isEmpty())
+        slider.performTouchInput { up() }
+        waitForIdle()
+        slider.assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(50f, 0f..100f))
+        assertEquals(listOf(50), commits)
+        runOnIdle { page = 50 }
+        waitForIdle()
+        wheel.performTouchInput { swipe(center, center - Offset(100f, 0f)) }
+        waitForIdle()
+        assertTrue(target > 50)
+        slider.assertRangeInfoEquals(androidx.compose.ui.semantics.ProgressBarRangeInfo(target.toFloat(), 0f..100f))
+        runOnIdle { page = target; live = true }
+        waitForIdle()
+        slider.performTouchInput { down(center + Offset(100f, 0f)) }
+        waitForIdle()
+        assertTrue(samples.last() > 60)
+        assertEquals(2, commits.size)
+        slider.performTouchInput { up() }
+        waitForIdle()
+        wheel.performTouchInput { down(center); moveBy(Offset(100f, 0f)) }
+        waitForIdle()
+        assertTrue(samples.last() < commits.last())
+        wheel.performTouchInput { up() }
+        waitForIdle()
+        assertEquals(samples.last(), commits.last())
+        assertEquals(listOf(2) + commits.dropLast(1), starts)
+    }
+
+    @Test
+    fun wheelSpringsToTheCommittedPageBeforeHostAcknowledgement() = runDesktopComposeUiTest(width = 480, height = 320) {
+        var page by mutableIntStateOf(20)
+        var target = page
+        val commits = mutableListOf<Int>()
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    ReaderProgressBar(
+                        value = page.toFloat(),
+                        max = 40f,
+                        onValueChange = { target = it.toInt() },
+                        onValueChangeFinished = { commits.add(target) },
+                        onPreviousChapter = {},
+                        onNextChapter = {},
+                        previousDescription = "Previous",
+                        nextDescription = "Next",
+                        pageRuler = true,
+                    )
+                }
+            }
+        }
+        val wheel = onNodeWithTag("reader-page-ruler")
+        val slider = onNodeWithTag("reader-page-slider")
+        fun frame(): IntArray {
+            val image = wheel.captureToImage()
+            return IntArray(image.width * image.height).also { image.readPixels(it) }
+        }
+        fun position() = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        waitForIdle()
+        mainClock.autoAdvance = false
+        // Release on either side of a page. The logical value must commit immediately, while
+        // the rendered wheel must still pass through intermediate frames in both directions.
+        for (offset in listOf(-1.65f, 1.65f)) {
+            val destination = page + offset
+            wheel.performTouchInput { down(center); moveBy(Offset(-offset * 34f, 0f)) }
+            mainClock.advanceTimeBy(80)
+            val adjustment = (position() - destination) * 34f
+            wheel.performTouchInput { moveBy(Offset(adjustment, 0f)) }
+            mainClock.advanceTimeBy(80)
+            assertEquals(destination, position(), 0.01f)
+            val held = frame()
+            wheel.performTouchInput { up() }
+            mainClock.advanceTimeBy(80)
+            slider.assertRangeInfoEquals(ProgressBarRangeInfo(target.toFloat(), 0f..40f))
+            val rolling = frame()
+            mainClock.advanceTimeBy(500)
+            val settled = frame()
+            assertTrue(!held.contentEquals(rolling), "wheel should start moving after release")
+            assertTrue(!rolling.contentEquals(settled), "wheel should not snap to its final frame")
+            runOnIdle { page = target }
+            mainClock.advanceTimeBy(100)
+            assertTrue(settled.contentEquals(frame()), "pager acknowledgement should not restart motion")
+        }
+        assertEquals(listOf(18, 20), commits)
+        mainClock.autoAdvance = true
+    }
+
     @Test
     fun narrowReader() = exerciseControls(320, 540)
 

@@ -1537,9 +1537,9 @@ class ReaderViewModel @Inject constructor(
         )
     }
 
-    fun recordExplicitJump(toState: ReaderState, source: String) {
-        val fromState = readingState.value ?: return
-        finishReadingSession(allowShort = true, continueFromEnd = false)
+    fun recordExplicitJump(toState: ReaderState, source: String, fromState: ReaderState? = readingState.value) {
+        if (fromState == null) return
+        finishReadingSession(allowShort = true, continueFromEnd = false, endAtState = fromState)
         recordJumpPointIfNeeded(fromState, toState, source, force = true)
     }
 
@@ -1553,11 +1553,12 @@ class ReaderViewModel @Inject constructor(
     private fun finishReadingSession(
         allowShort: Boolean = false,
         continueFromEnd: Boolean = true,
+        endAtState: ReaderState? = readingState.value,
     ): kotlinx.coroutines.Job? {
         if (isIncognitoMode.value != false) return null
         val manga = getContentOrNull() ?: return null
-        val startState = sessionStartState ?: readingState.value ?: return null
-        val endState = readingState.value ?: startState
+        val startState = sessionStartState ?: endAtState ?: return null
+        val endState = endAtState ?: startState
         val startAt = sessionStartAt.takeIf { it > 0L } ?: System.currentTimeMillis()
         val endAt = System.currentTimeMillis()
         val startPercent = sessionStartPercent

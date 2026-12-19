@@ -33,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
@@ -89,13 +90,28 @@ internal fun BoxWithConstraintsScope.DesktopReaderChrome(
     val sideProgress = state.readerSettings.mode.isVerticalStrip && state.pages.size > 1 &&
         sideSpace >= ReaderProgressMinimumSideHeight
     val progress: @Composable (Modifier) -> Unit = { modifier ->
-        var target by remember(state.chapter?.id, state.pageIndex) { mutableStateOf<Int?>(null) }
+        val chapterId = state.chapter?.id
+        var target by remember(chapterId) { mutableStateOf<Int?>(null) }
+        var liveJob by remember(chapterId) { mutableStateOf<Job?>(null) }
         ReaderProgressBar(
             value = state.pageIndex.toFloat(),
             max = state.pages.lastIndex.toFloat(),
             onValueChange = { target = it.toInt().coerceIn(0, state.pages.lastIndex) },
+            onValueChangeStarted = { liveJob = null },
+            onLiveSeek = if (state.readerSettings.liveSeek && chapterId != null) {
+                { page ->
+                    if (enabled) {
+                        val job = controller.seekPage(page, chapterId, live = true)
+                        liveJob = job
+                        job.join()
+                    }
+                }
+            } else null,
             onValueChangeFinished = {
-                target?.let { if (enabled && it != state.pageIndex) controller.page(it) }
+                if (chapterId != null && (enabled || liveJob != null)) {
+                    target?.let { controller.seekPage(it, chapterId, live = false, after = liveJob) }
+                }
+                liveJob = null
                 target = null
                 onInteraction()
             },

@@ -159,6 +159,14 @@ internal class DesktopDownloadStore(private val preferences: SourcePreferenceSto
         it.contentId == contentId && sameChapter(it.chapter, chapter)
     }
 
+    /** Moving the viewport can also load neighbouring pages, so verify the whole chapter. */
+    fun hasOfflinePages(contentId: Long, chapter: SourceChapter, pages: List<SourcePage>): Boolean {
+        val saved = find(contentId, chapter) ?: return false
+        return saved.pages.size == pages.size && saved.isComplete && pages.indices.all {
+            saved.pages[it].page == pages[it]
+        }
+    }
+
     fun page(page: SourcePage): SourceDownloadPage? = records.value.asReversed().firstNotNullOfOrNull { record ->
         record.pages.firstOrNull { it.page == page && it.artifact != null }
     }
