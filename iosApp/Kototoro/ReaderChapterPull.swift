@@ -45,3 +45,20 @@ struct ReaderChapterPull: Equatable {
         return nil
     }
 }
+
+/// Pure decisions for the paged progress slider: dragging previews locally and commits only a changed destination.
+struct ReaderScrubPolicy {
+    static func clamp(_ page: Int, pageCount: Int) -> Int {
+        min(max(page, 0), max(0, pageCount - 1))
+    }
+
+    static func canScrub(pageCount: Int, isLoading: Bool) -> Bool {
+        pageCount > 1 && !isLoading
+    }
+
+    static func commitTarget(preview: Int?, current: Int, pageCount: Int) -> Int? {
+        guard let preview else { return nil }
+        let target = clamp(preview, pageCount: pageCount)
+        return target == current ? nil : target
+    }
+}

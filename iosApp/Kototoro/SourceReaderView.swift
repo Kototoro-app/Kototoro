@@ -220,9 +220,26 @@ final class SourceReaderModel: ObservableObject {
 
     var selectedPage: IosSourcePage? { pages.indices.contains(index) ? pages[index] : nil }
     var image: UIImage? { images[windowIndex] }
+    /// Decoded images of the current chapter by page index, not by the cross-chapter window position.
+    var chapterImages: [Int: UIImage] {
+        var result: [Int: UIImage] = [:]
+        for (position, image) in images {
+            guard window.indices.contains(position), window[position].chapterId == chapter.id else { continue }
+            result[Int(window[position].index)] = image
+        }
+        return result
+    }
     var previousChapter: IosSourceChapter? { content.adjacentChapter(chapter: chapter, forward: false) }
     var nextChapter: IosSourceChapter? { content.adjacentChapter(chapter: chapter, forward: true) }
     var isBookmarked: Bool { bookmarks.contains { $0.chapterId == chapter.id && Int($0.index) == index } }
+
+    struct ReturnOrigin {
+        let chapter: IosSourceChapter
+        let index: Int
+        let offset: Float
+    }
+    /// The reading position before the last explicit jump; kept only in memory for this reader session.
+    @Published private(set) var returnOrigin: ReturnOrigin?
 
     private var initialPage: Int?
     /// An incognito session (`IncognitoGate`) records no history, progress, statistics or tracker updates.
@@ -1192,8 +1209,33 @@ final class SourceReaderModel: ObservableObject {
         if preferences.mode >= 3 { requestScroll(to: currentOrigin) }
     }
 
+    private func currentReturnOrigin() -> ReturnOrigin {
+        ReturnOrigin(chapter: chapter, index: index, offset: offset.isFinite ? max(0, offset) : 0)
+    }
+
+    private func rememberReturnOrigin(_ origin: ReturnOrigin) {
+        guard origin.chapter.id != chapter.id || origin.index != index || abs(origin.offset - offset) > 0.01 else { return }
+        returnOrigin = origin
+    }
+
+    func jumpExplicit(to page: Int, scroll: Float = 0) {
+        guard pages.indices.contains(page) else { return }
+        let origin = currentReturnOrigin()
+        jump(to: page, scroll: scroll)
+        rememberReturnOrigin(origin)
+    }
+
+    @discardableResult
+    func moveChapterExplicit(_ target: IosSourceChapter, atEnd: Bool = false, initialPage: Int? = nil) async -> Bool {
+        let origin = currentReturnOrigin()
+        let moved = await moveChapter(target, atEnd: atEnd, initialPage: initialPage)
+        if moved { rememberReturnOrigin(origin) }
+        return moved
+    }
+
     func openBookmark(_ bookmark: IosBookmark) async -> Bool {
         guard let target = content.chapters.first(where: { $0.id == bookmark.chapterId }) else { return false }
+        let origin = currentReturnOrigin()
         userScrolled()
         if loaded, let position = window.firstIndex(where: {
             $0.chapterId == bookmark.chapterId && $0.index == bookmark.index
@@ -1201,11 +1243,32 @@ final class SourceReaderModel: ObservableObject {
             selectWindowPage(position)
             jump(to: Int(bookmark.index), scroll: Float(bookmark.scroll))
             pagedWindowNeedsRestore = preferences.mode < 3
+            rememberReturnOrigin(origin)
             return true
         }
-        if chapter.id != target.id { await moveChapter(target) }
+        if chapter.id != target.id {
+            guard await moveChapter(target) else { return false }
+        }
         guard loaded, chapter.id == target.id, pages.indices.contains(Int(bookmark.index)) else { return false }
         jump(to: Int(bookmark.index), scroll: Float(bookmark.scroll))
+        rememberReturnOrigin(origin)
+        return true
+    }
+
+    @discardableResult
+    func returnToOrigin() async -> Bool {
+        guard let origin = returnOrigin else { return false }
+        userScrolled()
+        if chapter.id != origin.chapter.id {
+            let moved = await moveChapter(origin.chapter, initialPage: origin.index)
+            guard moved, loaded, error == nil, chapter.id == origin.chapter.id else { return false }
+        }
+        guard pages.indices.contains(origin.index) else {
+            returnOrigin = nil
+            return false
+        }
+        jump(to: origin.index, scroll: origin.offset)
+        returnOrigin = nil
         return true
     }
 
@@ -1220,8 +1283,9 @@ final class SourceReaderModel: ObservableObject {
         slotIndex = next; selectSlot(next)
     }
 
-    func moveChapter(_ target: IosSourceChapter, atEnd: Bool = false, initialPage: Int? = nil) async {
-        guard !isLoadingPages else { return }
+    @discardableResult
+    func moveChapter(_ target: IosSourceChapter, atEnd: Bool = false, initialPage: Int? = nil) async -> Bool {
+        guard !isLoadingPages else { return false }
         self.initialPage = initialPage
         let token = request
         isLoadingPages = true; error = nil; challenge = nil; failedChapter = nil
@@ -1242,16 +1306,16 @@ final class SourceReaderModel: ObservableObject {
             else { prepared = try await ReaderDownloads.pages(runtime: runtime, content: content, chapter: target) }
             guard !prepared.isEmpty else { throw URLError(.zeroByteResource) }
             try Task.checkCancellation()
-            guard request == token else { return }
+            guard request == token else { return false }
             await persist()
             try Task.checkCancellation()
-            guard request == token else { return }
+            guard request == token else { return false }
         } catch {
             if !Task.isCancelled && request == token {
                 failedChapter = (target, atEnd)
                 fail(error)
             }
-            return
+            return false
         }
         startAtEnd = atEnd; ignoresSavedPosition = true
         request = UUID(); chapter = target; loaded = false; sceneRevision += 1
@@ -1268,6 +1332,7 @@ final class SourceReaderModel: ObservableObject {
         index = 0; windowIndex = 0; slotIndex = 0; offset = 0; viewportOffset = .zero; viewAnchor = nil; engine.reset()
         stripPositionValid = false
         await load()
+        return loaded && error == nil && chapter.id == target.id
     }
 
     var hasVisiblePageFailure: Bool {
@@ -1413,6 +1478,8 @@ struct SourceReaderView: View {
     @State private var controls = true
     /// The progress slider is being dragged.
     @State private var scrubbing = false
+    /// The page shown under the progress thumb while dragging; committed only when the drag ends.
+    @State private var scrubPreviewIndex: Int?
     /// The chapter button whose chapter is loading: -1 previous, 1 next.
     @State private var movingChapter: Int?
     @State private var export: ReaderPNG?
@@ -1441,10 +1508,12 @@ struct SourceReaderView: View {
 
     init(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter, initialPage: Int? = nil,
          initialBookmark: IosBookmark? = nil, incognito: Bool = false) {
-        let model = SourceReaderModel(runtime: runtime, content: content, chapter: chapter,
-                                      initialPage: initialPage, initialBookmark: initialBookmark)
-        model.incognito = incognito
-        _model = StateObject(wrappedValue: model)
+        _model = StateObject(wrappedValue: {
+            let model = SourceReaderModel(runtime: runtime, content: content, chapter: chapter,
+                                          initialPage: initialPage, initialBookmark: initialBookmark)
+            model.incognito = incognito
+            return model
+        }())
         _settings = StateObject(wrappedValue: ReaderSettings(contentID: content.id))
     }
 
@@ -1525,6 +1594,10 @@ struct SourceReaderView: View {
         .onAppear { isReaderVisible = true; model.setReadingActive(scenePhase == .active); updateIdleTimer() }
         .onChange(of: settings.value.keepScreenOn) { _, _ in updateIdleTimer() }
         .onChange(of: scenePhase) { previous, phase in
+            if phase != .active && scrubbing {
+                scrubbing = false
+                scrubPreviewIndex = nil
+            }
             model.setReadingActive(phase == .active && isReaderVisible)
             updateIdleTimer()
             if phase == .active {
@@ -1550,6 +1623,12 @@ struct SourceReaderView: View {
         .task(id: "\(model.windowRevision)-\(model.windowIndex)") {
             await model.loadImage(at: model.windowIndex)
             if !model.isStripMoving { await model.persist() }
+        }
+        .onChange(of: model.chapter.id) { _, _ in
+            if scrubbing {
+                scrubbing = false
+                scrubPreviewIndex = nil
+            }
         }
         .task(id: model.autoScroll) {
             // The strip moves once per screen frame by the time that frame took, not by a fixed 16 ms per sleep.
@@ -1849,6 +1928,20 @@ struct SourceReaderView: View {
                         }
                     }
                 }
+                if let origin = model.returnOrigin {
+                    Button {
+                        Task { await model.returnToOrigin() }
+                    } label: {
+                        Label("返回第 \(origin.index + 1) 页", systemImage: "arrow.uturn.backward")
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .accessibilityLabel("返回第 \(origin.index + 1) 页")
+                    .accessibilityIdentifier("reader.returnToOrigin")
+                    .disabled(model.isLoadingPages)
+                }
                 progressBar
             }
             .padding(12)
@@ -1861,8 +1954,9 @@ struct SourceReaderView: View {
         GeometryReader { geometry in
             let last = max(1, model.pages.count - 1)
             let inset: CGFloat = 14
-            let x = inset + (geometry.size.width - 2 * inset) * CGFloat(min(model.index, last)) / CGFloat(last)
-            Text("\(model.index + 1) / \(model.pages.count)")
+            let page = previewPageIndex
+            let x = inset + (geometry.size.width - 2 * inset) * CGFloat(min(page, last)) / CGFloat(last)
+            Text("\(page + 1) / \(model.pages.count)")
                 .font(.footnote.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .glassEffect(.regular, in: .capsule)
@@ -1871,6 +1965,18 @@ struct SourceReaderView: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private var previewPageIndex: Int {
+        guard scrubbing, let scrubPreviewIndex else { return model.index }
+        return ReaderScrubPolicy.clamp(scrubPreviewIndex, pageCount: model.pages.count)
+    }
+
+    private func commitProgressJump(to page: Int) {
+        guard let target = ReaderScrubPolicy.commitTarget(preview: page, current: model.index,
+                                                        pageCount: model.pages.count) else { return }
+        model.userScrolled()
+        model.jumpExplicit(to: target)
     }
 
     private func isActive(_ action: String) -> Bool {
@@ -1889,7 +1995,7 @@ struct SourceReaderView: View {
             guard let target else { return }
             movingChapter = direction
             Task {
-                await model.moveChapter(target)
+                await model.moveChapterExplicit(target)
                 movingChapter = nil
             }
         } label: {
@@ -1911,30 +2017,45 @@ struct SourceReaderView: View {
             chapterButton("上一章", symbol: "backward.end.fill", direction: -1,
                           target: model.previousChapter, identifier: "reader.previousChapter")
             HStack(spacing: 8) {
-                Text("\(model.pages.isEmpty ? 0 : model.index + 1)")
+                Text("\(model.pages.isEmpty ? 0 : previewPageIndex + 1)")
                     .font(.subheadline.weight(.semibold).monospacedDigit()).fixedSize()
                     .accessibilityLabel("当前页码")
-                    .accessibilityValue("\(model.pages.isEmpty ? 0 : model.index + 1)")
+                    .accessibilityValue("\(model.pages.isEmpty ? 0 : previewPageIndex + 1)")
                     .accessibilityIdentifier("reader.currentPage")
                 Slider(value: Binding(
-                    get: { Double(model.index) },
+                    get: { Double(scrubbing ? previewPageIndex : model.index) },
                     set: { value in
-                        model.userScrolled()
-                        model.jump(to: Int(value.rounded()))
+                        let page = ReaderScrubPolicy.clamp(Int(value.rounded()), pageCount: model.pages.count)
+                        if scrubbing {
+                            scrubPreviewIndex = page
+                        } else {
+                            commitProgressJump(to: page)
+                        }
                     }), in: 0...Double(max(1, model.pages.count - 1)), step: 1,
                     onEditingChanged: { editing in
-                        scrubbing = editing
-                        if !editing { Task { await model.persist() } }
+                        if editing {
+                            guard ReaderScrubPolicy.canScrub(pageCount: model.pages.count,
+                                                             isLoading: model.isLoadingPages) else { return }
+                            scrubPreviewIndex = model.index
+                            scrubbing = true
+                        } else if scrubbing {
+                            let target = scrubPreviewIndex ?? model.index
+                            scrubbing = false
+                            scrubPreviewIndex = nil
+                            guard scenePhase == .active,
+                                  UIApplication.shared.applicationState == .active else { return }
+                            commitProgressJump(to: target)
+                        }
                     })
                     .disabled(model.pages.count <= 1 || model.isLoadingPages)
                     .accessibilityLabel("阅读进度")
-                    .accessibilityValue("第 \(model.pages.isEmpty ? 0 : model.index + 1) / \(model.pages.count) 页")
+                    .accessibilityValue("第 \(model.pages.isEmpty ? 0 : previewPageIndex + 1) / \(model.pages.count) 页")
                     .accessibilityIdentifier("reader.progress")
                     // While dragging, the page under the thumb rides above it and each page step ticks.
                     .overlay(alignment: .topLeading) {
                         if scrubbing { scrubBubble }
                     }
-                    .sensoryFeedback(.selection, trigger: model.index) { _, _ in scrubbing }
+                    .sensoryFeedback(.selection, trigger: previewPageIndex) { _, _ in scrubbing }
                 Text("\(model.pages.count)")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                     .accessibilityLabel("总页码")
@@ -1966,20 +2087,20 @@ struct SourceReaderView: View {
                     ReaderChapterPanel(
                         model: model,
                         initialTab: panel == .thumbnails ? 1 : 0,
-                        onJump: { page in model.jump(to: page); closePanel() },
+                        onJump: { page in model.jumpExplicit(to: page); closePanel() },
                         onChapter: { chapter in Task {
-                            await model.moveChapter(chapter); closePanel()
+                            await model.moveChapterExplicit(chapter); closePanel()
                         } },
                         onBookmark: { bookmark in Task {
                             if await model.openBookmark(bookmark) { closePanel() }
                         } },
                         onSelectPage: { chapter, page in
                             if chapter.id == model.chapter.id {
-                                model.jump(to: page)
+                                model.jumpExplicit(to: page)
                                 closePanel()
                             } else {
                                 Task {
-                                    await model.moveChapter(chapter, initialPage: page)
+                                    await model.moveChapterExplicit(chapter, initialPage: page)
                                     closePanel()
                                 }
                             }

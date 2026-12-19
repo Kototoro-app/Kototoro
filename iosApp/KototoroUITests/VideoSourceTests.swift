@@ -730,6 +730,55 @@ final class VideoSourceTests: XCTestCase {
         attach(app, "Real CMS playback")
     }
 
+    @MainActor
+    func testVideoEpisodeSelectionExitsOnDoneAndLineChangeWithoutDownloading() throws {
+        try requireFixture()
+        let app = XCUIApplication()
+        app.launch()
+        let title = "视频选集退出 \(Int(Date().timeIntervalSince1970))"
+        importVideoSite(app, url: api, title: title)
+        resetBrowseFilters(app)
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap(); search.typeText(title)
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                      "source.JSON_TVBOX_", title)).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 30), app.debugDescription)
+        source.tap()
+        let work = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                    "source.content.", "测试动画")).firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 30), app.debugDescription)
+        work.tap()
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 20), app.debugDescription)
+        app.openDetailsChapters()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "chapter.")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        row.press(forDuration: 1.2)
+        let choose = app.buttons["选择剧集"].firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 5), app.debugDescription)
+        choose.tap()
+        let select = app.buttons["details.chapters.select"]
+        XCTAssertEqual(select.label, "完成")
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForExistence(timeout: 5))
+        select.tap()
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(select.label, "选择")
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["选择剧集"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["选择剧集"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForExistence(timeout: 5))
+        app.buttons["details.chapters.options"].tap()
+        if !app.buttons["备用"].waitForExistence(timeout: 2) {
+            let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "线路")).firstMatch
+            if line.waitForExistence(timeout: 2) { line.tap() }
+        }
+        tapMenuItem(app, "备用")
+        XCTAssertTrue(app.buttons["details.chapters.downloadSelected"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(select.label, "选择")
+        XCTAssertFalse(app.buttons["player.close"].exists)
+        attach(app, "视频选集退出")
+    }
+
     /// Same Java String hash rule as the shared runtime: positiveHash("item|cms:<id>").
     private func contentId(_ vodId: Int, _ sourceName: String) -> String {
         var hash: Int64 = 1125899906842597

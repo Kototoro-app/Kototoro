@@ -73,6 +73,9 @@ final class SourceDetailsModel: ObservableObject {
     @Published private(set) var content: IosSourceContent
     private var detailsRequest: UUID?
     private var relatedRequest: UUID?
+    private var bookListingRequest: UUID?
+    private var bookListingTask: Task<Void, Never>?
+    private var bookListingBase: IosSourceContent?
     /// The shown details came from the source in this screen, not from the cache or the saved record.
     private var fetched = false
 
@@ -245,8 +248,7 @@ final class SourceDetailsModel: ObservableObject {
     /// A book download finished or was removed: list it by its chapters, or as the download again.
     func relistBooks() {
         guard isNovel, let details else { return }
-        let listed = NovelDownloads.listingBooks(details)
-        if listed !== details { apply(listed) }
+        startBookListing(for: details, force: true)
     }
 
     var isVideo: Bool { content.mediaKind == "VIDEO" }
@@ -278,10 +280,47 @@ final class SourceDetailsModel: ObservableObject {
 
     /// Keeps the chosen line and branch when they still exist.
     private func apply(_ result: IosSourceContent) {
-        details = NovelDownloads.listingBooks(result)
+        show(result)
+        startBookListing(for: result)
+    }
+
+    /// Shows details without starting another listing scan, so expanding books does not rescan itself.
+    private func show(_ result: IosSourceContent) {
+        details = result
         if !lines.contains(selectedLine) { selectedLine = lines.first ?? nil }
         if !branches.contains(selectedBranch) { selectedBranch = branches.first ?? nil }
         rebuildVisibleChapters()
+    }
+
+    /// Scans finished book downloads off the main actor; apply shares one in-flight scan, relistBooks forces one.
+    private func startBookListing(for current: IosSourceContent, force: Bool = false) {
+        if !force, bookListingTask != nil, bookListingBase === current { return }
+        bookListingTask?.cancel()
+        bookListingTask = nil
+        bookListingRequest = nil
+        bookListingBase = nil
+        guard current.mediaKind == "NOVEL", !current.isLocal else { return }
+        let request = UUID()
+        let identity = ContentMarks.key(current)
+        let base = current
+        bookListingRequest = request
+        bookListingBase = base
+        bookListingTask = Task { [weak self] in
+            let listed = await NovelDownloads.listingBooks(base)
+            guard !Task.isCancelled else { return }
+            self?.finishBookListing(listed, request: request, identity: identity, base: base)
+        }
+    }
+
+    /// Applies a background listing only if the same details request is still shown.
+    private func finishBookListing(_ listed: IosSourceContent, request: UUID, identity: String,
+                                   base: IosSourceContent) {
+        guard bookListingRequest == request, bookListingBase === base else { return }
+        bookListingRequest = nil
+        bookListingBase = nil
+        bookListingTask = nil
+        guard let current = details, ContentMarks.key(current) == identity else { return }
+        if listed !== current { show(listed) }
     }
 
     func load() async {
@@ -396,6 +435,7 @@ struct SourceWorkDetailsView: View {
     @State private var destinationDetails: IosSourceContent?
     @State private var browseInitialQuery: String?
     @State private var destinationGlobalSearchQuery: String?
+    @State private var globalSearchQuery = ""
     @State private var isFavourite = false
     @State private var savedElsewhere: IosSourceContent?
 
@@ -964,8 +1004,8 @@ struct SourceWorkDetailsView: View {
             entry.bindNote = nil
             withAnimation { toastMessage = note }
         }
-        .navigationDestination(item: $destinationGlobalSearchQuery) { q in
-            GlobalSearchView(query: .constant(q))
+        .navigationDestination(item: $destinationGlobalSearchQuery) { _ in
+            GlobalSearchView(query: $globalSearchQuery, autoSubmit: true, embedded: true)
         }
         .onChange(of: reading == nil) { _, closed in if closed { Task { await refreshRecords() } } }
         .navigationDestination(isPresented: $showingAllChapters) {
@@ -1357,6 +1397,7 @@ struct SourceWorkDetailsView: View {
                                 }
                             }
                             Button("在全部源搜索【\(author)】") {
+                                globalSearchQuery = author
                                 destinationGlobalSearchQuery = author
                             }
                         }
@@ -1454,6 +1495,7 @@ struct SourceWorkDetailsView: View {
                             }
                         }
                         Button("在全部源搜索【\(author)】") {
+                            globalSearchQuery = author
                             destinationGlobalSearchQuery = author
                         }
                     }
@@ -2293,14 +2335,14 @@ struct PageThumbnailCard: View {
             loadFailed = false
             do {
                 let img = try await ReaderDownloads.image(runtime: runtime, content: content, chapter: chapter, page: page, index: index, cropMargins: false)
+                guard !Task.isCancelled else { return }
                 PageThumbnailStore.shared.putImage(img, key: cacheKey)
                 self.image = img
                 self.isLoading = false
             } catch {
-                if !Task.isCancelled {
-                    self.isLoading = false
-                    self.loadFailed = true
-                }
+                guard !Task.isCancelled else { return }
+                self.isLoading = false
+                self.loadFailed = true
             }
         }
     }
@@ -2321,7 +2363,6 @@ struct ChapterThumbnailsView: View {
     @State private var pages: [IosSourcePage] = []
     @State private var isLoading = false
     @State private var errorText: String?
-    @State private var taskToken = UUID()
 
     private var currentChapterIndex: Int {
         guard let selected = selectedChapter else { return 0 }
@@ -2357,7 +2398,7 @@ struct ChapterThumbnailsView: View {
                         .padding(.horizontal, 24)
                     Button("重试") {
                         if let selected = selectedChapter {
-                            loadPages(for: selected)
+                            Task { await loadPages(for: selected) }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -2401,6 +2442,7 @@ struct ChapterThumbnailsView: View {
                                         onSelectPage(chapter, index)
                                     }
                                 )
+                                .id("\(chapter.id)_\(index)_\(page.url)")
                             }
                         }
                     }
@@ -2441,17 +2483,12 @@ struct ChapterThumbnailsView: View {
         }
         .onAppear {
             if selectedChapter == nil {
-                let initial = initialChapter ?? chapters.first
-                selectedChapter = initial
-                if let initial {
-                    loadPages(for: initial)
-                }
+                selectedChapter = initialChapter ?? chapters.first
             }
         }
-        .onChange(of: selectedChapter?.id) { _, _ in
-            if let chapter = selectedChapter {
-                loadPages(for: chapter)
-            }
+        .task(id: selectedChapter?.id) {
+            guard let chapter = selectedChapter else { return }
+            await loadPages(for: chapter)
         }
     }
 
@@ -2520,29 +2557,26 @@ struct ChapterThumbnailsView: View {
         selectedChapter = chapters[nextIndex]
     }
 
-    private func loadPages(for chapter: IosSourceChapter) {
+    private func loadPages(for chapter: IosSourceChapter) async {
+        guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
         if let initialChapter, chapter.id == initialChapter.id, let initialPages, !initialPages.isEmpty {
             self.pages = initialPages
             self.isLoading = false
             self.errorText = nil
             return
         }
-        let token = UUID()
-        taskToken = token
         isLoading = true
         errorText = nil
         pages = []
-        Task {
-            do {
-                let result = try await ReaderDownloads.pages(runtime: runtime, content: details, chapter: chapter)
-                guard taskToken == token else { return }
-                self.pages = result
-                self.isLoading = false
-            } catch {
-                guard taskToken == token else { return }
-                self.errorText = SourceErrorText.describe(error)
-                self.isLoading = false
-            }
+        do {
+            let result = try await ReaderDownloads.pages(runtime: runtime, content: details, chapter: chapter)
+            guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
+            self.pages = result
+            self.isLoading = false
+        } catch {
+            guard !Task.isCancelled, selectedChapter?.id == chapter.id else { return }
+            self.errorText = SourceErrorText.describe(error)
+            self.isLoading = false
         }
     }
 }

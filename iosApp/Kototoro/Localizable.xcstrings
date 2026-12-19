@@ -1,6 +1,118 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "本页 %lld 部，其他范围已选 %lld 部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected here, %lld selected elsewhere"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本頁 %lld 部，其他範圍已選 %lld 部"
+          }
+        }
+      }
+    },
+    "已按当前规则隐藏 %lld 部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hidden by current filters"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已按目前規則隱藏 %lld 部"
+          }
+        }
+      }
+    },
+    "没有找到作品": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到作品"
+          }
+        }
+      }
+    },
+    "没有找到“%@”。可以调整筛选、重试搜索或管理来源。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results for “%@”. Adjust the filters, try again, or manage sources."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到「%@」。可以調整篩選條件、重新搜尋或管理來源。"
+          }
+        }
+      }
+    },
+    "返回原位": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go back to previous position"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回原位"
+          }
+        }
+      }
+    },
+    "返回第 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to page %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回第 %lld 頁"
+          }
+        }
+      }
+    },
+    "管理来源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage sources"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理來源"
+          }
+        }
+      }
+    },
     "扩展分流已失效，请重试": {
       "localizations": {
         "en": {

@@ -28,31 +28,39 @@ final class GlobalSearchModel: ObservableObject {
     private var task: Task<Void, Never>?
     private static let parallelism = 6
     private var rowIndex: [String: Int] = [:]
+    /// Invalidates in-flight work so a cancelled or replaced search can never write into the current results.
+    private var generation = 0
 
     func search(_ query: String, sources: [IosSource], runtime: IosSources) {
         task?.cancel()
+        generation += 1
+        let token = generation
         submitted = query
         rows = sources.map { Row(source: $0, status: .loading) }
         arrived = []
         rowIndex = Dictionary(uniqueKeysWithValues: sources.enumerated().map { ($0.element.name, $0.offset) })
         completed = 0
         isSearching = !sources.isEmpty
-        task = Task { await run(query, sources: sources, runtime: runtime) }
+        task = Task { await run(query, sources: sources, runtime: runtime, token: token) }
     }
 
     func retryFailed(runtime: IosSources) {
         let failed = rows.filter { if case .failed = $0.status { true } else { false } }.map(\.source)
         guard !failed.isEmpty, !isSearching else { return }
+        task?.cancel()
+        generation += 1
+        let token = generation
         for source in failed { update(source.name, .loading) }
         completed -= failed.count
         isSearching = true
         let query = submitted
-        task = Task { await run(query, sources: failed, runtime: runtime) }
+        task = Task { await run(query, sources: failed, runtime: runtime, token: token) }
     }
 
     func cancel() {
         task?.cancel()
         task = nil
+        generation += 1
         submitted = ""
         rows = []
         arrived = []
@@ -61,17 +69,21 @@ final class GlobalSearchModel: ObservableObject {
         isSearching = false
     }
 
-    private func run(_ query: String, sources: [IosSource], runtime: IosSources) async {
+    private func run(_ query: String, sources: [IosSource], runtime: IosSources, token: Int) async {
         await withTaskGroup(of: (String, Status).self) { group in
             var pending = sources[...]
             func startNext() {
                 guard !Task.isCancelled, let source = pending.popFirst() else { return }
                 group.addTask {
                     do {
+                        try Task.checkCancellation()
                         let found = try await runtime.filteredPage(sourceName: source.name, page: 0, loadedCount: 0,
                                                                    query: query, selection: nil)
+                        try Task.checkCancellation()
                         var seen = Set<String>()
                         return (source.name, .done(found.filter { seen.insert(ContentMarks.key($0)).inserted }))
+                    } catch is CancellationError {
+                        return (source.name, .failed(""))
                     } catch {
                         return (source.name, .failed(SourceErrorText.describe(error)))
                     }
@@ -82,26 +94,40 @@ final class GlobalSearchModel: ObservableObject {
             }
             var buffer: [(String, Status)] = []
             var lastFlush = Date()
+            var firstHitDelivered = false
             for await (name, status) in group {
-                guard !Task.isCancelled else { break }
+                guard !Task.isCancelled, token == generation else {
+                    group.cancelAll()
+                    break
+                }
                 buffer.append((name, status))
+                let hit: Bool
+                if case .done(let works) = status {
+                    hit = !works.isEmpty
+                } else {
+                    hit = false
+                }
                 let now = Date()
-                if buffer.count >= 4 || now.timeIntervalSince(lastFlush) >= 0.15 {
-                    applyBatch(buffer)
+                // The first non-empty hit is shown at once instead of waiting for another response or the batch timer;
+                // later arrivals still batch up to four results or 0.15 s, and every batch keeps browse order.
+                if (hit && !firstHitDelivered) || buffer.count >= 4 || now.timeIntervalSince(lastFlush) >= 0.15 {
+                    applyBatch(buffer, token: token)
+                    if hit { firstHitDelivered = true }
                     buffer.removeAll(keepingCapacity: true)
                     lastFlush = now
                 }
                 startNext()
             }
-            if !Task.isCancelled && !buffer.isEmpty {
-                applyBatch(buffer)
+            if !Task.isCancelled, token == generation, !buffer.isEmpty {
+                applyBatch(buffer, token: token)
                 buffer.removeAll()
             }
         }
-        if !Task.isCancelled { isSearching = false }
+        if !Task.isCancelled, token == generation { isSearching = false }
     }
 
-    private func applyBatch(_ batch: [(String, Status)]) {
+    private func applyBatch(_ batch: [(String, Status)], token: Int) {
+        guard token == generation else { return }
         var found: [(index: Int, row: Row)] = []
         for (name, status) in batch {
             if let index = rowIndex[name] {
@@ -136,11 +162,14 @@ struct GlobalSearchView: View {
     var onSelect: ((IosSourceContent) -> Void)? = nil
     /// Searches `query` as soon as the sources are ready, for a sheet opened on a known title.
     var autoSubmit = false
+    /// Pushed inside an existing navigation stack (author search): no nested stack and no dismiss button.
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var libraryMatches: [IosSourceContent] = []
     @State private var historyMatches: [IosSourceContent] = []
     @State private var scope = Scope.all
     @State private var problemsExpanded = false
+    @State private var didAutoSubmit = false
     @AppStorage("search.recent") private var storedRecent = ""
     @AppStorage("search.kinds") private var hiddenKinds = ""
     @AppStorage("search.pinnedOnly") private var pinnedOnly = false
@@ -152,21 +181,23 @@ struct GlobalSearchView: View {
 
     var body: some View {
         Group {
-            if onSelect == nil { NavigationStack { page } }
+            if onSelect == nil && !embedded { NavigationStack { page } }
             else { page }
         }
         .onSubmit(of: .search) { submit(query) }
         .task(id: "\(sources.isLoading)|\(sources.catalogRevision)|\(sources.runtime != nil)") {
-            if onSelect != nil || autoSubmit, !sources.isLoading, model.submitted.isEmpty { submit(query) }
+            guard onSelect != nil || autoSubmit, !sources.isLoading, sources.runtime != nil,
+                  model.submitted.isEmpty else { return }
+            if embedded {
+                guard !didAutoSubmit else { return }
+                didAutoSubmit = true
+            }
+            submit(query)
         }
         .onChange(of: [hiddenKinds, String(pinnedOnly), String(showAdult)] + targets.map(\.name)) { _, _ in
             if !model.submitted.isEmpty { submit(model.submitted) }
         }
-        .onChange(of: model.submitted) { _, _ in
-            scope = .all
-            problemsExpanded = false
-        }
-        .onDisappear { if onSelect != nil || autoSubmit { model.cancel() } }
+        .onDisappear { if onSelect != nil || (autoSubmit && !embedded) { model.cancel() } }
         .onChange(of: query) { _, value in
             if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 model.cancel()
@@ -207,7 +238,7 @@ struct GlobalSearchView: View {
         .toolbar {
             if onSelect != nil {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-            } else if autoSubmit {
+            } else if autoSubmit && !embedded {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
             ToolbarItem(placement: .topBarTrailing) { filterMenu }
@@ -260,6 +291,9 @@ struct GlobalSearchView: View {
         historyMatches = library.history.map(\.content).filter {
             matches($0)
         }
+        // Every fresh search restarts at the combined view and folds the problem card; retrying failed sources does not.
+        scope = .all
+        problemsExpanded = false
         model.search(value, sources: targets, runtime: runtime)
     }
 
@@ -471,7 +505,35 @@ struct GlobalSearchView: View {
         if model.isSearching && totalFound == 0 {
             ProgressView().frame(maxWidth: .infinity, minHeight: 120)
         } else if !model.isSearching && totalFound == 0 {
-            ContentUnavailableView.search(text: model.submitted)
+            ContentUnavailableView {
+                Label("没有找到作品", systemImage: "magnifyingglass")
+            } description: {
+                Text("没有找到“\(model.submitted)”。可以调整筛选、重试搜索或管理来源。")
+            } actions: {
+                HStack(spacing: 12) {
+                    Menu {
+                        filterOptions
+                    } label: {
+                        Label("筛选", systemImage: "line.3.horizontal.decrease")
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                    .accessibilityIdentifier("search.noResults.filter")
+                    Button("重试", systemImage: "arrow.clockwise") {
+                        if failedRows.isEmpty {
+                            submit(model.submitted)
+                        } else {
+                            model.retryFailed(runtime: runtime)
+                        }
+                    }
+                    .accessibilityIdentifier("search.noResults.retry")
+                    NavigationLink {
+                        SourceCatalogView(library: library, model: sources)
+                    } label: {
+                        Label("管理来源", systemImage: "square.grid.2x2")
+                    }
+                    .accessibilityIdentifier("search.noResults.sources")
+                }
+            }
                 .padding(.top, 24)
                 .accessibilityIdentifier("search.noResults")
         }
@@ -642,21 +704,26 @@ struct GlobalSearchView: View {
         .padding(.horizontal, 20)
     }
 
-    private var filterMenu: some View {
-        Menu {
-            if selectionMediaKind == nil {
-                Section("内容类型") {
-                    ForEach(SourceFilterOption.kinds, id: \.id) { kind in
-                        Toggle(isOn: Binding(get: { !SourceFilterOption.decode(hiddenKinds).contains(kind.id) }, set: { visible in
-                            var hidden = SourceFilterOption.decode(hiddenKinds)
-                            if visible { hidden.remove(kind.id) } else { hidden.insert(kind.id) }
-                            hiddenKinds = SourceFilterOption.encode(hidden)
-                        })) { Label(kind.title, systemImage: kind.icon) }
-                    }
+    @ViewBuilder
+    private var filterOptions: some View {
+        if selectionMediaKind == nil {
+            Section("内容类型") {
+                ForEach(SourceFilterOption.kinds, id: \.id) { kind in
+                    Toggle(isOn: Binding(get: { !SourceFilterOption.decode(hiddenKinds).contains(kind.id) }, set: { visible in
+                        var hidden = SourceFilterOption.decode(hiddenKinds)
+                        if visible { hidden.remove(kind.id) } else { hidden.insert(kind.id) }
+                        hiddenKinds = SourceFilterOption.encode(hidden)
+                    })) { Label(kind.title, systemImage: kind.icon) }
                 }
             }
-            Toggle("仅搜索置顶来源", systemImage: "pin", isOn: $pinnedOnly)
-            Toggle("包含成人内容源", isOn: $showAdult)
+        }
+        Toggle("仅搜索置顶来源", systemImage: "pin", isOn: $pinnedOnly)
+        Toggle("包含成人内容源", isOn: $showAdult)
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            filterOptions
         } label: {
             Label("筛选", systemImage: hiddenKinds.isEmpty && !pinnedOnly && activeCustomSpace == nil
                   ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
