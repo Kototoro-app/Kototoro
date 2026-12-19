@@ -81,6 +81,44 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["内容源"].waitForExistence(timeout: 10))
     }
 
+    /// Every management list is long enough to scroll: pulling down reveals its search drawer, scrolling up
+    /// tucks the drawer away again, and pulling down brings it back with the active tab's own prompt.
+    @MainActor
+    func testManagementSearchDrawerRevealsAndHidesOnEveryTab() async throws {
+        let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: health)) != nil else {
+            throw XCTSkip("Start iosApp/Scripts/serve-cms-fixture.py first")
+        }
+        let repositoryFixture = URLRequest(url: URL(string: "http://127.0.0.1:8766/ui/repo.json")!,
+                                           timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: repositoryFixture)) != nil else {
+            throw XCTSkip("Start iosApp/Scripts/serve-repository-fixture.py first")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication.isolated()
+        app.launch()
+        // 256 CMS sites make both 来源 and 仓库 longer than one screen.
+        importVideoSite(app, url: "http://127.0.0.1:8765/recommendation-sites.json", title: nil)
+        app.openSourceCatalog()
+        let entry = app.buttons["sources.repositories"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), app.debugDescription)
+        entry.tap()
+        let tabs = app.segmentedControls["repository.tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
+        // One four-entry catalog in each of three ecosystems gives 扩展 twelve rows, also longer than one screen.
+        for (title, kind) in [("Mihon", "MIHON"), ("Tsundoku", "TSUNDOKU"), ("Aniyomi", "ANIYOMI")] {
+            addRepository(in: app, address: "http://127.0.0.1:8766/ui/repo.json",
+                          kind: title, expectedKind: kind)
+        }
+        verifySearchDrawer(on: "扩展", in: app)
+        verifySearchDrawer(on: "来源", in: app)
+        verifySearchDrawer(on: "仓库", in: app)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Management search drawer"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     @MainActor
     func testManagementTabsKeepTheActiveSearchQuery() {
         let app = XCUIApplication.isolated()
@@ -215,5 +253,77 @@ final class RepositoryManagementTests: XCTestCase {
         app.openManagementTab("仓库")
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func verifySearchDrawer(on title: String, in app: XCUIApplication) {
+        app.openManagementTab(title)
+        let prompt = switch title {
+        case "扩展": "搜索扩展、来源或语言"
+        case "来源": "搜索来源"
+        default: "搜索仓库"
+        }
+        let search = app.searchFields[prompt]
+        let area = app.windows.firstMatch
+        func visible() -> Bool { search.exists && search.isHittable }
+        func reveal() {
+            for _ in 0..<6 where !visible() {
+                area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+                    .press(forDuration: 0.05,
+                           thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)))
+                _ = waitForSearch(search, visible: true, timeout: 2)
+            }
+            XCTAssertTrue(waitForSearch(search, visible: true),
+                          "Pull down should reveal \(title) search: \(app.debugDescription)")
+        }
+        reveal()
+        for _ in 0..<6 where visible() {
+            area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+                .press(forDuration: 0.05,
+                       thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+            _ = waitForSearch(search, visible: false, timeout: 2)
+        }
+        XCTAssertTrue(waitForSearch(search, visible: false),
+                      "Swiping up should tuck \(title) search away: \(app.debugDescription)")
+        reveal()
+    }
+
+    @MainActor
+    private func addRepository(in app: XCUIApplication, address: String, kind: String, expectedKind: String) {
+        let actions = app.buttons["repository.actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 15), "\(kind): \(app.debugDescription)")
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: actions)
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 30), .completed, "\(kind): \(app.debugDescription)")
+        actions.tap()
+        app.buttons["repository.add"].tap()
+        let field = app.textFields["repository.address"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "\(kind): \(app.debugDescription)")
+        let picker = app.buttons["repository.kind"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "\(kind): \(app.debugDescription)")
+        picker.tap()
+        let option = app.buttons[kind].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5), "\(kind): \(app.debugDescription)")
+        option.tap()
+        field.tap()
+        field.typeText(address)
+        let importButton = app.buttons["repository.import"]
+        importButton.tap()
+        if !field.waitForNonExistence(timeout: 3), importButton.exists, importButton.isEnabled {
+            importButton.tap()
+        }
+        XCTAssertTrue(field.waitForNonExistence(timeout: 30), "\(kind) import did not finish: \(app.debugDescription)")
+        let status = app.staticTexts["repository.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "\(expectedKind): \(app.debugDescription)")
+        XCTAssertTrue(status.label.contains("已添加"), "\(expectedKind): \(status.label)")
+    }
+
+    @MainActor
+    private func waitForSearch(_ search: XCUIElement, visible: Bool, timeout: TimeInterval = 4) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if (search.exists && search.isHittable) == visible { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return (search.exists && search.isHittable) == visible
     }
 }

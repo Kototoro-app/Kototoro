@@ -18,7 +18,6 @@ struct RepositoriesView: View {
     @State private var query = ""
     /// [query] once typing pauses; the lists filter on this, so a keystroke does not refilter every page.
     @State private var appliedQuery = ""
-    @State private var searching = false
     @State private var addingRepository = false
     @State private var incomingReview: RepositoryImportResult?
     @State private var importingFile = false
@@ -85,10 +84,10 @@ struct RepositoriesView: View {
             }
     }
 
-    /// Each existing list is a native page, sharing the existing search and filter state.
-    private func page(_ page: Page) -> some View {
+    /// The selected list, sharing the existing search and filter state.
+    private var content: some View {
         List {
-            if page != .repositories { filterSection(for: page) }
+            if tab != .repositories { filterSection(for: tab) }
             if !library.missingSources.isEmpty {
                 Section {
                     NavigationLink { MissingSourcesView() } label: {
@@ -106,29 +105,19 @@ struct RepositoriesView: View {
             if model.error != nil || model.status != nil || model.busy {
                 Section { RepositoryStatusView(model: model) }
             }
-            switch page {
+            switch tab {
             case .extensions: extensionSections
             case .sources: sourceSections
             case .repositories: repositorySections
             }
         }
         .listStyle(.insetGrouped)
-    }
-
-    private var content: some View {
-        TabView(selection: $tab) {
-            ForEach(Page.allCases) { page in
-                self.page(page)
-                    .tag(page)
-                    .accessibilityHidden(tab != page)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
+        .gesture(HorizontalSwipeGesture(canMove: canSwipe, onEnded: swipe))
         .navigationTitle("仓库与扩展")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .automatic),
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
                     prompt: tab == .extensions ? "搜索扩展、来源或语言" : tab == .sources ? "搜索来源" : "搜索仓库")
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .safeAreaBar(edge: .top, spacing: 0) {
             // The order is the usual path: install an extension, switch its sources on, then where they came from.
             // The page opens on the first one.
             Picker("管理内容", selection: $tab.animation()) {
@@ -194,6 +183,21 @@ struct RepositoriesView: View {
             case .failure(let error): model.reportError(error.localizedDescription)
             }
         }
+    }
+
+    /// Adjacent pages move with a horizontal swipe. The first page leaves the back swipe to the navigation
+    /// controller, and the last one leaves left swipes to the repository rows' delete actions.
+    private func canSwipe(_ forward: Bool) -> Bool {
+        if tab == .extensions && !forward { return false }
+        if tab == .repositories && forward { return false }
+        guard let index = Page.allCases.firstIndex(of: tab) else { return false }
+        return Page.allCases.indices.contains(index + (forward ? 1 : -1))
+    }
+
+    private func swipe(_ forward: Bool) {
+        guard canSwipe(forward), let index = Page.allCases.firstIndex(of: tab) else { return }
+        let next = index + (forward ? 1 : -1)
+        withAnimation(.snappy) { tab = Page.allCases[next] }
     }
 
     private func filterSection(for page: Page) -> some View {

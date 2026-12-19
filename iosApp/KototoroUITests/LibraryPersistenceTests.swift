@@ -178,6 +178,7 @@ final class LibraryPersistenceTests: XCTestCase {
         area.swipeDown()
         expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
+        assertSearchDrawer(in: app)
         // Start the first swipe on a real work card, where the old SwiftUI drag
         // could also deliver a tap to the NavigationLink when the finger lifted.
         func swipeAcrossCard(to x: CGFloat) {
@@ -201,6 +202,7 @@ final class LibraryPersistenceTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6)))
         expectation(for: NSPredicate(format: "exists == true AND selected == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
+        assertSearchDrawer(in: app)
 
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favourite."))
             .allElementsBoundByIndex.first { $0.isHittable && $0.frame.midY > all.frame.maxY }
@@ -210,6 +212,38 @@ final class LibraryPersistenceTests: XCTestCase {
         app.navigationBars.buttons["BackButton"].tap()
         XCTAssertTrue(all.waitForExistence(timeout: 10))
         deleteCategories([title], in: app)
+    }
+
+    /// The library's search field is the navigation-bar drawer: pulling down reveals it, scrolling up tucks it
+    /// away, and pulling down again brings it back.
+    private func assertSearchDrawer(in app: XCUIApplication) {
+        let search = app.searchFields["搜索作品库"]
+        let area = app.windows.firstMatch
+        func visible() -> Bool { search.exists && search.isHittable }
+        func wait(for visibility: Bool, timeout: TimeInterval = 3) -> Bool {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if visible() == visibility { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            return visible() == visibility
+        }
+        func reveal() {
+            for _ in 0..<4 where !visible() {
+                area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                    .press(forDuration: 0.05,
+                           thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)))
+                _ = wait(for: true, timeout: 2)
+            }
+            XCTAssertTrue(wait(for: true), "Pull down should reveal the library search: \(app.debugDescription)")
+        }
+        reveal()
+        for _ in 0..<4 where visible() {
+            area.swipeUp()
+            _ = wait(for: false, timeout: 2)
+        }
+        XCTAssertTrue(wait(for: false), "Swiping up should tuck the library search away: \(app.debugDescription)")
+        reveal()
     }
 
     /// Imports a fixture site with 20 works under a run-specific address and favourites all of them into `category`.
