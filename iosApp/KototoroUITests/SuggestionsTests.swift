@@ -818,6 +818,72 @@ final class SuggestionsTests: XCTestCase {
         attach(app, "视频选集播放后返回详情")
     }
 
+    /// Opening a work from the Kototoro page's “为你推荐” records the source's use, which used to empty the grid for a
+    /// moment: the page came back blank until scrolled, or jumped to the top. Each return leaves the card in place.
+    @MainActor
+    func testBrowseSuggestionsKeepPositionAfterReturningFromDetails() async throws {
+        let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: health)) != nil else {
+            throw XCTSkip("Start serve-cms-fixture.py first")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication.isolated()
+        app.launchArguments = ["-suggestions", "YES", "-suggestions_preferred_tags", "动画",
+                               "-suggestions_exclude_tags", "", "-suggestions.updatedAt", "0",
+                               "-browse.local.choice", "local", "-community_enabled", "NO",
+                               "-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list"]
+        app.launch()
+        importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐测试来源")
+        app.terminate()
+        app.launch()
+        // The full page generates the cache the browse page reads.
+        app.openSuggestions()
+        let generated = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "suggestion.")).firstMatch
+        XCTAssertTrue(generated.waitForExistence(timeout: 90), app.debugDescription)
+        app.navigationBars.buttons["BackButton"].tap()
+
+        app.showLocalBrowse()
+        let anyCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "local.suggestion."))
+            .firstMatch
+        if !anyCard.waitForExistence(timeout: 10) {
+            for _ in 0..<12 where !anyCard.exists { app.swipeUp() }
+        }
+        XCTAssertTrue(anyCard.waitForExistence(timeout: 20), app.debugDescription)
+        for _ in 0..<10 where !anyCard.isHittable { app.swipeUp() }
+        XCTAssertTrue(anyCard.isHittable, app.debugDescription)
+        let card = app.buttons[anyCard.identifier]
+        let settled = card.frame.minY
+        attach(app, "Kototoro 页为你推荐")
+
+        enum ReturnWay { case backButton, edgeSwipe, immediate }
+        for way in [ReturnWay.backButton, .edgeSwipe, .immediate] {
+            card.tap()
+            let title = app.staticTexts["details.title"]
+            XCTAssertTrue(title.waitForExistence(timeout: 20), "\(way): \(app.debugDescription)")
+            switch way {
+            case .backButton:
+                // Stay long enough for the details page to record the source's use and refresh the settings.
+                try await Task.sleep(for: .seconds(4))
+                app.navigationBars.buttons["BackButton"].tap()
+            case .edgeSwipe:
+                try await Task.sleep(for: .seconds(3))
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+                let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: end)
+            case .immediate:
+                app.navigationBars.buttons["BackButton"].tap()
+            }
+            XCTAssertTrue(title.waitForNonExistence(timeout: 10), "\(way): \(app.debugDescription)")
+            // Let the transition and any reread finish; no scrolling before the checks.
+            try await Task.sleep(for: .seconds(2))
+            XCTAssertTrue(card.exists, "\(way): the grid must not come back empty. \(app.debugDescription)")
+            XCTAssertTrue(card.isHittable, "\(way): the card must be on screen without scrolling")
+            XCTAssertLessThan(abs(card.frame.minY - settled), 8,
+                              "\(way): the page moved from \(settled) to \(card.frame.minY)")
+            attach(app, "返回后推荐位置 \(way)")
+        }
+    }
+
     @MainActor private func attach(_ app: XCUIApplication, _ name: String) {
         let screenshot = app.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)

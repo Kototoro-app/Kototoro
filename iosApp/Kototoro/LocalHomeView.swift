@@ -48,13 +48,22 @@ struct LocalHomeView: View {
     // MARK: Data
 
     private struct SuggestionSnapshot {
-        let identity: String
+        /// The filters the items were read with; data versions are not part of it, so a background reread keeps
+        /// showing these items instead of collapsing the grid (and the scroll position) until it returns.
+        let filterIdentity: String
         let items: [IosSourceContent]
     }
 
-    private func visibleSuggestions(identity: String) -> [IosSourceContent] {
-        guard suggestionsEnabled, let suggestionSnapshot, suggestionSnapshot.identity == identity else { return [] }
-        return suggestionSnapshot.items.filter(admits)
+    private func visibleSuggestions(filterIdentity: String) -> [IosSourceContent] {
+        guard suggestionsEnabled, let suggestionSnapshot, suggestionSnapshot.filterIdentity == filterIdentity else {
+            return []
+        }
+        // A source switched off since the read drops out at once; the reread it triggers replaces the rest.
+        return suggestionSnapshot.items.filter { item in
+            guard admits(item) else { return false }
+            guard let source = sources.source(named: item.sourceName) else { return true }
+            return sources.isEnabled(source)
+        }
     }
 
     private var history: [IosLibraryEntry] {
@@ -113,8 +122,9 @@ struct LocalHomeView: View {
         // Filter each record list once per body pass instead of once per use.
         let history = self.history
         let updates = self.updates
-        let identity = suggestionIdentity
-        let suggestions = visibleSuggestions(identity: identity)
+        let filterIdentity = suggestionFilterIdentity
+        let reloadIdentity = suggestionReloadIdentity(filterIdentity: filterIdentity)
+        let suggestions = visibleSuggestions(filterIdentity: filterIdentity)
         let entries = heroEntries(history: history, updates: updates, favourites: favourites, suggestions: suggestions)
         let lead = entries.first(where: { $0.key == heroKey }) ?? entries.first
         let updateItems = Array(updates.prefix(Self.updatesLimit))
@@ -133,7 +143,9 @@ struct LocalHomeView: View {
         }
         .padding(.bottom, 24)
         .background(alignment: .top) { if let lead { heroArtwork(lead) } }
-        .task(id: identity) { await loadSuggestions(identity: identity) }
+        .task(id: reloadIdentity) {
+            await loadSuggestions(filterIdentity: filterIdentity, reloadIdentity: reloadIdentity)
+        }
     }
 
     private var emptyNotice: some View {
@@ -336,11 +348,18 @@ struct LocalHomeView: View {
                                  weighSources: weighSources)
     }
 
-    private var suggestionIdentity: String {
+    /// What decides which suggestions are valid: when it changes, the old ones are hidden at once.
+    private var suggestionFilterIdentity: String {
         [String(suggestionsEnabled), String(!showAdult || excludeAdult), preferredTags, excludedTags, preferredSources,
          excludedSources, recommendationLanguage, String(recommendationLanguageOnly), String(communityEnabled),
-         String(weighSources), String(sources.catalogRevision), String(sources.revision),
-         String(library.recordsRevision), String(library.library != nil), kind ?? "ALL"].joined(separator: "|")
+         String(weighSources), kind ?? "ALL"].joined(separator: "|")
+    }
+
+    /// The filters plus the data versions that call for a reread. Source usage metrics (opening a work records one)
+    /// bump `sources.revision` but not `searchSettingsRevision`, so returning from a details page does not reread.
+    private func suggestionReloadIdentity(filterIdentity: String) -> String {
+        [filterIdentity, String(sources.catalogRevision), String(sources.searchSettingsRevision),
+         String(library.recordsRevision), String(library.library != nil)].joined(separator: "|")
     }
 
     private func suggestionsSection(_ suggestions: [IosSourceContent]) -> some View {
@@ -410,20 +429,28 @@ struct LocalHomeView: View {
     }
 
     /// The cached suggestions only: generating them stays with the suggestions page (pull to refresh, schedule).
-    @MainActor private func loadSuggestions(identity: String) async {
-        guard !Task.isCancelled, identity == suggestionIdentity else { return }
+    /// A reread under the same filters keeps the grid's revealed count, so the page keeps its height and position.
+    @MainActor private func loadSuggestions(filterIdentity: String, reloadIdentity: String) async {
+        guard !Task.isCancelled, isCurrent(reloadIdentity) else { return }
         guard suggestionsEnabled, let database = library.library else { suggestionSnapshot = nil; return }
         let kind = kind
         do {
             let items = try await database.suggestions.items(sources: SuggestionsView.candidates(sources),
                                                              settings: suggestionSettings)
-            guard !Task.isCancelled, identity == suggestionIdentity else { return }
-            suggestionSnapshot = SuggestionSnapshot(identity: identity, items: items.filter { kind == nil || $0.mediaKind == kind })
-            suggestionLimit = Self.suggestionBatch
+            guard !Task.isCancelled, isCurrent(reloadIdentity) else { return }
+            let filtersChanged = suggestionSnapshot?.filterIdentity != filterIdentity
+            suggestionSnapshot = SuggestionSnapshot(filterIdentity: filterIdentity,
+                                                    items: items.filter { kind == nil || $0.mediaKind == kind })
+            if filtersChanged { suggestionLimit = Self.suggestionBatch }
         } catch {
-            guard !Task.isCancelled, identity == suggestionIdentity else { return }
-            suggestionSnapshot = nil
+            guard !Task.isCancelled, isCurrent(reloadIdentity) else { return }
+            // A failed reread under the same filters keeps what is shown rather than collapsing the grid.
+            if suggestionSnapshot?.filterIdentity != filterIdentity { suggestionSnapshot = nil }
         }
+    }
+
+    private func isCurrent(_ reloadIdentity: String) -> Bool {
+        reloadIdentity == suggestionReloadIdentity(filterIdentity: suggestionFilterIdentity)
     }
 }
 
