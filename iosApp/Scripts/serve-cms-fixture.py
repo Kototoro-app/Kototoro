@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import urllib.parse
+import zlib
 
 PORT = 8765
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "build" / "cms-fixture"
@@ -66,6 +67,29 @@ def vod(vod_id, name, type_id, type_name, with_play):
 
 CATALOG = [(101, "测试动画", 2, "动画"), (102, "测试电影", 1, "电影")]
 PAGE_TWO_MODE = "off"
+# The browse-return suggestions test: several sites per run, each a full list of works only that run has, under a
+# category of their own so the test can blacklist what the other fixtures (动画/电影) offer. Only the last run asked
+# for answers; sites left over from earlier runs list nothing, so they cannot crowd this run's works out.
+BROWSE_RETURN_SITES = 3
+BROWSE_RETURN_WORKS = 20
+BROWSE_RETURN_TYPE = (9, "回位样本")
+BROWSE_RETURN_RUN = None
+
+
+def browse_return_sites(run):
+    return {"sites": [
+        {"key": f"browse_return_{run}_{site}", "name": f"回位来源{run}-{site}", "type": 1,
+         "api": f"{BASE}/browse-return/{run}/{site}/api.php/provide/vod/"} for site in range(1, BROWSE_RETURN_SITES + 1)
+    ]}
+
+
+def browse_return_catalog(run, site):
+    """Works with titles and IDs unique to the run, so nothing an earlier run opened counts as already known."""
+    if run != BROWSE_RETURN_RUN or not 1 <= site <= BROWSE_RETURN_SITES:
+        return []
+    base = (zlib.crc32(run.encode()) % 900_000 + 100_000) * 1000 + site * 100
+    type_id, type_name = BROWSE_RETURN_TYPE
+    return [(base + i, f"回位{run} {site}-{i:02d}", type_id, type_name) for i in range(1, BROWSE_RETURN_WORKS + 1)]
 CALENDAR_REQUESTS = 0
 
 
@@ -74,7 +98,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
     def do_GET(self):
-        global PAGE_TWO_MODE, CALENDAR_REQUESTS
+        global PAGE_TWO_MODE, CALENDAR_REQUESTS, BROWSE_RETURN_RUN
         url = urllib.parse.urlsplit(self.path)
         if url.path == "/health":
             return self.reply({"ok": True, "calendarRequests": CALENDAR_REQUESTS})
@@ -101,6 +125,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if url.path == "/usage-sites.json":
             params = urllib.parse.parse_qs(url.query)
             return self.reply(usage_sites(params.get("run", [""])[0], params.get("grid") == ["1"]))
+        browse_return = url.path.strip("/").split("/")
+        if browse_return[0] == "browse-return" and len(browse_return) == 3 and browse_return[2] == "sites.json":
+            BROWSE_RETURN_RUN = browse_return[1]
+            return self.reply(browse_return_sites(BROWSE_RETURN_RUN))
+        if (browse_return[0] == "browse-return" and len(browse_return) == 6 and browse_return[2].isdigit()
+                and browse_return[3:] == ["api.php", "provide", "vod"]):
+            return self.cms_list(url, browse_return_catalog(browse_return[1], int(browse_return[2])),
+                                 [BROWSE_RETURN_TYPE])
         if url.path == "/recommendation-sites.json":
             return self.reply({"sites": [
                 {"key": f"recommendation_{i}", "name": f"推荐压力来源 {i}", "type": 1,
@@ -145,6 +177,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                "class": [{"type_id": 1, "type_name": "电影"}, {"type_id": 2, "type_name": "动画"}],
                                "list": items})
         return super().do_GET()
+
+    def cms_list(self, url, catalog, classes):
+        """One page of a MacCMS list, detail (ids) or search (wd) answer over [catalog]; later pages are empty."""
+        query = urllib.parse.parse_qs(url.query)
+        ids = query.get("ids", query.get("id", []))
+        ids = {part for value in ids for part in value.split(",")}
+        words = query.get("wd", [])
+        category = query.get("t", [])
+        page = int(query.get("pg", ["1"])[0])
+        items = [] if page > 1 else [vod(i, n, t, tn, bool(ids)) for i, n, t, tn in catalog
+                                     if (not ids or str(i) in ids) and (not words or words[0] in n) and
+                                     (not category or str(t) == category[0])]
+        return self.reply({"code": 1, "msg": "数据列表", "page": page, "pagecount": 1, "total": len(items),
+                           "class": [{"type_id": t, "type_name": n} for t, n in classes], "list": items})
 
     def do_POST(self):
         if self.path.startswith("/tracking/v0/search/subjects"):

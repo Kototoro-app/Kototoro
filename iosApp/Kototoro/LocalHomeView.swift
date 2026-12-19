@@ -58,11 +58,15 @@ struct LocalHomeView: View {
         guard suggestionsEnabled, let suggestionSnapshot, suggestionSnapshot.filterIdentity == filterIdentity else {
             return []
         }
-        // A source switched off since the read drops out at once; the reread it triggers replaces the rest.
+        // A source switched off, removed or now marked adult since the read drops out at once, by the same source
+        // rules `IosSuggestions.items` applies (only catalogued, enabled sources; adult ones unless allowed); the
+        // reread it triggers replaces the rest. Before the catalog's first load nothing can be judged yet.
+        let excludeNsfw = !showAdult || excludeAdult
+        let catalogLoaded = sources.catalogRevision > 0
         return suggestionSnapshot.items.filter { item in
             guard admits(item) else { return false }
-            guard let source = sources.source(named: item.sourceName) else { return true }
-            return sources.isEnabled(source)
+            guard let source = sources.source(named: item.sourceName) else { return !catalogLoaded }
+            return sources.isEnabled(source) && !(source.isAdult && excludeNsfw)
         }
     }
 

@@ -819,7 +819,8 @@ final class SuggestionsTests: XCTestCase {
     }
 
     /// Opening a work from the Kototoro page's “为你推荐” records the source's use, which used to empty the grid for a
-    /// moment: the page came back blank until scrolled, or jumped to the top. Each return leaves the card in place.
+    /// moment: the page came back blank until scrolled, or jumped to the top. The card is picked deep in the grid,
+    /// past the first revealed batch, so a page that went back to the top cannot pass for one that stayed put.
     @MainActor
     func testBrowseSuggestionsKeepPositionAfterReturningFromDetails() async throws {
         let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
@@ -827,60 +828,130 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
+        // Three sites of 20 works each whose titles and IDs only this run has: nothing earlier runs opened (and so
+        // left in the library or the grid) can be mistaken for them. The other fixtures' 动画/电影 works are
+        // blacklisted so they cannot take this run's places; the fixture's earlier-run sites list nothing.
+        let run = String(UUID().uuidString.prefix(6))
+        let prefix = "回位\(run) "
+        let batch = 24
         let app = XCUIApplication.isolated()
-        app.launchArguments = ["-suggestions", "YES", "-suggestions_preferred_tags", "动画",
-                               "-suggestions_exclude_tags", "", "-suggestions.updatedAt", "0",
+        app.launchArguments = ["-suggestions", "YES", "-suggestions_preferred_tags", "",
+                               "-suggestions_exclude_tags", "动画,电影", "-suggestions.updatedAt", "0",
                                "-browse.local.choice", "local", "-community_enabled", "NO",
                                "-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list"]
         app.launch()
-        importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐测试来源")
+        importVideoSite(app, url: "http://127.0.0.1:8765/browse-return/\(run)/sites.json", title: nil)
         app.terminate()
         app.launch()
         // The full page generates the cache the browse page reads.
         app.openSuggestions()
-        let generated = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "suggestion.")).firstMatch
+        let generated = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                         "suggestion.", prefix)).firstMatch
         XCTAssertTrue(generated.waitForExistence(timeout: 90), app.debugDescription)
         app.navigationBars.buttons["BackButton"].tap()
 
         app.showLocalBrowse()
-        let anyCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "local.suggestion."))
-            .firstMatch
-        if !anyCard.waitForExistence(timeout: 10) {
-            for _ in 0..<12 where !anyCard.exists { app.swipeUp() }
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                     "local.suggestion.", prefix))
+        let more = app.buttons["local.suggestions.more"]
+        let sectionEntry = app.buttons["local.suggestions.all"]
+        let heroTitle = app.descendants(matching: .any)["local.hero.title"]
+        func onScreen(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
+        func scrollDown() {
+            // Held at the end so the list does not fling on: every step moves the page by the drag alone.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)),
+                       withVelocity: .default, thenHoldForDuration: 0.3)
         }
-        XCTAssertTrue(anyCard.waitForExistence(timeout: 20), app.debugDescription)
-        for _ in 0..<10 where !anyCard.isHittable { app.swipeUp() }
-        XCTAssertTrue(anyCard.isHittable, app.debugDescription)
-        let card = app.buttons[anyCard.identifier]
-        let settled = card.frame.minY
-        attach(app, "Kototoro 页为你推荐")
+        /// This run's cards on screen now, in the grid's reading order.
+        func visibleCards() -> [XCUIElement] {
+            cards.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+                .sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+        }
+        func settledMinY(_ element: XCUIElement) async throws -> CGFloat {
+            var last = element.frame.minY
+            for _ in 0..<10 {
+                try await Task.sleep(for: .milliseconds(300))
+                let now = element.frame.minY
+                if abs(now - last) < 0.5 { return now }
+                last = now
+            }
+            return last
+        }
+
+        // Scroll the grid down step by step until it has revealed everything (the “more” button only follows the
+        // last batch), noting this run's cards in the order they come into view.
+        if !cards.firstMatch.waitForExistence(timeout: 10) {
+            for _ in 0..<12 where !cards.firstMatch.exists { scrollDown() }
+        }
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        var order: [String] = []
+        for _ in 0..<60 {
+            for card in visibleCards() where !order.contains(card.identifier) { order.append(card.identifier) }
+            if onScreen(more) { break }
+            scrollDown()
+        }
+        XCTAssertTrue(onScreen(more), "The grid never revealed its last batch. \(app.debugDescription)")
+        XCTAssertGreaterThan(order.count, batch, "Expected more than one batch of this run's works, got \(order.count)")
+
+        // The lowest of this run's cards fully above the “more” button: well past the first batch.
+        let candidates = visibleCards().filter { $0.frame.maxY < more.frame.minY && $0.frame.minY > 120 }
+        guard let pick = candidates.last else {
+            XCTFail("No card above the more button. \(app.debugDescription)")
+            return
+        }
+        let index = try XCTUnwrap(order.firstIndex(of: pick.identifier))
+        XCTAssertGreaterThanOrEqual(index, batch, "The picked card must come after the first \(batch)")
+        let card = app.buttons[pick.identifier]
+        XCTAssertFalse(onScreen(sectionEntry), "The section header must be scrolled away. \(app.debugDescription)")
+        XCTAssertFalse(onScreen(heroTitle), "The page top must be scrolled away. \(app.debugDescription)")
+        let settled = try await settledMinY(card)
+        XCTAssertTrue(card.isHittable, app.debugDescription)
+        attach(app, "Kototoro 页为你推荐第 \(index + 1) 张卡片")
 
         enum ReturnWay { case backButton, edgeSwipe, immediate }
         for way in [ReturnWay.backButton, .edgeSwipe, .immediate] {
             card.tap()
             let title = app.staticTexts["details.title"]
+            let back = app.navigationBars.buttons["BackButton"]
             XCTAssertTrue(title.waitForExistence(timeout: 20), "\(way): \(app.debugDescription)")
+            if way != .immediate {
+                // The episode list follows `load()`, which runs right after the source's use is recorded; the
+                // records and the source settings are refreshed straight after it.
+                let episodes = app.buttons["details.chapters.all"]
+                let ready = NSPredicate(format: "exists == true AND enabled == true")
+                let listed = XCTNSPredicateExpectation(predicate: ready, object: episodes)
+                await fulfillment(of: [listed], timeout: 20)
+                let loading = app.descendants(matching: .any)["details.loading"]
+                XCTAssertTrue(loading.waitForNonExistence(timeout: 10),
+                              "\(way): \(app.debugDescription)")
+                try await Task.sleep(for: .seconds(1))
+            }
             switch way {
-            case .backButton:
-                // Stay long enough for the details page to record the source's use and refresh the settings.
-                try await Task.sleep(for: .seconds(4))
-                app.navigationBars.buttons["BackButton"].tap()
+            case .backButton, .immediate:
+                back.tap()
             case .edgeSwipe:
-                try await Task.sleep(for: .seconds(3))
                 let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
                 let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
                 start.press(forDuration: 0.05, thenDragTo: end)
-            case .immediate:
-                app.navigationBars.buttons["BackButton"].tap()
             }
-            XCTAssertTrue(title.waitForNonExistence(timeout: 10), "\(way): \(app.debugDescription)")
-            // Let the transition and any reread finish; no scrolling before the checks.
-            try await Task.sleep(for: .seconds(2))
-            XCTAssertTrue(card.exists, "\(way): the grid must not come back empty. \(app.debugDescription)")
+            // The details page's back button leaves with the transition; check at once, before any reread could
+            // fill a blank grid back in.
+            XCTAssertTrue(back.waitForNonExistence(timeout: 10), "\(way): \(app.debugDescription)")
+            XCTAssertFalse(title.exists, "\(way): still on the details page")
+            XCTAssertTrue(card.exists, "\(way): the grid came back empty. \(app.debugDescription)")
             XCTAssertTrue(card.isHittable, "\(way): the card must be on screen without scrolling")
             XCTAssertLessThan(abs(card.frame.minY - settled), 8,
                               "\(way): the page moved from \(settled) to \(card.frame.minY)")
+            XCTAssertFalse(onScreen(sectionEntry), "\(way): the page jumped back up")
             attach(app, "返回后推荐位置 \(way)")
+            // Again once the reread the visit triggered has had time to land.
+            try await Task.sleep(for: .seconds(1.8))
+            XCTAssertTrue(card.exists && card.isHittable,
+                          "\(way): the card left after the reread. \(app.debugDescription)")
+            XCTAssertLessThan(abs(card.frame.minY - settled), 8,
+                              "\(way): after the reread the page moved from \(settled) to \(card.frame.minY)")
+            XCTAssertFalse(onScreen(sectionEntry), "\(way): the page jumped back up after the reread")
         }
     }
 
