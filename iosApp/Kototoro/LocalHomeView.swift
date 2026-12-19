@@ -16,7 +16,6 @@ struct LocalHomeView: View {
     @Environment(SourcesModel.self) private var sources
     @Environment(\.openContinueReading) private var openResume
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
 
@@ -171,26 +170,20 @@ struct LocalHomeView: View {
     @ViewBuilder
     private func heroPager(_ entries: [HeroEntry], current: HeroEntry) -> some View {
         if entries.count == 1 {
-            heroView(current, pages: entries)
+            heroView(current, current: current, pages: entries)
         } else {
-            HeroPagerScroll {
-                ForEach(entries) { entry in
-                    heroView(entry, pages: entries)
-                        .containerRelativeFrame(.horizontal)
-                        .id(entry.key)
-                }
+            HeroPagerScroll(items: entries, key: \.key, selection: $heroKey, height: heroHeight) { entry in
+                heroView(entry, current: current, pages: entries)
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroKey = key } }))
-            .frame(height: HeroPagerScroll<EmptyView>.fixedHeight(heroHeight, typeSize: typeSize))
-            .transaction { if reduceMotion { $0.disablesAnimations = true } }
             .accessibilityIdentifier("local.hero.pages")
         }
     }
 
-    private func heroView(_ entry: HeroEntry, pages: [HeroEntry]) -> some View {
+    private func heroView(_ entry: HeroEntry, current: HeroEntry, pages: [HeroEntry]) -> some View {
         let video = entry.content.mediaKind == "VIDEO"
         let index = pages.firstIndex { $0.key == entry.key } ?? 0
+        // Only the page on screen carries the plain identifiers, so tests find one lead and see it turn.
+        let isCurrent = entry.key == current.key
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
@@ -198,6 +191,7 @@ struct LocalHomeView: View {
                 if pages.count > 1 {
                     Spacer(minLength: 0)
                     HeroPageBadge(index: index, count: pages.count)
+                        .accessibilityIdentifier(isCurrent ? "local.hero.position" : "local.hero.position.\(index)")
                 }
             }
             HeroTitleRow(wide: sizeClass == .regular) { _ in
@@ -212,7 +206,7 @@ struct LocalHomeView: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("local.hero.title")
+                .accessibilityIdentifier(isCurrent ? "local.hero.title" : "local.hero.title.\(entry.key)")
                 .accessibilityActions {
                     if pages.indices.contains(index - 1) {
                         Button("上一部") { heroKey = pages[index - 1].key }
@@ -230,7 +224,7 @@ struct LocalHomeView: View {
                                 .frame(minHeight: 32)
                         }
                         .buttonStyle(.glassProminent)
-                        .accessibilityIdentifier("local.hero.resume")
+                        .accessibilityIdentifier(isCurrent ? "local.hero.resume" : "local.hero.resume.\(entry.key)")
                     } else {
                         NavigationLink { SourceDetailsView(runtime: runtime, content: entry.content) } label: {
                             Label("作品详情", systemImage: "chevron.right")
@@ -240,7 +234,7 @@ struct LocalHomeView: View {
                         }
                         .buttonStyle(.glassProminent)
                         .accessibilityLabel(String(localized: "查看《\(entry.content.title)》详情"))
-                        .accessibilityIdentifier("local.hero.details")
+                        .accessibilityIdentifier(isCurrent ? "local.hero.details" : "local.hero.details.\(entry.key)")
                     }
                 }
             }

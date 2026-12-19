@@ -47,27 +47,52 @@ extension View {
     }
 }
 
-/// The paging scroll view of a lead. Large text makes pages taller than the artwork, so the pager then takes its
-/// tallest page's height, which only a non-lazy stack knows.
-struct HeroPagerScroll<Pages: View>: View {
-    @ViewBuilder let pages: () -> Pages
+/// The paging scroll view of a lead: one page per item, as wide as the scroll view, swiped one at a time.
+///
+/// `selection` is the key of the page on screen and the one source of truth for everything drawn from it (artwork,
+/// tint, the page's identifiers): the scroll view writes it as the reader swipes, and writing it (VoiceOver's
+/// “上一部”/“下一部”) scrolls there. It is nil until the scroll view first reports a page, which is then the first.
+///
+/// Each stack carries `scrollTargetLayout()` itself: the scroll view only learns its pages' keys from the layout that
+/// modifier is on, and without them it still pages (`.paging` needs no targets) but never writes `selection`.
+/// Large text makes pages taller than the artwork, so the pager then takes its tallest page's height, which only a
+/// non-lazy stack knows.
+struct HeroPagerScroll<Item, Page: View>: View {
+    let items: [Item]
+    let key: KeyPath<Item, String>
+    @Binding var selection: String?
+    /// The pager's height at ordinary text sizes.
+    let height: CGFloat
+    @ViewBuilder let page: (Item) -> Page
     @Environment(\.dynamicTypeSize) private var typeSize
-
-    /// The height to pin the pager to; nil lets the pages decide.
-    static func fixedHeight(_ height: CGFloat, typeSize: DynamicTypeSize) -> CGFloat? {
-        typeSize >= .xxxLarge ? nil : height
-    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let measuresPages = typeSize >= .xxxLarge
         ScrollView(.horizontal, showsIndicators: false) {
-            Group {
-                if typeSize >= .xxxLarge {
-                    HStack(alignment: .bottom, spacing: 0, content: pages)
-                } else {
-                    LazyHStack(spacing: 0, content: pages)
-                }
+            if measuresPages {
+                HStack(alignment: .bottom, spacing: 0) { pages }
+                    .scrollTargetLayout()
+            } else {
+                LazyHStack(spacing: 0) { pages }
+                    .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $selection)
+        .frame(height: measuresPages ? nil : height)
+        .transaction { if reduceMotion { $0.disablesAnimations = true } }
+        .onChange(of: items.map { $0[keyPath: key] }) { _, keys in
+            // A page that left the list (a refresh, a new order) takes the lead back to the first page instead of
+            // leaving the artwork on the first work while the scroll view still shows another one.
+            if let selection, !keys.contains(selection) { self.selection = keys.first }
+        }
+    }
+
+    /// The ForEach's identity is the pages' scroll target identity, the value `selection` holds.
+    private var pages: some View {
+        ForEach(items, id: key) { item in
+            page(item).containerRelativeFrame(.horizontal)
         }
     }
 }

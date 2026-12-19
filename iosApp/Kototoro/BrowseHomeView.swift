@@ -104,7 +104,6 @@ struct BrowseHomeView: View {
     @Namespace private var zoomNamespace
     @Environment(LibraryModel.self) private var library
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
@@ -754,17 +753,11 @@ struct BrowseHomeView: View {
             if items.count == 1 {
                 heroView(current, current: current, pages: items)
             } else {
-                HeroPagerScroll {
-                    ForEach(items, id: \.key) { item in
-                        heroView(item, current: current, pages: items)
-                            .containerRelativeFrame(.horizontal)
-                            .id(item.key)
-                    }
+                HeroPagerScroll(items: items, key: \.key, selection: $heroSelection, height: heroHeight) { item in
+                    heroView(item, current: current, pages: items)
                 }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: Binding(get: { current.key }, set: { if let key = $0 { heroSelection = key } }))
-                .frame(height: HeroPagerScroll<EmptyView>.fixedHeight(heroHeight, typeSize: typeSize))
-                .transaction { if reduceMotion { $0.disablesAnimations = true } }
+                // Another site, category or day is another lead: a new scroll view, opening on its first page.
+                .id(baseIdentity)
                 .accessibilityIdentifier("browse.hero.pages")
             }
         }

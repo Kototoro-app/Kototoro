@@ -589,12 +589,21 @@ final class SuggestionsTests: XCTestCase {
         let secondPagePattern = #"[^0-9]*2[^0-9]+12[^0-9]*"#
         XCTAssertNotNil(position.label.range(of: firstPagePattern, options: .regularExpression),
                         "Expected page 1 of the 12 fixture works, got: \(position.label)")
+        // The plain identifiers follow the current work, the one the artwork and tint behind the lead are drawn from:
+        // a swipe that only moved the pages would leave them (and the cover) on the first work.
+        let heroTitle = app.descendants(matching: .any).matching(identifier: "browse.hero.title").firstMatch
+        let heroDetails = app.buttons["browse.hero.details"].firstMatch
+        let firstWork = "放送作品 \(fixtureAiringID(index: 1))"
+        let secondWork = "放送作品 \(fixtureAiringID(index: 2))"
+        XCTAssertTrue(heroTitle.label.contains(firstWork), "Expected \(firstWork), got: \(heroTitle.label)")
         app.scrollViews["browse.hero.pages"].swipeLeft()
         let turned = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label MATCHES %@", secondPagePattern), object: position
         )
         await fulfillment(of: [turned], timeout: 5)
-        app.buttons["browse.hero.details"].firstMatch.tap()
+        XCTAssertTrue(heroTitle.label.contains(secondWork), "Expected \(secondWork), got: \(heroTitle.label)")
+        XCTAssertTrue(heroDetails.label.contains(secondWork), "Expected \(secondWork), got: \(heroDetails.label)")
+        heroDetails.tap()
         let search = app.buttons["tracking.searchWork"]
         XCTAssertTrue(search.waitForExistence(timeout: 15), app.debugDescription)
         for _ in 0..<4 where !search.isHittable { app.swipeUp() }
@@ -816,6 +825,66 @@ final class SuggestionsTests: XCTestCase {
         playerControl(app, "player.close").tap()
         XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 10))
         attach(app, "视频选集播放后返回详情")
+    }
+
+    /// Swiping the Kototoro page's lead makes the page on screen the current work, both ways: its position, title and
+    /// button carry the plain identifiers, and the artwork behind the lead is drawn from that same work. The pages used
+    /// to move while the current work (and so the cover) stayed on the first one.
+    @MainActor
+    func testLocalHeroSwipeTurnsTheCurrentWork() async throws {
+        let health = URLRequest(url: URL(string: "http://127.0.0.1:8765/health")!, timeoutInterval: 2)
+        guard (try? await URLSession.shared.data(for: health)) != nil else {
+            throw XCTSkip("Start serve-cms-fixture.py first")
+        }
+        continueAfterFailure = false
+        // Works only this run has, so the lead's “为你推荐” pages are several and none was opened before.
+        let run = String(UUID().uuidString.prefix(6))
+        let prefix = "回位\(run) "
+        let app = XCUIApplication.isolated()
+        app.launchArguments = ["-suggestions", "YES", "-suggestions_preferred_tags", "",
+                               "-suggestions_exclude_tags", "动画,电影", "-suggestions.updatedAt", "0",
+                               "-browse.local.choice", "local", "-community_enabled", "NO",
+                               "-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list"]
+        app.launch()
+        importVideoSite(app, url: "http://127.0.0.1:8765/browse-return/\(run)/sites.json", title: nil)
+        app.terminate()
+        app.launch()
+        // The full page generates the cache the browse page reads.
+        app.openSuggestions()
+        let generated = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+                                                         "suggestion.", prefix)).firstMatch
+        XCTAssertTrue(generated.waitForExistence(timeout: 90), app.debugDescription)
+        app.navigationBars.buttons["BackButton"].tap()
+
+        app.showLocalBrowse()
+        let position = app.staticTexts["local.hero.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 30), app.debugDescription)
+        let title = app.descendants(matching: .any).matching(identifier: "local.hero.title").firstMatch
+        let details = app.buttons["local.hero.details"].firstMatch
+        let firstPage = #"[^0-9]*1[^0-9]+[0-9]+[^0-9]*"#
+        let secondPage = #"[^0-9]*2[^0-9]+[0-9]+[^0-9]*"#
+        XCTAssertNotNil(position.label.range(of: firstPage, options: .regularExpression),
+                        "Expected the first page, got: \(position.label)")
+        XCTAssertTrue(title.exists, app.debugDescription)
+        let firstWork = title.label
+        XCTAssertFalse(firstWork.isEmpty, app.debugDescription)
+
+        app.scrollViews["local.hero.pages"].swipeLeft()
+        let turned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label MATCHES %@", secondPage),
+                                               object: position)
+        await fulfillment(of: [turned], timeout: 5)
+        let secondWork = title.label
+        XCTAssertNotEqual(secondWork, firstWork, "The current work must turn with the page")
+        // Recommendations have no history, so the page's button opens the work's details and names it.
+        XCTAssertTrue(details.exists, app.debugDescription)
+        XCTAssertTrue(details.label.contains(secondWork), "Expected \(secondWork), got: \(details.label)")
+        attach(app, "Kototoro 页头图翻到第 2 部")
+
+        app.scrollViews["local.hero.pages"].swipeRight()
+        let back = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label MATCHES %@", firstPage),
+                                             object: position)
+        await fulfillment(of: [back], timeout: 5)
+        XCTAssertEqual(title.label, firstWork, "Swiping back must make the first work current again")
     }
 
     /// Opening a work from the Kototoro page's “为你推荐” records the source's use, which used to empty the grid for a
