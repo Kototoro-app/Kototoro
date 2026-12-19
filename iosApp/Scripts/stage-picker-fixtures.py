@@ -8,6 +8,8 @@
   * fixture_reader_directory.cbz — scroll-to-panel handoff through a long chapter directory.
   * fixture_details_layout.cbz — long synopsis and chapters for native reading-toolbar visibility.
   * fixture_details_title.cbz — a title far longer than the details header's six-line open budget.
+  * fixture_details_authors.cbz / fixture_details_author_long.cbz — 120 authors, and one very long author name, for
+    the details strip's one-line author column.
   * fixture_title_short.cbz / fixture_title_two_lines.cbz / fixture_title_three_lines.cbz / fixture_title_token.cbz —
     titles that fit the folded line budget, plus one long token with no break opportunity.
   * fixture_reader_horizontal.cbz — horizontal reading direction, zoom and anchored restore.
@@ -163,6 +165,22 @@ for storage in storages:
             "description": "标题折叠回归：折叠三行，展开最多六行。",
         }, ensure_ascii=False))
         archive.writestr("001.png", png(300, 420, (200, 60, 60)))
+    with zipfile.ZipFile(os.path.join(storage, "fixture_details_authors.cbz"), "w") as archive:
+        archive.writestr("index.json", json.dumps({
+            # Far more names than one line holds: the strip shows the first ones and how many others.
+            "title": "多作者紧凑测试",
+            "authors": [f"作者{index:03d}号" for index in range(1, 121)],
+            "description": "作者一栏只占一行，完整名单从作者菜单查看。",
+        }, ensure_ascii=False))
+        archive.writestr("001.png", png(300, 420, (90, 140, 200)))
+    with zipfile.ZipFile(os.path.join(storage, "fixture_details_author_long.cbz"), "w") as archive:
+        archive.writestr("index.json", json.dumps({
+            # One name wider than the whole strip: cut short on its line, read in full from the menu.
+            "title": "长作者名测试",
+            "authors": ["山海来信与远方旅人的相遇之漫长旅途中写下无数故事与眷恋的联合创作工作室"],
+            "description": "长作者名只占一行，完整名字从作者菜单查看。",
+        }, ensure_ascii=False))
+        archive.writestr("001.png", png(300, 420, (140, 90, 200)))
     with zipfile.ZipFile(os.path.join(storage, "fixture_title_short.cbz"), "w") as archive:
         archive.writestr("index.json", json.dumps({
             "title": "短标题",

@@ -451,6 +451,47 @@ final class LocalImportTests: XCTestCase {
     }
 
     @MainActor
+    func testDetailsAuthorsKeepOneLineAndOpenTheWholeList() throws {
+        // However many or long the authors, their column keeps to one line beside the chapters (the strip stays one
+        // row of one height), VoiceOver still reads every name, and the column's menu opens the whole list.
+        for (file, marker, count, last) in [("fixture_details_authors", "多作者紧凑测试", 120, "作者120号"),
+                                            ("fixture_details_author_long", "长作者名测试", 1, "联合创作工作室")] {
+            importFile(source: "LOCAL", file: file, expectImport: false)
+            let work = app.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "source.content.", marker)).firstMatch
+            XCTAssertTrue(work.waitForExistence(timeout: 30), app.debugDescription)
+            work.tap()
+
+            let author = app.buttons["details.meta.author"]
+            let chapters = app.buttons["details.meta.chapters"]
+            XCTAssertTrue(author.waitForExistence(timeout: 20), app.debugDescription)
+            for _ in 0..<4 where !(author.isHittable && chapters.isHittable) { app.swipeUp() }
+            XCTAssertEqual(author.frame.minY, chapters.frame.minY, accuracy: 2, "\(marker): authors left the row")
+            XCTAssertLessThanOrEqual(author.frame.height, chapters.frame.height + 2, "\(marker): authors grew the row")
+            XCTAssertTrue(author.label.contains(last), "\(marker): VoiceOver should read every name: \(author.label)")
+            attach("作者单行：\(marker)")
+
+            author.tap()
+            // iOS 26 menu items keep their label but not their identifier.
+            let allTitle = count > 1 ? "查看全部 \(count) 位作者" : "查看完整作者名"
+            let all = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@",
+                                                       "details.authors.all", allTitle)).firstMatch
+            XCTAssertTrue(all.waitForExistence(timeout: 5), app.debugDescription)
+            all.tap()
+            XCTAssertTrue(app.navigationBars["作者（\(count)）"].waitForExistence(timeout: 10), app.debugDescription)
+            let list = app.descendants(matching: .any)["details.authors.list"].firstMatch
+            XCTAssertTrue(list.waitForExistence(timeout: 5), app.debugDescription)
+            let name = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
+            for _ in 0..<30 where !name.exists { list.swipeUp(velocity: .fast) }
+            XCTAssertTrue(name.exists, "\(marker): the list should hold the last name in full")
+            attach("完整作者名单：\(marker)")
+            app.buttons["完成"].tap()
+            app.terminate()
+            app.launch()
+        }
+    }
+
+    @MainActor
     func testLongDetailsTitleExpandsAndCollapsesWithinTheAndroidLineBudget() throws {
         // The fixture title needs far more than six lines at a phone width; Android folds it at three and opens it
         // to six, never to the whole paragraph, so the read button stays on screen.

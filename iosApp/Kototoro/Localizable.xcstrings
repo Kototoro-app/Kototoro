@@ -7169,6 +7169,22 @@
         }
       }
     },
+    "作者（%lld）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authors (%lld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作者（%lld）"
+          }
+        }
+      }
+    },
     "作者 / 制作": {
       "localizations": {
         "en": {
@@ -11780,6 +11796,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "在全部源搜尋【%@】"
+          }
+        }
+      }
+    },
+    "搜索【%@】": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search for “%@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋【%@】"
+          }
+        }
+      }
+    },
+    "查看全部 %lld 位作者": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %lld authors"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看全部 %lld 位作者"
+          }
+        }
+      }
+    },
+    "查看完整作者名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the full author name"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看完整作者名"
           }
         }
       }

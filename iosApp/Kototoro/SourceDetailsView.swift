@@ -517,6 +517,10 @@ struct SourceWorkDetailsView: View {
     @State private var playing: PlaybackRequest?
     @State private var reading: PlaybackRequest?
     @State private var previewingCover = false
+    /// Every author of the shown work in full, from the authors' menu.
+    @State private var showingAuthors = false
+    /// A search chosen in the full list, run when the list has closed.
+    @State private var pendingAuthorSearch: (author: String, allSources: Bool)?
     @State private var toastMessage: String?
     @State private var destinationBrowse: IosSource?
     @State private var destinationDetails: IosSourceContent?
@@ -1068,6 +1072,16 @@ struct SourceWorkDetailsView: View {
         .sheet(isPresented: $previewingCover) {
             CoverPreviewSheet(runtime: model.runtime, content: shownContent)
         }
+        .sheet(isPresented: $showingAuthors, onDismiss: {
+            // Navigates once the list is gone, so the push does not race the sheet's dismissal.
+            guard let search = pendingAuthorSearch else { return }
+            pendingAuthorSearch = nil
+            searchAuthor(search.author, in: shownContent, allSources: search.allSources)
+        }) {
+            DetailsAuthorsSheet(authors: shownContent.authors) { author, allSources in
+                pendingAuthorSearch = (author, allSources)
+            }
+        }
         .navigationDestination(item: $destinationBrowse) { src in
             SourceBrowseView(runtime: model.runtime, source: src, initialQuery: browseInitialQuery)
         }
@@ -1292,11 +1306,14 @@ struct SourceWorkDetailsView: View {
     }
 
     private func videoMetadataLine(_ shown: IosSourceContent) -> some View {
-        // One row only while every item fits uncompressed; otherwise each takes its own, wrapping line.
+        // One row with every author while it fits; then one row with the first author and how many others; else
+        // each item on its own line (the authors still on one).
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { videoMetadataItems(shown) }
+            HStack(spacing: 12) { videoMetadataItems(shown, compact: false) }
                 .lineLimit(1)
-            VStack(alignment: .leading, spacing: 8) { videoMetadataItems(shown) }
+            HStack(spacing: 12) { videoMetadataItems(shown, compact: true) }
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 8) { videoMetadataItems(shown, compact: false) }
                 .fixedSize(horizontal: false, vertical: true)
         }
         .labelStyle(DetailsInfoLabelStyle())
@@ -1306,11 +1323,11 @@ struct SourceWorkDetailsView: View {
     }
 
     @ViewBuilder
-    private func videoMetadataItems(_ shown: IosSourceContent) -> some View {
+    private func videoMetadataItems(_ shown: IosSourceContent, compact: Bool) -> some View {
         stateItem(shown)
         chapterInfo
         if !shown.authors.isEmpty {
-            authorItem(shown)
+            authorItem(shown, compact: compact)
         }
     }
 
@@ -1485,28 +1502,22 @@ struct SourceWorkDetailsView: View {
         .accessibilityIdentifier("details.favourite")
     }
 
-    private func authorItem(_ shown: IosSourceContent) -> some View {
+    /// [compact] in the one-row form of the video header, so the authors' full width does not push them onto
+    /// lines of their own; either way they keep to one line.
+    private func authorItem(_ shown: IosSourceContent, compact: Bool) -> some View {
         Group {
             if !shown.authors.isEmpty {
                 Menu {
-                    ForEach(shown.authors, id: \.self) { author in
-                        Section(author) {
-                            Button("在当前源搜索【\(author)】") {
-                                if let src = sources.source(named: shown.sourceName) {
-                                    destinationBrowse = src
-                                    browseInitialQuery = author
-                                }
-                            }
-                            Button("在全部源搜索【\(author)】") {
-                                globalSearchQuery = author
-                                destinationGlobalSearchQuery = author
-                            }
-                        }
-                    }
+                    authorMenu(shown)
                 } label: {
-                    Label(shown.authors.joined(separator: "、"), systemImage: "person.circle")
+                    Label {
+                        DetailsAuthorsText(authors: shown.authors, compact: compact)
+                    } icon: {
+                        Image(systemName: "person.circle")
+                    }
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("details.header.author")
             } else {
                 Label("佚名", systemImage: "person.circle").foregroundStyle(.secondary)
             }
@@ -1574,37 +1585,51 @@ struct SourceWorkDetailsView: View {
     private var metaDivider: some View { DetailsMetaDivider() }
 
     private func metaColumn<Detail: View>(_ caption: LocalizedStringKey, value: String, opensList: Bool = false,
-                                          valueLines: Int = 1,
                                           @ViewBuilder detail: @escaping () -> Detail) -> some View {
-        DetailsMetaColumn(caption: caption, value: value, opensList: opensList, valueLines: valueLines, detail: detail)
+        DetailsMetaColumn(caption: caption, value: value, opensList: opensList, detail: detail)
     }
 
+    /// One line whatever the names (see `DetailsAuthorsText`); its menu searches each author by the full name and
+    /// opens the whole list.
     @ViewBuilder
     private func authorColumn(_ shown: IosSourceContent) -> some View {
-        let value = shown.authors.isEmpty ? String(localized: "佚名") : shown.authors.joined(separator: String(localized: "、"))
         if shown.authors.isEmpty {
-            metaColumn("作者", value: value) { EmptyView() }
+            metaColumn("作者", value: String(localized: "佚名")) { EmptyView() }
         } else {
             Menu {
-                ForEach(shown.authors, id: \.self) { author in
-                    Section(author) {
-                        Button("在当前源搜索【\(author)】") {
-                            if let src = sources.source(named: shown.sourceName) {
-                                destinationBrowse = src
-                                browseInitialQuery = author
-                            }
-                        }
-                        Button("在全部源搜索【\(author)】") {
-                            globalSearchQuery = author
-                            destinationGlobalSearchQuery = author
-                        }
-                    }
-                }
+                authorMenu(shown)
             } label: {
-                metaColumn("作者", value: value, valueLines: 2) { EmptyView() }
+                DetailsMetaColumn(caption: "作者", value: "", opensList: true, authors: shown.authors) { EmptyView() }
             }
             .buttonStyle(.plain)
+            .detailsMetaFlexible()
             .accessibilityIdentifier("details.meta.author")
+        }
+    }
+
+    /// The authors' menu, in the strip and in the video header: the whole list, then each author's searches.
+    @ViewBuilder
+    private func authorMenu(_ shown: IosSourceContent) -> some View {
+        // Typed, so both titles are looked up in the string catalog rather than shown as they are.
+        let title: LocalizedStringKey = shown.authors.count > 1 ? "查看全部 \(shown.authors.count) 位作者" : "查看完整作者名"
+        Button(title, systemImage: "person.2") { showingAuthors = true }
+            .accessibilityIdentifier("details.authors.all")
+        // A few authors' searches here; everyone else's in the full list, so the menu stays short.
+        ForEach(DetailsAuthorsSummary.menuAuthors(shown.authors), id: \.self) { author in
+            Section(author) {
+                Button("在当前源搜索【\(author)】") { searchAuthor(author, in: shown, allSources: false) }
+                Button("在全部源搜索【\(author)】") { searchAuthor(author, in: shown, allSources: true) }
+            }
+        }
+    }
+
+    private func searchAuthor(_ author: String, in shown: IosSourceContent, allSources: Bool) {
+        if allSources {
+            globalSearchQuery = author
+            destinationGlobalSearchQuery = author
+        } else if let src = sources.source(named: shown.sourceName) {
+            destinationBrowse = src
+            browseInitialQuery = author
         }
     }
 
@@ -2078,26 +2103,41 @@ struct DetailsTitleText: View {
 
 /// Where the items of the details information strip go: one row while every item fits uncompressed, otherwise two
 /// columns (an item wider than a column takes a whole line), and one item per line at accessibility sizes.
+///
+/// A [flexible] item (the authors) shortens itself on one line to the width it gets, so its full width never splits
+/// the strip: the row holds while the other items fit uncompressed beside an equal share for it, and in two columns it
+/// fits whichever cell it lands in.
 enum DetailsMetaArrangement: Equatable {
     case strip(widths: [CGFloat])
     case rows([[Int]])
 
-    static func resolve(ideals: [CGFloat], width: CGFloat, divider: CGFloat, stacked: Bool) -> DetailsMetaArrangement {
+    static func resolve(ideals: [CGFloat], width: CGFloat, divider: CGFloat, stacked: Bool,
+                        flexible: Set<Int> = []) -> DetailsMetaArrangement {
         if stacked { return .rows(ideals.indices.map { [$0] }) }
         let count = CGFloat(ideals.count)
         let available = width - divider * max(count - 1, 0)
         let needed = ideals.reduce(0, +)
+        let equal = available / max(count, 1)
         if needed <= available {
             // Equal columns, as long as that squeezes no value; else each value plus an equal share of the rest.
-            let equal = available / max(count, 1)
             if ideals.allSatisfy({ $0 <= equal }) { return .strip(widths: ideals.map { _ in equal }) }
             let spare = (available - needed) / count
             return .strip(widths: ideals.map { $0 + spare })
         }
+        let flexibles = ideals.indices.filter(flexible.contains)
+        if !flexibles.isEmpty {
+            // The other items keep their own width; the flexible ones share what is left, at least an equal share.
+            let fixed = ideals.indices.reduce(CGFloat(0)) { flexible.contains($1) ? $0 : $0 + ideals[$1] }
+            let share = (available - fixed) / CGFloat(flexibles.count)
+            if share >= equal {
+                return .strip(widths: ideals.indices.map { flexible.contains($0) ? share : ideals[$0] })
+            }
+        }
         let column = width / 2
         var rows: [[Int]] = []
         var open = false
-        for (index, ideal) in ideals.enumerated() {
+        for (index, full) in ideals.enumerated() {
+            let ideal = flexible.contains(index) ? min(full, column) : full
             if ideal > column {
                 rows.append([index])
                 open = false
@@ -2115,6 +2155,17 @@ enum DetailsMetaArrangement: Equatable {
 
 private struct DetailsMetaDividerKey: LayoutValueKey {
     static let defaultValue = false
+}
+
+/// Marks the information strip's item that shortens itself to the width it gets (see `DetailsMetaArrangement`).
+private struct DetailsMetaFlexibleKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
+extension View {
+    /// On the strip's direct item (the menu or button around a `DetailsMetaColumn` too): the item shortens its value
+    /// on one line, so its full width does not decide where the items go.
+    func detailsMetaFlexible() -> some View { layoutValue(key: DetailsMetaFlexibleKey.self, value: true) }
 }
 
 private struct DetailsMetaArrangementLayout: Layout {
@@ -2147,9 +2198,10 @@ private struct DetailsMetaArrangementLayout: Layout {
         let columns = subviews.indices.filter { !subviews[$0][DetailsMetaDividerKey.self] }
         let dividers = subviews.indices.filter { subviews[$0][DetailsMetaDividerKey.self] }
         let divider = dividers.first.map { subviews[$0].sizeThatFits(.unspecified).width } ?? 0
+        let ideals = columns.map { subviews[$0].sizeThatFits(.unspecified).width }
+        let flexible = Set(columns.indices.filter { subviews[columns[$0]][DetailsMetaFlexibleKey.self] })
         let arrangement = DetailsMetaArrangement.resolve(
-            ideals: columns.map { subviews[$0].sizeThatFits(.unspecified).width },
-            width: width, divider: divider, stacked: stacked)
+            ideals: ideals, width: width, divider: divider, stacked: stacked, flexible: flexible)
         func height(_ column: Int, _ width: CGFloat) -> CGFloat {
             subviews[columns[column]].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         }
@@ -2171,7 +2223,8 @@ private struct DetailsMetaArrangementLayout: Layout {
         case .rows(let rows):
             for (line, row) in rows.enumerated() {
                 if line > 0 { y += 10 }
-                let single = row.count == 1 && (stacked || subviews[columns[row[0]]].sizeThatFits(.unspecified).width > width / 2)
+                // An item alone on its line takes the whole line when it needs more than half, or can use it.
+                let single = row.count == 1 && (stacked || flexible.contains(row[0]) || ideals[row[0]] > width / 2)
                 let cell = single ? width : width / 2
                 var rowHeight: CGFloat = 0
                 for (position, column) in row.enumerated() {
@@ -2207,13 +2260,14 @@ struct DetailsMetaDivider: View {
     }
 }
 
-/// [valueLines] above one marks a value such as several authors that may take as many lines as it needs; values are
-/// never shrunk. At accessibility sizes caption and value pair up on one line, or stack when they do not fit.
+/// Values are never shrunk; a value takes up to two lines (any number at accessibility sizes). [authors], when not
+/// empty, replace [value] with `DetailsAuthorsText`, which keeps to one line whatever the names. At accessibility
+/// sizes caption and value pair up on one line, or stack when they do not fit.
 struct DetailsMetaColumn<Detail: View>: View {
     let caption: LocalizedStringKey
     let value: String
     var opensList = false
-    var valueLines = 1
+    var authors: [String] = []
     @ViewBuilder let detail: () -> Detail
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -2257,12 +2311,118 @@ struct DetailsMetaColumn<Detail: View>: View {
     }
 
     @ViewBuilder private var valueLine: some View {
-        Text(verbatim: value)
-            .font(.headline)
-            .lineLimit(valueLines > 1 || typeSize.isAccessibilitySize ? nil : 2)
+        if authors.isEmpty {
+            Text(verbatim: value)
+                .font(.headline)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+        } else {
+            DetailsAuthorsText(authors: authors).font(.headline)
+        }
         detail()
             .font(.caption2)
             .foregroundStyle(.secondary)
+    }
+}
+
+/// The forms a list of authors takes on one line, from the most complete: every name, then the first few names with
+/// the number of the others ("甲、乙 +3"). The last form is the one cut short when nothing fits: its leading name is
+/// truncated, never the count.
+enum DetailsAuthorsSummary {
+    struct Form: Hashable {
+        let names: String
+        /// The authors not named; shown as "+N".
+        let others: Int
+    }
+
+    static func forms(_ authors: [String], separator: String, leading: Int = 3) -> [Form] {
+        guard let first = authors.first else { return [] }
+        guard authors.count > 1 else { return [Form(names: first, others: 0)] }
+        let partial = stride(from: min(leading, authors.count - 1), through: 1, by: -1).map { count in
+            Form(names: authors.prefix(count).joined(separator: separator), others: authors.count - count)
+        }
+        return [Form(names: authors.joined(separator: separator), others: 0)] + partial
+    }
+
+    /// The authors whose searches the authors' menu offers directly: the first [limit] distinct names, in order.
+    static func menuAuthors(_ authors: [String], limit: Int = 5) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for author in authors where result.count < limit && seen.insert(author).inserted {
+            result.append(author)
+        }
+        return result
+    }
+}
+
+/// Authors on one line, in the longest form that fits the width given (see `DetailsAuthorsSummary`). Its ideal width
+/// is that of every name, or with [compact] that of the shortest form, for a row that should keep the authors beside
+/// other items. VoiceOver reads every name.
+struct DetailsAuthorsText: View {
+    let authors: [String]
+    var compact = false
+
+    var body: some View {
+        let separator = String(localized: "、")
+        let forms = DetailsAuthorsSummary.forms(authors, separator: separator)
+        let shown = compact ? Array(forms.suffix(1)) : forms
+        ViewThatFits(in: .horizontal) {
+            ForEach(shown, id: \.self) { form in
+                HStack(spacing: 4) {
+                    Text(verbatim: form.names)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if form.others > 0 {
+                        Text(verbatim: "+\(form.others)")
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: authors.joined(separator: separator)))
+    }
+}
+
+/// Every author in full, from the authors of a details page: the strip and the video header show them on one line.
+/// With [search], each name offers the source's own search and the search across all sources; [search] only records
+/// the choice, which the presenter runs once the sheet is dismissed.
+struct DetailsAuthorsSheet: View {
+    let authors: [String]
+    var search: ((_ author: String, _ allSources: Bool) -> Void)?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(authors.indices, id: \.self) { index in
+                let author = authors[index]
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(verbatim: author)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let search {
+                        // Borderless: only the icon opens the menu, the name stays free for selecting text.
+                        Menu {
+                            Button("在当前源搜索【\(author)】") { search(author, false); dismiss() }
+                            Button("在全部源搜索【\(author)】") { search(author, true); dismiss() }
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text("搜索【\(author)】"))
+                    }
+                }
+            }
+            .accessibilityIdentifier("details.authors.list")
+            .navigationTitle(Text("作者（\(authors.count)）"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

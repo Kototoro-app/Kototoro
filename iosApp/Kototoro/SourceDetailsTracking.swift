@@ -480,6 +480,8 @@ struct TrackingWorkLanding: View {
     @State private var relatedSelection: TrackingPreviewSelection?
     @State private var entitySelection: TrackingEntitySelection?
     @State private var copied = false
+    /// Every author in full: the strip and the video header show them on one line.
+    @State private var showingAuthors = false
 
     init(entry: SourceDetailsEntry, item: IosTrackingItem, tracking: IosTracking) {
         self.entry = entry
@@ -582,6 +584,7 @@ struct TrackingWorkLanding: View {
         .navigationDestination(item: $relatedSelection) { selection in
             SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
         }
+        .sheet(isPresented: $showingAuthors) { DetailsAuthorsSheet(authors: displayed.authors) }
     }
 
     // MARK: Header
@@ -632,13 +635,19 @@ struct TrackingWorkLanding: View {
                 Color.clear.frame(height: 176)
                 VStack(spacing: 6) {
                     title(centered: true)
+                    // Year and episodes keep their width; the authors take what is left, on one line, and open
+                    // the whole list.
                     HStack(spacing: 12) {
-                        if let year = displayed.year { Text(verbatim: String(year.intValue)) }
+                        if let year = displayed.year { Text(verbatim: String(year.intValue)).fixedSize() }
                         if let total = displayed.totalChapters, total.intValue > 0 {
-                            Text("共 \(total.intValue) 集")
+                            Text("共 \(total.intValue) 集").fixedSize()
                         }
                         if !displayed.authors.isEmpty {
-                            Text(displayed.authors.joined(separator: String(localized: "、")))
+                            Button { showingAuthors = true } label: {
+                                DetailsAuthorsText(authors: displayed.authors)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("tracking.header.author")
                         }
                     }
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -703,9 +712,18 @@ struct TrackingWorkLanding: View {
             DetailsMetaDivider()
             DetailsMetaColumn(caption: "章节", value: total > 0 ? String(total) : "-") { EmptyView() }
             DetailsMetaDivider()
-            DetailsMetaColumn(caption: "作者", value: displayed.authors.isEmpty ? String(localized: "佚名")
-                                : displayed.authors.joined(separator: String(localized: "、")),
-                              valueLines: 2) { EmptyView() }
+            if displayed.authors.isEmpty {
+                DetailsMetaColumn(caption: "作者", value: String(localized: "佚名")) { EmptyView() }
+            } else {
+                Button { showingAuthors = true } label: {
+                    DetailsMetaColumn(caption: "作者", value: "", opensList: true, authors: displayed.authors) {
+                        EmptyView()
+                    }
+                }
+                .buttonStyle(.plain)
+                .detailsMetaFlexible()
+                .accessibilityIdentifier("tracking.meta.author")
+            }
             if let year = displayed.year {
                 DetailsMetaDivider()
                 DetailsMetaColumn(caption: "年份", value: String(year.intValue)) { EmptyView() }
