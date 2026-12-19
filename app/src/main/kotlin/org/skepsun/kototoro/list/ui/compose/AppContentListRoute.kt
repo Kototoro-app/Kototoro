@@ -1,7 +1,9 @@
 package org.skepsun.kototoro.list.ui.compose
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.Text
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.Modifier
+import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -26,7 +28,6 @@ import org.skepsun.kototoro.core.parser.tvbox.TVBoxActionHostActivity
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.util.ShareHelper
-import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.ui.compose.resolveSourceTitleForUi
@@ -63,31 +64,6 @@ private fun <T> eventCollector(block: suspend (T) -> Unit): FlowCollector<T> = F
     block(value)
 }
 
-private data class ContentSelectionModels(
-    val allContentIds: Set<Long>,
-    val selectedModels: List<ContentListModel>,
-)
-
-private fun prepareContentSelectionModels(
-    items: List<ListModel>,
-    selectedIds: Set<Long>,
-): ContentSelectionModels {
-    val allContentIds = linkedSetOf<Long>()
-    val selectedModels = ArrayList<ContentListModel>()
-    items.forEach { item ->
-        if (item is ContentListModel) {
-            allContentIds += item.id
-            if (item.id in selectedIds) {
-                selectedModels += item
-            }
-        }
-    }
-    return ContentSelectionModels(
-        allContentIds = allContentIds,
-        selectedModels = selectedModels,
-    )
-}
-
 @Composable
 fun AppContentListRoute(
     viewModel: ContentListHost,
@@ -100,6 +76,10 @@ fun AppContentListRoute(
     inlineSelectionSupportedActions: Set<SelectionAction>? = null,
     inlineSelectionIncludeContextualActions: Boolean = true,
     selectionControl: ContentSelectionControl? = null,
+    allowGlassSelection: Boolean = false,
+    selectionMode: MutableState<Boolean>? = null,
+    selectionCategory: String? = null,
+    activePage: Boolean = true,
     sharedTransitionEnabled: Boolean = true,
     sharedElementInstanceKey: String? = null,
     isContentTypeFilterVisible: Boolean = true,
@@ -107,7 +87,7 @@ fun AppContentListRoute(
     registerFilterCallback: Boolean = true,
     onRemoveSelection: ((Set<Long>) -> Unit)? = null,
     onShareSelection: ((Set<Long>) -> Unit)? = null,
-    onPinSelection: ((Set<Long>) -> Unit)? = null,
+    onPinSelection: ((Set<Long>, Boolean) -> Unit)? = null,
     onMarkAsCompletedSelection: ((List<ContentListModel>) -> Unit)? = null,
     /**
      * Resolves the stored contents behind the selected cards before an action needs a
@@ -189,7 +169,15 @@ fun AppContentListRoute(
     val pagingIsRefreshing = lazyPagingItems?.loadState?.refresh is LoadState.Loading
     val hasMoreItems by viewModel.hasMoreItems.collectAsStateWithLifecycle()
 
-    var composeSelectionIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    val glass = allowGlassSelection && useGlassSelection()
+    val feedback = LocalSelectionFeedback.current.takeIf { glass }
+    val internalMode = rememberSaveable { mutableStateOf(false) }
+    val mode = selectionMode ?: internalMode
+    var composeSelectionIds by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver<Set<Long>, LongArray>(
+            save = { it.toLongArray() }, restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(emptySet<Long>()) }
     val hapticFeedback = LocalHapticFeedback.current
     var pendingMarkAsCompletedItems by remember { mutableStateOf<List<ContentListModel>?>(null) }
 
@@ -197,9 +185,10 @@ fun AppContentListRoute(
     // route's own chrome reporting is suppressed (exactly one selection bar in the app).
     val usesExternalSelection = selectionControl != null
     val currentSelectionIds = selectionControl?.selectedIds?.value ?: composeSelectionIds
-    fun updateSelection(ids: Set<Long>) {
-        if (usesExternalSelection) {
-            selectionControl?.onSelectionChanged?.invoke(ids)
+    fun updateSelection(ids: Set<Long>, active: Boolean = ids.isNotEmpty()) {
+        if (glass) mode.value = active
+        if (selectionControl != null) {
+            selectionControl.onSelectionChanged(ids)
         } else {
             composeSelectionIds = ids
         }
@@ -237,27 +226,37 @@ fun AppContentListRoute(
     val gridState = retainedPagingState.gridState
     val listState = retainedPagingState.listState
     val detailedListState = retainedPagingState.detailedListState
-    val selectionModels = remember(
-        retainedPagingState.displayedItems,
-        loadedPagingItems,
-        retainedPagingState.displayedPagingItems,
-        currentSelectionIds,
-    ) {
-        prepareContentSelectionModels(
-            if (retainedPagingState.displayedPagingItems == null) {
-                retainedPagingState.displayedItems
-            } else {
-                loadedPagingItems
-            },
-            currentSelectionIds,
+    val displayed = if (retainedPagingState.displayedPagingItems == null) {
+        retainedPagingState.displayedItems
+    } else loadedPagingItems
+    val cards = remember(displayed) {
+        displayed.filterIsInstance<ContentListModel>().associateBy { it.id }
+    }
+    val order = remember(displayed) { ContentSelectionOrder(cards.keys) }
+    // Gesture snapshots are already made of valid keys. Only reconcile against a new dataset,
+    // not against every endpoint of a drag.
+    val actionableSelectionIds = if (!glass && lazyPagingItems != null) {
+        order.reconcile(currentSelectionIds)
+    } else currentSelectionIds
+    val selecting = actionableSelectionIds.isNotEmpty() || glass && mode.value
+    val ready = canReconcileSelection(cards.isNotEmpty(), displayed, lazyPagingItems?.loadState?.refresh)
+    LaunchedEffect(order, activePage, glass, ready) {
+        if (glass && !activePage) updateSelection(emptySet())
+        else if (glass && ready) {
+            val valid = order.reconcile(currentSelectionIds)
+            if (valid !== currentSelectionIds) updateSelection(valid, mode.value)
+        }
+    }
+    val remoteSelection = selectionIsRemote(cards, actionableSelectionIds)
+    val selectedModels by lazy(LazyThreadSafetyMode.NONE) {
+        // Preserve display order for dialogs, but materialize only when an action requests it.
+        cards.values.filter { it.id in actionableSelectionIds }
+    }
+    val chrome = if (glass && selecting) {
+        org.skepsun.kototoro.main.ui.compose.GlassSelectionChrome(
+            actionableSelectionIds, order, cards, selectionCategory,
         )
-    }
-    val selectedModels = selectionModels.selectedModels
-    val actionableSelectionIds = if (lazyPagingItems != null) {
-        currentSelectionIds intersect selectionModels.allContentIds
-    } else {
-        currentSelectionIds
-    }
+    } else null
     val quickFilterRailOverride = remember(quickFilter, context) {
         quickFilter?.let { filter ->
             CompactFilterRailOverrideState(
@@ -286,12 +285,12 @@ fun AppContentListRoute(
         }
     }
 
-    BackHandler(enabled = actionableSelectionIds.isNotEmpty()) {
+    BackHandler(enabled = activePage && selecting) {
         updateSelection(emptySet())
     }
 
     if (!usesExternalSelection) {
-        if (actionableSelectionIds.isNotEmpty()) {
+        if (selecting && activePage) {
             SideEffect {
                 val supportedActions = buildSet {
                     add(SelectionAction.SELECT_ALL)
@@ -315,15 +314,22 @@ fun AppContentListRoute(
                     }
                     add(SelectionAction.FAVOURITE)
                 }
+                val allPinned = onPinSelection != null && actionableSelectionIds.isNotEmpty() &&
+                    actionableSelectionIds.all { cards[it]?.isPinned == true }
                 onTopBarOverrideChanged(
                     ContentSelectionTopBarOverrideState(
+                        glass = chrome,
+                        onDeselectAll = { updateSelection(emptySet(), true) },
+                        onDeselect = { id -> updateSelection(actionableSelectionIds - id, true) },
                         selectedCount = actionableSelectionIds.size,
-                        loadedSelectionCount = selectionModels.allContentIds.size.takeIf { lazyPagingItems != null },
-                        isAllNonLocal = selectedModels.none { it.manga.isLocal },
-                        isSingleSelection = actionableSelectionIds.size == 1,
+                        loadedSelectionCount = cards.keys.size.takeIf { lazyPagingItems != null },
+                        isAllNonLocal = remoteSelection,
+                        isSingleSelection = actionableSelectionIds.size == 1 &&
+                            (!glass || cards[actionableSelectionIds.first()]?.folderSize == 0),
                         showRemoveOption = showRemoveOption,
-                        supportedActions = supportedActions,
-                        allPinned = selectedModels.all { it.isPinned },
+                        supportedActions = inlineSelectionSupportedActions ?: supportedActions,
+                        includeContextualActions = inlineSelectionIncludeContextualActions,
+                        allPinned = allPinned,
                         preferredInlineActions = preferredSelectionInlineActions,
                         removeActionIconRes = removeSelectionActionIconRes,
                         removeActionTitleRes = removeSelectionActionTitleRes,
@@ -338,17 +344,18 @@ fun AppContentListRoute(
                                 onResolveSelectionContents?.invoke(ids) ?: selectedModels.map { it.manga }
                             }
                             // Every action works on the works behind the cards (a folder card is all of its works).
-                            val selectionWorkIds = expandSelectionIds?.invoke(actionableSelectionIds)
-                                ?: actionableSelectionIds
+                            val selectionWorkIds by lazy(LazyThreadSafetyMode.NONE) {
+                                expandSelectionIds?.invoke(actionableSelectionIds) ?: actionableSelectionIds
+                            }
                             when (action) {
                                 SelectionAction.SELECT_ALL -> {
                                     hapticFeedback.performSelectionHapticFeedback()
-                                    updateSelection(selectionModels.allContentIds)
+                                    updateSelection(cards.keys)
                                 }
 
                                 SelectionAction.REMOVE -> {
                                     onRemoveSelection?.invoke(selectionWorkIds)
-                                    updateSelection(emptySet())
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.SHARE -> {
@@ -360,15 +367,15 @@ fun AppContentListRoute(
                                             ShareHelper(context).shareContentLinks(resolveContents(ids))
                                         }
                                     }
-                                    updateSelection(emptySet())
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.FAVOURITE -> {
                                     val ids = selectionWorkIds
                                     coroutineScope.launch {
-                                        appRouter.showFavoriteDialog(resolveContents(ids))
+                                        appRouter.showSelectionCategories(resolveContents(ids), feedback)
                                     }
-                                    updateSelection(emptySet())
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.SAVE -> {
@@ -376,7 +383,7 @@ fun AppContentListRoute(
                                     coroutineScope.launch {
                                         appRouter.showDownloadDialog(resolveContents(ids))
                                     }
-                                    updateSelection(emptySet())
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.EDIT_OVERRIDE -> {
@@ -386,7 +393,7 @@ fun AppContentListRoute(
                                         if (composeSelectionIds != ids) return@launch
                                         if (content != null) {
                                             appRouter.openContentOverrideConfig(content)
-                                            updateSelection(emptySet())
+                                            if (!glass) updateSelection(emptySet())
                                         } else {
                                             Toast.makeText(
                                                 context,
@@ -398,28 +405,33 @@ fun AppContentListRoute(
                                 }
 
                                 SelectionAction.MIGRATE -> {
-                                    appRouter.openMigration(selectionWorkIds.toLongArray())
-                                    updateSelection(emptySet())
+                                    // Favourites selects work and folder keys. Migration looks up stored manga.
+                                    val ids = selectionWorkIds
+                                    coroutineScope.launch {
+                                        val targets = resolveContents(ids).mapTo(linkedSetOf()) { it.id }
+                                        if (targets.isNotEmpty()) appRouter.openMigration(targets.toLongArray())
+                                    }
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.PIN -> {
-                                    onPinSelection?.invoke(selectionWorkIds)
-                                    updateSelection(emptySet())
+                                    onPinSelection?.invoke(selectionWorkIds, !allPinned)
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.MARK_AS_COMPLETED -> {
                                     pendingMarkAsCompletedItems = selectedModels
-                                    updateSelection(emptySet())
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.MOVE_TO_FOLDER -> {
                                     onMoveToFolderSelection?.invoke(selectionWorkIds)
-                                    updateSelection(emptySet())
+                                    if (!glass) updateSelection(emptySet())
                                 }
 
                                 SelectionAction.BIND_TRACKING -> {
                                     onBindTrackingSelection?.invoke(selectionWorkIds)
-                                    updateSelection(emptySet())
+                                    if (!glass) updateSelection(emptySet())
                                 }
                             }
                         },
@@ -436,7 +448,7 @@ fun AppContentListRoute(
     if (emitFilterRailOverride) {
         SideEffect {
             onFilterRailOverrideChanged(
-                if (actionableSelectionIds.isEmpty()) {
+                if (!selecting) {
                     quickFilterRailOverride
                 } else {
                     null
@@ -608,12 +620,15 @@ fun AppContentListRoute(
         loadMoreVisibleThreshold = loadMoreVisibleThreshold,
         gridScale = gridScale,
         selectedItemsIds = actionableSelectionIds,
+        rangeSelection = if (glass && activePage) {
+            GlassListSelection(order, actionableSelectionIds, selecting, ::updateSelection)
+        } else null,
         onPrepareItemTransition = { item, coverBounds ->
         },
         onItemClick = itemClick@{ item ->
-            if (actionableSelectionIds.isNotEmpty()) {
+            if (selecting) {
                 hapticFeedback.performSelectionHapticFeedback()
-                updateSelection(if (item.id in actionableSelectionIds) actionableSelectionIds - item.id else actionableSelectionIds + item.id)
+                updateSelection(actionableSelectionIds.toggleTitle(item.id, glass), true)
             } else {
                 val content = item.toContentWithOverride()
                 if (viewModel.onContentClick(content)) return@itemClick
@@ -655,10 +670,11 @@ fun AppContentListRoute(
             }
         },
         onItemLongClick = { item ->
+            if (glass) hapticFeedback.performSelectionHapticFeedback()
             if (actionableSelectionIds.isEmpty()) {
                 updateSelection(setOf(item.id))
             } else {
-                updateSelection(if (item.id in actionableSelectionIds) actionableSelectionIds - item.id else actionableSelectionIds + item.id)
+                updateSelection(actionableSelectionIds.toggleTitle(item.id, glass), true)
             }
         },
         onClearSelection = { updateSelection(emptySet()) },
@@ -666,7 +682,7 @@ fun AppContentListRoute(
             when (action) {
                 SelectionAction.SELECT_ALL -> {
                     hapticFeedback.performSelectionHapticFeedback()
-                    updateSelection(selectionModels.allContentIds)
+                    updateSelection(cards.keys)
                 }
                 SelectionAction.REMOVE -> {
                     onRemoveSelection?.invoke(expandSelectionIds?.invoke(actionableSelectionIds) ?: actionableSelectionIds)
@@ -707,11 +723,19 @@ fun AppContentListRoute(
             }
         },
         showInlineSelectionTopBar = showInlineSelectionTopBar,
-        loadedSelectionCount = selectionModels.allContentIds.size.takeIf { lazyPagingItems != null },
+        loadedSelectionCount = cards.keys.size.takeIf { lazyPagingItems != null },
         inlineSelectionBarAnimated = inlineSelectionBarAnimated,
         inlineSelectionSupportedActions = inlineSelectionSupportedActions,
         inlineSelectionIncludeContextualActions = inlineSelectionIncludeContextualActions,
-        listHeader = listHeader,
+        listHeader = listHeader?.let { header ->
+            {
+                val inactive = glass && selecting
+                androidx.compose.foundation.layout.Box(Modifier.suppressTransitionInput(inactive)
+                    .then(if (inactive) Modifier.alpha(.56f) else Modifier)) {
+                    header()
+                }
+            }
+        },
         showQuickFilterInline = showQuickFilterInline,
         quickFilterLeadingContent = quickFilterLeadingContent,
         enableItemAnimations = enableItemAnimations,

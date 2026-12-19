@@ -161,6 +161,7 @@ internal fun overrideStateEquivalent(a: TopBarOverrideState?, b: TopBarOverrideS
             filterRailItemsEquivalent(a.items, b.items)
 
         is ContentSelectionTopBarOverrideState -> b is ContentSelectionTopBarOverrideState &&
+            a.glass == b.glass && a.loadedSelectionCount == b.loadedSelectionCount &&
             a.selectedCount == b.selectedCount &&
             a.isAllNonLocal == b.isAllNonLocal &&
             a.isSingleSelection == b.isSingleSelection &&
@@ -232,7 +233,18 @@ data class RouteScopedTopBarMenuActions(
     val actions: List<KototoroTopBarMenuAction>,
 )
 
+data class GlassSelectionChrome(
+    val ids: Set<Long>,
+    val order: org.skepsun.kototoro.list.ui.compose.ContentSelectionOrder,
+    val cards: Map<Long, org.skepsun.kototoro.list.ui.model.ContentListModel>,
+    val category: String? = null,
+    val totalCount: Int = order.ids.size,
+)
+
 data class ContentSelectionTopBarOverrideState(
+    val glass: GlassSelectionChrome? = null,
+    val onDeselectAll: () -> Unit = {},
+    val onDeselect: (Long) -> Unit = {},
     val selectedCount: Int,
     val isAllNonLocal: Boolean,
     val isSingleSelection: Boolean,

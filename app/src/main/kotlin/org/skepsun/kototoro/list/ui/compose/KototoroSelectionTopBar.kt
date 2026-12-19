@@ -99,7 +99,7 @@ fun KototoroSelectionTopBar(
 }
 
 @Composable
-private fun selectionActionPainter(action: SelectionAction, allPinned: Boolean,
+internal fun selectionActionPainter(action: SelectionAction, allPinned: Boolean,
     removeActionIconRes: Int?): androidx.compose.ui.graphics.painter.Painter? = when (action) {
     SelectionAction.SELECT_ALL -> painterResource(R.drawable.ic_select_all)
     SelectionAction.PIN -> painterResource(if (allPinned) R.drawable.ic_unpin else R.drawable.ic_pin)
@@ -146,7 +146,7 @@ private fun defaultInlineSelectionActions(
 }
 
 @Composable
-private fun selectionActionTitle(
+internal fun selectionActionTitle(
     action: SelectionAction,
     allPinned: Boolean,
     removeActionTitleRes: Int?,

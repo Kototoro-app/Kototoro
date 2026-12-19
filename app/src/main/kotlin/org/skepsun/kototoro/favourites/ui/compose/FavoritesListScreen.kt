@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.favourites.ui.compose
 
+import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ fun KototoroFavoritesListScreen(
     onNavigateToDetailsOrigin: ((DetailsOrigin, String?) -> Unit)? = null,
     sharedTransitionEnabled: Boolean = true,
     isActivePage: Boolean = true,
+    categoryTitle: String? = null,
     sortOrders: List<ListSortOrder> = emptyList(),
     selectedSortOrder: ListSortOrder? = null,
     onSortOrderSelected: (ListSortOrder) -> Unit = {},
@@ -93,28 +95,48 @@ fun KototoroFavoritesListScreen(
             onDismiss = { openFolder = null },
         )
     }
+    val glass = org.skepsun.kototoro.list.ui.compose.useGlassSelection()
+    val canSelect = if (glass) {
+        val items by listHost.content.collectAsStateWithLifecycle()
+        remember(items) { items.any { it is ContentListModel } }
+    } else false
+    val messages = org.skepsun.kototoro.list.ui.compose.LocalSelectionFeedback.current.takeIf { glass }
+    val feedback = messages?.let { it::show }
     pendingFolderMove?.let { ids ->
         FavouriteFolderPickerDialog(
             folders = remember(ids) { listHost.folderNames() },
             canRemove = remember(ids) { listHost.isInFolder(ids) },
             onConfirm = { folder ->
-                listHost.moveToFolder(ids, folder)
+                listHost.moveToFolder(ids, folder, feedback)
                 pendingFolderMove = null
             },
             onDismiss = { pendingFolderMove = null },
         )
     }
+    val mode = rememberSaveable(categoryId) { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val sortControl: (@Composable () -> Unit)? = if (sortOrders.isNotEmpty()) {
         {
-            SortOrderControl(
-                sortOrders = sortOrders,
-                videoSortLabels = videoSortLabels,
-                selectedSortOrder = selectedSortOrder,
-                onSortOrderSelected = onSortOrderSelected,
-                compact = true,
-                onReorderClick = if (canReorder) { { orderItems = listHost.orderItems() } } else null,
-                focusRequester = quickFilterFocusRequester,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (glass) {
+                    androidx.compose.material3.TextButton(
+                        enabled = canSelect && !mode.value,
+                        onClick = {
+                            mode.value = true
+                            haptic.performSelectionHapticFeedback()
+                        },
+                    ) { androidx.compose.material3.Text(stringResource(R.string.selection_start)) }
+                }
+                SortOrderControl(
+                    sortOrders = sortOrders,
+                    videoSortLabels = videoSortLabels,
+                    selectedSortOrder = selectedSortOrder,
+                    onSortOrderSelected = onSortOrderSelected,
+                    compact = true,
+                    onReorderClick = if (canReorder) { { orderItems = listHost.orderItems() } } else null,
+                    focusRequester = quickFilterFocusRequester,
+                )
+            }
         }
     } else {
         null
@@ -122,6 +144,10 @@ fun KototoroFavoritesListScreen(
 
     AppContentListRoute(
         viewModel = listHost,
+        allowGlassSelection = true,
+        selectionMode = mode,
+        selectionCategory = categoryTitle,
+        activePage = isActivePage,
         contentPadding = contentPadding,
         appRouter = appRouter,
         // The quick filters narrow the shelf as well as the grid, so they sit above both
@@ -205,9 +231,15 @@ fun KototoroFavoritesListScreen(
         onBindTrackingSelection = onBulkTrackingLinkSelection?.let { open ->
             { entityIds -> open(listHost.resolveSelectionToMangaIds(entityIds)) }
         },
-        onRemoveSelection = { ids -> listHost.removeFromFavourites(ids) },
-        onPinSelection = { ids -> listHost.togglePinned(ids) },
-        onMarkAsCompletedSelection = { items -> listHost.markAsRead(items.map { it.id }) },
+        onRemoveSelection = { ids -> listHost.removeFromFavourites(ids, feedback) },
+        onPinSelection = { ids, pin ->
+            if (glass) listHost.setPinned(ids, pin, feedback) else listHost.togglePinned(ids)
+        },
+        onMarkAsCompletedSelection = { items ->
+            val ids = items.mapTo(linkedSetOf()) { it.id }
+            listHost.markAsRead(if (glass) listHost.expandFolderSelection(ids) else ids,
+                messages?.let { host -> { count -> host.report(R.plurals.selection_completed, count) } })
+        },
         onResolveSelectionContents = { ids -> listHost.resolveSelectedContents(ids) },
         showQuickFilterInline = false,
         enableItemAnimations = false,

@@ -52,6 +52,7 @@ import org.skepsun.kototoro.main.ui.compose.CompactFilterRailOverrideState
 import org.skepsun.kototoro.main.ui.compose.CompactTabsTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
 import org.skepsun.kototoro.list.domain.ListSortOrder
+import org.skepsun.kototoro.list.ui.compose.GlassSelectionMotion
 import androidx.compose.ui.tooling.preview.Preview
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
@@ -60,6 +61,7 @@ import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 @Composable
 internal fun BoxScope.MainTopChrome(
     effectiveTopBarOverrideState: TopBarOverrideState?,
+    selectionMotion: GlassSelectionMotion,
     isLandscapeNavigation: Boolean,
     isLayeredSurface: Boolean,
     chromeSharedTransitionScope: SharedTransitionScope?,
@@ -138,6 +140,8 @@ internal fun BoxScope.MainTopChrome(
 ) {
     val glassMotion = LocalGlassDetailsMotion.current
     val fadeOriginTopChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
+    val selection = selectionMotion.toolbar
+    val displayedOverride = selection ?: effectiveTopBarOverrideState
     val topChromeModifier = Modifier
         .align(if (isLandscapeNavigation) Alignment.TopStart else Alignment.TopCenter)
         .then(if (isLandscapeNavigation) Modifier.fillMaxWidth() else Modifier)
@@ -149,8 +153,9 @@ internal fun BoxScope.MainTopChrome(
             },
         )
         .suppressTransitionInput(fadeOriginTopChrome)
-        .navigationEdgePadding(navigationInsetEdge, visibleStartInsetDp)
-        .offset { androidx.compose.ui.unit.IntOffset(0, effectiveTopBarOffset.toInt()) }
+        // The glass selection header replaces the rail's top controls, including their backdrop.
+        .navigationEdgePadding(navigationInsetEdge, if (selection == null) visibleStartInsetDp else 0.dp)
+        .offset { androidx.compose.ui.unit.IntOffset(0, if (selection == null) effectiveTopBarOffset.toInt() else 0) }
         .onFocusChanged { focusState -> onChromeFocusChanged(focusState.hasFocus) }
         .graphicsLayer {
             val originAlpha = if (fadeOriginTopChrome) {
@@ -166,15 +171,16 @@ internal fun BoxScope.MainTopChrome(
             alpha = chromeAlpha * originAlpha * searchOverlayFadeProvider()
         }
         .onGloballyPositioned { coords -> onTopBarHeightMeasured(coords.size.height) }
+        .then(selectionMotion.headerModifier())
 
-    OriginChromeVisibilityHost(isVisible = { !autoHidden }) {
+    OriginChromeVisibilityHost(isVisible = { selection != null || !autoHidden }) {
         if (
-            effectiveTopBarOverrideState != null &&
-            effectiveTopBarOverrideState !is CompactTabsTopBarOverrideState &&
-            effectiveTopBarOverrideState !is TopBarSegmentedSwitcherState
+            displayedOverride != null &&
+            displayedOverride !is CompactTabsTopBarOverrideState &&
+            displayedOverride !is TopBarSegmentedSwitcherState
         ) {
             MainSelectionTopChrome(
-                effectiveTopBarOverrideState = effectiveTopBarOverrideState,
+                effectiveTopBarOverrideState = displayedOverride,
                 modifier = topChromeModifier,
             )
         } else {
@@ -380,7 +386,9 @@ internal fun MainSelectionTopChrome(
         }
 
         is ContentSelectionTopBarOverrideState -> {
-            org.skepsun.kototoro.list.ui.compose.KototoroSelectionTopBar(
+            if (effectiveTopBarOverrideState.glass != null) {
+                org.skepsun.kototoro.list.ui.compose.GlassSelectionHeader(effectiveTopBarOverrideState, modifier)
+            } else org.skepsun.kototoro.list.ui.compose.KototoroSelectionTopBar(
                 selectedCount = effectiveTopBarOverrideState.selectedCount,
                 isAllNonLocal = effectiveTopBarOverrideState.isAllNonLocal,
                 isSingleSelection = effectiveTopBarOverrideState.isSingleSelection,

@@ -388,6 +388,8 @@ fun KototoroFavoritesHostRoute(
                 }
                 HorizontalPager(
                     state = pagerState,
+                    userScrollEnabled = (effectiveChildTopBarOverrideState as? ContentSelectionTopBarOverrideState)
+                        ?.glass == null,
                     modifier = Modifier.fillMaxSize(),
                     beyondViewportPageCount = if (restoringList || deferAdjacentPages) 0 else 1,
                     key = { page ->
@@ -411,12 +413,16 @@ fun KototoroFavoritesHostRoute(
                         onNavigateToDetailsOrigin = onNavigateToDetailsOrigin,
                         sharedTransitionEnabled = enabled,
                         isActivePage = enabled,
+                        categoryTitle = category.title ?: allFavouritesLabel,
                         sortOrders = ListSortOrder.favourites(category.id),
                         selectedSortOrder = categorySortOrder,
                         onSortOrderSelected = { order -> viewModel.setSortOrder(category.id, order) },
                         onTopBarOverrideChanged = { overrideState ->
                             if (enabled && category.id == activeCategoryId) {
-                                childTopBarOverrideState = overrideState
+                                if (!org.skepsun.kototoro.main.ui.compose.overrideStateEquivalent(
+                                        childTopBarOverrideState, overrideState,
+                                    )
+                                ) childTopBarOverrideState = overrideState
                                 childTopBarOverrideGeneration = activeChildOverrideGeneration
                             }
                         },
