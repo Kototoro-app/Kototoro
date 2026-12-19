@@ -178,7 +178,7 @@ final class LibraryPersistenceTests: XCTestCase {
         area.swipeDown()
         expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
-        assertSearchDrawer(in: app)
+        assertSearchDrawer(in: app, stage: "before category swipes")
         // Start the first swipe on a real work card, where the old SwiftUI drag
         // could also deliver a tap to the NavigationLink when the finger lifted.
         func swipeAcrossCard(to x: CGFloat) {
@@ -202,7 +202,7 @@ final class LibraryPersistenceTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6)))
         expectation(for: NSPredicate(format: "exists == true AND selected == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)
-        assertSearchDrawer(in: app)
+        assertSearchDrawer(in: app, stage: "after returning to All")
 
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "favourite."))
             .allElementsBoundByIndex.first { $0.isHittable && $0.frame.midY > all.frame.maxY }
@@ -215,35 +215,60 @@ final class LibraryPersistenceTests: XCTestCase {
     }
 
     /// The library's search field is the navigation-bar drawer: pulling down reveals it, scrolling up tucks it
-    /// away, and pulling down again brings it back.
-    private func assertSearchDrawer(in app: XCUIApplication) {
+    /// away, and pulling down again brings it back. Every run covers hide → reveal → hide even when the page
+    /// already starts with the field visible, then returns to the top for the caller. [stage] names the paired
+    /// screenshots (top with the field, scrolled without it) used to check the bar's scroll-edge transition.
+    @MainActor
+    private func assertSearchDrawer(in app: XCUIApplication, stage: String) {
         let search = app.searchFields["搜索作品库"]
         let area = app.windows.firstMatch
         func visible() -> Bool { search.exists && search.isHittable }
-        func wait(for visibility: Bool, timeout: TimeInterval = 3) -> Bool {
+        /// Waits for [visibility], then requires it to hold for a moment so a running scroll animation settles.
+        func settle(_ visibility: Bool, timeout: TimeInterval = 3) -> Bool {
             let deadline = Date().addingTimeInterval(timeout)
+            var since: Date?
             while Date() < deadline {
-                if visible() == visibility { return true }
+                if visible() == visibility {
+                    if let since, Date().timeIntervalSince(since) >= 0.6 { return true }
+                    since = since ?? Date()
+                } else {
+                    since = nil
+                }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             }
             return visible() == visibility
         }
-        func reveal() {
+        func reveal(_ message: String) {
             for _ in 0..<4 where !visible() {
                 area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
                     .press(forDuration: 0.05,
                            thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)))
-                _ = wait(for: true, timeout: 2)
+                _ = settle(true, timeout: 2)
             }
-            XCTAssertTrue(wait(for: true), "Pull down should reveal the library search: \(app.debugDescription)")
+            XCTAssertTrue(settle(true), "\(message): \(app.debugDescription)")
         }
-        reveal()
-        for _ in 0..<4 where visible() {
-            area.swipeUp()
-            _ = wait(for: false, timeout: 2)
+        func hide(_ message: String) {
+            for _ in 0..<4 where visible() {
+                area.swipeUp()
+                _ = settle(false, timeout: 2)
+            }
+            XCTAssertTrue(settle(false), "\(message): \(app.debugDescription)")
         }
-        XCTAssertTrue(wait(for: false), "Swiping up should tuck the library search away: \(app.debugDescription)")
-        reveal()
+        reveal("Pull down should reveal the library search")
+        attach(app, "Library search drawer · \(stage) · top")
+        hide("Swiping up should tuck the library search away")
+        attach(app, "Library search drawer · \(stage) · scrolled")
+        reveal("Pulling down again should bring the library search back")
+        hide("Swiping up again should tuck the library search away")
+        reveal("Pull down should restore the library search for the next step")
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     /// Imports a fixture site with 20 works under a run-specific address and favourites all of them into `category`.

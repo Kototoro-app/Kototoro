@@ -1254,7 +1254,9 @@ struct HorizontalSwipeGesture: UIGestureRecognizerRepresentable {
         /// The page's vertical scroll keeps running; any other gesture (a cell's tap) gives way.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            other.view is UIScrollView && other is UIPanGestureRecognizer
+            // Only the scroll view's own scrolling pan; other pans attached to a scroll view keep their exclusivity.
+            guard let scroll = other.view as? UIScrollView else { return false }
+            return other === scroll.panGestureRecognizer
         }
 
         /// When a previous page exists, the edge back swipe waits for this page swipe and moves to that page.

@@ -1,6 +1,9 @@
 import XCTest
 
 final class RepositoryManagementTests: XCTestCase {
+    /// serve-repository-fixture.py's adult-free 24-entry catalog for the scrolling regressions.
+    private static let scrollRepository = "http://127.0.0.1:8766/ui/scroll/repo.json"
+
     /// The ordinary entries (内容源 toolbar, Settings) open one page whose native segmented control swaps the
     /// three lists in place: repeated switching never pushes a screen, and one back leaves the page.
     @MainActor
@@ -89,13 +92,17 @@ final class RepositoryManagementTests: XCTestCase {
         guard (try? await URLSession.shared.data(for: health)) != nil else {
             throw XCTSkip("Start iosApp/Scripts/serve-cms-fixture.py first")
         }
-        let repositoryFixture = URLRequest(url: URL(string: "http://127.0.0.1:8766/ui/repo.json")!,
-                                           timeoutInterval: 2)
+        let repositoryFixture = URLRequest(url: URL(string: Self.scrollRepository)!, timeoutInterval: 2)
         guard (try? await URLSession.shared.data(for: repositoryFixture)) != nil else {
             throw XCTSkip("Start iosApp/Scripts/serve-repository-fixture.py first")
         }
         continueAfterFailure = false
         let app = XCUIApplication.isolated()
+        // isolated() keeps the simulator's saved defaults: pin every list filter to its unfiltered value so a
+        // filter left behind by another run cannot shorten the lists. Adult entries stay hidden (the default);
+        // the scroll catalog has none.
+        app.launchArguments += ["-extensions.filter.scope", "all", "-extensions.filter.ecosystem", "",
+                                "-extensions.filter.languages", "<>", "-sources.showAdult", "NO"]
         app.launch()
         // 256 CMS sites make both 来源 and 仓库 longer than one screen.
         importVideoSite(app, url: "http://127.0.0.1:8765/recommendation-sites.json", title: nil)
@@ -105,18 +112,23 @@ final class RepositoryManagementTests: XCTestCase {
         entry.tap()
         let tabs = app.segmentedControls["repository.tabs"]
         XCTAssertTrue(tabs.waitForExistence(timeout: 15), app.debugDescription)
-        // One four-entry catalog in each of three ecosystems gives 扩展 twelve rows, also longer than one screen.
-        for (title, kind) in [("Mihon", "MIHON"), ("Tsundoku", "TSUNDOKU"), ("Aniyomi", "ANIYOMI")] {
-            addRepository(in: app, address: "http://127.0.0.1:8766/ui/repo.json",
-                          kind: title, expectedKind: kind)
+        // The 24-entry, adult-free scroll catalog in three ecosystems gives 扩展 72 rows, longer than any screen.
+        let kinds = [("Mihon", "MIHON"), ("Tsundoku", "TSUNDOKU"), ("Aniyomi", "ANIYOMI")]
+        for (title, kind) in kinds {
+            addRepository(in: app, address: Self.scrollRepository, kind: title, expectedKind: kind)
         }
-        verifySearchDrawer(on: "扩展", in: app)
-        verifySearchDrawer(on: "来源", in: app)
-        verifySearchDrawer(on: "仓库", in: app)
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Management search drawer"
-        shot.lifetime = .keepAlways
-        add(shot)
+        // Each import is saved under the ecosystem that was picked, not an automatically detected one.
+        app.openManagementTab("仓库")
+        for (_, kind) in kinds {
+            let row = app.buttons["repository.row.\(kind).\(Self.scrollRepository)"]
+            // Repositories kept from earlier runs on a reused simulator may push this row below the fold.
+            for _ in 0..<8 where !row.exists { app.windows.firstMatch.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(kind) repository missing: \(app.debugDescription)")
+        }
+        assertUnfilteredExtensions(in: app, kinds: kinds.map(\.1))
+        verifySearchDrawer(on: "扩展", rows: ["extension.row."], in: app)
+        verifySearchDrawer(on: "来源", rows: ["source.toggle.", "source.site.toggle."], in: app)
+        verifySearchDrawer(on: "仓库", rows: ["repository.row.", "site."], in: app)
     }
 
     @MainActor
@@ -255,8 +267,37 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 10))
     }
 
+    /// The 扩展 tab opens on 全部 status, every type and every language, without adult entries, and lists the
+    /// scroll catalog's first package in each imported ecosystem.
     @MainActor
-    private func verifySearchDrawer(on title: String, in app: XCUIApplication) {
+    private func assertUnfilteredExtensions(in app: XCUIApplication, kinds: [String]) {
+        app.openManagementTab("扩展")
+        let scope = app.segmentedControls["extension.scope"]
+        XCTAssertTrue(scope.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(scope.buttons["全部"].isSelected, "Extension status should be 全部: \(app.debugDescription)")
+        XCTAssertFalse(app.buttons["extension.language.reset"].exists,
+                       "A saved language filter is still active: \(app.debugDescription)")
+        XCTAssertFalse(app.buttons["extension.ecosystem.clear"].exists,
+                       "A saved ecosystem filter is still active: \(app.debugDescription)")
+        let filters = app.buttons["extension.filters"]
+        XCTAssertTrue(filters.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(filters.label.contains("全部类型") && !filters.label.contains("含成人"),
+                      "Type filter should be 全部类型 without adult entries: \(filters.label)")
+        let language = app.descendants(matching: .any)["extension.language"].firstMatch
+        XCTAssertTrue(language.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(language.label.contains("全部语言"), "Language filter should be 全部语言: \(language.label)")
+        for kind in kinds {
+            let row = app.descendants(matching: .any)["extension.row.\(kind):fixture.scroll.e00"]
+            for _ in 0..<12 where !row.exists { app.windows.firstMatch.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "\(kind) catalog rows missing: \(app.debugDescription)")
+        }
+    }
+
+    /// Opens [title], checks its list really is longer than the screen (rows whose identifiers start with one of
+    /// [rows]), then covers hide → reveal → hide of the search drawer, even when the page opens with the field
+    /// already showing. The top and scrolled states are attached as a pair for checking the bar's scroll edge.
+    @MainActor
+    private func verifySearchDrawer(on title: String, rows: [String], in app: XCUIApplication) {
         app.openManagementTab(title)
         let prompt = switch title {
         case "扩展": "搜索扩展、来源或语言"
@@ -266,26 +307,66 @@ final class RepositoryManagementTests: XCTestCase {
         let search = app.searchFields[prompt]
         let area = app.windows.firstMatch
         func visible() -> Bool { search.exists && search.isHittable }
-        func reveal() {
-            for _ in 0..<6 where !visible() {
-                area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
-                    .press(forDuration: 0.05,
-                           thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)))
-                _ = waitForSearch(search, visible: true, timeout: 2)
-            }
-            XCTAssertTrue(waitForSearch(search, visible: true),
-                          "Pull down should reveal \(title) search: \(app.debugDescription)")
+        func pullDown() {
+            area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+                .press(forDuration: 0.05,
+                       thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)))
         }
-        reveal()
-        for _ in 0..<6 where visible() {
+        func pushUp() {
             area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
                 .press(forDuration: 0.05,
                        thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
-            _ = waitForSearch(search, visible: false, timeout: 2)
         }
-        XCTAssertTrue(waitForSearch(search, visible: false),
-                      "Swiping up should tuck \(title) search away: \(app.debugDescription)")
-        reveal()
+        func reveal(_ message: String) {
+            for _ in 0..<6 where !visible() {
+                pullDown()
+                _ = waitForSearch(search, visible: true, timeout: 2)
+            }
+            XCTAssertTrue(waitForSearch(search, visible: true), "\(message) (\(title)): \(app.debugDescription)")
+        }
+        func hide(_ message: String) {
+            for _ in 0..<6 where visible() {
+                pushUp()
+                _ = waitForSearch(search, visible: false, timeout: 2)
+            }
+            XCTAssertTrue(waitForSearch(search, visible: false), "\(message) (\(title)): \(app.debugDescription)")
+        }
+        let matching = app.descendants(matching: .any).matching(NSCompoundPredicate(orPredicateWithSubpredicates:
+            rows.map { NSPredicate(format: "identifier BEGINSWITH %@", $0) }))
+        func visibleRows() -> [String] {
+            matching.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.map(\.identifier)
+        }
+
+        reveal("Pull down should reveal the search")
+        // Back at the top of the list (pull down until the first rows stop changing); 扩展 may have been
+        // scrolled deep while checking each ecosystem's rows.
+        var top = visibleRows()
+        for _ in 0..<30 {
+            pullDown()
+            let now = visibleRows()
+            if now == top { break }
+            top = now
+        }
+        XCTAssertGreaterThanOrEqual(top.count, 3, "\(title) shows too few rows: \(app.debugDescription)")
+        attach(app, "Management search drawer · \(title) · top")
+        hide("Swiping up should tuck the search away")
+        attach(app, "Management search drawer · \(title) · scrolled")
+        // The list moved: the first row on screen at the top is gone, so the page is longer than one screen.
+        let scrolled = visibleRows()
+        XCTAssertFalse(scrolled.isEmpty, "\(title) rows vanished after scrolling: \(app.debugDescription)")
+        XCTAssertNotEqual(scrolled.first, top.first,
+                          "\(title) list did not scroll; it may be shorter than the screen: \(app.debugDescription)")
+        reveal("Pulling down again should bring the search back")
+        hide("Swiping up again should tuck the search away")
+        reveal("Pull down should restore the search for the next tab")
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor
@@ -314,14 +395,23 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(field.waitForNonExistence(timeout: 30), "\(kind) import did not finish: \(app.debugDescription)")
         let status = app.staticTexts["repository.status"]
         XCTAssertTrue(status.waitForExistence(timeout: 10), "\(expectedKind): \(app.debugDescription)")
-        XCTAssertTrue(status.label.contains("已添加"), "\(expectedKind): \(status.label)")
+        // The catalog was read in full: the status names the scroll catalog's 24 entries.
+        XCTAssertTrue(status.label.contains("已添加") && status.label.contains("共 24 个扩展"),
+                      "\(expectedKind): \(status.label)")
     }
 
+    /// Waits until the field's visibility is [visible] and stays so for a moment, letting a scroll settle.
     @MainActor
     private func waitForSearch(_ search: XCUIElement, visible: Bool, timeout: TimeInterval = 4) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
+        var since: Date?
         while Date() < deadline {
-            if (search.exists && search.isHittable) == visible { return true }
+            if (search.exists && search.isHittable) == visible {
+                if let since, Date().timeIntervalSince(since) >= 0.6 { return true }
+                since = since ?? Date()
+            } else {
+                since = nil
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return (search.exists && search.isHittable) == visible
