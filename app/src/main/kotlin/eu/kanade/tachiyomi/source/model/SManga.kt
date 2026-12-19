@@ -92,7 +92,9 @@ interface SManga : Serializable {
     }
 
     enum class ContentRating { SAFE, SUGGESTIVE, ADULT }
-    enum class ReadingMode { RIGHT_TO_LEFT, LEFT_TO_RIGHT, LONG_STRIP }
+    // TachiyomiX 1.7 converts by exact name. Keep the older JVM fields and ordinals
+    // for already-published extensions that use the original names.
+    enum class ReadingMode { RIGHT_TO_LEFT, LEFT_TO_RIGHT, LONG_STRIP, RightToLeft, LeftToRight, LongStrip }
 
     companion object {
         const val UNKNOWN = 0
