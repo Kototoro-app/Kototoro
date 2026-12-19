@@ -516,7 +516,7 @@ class DesktopRepositories(
 
     companion object {
         private fun isLegacyParserPlugin(extension: ExtensionStoreIndex.Extension): Boolean =
-            extension.sources.isEmpty() && extension.resources.jarUrl.isBlank() &&
+            extension.resources.jarUrl.isBlank() &&
                 runCatching { URI(extension.resources.apkUrl).path }.getOrNull()
                     ?.endsWith(".jar", ignoreCase = true) == true
 
