@@ -623,6 +623,100 @@ class DetailsStagedRevealInstrumentedTest {
         }
     }
 
+    @Test
+    @SdkSuppress(minSdkVersion = 31)
+    fun returnBackdropCrossfadesMonotonicallyWithoutDarkDipWhileOpenStaysOpaque() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val revealMillis = mutableFloatStateOf(GlassDetailsMotion.OpenMillis.toFloat())
+        var returning by mutableStateOf(true)
+        val boxBounds = AtomicReference<Rect>()
+        val host = requireNotNull(
+            GlassDetailsMotion.create(
+                style = InterfaceStyle.IOS,
+                preference = ListToDetailsTransition.HERO_EXPAND,
+                reduced = false,
+                animatorScale = 1f,
+                speedPercent = 100,
+            ),
+        )
+
+        val intent = Intent(context, IdleProbeActivity::class.java).putExtra("scene_recovery", true)
+        ActivityScenario.launch<IdleProbeActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    MaterialTheme {
+                        val reveal = remember(host) { DetailsReveal(revealMillis, host) { returning } }
+                        CompositionLocalProvider(LocalDetailsReveal provides reveal) {
+                            Box(
+                                modifier = Modifier
+                                    .size(200.dp)
+                                    .background(Color.White)
+                                    .onGloballyPositioned { boxBounds.set(it.boundsInWindow()) },
+                            ) {
+                                // Mirrors DetailsScreen: dimOrigin scrim behind Artwork backdrop.
+                                Box(Modifier.matchParentSize().dimOrigin(reveal).background(Color.Black))
+                                Box(
+                                    Modifier
+                                        .matchParentSize()
+                                        .detailsReveal(RevealGroup.Artwork)
+                                        .background(Color(0xFF404040)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            instrumentation.waitForIdleSync()
+            val rect = awaitRect(boxBounds)
+
+            fun sampleCenterLuma(): Float {
+                val bitmap = captureWindow(scenario)
+                try {
+                    val x = rect.center.x.toInt().coerceIn(0, bitmap.width - 1)
+                    val y = rect.center.y.toInt().coerceIn(0, bitmap.height - 1)
+                    val pixel = bitmap.getPixel(x, y)
+                    return (
+                        android.graphics.Color.red(pixel) * 0.299f +
+                            android.graphics.Color.green(pixel) * 0.587f +
+                            android.graphics.Color.blue(pixel) * 0.114f
+                        ) / 255f
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+
+            // On Back: settled dark grey (0.25) -> smoothly rises with NO dark dip toward white (1.0).
+            val samples = listOf(450f, 337.5f, 225f, 112.5f, 0f).map { ms ->
+                scenario.onActivity {
+                    returning = true
+                    revealMillis.floatValue = ms
+                }
+                awaitFrames(scenario)
+                sampleCenterLuma()
+            }
+            for (i in 1 until samples.size) {
+                assertTrue(
+                    "Back backdrop luminance must rise monotonically without a dark dip: $samples",
+                    samples[i] > samples[i - 1] + 0.05f,
+                )
+            }
+            assertTrue("Mid-Back should already reveal the bright origin list: $samples", samples[2] in 0.50f..0.85f)
+
+            // On Open: at millis = 225f, Artwork is already 100% opaque (forward reveal unchanged).
+            scenario.onActivity {
+                returning = false
+                revealMillis.floatValue = 225f
+            }
+            awaitFrames(scenario)
+            val openMidLuma = sampleCenterLuma()
+            assertTrue(
+                "Open at 225ms must keep Artwork opaque (expected < 0.35, got $openMidLuma)",
+                openMidLuma < 0.35f,
+            )
+        }
+    }
+
     // Compose exposes the Back label and its clickable parent as separate nodes.
     // Match the action at the button's screen coordinates, including an offset window.
     private fun hasBackAction(toolbar: Rect): Boolean? {
