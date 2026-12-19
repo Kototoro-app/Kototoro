@@ -20,13 +20,15 @@ class DesktopChallengeInterceptorTest {
     private val unsolvable = ClearanceSolver { false }
 
     @Test
-    fun `desktop SDK policy reports ordinary Cloudflare denials as access errors`() {
+    fun `preserved SDK interceptor never receives ordinary Cloudflare errors for its server-only resolver`() {
         for (status in listOf(403, 503)) challenges().use { owner ->
-            val client = OkHttpClient.Builder()
-                .addInterceptor(DesktopChallengeInterceptor(owner, failOnAccessDenied = true, solver = unsolvable))
+            val sdk = eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor { }
+            val client = OkHttpClient.Builder().addInterceptor(sdk)
+                .addInterceptor(DesktopChallengeInterceptor(owner, guardSdkHandler = true, solver = unsolvable))
                 .addInterceptor { chain -> Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                     .code(status).message("ordinary forbidden").header("Server", "cloudflare")
                     .body("fixture".toResponseBody()).build() }.build()
+            assertSame(sdk, client.interceptors.first())
             val failure = assertThrows(IOException::class.java) {
                 client.newCall(Request.Builder().url("https://fixture.invalid/").build()).execute().close()
             }

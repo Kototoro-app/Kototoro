@@ -98,9 +98,9 @@ iOS Mobile JVM、JNI、WKWebView、真机门槛继续独立推进。
 JSONL host 不设置该选项，避免打开缺少确认 UI 的窗口；嵌入方启用后须处理 pending 与取消。
 
 固定 SDK 的 CloudflareInterceptor 调用 FlareSolverr/ServerConfig，并不使用 WebView factory。
-桌面适配通过原 client.newBuilder 用同名桌面实现替换此 interceptor。扩展按简单类名检查、重排
-拦截器时，会移动桌面处理本身，而不会调用服务端配置。仍保留 SDK CookieJar、UA、cache、
-dispatcher、connection pool 与其他拦截器。
+适配通过原 client.newBuilder 保留此 interceptor 的原实例，并在其后加入桌面验证处理，满足再漫画
+等扩展对默认客户端的检查。后置处理拦截未解决的挑战及 SDK 特定的 403/503 响应，避免调用服务器
+配置；保留 SDK CookieJar、UA、cache、dispatcher、connection pool 与其他拦截器。
 不建立第二个 NetworkHelper 或修改第三方 JAR。
 NetworkHelper 是 final 且没有公开 setter，因此版本适配集中于 `DesktopChallengeInterceptor.kt`：
 核对拦截器数量、`client$delegate` / `cloudflareClient$delegate` 的 Lazy 字段类型，然后反射绑定
@@ -111,7 +111,9 @@ NetworkHelper 是 final 且没有公开 setter，因此版本适配集中于 `De
 检测使用 [Cloudflare 官方响应标记](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)
 `cf-mitigated: challenge`；普通 403 / Server: cloudflare 不触发交互。POST 等方法不自动重发。
 SDK 识别的 403/503 + Server: cloudflare/cloudflare-nginx 转为明确的 IOException；验证后的响应仍带
-挑战标记也明确失败。离线 fixture 验证扩展重排后正常响应仍可读取，拒绝响应仍报告验证错误。
+挑战标记也明确失败。若扩展重排真实 SDK 拦截器导致它先遇到拒绝响应，只在检测到其缺失服务器配置类的
+特定异常时结束该请求，并提示用户在浏览器检查访问。离线 fixture 覆盖真实 SDK 类型、扩展重排、正常
+HTTP 响应以及拒绝响应。
 浏览器继承原请求 UA，push 同一 SDK Cookie store，接受后 pull；显式允许交互页面的 HTTP 4xx/5xx
 导航，网络连接错误仍失败。常规 WebView/调试导航保持原行为。自有 loopback 扩展证明请求恢复，
 不是实际 Cloudflare 求解或代表源兼容率证据。

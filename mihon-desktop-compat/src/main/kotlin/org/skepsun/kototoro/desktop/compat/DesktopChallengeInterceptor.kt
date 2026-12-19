@@ -1,10 +1,11 @@
 package org.skepsun.kototoro.desktop.compat
 
 import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor as SdkCloudflareInterceptor
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import okhttp3.Authenticator
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.Response
 import org.skepsun.kototoro.core.network.CloudflareHostCooldown
 import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolver
@@ -14,21 +15,19 @@ import org.skepsun.kototoro.core.network.webview.CloudflareSolveCoordinator
 import java.io.IOException
 import java.net.ProxySelector
 
+/** Preserve the SDK interceptor identity required by extensions; handle its responses in the next stage. */
 /**
- * Replace the server-only handler, rather than guarding it with an adjacent interceptor. Extensions can move it
- * by simple class name when deriving their own client, so the desktop handler must move with that name.
+ * Without a browser component ([challenges] null) the SDK handler is still kept from running: it would otherwise need a
+ * Suwayomi server configuration and fail with a linkage error on the first Cloudflare 403.
  */
 internal fun installDesktopChallengeClient(helper: NetworkHelper, challenges: DesktopBrowserChallenges?): OkHttpClient {
     val original = helper.client
     val builder = original.newBuilder()
-    val matches = builder.interceptors().withIndex().filter { it.value is SdkCloudflareInterceptor }
+    val matches = builder.interceptors().withIndex().filter { it.value is CloudflareInterceptor }
     check(matches.size == 1) { "Pinned SDK client must contain exactly one CloudflareInterceptor" }
-    builder.interceptors()[matches.single().index] = CloudflareInterceptor(challenges)
+    builder.interceptors().add(matches.single().index + 1, DesktopChallengeInterceptor(challenges, guardSdkHandler = true))
     return replaceSdkClient(helper, builder.build())
 }
-
-private class CloudflareInterceptor(challenges: DesktopBrowserChallenges?) :
-    Interceptor by DesktopChallengeInterceptor(challenges, failOnAccessDenied = true)
 
 /**
  * Windows has no system proxy for a JVM application, so Android's proxy settings page hands its selector and credentials
@@ -68,14 +67,14 @@ private fun replaceSdkClient(helper: NetworkHelper, client: OkHttpClient): OkHtt
  */
 internal class DesktopChallengeInterceptor(
     private val challenges: DesktopBrowserChallenges?,
-    private val failOnAccessDenied: Boolean = false,
+    private val guardSdkHandler: Boolean = false,
     private val coordinator: CloudflareSolveCoordinator = CloudflareSolveCoordinator(CloudflareHostCooldown()),
     private val solver: ClearanceSolver = challenges ?: ClearanceSolver { false },
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (challenges == null) {
-            val response = chain.proceed(request)
+            val response = proceedWithSdkLinkageGuard(chain, request)
             if (response.isMihonCloudflareChallenge()) {
                 response.close()
                 throw IOException(DesktopChallengeMessages.text(
@@ -91,7 +90,7 @@ internal class DesktopChallengeInterceptor(
                 "The web verification request was cancelled.",
             ),
         )
-        val response = chain.proceed(request)
+        val response = proceedWithSdkLinkageGuard(chain, request)
         if (!response.isMihonCloudflareChallenge()) {
             if (response.isSuccessful) challenges.reportPassed(request.url)
             return guarded(response)
@@ -135,7 +134,7 @@ internal class DesktopChallengeInterceptor(
             "challenge.error.requestCancelled",
             "The web verification request was cancelled.",
         ))
-        // Do not return an unresolved verification page as source content.
+        // Do not return an unresolved challenge to the SDK's server-only FlareSolverr handler.
         val retried = chain.proceed(request)
         if (retried.isMihonCloudflareChallenge()) {
             retried.close()
@@ -147,9 +146,29 @@ internal class DesktopChallengeInterceptor(
         return guarded(retried)
     }
 
+    private fun proceedWithSdkLinkageGuard(chain: Interceptor.Chain, request: Request): Response {
+        try {
+            return chain.proceed(request)
+        } catch (error: NoClassDefFoundError) {
+            // Some extensions move the real SDK interceptor below this guard in a derived client.
+            // Keep its binary type, but do not let its server-only linkage failure escape as an app error.
+            val origin = error.stackTrace.firstOrNull()
+            if (!guardSdkHandler || error.message != "suwayomi/tachidesk/server/ServerConfigKt" ||
+                origin?.className != CloudflareInterceptor::class.java.name || origin.methodName != "intercept"
+            ) throw error
+            // The SDK threw before handing the response back. Cancel the exchange rather than leaving its body open.
+            chain.call().cancel()
+            throw IOException(DesktopChallengeMessages.text(
+                "challenge.error.sourceRejected",
+                "The source refused this request. Open the source in your browser to check access.",
+            ), error)
+        }
+    }
+
     private fun guarded(response: Response): Response {
-        // Preserve the desktop SDK client's existing error contract for these exact status/header pairs.
-        if (failOnAccessDenied && response.code in setOf(403, 503) &&
+        // These are the exact status/header pairs recognized by the pinned SDK handler. Ordinary errors do
+        // not launch a browser, and must not initialize a Suwayomi server configuration in a desktop session.
+        if (guardSdkHandler && response.code in setOf(403, 503) &&
             response.header("Server") in setOf("cloudflare", "cloudflare-nginx")) {
             response.close()
             throw IOException(DesktopChallengeMessages.text(

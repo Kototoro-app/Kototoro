@@ -68,7 +68,7 @@ object DesktopPlatformProbe {
                     server.createContext("/") { exchange ->
                         val status = exchange.requestURI.path.substring(1).toInt()
                         val body = "fixture".toByteArray()
-                        if (status != 200) exchange.responseHeaders.add("Server", "cloudflare")
+                        if (status in listOf(403, 503)) exchange.responseHeaders.add("Server", "cloudflare")
                         exchange.sendResponseHeaders(status, body.size.toLong())
                         exchange.responseBody.use { it.write(body) }
                     }
@@ -77,6 +77,7 @@ object DesktopPlatformProbe {
                         val builder = client.newBuilder()
                         val interceptors = builder.interceptors()
                         val named = interceptors.single { it.javaClass.simpleName == "CloudflareInterceptor" }
+                        check(named is eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor)
                         interceptors.remove(named)
                         builder.addInterceptor(named)
                         for (candidate in listOf(client, builder.build())) {
@@ -85,16 +86,24 @@ object DesktopPlatformProbe {
                             candidate.newCall(request(200)).execute().use { response ->
                                 check(response.code == 200 && response.body.string() == "fixture")
                             }
+                            candidate.newCall(request(404)).execute().use { response ->
+                                check(response.code == 404 && response.body.string() == "fixture")
+                            }
                             for (status in listOf(403, 503)) {
-                                val failure = runCatching {
-                                    candidate.newCall(request(status)).execute().close()
-                                }.exceptionOrNull()
-                                val expected = DesktopChallengeMessages.text(
-                                    "challenge.error.browserUnavailable",
-                                    "This source needs web verification, but the browser component is unavailable.",
-                                )
-                                check(failure is IOException && failure.message == expected) {
-                                    "Expected an actionable refusal for HTTP $status, got $failure"
+                                val call = candidate.newCall(request(status))
+                                val failure = runCatching { call.execute().close() }.exceptionOrNull()
+                                check(failure is IOException) { "Expected an HTTP refusal for $status, got $failure" }
+                                if (candidate === client) {
+                                    check(failure.message == DesktopChallengeMessages.text(
+                                        "challenge.error.browserUnavailable",
+                                        "This source needs web verification, but the browser component is unavailable.",
+                                    ))
+                                } else {
+                                    check(failure.message == DesktopChallengeMessages.text(
+                                        "challenge.error.sourceRejected",
+                                        "The source refused this request. Open the source in your browser to check access.",
+                                    ))
+                                    check(failure.cause is NoClassDefFoundError && call.isCanceled())
                                 }
                             }
                         }
