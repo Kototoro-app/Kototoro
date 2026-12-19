@@ -113,6 +113,9 @@ final class SourceReaderModel: ObservableObject {
     private(set) var identifiedSlots: [ReaderWindowSlot] = []
     /// Changes with every new [slots], so the strip rebuilds its cached geometry only then.
     private(set) var slotRevision = 0
+    /// VoiceOver's page turn, installed by the reader view (which owns the turn and the viewport size) while it is on
+    /// screen; returns false where there is nowhere further to go.
+    var accessibilityTurn: ((Bool) -> Bool)?
     /// Single-page slot identities by window position and segment, for the current window: an image size changes every
     /// slot's geometry but no slot's identity, so [slots] are rebuilt without building every identity string again.
     private var slotIdentities: [Int: String] = [:]
@@ -145,8 +148,8 @@ final class SourceReaderModel: ObservableObject {
     /// caller waits for the running one. Loads stop only when their page leaves the resource window (see
     /// [updateResources]) or the scene changes.
     private var pageLoads: [String: (serial: Int, task: Task<Void, Never>)] = [:]
-    /// Pages whose size was read ahead of their decode (see [measureAhead]), by identity.
-    private var measuredPages: Set<String> = []
+    /// Tracks in-flight and completed ahead-of-decode size reads within the current request.
+    private var aheadMeasureGate = ReaderAheadMeasureGate()
     /// The display limit each image on hand was decoded under, by page identity; absent when it was not limited.
     private var decodedLimits: [String: ReaderDisplayLimit] = [:]
     private var loadSerial = 0
@@ -444,7 +447,10 @@ final class SourceReaderModel: ObservableObject {
     }
 
     /// Gives the scene page [target]'s real size and keeps the strip where the reader is (see [performLoad]).
-    private func applyImageSize(target: Int, width: Int, height: Int) {
+    @discardableResult
+    private func applyImageSize(target: Int, width: Int, height: Int) -> Bool {
+        guard width > 0, height > 0, width <= Int(Int32.max), height <= Int(Int32.max),
+              window.indices.contains(target) else { return false }
         // A reading page held ahead of the first visible one (a short page at the strip's end) is what the reader
         // is on: it, not the first visible page the scene anchors to, stays where it is on screen.
         let held = preferences.mode >= 3 && stripPositionValid && !awaitingRestore
@@ -456,14 +462,14 @@ final class SourceReaderModel: ObservableObject {
         )
         let version = slotsVersion
         refreshSlots()
-        guard preferences.mode >= 3 else { return }
+        guard preferences.mode >= 3 else { return true }
         if awaitingRestore || !stripPositionValid {
             // Keep the semantic target while its estimated size becomes exact, including long-page bookmarks. Also
             // when the size was known ahead: the restore ends on a report with the reading page's image shown.
             requestScroll(to: currentOrigin)
         } else if let version, let slotsVersion, version == slotsVersion {
             // The engine already had this size (measured ahead): nothing moved.
-            return
+            return true
         } else if let heldStart, let start = readingPageStart() {
             var point = viewportOffset
             if preferences.mode == 3 { point.y += start - heldStart } else { point.x += start - heldStart }
@@ -475,6 +481,7 @@ final class SourceReaderModel: ObservableObject {
         } else {
             strip?.layoutStrip(offset: nil, animated: false)
         }
+        return true
     }
 
     /// The page's downloaded artifact. A prefetch already under way is joined and moved ahead of other prefetches;
@@ -747,11 +754,11 @@ final class SourceReaderModel: ObservableObject {
     /// decoded: the strip lays them out while they are still off screen instead of resizing as they scroll in over
     /// estimated heights. Only uncropped strips: a cropped page's size is known after its decode.
     private func measureAhead() {
-        guard preferences.mode >= 3, !preferences.cropMargins else { return }
-        let token = request
-        for id in decodeWindow.union(downloadWindow) where !measuredPages.contains(id) {
+        guard preferences.mode >= 3, !preferences.cropMargins, let token = request else { return }
+        for id in decodeWindow.union(downloadWindow) {
             guard let position = windowPositions[id], images[position] == nil,
                   let owner = chapterByID[window[position].chapterId] else { continue }
+            guard let attempt = aheadMeasureGate.reserve(generation: token, pageID: id) else { continue }
             let key = window[position]
             let size: () async -> (width: Int, height: Int)?
             if ReaderDownloads.isDownloaded(content: content, chapter: owner) {
@@ -763,14 +770,30 @@ final class SourceReaderModel: ObservableObject {
                     return await image.sourceSize()
                 }
             } else {
-                continue // Not downloading yet: the next plan measures it.
+                // Not downloading yet: release without spending a failure, so the next plan measures it.
+                aheadMeasureGate.finish(attempt, .released)
+                continue
             }
-            measuredPages.insert(id)
             Task { [weak self] in
-                guard let measured = await size() else { return }
-                guard let self, self.request == token, !self.stripZoomSession.isActive,
-                      let target = self.windowPositions[id], self.images[target] == nil else { return }
-                self.applyImageSize(target: target, width: measured.width, height: measured.height)
+                let measured = await size()
+                guard let self, self.aheadMeasureGate.isCurrent(attempt) else { return }
+                if Task.isCancelled {
+                    self.aheadMeasureGate.finish(attempt, .released)
+                    return
+                }
+                guard self.request == token, self.preferences.mode >= 3, !self.preferences.cropMargins,
+                      !self.stripZoomSession.isActive,
+                      self.decodeWindow.contains(id) || self.downloadWindow.contains(id),
+                      let target = self.windowPositions[id], self.images[target] == nil else {
+                    self.aheadMeasureGate.finish(attempt, .released)
+                    return
+                }
+                guard let measured, measured.width > 0, measured.height > 0,
+                      self.applyImageSize(target: target, width: measured.width, height: measured.height) else {
+                    self.aheadMeasureGate.finish(attempt, .failed)
+                    return
+                }
+                self.aheadMeasureGate.finish(attempt, .applied)
             }
         }
     }
@@ -780,7 +803,7 @@ final class SourceReaderModel: ObservableObject {
     private func decodedCost(_ target: Int) -> Int {
         if let image = images[target]?.cgImage { return image.bytesPerRow * image.height }
         guard slotRows.indices.contains(target), slotRows[target].page == target else { return 16 << 20 }
-        let frame = slotRows[target].frame, scale = screenScale
+        let frame = slotRows[target].frame, scale = windowDisplayScale
         let bytes = Double(frame.width * scale) * Double(frame.height * scale) * 4
         return Int(min(bytes, Double(64 << 20)))
     }
@@ -795,8 +818,16 @@ final class SourceReaderModel: ObservableObject {
         return max(0, start - upper, lower - end)
     }
 
-    private var screenScale: CGFloat {
-        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.scale ?? 3
+    /// Density of the window this view is currently in, injected from SwiftUI's environment instead of the first
+    /// connected scene: split view and external displays can show different scales in the same app.
+    private var windowDisplayScale: CGFloat = 3
+
+    func updateDisplayScale(_ scale: CGFloat) {
+        guard scale.isFinite, scale > 0, scale != windowDisplayScale else { return }
+        windowDisplayScale = scale
+        guard loaded else { return }
+        redecodeLimitedImages()
+        refreshResources()
     }
 
     /// Plans again from scratch, starting every wanted page that is neither shown nor loading.
@@ -912,7 +943,7 @@ final class SourceReaderModel: ObservableObject {
     private var stripDisplayLimit: ReaderDisplayLimit? {
         guard preferences.mode >= 3 else { return nil }
         let vertical = stripIsVertical
-        let extent = (vertical ? viewport.width : viewport.height) * max(1, stripZoom) * screenScale
+        let extent = (vertical ? viewport.width : viewport.height) * max(1, stripZoom) * windowDisplayScale
         return ReaderDisplayLimit(pixels: max(1, Int(extent.rounded(.up))), alongWidth: vertical)
     }
 
@@ -1199,6 +1230,28 @@ final class SourceReaderModel: ObservableObject {
         String(localized: "第 \(index + 1) 页，缩放 \(Int(stripZoom * 100))%，页内偏移 \(Int(offset))，窗口 \(window.count) 页")
     }
 
+    /// VoiceOver's progress for the reading canvas: the chapter and current/total page, without zoom internals.
+    var readingAccessibilityLabel: String {
+        let progress = String(localized: "第 \(index + 1) 页，共 \(max(pages.count, index + 1)) 页")
+        return "\(chapter.title) · \(progress)"
+    }
+
+    /// The progress of window position [target] within its own chapter, for that page's VoiceOver value.
+    func pageProgressDescription(at target: Int) -> String {
+        guard window.indices.contains(target) else { return "" }
+        let key = window[target]
+        let page = Int(key.index) + 1
+        return String(localized: "第 \(page) 页，共 \(max(chapterPages[key.chapterId]?.count ?? 0, page)) 页")
+    }
+
+    /// A VoiceOver scroll gesture on the reading canvas. False leaves it to the native scroll view behind.
+    func accessibilityScroll(_ gesture: ReaderScrollGesture) -> Bool {
+        guard let forward = ReaderAccessibilityScrollPolicy.forward(
+            for: gesture, mode: preferences.mode, horizontalReversed: preferences.horizontalReversed
+        ) else { return false }
+        return accessibilityTurn?(forward) ?? false
+    }
+
     func jump(to page: Int, scroll: Float = 0) {
         guard pages.indices.contains(page) else { return }
         index = page; offset = scroll.isFinite ? max(0, scroll) : 0
@@ -1325,7 +1378,7 @@ final class SourceReaderModel: ObservableObject {
         for preload in chapterPreloads.values where preload !== adopted { preload.cancel() }
         chapterPreloads = adopted.map { [target.id: $0] } ?? [:]
         cancelLoads()
-        fetches = [:]; decodedLimits = [:]; measuredPages = []
+        fetches = [:]; decodedLimits = [:]; aheadMeasureGate = ReaderAheadMeasureGate()
         preloadedPages = Task { prepared }
         pages = []; window = []; windowPages = []; slots = []; images = [:]; artifacts = [:]; pageFailures = [:]
         chapterPages = [target.id: prepared]
@@ -1465,6 +1518,9 @@ struct ReaderPNG: FileDocument {
 
 struct SourceReaderView: View {
     private let controlDiameter: CGFloat = 44
+    private static let readingKeys: Set<KeyEquivalent> = [
+        .leftArrow, .rightArrow, .upArrow, .downArrow, .pageUp, .pageDown, .space, .escape,
+    ]
     @StateObject private var model: SourceReaderModel
     @StateObject private var settings: ReaderSettings
     @Environment(LibraryModel.self) private var library
@@ -1473,6 +1529,7 @@ struct SourceReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.displayScale) private var displayScale
     @Namespace private var chrome
     @State private var panel: ReaderPanel?
     @State private var controls = true
@@ -1493,6 +1550,11 @@ struct SourceReaderView: View {
     @State private var showingDownloads = false
     @State private var isReaderVisible = false
     @State private var savedIdleTimerDisabled: Bool?
+    /// Hardware keys turn pages only while the reading canvas itself has the keyboard focus.
+    @FocusState private var canvasFocused: Bool
+    /// A VoiceOver turn inside the chapter whose page has not arrived yet (a strip still moving), and until when its
+    /// arrival is announced: a scroll within one long page never changes the page.
+    @State private var announceUntil: Date?
     private var downloadEntry: ReaderDownloadEntry? { downloads.entry(content: model.content, chapter: model.chapter) }
     private var downloading: Bool { downloadEntry?.state == .running || downloadEntry?.state == .queued }
     private var currentDownloadStatus: String? {
@@ -1530,6 +1592,13 @@ struct SourceReaderView: View {
                              including: settings.value.mode < 3 && model.slots.isEmpty ? .all : .subviews)
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
+                    .focusable()
+                    .focused($canvasFocused)
+                    .focusEffectDisabled()
+                    // Handled keys stop here, so UIKit's own keyboard scrolling never turns the same press twice.
+                    .onKeyPress(keys: Self.readingKeys, phases: [.down, .repeat]) { handleKey($0, size: geometry.size) }
+                    .onAppear { bindAccessibilityTurn(size: geometry.size) }
+                    .onChange(of: geometry.size) { _, size in bindAccessibilityTurn(size: size) }
                     .onChange(of: geometry.size, initial: true) { _, size in
                         model.configure(size: size, preferences: settings.value.layout(for: size,
                             wideWindow: horizontalSizeClass == .regular))
@@ -1591,9 +1660,11 @@ struct SourceReaderView: View {
         .statusBarHidden(!controls)
         // The home indicator fades with the controls, as in Books; a swipe from the edge still brings it back.
         .persistentSystemOverlays(controls ? .automatic : .hidden)
+        .onChange(of: displayScale, initial: true) { _, scale in model.updateDisplayScale(scale) }
         .onAppear { isReaderVisible = true; model.setReadingActive(scenePhase == .active); updateIdleTimer() }
         .onChange(of: settings.value.keepScreenOn) { _, _ in updateIdleTimer() }
         .onChange(of: scenePhase) { previous, phase in
+            if phase != .active { settings.flush() }
             if phase != .active && scrubbing {
                 scrubbing = false
                 scrubPreviewIndex = nil
@@ -1619,6 +1690,14 @@ struct SourceReaderView: View {
             let shownAgain = model.loaded
             model.library = library.library; await model.load()
             if shownAgain && settings.value.mode >= 3 { model.stripAttached() }
+            if panel == nil { canvasFocused = true }
+        }
+        .onChange(of: model.readingAccessibilityLabel) { _, label in
+            guard let deadline = announceUntil else { return }
+            announceUntil = nil
+            // A later change, or one under the reader's finger, is not the VoiceOver turn's.
+            guard Date() < deadline, !model.isUserPaging else { return }
+            UIAccessibility.post(notification: .pageScrolled, argument: label)
         }
         .task(id: "\(model.windowRevision)-\(model.windowIndex)") {
             await model.loadImage(at: model.windowIndex)
@@ -1629,6 +1708,10 @@ struct SourceReaderView: View {
                 scrubbing = false
                 scrubPreviewIndex = nil
             }
+        }
+        .onChange(of: panel) { previous, current in
+            if previous == .more && current != .more { settings.flush() }
+            if current == nil { canvasFocused = true }
         }
         .task(id: model.autoScroll) {
             // The strip moves once per screen frame by the time that frame took, not by a fixed 16 ms per sleep.
@@ -1684,6 +1767,9 @@ struct SourceReaderView: View {
             }
         }
         .onDisappear {
+            settings.flush()
+            // The closure holds this view (and so its model): dropped with the reader, rebound when shown again.
+            model.accessibilityTurn = nil
             isReaderVisible = false
             model.setReadingActive(false)
             updateIdleTimer()
@@ -1701,17 +1787,18 @@ struct SourceReaderView: View {
         }
         .overlay(alignment: .top) { ReaderTranslationHost(translator: model.translator) }
         .readerPresence(directories: model.storageDirectories)
-        .sheet(isPresented: $showingDownloads) { ReaderDownloadsSheet() }
+        .sheet(isPresented: $showingDownloads, onDismiss: restoreCanvasFocus) { ReaderDownloadsSheet() }
         .fileExporter(isPresented: $exporting, document: export, contentType: .png,
                       defaultFilename: "\(model.content.title)-\(model.index + 1)") { result in
             if case .failure(let error) = result { downloadStatus = error.localizedDescription }
         }
-        .sheet(item: $sharing) { page in
+        .sheet(item: $sharing, onDismiss: restoreCanvasFocus) { page in
             ActivitySheet(items: [page.image, String(localized: "\(model.content.title) · 第 \(model.index + 1) 页")])
                 .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $cropping, onDismiss: {
             if let image = croppedImage { croppedImage = nil; save(image) }
+            restoreCanvasFocus()
         }) {
             if let image = model.image {
                 ReaderCropView(image: image, onSave: { croppedImage = $0 }, onNote: { crop, rect, note in
@@ -1925,6 +2012,10 @@ struct SourceReaderView: View {
                                 .accessibilityLabel(ReaderMorePanel.actionTitle(action))
                                 .accessibilityIdentifier("reader.\(action)")
                                 .accessibilityValue(action == "bookmark" ? (model.isBookmarked ? "已添加" : "未添加") : "")
+                                .accessibilityShowsLargeContentViewer {
+                                    Label(ReaderMorePanel.actionTitle(action),
+                                          systemImage: ReaderMorePanel.actionSymbol(action))
+                                }
                         }
                     }
                 }
@@ -2009,6 +2100,7 @@ struct SourceReaderView: View {
         .frame(width: controlDiameter, height: controlDiameter)
         .disabled(target == nil || model.isLoadingPages)
         .accessibilityIdentifier(identifier)
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 
     private var progressBar: some View {
@@ -2081,6 +2173,9 @@ struct SourceReaderView: View {
                     Spacer()
                     Button("收起", systemImage: "xmark") { withAnimation(chromeAnimation) { self.panel = nil } }
                         .labelStyle(.iconOnly).buttonStyle(.borderless).accessibilityIdentifier("reader.panel.close")
+                        // Escape closes the top panel wherever in it the keyboard focus is.
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityShowsLargeContentViewer { Label("收起", systemImage: "xmark") }
                 }.padding(16)
                 Divider()
                 if panel == .chapters || panel == .thumbnails {
@@ -2122,12 +2217,14 @@ struct SourceReaderView: View {
             // Grow out of the control that opened the panel: the centred chapter capsule or the trailing more button.
             .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: panelAnchor(panel))))
             .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape) { closePanel() }
             .accessibilityIdentifier(panel == .more ? "reader.morePanel" : (panel == .thumbnails ? "reader.thumbnailsPanel" : "reader.chapterPanel"))
         } else if settings.value.bottomPanels {
             HStack {
                 Button("返回", systemImage: "chevron.left") { dismiss() }
                     .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
                     .frame(width: controlDiameter, height: controlDiameter).accessibilityIdentifier("reader.back")
+                    .accessibilityShowsLargeContentViewer { Label("返回", systemImage: "chevron.left") }
                 // Wider than the glass container's merge spacing: neighbouring controls must stay separate shapes,
                 // or the panel morphs out of their union instead of out of the button that was tapped.
                 Spacer(minLength: 16)
@@ -2137,11 +2234,14 @@ struct SourceReaderView: View {
                 }
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID("chapters", in: chrome).accessibilityIdentifier("reader.chapters")
+                .accessibilityShowsLargeContentViewer { Label(model.chapter.title, systemImage: "list.bullet") }
                 Spacer(minLength: 16)
                 Button { withAnimation(chromeAnimation) { panel = .more } } label: {
                     Image(systemName: "ellipsis").frame(width: controlDiameter, height: controlDiameter)
                 }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("more", in: chrome).accessibilityIdentifier("reader.more")
+                    .accessibilityLabel("更多")
+                    .accessibilityShowsLargeContentViewer { Label("更多", systemImage: "ellipsis") }
             }
         }
     }
@@ -2205,8 +2305,14 @@ struct SourceReaderView: View {
         return panel == .more ? (bottom ? .bottomTrailing : .topTrailing) : (bottom ? .bottom : .top)
     }
 
+    /// A dismissed sheet hands the hardware keys back to the pages, unless a panel is open over them.
+    private func restoreCanvasFocus() {
+        if panel == nil { canvasFocused = true }
+    }
+
     /// Android-style tap grid: edges turn pages (mirrored for right-to-left), the centre toggles the controls.
     private func tap(at location: CGPoint, size: CGSize) {
+        canvasFocused = true
         if panel != nil { closePanel(); return }
         guard settings.value.tapZones, size.width > 0, size.height > 0 else {
             withAnimation(chromeAnimation) { controls.toggle() }; return
@@ -2223,7 +2329,72 @@ struct SourceReaderView: View {
         turn(forward: direction, size: size)
     }
 
-    private func turn(forward: Bool, size: CGSize) {
+    private func handleKey(_ press: KeyPress, size: CGSize) -> KeyPress.Result {
+        let key: ReaderKeyboardKey
+        switch press.key {
+        case .leftArrow: key = .left
+        case .rightArrow: key = .right
+        case .upArrow: key = .up
+        case .downArrow: key = .down
+        case .pageUp: key = .pageUp
+        case .pageDown: key = .pageDown
+        case .space: key = .space
+        case .escape: key = .escape
+        default: return .ignored
+        }
+        // Arrow keys carry `.numericPad` and Caps Lock can be on; only the command-like modifiers belong to others.
+        guard let action = ReaderKeyboardPolicy.action(
+            for: key, mode: settings.value.mode, horizontalReversed: settings.value.horizontalReversed,
+            panelOpen: panel != nil, hasModifiers: !press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+            controlFocused: !canvasFocused
+        ) else { return .ignored }
+        // A held key stays consumed (so nothing else scrolls with it) but turns only once.
+        guard press.phase == .down else { return .handled }
+        switch action {
+        case .closePanel: closePanel()
+        case .turn(let forward): turn(forward: forward, size: size)
+        }
+        return .handled
+    }
+
+    /// Lets VoiceOver turn pages through the same [turn] as taps and keys. It leaves the controls and the focus alone,
+    /// and reports the new position.
+    private func bindAccessibilityTurn(size: CGSize) {
+        model.accessibilityTurn = { forward in
+            let previous = model.readingAccessibilityLabel
+            switch turn(forward: forward, size: size) {
+            case .blocked:
+                return false
+            case .changingChapter(let move):
+                // Announced once the chapter is there, never while its pages are still unknown.
+                Task {
+                    guard await move.value, isReaderVisible else { return }
+                    UIAccessibility.post(notification: .pageScrolled, argument: model.readingAccessibilityLabel)
+                }
+            case .turned:
+                let label = model.readingAccessibilityLabel
+                if label != previous {
+                    UIAccessibility.post(notification: .pageScrolled, argument: label)
+                } else {
+                    announceUntil = Date(timeIntervalSinceNow: 1)
+                }
+            }
+            return true
+        }
+    }
+
+    private enum TurnOutcome {
+        /// The very start or end of the book, where there is nothing to turn to.
+        case blocked
+        case turned
+        /// The turn left the loaded pages; the task reports whether the other chapter arrived.
+        case changingChapter(Task<Bool, Never>)
+    }
+
+    @discardableResult
+    private func turn(forward: Bool, size: CGSize) -> TurnOutcome {
+        // Any newer turn supersedes a VoiceOver announcement still being waited for.
+        announceUntil = nil
         model.userScrolled()
         if settings.value.mode >= 3 {
             let vertical = settings.value.mode == 3
@@ -2233,22 +2404,26 @@ struct SourceReaderView: View {
             let range = model.continuousScrollRange
             let lower = range.lowerBound, upper = range.upperBound
             if forward && (direction > 0 ? current >= upper - 1 : current <= lower + 1), let next = model.nextChapter {
-                if !model.isLoadingNextChapter { Task { await model.moveChapter(next) } }
-                return
+                if model.isLoadingNextChapter { return .turned }
+                return .changingChapter(Task { await model.moveChapter(next) })
             }
             if !forward && (direction > 0 ? current <= lower + 1 : current >= upper - 1),
                let previous = model.previousChapter {
-                Task { await model.moveChapter(previous, atEnd: true) }; return
+                return .changingChapter(Task { await model.moveChapter(previous, atEnd: true) })
             }
-            model.scrollStrip(to: min(max(lower, current + step), upper), animated: !reduceMotion)
-            return
+            let destination = min(max(lower, current + step), upper)
+            model.scrollStrip(to: destination, animated: !reduceMotion)
+            return abs(destination - current) > 0.5 ? .turned : .blocked
         }
         let target = model.slotIndex + (forward ? 1 : -1)
         if model.slots.indices.contains(target) {
             withAnimation(pageAnimation) { model.movePage(forward: forward) }
         } else if let chapter = forward ? model.nextChapter : model.previousChapter {
-            Task { await model.moveChapter(chapter, atEnd: !forward) }
+            return .changingChapter(Task { await model.moveChapter(chapter, atEnd: !forward) })
+        } else {
+            return .blocked
         }
+        return .turned
     }
     private var chromeAnimation: Animation? { reduceMotion ? nil : .spring }
     /// The navigation bar carries the top controls; an open panel takes the top in its place.
@@ -2472,6 +2647,11 @@ struct ReaderPageTile: View {
                 .shadow(color: .black.opacity(settings.value.bookEffect ? 0.4 : 0), radius: 8)
                 .accessibilityIdentifier("reader.image")
                 .accessibilityLabel(page.description)
+                .accessibilityValue(model.pageProgressDescription(at: index))
+                .accessibilityActions {
+                    Button("下一页") { _ = model.accessibilityTurn?(true) }
+                    Button("上一页") { _ = model.accessibilityTurn?(false) }
+                }
             } else if let failure = page.failure {
                 VStack(spacing: 12) {
                     Text(failure.message).foregroundStyle(.red).accessibilityIdentifier("reader.pageError.\(index)")
@@ -2583,6 +2763,7 @@ private struct ReaderSpread: View {
             doubleTapScale: CGFloat(IosReader.companion.DOUBLE_TAP_ZOOM),
             onTap: onTap,
             onZoomed: { model.isPageZoomed = $0 },
+            onAccessibilityScroll: { model.accessibilityScroll($0) },
             onCamera: { if camera != $0 { camera = $0 } }
         ) {
             ReaderSpreadPages(
@@ -2638,6 +2819,7 @@ private struct ReaderPageZoom<Content: View>: UIViewRepresentable {
     let doubleTapScale: CGFloat
     let onTap: (CGPoint) -> Void
     let onZoomed: (Bool) -> Void
+    let onAccessibilityScroll: (ReaderScrollGesture) -> Bool
     let onCamera: (ReaderPageCamera) -> Void
     @ViewBuilder let page: () -> Content
 
@@ -2648,6 +2830,9 @@ private struct ReaderPageZoom<Content: View>: UIViewRepresentable {
         coordinator.parent = self
         let view = ReaderZoomScrollView()
         view.host = coordinator.host
+        view.onAccessibilityScroll = onAccessibilityScroll
+        // Keys turn pages in the reader; UIKit's keyboard panning would act on the same press.
+        view.allowsKeyboardScrolling = false
         view.delegate = coordinator
         view.minimumZoomScale = 1
         view.maximumZoomScale = maximumScale
@@ -2678,6 +2863,7 @@ private struct ReaderPageZoom<Content: View>: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.parent = self
         view.maximumZoomScale = maximumScale
+        view.onAccessibilityScroll = onAccessibilityScroll
         coordinator.host.rootView = page()
         coordinator.layout()
     }
@@ -2814,6 +3000,14 @@ private struct ReaderPageZoom<Content: View>: UIViewRepresentable {
 /// Keeps the hosted pages a child of the reader's view controller, so their sheets (a challenge's browser) present.
 final class ReaderZoomScrollView: UIScrollView {
     weak var host: UIViewController?
+    var onAccessibilityScroll: ((ReaderScrollGesture) -> Bool)?
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        // A magnified or overflowing page pans first; at its edge, or unzoomed, the gesture turns the page.
+        if isScrollEnabled && super.accessibilityScroll(direction) { return true }
+        guard let gesture = ReaderScrollGesture(direction), let onAccessibilityScroll else { return false }
+        return onAccessibilityScroll(gesture)
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -2828,6 +3022,20 @@ final class ReaderZoomScrollView: UIScrollView {
         guard let controller = responder as? UIViewController else { return }
         controller.addChild(host)
         host.didMove(toParent: controller)
+    }
+}
+
+extension ReaderScrollGesture {
+    init?(_ direction: UIAccessibilityScrollDirection) {
+        switch direction {
+        case .left: self = .left
+        case .right: self = .right
+        case .up: self = .up
+        case .down: self = .down
+        case .next: self = .next
+        case .previous: self = .previous
+        @unknown default: return nil
+        }
     }
 }
 

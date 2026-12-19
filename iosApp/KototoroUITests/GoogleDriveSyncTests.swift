@@ -1,3 +1,4 @@
+import AuthenticationServices
 import XCTest
 import Foundation
 
@@ -25,6 +26,63 @@ final class GoogleDriveSyncTests: XCTestCase {
     func testFormEscapesTokenCharacters() {
         XCTAssertEqual(String(data: GoogleDriveOAuth.form(["code": "a+b&c=d /?"]), encoding: .utf8),
                        "code=a%2Bb%26c%3Dd%20%2F%3F")
+    }
+
+    private enum PageFailure: Error, Equatable { case busy, unavailable, other }
+
+    @MainActor
+    private func open(_ page: AuthorizationPage, _ opener: AuthorizationOpener) async throws -> URL {
+        try await page.callback(from: URL(string: "https://example.invalid/authorize")!, scheme: "kototoro",
+                                using: opener, busy: PageFailure.busy, unavailable: PageFailure.unavailable)
+    }
+
+    @MainActor
+    func testAuthorizationPageUsesTheCallersOpenerAndCanRetryAfterFailures() async throws {
+        let page = AuthorizationPage()
+        do {
+            _ = try await open(page) { _, _ in throw ASWebAuthenticationSessionError(.canceledLogin) }
+            XCTFail("Closing the page must not produce a callback")
+        } catch let error as ASWebAuthenticationSessionError {
+            XCTAssertEqual(error.code, .canceledLogin)
+        }
+        for failure in [ASWebAuthenticationSessionError(.presentationContextInvalid) as Error, PageFailure.other] {
+            do {
+                _ = try await open(page) { _, _ in throw failure }
+                XCTFail("A failed page must not produce a callback")
+            } catch {
+                XCTAssertEqual(error as? PageFailure, failure is PageFailure ? .other : .unavailable)
+            }
+        }
+        let callback = try await open(page) { url, scheme in
+            XCTAssertEqual(url.host, "example.invalid")
+            return URL(string: "\(scheme)://done")!
+        }
+        XCTAssertEqual(callback.absoluteString, "kototoro://done")
+    }
+
+    @MainActor
+    func testAuthorizationPageRejectsASecondPageAndDropsACancelledCallback() async throws {
+        let page = AuthorizationPage()
+        var pending: CheckedContinuation<URL, Never>?
+        let first = Task { @MainActor in
+            try await self.open(page) { _, _ in await withCheckedContinuation { pending = $0 } }
+        }
+        while pending == nil { await Task.yield() }
+        do {
+            _ = try await open(page) { _, _ in
+                XCTFail("Only one page may be open")
+                return URL(string: "kototoro://second")!
+            }
+            XCTFail("A second page must be refused")
+        } catch { XCTAssertEqual(error as? PageFailure, .busy) }
+        first.cancel()
+        pending?.resume(returning: URL(string: "kototoro://late")!)
+        do {
+            _ = try await first.value
+            XCTFail("A cancelled request must not return its callback")
+        } catch { XCTAssertTrue(error is CancellationError) }
+        let retried = try await open(page) { _, _ in URL(string: "kototoro://retry")! }
+        XCTAssertEqual(retried.absoluteString, "kototoro://retry")
     }
 
     @MainActor

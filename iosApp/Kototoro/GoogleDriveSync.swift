@@ -38,13 +38,13 @@ final class GoogleDriveSyncModel: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
-    func connect() async {
+    func connect(using open: AuthorizationOpener) async {
         guard !busy, let configuration = GoogleDriveOAuth.configured else { return }
         busy = true
         message = nil
         defer { busy = false }
         do {
-            let saved = try await authorization.connect(configuration)
+            let saved = try await authorization.connect(configuration, using: open)
             try GoogleDriveKeychain.write(saved)
             credential = saved
             email = saved.email
@@ -139,6 +139,7 @@ final class GoogleDriveSyncModel: ObservableObject {
 struct GoogleDriveSyncView: View {
     @ObservedObject var model: GoogleDriveSyncModel
     @Environment(LibraryModel.self) private var library
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @AppStorage(GoogleDriveSyncModel.onStartKey) private var syncOnStart = false
     @AppStorage(GoogleDriveSyncModel.backgroundIntervalKey) private var backgroundInterval = 0
 
@@ -148,7 +149,12 @@ struct GoogleDriveSyncView: View {
                 if let email = model.email { LabeledContent("Google 账号", value: email) }
                 if model.email == nil || model.needsAuthorization {
                     Button(model.needsAuthorization ? "重新连接 Google 账号" : "连接 Google 账号") {
-                        Task { await model.connect() }
+                        Task {
+                            await model.connect { url, scheme in
+                                try await webAuthenticationSession.authenticate(
+                                    using: url, callback: .customScheme(scheme), additionalHeaderFields: [:])
+                            }
+                        }
                     }.disabled(!model.configured || model.busy)
                         .accessibilityIdentifier("googleDrive.connect")
                 }

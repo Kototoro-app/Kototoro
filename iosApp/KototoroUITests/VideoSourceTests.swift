@@ -260,6 +260,12 @@ final class VideoSourceTests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "player.close").count, 1)
         XCTAssertTrue(app.sliders["player.scrubber"].exists)
         XCTAssertEqual(app.staticTexts["player.title"].label, "第1集")
+        // First episode: a next button but no previous one, and play stays on the screen's centre line.
+        assertPlayButtonCentred(app)
+        // The video surface carries the progress for assistive technologies.
+        let surface = element(app, "player.view")
+        XCTAssertTrue(surface.exists, app.debugDescription)
+        XCTAssertTrue((surface.value as? String)?.hasPrefix("已播放 ") == true, app.debugDescription)
         attach(app, "Native HLS playback")
 
         playerControl(app, "player.episodes").tap()
@@ -288,6 +294,7 @@ final class VideoSourceTests: XCTestCase {
         // The second episode is the last on its line: no cross-line "next".
         XCTAssertTrue(playerControl(app, "player.close").exists)
         XCTAssertFalse(app.buttons["player.next"].exists)
+        assertPlayButtonCentred(app)
         playerControl(app, "player.episodes").tap()
         let firstEpisode = choices.matching(NSPredicate(format: "label BEGINSWITH %@", "第1集")).firstMatch
         XCTAssertTrue(firstEpisode.waitForExistence(timeout: 5))
@@ -780,6 +787,11 @@ final class VideoSourceTests: XCTestCase {
     }
 
     /// Same Java String hash rule as the shared runtime: positiveHash("item|cms:<id>").
+    private func assertPlayButtonCentred(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let play = playerControl(app, "player.playPause")
+        XCTAssertEqual(play.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1, file: file, line: line)
+    }
+
     private func contentId(_ vodId: Int, _ sourceName: String) -> String {
         var hash: Int64 = 1125899906842597
         for unit in "\(sourceName)|item|cms:\(vodId)".utf16 { hash = hash &* 31 &+ Int64(unit) }

@@ -100,4 +100,83 @@ final class ReaderSettingsTests: XCTestCase {
         XCTAssertTrue(layout.readsRightToLeft)
         XCTAssertEqual(layout.mode, 1)
     }
+
+    @MainActor
+    func testContinuousAdjustmentsCoalesceUntilEditingEnds() async throws {
+        let suite = "ReaderSettingsTests.\(UUID().uuidString)"
+        let defaults = RecordingUserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ReaderSettings(contentID: "work-a", defaults: defaults)
+        settings.beginContinuousEditing()
+        settings.value.brightness = 0.1
+        settings.value.brightness = 0.3
+        settings.value.contrast = 1.4
+        settings.value.autoSpeed = 0.6
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 0)
+        settings.endContinuousEditing()
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 1)
+        let data = try XCTUnwrap(defaults.data(forKey: "reader.work.work-a"))
+        XCTAssertEqual(try JSONDecoder().decode(ReaderPreferences.self, from: data), settings.value)
+        settings.endContinuousEditing()
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 1)
+    }
+
+    @MainActor
+    func testFlushPersistsFinalValueAndSingleStepChangesSaveImmediately() async throws {
+        let suite = "ReaderSettingsTests.\(UUID().uuidString)"
+        let defaults = RecordingUserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ReaderSettings(contentID: "work-a", defaults: defaults)
+        settings.beginContinuousEditing()
+        settings.value.brightness = -0.2
+        settings.value.brightness = 0.4
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 0)
+        settings.flush()
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 1)
+        let flushed = try XCTUnwrap(defaults.data(forKey: "reader.work.work-a"))
+        XCTAssertEqual(try JSONDecoder().decode(ReaderPreferences.self, from: flushed), settings.value)
+        settings.flush()
+        settings.endContinuousEditing()
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 1)
+        settings.value.brightness = 0.25
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 2)
+        settings.beginContinuousEditing()
+        settings.value.mode = 4
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 3)
+        let latest = try XCTUnwrap(defaults.data(forKey: "reader.work.work-a"))
+        XCTAssertEqual(try JSONDecoder().decode(ReaderPreferences.self, from: latest), settings.value)
+    }
+
+    @MainActor
+    func testWorkChangesStaySeparateFromSavedDefault() async throws {
+        let suite = "ReaderSettingsTests.\(UUID().uuidString)"
+        let defaults = RecordingUserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ReaderSettings(contentID: "work-a", defaults: defaults)
+        settings.saveAsDefault()
+        let defaultData = try XCTUnwrap(defaults.data(forKey: "reader.defaults"))
+        let savedDefault = try JSONDecoder().decode(ReaderPreferences.self, from: defaultData)
+        settings.beginContinuousEditing()
+        settings.value.brightness = 0.35
+        settings.endContinuousEditing()
+        settings.value.background = 2
+        XCTAssertEqual(defaults.writeCounts["reader.defaults"] ?? 0, 1)
+        XCTAssertEqual(defaults.writeCounts["reader.work.work-a"] ?? 0, 2)
+        XCTAssertEqual(try JSONDecoder().decode(ReaderPreferences.self,
+            from: XCTUnwrap(defaults.data(forKey: "reader.defaults"))), savedDefault)
+        let other = ReaderSettings(contentID: "work-b", defaults: defaults)
+        XCTAssertEqual(other.value, savedDefault)
+        let reopened = ReaderSettings(contentID: "work-a", defaults: defaults)
+        XCTAssertEqual(reopened.value, settings.value)
+        XCTAssertNotEqual(settings.value, savedDefault)
+    }
+}
+
+private final class RecordingUserDefaults: UserDefaults {
+    private(set) var writeCounts: [String: Int] = [:]
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        writeCounts[defaultName, default: 0] += 1
+        super.set(value, forKey: defaultName)
+    }
 }

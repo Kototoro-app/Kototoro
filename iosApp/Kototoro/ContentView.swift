@@ -3,16 +3,13 @@ import KototoroShared
 
 struct ContentView: View {
     private enum MainTab: Hashable { case browse, library, records, settings, search }
-    var library: LibraryModel
+    /// Not observed: see [AppSession].
+    let session: AppSession
+    private var library: LibraryModel { session.library }
     @State private var sources = SourcesModel.shared
-    @StateObject private var storage = ReaderStorageModel()
-    @StateObject private var downloads = ReaderDownloadQueue(
-        file: NativeSourceTransport.downloadQueueFile
-    )
     /// The shared instance, like `sources`: a `State` default is evaluated on every initialization of this view, and
     /// a new model reads and decodes the extension display metadata from disk on the main actor.
     @State private var repositories = RepositoriesModel.shared
-    @Environment(\.scenePhase) private var scenePhase
     @State private var incomingLink: IncomingRepositoryLink?
     @State private var openedFileMessage: String?
     @State private var globalSearchQuery = ""
@@ -76,15 +73,6 @@ struct ContentView: View {
             guard let latest, let runtime = sources.runtime else { return }
             ContinueReadingCover.shared.image = try? await CoverImage.image(runtime: runtime, content: latest.content)
         }
-        .environment(library)
-        .environment(sources)
-        .environmentObject(downloads)
-        .environmentObject(downloads.downloaded)
-        .environmentObject(storage)
-        .environment(repositories)
-        .task(id: library.library != nil) {
-            await library.googleDrive.sync(library, trigger: .launch)
-        }
         .task(id: library.mergeRevision) {
             guard library.mergeRevision > 0 else { return }
             await sources.refreshSettings()
@@ -92,23 +80,6 @@ struct ContentView: View {
         .task(id: "\(library.recordsRevision)|\(sources.isLoading)|\(sources.catalogRevision)") {
             guard sources.runtime != nil, !sources.isLoading else { return }
             await library.refreshMissingSources(installed: sources.sources.map(\.name))
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
-                let save = ReaderBackgroundSave()
-                save.begin(name: "pause-downloads")
-                Task {
-                    defer { save.end() }
-                    await downloads.setForeground(false)
-                }
-                BackgroundUpdates.shared.schedule()
-                BackgroundSync.shared.schedule()
-            } else if phase == .active {
-                Task { await downloads.setForeground(true) }
-                Task { await repositories.checkForUpdates(force: false) }
-                Task { await library.googleDrive.sync(library, trigger: .launch) }
-                Task { await WebDavConfig.backUpIfDue(library.library) }
-            }
         }
         .onOpenURL { url in
             // ASWebAuthenticationSession owns these callbacks; they must never open the repository importer.
@@ -141,28 +112,15 @@ struct ContentView: View {
                 RepositoriesView(incoming: link.address)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("完成") { incomingLink = nil } } }
             }
-            // A sheet on this modifier chain sits outside the injected environment; pass the models explicitly.
-            .environment(library)
-            .environment(sources)
-            .environmentObject(downloads)
-            .environmentObject(downloads.downloaded)
-            .environmentObject(storage)
-            .environment(repositories)
         }
-        .task(id: library.library == nil) {
-            guard let database = library.library else { return }
-            await downloads.prepare()
-            await storage.prepare(queue: downloads)
-            sources.attach(database)
-            repositories.attach(library: database, sources: sources)
-            if let runtime = sources.runtime { downloads.attach(runtime: runtime) }
-            await sources.load()
-            await library.refresh()
-            await storage.trimAutomatically()
-            await CustomSpaceStore.shared.load(database)
-            if ProcessInfo.processInfo.environment["KOTOTORO_RUN_UPDATE_REFRESH"] == "1" { await BackgroundUpdates.shared.run() }
-            await repositories.checkForUpdates(force: false)
-        }
+        .task(id: library.library == nil) { await session.start() }
+        // Outermost, so the tabs, sheets and covers above all see the same models.
+        .environment(library)
+        .environment(sources)
+        .environmentObject(session.downloads)
+        .environmentObject(session.downloads.downloaded)
+        .environmentObject(session.storage)
+        .environment(repositories)
     }
 }
 

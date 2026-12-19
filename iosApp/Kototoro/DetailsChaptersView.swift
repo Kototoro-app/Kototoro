@@ -25,6 +25,9 @@ struct DetailsChaptersView: View {
     @State private var collapsedBooks = Set<String>()
 
     @State private var cache = DirectoryCache()
+    @State private var trackingIndex = TrackingEpisodeNumberIndex<IosTrackingEpisode>()
+    @State private var offlineIndex = ChapterOfflineIndex()
+    @Environment(\.scenePhase) private var scenePhase
 
     private var content: IosSourceContent { model.details ?? model.content }
     /// Download progress republishes the queue for every page; the directory is derived again only when what it
@@ -41,31 +44,16 @@ struct DetailsChaptersView: View {
         cache.ids = chapters.map(\.id)
         cache.idSet = Set(cache.ids)
         cache.rows = text.isEmpty && !selecting ? ChapterRow.rows(chapters, in: content) : chapters.map(ChapterRow.chapter)
-        cache.offline.removeAll()
         return cache
     }
     private var chapters: [IosSourceChapter] { derived.chapters }
     private var selecting: Bool { editMode.isEditing }
 
-    /// Finished downloads of this work: a new one may mark a chapter offline.
-    private var completedDownloads: Int {
-        downloads.entries.reduce(0) {
-            $1.state == .completed && $1.request.source == content.sourceName && $1.request.contentID == content.id
-                ? $0 + 1 : $0
-        }
-    }
-
-    /// Checking a chapter's download touches the file system; each row asks once per directory revision.
-    private func offlineMark(_ chapter: IosSourceChapter) -> ChapterOfflineMark? {
-        let cache = derived
-        if cache.completed != completedDownloads {
-            cache.completed = completedDownloads
-            cache.offline.removeAll()
-        }
-        if let mark = cache.offline[chapter.id] { return mark }
-        let mark = content.bookOf(chapter: chapter) == nil ? ChapterOfflineMark.of(content, chapter) : nil
-        cache.offline[chapter.id] = .some(mark)
-        return mark
+    /// Completed downloads of this work (also a swap that leaves their number unchanged), the listing, and the return
+    /// to the foreground, where files may have been removed meanwhile. Page progress changes none of them.
+    private var offlineRefreshKey: String {
+        let revision = downloads.downloaded.chapterRevision(source: content.sourceName, contentID: content.id)
+        return "\(content.sourceName)|\(content.id)|\(revision)|\(model.chaptersRevision)|\(scenePhase == .active)"
     }
 
     var body: some View {
@@ -77,6 +65,10 @@ struct DetailsChaptersView: View {
                     if let id = resume?.chapterId, derived.idSet.contains(id) {
                         proxy.scrollTo(id, anchor: .center)
                     }
+                }
+                .task(id: offlineRefreshKey) { offlineIndex.refresh(content) }
+                .onChange(of: trackingEpisodes, initial: true) { _, episodes in
+                    trackingIndex = TrackingEpisodeNumberIndex(episodes: episodes) { $0.number }
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -235,6 +227,7 @@ struct DetailsChaptersView: View {
                 }
             }
         }
+        .tracksOffline(ChapterOfflineMark.candidate(content, chapter), in: offlineIndex)
         .tag(chapter.id)
         .id(chapter.id)
         .listRowBackground(chapter.id == resume?.chapterId ? Color.accentColor.opacity(0.1) : nil)
@@ -259,24 +252,15 @@ struct DetailsChaptersView: View {
         }
     }
 
-    private var trackingEpisodeLookup: [Int: IosTrackingEpisode] {
-        TrackingEpisodeHelpers.lookupTable(for: trackingEpisodes)
-    }
-
     private func matchedTrackingEpisode(for chapter: IosSourceChapter) -> IosTrackingEpisode? {
-        guard !trackingEpisodes.isEmpty else { return nil }
-        let number = Int(chapter.number.rounded())
-        if number > 0, let found = trackingEpisodeLookup[number] {
-            return found
-        }
-        return nil
+        trackingIndex.match(number: chapter.number)
     }
 
     private func chapterLabel(_ chapter: IosSourceChapter, status: String?) -> some View {
         // A book's chapters are marked once, on the book they are grouped under.
         DetailsChapterLabel(chapter: chapter, resume: resume, isRead: model.isBeforeResume(chapter, resume: resume),
                             isVideo: model.isVideo, downloadStatus: status,
-                            offline: offlineMark(chapter),
+                            offline: ChapterOfflineMark(offlineIndex.states[chapter.id]),
                             trackingEpisode: matchedTrackingEpisode(for: chapter))
     }
 
@@ -482,8 +466,6 @@ private final class DirectoryCache {
     var ids: [String] = []
     var idSet: Set<String> = []
     var rows: [ChapterRow] = []
-    var completed = -1
-    var offline: [String: ChapterOfflineMark?] = [:]
 }
 
 enum ChapterRow: Identifiable {
@@ -550,5 +532,43 @@ struct ChapterOfflineMark: Equatable {
     static func of(_ content: IosSourceContent, _ chapter: IosSourceChapter) -> ChapterOfflineMark? {
         if content.isLocal { return .local }
         return ReaderDownloads.isDownloaded(content: content, chapter: chapter) ? .downloaded : nil
+    }
+}
+
+extension ChapterOfflineMark {
+    init?(_ state: ChapterOfflineState?) {
+        switch state {
+        case .downloaded: self = .downloaded
+        case .local: self = .local
+        case nil: return nil
+        }
+    }
+
+    /// The Swift values the background check needs, read from the source types on the main actor. With
+    /// [marksBookChapters] off, a book's chapters stay unmarked: the book they are grouped under carries the badge.
+    static func candidate(_ content: IosSourceContent, _ chapter: IosSourceChapter,
+                          marksBookChapters: Bool = false) -> ChapterOfflineCandidate {
+        let book = content.bookOf(chapter: chapter)
+        return ChapterOfflineCandidate(chapterID: chapter.id, directoryChapterID: book?.id ?? chapter.id,
+                                       isLocal: content.isLocal,
+                                       isBookChapter: !marksBookChapters && book != nil)
+    }
+}
+
+extension ChapterOfflineIndex {
+    func refresh(_ content: IosSourceContent) {
+        guard let data = try? NativeSourceTransport.dataDirectory else { return }
+        refresh(Context(contentID: content.id, mediaKind: content.mediaKind,
+                        downloadsRoot: data.appendingPathComponent("downloads", isDirectory: true)))
+    }
+}
+
+extension View {
+    /// Requests a row's offline mark while it is on screen, again if what the row stands for changes. A row without
+    /// a candidate shows no mark and reads nothing.
+    func tracksOffline(_ candidate: ChapterOfflineCandidate?, in index: ChapterOfflineIndex) -> some View {
+        onAppear { if let candidate { index.appeared(candidate) } }
+            .onChange(of: candidate) { _, value in if let value { index.appeared(value) } }
+            .onDisappear { if let candidate { index.disappeared(candidate.chapterID) } }
     }
 }

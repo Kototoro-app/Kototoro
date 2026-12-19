@@ -14,6 +14,17 @@ protocol ReaderStripHost: AnyObject {
     func layoutStrip(origin: CGFloat, animated: Bool)
 }
 
+/// The strip's scroll view: VoiceOver's scroll turns through the reader, so it crosses chapter ends like a tap does;
+/// a gesture the reader does not read (the cross axis of a zoomed strip) keeps UIKit's panning.
+private final class ReaderStripScrollView: UIScrollView {
+    var onAccessibilityScroll: ((ReaderScrollGesture) -> Bool)?
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        if let gesture = ReaderScrollGesture(direction), onAccessibilityScroll?(gesture) == true { return true }
+        return super.accessibilityScroll(direction)
+    }
+}
+
 /// The continuous reading modes (vertical webtoon and horizontal strip) as one `UIScrollView` laid out from the shared
 /// scene, the way Android's `ComposeSceneWebtoonReader` draws `VerticalReaderScene` with its own scroll state: the
 /// scene's coordinates are the scroll view's, pages are placed at their scene bounds, and every geometry change (a
@@ -141,6 +152,12 @@ final class ReaderStripPageView: UIView {
         tiles.isUserInteractionEnabled = false
         spinner.color = .gray
         spinner.hidesWhenStopped = true
+        imageView.accessibilityCustomActions = [(String(localized: "下一页"), true), (String(localized: "上一页"), false)]
+            .map { name, forward in
+                UIAccessibilityCustomAction(name: name) { [weak model] _ in
+                    model?.accessibilityTurn?(forward) ?? false
+                }
+            }
         addSubview(imageView)
         addSubview(tiles)
         addSubview(spinner)
@@ -246,6 +263,7 @@ final class ReaderStripPageView: UIView {
         imageView.isHidden = !shown
         imageView.isAccessibilityElement = shown
         imageView.accessibilityLabel = state.description
+        imageView.accessibilityValue = model.pageProgressDescription(at: configuration.index)
         if shown { spinner.stopAnimating() } else { spinner.startAnimating() }
         if shown, configuration.segment == 0, let artifact = state.artifact, artifact.tiled,
            configuration.size.width > 1, configuration.size.height > 1 {
@@ -498,7 +516,7 @@ final class ReaderStripController: UIViewController, UIScrollViewDelegate, UIGes
     private let settings: ReaderSettings
     var onTap: (CGPoint) -> Void = { _ in }
 
-    private let scrollView = UIScrollView()
+    private let scrollView = ReaderStripScrollView()
     private let content = UIView()
     /// Page views by slot identity (chapter-local page), so a page keeps its view while the window changes around it.
     private var cells: [String: ReaderStripPageView] = [:]
@@ -570,6 +588,9 @@ final class ReaderStripController: UIViewController, UIScrollViewDelegate, UIGes
         scrollView.bouncesZoom = false
         updateZoomLimits()
         scrollView.accessibilityIdentifier = "reader.canvas"
+        // Keys go through the reader's own turn (chapter boundaries, direction); UIKit would scroll the same press.
+        scrollView.allowsKeyboardScrolling = false
+        scrollView.onAccessibilityScroll = { [weak model] in model?.accessibilityScroll($0) ?? false }
         content.backgroundColor = .clear
         scrollView.addSubview(content)
         view.addSubview(scrollView)

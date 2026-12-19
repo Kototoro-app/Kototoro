@@ -373,6 +373,11 @@ struct ReaderMorePanel: View {
         settings.value.floatingActions.filter { $0 != "bookmark" }.count + (settings.value.bookmarkButton ? 1 : 0)
     }
 
+    private func setContinuousEditing(_ editing: Bool) {
+        if editing { settings.beginContinuousEditing() }
+        else { settings.endContinuousEditing() }
+    }
+
     var body: some View {
         VStack {
             Picker("选项", selection: $section) {
@@ -395,6 +400,8 @@ struct ReaderMorePanel: View {
                 }.padding(.horizontal, 12).padding(.vertical, 14)
             }
         }
+        .onChange(of: section) { _, _ in settings.flush() }
+        .onDisappear { settings.flush() }
     }
 
     @ViewBuilder private var quickTab: some View {
@@ -417,6 +424,8 @@ struct ReaderMorePanel: View {
                     Image(systemName: "tortoise").accessibilityLabel("慢")
                 } maximumValueLabel: {
                     Image(systemName: "hare").accessibilityLabel("快")
+                } onEditingChanged: { editing in
+                    setContinuousEditing(editing)
                 }
             }
         }
@@ -488,6 +497,8 @@ struct ReaderMorePanel: View {
                 Image(systemName: "sun.min")
             } maximumValueLabel: {
                 Image(systemName: "sun.max")
+            } onEditingChanged: { editing in
+                setContinuousEditing(editing)
             }
             Slider(value: $settings.value.contrast, in: 0.5...2) {
                 Text("对比度")
@@ -495,6 +506,8 @@ struct ReaderMorePanel: View {
                 Image(systemName: "circle.lefthalf.filled").opacity(0.5)
             } maximumValueLabel: {
                 Image(systemName: "circle.lefthalf.filled").opacity(1)
+            } onEditingChanged: { editing in
+                setContinuousEditing(editing)
             }
         }
     }
