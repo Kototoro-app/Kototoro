@@ -4591,7 +4591,7 @@ class DesktopController(
                 SourcePreferenceValue.Toggle(settings.continuousHorizontalReversed),
             "reader_mode_detect" to SourcePreferenceValue.Toggle(settings.readerModeDetection),
             "reader_chapter_break" to SourcePreferenceValue.Toggle(settings.chapterBreak),
-            "webtoon_width_percent" to SourcePreferenceValue.Integer(settings.webtoonWidthPercent),
+            "webtoon_width_percent" to settings.webtoonWidthPercent?.let { SourcePreferenceValue.Integer(it) },
             "as_speed" to SourcePreferenceValue.FloatBits(settings.autoScrollSpeed.toRawBits()),
             "double_cover" to SourcePreferenceValue.Toggle(settings.doublePageCover),
         ) + tapGridPreferences(settings.tapGrid)))
@@ -4664,8 +4664,8 @@ class DesktopController(
             // Android's autodetect switch; AppSettings.isReaderModeDetectionEnabled defaults it to on.
             (snapshot["reader_mode_detect"] as? SourcePreferenceValue.Toggle)?.value ?: true,
             (snapshot["reader_chapter_break"] as? SourcePreferenceValue.Toggle)?.value ?: false,
-            ((snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value ?: 100)
-                .coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
+            (snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value
+                ?.coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
             liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: true,
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }
     }

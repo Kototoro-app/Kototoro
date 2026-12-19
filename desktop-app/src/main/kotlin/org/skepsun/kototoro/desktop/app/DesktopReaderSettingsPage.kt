@@ -113,8 +113,24 @@ internal fun DesktopReaderSettingsPage(controller: DesktopController, state: Des
             ReaderWebtoonSettingsContent(settings.webtoonGaps,
                 { controller.readerSettings(settings.copy(webtoonGaps = it)) }, enabled = active,
                 platformControls = {
-                    WebtoonWidthControl(settings.webtoonWidthPercent, active) { percent ->
-                        controller.readerSettings(settings.copy(webtoonWidthPercent = percent))
+                    val manualWidth = settings.webtoonWidthPercent
+                    SettingsSwitchRow(
+                        title = desktopText("reader.webtoonWidthAutomatic"),
+                        summary = desktopText("reader.webtoonWidthAutomaticSummary"),
+                        checked = manualWidth == null,
+                        enabled = active,
+                        onCheckedChange = { automatic ->
+                            controller.readerSettings(settings.copy(
+                                webtoonWidthPercent = if (automatic) null else FULL_WEBTOON_WIDTH_PERCENT,
+                            ))
+                        },
+                        testTag = "reader-setting-webtoon-auto-width",
+                    )
+                    if (manualWidth != null) {
+                        SettingsRowDivider()
+                        WebtoonWidthControl(manualWidth, active) { percent ->
+                            controller.readerSettings(settings.copy(webtoonWidthPercent = percent))
+                        }
                     }
                 })
         }
@@ -184,7 +200,7 @@ private fun WebtoonWidthControl(percent: Int, enabled: Boolean, onPercentChange:
     var pendingCommit by remember(percent) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            Text(AndroidStrings["reader_webtoon_width"], Modifier.weight(1f))
+            Text(desktopText("reader.webtoonWidth"), Modifier.weight(1f))
             Text(AndroidStrings.format("percent_string_pattern", draft.roundToInt()),
                 color = MaterialTheme.colorScheme.primary)
         }

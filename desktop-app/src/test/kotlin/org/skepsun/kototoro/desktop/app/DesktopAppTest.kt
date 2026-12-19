@@ -294,6 +294,12 @@ class DesktopAppTest {
     }
 
     @Test
+    fun `desktop webtoon fits narrow windows and centers a capped column in wide windows`() {
+        probe("reader-adaptive-width-narrow", directory.resolve("adaptive narrow reader"), seconds = 90)
+        probe("reader-adaptive-width-wide", directory.resolve("adaptive wide reader"), seconds = 90)
+    }
+
+    @Test
     fun `Windows browser UI opens an interactive page synchronizes cookies and keeps its live session`() {
         assumeTrue(Files.isRegularFile(Path.of(System.getProperty("kototoro.desktop.bridge.exe"))),
             "Windows WebView2 bridge must be built")
