@@ -1,5 +1,8 @@
+import AppIntents
+import CoreSpotlight
 import KototoroShared
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Ongoing reading in the tab bar bottom accessory; hidden when there is nothing to resume.
 struct ContinueReadingAccessory: View {
@@ -81,7 +84,6 @@ private struct ContinueReadingPresentation: ViewModifier {
     @Environment(LibraryModel.self) private var library
     @Environment(SourcesModel.self) private var sources
     @EnvironmentObject private var downloads: ReaderDownloadQueue
-
     func body(content: Content) -> some View {
         content.fullScreenCover(item: $opened) { item in
             if let runtime = sources.runtime {
@@ -101,6 +103,147 @@ private struct ContinueReadingPresentation: ViewModifier {
                 .environmentObject(downloads)
                 .environmentObject(downloads.downloaded)
             }
+        }
+    }
+}
+
+// MARK: - Automated runs
+
+/// Under tests, windows neither restore nor remember their state and nothing reaches system search, so that one
+/// case cannot leak into the next. XCUITest does not give the app it launches the `XCTest*` variables, so the UI tests
+/// mark their launches themselves (`XCUIApplication.isolated()`).
+enum AutomatedRun {
+    static let isActive: Bool = {
+        let process = ProcessInfo.processInfo
+        return process.arguments.contains("-ui-testing")
+            || ["KOTOTORO_UI_TEST", "XCTestSessionIdentifier", "XCTestConfigurationFilePath"]
+                .contains { process.environment[$0] != nil }
+    }()
+}
+
+// MARK: - System entry rules (Foundation only)
+
+/// The rules shared by the Spotlight index and its tapped results, free of app types.
+enum SystemEntryRules {
+    static let identifierPrefix = "kototoro:work:"
+
+    static func identifier(forWorkKey key: String) -> String { identifierPrefix + key }
+
+    static func workKey(fromIdentifier identifier: String) -> String? {
+        guard identifier.hasPrefix(identifierPrefix) else { return nil }
+        let key = String(identifier.dropFirst(identifierPrefix.count))
+        return key.isEmpty ? nil : key
+    }
+
+    /// Adult works never reach system search; local files and untitled records stay out too.
+    static func indexes(enabled: Bool, isAdult: Bool, isLocal: Bool, title: String) -> Bool {
+        enabled && !isAdult && !isLocal && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+// MARK: - Continue reading requests
+
+struct KototoroAppShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: ContinueReadingIntent(),
+            phrases: [
+                "在 \(.applicationName) 中继续阅读",
+                "用 \(.applicationName) 继续阅读",
+            ],
+            shortTitle: "继续阅读",
+            systemImageName: "book.fill"
+        )
+    }
+}
+
+// MARK: - Spotlight
+
+/// Favourites in system search, adult works excluded; the privacy settings can turn it off.
+@MainActor
+enum SpotlightLibraryIndex {
+    static let enabledKey = "spotlight.index.enabled"
+    static let domainIdentifier = "org.skepsun.kototoro.favourites"
+
+    private struct Record: Equatable {
+        let identifier: String
+        let title: String
+        let altTitles: [String]
+        let authors: [String]
+        let source: String
+        let tags: [String]
+    }
+
+    /// The last queued job; each waits for it, so a clear can never be overtaken by an older sync.
+    private static var job: Task<Void, Never>?
+    /// What the index holds or is about to hold; nil until the first job of this launch and after a failure.
+    private static var requested: [Record]?
+
+    private static var isEnabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
+    static func sync(favourites: [IosLibraryEntry]) {
+        guard isEnabled else {
+            // Every refresh passes here; one clear is enough while the switch stays off.
+            if requested != [] { clear() }
+            return
+        }
+        enqueue(delay: .seconds(1)) {
+            let records = favourites.compactMap { record($0.content) }
+            guard records != requested else { return }
+            await replace(with: records)
+        }
+    }
+
+    static func clear() {
+        enqueue(delay: nil) { await replace(with: []) }
+    }
+
+    /// A delayed job is dropped when a newer one arrives before it starts, which debounces bursts of refreshes.
+    private static func enqueue(delay: Duration?, _ work: @escaping @MainActor () async -> Void) {
+        guard !AutomatedRun.isActive else { return }
+        let previous = job
+        previous?.cancel()
+        job = Task {
+            await previous?.value
+            if let delay {
+                do { try await Task.sleep(for: delay) } catch { return }
+            }
+            await work()
+        }
+    }
+
+    private static func record(_ content: IosSourceContent) -> Record? {
+        guard SystemEntryRules.indexes(enabled: true, isAdult: content.isNsfw, isLocal: content.isLocal,
+                                       title: content.title) else { return nil }
+        let installed = SourcesModel.shared.source(named: content.sourceName)?.title
+        return Record(identifier: SystemEntryRules.identifier(forWorkKey: ContentMarks.key(content)),
+                      title: content.title, altTitles: content.altTitles, authors: content.authors,
+                      source: content.favouriteSourceTitle(installed: installed, restored: nil), tags: content.tags)
+    }
+
+    /// Rewrites the whole domain, so removed favourites and works since marked adult leave with it.
+    private static func replace(with records: [Record]) async {
+        requested = records
+        let items = records.map { record in
+            let attributes = CSSearchableItemAttributeSet(contentType: .content)
+            attributes.title = record.title
+            attributes.displayName = record.title
+            attributes.alternateNames = record.altTitles
+            attributes.contentDescription = (record.authors + [record.source]).joined(separator: " · ")
+            attributes.keywords = record.tags + record.authors
+            let item = CSSearchableItem(uniqueIdentifier: record.identifier, domainIdentifier: domainIdentifier,
+                                        attributeSet: attributes)
+            // The default expires after a month; a favourite stays until removed.
+            item.expirationDate = .distantFuture
+            return item
+        }
+        do {
+            let index = CSSearchableIndex.default()
+            try await index.deleteSearchableItems(withDomainIdentifiers: [domainIdentifier])
+            if !items.isEmpty { try await index.indexSearchableItems(items) }
+        } catch {
+            requested = nil
+            NSLog("Spotlight index update failed: %@", error.localizedDescription)
         }
     }
 }

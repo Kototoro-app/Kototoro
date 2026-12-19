@@ -5,7 +5,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testExperimentalProgressSyncSettingStartsOffAndPersists() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSettings("settings.tracking.progressSync")
         let toggle = app.switches["tracking.progressSync.enabled"]
@@ -28,7 +28,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testLargestTextKeepsTrackingLeadReachable() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-space.enabled", "NO",
                                "-browse.local.choice", "site", "-tracking.preferredSite", "5",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -54,7 +54,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testSourceSuggestionManagementConfirmsOnlySelectedSources() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("设置").tap()
         let entry = app.buttons["settings.tracking.suggestions"]
@@ -83,7 +83,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testTurningOffAutomaticSuggestionsDoesNotHideManualSearch() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("设置").tap()
         let entry = app.buttons["settings.tracking.suggestions"]
@@ -112,7 +112,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testBangumiCustomConnectionRejectsInsecureAddresses() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-tracking.preferredSite", "5"]
         app.launch()
         app.mainTab("设置").tap()
@@ -138,7 +138,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testSevenAccountsAreDiscoverableAndConnectionDoesNotRequireCredentialsForBrowsing() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openBrowseSection("browse.site.all")
         let entry = app.buttons["sources.tracking"]
@@ -172,7 +172,7 @@ final class TrackingSitesTests: XCTestCase {
     @MainActor
     func testCatalogFiltersWebsitesByMediaTypeAndKeepsSearchVisible() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("设置").tap()
         app.buttons["settings.tracking"].tap()

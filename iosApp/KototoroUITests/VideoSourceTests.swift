@@ -8,7 +8,7 @@ final class VideoSourceTests: XCTestCase {
     func testVideoDetailsFeedbackUsesOneComposerAndDoesNotPublishByDefault() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO",
                                "-details.panorama", "YES", "-community_enabled", "YES"]
         app.launch()
@@ -60,7 +60,7 @@ final class VideoSourceTests: XCTestCase {
     func testRelatedRecommendationsAlignAndOpenDetails() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO"]
         app.launch()
         app.openSourceCatalog()
@@ -106,7 +106,7 @@ final class VideoSourceTests: XCTestCase {
     func testSavedFilterRestoresAndAutoApplies() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         // The CMS site is a video source: browse in the video space whatever an earlier test left selected.
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO"]
         app.launch()
@@ -189,7 +189,7 @@ final class VideoSourceTests: XCTestCase {
     @MainActor
     func testAppleCmsSourceImportsBrowsesAndPlaysNatively() throws {
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         importVideoSite(app, url: api, title: "本地测试影视")
         resetBrowseFilters(app)
@@ -321,7 +321,7 @@ final class VideoSourceTests: XCTestCase {
     /// offline package) and the player then reports it as downloaded.
     func testCmsEpisodeDownloadsThroughTheBackgroundSession() throws {
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         // A site of its own, so no earlier run has the episode already.
         let siteName = "后台下载 \(UUID().uuidString.prefix(6))"
@@ -355,7 +355,7 @@ final class VideoSourceTests: XCTestCase {
     func testGlobalAndPerSourceSearchReturnFixtureResults() throws {
         continueAfterFailure = false
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-search.pinnedOnly", "YES", "-search.kinds", ""]
         app.launch()
         importVideoSite(app, url: api, title: "全局搜索测试")
@@ -413,7 +413,7 @@ final class VideoSourceTests: XCTestCase {
     func testNewSourceFilterAndRestartPreserveBaseline() throws {
         continueAfterFailure = false
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-sources.layout", "list", "-sources.grouping", "none",
                                 "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "",
                                 "-sources.catalogVersion", "0", "-sources.newOnly", "NO"]
@@ -487,7 +487,7 @@ final class VideoSourceTests: XCTestCase {
     func testSourceUsageOrderingPersistsAndKeepsPinsFirst() throws {
         continueAfterFailure = false
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-sources.layout", "list", "-sources.grouping", "none",
                                 "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", ""]
         app.launch()
@@ -570,7 +570,7 @@ final class VideoSourceTests: XCTestCase {
     @MainActor
     func testBrowseGroupingPinningAndOrder() throws {
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         importVideoSite(app, url: api, title: "分组置顶测试")
         resetBrowseFilters(app)
@@ -631,7 +631,7 @@ final class VideoSourceTests: XCTestCase {
     func testBrowseGridScrollPositionSurvivesNavigationAndBackground() throws {
         try requireFixture()
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-sources.layout", "grid", "-sources.grouping", "ecosystem", "-sources.sort", "manual",
                                "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "", "-sources.newOnly", "NO",
                                "-space.enabled", "YES", "-space.kind", "",
@@ -699,7 +699,7 @@ final class VideoSourceTests: XCTestCase {
         guard let api = ProcessInfo.processInfo.environment["KOTOTORO_REAL_CMS"], !api.isEmpty else {
             throw XCTSkip("Set TEST_RUNNER_KOTOTORO_REAL_CMS to a real Apple CMS API URL")
         }
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         importVideoSite(app, url: api, title: nil, timeout: 60)
 
@@ -740,7 +740,7 @@ final class VideoSourceTests: XCTestCase {
     @MainActor
     func testVideoEpisodeSelectionExitsOnDoneAndLineChangeWithoutDownloading() throws {
         try requireFixture()
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         let title = "视频选集退出 \(Int(Date().timeIntervalSince1970))"
         importVideoSite(app, url: api, title: title)

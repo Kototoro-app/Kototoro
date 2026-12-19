@@ -39,6 +39,10 @@ private struct CategoryEditor: Identifiable {
 struct LibraryView: View {
     var library: LibraryModel
     var sources: SourcesModel
+    /// The chosen category chip, owned by the tab container.
+    @Binding var category: Int32?
+    /// Set for a sidebar entry, which shows this one category without chips or paging.
+    var fixedCategory: IosCategory? = nil
     @AppStorage("listMode.library") private var mode = ContentListMode.grid
     @AppStorage("list.gridSize.library") private var gridSize = ContentGridSize.legacyDefault
     @AppStorage("library.sort") private var sort = LibrarySort.updated
@@ -49,10 +53,9 @@ struct LibraryView: View {
     /// Observed so the result count follows the same rule as the cards [ContentCollection] draws.
     @ObservedObject private var tagFilter = TagFilterStore.shared
     @ObservedObject private var customSpaces = CustomSpaceStore.shared
-    @State private var selectedPage: LibraryCategoryPageID = .all
     private var selectedCategory: Int32? {
-        get { selectedPage.categoryID }
-        nonmutating set { selectedPage = LibraryCategoryPageID(newValue) }
+        get { fixedCategory?.id ?? category }
+        nonmutating set { if fixedCategory == nil { category = newValue } }
     }
     @State private var query = ""
     @State private var editor: CategoryEditor?
@@ -118,7 +121,8 @@ struct LibraryView: View {
             // The selection's actions take the bottom bar; the tabs come back when it ends.
             .batchSelectionChrome(selecting)
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(selecting ? String(localized: "已选择 \(selected.count) 部") : String(localized: "作品库"))
+            .navigationTitle(selecting ? String(localized: "已选择 \(selected.count) 部")
+                             : fixedCategory?.title ?? String(localized: "作品库"))
             .navigationBarTitleDisplayMode(.inline)
             .incognitoNavigationSubtitle()
             // The system search field under the title; the search tab stays the app-wide search.
@@ -245,11 +249,13 @@ struct LibraryView: View {
     }
 
     private var categoryPager: some View {
-        TabView(selection: $selectedPage) {
+        let current = LibraryCategoryPageID(selectedCategory)
+        return TabView(selection: Binding(get: { LibraryCategoryPageID(selectedCategory) },
+                                          set: { selectedCategory = $0.categoryID })) {
             ForEach(categoryPages) { page in
                 categoryPage(page)
                     .tag(page)
-                    .accessibilityHidden(selectedPage != page)
+                    .accessibilityHidden(current != page)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -263,7 +269,7 @@ struct LibraryView: View {
     private func categoryBody(_ category: Int32?) -> some View {
         // Keep the chip bar inside each page's vertical scroll view: it scrolls
         // away with the works, and its own horizontal scroll is independent.
-        if library.schemaVersion != nil { categoryBar(category) }
+        if library.schemaVersion != nil && fixedCategory == nil { categoryBar(category) }
         if isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty { activeFilterBar(category) }
         MissingSourcesNotice().padding(.horizontal)
         if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
@@ -360,7 +366,8 @@ struct LibraryView: View {
     /// The native pager is keyed by category identity, not the category's
     /// position, so reordering never changes the selected category.
     private var categoryPages: [LibraryCategoryPageID] {
-        [.all] + visibleCategories.map { .category($0.id) }
+        if let fixedCategory { return [.category(fixedCategory.id)] }
+        return [.all] + visibleCategories.map { .category($0.id) }
     }
 
     /// Visible categories in one scrollable row with counts; long-press a chip to rename or delete it.

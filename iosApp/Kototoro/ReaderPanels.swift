@@ -481,7 +481,8 @@ struct ReaderMorePanel: View {
     @ViewBuilder private var displayTab: some View {
         PanelGroup("背景") {
             Picker("背景", selection: $settings.value.background) {
-                Text("黑色").tag(0); Text("白色").tag(1); Text("纸色").tag(2)
+                Text("黑色").tag(ReaderBackground.black.rawValue); Text("白色").tag(ReaderBackground.white.rawValue)
+                Text("纸色").tag(ReaderBackground.sepia.rawValue); Text("跟随外观").tag(ReaderBackground.system.rawValue)
             }
             .pickerStyle(.segmented)
         }

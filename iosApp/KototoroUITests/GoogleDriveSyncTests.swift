@@ -87,7 +87,7 @@ final class GoogleDriveSyncTests: XCTestCase {
 
     @MainActor
     func testConfiguredBuildShowsEnabledConnectWithoutStartingAuthorization() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSettings("settings.backup", "settings.googleDrive")
         XCTAssertTrue(app.buttons["googleDrive.connect"].waitForExistence(timeout: 10))
@@ -97,7 +97,7 @@ final class GoogleDriveSyncTests: XCTestCase {
 
     @MainActor
     func testDeleteButtonRemovesCategory() {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         app.openLibraryMenuItem("category.add")
         let field = app.textFields["category.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))

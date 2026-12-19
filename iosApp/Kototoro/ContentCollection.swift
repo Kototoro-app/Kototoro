@@ -347,7 +347,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
         }
     }
 
-    private func link(_ item: ContentItem, @ViewBuilder label: () -> some View) -> some View {
+    private func link(_ item: ContentItem, @ViewBuilder label: @escaping () -> some View) -> some View {
         Group {
             if let selectedKeys {
                 let selected = selectedKeys.contains(ContentMarks.key(item.content))
@@ -371,6 +371,11 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                 }
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityValue(selected ? "已选中" : "未选中")
+            } else if mode.isGrid {
+                // The library, a source's list and the suggestions each scope their own covers.
+                DetailsZoomLink(scope: identifierPrefix, key: item.identity) { destination(item) } label: {
+                    label().contentShape(Rectangle())
+                }
             } else {
                 NavigationLink { destination(item) } label: { label().contentShape(Rectangle()) }
             }
@@ -395,6 +400,8 @@ struct GridCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CoverFrame(runtime: runtime, item: item, cornerRadius: 12, aspect: movie ? 16 / 9 : 2 / 3)
+                .coverHover(cornerRadius: 12)
+                .detailsZoomSource(cornerRadius: 12)
             Text(item.content.title)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: true)
@@ -434,6 +441,8 @@ private struct CompactCard: View {
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10, style: .continuous))
             }
+            .coverHover(cornerRadius: 10)
+            .detailsZoomSource(cornerRadius: 10)
     }
 }
 
