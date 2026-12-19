@@ -246,10 +246,12 @@ class LocalListViewModel @Inject constructor(
         }
     }
 
-    fun delete(ids: Set<Long>) {
+    fun delete(ids: Set<Long>, onDeleted: ((Int) -> Unit)? = null) {
         launchLoadingJob(Dispatchers.Default) {
-            deleteLocalContentUseCase(ids)
-            onContentRemoved.call(Unit)
+            deleteLocalContentUseCase(ids) { removed ->
+                onContentRemoved.call(Unit)
+                onDeleted?.invoke(removed)
+            }
         }
     }
 

@@ -26,17 +26,30 @@ class DeleteLocalContentUseCase @Inject constructor(
         }
     }
 
-    suspend operator fun invoke(ids: Set<Long>) {
+    suspend operator fun invoke(ids: Set<Long>, onRemoved: (Int) -> Unit = {}) {
         val list = localContentRepository.getAll()
-        var removed = 0
-        for (manga in list) {
-            if (manga.id in ids) {
-                invoke(manga)
-                removed++
-            }
+        val targets = list.asSequence().filter { it.id in ids }.associateBy { it.id }
+        deleteSelectedFiles(ids, targets, onRemoved) { invoke(it) }
+    }
+}
+
+// File deletes cannot be rolled back. Refresh and report the completed part even if a
+// later delete fails, while letting the existing error handler surface that failure.
+internal suspend fun <T : Any> deleteSelectedFiles(
+    ids: Set<Long>,
+    files: Map<Long, T>,
+    onRemoved: (Int) -> Unit,
+    delete: suspend (T) -> Unit,
+) {
+    var removed = 0
+    try {
+        for ((id, file) in files) {
+            if (id !in ids) continue
+            delete(file)
+            removed++
         }
-        check(removed == ids.size) {
-            "Removed $removed files but ${ids.size} requested"
-        }
+        check(removed == ids.size) { "Removed $removed files but ${ids.size} requested" }
+    } finally {
+        if (removed > 0) onRemoved(removed)
     }
 }

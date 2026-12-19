@@ -4730,4 +4730,59 @@
     <string name="tracking_catalog_filter">按可关联类型筛选</string>
     <string name="tracker_two_way_progress_experimental">双向同步追踪进度（实验）</string>
     <string name="tracker_two_way_progress_experimental_summary">开启后，可在作品的追踪面板手动比较并同步进度。不会在后台自动同步。</string>
+    <string name="selection_clear_all">清空选择</string>
+    <string name="selection_favourite">收藏</string>
+    <string name="selection_loaded">已加载 %1$d 项</string>
+    <string name="selection_start">选择</string>
+    <string name="selection_review">查看</string>
+    <string name="selection_review_description">查看已选作品</string>
+    <string name="selection_review_hint">轻点封面取消选择</string>
+    <string name="selection_deselect">取消选择%1$s</string>
+    <plurals name="selection_count">
+        <item quantity="one">已选 %1$d 项</item>
+        <item quantity="other">已选 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_categories_changed">
+        <item quantity="other">已更新 %1$d 部作品的收藏分类</item>
+    </plurals>
+    <plurals name="selection_added">
+        <item quantity="one">已将 %1$d 项添加到%2$s</item>
+        <item quantity="other">已将 %1$d 项添加到%2$s</item>
+    </plurals>
+    <plurals name="selection_removed">
+        <item quantity="one">已从收藏移除 %1$d 项</item>
+        <item quantity="other">已从收藏移除 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_removed_category">
+        <item quantity="one">已从%2$s移除 %1$d 项</item>
+        <item quantity="other">已从%2$s移除 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_pinned">
+        <item quantity="one">已置顶 %1$d 项</item>
+        <item quantity="other">已置顶 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_unpinned">
+        <item quantity="one">已取消置顶 %1$d 项</item>
+        <item quantity="other">已取消置顶 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_moved">
+        <item quantity="one">已移动 %1$d 项</item>
+        <item quantity="other">已移动 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_completed">
+        <item quantity="one">已将 %1$d 项标记为已读</item>
+        <item quantity="other">已将 %1$d 项标记为已读</item>
+    </plurals>
+    <plurals name="selection_history">
+        <item quantity="one">已从历史记录移除 %1$d 项</item>
+        <item quantity="other">已从历史记录移除 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_deleted">
+        <item quantity="one">已删除 %1$d 项</item>
+        <item quantity="other">已删除 %1$d 项</item>
+    </plurals>
+    <plurals name="selection_updates">
+        <item quantity="one">已清除 %1$d 项更新</item>
+        <item quantity="other">已清除 %1$d 项更新</item>
+    </plurals>
 </resources>
