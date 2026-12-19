@@ -78,6 +78,7 @@ internal data class ReaderActionsCallbacks(
     val onTranslateLongClick: () -> Unit = {},
     val onOptions: () -> Unit = {},
     val onOptionsLongClick: () -> Unit = {},
+    val onSliderValueChangeStarted: () -> Unit = {},
     val onSliderValueChanged: (Float) -> Unit = {},
     val onSliderValueChangeFinished: () -> Unit = {},
     val onLiveSeek: suspend (Int) -> Unit = {},

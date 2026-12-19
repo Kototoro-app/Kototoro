@@ -1042,7 +1042,10 @@ private fun ReaderMangaSettingsPage(
     val sideControlsEnabled = readerProgressVisible && sideProgress.modes.isNotEmpty()
     ReaderDisplaySettingsContent(
         state = ReaderDisplaySettingsUiState(
-            liveSeek = settings.observeAsState(AppSettings.KEY_READER_LIVE_SEEK) {
+            liveSeek = settings.observeAsState(
+                AppSettings.KEY_READER_LIVE_SEEK,
+                AppSettings.KEY_READER_SLIDER_PREVIEW,
+            ) {
                 isReaderLiveSeekEnabled
             }.value,
             chapterTitleAtBottom = settings.observeAsState(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
@@ -1124,7 +1127,13 @@ private fun ReaderMangaSettingsPage(
                     AppSettings.KEY_READER_SLIDER_PREVIEW,
                     AppSettings.KEY_READER_LIVE_SEEK,
                 ) { isReaderSliderPreviewEnabled }.value,
-                onCheckedChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, it) } },
+                onCheckedChange = { showPreview ->
+                    prefs.edit {
+                        // Turning off a pre-upgrade preview must not implicitly enable live seeking.
+                        putBoolean(AppSettings.KEY_READER_LIVE_SEEK, false)
+                        putBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, showPreview)
+                    }
+                },
             )
         },
         platformControlsAfter = {

@@ -991,7 +991,7 @@
     <string name="reader_slider_preview">滑条页面预览</string>
     <string name="reader_slider_preview_live_seek">关闭“拖动时切换页面”后即可使用页面预览。</string>
     <string name="reader_live_seek">拖动时切换页面</string>
-    <string name="reader_live_seek_summary">拖动进度条或页码滚轮时实时显示整页。尚未缓存的页面可能会被下载。</string>
+    <string name="reader_live_seek_summary">阅读本地或已下载的章节时，拖动进度条或页码滚轮即可实时翻页。在线章节在松手后翻页。</string>
     <string name="reader_slider_preview_summary">拖动进度条时显示对应页面；尚未缓存的页面会被下载</string>
     <string name="list_options">显示选项</string>
     <string name="suggest_new_sources">推荐新增图源</string>

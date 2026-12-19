@@ -2754,7 +2754,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
 
     val isReaderLiveSeekEnabled: Boolean
-        get() = prefs.getBoolean(KEY_READER_LIVE_SEEK, true)
+        // Preserve previews selected before live seeking was introduced.
+        get() = prefs.getBoolean(KEY_READER_LIVE_SEEK, !prefs.getBoolean(KEY_READER_SLIDER_PREVIEW, false))
 
     val isReaderSliderPreviewEnabled: Boolean
         get() = !isReaderLiveSeekEnabled && prefs.getBoolean(KEY_READER_SLIDER_PREVIEW, false)

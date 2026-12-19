@@ -387,6 +387,8 @@ fun ReaderProgressBar(
     wheelOnLeft: Boolean = false,
     rightToLeft: Boolean = false,
     animationsEnabled: Boolean = true,
+    /** Capture the reading position before the first change, including keyboard and accessibility seeks. */
+    onValueChangeStarted: () -> Unit = {},
     /** Sample the latest page while dragging. The final position is always committed on release. */
     onLiveSeek: (suspend (Int) -> Unit)? = null,
     /** Optional thumbnail above the controls while seeking. The ruler already displays the page number. */
@@ -469,7 +471,10 @@ fun ReaderProgressBar(
         val next = (sliderState.value + delta).coerceIn(0f, effectiveMax)
         if (next != sliderState.value) {
             sliderState.value = next
-            if (pageRuler) releasedPage = next
+            if (pageRuler) {
+                onValueChangeStarted()
+                releasedPage = next
+            }
             dragValue = null
             onValueChange(next)
             onValueChangeFinished()
@@ -488,6 +493,7 @@ fun ReaderProgressBar(
     val trackLayer = if (backdrop != null) rememberLayerBackdrop() else null
     var sliderVisualPosition by remember(max) { mutableStateOf<Float?>(null) }
     val onDrag: (Float) -> Unit = { raw ->
+        if (pageRuler && dragValue == null) onValueChangeStarted()
         dragValue = raw
         onValueChange(if (pageRuler) raw.roundToInt().toFloat() else raw)
     }
@@ -582,6 +588,7 @@ fun ReaderProgressBar(
                     },
                     onScrubFinished = finish,
                     onSemanticSetProgress = { target ->
+                        onValueChangeStarted()
                         dragValue = null
                         sliderVisualPosition = null
                         releasedPage = target.roundToInt().toFloat()

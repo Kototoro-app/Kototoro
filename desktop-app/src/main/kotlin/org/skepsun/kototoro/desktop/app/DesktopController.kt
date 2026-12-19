@@ -4263,6 +4263,28 @@ class DesktopController(
 
     fun page(index: Int) = action { pageOnIo(index) }
 
+    internal fun seekPage(index: Int, chapterId: Long, live: Boolean, after: Job? = null): Job =
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // A sample may still be loading, or its completion may not have reached Compose yet.
+            after?.join()
+            val snapshot = state.value
+            val chapter = snapshot.chapter ?: return@launch
+            if (snapshot.screen != DesktopScreen.READER || chapter.id != chapterId) return@launch
+            if (live) {
+                val contentId = snapshot.content?.id ?: return@launch
+                if (!session.downloadStore.hasOfflinePages(contentId, chapter, snapshot.pages)) return@launch
+            }
+            val pendingScroll = snapshot.readerSettings.mode.isContinuous && !snapshot.readerScrollReady
+            val current = if (pendingScroll) snapshot.readerTargetPage else snapshot.pageIndex
+            if (index != current) {
+                action {
+                    if (state.value.screen == DesktopScreen.READER && state.value.chapter?.id == chapterId) {
+                        pageOnIo(index)
+                    }
+                }.join()
+            }
+        }
+
     fun toggleBookmark() = action {
         val snapshot = state.value
         if (snapshot.screen != DesktopScreen.READER) return@action

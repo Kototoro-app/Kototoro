@@ -48,6 +48,7 @@ class ReaderPageRulerTest {
         var page by mutableIntStateOf(2)
         var live by mutableStateOf(false)
         var target = 2
+        val starts = mutableListOf<Int>()
         val samples = mutableListOf<Int>()
         val commits = mutableListOf<Int>()
         setContent {
@@ -57,6 +58,7 @@ class ReaderPageRulerTest {
                     max = 100f,
                     onValueChange = { target = it.toInt() },
                     onValueChangeFinished = { commits.add(target) },
+                    onValueChangeStarted = { starts.add(page) },
                     onLiveSeek = if (live) ({ samples.add(it); page = it }) else null,
                     onPreviousChapter = {},
                     onNextChapter = {},
@@ -96,6 +98,7 @@ class ReaderPageRulerTest {
         wheel.performTouchInput { up() }
         waitForIdle()
         assertEquals(samples.last(), commits.last())
+        assertEquals(listOf(2) + commits.dropLast(1), starts)
     }
 
     @Test

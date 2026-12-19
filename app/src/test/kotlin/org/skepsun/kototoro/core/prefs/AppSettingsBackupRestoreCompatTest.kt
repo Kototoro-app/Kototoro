@@ -45,6 +45,26 @@ class AppSettingsBackupRestoreCompatTest {
 	}
 
 	@Test
+	fun `reader live seek respects existing previews and explicit choices`() {
+		val settings = AppSettings(context)
+		settings.isReaderLiveSeekEnabled shouldBe true
+		settings.isReaderSliderPreviewEnabled shouldBe false
+
+		every { preferences.getBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, any()) } returns true
+		settings.isReaderLiveSeekEnabled shouldBe false
+		settings.isReaderSliderPreviewEnabled shouldBe true
+
+		every { preferences.getBoolean(AppSettings.KEY_READER_LIVE_SEEK, any()) } returns true
+		settings.isReaderLiveSeekEnabled shouldBe true
+		settings.isReaderSliderPreviewEnabled shouldBe false
+
+		every { preferences.getBoolean(AppSettings.KEY_READER_LIVE_SEEK, any()) } returns false
+		settings.isReaderSliderPreviewEnabled shouldBe true
+		every { preferences.getBoolean(AppSettings.KEY_READER_SLIDER_PREVIEW, any()) } returns false
+		settings.isReaderLiveSeekEnabled shouldBe false
+	}
+
+	@Test
 	fun `feed limit restored as long is read and normalized as int`() {
 		// A backup restored the value as a long, so getInt rejects it; getSafeInt then recovers the raw value.
 		every { preferences.getInt(AppSettings.KEY_FEED_LIMIT, 200) } throws ClassCastException()

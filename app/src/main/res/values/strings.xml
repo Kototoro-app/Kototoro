@@ -1574,7 +1574,7 @@
     <string name="reader_slider_preview">Page preview on the slider</string>
     <string name="reader_slider_preview_live_seek">Turn off “Change pages while dragging” to use page previews.</string>
     <string name="reader_live_seek">Change pages while dragging</string>
-    <string name="reader_live_seek_summary">Show the full page as you drag the slider or page wheel. Uncached pages may be downloaded.</string>
+    <string name="reader_live_seek_summary">Show pages as you drag the slider or page wheel in local and downloaded chapters. Online chapters change on release.</string>
     <string name="reader_slider_preview_summary">Show the page while dragging the slider. Pages that are not cached yet are downloaded</string>
     <string name="playback_settings">Playback</string>
     <string name="video_decoder_mode">Video decoder</string>

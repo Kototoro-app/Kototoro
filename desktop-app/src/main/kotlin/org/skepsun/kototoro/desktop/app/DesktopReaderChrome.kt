@@ -90,25 +90,27 @@ internal fun BoxWithConstraintsScope.DesktopReaderChrome(
     val sideProgress = state.readerSettings.mode.isVerticalStrip && state.pages.size > 1 &&
         sideSpace >= ReaderProgressMinimumSideHeight
     val progress: @Composable (Modifier) -> Unit = { modifier ->
-        var target by remember(state.chapter?.id) { mutableStateOf<Int?>(null) }
-        var liveJob by remember(state.chapter?.id) { mutableStateOf<Job?>(null) }
+        val chapterId = state.chapter?.id
+        var target by remember(chapterId) { mutableStateOf<Int?>(null) }
+        var liveJob by remember(chapterId) { mutableStateOf<Job?>(null) }
         ReaderProgressBar(
             value = state.pageIndex.toFloat(),
             max = state.pages.lastIndex.toFloat(),
             onValueChange = { target = it.toInt().coerceIn(0, state.pages.lastIndex) },
-            onLiveSeek = if (state.readerSettings.liveSeek) {
+            onValueChangeStarted = { liveJob = null },
+            onLiveSeek = if (state.readerSettings.liveSeek && chapterId != null) {
                 { page ->
-                    if (enabled && page != state.pageIndex) {
-                        val job = controller.page(page)
+                    if (enabled) {
+                        val job = controller.seekPage(page, chapterId, live = true)
                         liveJob = job
                         job.join()
                     }
                 }
             } else null,
             onValueChangeFinished = {
-                // A live load owns the busy flag. Queue the last page even if that load is still running.
-                val loading = liveJob?.isActive == true
-                target?.let { if (loading || (enabled && it != state.pageIndex)) controller.page(it) }
+                if (chapterId != null && (enabled || liveJob != null)) {
+                    target?.let { controller.seekPage(it, chapterId, live = false, after = liveJob) }
+                }
                 liveJob = null
                 target = null
                 onInteraction()

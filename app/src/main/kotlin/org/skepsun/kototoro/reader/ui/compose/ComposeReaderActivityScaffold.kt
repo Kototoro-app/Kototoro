@@ -1059,6 +1059,7 @@ private fun ReaderProgressControl(
         animationsEnabled = animationsEnabled,
         value = state.sliderValue,
         max = state.sliderMax.toFloat(),
+        onValueChangeStarted = callbacks.onSliderValueChangeStarted,
         onValueChange = callbacks.onSliderValueChanged,
         onValueChangeFinished = callbacks.onSliderValueChangeFinished,
         onPreviousChapter = callbacks.onPreviousChapter,
