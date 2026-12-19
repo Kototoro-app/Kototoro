@@ -191,7 +191,7 @@ final class AppUpdateTests: XCTestCase {
 
     @MainActor
     func testAboutShowsVersionAndOpensAppUpdates() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSettings("settings.about")
         let version = app.descendants(matching: .any)["settings.appVersion"].firstMatch

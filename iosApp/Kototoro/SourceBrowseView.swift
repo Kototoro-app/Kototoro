@@ -275,6 +275,7 @@ struct SourceBrowseView: View {
                         Task {
                             do {
                                 try await model.runtime.removeLocal(content: item.content)
+                                ReaderSettings.removeWorkSettings(contentID: item.content.id)
                                 await model.reload()
                             } catch {
                                 if !Task.isCancelled { showMessage(String(localized: "删除本地文件失败"), SourceErrorText.describe(error)) }

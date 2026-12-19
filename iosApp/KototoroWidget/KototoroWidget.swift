@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -157,9 +158,25 @@ struct RecentWidget: Widget {
     }
 }
 
+/// "Continue reading" for Control Center, the Lock Screen and the Action button.
+struct ContinueReadingControlWidget: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "ContinueReadingControl") {
+            ControlWidgetButton(action: ContinueReadingIntent()) {
+                Label("继续阅读", systemImage: "book.fill")
+            }
+        }
+        .displayName("继续阅读")
+        .description("打开最近阅读的作品")
+    }
+}
+
 @main
 struct KototoroWidgets: WidgetBundle {
-    var body: some Widget { RecentWidget() }
+    var body: some Widget {
+        RecentWidget()
+        ContinueReadingControlWidget()
+    }
 }
 
 #Preview(as: .systemMedium) {

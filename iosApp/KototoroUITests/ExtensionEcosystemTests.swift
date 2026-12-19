@@ -7,7 +7,7 @@ final class ExtensionEcosystemTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = XCUIApplication.isolated()
         app.launch()
         app.openSourceCatalog()
         // Builds without the embedded JVM have no extension section at all: skip at once instead of waiting.

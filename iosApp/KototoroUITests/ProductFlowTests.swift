@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class ProductFlowTests: XCTestCase {
@@ -5,7 +6,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testBrowsePinOpensSourceAndReturnsDirectlyToHome() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN",
                                "-browse.local.choice", "local", "-space.enabled", "YES", "-space.kind", "NOVEL",
                                "-sources.layout", "list", "-sources.newOnly", "NO",
@@ -41,9 +42,33 @@ final class ProductFlowTests: XCTestCase {
         }
     }
 
+    /// The iPad sidebar lists favourites categories; they must never add tabs to the iPhone's bar.
+    @MainActor
+    func testPhoneTabBarKeepsMainTabsWithCategories() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom != .phone, "iPhone tab bar only")
+        continueAfterFailure = false
+        let app = XCUIApplication.isolated()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-space.enabled", "NO",
+                               "-ui-testing"]
+        app.launch()
+        app.mainTab("作品库").tap()
+        let name = "侧栏 \(UUID().uuidString.prefix(6))"
+        app.openLibraryMenuItem("category.add")
+        let field = app.textFields["category.title"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
+        field.tap()
+        field.typeText(name)
+        app.buttons["category.save"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
+        for title in ["浏览", "作品库", "记录", "设置", "搜索"] {
+            XCTAssertTrue(app.tabBars.buttons[title].exists, app.debugDescription)
+        }
+        XCTAssertFalse(app.tabBars.buttons[name].exists, app.debugDescription)
+    }
+
     @MainActor
     func testEnglishRecordsAndDownloadsAreLocalized() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-space.enabled", "NO"]
         app.launch()
         app.tabBars.buttons["Records"].tap()
@@ -58,7 +83,7 @@ final class ProductFlowTests: XCTestCase {
 
     @MainActor
     func testChineseRecordsAndDownloadsRemainLocalized() {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-space.enabled", "NO"]
         app.launch()
         app.tabBars.buttons["记录"].tap()
@@ -74,7 +99,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testEnglishSettingsPagesDoNotShowChineseInterfaceText() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-space.enabled", "NO"]
         app.launch()
         app.tabBars.buttons["Settings"].tap()
@@ -102,7 +127,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testEnglishEmptyTextImportError() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-space.enabled", "NO",
                                "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "", "-sources.newOnly", "NO"]
         app.launch()
@@ -163,7 +188,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testEnglishLocalNovelGeneratedChapterTitle() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-space.enabled", "NO",
                                "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "", "-sources.newOnly", "NO"]
         app.launch()
@@ -191,7 +216,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testEnglishUnsupportedBackupError() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-space.enabled", "NO"]
         app.launch()
         app.tabBars.buttons["Settings"].tap()
@@ -213,7 +238,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testLibrarySelectionFromMenuMoreMenuAndSourceSearchDrawer() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "NO"]
         app.launch()
         func shot(_ name: String) {
@@ -316,7 +341,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testBatchMigrationReviewsTwoWorksAndMissingSourceRecoverySurvivesRestart() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "NO", "-listMode.browse", "grid"]
         app.launch()
         let tag = String(UUID().uuidString.prefix(6))
@@ -447,7 +472,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testChangeSourcePickerRequiresASelectionAndFiltersByName() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "NO", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
         let tag = String(UUID().uuidString.prefix(6))
@@ -561,7 +586,7 @@ final class ProductFlowTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "NO", "-listMode.browse", "grid"]
         app.launch()
         let run = String(UUID().uuidString.prefix(6))
@@ -612,7 +637,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testBrowseAndDetailsShareMultiCategoryFavouritesAndBulkSelection() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "NO", "-listMode.browse", "grid"]
         app.launch()
         let run = String(UUID().uuidString.prefix(6))
@@ -826,7 +851,7 @@ final class ProductFlowTests: XCTestCase {
         index: String = "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json",
         repositoryQuery: String = "copymanga-copy20", kind: String = "MIHON", sourceTitle: String? = nil) throws {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         app.openSourceCatalog()
         guard app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90) else {
             throw XCTSkip("Requires the real API JVM profile (online)")
@@ -887,7 +912,7 @@ final class ProductFlowTests: XCTestCase {
     /// release (UMA). Each shows a readable name and installs from the repository page.
     @MainActor
     func testJarRepositoryShowsNameAndInstallsPlugin() throws {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         app.openSourceCatalog()
         let started = Date()
         guard app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 300) else {
@@ -949,7 +974,7 @@ final class ProductFlowTests: XCTestCase {
 
     @MainActor
     func testRepositoryLinkConvertsApkOnDeviceAndPersistsInstallation() throws {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         app.openSourceCatalog()
         guard app.buttons["source.MIHON_524579092615598717"].waitForExistence(timeout: 90) else {
             throw XCTSkip("Requires the real API JVM profile and the local repository fixture")
@@ -1002,7 +1027,7 @@ final class ProductFlowTests: XCTestCase {
 
     @MainActor
     func testCmsFavouritesHistoryAndPlaybackResume() throws {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "记录闭环测试")
         // The browse list is long with the real extensions installed; find the new site like a user would.
         let search = app.pageSearchField()
@@ -1063,7 +1088,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testLargestTextKeepsLocalHomeAndVideoDetailsUsable() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "大字适配测试")
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
@@ -1120,7 +1145,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testLargestTextStacksDetailsInformation() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-space.enabled", "NO",
                                "-sources.hiddenKinds", "", "-sources.hiddenEcosystems", "",
                                "-sources.newOnly", "NO"] + Self.largestText
@@ -1156,7 +1181,7 @@ final class ProductFlowTests: XCTestCase {
     /// The Kototoro entry of the browse menu: a work read and favourited shows in the lead and the history row.
     @MainActor
     func testLocalBrowseShowsReadingAndFavourites() throws {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "本地页测试")
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
@@ -1192,7 +1217,7 @@ final class ProductFlowTests: XCTestCase {
     /// The tab bar folds away on scrolling down unless the setting is turned off; it is on by default.
     @MainActor
     func testTabBarMinimizeSettingIsOnByDefault() throws {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         app.tabBars.buttons["设置"].tap()
         let row = app.buttons["settings.tabBar"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), app.debugDescription)
@@ -1217,7 +1242,7 @@ final class ProductFlowTests: XCTestCase {
     /// Resuming from the same details page that just played must continue, not restart (no relaunch in between).
     @MainActor
     func testCmsResumeFromSameDetailsAfterPlayback() throws {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication.isolated(); app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "同页续播测试")
         let search = app.pageSearchField()
         XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
@@ -1252,7 +1277,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testGlobalSearchSuggestsEarlierSearchesWhileTyping() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-search.recent", "建议测试作品\n其他搜索"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["搜索"].waitForExistence(timeout: 30), app.debugDescription)
@@ -1277,7 +1302,7 @@ final class ProductFlowTests: XCTestCase {
     @MainActor
     func testWorkLinksOpenDetailsFromLibraryAndGlobalSearch() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "NO"]
         app.launch()
         app.mainTab("作品库").tap()

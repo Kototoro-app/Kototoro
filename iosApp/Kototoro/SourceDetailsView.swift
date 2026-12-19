@@ -372,6 +372,89 @@ enum DetailsTitlePolicy {
     }
 }
 
+/// The cover a details page zooms out of. The id carries the section it is in, since one work is often shown in
+/// several sections of a page at once.
+struct DetailsZoom {
+    let id: String
+    let namespace: Namespace.ID
+
+    static func sourceID(scope: String, key: String) -> String { "\(scope):\(key)" }
+}
+
+private struct DetailsZoomKey: EnvironmentKey {
+    static var defaultValue: DetailsZoom? { nil }
+}
+
+extension EnvironmentValues {
+    /// Set by [DetailsZoomLink]; nil for every other way into the details page, which keeps the default transition.
+    var detailsZoom: DetailsZoom? {
+        get { self[DetailsZoomKey.self] }
+        set { self[DetailsZoomKey.self] = newValue }
+    }
+}
+
+/// A link whose destination zooms out of the cover its label marks with `detailsZoomSource`.
+struct DetailsZoomLink<Destination: View, Cover: View>: View {
+    let scope: String
+    let key: String
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Cover
+    @Namespace private var namespace
+
+    var body: some View {
+        let zoom = DetailsZoom(id: DetailsZoom.sourceID(scope: scope, key: key), namespace: namespace)
+        NavigationLink {
+            destination().environment(\.detailsZoom, zoom)
+        } label: {
+            label().environment(\.detailsZoom, zoom)
+        }
+    }
+}
+
+private struct DetailsZoomSource: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.detailsZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        if let zoom {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            content.matchedTransitionSource(id: zoom.id, in: zoom.namespace) {
+                $0.clipShape(shape)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct DetailsZoomTransition: ViewModifier {
+    let zoom: DetailsZoom?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Held from the first appearance: switching branches later would rebuild the open page and lose its state.
+    @State private var reducedAtOpen: Bool?
+
+    func body(content: Content) -> some View {
+        Group {
+            if let zoom, !(reducedAtOpen ?? reduceMotion) {
+                content.navigationTransition(.zoom(sourceID: zoom.id, in: zoom.namespace))
+            } else {
+                content
+            }
+        }
+        .onAppear { if reducedAtOpen == nil { reducedAtOpen = reduceMotion } }
+    }
+}
+
+extension View {
+    /// Marks a cover as what [DetailsZoomLink] zooms from; does nothing outside such a link.
+    func detailsZoomSource(cornerRadius: CGFloat) -> some View { modifier(DetailsZoomSource(cornerRadius: cornerRadius)) }
+
+    /// The trackpad and pencil hover of a cover card, rounded like the card.
+    func coverHover(cornerRadius: CGFloat) -> some View {
+        contentShape(.hoverEffect, .rect(cornerRadius: cornerRadius, style: .continuous)).hoverEffect(.lift)
+    }
+}
+
 /// The one details page of a work. Opened with a source work it lists its chapters at once; opened with a tracking-site
 /// work it shows the site's details straight away, then converges in place on a source work — the one already bound to
 /// that entry, or the source the reader picks from the background matches — without pushing another page. Either way
@@ -379,6 +462,7 @@ enum DetailsTitlePolicy {
 struct SourceDetailsView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(SourcesModel.self) private var sources
+    @Environment(\.detailsZoom) private var zoom
     @StateObject private var entry: SourceDetailsEntry
     private let runtime: IosSources?
     private let autoResume: Bool
@@ -410,6 +494,9 @@ struct SourceDetailsView: View {
         .onDisappear {
             if entry.takeBoundChange() { Task { await library.refresh() } }
         }
+        // Pages pushed from this one must not take over its cover.
+        .environment(\.detailsZoom, nil)
+        .modifier(DetailsZoomTransition(zoom: zoom))
     }
 
     static func chapterSubtitle(_ chapter: IosSourceChapter) -> String? { SourceWorkDetailsView.chapterSubtitle(chapter) }

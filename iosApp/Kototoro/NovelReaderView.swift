@@ -877,6 +877,8 @@ struct NovelReaderView: View {
                 Button { perform(.chapters) } label: {
                     Label(model.displayTitle, systemImage: "list.bullet").labelStyle(.titleAndIcon).font(.subheadline)
                         .lineLimit(1).padding(.horizontal, 14).padding(.vertical, 10)
+                        .contentShape(.hoverEffect, .capsule)
+                        .hoverEffect(.highlight)
                 }
                 // The title item gets no glass of its own; keep it legible over any page, like the bar's buttons.
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
@@ -1034,6 +1036,8 @@ struct NovelReaderView: View {
                                 Image(systemName: action == .bookmark && model.isBookmarked ? "bookmark.fill" : action.symbol)
                                     .frame(width: controlDiameter, height: controlDiameter)
                                     .foregroundStyle(active ? Color.white : Color.primary)
+                                    .contentShape(.hoverEffect, .circle)
+                                    .hoverEffect(.highlight)
                             }.buttonStyle(.plain)
                                 .glassEffect(active ? .regular.tint(.accentColor).interactive() : .regular.interactive(),
                                              in: .circle)
@@ -2401,8 +2405,22 @@ struct NovelPagedReader: View {
             HStack {
                 Text(model.displayTitle).lineLimit(1)
                 Spacer()
-                // The progress stays whole at large text sizes; the title gives way.
-                Text("\(index + 1) / \(pages.count)").monospacedDigit().lineLimit(1).fixedSize()
+                // The progress stays whole at large text sizes; the title gives way, and the pages left are
+                // dropped only when they cannot fit beside the page number.
+                let position = Text("\(index + 1) / \(pages.count)").monospacedDigit().lineLimit(1).fixedSize()
+                let remaining = pages.count - index - 1
+                if remaining > 0 {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            Text("本章还剩 \(remaining) 页").lineLimit(1).fixedSize()
+                            position
+                        }
+                        position
+                    }
+                    .layoutPriority(1)
+                } else {
+                    position
+                }
             }
             .font(.caption2)
             .foregroundStyle(style.colors.secondaryText)

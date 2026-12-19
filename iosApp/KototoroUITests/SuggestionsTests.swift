@@ -20,7 +20,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO",
             "-sources.layout", "list",
             "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
@@ -64,7 +64,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testAppLockAndBackgroundUpdateSettings() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-app_lock_enabled", "YES"]
         app.launch()
         let lock = app.descendants(matching: .any)["appLock.screen"]
@@ -115,7 +115,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testSettingsRootEntriesOpenTheirPages() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("设置").tap()
         XCTAssertTrue(app.buttons["settings.extensions"].waitForExistence(timeout: 15), app.debugDescription)
@@ -146,7 +146,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testGitHubMirrorChoicePersistsAndProbes() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         func openMirrors() {
             app.openSettings("settings.general", "settings.githubMirror")
@@ -183,7 +183,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-webdav-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.openSettings("settings.backup", "settings.webdav")
         func fill(_ id: String, _ text: String) {
@@ -223,7 +223,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testTagBlacklistSelectsCatalogAndCustomTagsAndPersists() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-global_tag_blacklist", "()"]
         app.launch()
         openTagBlacklist(app)
@@ -262,7 +262,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testGlobalSearchFiltersRemainVisibleWhileTyping() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("搜索").tap()
         let filter = app.buttons["search.filter"]
@@ -280,7 +280,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testGlobalSearchNoResultsOffersFilterRetryAndSources() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         // Hide every content type so the search has no target sources and reaches the no-results state deterministically.
         app.launchArguments = ["-search.kinds", "MANGA,NOVEL,VIDEO"]
         app.launch()
@@ -319,7 +319,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
             "-search.pinnedOnly", "NO", "-browse.tracking.site.VIDEO", "5",
             "-browse.tracking.category", "calendar", "-tracking.cache.reset", "YES",
@@ -390,7 +390,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start the updated serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
             "-browse.tracking.site.VIDEO", "5", "-browse.tracking.category", "calendar",
             "-tracking.cache.reset", "YES",
@@ -420,7 +420,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-suggestions", "NO", "-sources.layout", "list"]
         app.launch()
         importVideoSite(app, url: "http://127.0.0.1:8765/api.php/provide/vod/", title: "推荐筛选测试")
@@ -478,7 +478,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testRecommendationPagesKeepDisplayModesSeparate() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-suggestions", "NO",
             "-browse.tracking.site", "5", "-tracking.bangumi.apiBase", "http://127.0.0.1:8765/tracking"]
         app.launch()
@@ -512,7 +512,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         let common = ["-suggestions", "YES", "-suggestions_preferred_tags", "动画",
                       "-sources.layout", "list", "-space.enabled", "YES",
                       "-browse.tracking.site.VIDEO", "5", "-browse.tracking.site.MANGA", "5", "-browse.tracking.site.NOVEL", "5",
@@ -574,7 +574,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "",
             "-browse.tracking.kind", "VIDEO", "-browse.tracking.site.VIDEO", "5",
             "-tracking.cache.reset", "YES",
@@ -630,7 +630,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list",
             "-browse.tracking.site.VIDEO", "5", "-tracking.discovery.sections", "", "-tracking.discovery.options", "",
             "-tracking.cache.reset", "YES",
@@ -682,7 +682,7 @@ final class SuggestionsTests: XCTestCase {
     @MainActor
     func testBrowseEntryPreservesMainTabsAndPreferencesCanBeSaved() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-suggestions", "NO", "-sources.layout", "list"]
         app.launch()
         // The app opens on 浏览, the first tab, without a tap.
@@ -729,7 +729,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-suggestions", "YES", "-suggestions_preferred_tags", "动画",
                                "-suggestions_exclude_tags", "", "-suggestions.updatedAt", "0",
                                "-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list"]
@@ -764,7 +764,7 @@ final class SuggestionsTests: XCTestCase {
             throw XCTSkip("Start serve-cms-fixture.py first")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments = ["-suggestions", "YES", "-suggestions_preferred_tags", "动画",
                                "-suggestions_exclude_tags", "", "-suggestions.updatedAt", "0",
                                "-space.enabled", "YES", "-space.kind", "VIDEO", "-sources.layout", "list"]
