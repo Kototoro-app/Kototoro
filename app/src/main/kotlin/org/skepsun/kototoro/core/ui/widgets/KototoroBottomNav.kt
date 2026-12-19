@@ -194,7 +194,7 @@ fun KototoroBottomNav(
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     // Full-width floating navigation bar: the AndroidLiquidGlass LiquidBottomTabs
     // layout spans the full screen width with evenly weighted tabs. It is now an
-    // independent toggle (default on) that combines with either label
+    // independent toggle (on for fresh installs) that combines with either label
     // arrangement instead of being the implicit look of a "full-width capsule
     // indicator" flag.
     val useFullWidthIndicator = prefs.isNavFullWidth

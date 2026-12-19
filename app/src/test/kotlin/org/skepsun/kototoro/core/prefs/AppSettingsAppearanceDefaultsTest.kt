@@ -71,11 +71,11 @@ class AppSettingsAppearanceDefaultsTest {
 	}
 
 	@Test
-	fun `navigation indicator defaults to labels below with full width on`() {
+	fun `navigation indicator defaults to labels below with full width off`() {
 		val settings = AppSettings(context)
 
 		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_BELOW
-		settings.isNavFullWidth shouldBe true
+		settings.isNavFullWidth shouldBe false
 	}
 
 	@Test

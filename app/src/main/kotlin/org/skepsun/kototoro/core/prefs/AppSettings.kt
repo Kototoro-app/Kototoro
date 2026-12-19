@@ -256,36 +256,33 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
      *
      *  - full-width enabled explicitly, or via the 2.0.1 iOS default that the
      *    carried-over pill flag collided with -> LABELS_BELOW + full width on
-     *  - pill only (no full-width default) -> LABELS_RIGHT, migrated to full width on
-     *  - neither stored -> LABELS_BELOW, full width on (the new default)
+     *  - pill only (no full-width default) -> LABELS_RIGHT
+     *  - neither stored -> LABELS_BELOW, full width off (what existing users saw)
+     *
+     * Fresh installs never reach this migration: [applyFreshInstallDefaults]
+     * stores the style and full width on before the first read.
      */
     private fun migrateLegacyNavIndicatorStyle() {
         val storedPill = prefs.getBoolean(KEY_NAV_EXPRESSIVE_PILL, false)
         val hasPill = prefs.contains(KEY_NAV_EXPRESSIVE_PILL)
         val storedFullWidth = prefs.getBoolean(KEY_NAV_INDICATOR_FULL_WIDTH, false)
-        val hasLegacyFullWidth = prefs.contains(KEY_NAV_INDICATOR_FULL_WIDTH)
         // 2.0.1 defaulted the full-width indicator on for the iOS style even
         // when the key was absent; a persisted pill plus an absent full-width
         // key is exactly the carry-over that produced the both-on conflict.
         val pillCarryOverCollision = hasPill && storedPill &&
-            !hasLegacyFullWidth &&
+            !prefs.contains(KEY_NAV_INDICATOR_FULL_WIDTH) &&
             interfaceStyle == InterfaceStyle.IOS
-        val isDefaultFullWidthMigrationPending = !prefs.getBoolean(KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED, false)
-        val effectiveFullWidth = isDefaultFullWidthMigrationPending ||
-            storedFullWidth ||
-            pillCarryOverCollision
+        val effectiveFullWidth = storedFullWidth || pillCarryOverCollision
         prefs.edit {
             putEnumValue(
                 KEY_NAV_INDICATOR_STYLE,
                 when {
-                    pillCarryOverCollision -> NavIndicatorStyle.LABELS_BELOW
-                    storedFullWidth -> NavIndicatorStyle.LABELS_BELOW
+                    effectiveFullWidth -> NavIndicatorStyle.LABELS_BELOW
                     storedPill -> NavIndicatorStyle.LABELS_RIGHT
                     else -> NavIndicatorStyle.LABELS_BELOW
                 },
             )
             putBoolean(KEY_NAV_FULL_WIDTH, effectiveFullWidth)
-            putBoolean(KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED, true)
         }
     }
 
@@ -545,27 +542,18 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     /**
      * Whether the floating navigation bar stretches across the full screen
      * width (even with a single item). The legacy full-width capsule indicator
-     * always implied this; it is now an independent toggle (default on) that
-     * combines with either [NavIndicatorStyle].
+     * always implied this; it is now an independent toggle that combines with
+     * either [NavIndicatorStyle]. Fresh installs start with it on
+     * ([applyFreshInstallDefaults]); existing users keep their stored value.
      */
     var isNavFullWidth: Boolean
         get() {
             if (!prefs.contains(KEY_NAV_INDICATOR_STYLE)) {
                 migrateLegacyNavIndicatorStyle()
             }
-            if (!prefs.getBoolean(KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED, false)) {
-                prefs.edit {
-                    putBoolean(KEY_NAV_FULL_WIDTH, true)
-                    putBoolean(KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED, true)
-                }
-                return true
-            }
-            return prefs.getBoolean(KEY_NAV_FULL_WIDTH, true)
+            return prefs.getBoolean(KEY_NAV_FULL_WIDTH, false)
         }
-        set(value) = prefs.edit {
-            putBoolean(KEY_NAV_FULL_WIDTH, value)
-            putBoolean(KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED, true)
-        }
+        set(value) = prefs.edit { putBoolean(KEY_NAV_FULL_WIDTH, value) }
 
     /**
      * Whether the selected floating navigation item is wrapped by a capsule/pill
@@ -3295,8 +3283,23 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
         if (previousVersion > 0 || prefs.all.isNotEmpty()) {
             migrateLegacyUiPreferences()
+        } else {
+            applyFreshInstallDefaults()
         }
         prefs.edit { putInt(KEY_APP_VERSION, currentVersion) }
+    }
+
+    /**
+     * Defaults that apply only to a fresh install (no stored version and no
+     * stored preferences). Existing users, including upgrades and backup
+     * restores, keep whatever they had, so these must never be written from
+     * an upgrade path.
+     */
+    private fun applyFreshInstallDefaults() {
+        prefs.edit {
+            putEnumValue(KEY_NAV_INDICATOR_STYLE, NavIndicatorStyle.LABELS_BELOW)
+            putBoolean(KEY_NAV_FULL_WIDTH, true)
+        }
     }
 
     fun upsertAll(m: Map<String, *>) {
@@ -4011,7 +4014,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_NAV_EXPRESSIVE_PILL = "nav_expressive_pill"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_NAV_FULL_WIDTH = "nav_full_width"
-        const val KEY_NAV_FULL_WIDTH_DEFAULT_MIGRATED = "nav_full_width_default_migrated"
         const val KEY_NAV_INDICATOR_FULL_WIDTH = "nav_indicator_full_width"
         const val KEY_NAV_CAPSULE = "nav_capsule"
         const val KEY_NAV_HEIGHT = "nav_height"
