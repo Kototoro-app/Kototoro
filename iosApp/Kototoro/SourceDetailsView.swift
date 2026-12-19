@@ -438,6 +438,7 @@ struct SourceWorkDetailsView: View {
     @State private var globalSearchQuery = ""
     @State private var isFavourite = false
     @State private var savedElsewhere: IosSourceContent?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private struct FavouriteLookup: Equatable {
         let id: String
@@ -562,6 +563,8 @@ struct SourceWorkDetailsView: View {
     /// Opened from "continue reading": go straight on with the chapter being read, once.
     private let autoResume: Bool
     @State private var resumed = false
+    @State private var previewOffline = ChapterOfflineIndex()
+    @Environment(\.scenePhase) private var previewScenePhase
 
     init(runtime: IosSources, content: IosSourceContent, autoResume: Bool, entry: SourceDetailsEntry) {
         _model = StateObject(wrappedValue: SourceDetailsModel(runtime: runtime, content: content))
@@ -1202,22 +1205,33 @@ struct SourceWorkDetailsView: View {
     }
 
     private func videoMetadataLine(_ shown: IosSourceContent) -> some View {
-        HStack(spacing: 12) {
-            stateItem(shown).layoutPriority(1)
-            chapterInfo.layoutPriority(1)
-            if !shown.authors.isEmpty {
-                authorItem(shown)
-            }
+        // One row only while every item fits uncompressed; otherwise each takes its own, wrapping line.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { videoMetadataItems(shown) }
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 8) { videoMetadataItems(shown) }
+                .fixedSize(horizontal: false, vertical: true)
         }
         .labelStyle(DetailsInfoLabelStyle())
         .font(.subheadline)
         .foregroundStyle(.secondary)
-        .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
+    @ViewBuilder
+    private func videoMetadataItems(_ shown: IosSourceContent) -> some View {
+        stateItem(shown)
+        chapterInfo
+        if !shown.authors.isEmpty {
+            authorItem(shown)
+        }
+    }
+
     private func coverRow(_ shown: IosSourceContent) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        // Beside the cover the column is too narrow for accessibility sizes, so it moves below.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
             CoverImage(runtime: model.runtime, content: shown)
                 .frame(width: 112, height: 168)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1404,7 +1418,6 @@ struct SourceWorkDetailsView: View {
                     }
                 } label: {
                     Label(shown.authors.joined(separator: "、"), systemImage: "person.circle")
-                        .lineLimit(1)
                 }
                 .buttonStyle(.plain)
             } else {
@@ -1620,7 +1633,9 @@ struct SourceWorkDetailsView: View {
                 // One line: stacking the chapter under the title made this button taller than the
                 // options circle beside it, so the pair read as two different thicknesses. The
                 // chapter keeps its place inline and truncates instead of wrapping.
-                HStack(spacing: 6) {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                layout {
                     Text(title).font(.headline)
                     if let chapter = resumeChapter() {
                         Text(chapter.title).font(.caption).opacity(0.85)
@@ -1631,8 +1646,9 @@ struct SourceWorkDetailsView: View {
                             .font(.caption.weight(.semibold)).monospacedDigit().opacity(0.85)
                     }
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.85)
+                .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .center)
             } else {
                 Label(title, systemImage: model.isVideo ? "play.fill" : "book.fill")
@@ -1724,11 +1740,14 @@ struct SourceWorkDetailsView: View {
                             DetailsChapterLabel(chapter: chapter, resume: resume,
                                                 isRead: model.isBeforeResume(chapter, resume: resume), isVideo: model.isVideo,
                                                 book: details.bookOf(chapter: chapter)?.title,
-                                                offline: model.isVideo ? nil : ChapterOfflineMark.of(details, chapter))
+                                                offline: model.isVideo ? nil : ChapterOfflineMark(previewOffline.states[chapter.id]))
                                 .padding(.vertical, 4)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("chapter.\(chapter.id)")
+                        .tracksOffline(model.isVideo ? nil
+                                       : ChapterOfflineMark.candidate(details, chapter, marksBookChapters: true),
+                                       in: previewOffline)
                     }
                 }
             }
@@ -1751,6 +1770,7 @@ struct SourceWorkDetailsView: View {
                 .accessibilityIdentifier("details.chapters.showAll")
             }
         }
+        .task(id: previewOfflineRefreshKey(details)) { previewOffline.refresh(details) }
         return Section {
             Group {
                 VStack(alignment: .leading, spacing: 12) {
@@ -1764,6 +1784,11 @@ struct SourceWorkDetailsView: View {
             .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 10, trailing: 0))
         }
         .listRowSeparator(.hidden)
+    }
+
+    private func previewOfflineRefreshKey(_ details: IosSourceContent) -> String {
+        let revision = downloads.downloaded.chapterRevision(source: details.sourceName, contentID: details.id)
+        return "\(details.sourceName)|\(details.id)|\(revision)|\(model.chaptersRevision)|\(previewScenePhase == .active)"
     }
 
     private func episodeButton(_ chapter: IosSourceChapter, from details: IosSourceContent) -> some View {
@@ -1964,13 +1989,125 @@ struct DetailsTitleText: View {
     }
 }
 
+/// Where the items of the details information strip go: one row while every item fits uncompressed, otherwise two
+/// columns (an item wider than a column takes a whole line), and one item per line at accessibility sizes.
+enum DetailsMetaArrangement: Equatable {
+    case strip(widths: [CGFloat])
+    case rows([[Int]])
+
+    static func resolve(ideals: [CGFloat], width: CGFloat, divider: CGFloat, stacked: Bool) -> DetailsMetaArrangement {
+        if stacked { return .rows(ideals.indices.map { [$0] }) }
+        let count = CGFloat(ideals.count)
+        let available = width - divider * max(count - 1, 0)
+        let needed = ideals.reduce(0, +)
+        if needed <= available {
+            // Equal columns, as long as that squeezes no value; else each value plus an equal share of the rest.
+            let equal = available / max(count, 1)
+            if ideals.allSatisfy({ $0 <= equal }) { return .strip(widths: ideals.map { _ in equal }) }
+            let spare = (available - needed) / count
+            return .strip(widths: ideals.map { $0 + spare })
+        }
+        let column = width / 2
+        var rows: [[Int]] = []
+        var open = false
+        for (index, ideal) in ideals.enumerated() {
+            if ideal > column {
+                rows.append([index])
+                open = false
+            } else if open {
+                rows[rows.count - 1].append(index)
+                open = false
+            } else {
+                rows.append([index])
+                open = true
+            }
+        }
+        return .rows(rows)
+    }
+}
+
+private struct DetailsMetaDividerKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
+private struct DetailsMetaArrangementLayout: Layout {
+    let stacked: Bool
+
+    /// Dividers follow the row's axis, as in an `HStack`.
+    static var layoutProperties: LayoutProperties {
+        var properties = LayoutProperties()
+        properties.stackOrientation = .horizontal
+        return properties
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+            ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }
+        return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let arranged = arrange(width: bounds.width, subviews: subviews)
+        for index in subviews.indices {
+            // A divider without a frame is not part of this arrangement and gets no size.
+            let frame = arranged.items[index] ?? .zero
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                                  proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (items: [Int: CGRect], height: CGFloat) {
+        let columns = subviews.indices.filter { !subviews[$0][DetailsMetaDividerKey.self] }
+        let dividers = subviews.indices.filter { subviews[$0][DetailsMetaDividerKey.self] }
+        let divider = dividers.first.map { subviews[$0].sizeThatFits(.unspecified).width } ?? 0
+        let arrangement = DetailsMetaArrangement.resolve(
+            ideals: columns.map { subviews[$0].sizeThatFits(.unspecified).width },
+            width: width, divider: divider, stacked: stacked)
+        func height(_ column: Int, _ width: CGFloat) -> CGFloat {
+            subviews[columns[column]].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        var items: [Int: CGRect] = [:]
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        switch arrangement {
+        case .strip(let widths):
+            for (column, columnWidth) in widths.enumerated() {
+                if column > 0, dividers.indices.contains(column - 1) {
+                    items[dividers[column - 1]] = CGRect(x: x, y: 0, width: divider, height: 36)
+                    x += divider
+                }
+                let columnHeight = height(column, columnWidth)
+                items[columns[column]] = CGRect(x: x, y: 0, width: columnWidth, height: columnHeight)
+                x += columnWidth
+                y = max(y, columnHeight)
+            }
+        case .rows(let rows):
+            for (line, row) in rows.enumerated() {
+                if line > 0 { y += 10 }
+                let single = row.count == 1 && (stacked || subviews[columns[row[0]]].sizeThatFits(.unspecified).width > width / 2)
+                let cell = single ? width : width / 2
+                var rowHeight: CGFloat = 0
+                for (position, column) in row.enumerated() {
+                    let columnHeight = height(column, cell)
+                    items[columns[column]] = CGRect(x: CGFloat(position) * cell, y: y, width: cell, height: columnHeight)
+                    rowHeight = max(rowHeight, columnHeight)
+                }
+                y += rowHeight
+            }
+        }
+        return (items, y)
+    }
+}
+
 /// The information strip under the primary action: columns split by hairlines between two rules.
 struct DetailsMetaStripLayout<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // Top-aligned so a column without a detail line keeps its caption on the others' baseline.
-        HStack(alignment: .top, spacing: 0, content: content)
+        DetailsMetaArrangementLayout(stacked: typeSize.isAccessibilitySize) { content() }
+            .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
             .overlay(alignment: .top) { Divider() }
             .overlay(alignment: .bottom) { Divider() }
@@ -1978,39 +2115,67 @@ struct DetailsMetaStripLayout<Content: View>: View {
 }
 
 struct DetailsMetaDivider: View {
-    var body: some View { Divider().frame(height: 36) }
+    var body: some View {
+        Divider().frame(maxHeight: 36).layoutValue(key: DetailsMetaDividerKey.self, value: true)
+    }
 }
 
-/// [valueLines] lets a long value such as several authors wrap under its caption before it shrinks.
+/// [valueLines] above one marks a value such as several authors that may take as many lines as it needs; values are
+/// never shrunk. At accessibility sizes caption and value pair up on one line, or stack when they do not fit.
 struct DetailsMetaColumn<Detail: View>: View {
     let caption: LocalizedStringKey
     let value: String
     var opensList = false
     var valueLines = 1
     @ViewBuilder let detail: () -> Detail
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 2) {
-                Text(caption)
-                if opensList {
-                    Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold)
+        Group {
+            if typeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        captionLine
+                        Spacer(minLength: 12)
+                        VStack(alignment: .trailing, spacing: 3) { valueLine }
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        captionLine
+                        valueLine
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }
-            .font(.caption2).foregroundStyle(.secondary)
-            Text(verbatim: value)
-                .font(.headline)
-                .lineLimit(valueLines)
+            } else {
+                VStack(spacing: 3) {
+                    captionLine
+                    valueLine
+                }
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.7)
-            detail()
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+            }
         }
-        .frame(maxWidth: .infinity)
         .padding(.horizontal, 4)
+        .frame(minHeight: 44, alignment: .top)
         .contentShape(.rect)
+    }
+
+    private var captionLine: some View {
+        HStack(spacing: 2) {
+            Text(caption)
+            if opensList {
+                Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold)
+            }
+        }
+        .font(.caption2).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var valueLine: some View {
+        Text(verbatim: value)
+            .font(.headline)
+            .lineLimit(valueLines > 1 || typeSize.isAccessibilitySize ? nil : 2)
+        detail()
+            .font(.caption2)
+            .foregroundStyle(.secondary)
     }
 }
 

@@ -27,6 +27,106 @@ final class DetailsChapterPreviewTests: XCTestCase {
         XCTAssertTrue(DetailsChapterPreview.items(episodes, currentID: nil, id: { $0 }, limit: 0).isEmpty)
     }
 
+    func testTrackingIndexKeepsTheFirstPositiveEpisodeOfARoundedNumber() {
+        let episodes: [(name: String, number: Float)] = [("zero", 0), ("first", 1), ("again", 1.2), ("two", 1.6)]
+        let index = TrackingEpisodeNumberIndex(episodes: episodes) { $0.number }
+        XCTAssertEqual(index.match(number: Float(1))?.name, "first")
+        XCTAssertEqual(index.match(number: Float(2))?.name, "two")
+        XCTAssertNil(index.match(number: Float(0)))
+        XCTAssertNil(index.match(number: Float(3)))
+    }
+
+    func testTrackingIndexIgnoresNonFiniteEpisodeNumbers() {
+        let episodes: [(name: String, number: Double)] = [
+            ("nan", .nan), ("infinity", .infinity), ("negative", -.infinity), ("huge", 1e30), ("first", 1),
+        ]
+        let index = TrackingEpisodeNumberIndex(episodes: episodes) { $0.number }
+        XCTAssertEqual(index.match(number: 1.0)?.name, "first")
+        for number in [Double.nan, .infinity, -.infinity, 1e30] {
+            XCTAssertNil(index.match(number: number))
+        }
+    }
+
+    func testOfflineValidationRejectsMissingAndDamagedManifests() throws {
+        let root = try temporaryDirectory()
+        func state(_ id: String, _ kind: String, local: Bool = false, book: Bool = false) -> ChapterOfflineState? {
+            ChapterOfflineValidator.evaluate(candidate(id, local: local, book: book), contentID: "work",
+                                             mediaKind: kind, downloadsRoot: root)
+        }
+        XCTAssertNil(state("absent", "MANGA"))
+        XCTAssertNil(state("absent", "VIDEO"))
+        XCTAssertEqual(state("absent", "MANGA", local: true), .local)
+        try write("{}", "chapter.json", chapter: "manga", root: root)
+        try write("{}", "novel.json", chapter: "novel", root: root)
+        XCTAssertEqual(state("manga", "MANGA"), .downloaded)
+        XCTAssertEqual(state("novel", "NOVEL"), .downloaded)
+        XCTAssertNil(state("manga", "MANGA", book: true))
+
+        let manifest = #"{"version":1,"file":"video.mp4","kind":"progressive","bytes":1,"url":"u","quality":1,"subtitles":[]}"#
+        try write(manifest, "video.json", chapter: "video", root: root)
+        XCTAssertNil(state("video", "VIDEO"), "The media file is missing")
+        try write("x", "video.mp4", chapter: "video", root: root)
+        XCTAssertEqual(state("video", "VIDEO"), .downloaded)
+        try write("{broken", "video.json", chapter: "video", root: root)
+        XCTAssertNil(state("video", "VIDEO"))
+    }
+
+    @MainActor
+    func testOfflineIndexChecksOnlyRowsOnScreenAndRevalidatesThem() async throws {
+        let root = try temporaryDirectory()
+        let context = ChapterOfflineIndex.Context(contentID: "work", mediaKind: "MANGA", downloadsRoot: root)
+        try write("{}", "chapter.json", chapter: "1", root: root)
+        try write("{}", "chapter.json", chapter: "3", root: root)
+        let index = ChapterOfflineIndex()
+        index.refresh(context)
+        index.appeared(candidate("1"))
+        index.appeared(candidate("2"))
+        try await eventually { index.states == ["1": .downloaded] }
+
+        // Chapter 2 finishes and chapter 1 is removed outside the app: the count of downloads is unchanged.
+        try write("{}", "chapter.json", chapter: "2", root: root)
+        try FileManager.default.removeItem(at: directory("1", root: root))
+        index.refresh(context)
+        try await eventually { index.states == ["2": .downloaded] }
+
+        // A row that left the screen is forgotten and only read again when it returns.
+        index.disappeared("2")
+        index.refresh(context)
+        XCTAssertTrue(index.states.isEmpty)
+        index.appeared(candidate("3"))
+        try await eventually { index.states == ["3": .downloaded] }
+    }
+
+    private func candidate(_ id: String, local: Bool = false, book: Bool = false) -> ChapterOfflineCandidate {
+        ChapterOfflineCandidate(chapterID: id, directoryChapterID: id, isLocal: local, isBookChapter: book)
+    }
+
+    private func temporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+
+    private func directory(_ chapter: String, root: URL) -> URL {
+        ChapterOfflineValidator.directory(contentID: "work", directoryChapterID: chapter, downloadsRoot: root)
+    }
+
+    private func write(_ text: String, _ name: String, chapter: String, root: URL) throws {
+        let target = directory(chapter, root: root)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: target.appendingPathComponent(name))
+    }
+
+    @MainActor
+    private func eventually(_ predicate: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<200 {
+            if predicate() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Offline marks did not reach the expected state", file: file, line: line)
+    }
+
     private func preview(current: String?) -> [String] {
         Array(DetailsChapterPreview.items((0..<10).map(String.init), currentID: current, id: { $0 }))
     }

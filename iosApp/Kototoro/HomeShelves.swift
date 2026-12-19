@@ -8,15 +8,139 @@ struct ShelfHeader<Trailing: View>: View {
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-            if let caption, !caption.isEmpty {
-                Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                titleText
+                captionText.lineLimit(1)
+                Spacer(minLength: 8)
+                trailing()
             }
-            Spacer(minLength: 8)
-            trailing()
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    titleText
+                    Spacer(minLength: 8)
+                    trailing()
+                }
+                captionText
+            }
         }
         .padding(.horizontal, 16)
+    }
+
+    private var titleText: some View {
+        Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var captionText: some View {
+        if let caption, !caption.isEmpty {
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension View {
+    /// A 44-point touch target for a small inline entry, without growing the line it sits in.
+    func compactHitTarget() -> some View {
+        frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -10)
+    }
+}
+
+/// The paging scroll view of a lead. Large text makes pages taller than the artwork, so the pager then takes its
+/// tallest page's height, which only a non-lazy stack knows.
+struct HeroPagerScroll<Pages: View>: View {
+    @ViewBuilder let pages: () -> Pages
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The height to pin the pager to; nil lets the pages decide.
+    static func fixedHeight(_ height: CGFloat, typeSize: DynamicTypeSize) -> CGFloat? {
+        typeSize >= .xxxLarge ? nil : height
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Group {
+                if typeSize >= .xxxLarge {
+                    HStack(alignment: .bottom, spacing: 0, content: pages)
+                } else {
+                    LazyHStack(spacing: 0, content: pages)
+                }
+            }
+            .scrollTargetLayout()
+        }
+    }
+}
+
+/// The lead's top line: the section and the page position keep the first line; score and year move under it when
+/// there is no room for all of them.
+struct HeroTopLine<Entry: View, Facts: View, Page: View>: View {
+    @ViewBuilder let entry: () -> Entry
+    @ViewBuilder let facts: () -> Facts
+    @ViewBuilder let page: () -> Page
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                entry()
+                facts()
+                Spacer(minLength: 0)
+                page()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    entry()
+                    Spacer(minLength: 0)
+                    page()
+                }
+                HStack(spacing: 8) { facts() }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                entry()
+                HStack(spacing: 8) {
+                    facts()
+                    Spacer(minLength: 0)
+                    page()
+                }
+            }
+        }
+    }
+}
+
+/// The lead's title beside its button. As room runs out the quote goes first, then the button moves under the title.
+/// Titles are measured uncompressed; [wide] layouts let a long title wrap beside the button instead.
+struct HeroTitleRow<Title: View, Action: View>: View {
+    var wide = false
+    /// Builds the title block, with or without its quote.
+    @ViewBuilder let title: (Bool) -> Title
+    @ViewBuilder let action: () -> Action
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            stacked
+        } else {
+            ViewThatFits(in: .horizontal) {
+                beside(quote: true)
+                beside(quote: false)
+                stacked
+            }
+        }
+    }
+
+    private func beside(quote: Bool) -> some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            title(quote)
+                .frame(idealWidth: wide ? 360 : nil, maxWidth: .infinity, alignment: .leading)
+            action()
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            title(false).frame(maxWidth: .infinity, alignment: .leading)
+            action()
+        }
     }
 }
 
@@ -29,6 +153,8 @@ struct ShelfAllLabel: View {
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
+        .fixedSize()
+        .compactHitTarget()
     }
 }
 
@@ -46,32 +172,44 @@ struct CoverTile: View {
     let runtime: IosSources
     let content: IosSourceContent
     let identifier: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let titleBelow = typeSize.isAccessibilitySize
         NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
-            Color.clear
-                .aspectRatio(2 / 3, contentMode: .fit)
-                .overlay { CoverImage(runtime: runtime, content: content) }
-                .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 4) {
+                Color.clear
+                    .aspectRatio(2 / 3, contentMode: .fit)
+                    .overlay { CoverImage(runtime: runtime, content: content) }
+                    .overlay(alignment: .bottomLeading) {
+                        if !titleBelow {
+                            Text(content.title)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+                                .padding(.horizontal, 5)
+                                .padding(.top, 18)
+                                .padding(.bottom, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(LinearGradient(colors: [.clear, .black.opacity(0.78)],
+                                                           startPoint: .top, endPoint: .bottom))
+                        }
+                    }
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+                    .background(shape.fill(.quaternary))
+                    .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                if titleBelow {
                     Text(content.title)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(3, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                        .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
-                        .padding(.horizontal, 5)
-                        .padding(.top, 18)
-                        .padding(.bottom, 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(LinearGradient(colors: [.clear, .black.opacity(0.78)],
-                                                   startPoint: .top, endPoint: .bottom))
                 }
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
-                .background(shape.fill(.quaternary))
-                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-                .contentShape(shape)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(content.title)
@@ -85,12 +223,29 @@ struct UpNextCard: View {
     let item: IosUpNextItem
     let resume: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var video: Bool { item.content.mediaKind == "VIDEO" }
     private var showsProgressBar: Bool { item.hasProgress && item.progress > 0 && item.progress < 0.995 }
 
     var body: some View {
+        // At accessibility sizes the title sits under the cover, which the caller then leaves free to set the height.
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                card(titleBelow: true)
+                Text(item.content.title)
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(3, reservesSpace: true)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            card(titleBelow: false)
+        }
+    }
+
+    private func card(titleBelow: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        ZStack(alignment: .bottomTrailing) {
+        return ZStack(alignment: .bottomTrailing) {
             NavigationLink {
                 if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
             } label: {
@@ -107,24 +262,27 @@ struct UpNextCard: View {
                     .overlay(alignment: .topTrailing) {
                         if item.newChapters > 0 {
                             Text(verbatim: "+\(item.newChapters)")
-                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .font(.caption2.weight(.bold).monospacedDigit())
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(Color.accentColor, in: .capsule)
                                 .padding(5)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         }
                     }
                     .overlay(alignment: .bottomLeading) {
-                        Text(item.content.title)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                            .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
-                            .padding(.leading, 5)
-                            .padding(.trailing, 31)
-                            .padding(.bottom, showsProgressBar ? 10 : 6)
+                        if !titleBelow {
+                            Text(item.content.title)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                                .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
+                                .padding(.leading, 5)
+                                .padding(.trailing, 31)
+                                .padding(.bottom, showsProgressBar ? 10 : 6)
+                        }
                     }
                     .overlay(alignment: .bottom) {
                         if showsProgressBar {
@@ -151,10 +309,13 @@ struct UpNextCard: View {
                     .foregroundStyle(.white)
                     .frame(width: 24, height: 24)
                     .background(.ultraThinMaterial, in: .circle)
+                    .padding(5)
+                    // The circle stays in the corner; the touch target reaches 44 points.
+                    .frame(width: 44, height: 44, alignment: .bottomTrailing)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(runtime == nil)
-            .padding(5)
             .accessibilityLabel(video ? String(localized: "继续播放：\(item.content.title)")
                                       : String(localized: "继续阅读：\(item.content.title)"))
             .accessibilityIdentifier("local.upNext.resume.\(item.content.id)")

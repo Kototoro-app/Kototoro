@@ -43,7 +43,107 @@ final class SourcesModel {
     private(set) var isLoading = false
     private(set) var runtime: IosSources?
     /// Shared source switches, pins, manual positions and usage metrics; absent rows use defaults.
-    private(set) var settings: [String: IosSourceSetting] = [:] { didSet { revision += 1 } }
+    private(set) var settings: [String: IosSourceSetting] = [:] {
+        didSet {
+            revision += 1
+            // Usage metrics bump [revision] too; search targets only depend on switches, pins and manual positions.
+            let next = settings.mapValues {
+                SearchSetting(enabled: $0.enabled, pinned: $0.pinned, sortKey: $0.sortKey)
+            }
+            if next != searchSettings {
+                searchSettings = next
+                searchSettingsRevision += 1
+            }
+        }
+    }
+    private struct SearchSetting: Equatable {
+        let enabled: Bool
+        let pinned: Bool
+        let sortKey: Int32
+    }
+    @ObservationIgnored private var searchSettings: [String: SearchSetting] = [:]
+    /// Bumped only when a source's enabled/pinned/manual-order values change, not for usage metrics.
+    private(set) var searchSettingsRevision = 0
+    /// What a running search depends on. Unlike the cache key, an unrelated source's change leaves it equal.
+    struct SearchSignature: Equatable {
+        let hiddenKinds: String
+        let selectionMediaKind: String?
+        let pinnedOnly: Bool
+        let showAdult: Bool
+        /// The searched sources, in search order.
+        let names: [String]
+        /// Under [pinnedOnly] the library and history keep works of every pinned source, searchable or not.
+        let localPinned: Set<String>
+    }
+    /// A search's source order, cached by the inputs that can change membership or manual order.
+    struct SearchPlan {
+        let key: String
+        let signature: SearchSignature
+        let sources: [IosSource]
+        let pinned: [IosSource]
+        let others: [IosSource]
+        /// Every installed source that is pinned, including disabled ones and those outside the Space.
+        let allPinnedNames: Set<String>
+    }
+    /// Written while a view's body reads them, so not observed. A few plans: a search sheet can sit over the tab.
+    @ObservationIgnored private var searchPlanCache: [String: SearchPlan] = [:]
+    @ObservationIgnored private var featuredCache: (key: String, sources: [IosSource])?
+
+    /// Filter, order and pin the searchable catalog once per actual input change. Typing, result batches and usage
+    /// metrics reuse this snapshot instead of sorting the whole catalog again.
+    func searchPlan(hiddenKinds: String, selectionMediaKind: String?, pinnedOnly: Bool, showAdult: Bool,
+                    customSpace: IosCustomSpace?) -> SearchPlan {
+        let spaceKey = customSpace.map { space in
+            [space.id, space.mediaKind ?? "", space.contentTypes.joined(separator: ","),
+             space.languages.joined(separator: ","), space.sourceKinds.joined(separator: ",")]
+                .joined(separator: "\u{1F}")
+        } ?? ""
+        let key = [String(catalogRevision), String(searchSettingsRevision), hiddenKinds,
+                   selectionMediaKind ?? "", String(pinnedOnly), String(showAdult), spaceKey]
+            .joined(separator: "\u{1E}")
+        if let cached = searchPlanCache[key] { return cached }
+        let kinds = SourceFilterOption.decode(hiddenKinds)
+        var allPinnedNames = Set<String>()
+        var matched: [(facts: SourceFacts, pinned: Bool, sortKey: Int32, offset: Int)] = []
+        matched.reserveCapacity(catalog.count)
+        for (offset, facts) in catalog.enumerated() {
+            let setting = searchSettings[facts.name]
+            let isPinned = setting?.pinned ?? false
+            if isPinned { allPinnedNames.insert(facts.name) }
+            guard setting?.enabled ?? facts.enabledByDefault,
+                  showAdult || !facts.isAdult,
+                  selectionMediaKind.map({ facts.mediaKind == $0 }) ?? !kinds.contains(facts.mediaKind),
+                  !pinnedOnly || isPinned,
+                  customSpace?.admits(source: facts.source) ?? true else { continue }
+            matched.append((facts, isPinned, setting?.sortKey ?? Int32.max, offset))
+        }
+        matched.sort { lhs, rhs in
+            lhs.sortKey != rhs.sortKey ? lhs.sortKey < rhs.sortKey : lhs.offset < rhs.offset
+        }
+        let pinned = matched.filter(\.pinned)
+        let others = matched.filter { !$0.pinned }
+        let signature = SearchSignature(hiddenKinds: hiddenKinds, selectionMediaKind: selectionMediaKind,
+                                        pinnedOnly: pinnedOnly, showAdult: showAdult,
+                                        names: pinned.map(\.facts.name) + others.map(\.facts.name),
+                                        localPinned: pinnedOnly ? allPinnedNames : [])
+        let plan = SearchPlan(key: key, signature: signature,
+                              sources: pinned.map(\.facts.source) + others.map(\.facts.source),
+                              pinned: pinned.map(\.facts.source), others: others.map(\.facts.source),
+                              allPinnedNames: allPinnedNames)
+        if searchPlanCache.count >= 4 { searchPlanCache.removeAll() }
+        searchPlanCache[key] = plan
+        return plan
+    }
+
+    /// Pinned sources, then the most recently used. Sorted again only when the plan or the stored settings change,
+    /// not on every keystroke of the idle search page.
+    func featuredSources(of plan: SearchPlan) -> [IosSource] {
+        let key = "\(revision)\u{1E}\(plan.key)"
+        if let featuredCache, featuredCache.key == key { return featuredCache.sources }
+        let featured = Array((plan.pinned + ordered(plan.others, by: .lastUsed)).prefix(8))
+        featuredCache = (key, featured)
+        return featured
+    }
     @ObservationIgnored nonisolated(unsafe) private var ownedRuntime: IosSources?
     @ObservationIgnored private var videoSources: IosVideoSources?
     @ObservationIgnored private var library: IosLibrary?

@@ -2,6 +2,7 @@ import Combine
 import CoreText
 import ImageIO
 import KototoroShared
+import OSLog
 import SwiftUI
 import Translation
 
@@ -731,6 +732,10 @@ struct NovelReaderView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.legibilityWeight) private var legibilityWeight
+    @AppStorage(NovelStyle.Key.followSystemSize) private var followSystemSize = false
+    @State private var turnRequest: NovelTurnRequest?
     @Namespace private var chrome
     @StateObject private var model: NovelReaderModel
     @AppStorage(NovelStyle.Key.mode) private var mode = NovelStyle.Default.mode
@@ -781,10 +786,41 @@ struct NovelReaderView: View {
     }
 
     private var style: NovelStyle {
-        NovelStyle(fontSize: fontSize, lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, indent: indent,
+        NovelStyle(fontSize: NovelStyle.effectiveFontSize(fontSize, followsSystem: followSystemSize,
+                                                          category: UIContentSizeCategory(dynamicTypeSize)),
+                   lineSpacing: lineSpacing, paragraphSpacing: paragraphSpacing, indent: indent,
                    marginHorizontal: Double(marginHorizontal), marginVertical: Double(marginVertical), font: font,
                    colors: NovelColors(theme: theme, dark: colorScheme == .dark), bookStyles: bookStyles,
-                   pageTurn: pageTurn)
+                   pageTurn: pageTurn, boldText: legibilityWeight == .bold)
+    }
+
+    /// The reading canvas takes hardware keys while no sheet, alert or scrub is above it.
+    private var keysActive: Bool {
+        scenePhase == .active && activeSheet == nil && model.editingMarking == nil && downloadError == nil
+            && !isScrubbing
+    }
+
+    private func perform(key action: NovelKeyAction) {
+        switch action {
+        case .close: closePanels()
+        case .previous: turnRequest = NovelTurnRequest(forward: false)
+        case .next: turnRequest = NovelTurnRequest(forward: true)
+        }
+    }
+
+    private func crossChapter(forward: Bool) {
+        guard !model.isLoading else { return }
+        if forward, let next = model.next { Task { await model.move(to: next) } }
+        else if !forward, let previous = model.previous { Task { await model.move(to: previous, atEnd: true) } }
+    }
+
+    /// Assistive technologies need the controls to stay.
+    private var assistiveRunning: Bool {
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    }
+
+    private func restoreAssistiveChrome() {
+        if assistiveRunning { chromeHidden = false }
     }
 
     private var isPaged: Bool { mode == "PAGED" }
@@ -794,9 +830,9 @@ struct NovelReaderView: View {
         GeometryReader { geometry in
             ZStack {
                 if isPaged && !model.blocks.isEmpty && model.error == nil {
-                    NovelPagedReader(model: model, style: style, onToggleChrome: toggleChrome)
+                    NovelPagedReader(model: model, style: style, turnRequest: turnRequest, onToggleChrome: toggleChrome)
                 } else {
-                    scrollReader(style)
+                    scrollReader(style, width: geometry.size.width)
                         .ignoresSafeArea(edges: .bottom)
                         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
                             if tap.location.x > geometry.size.width / 3,
@@ -816,7 +852,20 @@ struct NovelReaderView: View {
                 }
             }
         }
+        .background {
+            NovelKeyCatcher(active: keysActive, panelOpen: panelOpen,
+                            token: "\(model.chapter.id)|\(isPaged ? model.visibleIndex : 0)") { perform(key: $0) }
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
         .background(style.colors.background.ignoresSafeArea())
+        .onAppear { restoreAssistiveChrome() }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
+            restoreAssistiveChrome()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
+            restoreAssistiveChrome()
+        }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbar(.hidden, for: .tabBar)
         // The top controls live in the system navigation bar, as on the details page, so they sit where its controls
@@ -915,7 +964,7 @@ struct NovelReaderView: View {
 
     private func toggleChrome() {
         withAnimation(chromeAnimation) {
-            chromeHidden.toggle()
+            chromeHidden = !chromeHidden && !assistiveRunning
             showingMore = false
             showingChapters = false
         }
@@ -1112,6 +1161,8 @@ struct NovelReaderView: View {
             .glassEffectTransition(.matchedGeometry)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("novel.morePanel")
+            .accessibilityAction(.escape) { closePanels() }
+            .onKeyPress(.escape) { closePanels(); return .handled }
     }
 
     private var moreOptions: some View {
@@ -1209,7 +1260,7 @@ struct NovelReaderView: View {
         .accessibilityAddTraits(.isStaticText)
     }
 
-    private func scrollReader(_ style: NovelStyle) -> some View {
+    private func scrollReader(_ style: NovelStyle, width: CGFloat) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: style.paragraphGap) {
                 Text(model.displayTitle)
@@ -1266,9 +1317,17 @@ struct NovelReaderView: View {
                 }
             }
             .foregroundStyle(style.colors.text)
-            .padding(.horizontal, style.marginHorizontal)
+            // The same column as the paged reader.
+            .frame(width: NovelColumn.width(container: width, margin: style.marginHorizontal, fontSize: style.fontSize),
+                   alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.vertical, style.marginVertical)
             .scrollTargetLayout()
+            .background {
+                NovelScrollTurner(request: turnRequest, line: style.lineHeight, animated: !reduceMotion,
+                                  onEdge: crossChapter)
+                    .frame(width: 0, height: 0)
+            }
         }
         .scrollPosition(id: $scrollParagraph, anchor: .top)
         .onChange(of: model.target, initial: true) { _, target in
@@ -1455,6 +1514,9 @@ struct NovelReaderView: View {
         .glassEffectTransition(.matchedGeometry)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("novel.chapterPanel")
+        .accessibilityAction(.escape) { closePanels() }
+        // The search field holds the keyboard focus itself.
+        .onKeyPress(.escape) { closePanels(); return .handled }
     }
 
 }
@@ -1463,23 +1525,32 @@ struct NovelReaderView: View {
 struct HeaderImage: View {
     let url: URL
     let headers: [String: String]
-    @State private var image: UIImage?
-    @State private var failed = false
+    /// The picture (nil when it failed) of one request; another request's picture is never shown.
+    @State private var loaded: (request: Request, image: UIImage?)?
+
+    private struct Request: Equatable {
+        let url: URL
+        let headers: [String: String]
+    }
 
     var body: some View {
+        let request = Request(url: url, headers: headers)
+        let result = loaded?.request == request ? loaded : nil
         Group {
-            if let image {
+            if let image = result?.image {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 RoundedRectangle(cornerRadius: 8).fill(.quaternary).frame(height: 160)
-                    .overlay { if failed { Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary) } }
+                    .overlay { if result != nil { Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary) } }
             }
         }
-        .task(id: url) {
+        .task(id: url.absoluteString + headers.sorted { $0.key < $1.key }.description) {
+            loaded = nil
             do {
                 let data = try await NovelImageData.load(url, headers: headers)
+                try Task.checkCancellation()
                 // Downsample off the main actor; illustrations can be very large.
-                image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
                     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
                           let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                               kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -1488,9 +1559,10 @@ struct HeaderImage: View {
                           ] as CFDictionary) else { return nil }
                     return UIImage(cgImage: cgImage)
                 }.value
-                failed = image == nil
+                guard !Task.isCancelled else { return }
+                loaded = (request, image)
             } catch {
-                if !Task.isCancelled { failed = true }
+                if !Task.isCancelled { loaded = (request, nil) }
             }
         }
     }
@@ -1542,6 +1614,15 @@ struct NovelStyle: Equatable {
         static let bookStyles = "novel.reader.bookStyles"
         static let pageTurn = "novel.reader.pageTurn"
         static let floatingActions = "novel.reader.floatingActions"
+        static let followSystemSize = "novel.reader.followSystemSize"
+    }
+
+    /// The font size used for layout: the chosen one, scaled once by the system text size when following it. Fonts are
+    /// built at this size without further automatic scaling.
+    static func effectiveFontSize(_ chosen: Double, followsSystem: Bool, category: UIContentSizeCategory) -> Double {
+        guard followsSystem else { return chosen }
+        let traits = UITraitCollection(preferredContentSizeCategory: category)
+        return Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: CGFloat(chosen), compatibleWith: traits))
     }
 
     enum Default {
@@ -1565,19 +1646,24 @@ struct NovelStyle: Equatable {
     var bookStyles: Bool
     /// Android's page turn animation: "SLIDE" or "SIMULATION" (a page curl).
     var pageTurn: String
+    /// The system's bold text setting.
+    var boldText = false
 
     var lineHeight: CGFloat { CGFloat(fontSize * lineSpacing) }
 
     var uiFont: UIFont {
         let size = CGFloat(fontSize)
         switch font {
-        case "SYSTEM_SANS": return .systemFont(ofSize: size)
-        case "SYSTEM_MONOSPACE": return .monospacedSystemFont(ofSize: size, weight: .regular)
+        case "SYSTEM_SANS": return .systemFont(ofSize: size, weight: boldText ? .semibold : .regular)
+        case "SYSTEM_MONOSPACE": return .monospacedSystemFont(ofSize: size, weight: boldText ? .semibold : .regular)
         default:
             // Songti is not installed by default; the serif design then falls back to the system's CJK fonts.
-            if let songti = UIFont(name: "STSongti-SC-Regular", size: size) { return songti }
-            let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif)
-            return descriptor.map { UIFont(descriptor: $0, size: size) } ?? .systemFont(ofSize: size)
+            if let songti = UIFont(name: boldText ? "STSongti-SC-Bold" : "STSongti-SC-Regular", size: size) {
+                return songti
+            }
+            let system = UIFont.systemFont(ofSize: size, weight: boldText ? .semibold : .regular)
+            let descriptor = system.fontDescriptor.withDesign(.serif)
+            return descriptor.map { UIFont(descriptor: $0, size: size) } ?? system
         }
     }
 
@@ -1776,15 +1862,17 @@ struct NovelLayoutSegment {
 
 /// Pages laid out with TextKit 2 and split into whole lines by the rule Android's paged reader uses.
 enum NovelPaginator {
-    static func layout(segments: [NovelLayoutSegment], style: NovelStyle, size: CGSize) -> [NovelLaidOutPage] {
+    static func layout(segments: [NovelLayoutSegment], style: NovelStyle, size: CGSize) throws -> [NovelLaidOutPage] {
         guard size.width > 1, size.height > 1 else { return [] }
         var pages: [NovelLaidOutPage] = []
         for (index, segment) in segments.enumerated() {
+            try Task.checkCancellation()
             if let text = segment.text {
                 let attributed = style.attributed(text, runs: segment.runs, lines: segment.lines, highlights: segment.highlights)
-                let starts = lineStarts(attributed, size: size)
+                let starts = try lineStarts(attributed, size: size)
                 let string = attributed.string as NSString
                 for (page, start) in starts.enumerated() {
+                    try Task.checkCancellation()
                     let end = page + 1 < starts.count ? starts[page + 1] : string.length
                     // A page does not begin or end with the blank lines between paragraphs.
                     var first = start
@@ -1803,7 +1891,8 @@ enum NovelPaginator {
     }
 
     /// UTF-16 offset of the first line of each page.
-    private static func lineStarts(_ text: NSAttributedString, size: CGSize) -> [Int] {
+    private static func lineStarts(_ text: NSAttributedString, size: CGSize) throws -> [Int] {
+        try Task.checkCancellation()
         let storage = NSTextContentStorage()
         storage.attributedString = text
         let layout = NSTextLayoutManager()
@@ -1812,10 +1901,12 @@ enum NovelPaginator {
         container.lineFragmentPadding = 0
         layout.textContainer = container
         layout.ensureLayout(for: layout.documentRange)
+        try Task.checkCancellation()
         var tops: [Float] = []
         var bottoms: [Float] = []
         var starts: [Int] = []
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            if Task.isCancelled { return false }
             let origin = fragment.layoutFragmentFrame.origin
             let paragraph = storage.offset(from: storage.documentRange.location, to: fragment.rangeInElement.location)
             for line in fragment.textLineFragments {
@@ -1826,6 +1917,7 @@ enum NovelPaginator {
             }
             return true
         }
+        try Task.checkCancellation()
         guard !starts.isEmpty else { return [0] }
         let first = IosNovelStyle.shared.pageStarts(tops: floats(tops), bottoms: floats(bottoms),
                                                      pageHeight: Int32(size.height.rounded(.down)))
@@ -1839,34 +1931,390 @@ enum NovelPaginator {
     }
 }
 
+/// How page layout requests ended, for diagnosing bursts of font-size and window changes.
+struct NovelLayoutStats: Equatable {
+    var started = 0
+    var exitedEarly = 0
+    var completed = 0
+}
+
+/// Serialises page layout requests. A newer request cancels the detached TextKit work of the previous one, and
+/// only the request that is still current may publish its pages.
+@MainActor
+final class NovelLayoutGate {
+    private var generation = 0
+    private var current: Task<[NovelLaidOutPage], Error>?
+    private(set) var stats = NovelLayoutStats()
+    private static let log = Logger(subsystem: "org.skepsun.kototoro", category: "novel-layout")
+
+    /// Records how the request that called `begin()` ended.
+    func finish(completed: Bool) {
+        if completed { stats.completed += 1 } else { stats.exitedEarly += 1 }
+        Self.log.debug("layout started \(self.stats.started) early \(self.stats.exitedEarly) done \(self.stats.completed)")
+    }
+
+    func begin() -> Int {
+        stats.started += 1
+        generation += 1
+        current?.cancel()
+        current = nil
+        return generation
+    }
+
+    func isCurrent(_ token: Int) -> Bool { token == generation }
+
+    func install(_ task: Task<[NovelLaidOutPage], Error>, token: Int) -> Bool {
+        guard token == generation else { task.cancel(); return false }
+        current = task
+        return true
+    }
+
+    func clear(_ token: Int) {
+        if token == generation { current = nil }
+    }
+
+    func cancel() {
+        generation += 1
+        current?.cancel()
+        current = nil
+    }
+}
+
+// MARK: - Column, safe area and input rules
+
+/// The reading column shared by the paged and scrolling readers: the user's margins at least, and on wide windows
+/// about [characters] full-width characters of the effective font size, centred.
+enum NovelColumn {
+    static let characters: CGFloat = 38
+
+    static func width(container: CGFloat, margin: CGFloat, fontSize: CGFloat) -> CGFloat {
+        min(max(0, container - 2 * margin), characters * fontSize)
+    }
+}
+
+/// Space kept for the sensor housing and status bar.
+struct NovelCutout: Equatable {
+    var top: CGFloat = 0
+    var left: CGFloat = 0
+    var right: CGFloat = 0
+}
+
+/// Which side of the window the sensor housing is on.
+enum NovelCutoutSide { case top, left, right }
+
+/// Remembers the cutout per window size and side: hiding the status bar shrinks the window's safe area, which must
+/// not reflow the chapter, while turning between the two landscape orientations moves the space to the other side.
+struct NovelCutoutMemory {
+    private var seen: [String: NovelCutout] = [:]
+
+    mutating func resolve(side: NovelCutoutSide, size: CGSize, safeArea: NovelCutout) -> NovelCutout {
+        let key = "\(side) \(Int(size.width))x\(Int(size.height))"
+        let old = seen[key] ?? NovelCutout()
+        var next = NovelCutout()
+        switch side {
+        case .top: next.top = max(old.top, safeArea.top)
+        case .left: next.left = max(old.left, safeArea.left)
+        case .right: next.right = max(old.right, safeArea.right)
+        }
+        seen[key] = next
+        return next
+    }
+}
+
+/// The text position kept in view across reflows. It only moves when the reader turns the page, so repeated font
+/// size or window changes do not drift backwards page start by page start.
+struct NovelPageAnchor: Equatable {
+    let segment: Int
+    let offset: Int
+
+    func isOn(segment: Int, start: Int, end: Int) -> Bool {
+        segment == self.segment && (start == offset || (start < offset && offset < end))
+    }
+}
+
+/// Hardware keys of the reading canvas.
+enum NovelKey: CaseIterable { case left, right, up, down, space, shiftSpace, pageUp, pageDown, escape }
+
+enum NovelKeyAction: Equatable {
+    case previous, next, close
+
+    /// With a panel open only Escape is taken, to close it; otherwise Escape stays the system's.
+    static func of(_ key: NovelKey, panelOpen: Bool) -> NovelKeyAction? {
+        if panelOpen { return key == .escape ? .close : nil }
+        switch key {
+        case .left, .up, .pageUp, .shiftSpace: return .previous
+        case .right, .down, .pageDown, .space: return .next
+        case .escape: return nil
+        }
+    }
+}
+
+/// One page turn asked for by the keyboard or an assistive action; each request is distinct.
+struct NovelTurnRequest: Equatable {
+    let id = UUID()
+    let forward: Bool
+}
+
+/// The scrolling reader's page step: a viewport less one line, so the last line read stays in view.
+enum NovelScrollStep {
+    /// The next content offset, or nil at the chapter's edge.
+    static func offset(current: CGFloat, viewport: CGFloat, content: CGFloat, topInset: CGFloat,
+                       bottomInset: CGFloat, line: CGFloat, forward: Bool) -> CGFloat? {
+        let lowest = -topInset
+        let highest = max(lowest, content + bottomInset - viewport)
+        if forward ? current >= highest - 1 : current <= lowest + 1 { return nil }
+        let step = max(line, viewport - topInset - bottomInset - line)
+        return min(highest, max(lowest, current + (forward ? step : -step)))
+    }
+}
+
+/// Reports the cutout of the window actually holding the reader (one of several on iPad).
+private struct NovelWindowProbe: UIViewRepresentable {
+    let onChange: (NovelCutout) -> Void
+
+    func makeUIView(context: Context) -> ProbeView { ProbeView() }
+
+    func updateUIView(_ view: ProbeView, context: Context) {
+        view.onChange = onChange
+        view.scheduleReport()
+    }
+
+    final class ProbeView: UIView {
+        var onChange: ((NovelCutout) -> Void)?
+        private var memory = NovelCutoutMemory()
+        private var reported: NovelCutout?
+        /// Turning between the landscape orientations changes neither size nor insets, only the scene's geometry.
+        private var observation: NSKeyValueObservation?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            observation = window?.windowScene?.observe(\.effectiveGeometry) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.report() }
+            }
+            scheduleReport()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            scheduleReport()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            scheduleReport()
+        }
+
+        /// SwiftUI state cannot change during a view update.
+        func scheduleReport() {
+            DispatchQueue.main.async { [weak self] in self?.report() }
+        }
+
+        private func report() {
+            guard let window, let scene = window.windowScene else { return }
+            let insets = window.safeAreaInsets
+            let side: NovelCutoutSide = switch scene.effectiveGeometry.interfaceOrientation {
+            case .landscapeRight: .left
+            case .landscapeLeft: .right
+            default: .top
+            }
+            let cutout = memory.resolve(side: side, size: window.bounds.size,
+                                        safeArea: NovelCutout(top: insets.top, left: insets.left, right: insets.right))
+            guard cutout != reported else { return }
+            reported = cutout
+            onChange?(cutout)
+        }
+    }
+}
+
+/// Takes hardware keys while the reading canvas is the top layer: not under a system presentation, not from a text
+/// field or a text selection, and not while a control has the keyboard focus. Keys with system modifiers are not
+/// registered.
+private struct NovelKeyCatcher: UIViewRepresentable {
+    let active: Bool
+    let panelOpen: Bool
+    /// A change takes the keyboard focus back (a new page or chapter, a closed panel or sheet).
+    let token: String
+    let onAction: (NovelKeyAction) -> Void
+
+    func makeUIView(context: Context) -> KeyView { KeyView() }
+
+    func updateUIView(_ view: KeyView, context: Context) {
+        view.onAction = onAction
+        view.panelOpen = panelOpen
+        view.active = active
+        let state = "\(active)|\(panelOpen)|\(token)"
+        guard view.state != state else { return }
+        view.state = state
+        view.claim()
+    }
+
+    final class KeyView: UIView {
+        var onAction: ((NovelKeyAction) -> Void)?
+        var active = false
+        var panelOpen = false
+        var state = ""
+
+        override var canBecomeFirstResponder: Bool { active && !covered }
+
+        /// A sheet, share panel, translation popover or alert is above the reader, whoever presented it.
+        private var covered: Bool {
+            guard var top = window?.rootViewController else { return true }
+            while let next = top.presentedViewController { top = next }
+            return !isDescendant(of: top.view)
+        }
+
+        /// Keyboard focus is on a control (not merely on the page or the scroll view under it).
+        private var controlFocused: Bool {
+            guard let item = UIFocusSystem.focusSystem(for: self)?.focusedItem else { return false }
+            return !(item is UIScrollView || item === self)
+        }
+
+        /// A text field being typed in, or a selection being adjusted, keeps the keyboard.
+        private static func editing(in view: UIView) -> Bool {
+            if view.isFirstResponder {
+                if view is UITextField { return true }
+                if let text = view as? UITextView { return text.isEditable || text.selectedRange.length > 0 }
+            }
+            return view.subviews.contains { editing(in: $0) }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            claim()
+        }
+
+        /// A closing sheet or search field is still there for a moment, so a blocked claim is retried for about a
+        /// second; one that stays keeps the keyboard.
+        func claim(retries: Int = 5) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (retries == 5 ? 0 : 0.2)) { [weak self] in
+                guard let self, let window = self.window else { return }
+                if !self.active { self.resignFirstResponder() }
+                else if !self.covered && !Self.editing(in: window) { self.becomeFirstResponder() }
+                else if retries > 0 { self.claim(retries: retries - 1) }
+            }
+        }
+
+        private static func input(_ key: NovelKey) -> (String, UIKeyModifierFlags) {
+            switch key {
+            case .left: (UIKeyCommand.inputLeftArrow, [])
+            case .right: (UIKeyCommand.inputRightArrow, [])
+            case .up: (UIKeyCommand.inputUpArrow, [])
+            case .down: (UIKeyCommand.inputDownArrow, [])
+            case .space: (" ", [])
+            case .shiftSpace: (" ", .shift)
+            case .pageUp: (UIKeyCommand.inputPageUp, [])
+            case .pageDown: (UIKeyCommand.inputPageDown, [])
+            case .escape: (UIKeyCommand.inputEscape, [])
+            }
+        }
+
+        override var keyCommands: [UIKeyCommand]? {
+            guard active, isFirstResponder, !covered, !controlFocused else { return nil }
+            return NovelKey.allCases.filter { NovelKeyAction.of($0, panelOpen: panelOpen) != nil }.map { key in
+                let (input, flags) = Self.input(key)
+                let command = UIKeyCommand(input: input, modifierFlags: flags, action: #selector(pressed(_:)))
+                // Arrows and space would otherwise also scroll the view natively.
+                command.wantsPriorityOverSystemBehavior = true
+                // A held key turns one page.
+                command.repeatBehavior = .nonRepeatable
+                return command
+            }
+        }
+
+        @objc private func pressed(_ command: UIKeyCommand) {
+            guard let key = NovelKey.allCases.first(where: {
+                Self.input($0) == (command.input ?? "", command.modifierFlags.intersection([.shift, .command, .alternate, .control]))
+            }), let action = NovelKeyAction.of(key, panelOpen: panelOpen) else { return }
+            onAction?(action)
+        }
+    }
+}
+
+/// Turns the scrolling reader's pages by moving the enclosing scroll view.
+private struct NovelScrollTurner: UIViewRepresentable {
+    let request: NovelTurnRequest?
+    let line: CGFloat
+    let animated: Bool
+    let onEdge: (_ forward: Bool) -> Void
+
+    final class Coordinator { var handled: UUID? }
+
+    func makeCoordinator() -> Coordinator {
+        let coordinator = Coordinator()
+        coordinator.handled = request?.id
+        return coordinator
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        guard let request, context.coordinator.handled != request.id else { return }
+        context.coordinator.handled = request.id
+        var parent = view.superview
+        while let current = parent, !(current is UIScrollView) { parent = current.superview }
+        guard let scroll = parent as? UIScrollView else { return }
+        let insets = scroll.adjustedContentInset
+        if let y = NovelScrollStep.offset(current: scroll.contentOffset.y, viewport: scroll.bounds.height,
+                                          content: scroll.contentSize.height, topInset: insets.top,
+                                          bottomInset: insets.bottom, line: line, forward: request.forward) {
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: animated)
+        } else {
+            DispatchQueue.main.async { onEdge(request.forward) }
+        }
+    }
+}
+
 /// Horizontal pages of the current chapter. Tapping the left or right third turns the page (into the neighbouring
 /// chapter at either end), the middle toggles the reader chrome.
 struct NovelPagedReader: View {
     @ObservedObject var model: NovelReaderModel
     let style: NovelStyle
+    /// The latest keyboard page turn.
+    let turnRequest: NovelTurnRequest?
     let onToggleChrome: () -> Void
-    private let footerHeight: CGFloat = 22
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var anchor: NovelPageAnchor?
     @State private var pages: [NovelLaidOutPage] = []
     @State private var current: Int?
     @State private var appliedTarget: UUID?
     /// The chapter revision [pages] were laid out for; targets wait for the matching layout.
     @State private var laidOutRevision = -1
-    /// Space kept for the sensor housing; refreshed on rotation, since turning between the two landscape
-    /// orientations moves it to the other side without changing the size.
-    @State private var cutout = UIEdgeInsets.zero
+    /// Space kept for the sensor housing, from the hosting window; nil until it is known.
+    @State private var cutout: NovelCutout?
     /// Increases with every new layout, so the pager drops pages it built from the previous one.
     @State private var layoutVersion = 0
+    @State private var layoutGate = NovelLayoutGate()
     private struct LayoutKey: Equatable {
         let revision: Int
         let style: NovelStyle
         let size: CGSize
     }
 
+    /// One line of the footer at the current text size.
+    private var footerHeight: CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        return max(22, ceil(UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traits).lineHeight) + 4)
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            let insets = cutout
-            let content = CGSize(width: geometry.size.width - insets.left - insets.right - 2 * style.marginHorizontal,
+            let insets = cutout ?? NovelCutout()
+            let content = CGSize(width: NovelColumn.width(container: geometry.size.width - insets.left - insets.right,
+                                                          margin: style.marginHorizontal, fontSize: style.fontSize),
                                  height: geometry.size.height - insets.top - 2 * style.marginVertical - footerHeight)
+            // No layout before the window reported its cutout, or the chapter would be laid out twice.
+            let layoutSize = cutout == nil ? .zero : content
             NovelPager(count: pages.count, current: $current, curl: style.pageTurn == "SIMULATION",
                        version: layoutVersion, background: style.colors.uiBackground,
                        page: { index in
@@ -1880,33 +2328,49 @@ struct NovelPagedReader: View {
                        onEdge: crossChapter, onCenterTap: onToggleChrome)
             // The turn style is fixed when a page view controller is made.
             .id(style.pageTurn)
-            .task(id: LayoutKey(revision: model.revision, style: style, size: content)) {
-                await relayout(size: content)
+            .task(id: LayoutKey(revision: model.revision, style: style, size: layoutSize)) {
+                guard layoutSize != .zero else { return }
+                await relayout(size: layoutSize)
             }
             .onChange(of: current) { _, index in report(index) }
             .onChange(of: model.target) { _, _ in applyTarget() }
+            .onChange(of: turnRequest) { _, request in
+                if let request { turn(forward: request.forward) }
+            }
         }
-        .onAppear { cutout = Self.cutoutInsets }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            // The interface turns after the device; read the scene once it has.
-            Task { try? await Task.sleep(for: .milliseconds(350)); cutout = Self.cutoutInsets }
-        }
+        .background(NovelWindowProbe { cutout = $0 })
+        .onDisappear { layoutGate.cancel() }
         // Pages fill the screen and the chrome floats over them, as on Android. Text only keeps clear of the
         // sensor housing and status bar, which the chrome does not change, so toggling it never reflows the chapter;
         // the home indicator is no cutout and the footer may sit over its area.
         .ignoresSafeArea()
     }
 
-    /// The window's safe area on the side of the sensor housing only: the top in portrait, one side in landscape
-    /// (the system reports both sides there, but the housing is on one).
-    private static var cutoutInsets: UIEdgeInsets {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
-              let insets = scene.windows.first(where: \.isKeyWindow)?.safeAreaInsets else { return .zero }
-        switch scene.effectiveGeometry.interfaceOrientation {
-        case .landscapeRight: return UIEdgeInsets(top: 0, left: insets.left, bottom: 0, right: 0)
-        case .landscapeLeft: return UIEdgeInsets(top: 0, left: 0, bottom: 0, right: insets.right)
-        default: return UIEdgeInsets(top: insets.top, left: 0, bottom: 0, right: 0)
+    /// A page turn from the keyboard or an assistive action; false when there is no page to turn to.
+    @discardableResult
+    private func turn(forward: Bool) -> Bool {
+        guard !model.isLoading, laidOutRevision == model.revision, !pages.isEmpty else { return false }
+        let next = (current ?? 0) + (forward ? 1 : -1)
+        guard pages.indices.contains(next) else {
+            guard (forward ? model.next : model.previous) != nil else { return false }
+            crossChapter(forward: forward)
+            return true
         }
+        current = next
+        guard UIAccessibility.isVoiceOverRunning else { return true }
+        // Moves VoiceOver to the new page without interrupting it with a separate announcement.
+        let position = "\(next + 1) / \(pages.count)"
+        DispatchQueue.main.async { UIAccessibility.post(notification: .pageScrolled, argument: position) }
+        return true
+    }
+
+    /// VoiceOver's three-finger swipe and rotor actions on a picture page; text pages handle them in UIKit.
+    private func accessiblePage(_ view: some View) -> some View {
+        view
+            .accessibilityAddTraits(.causesPageTurn)
+            .accessibilityScrollAction { edge in turn(forward: edge == .trailing || edge == .bottom) }
+            .accessibilityAction(named: Text("下一页")) { turn(forward: true) }
+            .accessibilityAction(named: Text("上一页")) { turn(forward: false) }
     }
 
     @ViewBuilder
@@ -1914,16 +2378,18 @@ struct NovelPagedReader: View {
         VStack(spacing: 0) {
             Group {
                 if let text = page.text {
-                    NovelPageText(text: text, markings: model) { range, withNote in mark(page, range: range, withNote: withNote) }
+                    // No SwiftUI accessibility modifiers here: they would hide the UIKit reading content.
+                    NovelReadingPage(page: NovelPageText(text: text, markings: model) { range, withNote in
+                        mark(page, range: range, withNote: withNote)
+                    }, identifier: index == 0 ? "novel.firstParagraph" : "novel.page") { turn(forward: $0) }
                         .frame(width: content.width, height: content.height, alignment: .topLeading)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(text.string)
-                        .accessibilityAddTraits(.isStaticText)
-                        .accessibilityIdentifier(index == 0 ? "novel.firstParagraph" : "novel.page")
                 } else if let address = page.imageUrl, let url = URL(string: address) {
-                    HeaderImage(url: model.localImages[url.absoluteString] ?? url,
-                                headers: model.text?.headers(imageUrl: url.absoluteString) ?? [:])
+                    accessiblePage(HeaderImage(url: model.localImages[url.absoluteString] ?? url,
+                                               headers: model.text?.headers(imageUrl: url.absoluteString) ?? [:])
                         .frame(width: content.width, height: content.height)
+                        .accessibilityElement()
+                        .accessibilityLabel(Text(verbatim: "\(index + 1) / \(pages.count)"))
+                        .accessibilityAddTraits(.isImage))
                 }
             }
         }
@@ -1935,12 +2401,12 @@ struct NovelPagedReader: View {
             HStack {
                 Text(model.displayTitle).lineLimit(1)
                 Spacer()
-                Text("\(index + 1) / \(pages.count)").monospacedDigit()
+                // The progress stays whole at large text sizes; the title gives way.
+                Text("\(index + 1) / \(pages.count)").monospacedDigit().lineLimit(1).fixedSize()
             }
-            .font(.system(size: 11))
+            .font(.caption2)
             .foregroundStyle(style.colors.secondaryText)
-            .frame(height: footerHeight, alignment: .top)
-            .padding(.horizontal, style.marginHorizontal)
+            .frame(width: content.width, height: footerHeight, alignment: .top)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("novel.footer")
         }
@@ -1957,35 +2423,62 @@ struct NovelPagedReader: View {
     }
 
     private func relayout(size: CGSize) async {
+        let request = layoutGate.begin()
+        var completed = false
+        defer { layoutGate.finish(completed: completed) }
+        // Coalesce bursts from the font-size slider, window resizing and rotation before building any segments.
+        do { try await Task.sleep(for: .milliseconds(35)) } catch { return }
+        guard !Task.isCancelled, layoutGate.isCurrent(request) else { return }
         let revision = model.revision
         guard let source = model.pages(indent: style.indent, spacing: style.paragraphSpacing, bookStyles: style.bookStyles)
         else {
-            pages = []
+            if layoutGate.isCurrent(request) { pages = []; laidOutRevision = -1 }
             return
         }
-        // Keep the page start in view across a new font size or orientation.
-        let anchor = current.flatMap { pages.indices.contains($0) ? pages[$0] : nil }
-        let segments = (0..<Int(source.count)).map { index in
+        // Keep the position being read in view across a new font size or window size.
+        let kept = anchor ?? current.flatMap { pages.indices.contains($0) ? pages[$0] : nil }
+            .map { NovelPageAnchor(segment: $0.segment, offset: $0.start) }
+        var segments: [NovelLayoutSegment] = []
+        segments.reserveCapacity(Int(source.count))
+        for index in 0..<Int(source.count) {
+            guard !Task.isCancelled, layoutGate.isCurrent(request) else { return }
             let segment = Int32(index)
-            return NovelLayoutSegment(text: source.text(segment: segment), imageUrl: source.imageUrl(segment: segment),
-                                      runs: source.styles(segment: segment).map(NovelRun.init),
-                                      lines: source.paragraphs(segment: segment).map(NovelLineLayout.init),
-                                      highlights: model.decorated(source.highlights(segment: segment, ranges: model.markingRanges)))
+            segments.append(NovelLayoutSegment(text: source.text(segment: segment), imageUrl: source.imageUrl(segment: segment),
+                                               runs: source.styles(segment: segment).map(NovelRun.init),
+                                               lines: source.paragraphs(segment: segment).map(NovelLineLayout.init),
+                                               highlights: model.decorated(source.highlights(segment: segment, ranges: model.markingRanges))))
+            if index % 32 == 31 { await Task.yield() }
         }
+        guard !Task.isCancelled, layoutGate.isCurrent(request) else { return }
         let style = style
-        let laidOut = await Task.detached(priority: .userInitiated) {
-            NovelPaginator.layout(segments: segments, style: style, size: size)
-        }.value
-        guard !Task.isCancelled, revision == model.revision else { return }
+        let work = Task.detached(priority: .userInitiated) {
+            try NovelPaginator.layout(segments: segments, style: style, size: size)
+        }
+        guard layoutGate.install(work, token: request) else { return }
+        let laidOut: [NovelLaidOutPage]
+        do {
+            laidOut = try await withTaskCancellationHandler {
+                try await work.value
+            } onCancel: {
+                work.cancel()
+            }
+        } catch {
+            layoutGate.clear(request)
+            return
+        }
+        layoutGate.clear(request)
+        guard !Task.isCancelled, layoutGate.isCurrent(request), revision == model.revision else { return }
         let sameChapter = laidOutRevision == revision
         pages = laidOut
         layoutVersion += 1
         laidOutRevision = revision
         if appliedTarget != model.target.id {
             applyTarget()
-        } else if sameChapter, let anchor {
-            current = pageIndex(segment: anchor.segment, offset: anchor.start)
+        } else if sameChapter, let kept {
+            anchor = kept
+            current = pageIndex(segment: kept.segment, offset: kept.offset)
         }
+        completed = true
     }
 
     private func applyTarget() {
@@ -1994,6 +2487,7 @@ struct NovelPagedReader: View {
         else { return }
         let target = model.target
         appliedTarget = target.id
+        anchor = nil
         if target.atEnd {
             current = pages.count - 1
             return
@@ -2017,6 +2511,9 @@ struct NovelPagedReader: View {
               let source = model.pages(indent: style.indent, spacing: style.paragraphSpacing, bookStyles: style.bookStyles)
         else { return }
         let page = pages[index]
+        // A reflow showing the same position again is no page turn: history and bookmarks stay where they are.
+        if let anchor, anchor.isOn(segment: page.segment, start: page.start, end: page.end) { return }
+        anchor = NovelPageAnchor(segment: page.segment, offset: page.start)
         let segment = Int32(page.segment)
         model.showPage(block: Int(source.block(segment: segment, offset: Int32(page.start))),
                        scroll: source.scroll(segment: segment, offset: Int32(page.start)))
@@ -2318,10 +2815,12 @@ struct NovelPageText: UIViewRepresentable {
         }
     }
 
-    func makeUIView(context: Context) -> NovelTextView {
+    func makeUIView(context: Context) -> NovelTextView { Self.textView(context.coordinator) }
+
+    static func textView(_ coordinator: Coordinator) -> NovelTextView {
         let view = NovelTextView(usingTextLayoutManager: true)
-        view.delegate = context.coordinator
-        view.textLayoutManager?.delegate = context.coordinator
+        view.delegate = coordinator
+        view.textLayoutManager?.delegate = coordinator
         view.isEditable = false
         // Long press selects text for the system menu (copy, look up, translate, share); taps reach the pager.
         view.isSelectable = true
@@ -2336,12 +2835,12 @@ struct NovelPageText: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
-        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
-        tap.delegate = context.coordinator
+        let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tapped(_:)))
+        tap.delegate = coordinator
         view.addGestureRecognizer(tap)
-        view.menuInteraction = UIEditMenuInteraction(delegate: context.coordinator)
+        view.menuInteraction = UIEditMenuInteraction(delegate: coordinator)
         view.addInteraction(view.menuInteraction)
-        context.coordinator.textView = view
+        coordinator.textView = view
         return view
     }
 
@@ -2357,6 +2856,115 @@ struct NovelPageText: UIViewRepresentable {
         let height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         return CGSize(width: width, height: ceil(height))
     }
+}
+
+/// A page of the paged reader: the selectable text view inside the element assistive technologies read.
+private struct NovelReadingPage: UIViewRepresentable {
+    let page: NovelPageText
+    let identifier: String
+    let onTurn: (_ forward: Bool) -> Bool
+
+    func makeCoordinator() -> NovelPageText.Coordinator { page.makeCoordinator() }
+
+    func makeUIView(context: Context) -> NovelReadingPageView {
+        NovelReadingPageView(textView: NovelPageText.textView(context.coordinator))
+    }
+
+    func updateUIView(_ view: NovelReadingPageView, context: Context) {
+        context.coordinator.parent = page
+        if view.textView.attributedText != page.text { view.textView.attributedText = page.text }
+        view.accessibilityIdentifier = identifier
+        view.onTurn = onTurn
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: NovelReadingPageView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+    }
+}
+
+/// One accessibility element for the whole page, read line by line. VoiceOver turns the page when it finishes
+/// reading. The text view stays an ordinary child, so touch selection and highlights work as elsewhere.
+private final class NovelReadingPageView: UIView, UIAccessibilityReadingContent {
+    let textView: NovelTextView
+    var onTurn: ((_ forward: Bool) -> Bool)?
+
+    init(textView: NovelTextView) {
+        self.textView = textView
+        super.init(frame: .zero)
+        textView.frame = bounds
+        textView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(textView)
+        isAccessibilityElement = true
+        accessibilityTraits = [.staticText, .causesPageTurn]
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// VoiceOver takes the text from the reading content below; a label as well would speak the page twice. The
+    /// label remains for UI tests and other clients.
+    override var accessibilityLabel: String? {
+        get { UIAccessibility.isVoiceOverRunning ? nil : textView.text }
+        set {}
+    }
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        switch direction {
+        case .next, .left, .up: onTurn?(true) ?? false
+        case .previous, .right, .down: onTurn?(false) ?? false
+        @unknown default: false
+        }
+    }
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get {
+            [(String(localized: "下一页"), true), (String(localized: "上一页"), false)].map { name, forward in
+                UIAccessibilityCustomAction(name: name) { [weak self] _ in self?.onTurn?(forward) ?? false }
+            }
+        }
+        set {}
+    }
+
+    /// The visible lines and their boxes in the text view; the blank lines between paragraphs are left out.
+    private func lines() -> [(text: String, rect: CGRect)] {
+        guard let layout = textView.textLayoutManager else { return [] }
+        var lines: [(text: String, rect: CGRect)] = []
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let origin = fragment.layoutFragmentFrame.origin
+            for line in fragment.textLineFragments {
+                let text = line.attributedString.attributedSubstring(from: line.characterRange).string
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { lines.append((text, line.typographicBounds.offsetBy(dx: origin.x, dy: origin.y))) }
+            }
+            return true
+        }
+        return lines
+    }
+
+    func accessibilityLineNumber(for point: CGPoint) -> Int {
+        guard let screen = window?.screen else { return NSNotFound }
+        let local = textView.convert(point, from: screen.coordinateSpace)
+        let lines = lines()
+        if let hit = lines.firstIndex(where: { local.y >= $0.rect.minY && local.y < $0.rect.maxY }) { return hit }
+        // A touch in the line or paragraph spacing reads the nearest line.
+        guard textView.bounds.contains(local) else { return NSNotFound }
+        func distance(_ index: Int) -> CGFloat {
+            max(lines[index].rect.minY - local.y, local.y - lines[index].rect.maxY, 0)
+        }
+        return lines.indices.min { distance($0) < distance($1) } ?? NSNotFound
+    }
+
+    func accessibilityContent(forLineNumber lineNumber: Int) -> String? {
+        let lines = lines()
+        return lines.indices.contains(lineNumber) ? lines[lineNumber].text : nil
+    }
+
+    func accessibilityFrame(forLineNumber lineNumber: Int) -> CGRect {
+        let lines = lines()
+        guard lines.indices.contains(lineNumber) else { return .zero }
+        return UIAccessibility.convertToScreenCoordinates(lines[lineNumber].rect, in: textView)
+    }
+
+    func accessibilityPageContent() -> String? { textView.text }
 }
 
 /// The reader's text view: finds the saved highlight under a point and presents its menu.
@@ -2494,6 +3102,7 @@ struct NovelReaderSettingsSheet: View {
     @AppStorage(NovelStyle.Key.marginVertical) private var marginVertical = NovelStyle.Default.margin
     @AppStorage(NovelStyle.Key.bookStyles) private var bookStyles = true
     @AppStorage(NovelStyle.Key.pageTurn) private var pageTurn = "SLIDE"
+    @AppStorage(NovelStyle.Key.followSystemSize) private var followSystemSize = false
 
     private let limits = IosNovelStyle.shared
     private static let themeNames = ["PAPER": String(localized: "纸张"), "SEPIA": String(localized: "旧书"), "MOSS": String(localized: "苔绿"), "SLATE": String(localized: "石板")]
@@ -2543,6 +3152,9 @@ struct NovelReaderSettingsSheet: View {
                     }
                     slider(String(localized: "字号"), value: $fontSize, range: Double(limits.minFontSize)...Double(limits.maxFontSize),
                            step: Double(limits.fontSizeStep), format: "%.1f")
+                        .accessibilityIdentifier("novel.settings.fontSize")
+                    Toggle("字号跟随系统", isOn: $followSystemSize)
+                        .accessibilityIdentifier("novel.settings.followSystemSize")
                     slider(String(localized: "行距"), value: $lineSpacing, range: Double(limits.minLineSpacing)...Double(limits.maxLineSpacing),
                            step: Double(limits.lineSpacingStep), format: "%.1f")
                     Stepper("段间空行 \(paragraphSpacing)", value: $paragraphSpacing, in: 0...Int(limits.maxParagraphSpacing))
@@ -2574,7 +3186,11 @@ struct NovelReaderSettingsSheet: View {
             }
             .navigationTitle("阅读设置")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+            }
         }
         .presentationDetents([.medium, .large])
     }

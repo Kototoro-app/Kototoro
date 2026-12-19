@@ -92,4 +92,57 @@ final class ReaderChapterPullTests: XCTestCase {
         XCTAssertEqual(ReaderScrubPolicy.commitTarget(preview: 99, current: 2, pageCount: 8), 7)
         XCTAssertEqual(ReaderScrubPolicy.commitTarget(preview: -1, current: 2, pageCount: 8), 0)
     }
+
+    func testHorizontalArrowsFollowTheReadingDirection() {
+        func forward(_ key: ReaderKeyboardKey, mode: Int, reversed: Bool = false) -> ReaderKeyboardAction? {
+            ReaderKeyboardPolicy.action(for: key, mode: mode, horizontalReversed: reversed)
+        }
+        // Left-to-right paged, right-to-left paged, both strip directions.
+        XCTAssertEqual(forward(.right, mode: 0), .turn(forward: true))
+        XCTAssertEqual(forward(.left, mode: 0), .turn(forward: false))
+        XCTAssertEqual(forward(.left, mode: 1), .turn(forward: true))
+        XCTAssertEqual(forward(.right, mode: 1), .turn(forward: false))
+        XCTAssertEqual(forward(.right, mode: 4), .turn(forward: true))
+        XCTAssertEqual(forward(.left, mode: 4, reversed: true), .turn(forward: true))
+        // The reversal setting only applies to the horizontal strip.
+        XCTAssertEqual(forward(.right, mode: 0, reversed: true), .turn(forward: true))
+    }
+
+    func testVerticalPageAndSpaceKeysExpressProgressInEveryMode() {
+        for mode in 0...4 {
+            for key in [ReaderKeyboardKey.down, .pageDown, .space] {
+                XCTAssertEqual(ReaderKeyboardPolicy.action(for: key, mode: mode, horizontalReversed: true),
+                               .turn(forward: true))
+            }
+            for key in [ReaderKeyboardKey.up, .pageUp] {
+                XCTAssertEqual(ReaderKeyboardPolicy.action(for: key, mode: mode), .turn(forward: false))
+            }
+        }
+    }
+
+    func testKeyboardYieldsToPanelsControlsSystemShortcutsAndRepeats() {
+        XCTAssertNil(ReaderKeyboardPolicy.action(for: .space, mode: 0, panelOpen: true))
+        XCTAssertNil(ReaderKeyboardPolicy.action(for: .space, mode: 0, controlFocused: true))
+        XCTAssertNil(ReaderKeyboardPolicy.action(for: .left, mode: 0, hasModifiers: true))
+        XCTAssertNil(ReaderKeyboardPolicy.action(for: .right, mode: 0, isRepeat: true))
+        XCTAssertNil(ReaderKeyboardPolicy.action(for: .escape, mode: 0))
+        XCTAssertNil(ReaderKeyboardPolicy.action(for: .escape, mode: 0, panelOpen: true, hasModifiers: true))
+        XCTAssertEqual(ReaderKeyboardPolicy.action(for: .escape, mode: 0, panelOpen: true, controlFocused: true),
+                       .closePanel)
+    }
+
+    func testAccessibilityScrollMapsSwipesToReadingProgress() {
+        typealias Policy = ReaderAccessibilityScrollPolicy
+        XCTAssertEqual(Policy.forward(for: .left, mode: 0), true)
+        XCTAssertEqual(Policy.forward(for: .right, mode: 0), false)
+        XCTAssertEqual(Policy.forward(for: .left, mode: 1), false)
+        XCTAssertEqual(Policy.forward(for: .right, mode: 1), true)
+        XCTAssertEqual(Policy.forward(for: .up, mode: 3), true)
+        XCTAssertEqual(Policy.forward(for: .down, mode: 3), false)
+        XCTAssertNil(Policy.forward(for: .left, mode: 3))
+        XCTAssertNil(Policy.forward(for: .up, mode: 4))
+        XCTAssertEqual(Policy.forward(for: .right, mode: 4, horizontalReversed: true), true)
+        XCTAssertEqual(Policy.forward(for: .next, mode: 4, horizontalReversed: true), true)
+        XCTAssertEqual(Policy.forward(for: .previous, mode: 1), false)
+    }
 }

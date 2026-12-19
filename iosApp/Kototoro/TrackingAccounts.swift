@@ -6,7 +6,7 @@ import SwiftUI
 
 /// One account owner for all screens; refreshed credentials are saved after every account operation.
 @MainActor
-final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+final class TrackingAccountsModel: ObservableObject {
     static func isAuthorizationCallback(_ url: URL) -> Bool {
         if url.absoluteString.components(separatedBy: "?").first == "kototoro://mangabaka-auth" { return true }
         return url.scheme == "kototoro" && ["shikimori-auth", "anilist-auth", "mal-auth", "bangumi-auth", "simkl-auth", "tmdb-auth"].contains(url.host ?? "")
@@ -18,7 +18,7 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
     @Published private(set) var revision = 0
     private var api: IosTrackingAccounts?
     private(set) var tracking: IosTracking?
-    private var authentication: ASWebAuthenticationSession?
+    private let authorizationPage = AuthorizationPage()
     private var preparing: Task<Void, Never>?
     private var syncing: Set<String> = []
     private var accountIdentities: [Int32: String] = [:]
@@ -74,7 +74,9 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
         }
     }
 
-    func connect(_ site: IosTrackingSite, username: String, password: String, token: String) async throws {
+    /// [open] is only called for the sites that sign in through a web page.
+    func connect(_ site: IosTrackingSite, username: String, password: String, token: String,
+                 using open: AuthorizationOpener) async throws {
         guard let api else { throw TrackingError.message(String(localized: "正在准备账号，请稍后重试")) }
         if site.id == 8 {
             let state = try Self.mangaBakaRandom()
@@ -82,7 +84,7 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
             let deadline = ContinuousClock().now.advanced(by: .seconds(600))
             let address = try await api.authorizationUrl(service: site.id, state: state, verifier: verifier)
             guard let url = URL(string: address) else { throw TrackingError.message(String(localized: "授权地址无效")) }
-            let callback = try await authenticate(url)
+            let callback = try await authenticate(url, using: open)
             guard ContinuousClock().now < deadline else {
                 throw TrackingError.message(String(localized: "授权回调无法验证，请重新连接"))
             }
@@ -96,7 +98,7 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
             let verifier = UUID().uuidString.replacingOccurrences(of: "-", with: "") + UUID().uuidString.replacingOccurrences(of: "-", with: "")
             let address = try await api.authorizationUrl(service: site.id, state: state, verifier: verifier)
             guard let url = URL(string: address) else { throw TrackingError.message(String(localized: "授权地址无效")) }
-            let callback = try await authenticate(url)
+            let callback = try await authenticate(url, using: open)
             let components = URLComponents(url: callback, resolvingAgainstBaseURL: false)
             let fields = components?.queryItems ?? []
             if site.id == 9 {
@@ -352,26 +354,11 @@ final class TrackingAccountsModel: NSObject, ObservableObject, ASWebAuthenticati
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    private func authenticate(_ url: URL) async throws -> URL {
-        guard authentication == nil else { throw TrackingError.message(String(localized: "正在连接…")) }
-        return try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "kototoro") { [weak self] callback, error in
-                Task { @MainActor in self?.authentication = nil }
-                if let callback { continuation.resume(returning: callback) }
-                else { continuation.resume(throwing: error ?? TrackingError.message(String(localized: "授权未完成"))) }
-            }
-            session.presentationContextProvider = self
-            authentication = session
-            if !session.start() {
-                authentication = nil
-                continuation.resume(throwing: TrackingError.message(String(localized: "无法打开授权页面")))
-            }
-        }
-    }
-
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+    private func authenticate(_ url: URL, using open: AuthorizationOpener) async throws -> URL {
+        try await authorizationPage.callback(
+            from: url, scheme: "kototoro", using: open,
+            busy: TrackingError.message(String(localized: "正在连接…")),
+            unavailable: TrackingError.message(String(localized: "无法打开授权页面")))
     }
 }
 
@@ -415,6 +402,7 @@ private enum TrackingKeychain {
 struct TrackingAccountView: View {
     let site: IosTrackingSite
     @ObservedObject var model: TrackingAccountsModel
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var username = ""
     @State private var password = ""
     @State private var token = ""
@@ -500,8 +488,14 @@ struct TrackingAccountView: View {
     private func connect() async {
         busy = true; error = nil
         defer { busy = false; password = ""; token = "" }
-        do { try await model.connect(site, username: username, password: password, token: token) }
+        do {
+            try await model.connect(site, username: username, password: password, token: token) { url, scheme in
+                try await webAuthenticationSession.authenticate(
+                    using: url, callback: .customScheme(scheme), additionalHeaderFields: [:])
+            }
+        }
         catch let authError as ASWebAuthenticationSessionError where authError.code == .canceledLogin { }
+        catch is CancellationError { }
         catch { self.error = error.localizedDescription }
     }
 }

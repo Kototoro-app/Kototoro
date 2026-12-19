@@ -110,7 +110,7 @@ enum VideoDownloads {
     }
 
     /// A finished download, ready to hand to AVPlayer.
-    struct Offline {
+    struct Offline: Sendable {
         let url: URL
         let manifest: Manifest
         let subtitles: [SubtitleTrack]
@@ -125,10 +125,21 @@ enum VideoDownloads {
         offline(content: content, chapter: chapter) != nil
     }
 
-    /// The episode on disk, when its manifest and media file are both still there. Small synchronous reads only:
-    /// the player asks this before it resolves anything over the network.
+    /// The episode on disk, when its manifest and media file are both still there. Kept synchronous for existing
+    /// callers; the player uses `offlineAsync` so a manifest read never blocks the main actor.
     static func offline(content: IosSourceContent, chapter: IosSourceChapter) -> Offline? {
         guard let dir = try? directory(content: content, chapter: chapter) else { return nil }
+        return readOffline(in: dir)
+    }
+
+    /// Resolves the directory from the source models on the caller's actor, then reads and decodes its manifest off
+    /// the main actor. A corrupt or incomplete manifest returns nil, so playback falls back to the network stream.
+    static func offlineAsync(content: IosSourceContent, chapter: IosSourceChapter) async -> Offline? {
+        guard let dir = try? directory(content: content, chapter: chapter) else { return nil }
+        return await Task.detached(priority: .userInitiated) { readOffline(in: dir) }.value
+    }
+
+    private static func readOffline(in dir: URL) -> Offline? {
         let manifestFile = dir.appendingPathComponent(manifestName)
         guard let data = try? Data(contentsOf: manifestFile),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data),

@@ -81,18 +81,62 @@ struct ReaderPreferences: Codable, Equatable {
 /// Work-specific settings override a user-controlled global default.
 @MainActor
 final class ReaderSettings: ObservableObject {
-    @Published var value: ReaderPreferences { didSet { save() } }
+    @Published var value: ReaderPreferences {
+        didSet {
+            guard value != oldValue else { return }
+            if isContinuousEditing && onlyContinuousFieldsChanged(from: oldValue) {
+                needsSave = true
+            } else {
+                save()
+            }
+        }
+    }
     private let key: String
-    init(contentID: String) {
+    private let defaults: UserDefaults
+    private var isContinuousEditing = false
+    private var needsSave = false
+
+    init(contentID: String, defaults: UserDefaults = .standard) {
         key = "reader.work.\(contentID)"
-        let data = UserDefaults.standard.data(forKey: key) ?? UserDefaults.standard.data(forKey: "reader.defaults")
+        self.defaults = defaults
+        let data = defaults.data(forKey: key) ?? defaults.data(forKey: "reader.defaults")
         value = data.flatMap { try? JSONDecoder().decode(ReaderPreferences.self, from: $0) } ?? ReaderPreferences()
     }
+
+    /// Continuous controls defer writes while dragging, keeping the UI updates live without encoding each tick.
+    func beginContinuousEditing() {
+        isContinuousEditing = true
+    }
+
+    /// Persists the final value when a continuous gesture ends, or when the view leaves or backgrounds.
+    func endContinuousEditing() {
+        finishContinuousEditing()
+    }
+
+    /// Saves any deferred continuous changes immediately, without waiting for a delayed callback.
+    func flush() {
+        finishContinuousEditing()
+    }
+
+    private func finishContinuousEditing() {
+        isContinuousEditing = false
+        if needsSave { save() }
+    }
+
+    private func onlyContinuousFieldsChanged(from previous: ReaderPreferences) -> Bool {
+        var candidate = previous
+        candidate.brightness = value.brightness
+        candidate.contrast = value.contrast
+        candidate.autoSpeed = value.autoSpeed
+        return candidate == value
+    }
+
     private func save() {
-        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
+        needsSave = false
+        if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
     }
     func saveAsDefault() {
-        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: "reader.defaults") }
+        if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: "reader.defaults") }
     }
     var background: Color { value.background == 1 ? .white : value.background == 2 ? Color(red: 0.93, green: 0.88, blue: 0.77) : .black }
 }
