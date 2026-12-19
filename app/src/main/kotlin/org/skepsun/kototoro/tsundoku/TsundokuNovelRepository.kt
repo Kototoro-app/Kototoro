@@ -28,6 +28,7 @@ import org.skepsun.kototoro.extensions.recovery.SourceRefreshReporter
 import org.skepsun.kototoro.mihon.MihonFilterMapper
 import org.skepsun.kototoro.mihon.compat.MihonRequestContext
 import org.skepsun.kototoro.mihon.model.getPublicContentUrl
+import org.skepsun.kototoro.mihon.model.readKotoContentRating
 import org.skepsun.kototoro.mihon.model.toKotoChapter
 import org.skepsun.kototoro.mihon.model.toKotoPage
 import org.skepsun.kototoro.mihon.model.toMihonChapter
@@ -758,16 +759,7 @@ class TsundokuNovelRepository(
             publicUrl = if (publicUrl.isNotBlank()) publicUrl else absolutePublicUrl,
             rating = calculatedRating,
             contentRating = run {
-                val explicitRating = try {
-                    when (contentRating) {
-                        SManga.ContentRating.SAFE -> ContentRating.SAFE
-                        SManga.ContentRating.SUGGESTIVE -> ContentRating.SUGGESTIVE
-                        SManga.ContentRating.ADULT -> ContentRating.ADULT
-                        else -> null
-                    }
-                } catch (e: NoSuchMethodError) {
-                    null
-                }
+                val explicitRating = readKotoContentRating()
 
                 if (source.isNsfw) {
                     ContentRating.ADULT
