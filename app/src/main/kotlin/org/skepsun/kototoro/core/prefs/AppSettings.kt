@@ -2703,6 +2703,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_READER_CHAPTER_TITLE_BOTTOM, false)
         set(value) = prefs.edit { putBoolean(KEY_READER_CHAPTER_TITLE_BOTTOM, value) }
 
+    var isReaderMenuBlurHidden: Boolean
+        get() = prefs.getBoolean(KEY_READER_HIDE_MENU_BLUR, false)
+        set(value) = prefs.edit { putBoolean(KEY_READER_HIDE_MENU_BLUR, value) }
+
     /**
      * 右侧那列悬浮按钮不跟着其他控件一起隐藏，而是一直留在屏幕上。
      * 默认关（点一下屏幕才弹出）；想少点一次就打开这个（issue #683）。
@@ -3804,6 +3808,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_SIDE_PROGRESS_MODES = "reader_side_progress_modes"
         const val KEY_READER_SIDE_PROGRESS_HEIGHT = "reader_side_progress_height"
         const val KEY_READER_CHAPTER_TITLE_BOTTOM = "reader_chapter_title_bottom"
+        const val KEY_READER_HIDE_MENU_BLUR = "reader_hide_menu_blur"
         const val KEY_READER_FLOATING_CONTROLS_PINNED = "reader_floating_controls_pinned"
         const val KEY_READER_KEEP_BACK_IN_IMMERSIVE = "reader_keep_back_in_immersive"
         const val KEY_READER_SUPER_RESOLUTION_ENABLED = "reader_super_resolution_enabled"

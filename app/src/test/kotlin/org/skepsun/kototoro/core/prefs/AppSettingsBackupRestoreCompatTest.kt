@@ -45,6 +45,17 @@ class AppSettingsBackupRestoreCompatTest {
 	}
 
 	@Test
+	fun `reader menu blur stays visible until explicitly hidden`() {
+		val settings = AppSettings(context)
+		settings.isReaderMenuBlurHidden shouldBe false
+
+		settings.isReaderMenuBlurHidden = true
+		verify { editor.putBoolean(AppSettings.KEY_READER_HIDE_MENU_BLUR, true) }
+		every { preferences.getBoolean(AppSettings.KEY_READER_HIDE_MENU_BLUR, any()) } returns true
+		AppSettings(context).isReaderMenuBlurHidden shouldBe true
+	}
+
+	@Test
 	fun `reader live seek respects existing previews and explicit choices`() {
 		val settings = AppSettings(context)
 		settings.isReaderLiveSeekEnabled shouldBe true
