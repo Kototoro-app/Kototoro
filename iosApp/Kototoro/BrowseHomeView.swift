@@ -1832,6 +1832,8 @@ private struct ImmersiveTrackingPoster: View {
             shape.fill(Color(uiColor: .secondarySystemBackground))
                 .shadow(color: .black.opacity(0.14), radius: showsSubtitle ? 5 : 2.5, y: showsSubtitle ? 2.5 : 1)
         }
+        .coverHover(cornerRadius: cornerRadius)
+        .detailsZoomSource(cornerRadius: cornerRadius)
     }
 }
 
@@ -1909,6 +1911,7 @@ private struct CompactCoverWall: View {
                                 shape.fill(Color(uiColor: .secondarySystemBackground))
                                     .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                             }
+                            .coverHover(cornerRadius: 8)
                         if below { PosterCaption(title: item.title, score: score) }
                     }
                 }
@@ -2004,6 +2007,7 @@ private struct GenreCoverMosaicGrid<Destination: View>: View {
                     .clipShape(shape)
                     .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                     .shadow(color: .black.opacity(0.1), radius: 2.5, y: 1)
+                    .coverHover(cornerRadius: 10)
                     if typeSize.isAccessibilitySize {
                         Text(option.title).font(.caption.weight(.bold)).multilineTextAlignment(.leading)
                     }
@@ -2261,6 +2265,7 @@ private struct ImmersiveTrackingCard: View {
             shape.fill(Color(uiColor: .secondarySystemBackground))
                 .shadow(color: .black.opacity(0.14), radius: isFeatured ? 6 : 3, y: isFeatured ? 3 : 1.5)
         }
+        .coverHover(cornerRadius: cornerRadius)
     }
 }
 
@@ -2280,6 +2285,11 @@ private struct TrackingPersonalRecommendationsView: View {
     @State private var request: UUID?
     @State private var openedWork: TrackingPreviewSelection?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Namespace private var zoomNamespace
+
+    private func zoom(_ item: IosTrackingItem) -> DetailsZoom {
+        DetailsZoom(id: DetailsZoom.sourceID(scope: "browse.personal.page", key: item.key), namespace: zoomNamespace)
+    }
 
     private var identity: String { "\(site.id)|\(mediaKind)|\(accounts.revision)" }
     private var posterWidth: CGFloat {
@@ -2330,6 +2340,7 @@ private struct TrackingPersonalRecommendationsView: View {
                                     showsSubtitle: false,
                                     compactBadge: true
                                 )
+                                .environment(\.detailsZoom, zoom(item))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("tracking.preview.\(item.remoteId)")
@@ -2371,6 +2382,7 @@ private struct TrackingPersonalRecommendationsView: View {
         .task(id: identity) { await load(reset: true) }
         .navigationDestination(item: $openedWork) { selection in
             SourceDetailsView(trackingItem: selection.item, tracking: selection.tracking)
+                .environment(\.detailsZoom, zoom(selection.item))
         }
     }
 

@@ -177,7 +177,9 @@ struct CoverTile: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let titleBelow = typeSize.isAccessibilitySize
-        NavigationLink { SourceDetailsView(runtime: runtime, content: content) } label: {
+        DetailsZoomLink(scope: identifier, key: ContentMarks.key(content)) {
+            SourceDetailsView(runtime: runtime, content: content)
+        } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Color.clear
                     .aspectRatio(2 / 3, contentMode: .fit)
@@ -202,6 +204,8 @@ struct CoverTile: View {
                     .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                     .background(shape.fill(.quaternary))
                     .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+                    .coverHover(cornerRadius: 10)
+                    .detailsZoomSource(cornerRadius: 10)
                 if titleBelow {
                     Text(content.title)
                         .font(.caption2.weight(.semibold))
@@ -246,7 +250,7 @@ struct UpNextCard: View {
     private func card(titleBelow: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return ZStack(alignment: .bottomTrailing) {
-            NavigationLink {
+            DetailsZoomLink(scope: "local.history", key: item.key) {
                 if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
             } label: {
                 Color.clear
@@ -298,6 +302,7 @@ struct UpNextCard: View {
                     .clipShape(shape)
                     .background(shape.fill(.quaternary))
                     .contentShape(shape)
+                    .detailsZoomSource(cornerRadius: 10)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(UpNextText.accessibility(item))
@@ -321,5 +326,6 @@ struct UpNextCard: View {
             .accessibilityIdentifier("local.upNext.resume.\(item.content.id)")
         }
         .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+        .coverHover(cornerRadius: 10)
     }
 }

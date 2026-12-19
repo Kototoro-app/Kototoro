@@ -4,7 +4,7 @@ final class LibraryPersistenceTests: XCTestCase {
     @MainActor
     func testRecordsUsesTheLargeNavigationTitle() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         app.mainTab("记录").tap()
         let title = app.navigationBars.staticTexts["记录"]
@@ -17,7 +17,7 @@ final class LibraryPersistenceTests: XCTestCase {
     @MainActor
     func testRecordsFiltersCompactStatsAndDownloadList() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launch()
         XCTAssertTrue(app.mainTab("记录").waitForExistence(timeout: 30))
         app.mainTab("记录").tap()
@@ -279,7 +279,7 @@ final class LibraryPersistenceTests: XCTestCase {
     /// The library hides categories with no works of the current content space or kind, so a fresh category
     /// would depend on whatever space an earlier test left behind. Spaces off and no kind filter list them all.
     private func launchLibraryWithEveryCategory() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = XCUIApplication.isolated()
         app.launchArguments += ["-space.enabled", "NO", "-library.kind", ""]
         app.launch()
         return app

@@ -364,7 +364,7 @@ final class LocalImportTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = XCUIApplication.isolated()
         if let proxy = ProcessInfo.processInfo.environment["KOTOTORO_TRACKING_TEST_PROXY"] {
             app.launchEnvironment["KOTOTORO_TRACKING_TEST_PROXY"] = proxy
         }

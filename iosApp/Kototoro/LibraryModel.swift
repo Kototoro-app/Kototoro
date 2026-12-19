@@ -185,6 +185,7 @@ final class LibraryModel {
     private func refreshRecords() async throws {
         guard let library else { return }
         favourites = try await library.favourites()
+        SpotlightLibraryIndex.sync(favourites: favourites)
         history = try await library.history()
         updates = try await library.updates()
         unseenUpdates = try await library.unseenUpdates()

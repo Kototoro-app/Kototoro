@@ -1527,6 +1527,7 @@ struct SourceReaderView: View {
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.displayScale) private var displayScale
@@ -1634,7 +1635,7 @@ struct SourceReaderView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
             }
         }
-        .background(settings.background.ignoresSafeArea())
+        .background(settings.background(for: colorScheme).ignoresSafeArea())
         .background(EdgeSwipeBack(enabled: settings.value.edgeSwipeBack))
         .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbar(.hidden, for: .tabBar)
@@ -1647,6 +1648,8 @@ struct SourceReaderView: View {
                 Button { withAnimation(chromeAnimation) { panel = .chapters } } label: {
                     Label(model.chapter.title, systemImage: "list.bullet").labelStyle(.titleAndIcon).font(.subheadline)
                         .lineLimit(1).padding(.horizontal, 14).padding(.vertical, 10)
+                        .contentShape(.hoverEffect, .capsule)
+                        .hoverEffect(.highlight)
                 }
                 // The title item gets no glass of its own; keep it legible over any page, like the bar's buttons.
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
@@ -1839,7 +1842,7 @@ struct SourceReaderView: View {
                     // Opaque like Android's slot background: the next page waits pinned underneath.
                     ReaderSpread(model: model, settings: settings, slot: spread, size: size) { tap(at: $0, size: size) }
                         .id(model.slotIdentity(spread))
-                        .background(settings.background)
+                        .background(settings.background(for: colorScheme))
                 }
             }
             .id("\(settings.value.mode)-\(sceneRevision)")
@@ -2006,6 +2009,8 @@ struct SourceReaderView: View {
                                 Image(systemName: action == "bookmark" && model.isBookmarked ? "bookmark.fill" : ReaderMorePanel.actionSymbol(action))
                                     .frame(width: controlDiameter, height: controlDiameter)
                                     .foregroundStyle(active ? Color.white : Color.primary)
+                                    .contentShape(.hoverEffect, .circle)
+                                    .hoverEffect(.highlight)
                             }
                                 .buttonStyle(.plain)
                                 .glassEffect(active ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .circle)
@@ -2026,6 +2031,8 @@ struct SourceReaderView: View {
                         Label("返回第 \(origin.index + 1) 页", systemImage: "arrow.uturn.backward")
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 12).padding(.vertical, 8)
+                            .contentShape(.hoverEffect, .capsule)
+                            .hoverEffect(.highlight)
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .capsule)
@@ -2231,6 +2238,8 @@ struct SourceReaderView: View {
                 Button { withAnimation(chromeAnimation) { panel = .chapters } } label: {
                     Label(model.chapter.title, systemImage: "list.bullet").font(.subheadline).lineLimit(1)
                         .padding(.horizontal, 14).padding(.vertical, 12)
+                        .contentShape(.hoverEffect, .capsule)
+                        .hoverEffect(.highlight)
                 }
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID("chapters", in: chrome).accessibilityIdentifier("reader.chapters")
@@ -2238,6 +2247,8 @@ struct SourceReaderView: View {
                 Spacer(minLength: 16)
                 Button { withAnimation(chromeAnimation) { panel = .more } } label: {
                     Image(systemName: "ellipsis").frame(width: controlDiameter, height: controlDiameter)
+                        .contentShape(.hoverEffect, .circle)
+                        .hoverEffect(.highlight)
                 }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
                     .glassEffectID("more", in: chrome).accessibilityIdentifier("reader.more")
                     .accessibilityLabel("更多")

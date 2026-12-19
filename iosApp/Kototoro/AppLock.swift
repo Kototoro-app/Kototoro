@@ -26,6 +26,8 @@ struct AppLockGate: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Outside works (links, Spotlight, shortcuts) wait for this before opening anything over the app.
+            .environment(\.appUnlocked, !enabled || (!locked && scenePhase == .active))
             .overlay {
                 if enabled && (locked || scenePhase != .active) {
                     lockScreen.transition(.opacity)
