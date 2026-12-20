@@ -1,0 +1,88 @@
+name: Kototoro Rust Android Build
+
+on:
+  push:
+    branches: [rust-rewrite]
+    paths:
+      - 'kototoro-rust/**'
+      - '.github/workflows/rust-android.yml'
+  pull_request:
+    branches: [rust-rewrite]
+    paths:
+      - 'kototoro-rust/**'
+      - '.github/workflows/rust-android.yml'
+  workflow_dispatch:
+
+jobs:
+  rust-check-and-test:
+    name: Format, Clippy, Tests & Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kototoro-rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: kototoro-rust
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --workspace --exclude kototoro-android
+
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit
+
+      - name: Security audit
+        run: cargo audit
+
+  android-arm64-apk:
+    name: Build Android ARM64 APK
+    runs-on: ubuntu-latest
+    needs: rust-check-and-test
+    defaults:
+      run:
+        working-directory: kototoro-rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: kototoro-rust
+
+      - name: Install cargo-ndk
+        run: cargo install --locked cargo-ndk
+
+      - name: Setup Android SDK & NDK r28c
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Build and sign ARM64 debug APK
+        run: |
+          chmod +x build-apk.sh
+          ./build-apk.sh
+
+      - name: Upload ARM64 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kototoro-rust-arm64-debug-apk
+          path: kototoro-rust/dist/kototoro-rust-arm64-debug.apk
+          retention-days: 30
