@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use async_trait::async_trait;
-use kototoro_manga::{Chapter, Manga, MangaPage, SortOrder};
+use kototoro_manga::{Chapter, Manga, MangaPage, SortOrder, Tag};
 use std::sync::Arc;
 
 pub mod local;
@@ -20,10 +20,25 @@ pub trait MangaSource: Send + Sync {
         false
     }
 
-    async fn browse(&self, page: usize, sort: SortOrder, hide_nsfw: bool) -> Result<Vec<Manga>>;
-    async fn search(&self, query: &str, page: usize, hide_nsfw: bool) -> Result<Vec<Manga>>;
+    async fn browse(
+        &self,
+        page: usize,
+        sort: SortOrder,
+        hide_nsfw: bool,
+        tags: &[String],
+    ) -> Result<Vec<Manga>>;
+    async fn search(
+        &self,
+        query: &str,
+        page: usize,
+        hide_nsfw: bool,
+        tags: &[String],
+    ) -> Result<Vec<Manga>>;
     async fn chapters(&self, manga: &Manga, lang: &str) -> Result<Vec<Chapter>>;
-    async fn pages(&self, chapter: &Chapter) -> Result<Vec<MangaPage>>;
+    async fn pages(&self, chapter: &Chapter, data_saver: bool) -> Result<Vec<MangaPage>>;
+    async fn available_tags(&self) -> Result<Vec<Tag>> {
+        Ok(Vec::new())
+    }
 }
 
 pub struct SourceRegistry {

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+chrono.workspace = true
 egui.workspace = true
 kototoro-manga.workspace = true
 kototoro-reader.workspace = true

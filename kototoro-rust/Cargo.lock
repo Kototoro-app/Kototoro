@@ -1628,6 +1628,8 @@ dependencies = [
  "chrono",
  "kototoro-manga",
  "rusqlite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1713,6 +1715,7 @@ dependencies = [
 name = "kototoro-ui"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "egui",
  "kototoro-manga",
  "kototoro-reader",

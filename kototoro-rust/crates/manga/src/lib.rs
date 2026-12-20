@@ -33,6 +33,19 @@ impl ContentType {
         }
     }
 
+    pub fn badge(self) -> &'static str {
+        match self {
+            Self::Manga => "MANGA",
+            Self::Manhwa => "MANHWA",
+            Self::Manhua => "MANHUA",
+            Self::Webtoon => "WEBTOON",
+            Self::Comics => "COMICS",
+            Self::OneShot => "1-SHOT",
+            Self::Doujinshi => "DOUJIN",
+            Self::Other => "COMIC",
+        }
+    }
+
     pub fn from_db(value: Option<&str>) -> Self {
         match value.unwrap_or("MANGA").to_ascii_uppercase().as_str() {
             "MANHWA" => Self::Manhwa,
@@ -121,6 +134,65 @@ impl MangaState {
     }
 }
 
+/// User-assigned reading status matching Kototoro's `MangaPrefsEntity.reading_status`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReadingStatus {
+    #[default]
+    None,
+    Reading,
+    PlanToRead,
+    Completed,
+    OnHold,
+    Dropped,
+}
+
+impl ReadingStatus {
+    pub fn all() -> &'static [Self] {
+        &[
+            Self::Reading,
+            Self::PlanToRead,
+            Self::Completed,
+            Self::OnHold,
+            Self::Dropped,
+            Self::None,
+        ]
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "NONE",
+            Self::Reading => "READING",
+            Self::PlanToRead => "PLAN_TO_READ",
+            Self::Completed => "COMPLETED",
+            Self::OnHold => "ON_HOLD",
+            Self::Dropped => "DROPPED",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "No status",
+            Self::Reading => "Reading",
+            Self::PlanToRead => "Read later",
+            Self::Completed => "Completed",
+            Self::OnHold => "On hold",
+            Self::Dropped => "Dropped",
+        }
+    }
+
+    pub fn from_db(value: Option<&str>) -> Self {
+        match value.unwrap_or("NONE").to_ascii_uppercase().as_str() {
+            "READING" => Self::Reading,
+            "PLAN_TO_READ" | "PLANNED" => Self::PlanToRead,
+            "COMPLETED" | "FINISHED" => Self::Completed,
+            "ON_HOLD" | "PAUSED" => Self::OnHold,
+            "DROPPED" => Self::Dropped,
+            _ => Self::None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum SortOrder {
     #[default]
@@ -132,13 +204,52 @@ pub enum SortOrder {
 }
 
 impl SortOrder {
+    pub fn all() -> &'static [Self] {
+        &[
+            Self::Popularity,
+            Self::LatestUpdate,
+            Self::Rating,
+            Self::Newest,
+            Self::Alphabetical,
+        ]
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Popularity => "Popular",
             Self::LatestUpdate => "Latest",
-            Self::Alphabetical => "A–Z",
-            Self::Newest => "Newest",
             Self::Rating => "Rating",
+            Self::Newest => "Newest",
+            Self::Alphabetical => "A-Z",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum LibrarySort {
+    #[default]
+    RecentlyUpdated,
+    Alphabetical,
+    Rating,
+    RecentlyAdded,
+}
+
+impl LibrarySort {
+    pub fn all() -> &'static [Self] {
+        &[
+            Self::RecentlyUpdated,
+            Self::Alphabetical,
+            Self::Rating,
+            Self::RecentlyAdded,
+        ]
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::RecentlyUpdated => "Recent",
+            Self::Alphabetical => "A-Z",
+            Self::Rating => "Rating",
+            Self::RecentlyAdded => "Added",
         }
     }
 }
@@ -173,6 +284,38 @@ pub struct Manga {
     pub source_data: Option<String>,
 }
 
+impl Manga {
+    /// Formatted 0.0-10.0 score string (e.g. "8.6") if rating is available.
+    pub fn rating_display(&self) -> Option<String> {
+        if self.rating >= 0.0 {
+            Some(format!("{:.1}", self.rating * 10.0))
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MangaPrefs {
+    pub manga_id: i64,
+    pub reading_status: ReadingStatus,
+    pub user_rating: f32,
+    pub chapters_reversed: bool,
+    pub reader_mode_override: Option<String>,
+}
+
+impl Default for MangaPrefs {
+    fn default() -> Self {
+        Self {
+            manga_id: 0,
+            reading_status: ReadingStatus::None,
+            user_rating: 0.0,
+            chapters_reversed: false,
+            reader_mode_override: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Chapter {
     pub id: i64,
@@ -187,6 +330,8 @@ pub struct Chapter {
     pub source: String,
     pub index: i32,
     pub source_data: Option<String>,
+    #[serde(default)]
+    pub pages_count: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -209,6 +354,8 @@ pub struct FavouriteCategory {
     pub title: String,
     pub sort_key: i32,
     pub created_at: i64,
+    #[serde(default)]
+    pub count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -256,6 +403,16 @@ impl DownloadStatus {
         }
     }
 
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Queued => "Queued",
+            Self::Downloading => "Downloading",
+            Self::Paused => "Paused",
+            Self::Completed => "Completed",
+            Self::Failed => "Failed",
+        }
+    }
+
     pub fn from_db(value: &str) -> Self {
         match value {
             "DOWNLOADING" => Self::Downloading,
@@ -280,6 +437,29 @@ pub struct DownloadTask {
     pub total_pages: usize,
     pub error: Option<String>,
     pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ReadingStats {
+    pub total_favourites: usize,
+    pub reading_count: usize,
+    pub completed_count: usize,
+    pub plan_to_read_count: usize,
+    pub history_count: usize,
+    pub chapters_read: usize,
+    pub bookmarks_count: usize,
+    pub downloads_completed: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExploreQuery {
+    pub source_id: String,
+    pub query: String,
+    pub sort: SortOrder,
+    pub included_tags: Vec<String>,
+    pub page: usize,
+    pub hide_nsfw: bool,
+    pub language: String,
 }
 
 /// Stable 64-bit FNV-1a ID hash for deterministic manga/chapter/tag IDs across sessions.
@@ -392,6 +572,27 @@ mod tests {
         assert_eq!(ContentType::from_db(Some("WEBTOON")), ContentType::Webtoon);
         assert_eq!(ContentType::from_db(Some("VIDEO")), ContentType::Other);
         assert_eq!(ContentType::from_db(Some("NOVEL")), ContentType::Other);
+    }
+
+    #[test]
+    fn reading_status_roundtrips() {
+        assert_eq!(
+            ReadingStatus::from_db(Some("READING")),
+            ReadingStatus::Reading
+        );
+        assert_eq!(
+            ReadingStatus::from_db(Some("PLAN_TO_READ")),
+            ReadingStatus::PlanToRead
+        );
+        assert_eq!(
+            ReadingStatus::from_db(Some("ON_HOLD")),
+            ReadingStatus::OnHold
+        );
+        assert_eq!(
+            ReadingStatus::from_db(Some("DROPPED")),
+            ReadingStatus::Dropped
+        );
+        assert_eq!(ReadingStatus::from_db(None), ReadingStatus::None);
     }
 
     #[test]

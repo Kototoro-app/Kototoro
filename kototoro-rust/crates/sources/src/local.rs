@@ -1,4 +1,4 @@
-//! Local CBZ/ZIP and folder manga source with ComicInfo.xml and natural page sorting.
+//! Local CBZ/ZIP and folder manga source with ComicInfo.xml, cover extraction, and natural page sorting.
 
 use crate::MangaSource;
 use anyhow::Result;
@@ -35,11 +35,7 @@ impl LocalSource {
             let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            let is_cbz = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| matches!(e.to_ascii_lowercase().as_str(), "cbz" | "zip"))
-                .unwrap_or(false);
+            let is_cbz = is_archive(&path);
             if !(path.is_dir() || is_cbz) {
                 continue;
             }
@@ -49,7 +45,7 @@ impl LocalSource {
             let mut title = name.to_string();
             let mut authors = Vec::new();
             let mut description = None;
-            if is_cbz {
+            let cover_url = if is_cbz {
                 if let Some(info) = read_comic_info_from_zip(&path) {
                     if let Some(series) = info.series.or(info.title) {
                         title = series;
@@ -59,7 +55,16 @@ impl LocalSource {
                     }
                     description = info.summary;
                 }
-            }
+                list_zip_image_entries(&path)
+                    .ok()
+                    .and_then(|v| v.into_iter().next())
+                    .map(|first| format!("zip://{}#{first}", path.display()))
+                    .unwrap_or_default()
+            } else {
+                first_image_in_tree(&path)
+                    .map(|p| format!("file://{}", p.display()))
+                    .unwrap_or_default()
+            };
             let path_str = path.to_string_lossy().to_string();
             results.push(Manga {
                 id: stable_id(&format!("{SOURCE_ID}:{path_str}")),
@@ -70,7 +75,7 @@ impl LocalSource {
                 rating: -1.0,
                 is_nsfw: false,
                 content_rating: ContentRating::Safe,
-                cover_url: String::new(),
+                cover_url,
                 large_cover_url: None,
                 state: MangaState::Unknown,
                 authors,
@@ -86,6 +91,35 @@ impl LocalSource {
     }
 }
 
+fn is_archive(path: &Path) -> bool {
+    path.is_file()
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| matches!(e.to_ascii_lowercase().as_str(), "cbz" | "zip"))
+            .unwrap_or(false)
+}
+
+fn first_image_in_tree(dir: &Path) -> Option<PathBuf> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    entries.sort_by(|a, b| natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
+    for p in entries {
+        if p.is_file() && is_supported_image_ext(&p.to_string_lossy()) {
+            return Some(p);
+        }
+        if p.is_dir() {
+            if let Some(found) = first_image_in_tree(&p) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 #[async_trait]
 impl MangaSource for LocalSource {
     fn id(&self) -> &str {
@@ -93,7 +127,7 @@ impl MangaSource for LocalSource {
     }
 
     fn name(&self) -> &str {
-        "Local (CBZ / Folders)"
+        "Local Storage"
     }
 
     fn lang(&self) -> &str {
@@ -104,17 +138,32 @@ impl MangaSource for LocalSource {
         true
     }
 
-    async fn browse(&self, _page: usize, _sort: SortOrder, _hide_nsfw: bool) -> Result<Vec<Manga>> {
+    async fn browse(
+        &self,
+        _page: usize,
+        _sort: SortOrder,
+        _hide_nsfw: bool,
+        _tags: &[String],
+    ) -> Result<Vec<Manga>> {
         Ok(self.scan_dir(""))
     }
 
-    async fn search(&self, query: &str, _page: usize, _hide_nsfw: bool) -> Result<Vec<Manga>> {
+    async fn search(
+        &self,
+        query: &str,
+        _page: usize,
+        _hide_nsfw: bool,
+        _tags: &[String],
+    ) -> Result<Vec<Manga>> {
         Ok(self.scan_dir(query))
     }
 
     async fn chapters(&self, manga: &Manga, _lang: &str) -> Result<Vec<Chapter>> {
         let path = Path::new(manga.source_data.as_deref().unwrap_or(&manga.url));
         if path.is_file() {
+            let pages_count = list_zip_image_entries(path)
+                .map(|v| v.len() as i32)
+                .unwrap_or(0);
             return Ok(vec![Chapter {
                 id: stable_id(&format!("{SOURCE_ID}:ch:{}", path.display())),
                 manga_id: manga.id,
@@ -128,6 +177,7 @@ impl MangaSource for LocalSource {
                 source: SOURCE_ID.to_string(),
                 index: 0,
                 source_data: Some(path.to_string_lossy().to_string()),
+                pages_count,
             }]);
         }
 
@@ -136,11 +186,30 @@ impl MangaSource for LocalSource {
             let mut items: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
             items.sort_by(|a, b| natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));
             for (idx, item) in items.into_iter().enumerate() {
+                if !(item.is_dir() || is_archive(&item)) {
+                    continue;
+                }
                 let name = item
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or("Chapter")
                     .to_string();
+                let pages_count = if item.is_file() {
+                    list_zip_image_entries(&item)
+                        .map(|v| v.len() as i32)
+                        .unwrap_or(0)
+                } else {
+                    fs::read_dir(&item)
+                        .map(|rd| {
+                            rd.flatten()
+                                .filter(|e| {
+                                    e.path().is_file()
+                                        && is_supported_image_ext(&e.path().to_string_lossy())
+                                })
+                                .count() as i32
+                        })
+                        .unwrap_or(0)
+                };
                 let item_str = item.to_string_lossy().to_string();
                 chapters.push(Chapter {
                     id: stable_id(&format!("{SOURCE_ID}:ch:{item_str}")),
@@ -155,13 +224,14 @@ impl MangaSource for LocalSource {
                     source: SOURCE_ID.to_string(),
                     index: idx as i32,
                     source_data: Some(item_str),
+                    pages_count,
                 });
             }
         }
         Ok(chapters)
     }
 
-    async fn pages(&self, chapter: &Chapter) -> Result<Vec<MangaPage>> {
+    async fn pages(&self, chapter: &Chapter, _data_saver: bool) -> Result<Vec<MangaPage>> {
         let path = Path::new(chapter.source_data.as_deref().unwrap_or(&chapter.url));
         if path.is_file() {
             let entries = list_zip_image_entries(path)?;
@@ -252,7 +322,7 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     #[test]
-    fn reads_cbz_with_comic_info_and_natural_page_order() {
+    fn reads_cbz_with_cover_comic_info_and_natural_page_order() {
         let dir = tempfile::tempdir().unwrap();
         let cbz = dir.path().join("akira_01.cbz");
         let file = File::create(&cbz).unwrap();
@@ -277,6 +347,7 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].title, "Akira");
         assert_eq!(list[0].authors, vec!["Katsuhiro Otomo"]);
+        assert!(list[0].cover_url.ends_with("#page2.jpg"));
 
         let entries = list_zip_image_entries(&cbz).unwrap();
         assert_eq!(entries, vec!["page2.jpg", "page10.jpg"]);

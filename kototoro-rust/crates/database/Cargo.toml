@@ -9,3 +9,5 @@ anyhow.workspace = true
 chrono.workspace = true
 kototoro-manga.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true

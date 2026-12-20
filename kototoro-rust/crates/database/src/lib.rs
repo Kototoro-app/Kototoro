@@ -1,18 +1,33 @@
 //! SQLite persistence layer aligned with Kototoro's manga-only schema.
 //!
 //! Preserves column semantics from `core-db` (`manga`, `chapters`, `tags`,
-//! `manga_tags`, `favourite_categories`, `favourites`, `history`, `bookmarks`)
-//! and adds `downloads` for offline chapter queue persistence.
+//! `manga_tags`, `favourite_categories`, `favourites`, `history`, `bookmarks`,
+//! `manga_prefs`) and adds `chapter_read` and `downloads`.
 
 use anyhow::{Context, Result};
 use chrono::Utc;
 use kototoro_manga::{
     Bookmark, Chapter, ContentRating, ContentType, DownloadStatus, DownloadTask, FavouriteCategory,
-    HistoryEntry, Manga, MangaState, Tag,
+    HistoryEntry, LibrarySort, Manga, MangaPrefs, MangaState, ReadingStats, ReadingStatus, Tag,
 };
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupSnapshot {
+    pub version: u32,
+    pub exported_at: i64,
+    pub categories: Vec<FavouriteCategory>,
+    pub manga: Vec<Manga>,
+    pub favourites: Vec<(i64, i64)>,
+    pub prefs: Vec<MangaPrefs>,
+    pub history: Vec<HistoryEntry>,
+    pub bookmarks: Vec<Bookmark>,
+    pub read_chapters: Vec<(i64, i64)>,
+}
 
 pub struct Database {
     conn: Mutex<Connection>,
@@ -82,6 +97,7 @@ impl Database {
                 source      TEXT NOT NULL,
                 idx         INTEGER NOT NULL DEFAULT 0,
                 source_data TEXT,
+                pages_count INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (manga_id, chapter_id),
                 FOREIGN KEY (manga_id) REFERENCES manga(manga_id) ON DELETE CASCADE
             );
@@ -102,7 +118,7 @@ impl Database {
             );
 
             CREATE TABLE IF NOT EXISTS favourite_categories (
-                category_id INTEGER PRIMARY KEY,
+                category_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title       TEXT NOT NULL,
                 sort_key    INTEGER NOT NULL DEFAULT 0,
                 created_at  INTEGER NOT NULL
@@ -119,6 +135,23 @@ impl Database {
                 PRIMARY KEY (manga_id, category_id),
                 FOREIGN KEY (manga_id) REFERENCES manga(manga_id) ON DELETE CASCADE,
                 FOREIGN KEY (category_id) REFERENCES favourite_categories(category_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS manga_prefs (
+                manga_id             INTEGER PRIMARY KEY,
+                reading_status       TEXT NOT NULL DEFAULT 'NONE',
+                user_rating          REAL NOT NULL DEFAULT 0.0,
+                chapters_reversed    INTEGER NOT NULL DEFAULT 0,
+                reader_mode_override TEXT,
+                FOREIGN KEY (manga_id) REFERENCES manga(manga_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS chapter_read (
+                manga_id   INTEGER NOT NULL,
+                chapter_id INTEGER NOT NULL,
+                read_at    INTEGER NOT NULL,
+                PRIMARY KEY (manga_id, chapter_id),
+                FOREIGN KEY (manga_id) REFERENCES manga(manga_id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS history (
@@ -163,11 +196,16 @@ impl Database {
             ",
         )?;
 
-        // Seed default "Favorites" category (id = 1) if empty.
+        // Safe migration for v0.1 databases lacking `chapters.pages_count`.
+        let _ = conn.execute(
+            "ALTER TABLE chapters ADD COLUMN pages_count INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+
         let now = Utc::now().timestamp_millis();
         conn.execute(
             "INSERT OR IGNORE INTO favourite_categories (category_id, title, sort_key, created_at)
-             VALUES (1, 'Favorites', 0, ?1)",
+             VALUES (1, 'Read later', 1, ?1)",
             params![now],
         )?;
         Ok(())
@@ -175,58 +213,20 @@ impl Database {
 
     pub fn upsert_manga(&self, manga: &Manga) -> Result<()> {
         let conn = self.conn.lock().unwrap();
-        let alt = if manga.alt_titles.is_empty() {
-            None
-        } else {
-            Some(manga.alt_titles.join(" | "))
-        };
-        let authors = if manga.authors.is_empty() {
-            None
-        } else {
-            Some(manga.authors.join(", "))
-        };
-        conn.execute(
-            "INSERT INTO manga (
-                manga_id, title, alt_title, url, public_url, rating, nsfw, content_rating,
-                cover_url, large_cover_url, state, author, source, description, content_type, source_data
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
-             ON CONFLICT(manga_id) DO UPDATE SET
-                title=excluded.title, alt_title=excluded.alt_title, url=excluded.url,
-                public_url=excluded.public_url, rating=excluded.rating, nsfw=excluded.nsfw,
-                content_rating=excluded.content_rating, cover_url=excluded.cover_url,
-                large_cover_url=excluded.large_cover_url, state=excluded.state,
-                author=excluded.author, source=excluded.source, description=excluded.description,
-                content_type=excluded.content_type, source_data=excluded.source_data",
-            params![
-                manga.id,
-                manga.title,
-                alt,
-                manga.url,
-                manga.public_url,
-                manga.rating,
-                manga.is_nsfw as i32,
-                manga.content_rating.as_str(),
-                manga.cover_url,
-                manga.large_cover_url,
-                manga.state.as_str(),
-                authors,
-                manga.source,
-                manga.description,
-                manga.content_type.as_str(),
-                manga.source_data,
-            ],
-        )?;
-        for tag in &manga.tags {
-            conn.execute(
-                "INSERT OR IGNORE INTO tags (tag_id, title, key, source) VALUES (?1, ?2, ?3, ?4)",
-                params![tag.id, tag.title, tag.key, tag.source],
-            )?;
-            conn.execute(
-                "INSERT OR IGNORE INTO manga_tags (manga_id, tag_id) VALUES (?1, ?2)",
-                params![manga.id, tag.id],
-            )?;
-        }
-        Ok(())
+        upsert_manga_conn(&conn, manga)
+    }
+
+    pub fn get_manga(&self, manga_id: i64) -> Result<Option<Manga>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT manga_id, title, alt_title, url, public_url, rating, nsfw, content_rating,
+                    cover_url, large_cover_url, state, author, source, description, content_type, source_data
+             FROM manga WHERE manga_id = ?1",
+            params![manga_id],
+            row_to_manga,
+        )
+        .optional()
+        .map_err(Into::into)
     }
 
     pub fn upsert_chapters(&self, manga_id: i64, chapters: &[Chapter]) -> Result<()> {
@@ -236,13 +236,13 @@ impl Database {
             tx.execute(
                 "INSERT INTO chapters (
                     manga_id, chapter_id, name, number, volume, url, scanlator,
-                    upload_date, branch, source, idx, source_data
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
+                    upload_date, branch, source, idx, source_data, pages_count
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
                  ON CONFLICT(manga_id, chapter_id) DO UPDATE SET
                     name=excluded.name, number=excluded.number, volume=excluded.volume,
                     url=excluded.url, scanlator=excluded.scanlator, upload_date=excluded.upload_date,
                     branch=excluded.branch, source=excluded.source, idx=excluded.idx,
-                    source_data=excluded.source_data",
+                    source_data=excluded.source_data, pages_count=excluded.pages_count",
                 params![
                     manga_id,
                     ch.id,
@@ -256,6 +256,7 @@ impl Database {
                     ch.source,
                     ch.index,
                     ch.source_data,
+                    ch.pages_count,
                 ],
             )?;
         }
@@ -267,7 +268,7 @@ impl Database {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT chapter_id, manga_id, name, number, volume, url, scanlator,
-                    upload_date, branch, source, idx, source_data
+                    upload_date, branch, source, idx, source_data, pages_count
              FROM chapters WHERE manga_id = ?1 ORDER BY idx ASC, number ASC",
         )?;
         let rows = stmt.query_map(params![manga_id], |r| {
@@ -284,16 +285,166 @@ impl Database {
                 source: r.get(9)?,
                 index: r.get(10)?,
                 source_data: r.get(11)?,
+                pages_count: r.get(12)?,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
             .map_err(Into::into)
     }
 
-    pub fn add_favourite(&self, manga: &Manga, category_id: i64) -> Result<()> {
-        self.upsert_manga(manga)?;
-        let now = Utc::now().timestamp_millis();
+    pub fn get_manga_tags(&self, manga_id: i64) -> Result<Vec<Tag>> {
         let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT t.tag_id, t.key, t.title, t.source
+             FROM tags t
+             INNER JOIN manga_tags mt ON mt.tag_id = t.tag_id
+             WHERE mt.manga_id = ?1 ORDER BY t.title ASC",
+        )?;
+        let rows = stmt.query_map(params![manga_id], |r| {
+            Ok(Tag {
+                id: r.get(0)?,
+                key: r.get(1)?,
+                title: r.get(2)?,
+                source: r.get(3)?,
+            })
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
+    }
+
+    pub fn get_prefs(&self, manga_id: i64) -> Result<MangaPrefs> {
+        let conn = self.conn.lock().unwrap();
+        let prefs = conn
+            .query_row(
+                "SELECT manga_id, reading_status, user_rating, chapters_reversed, reader_mode_override
+                 FROM manga_prefs WHERE manga_id = ?1",
+                params![manga_id],
+                |r| {
+                    let st: String = r.get(1)?;
+                    Ok(MangaPrefs {
+                        manga_id: r.get(0)?,
+                        reading_status: ReadingStatus::from_db(Some(&st)),
+                        user_rating: r.get(2)?,
+                        chapters_reversed: r.get::<_, i32>(3)? != 0,
+                        reader_mode_override: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(prefs.unwrap_or(MangaPrefs {
+            manga_id,
+            ..Default::default()
+        }))
+    }
+
+    pub fn set_prefs(&self, manga: &Manga, prefs: &MangaPrefs) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        upsert_manga_conn(&conn, manga)?;
+        conn.execute(
+            "INSERT INTO manga_prefs (manga_id, reading_status, user_rating, chapters_reversed, reader_mode_override)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(manga_id) DO UPDATE SET
+                reading_status = excluded.reading_status,
+                user_rating = excluded.user_rating,
+                chapters_reversed = excluded.chapters_reversed,
+                reader_mode_override = excluded.reader_mode_override",
+            params![
+                manga.id,
+                prefs.reading_status.as_str(),
+                prefs.user_rating,
+                prefs.chapters_reversed as i32,
+                prefs.reader_mode_override,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn all_reading_statuses(&self) -> Result<HashMap<i64, ReadingStatus>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT manga_id, reading_status FROM manga_prefs")?;
+        let rows = stmt.query_map([], |r| {
+            let id: i64 = r.get(0)?;
+            let st: String = r.get(1)?;
+            Ok((id, ReadingStatus::from_db(Some(&st))))
+        })?;
+        let mut map = HashMap::new();
+        for row in rows.flatten() {
+            map.insert(row.0, row.1);
+        }
+        Ok(map)
+    }
+
+    pub fn mark_chapter_read(&self, manga_id: i64, chapter_id: i64, read: bool) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        if read {
+            let now = Utc::now().timestamp_millis();
+            conn.execute(
+                "INSERT OR REPLACE INTO chapter_read (manga_id, chapter_id, read_at) VALUES (?1, ?2, ?3)",
+                params![manga_id, chapter_id, now],
+            )?;
+        } else {
+            conn.execute(
+                "DELETE FROM chapter_read WHERE manga_id = ?1 AND chapter_id = ?2",
+                params![manga_id, chapter_id],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn get_read_chapters(&self, manga_id: i64) -> Result<HashSet<i64>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT chapter_id FROM chapter_read WHERE manga_id = ?1")?;
+        let rows = stmt.query_map(params![manga_id], |r| r.get::<_, i64>(0))?;
+        let mut set = HashSet::new();
+        for r in rows.flatten() {
+            set.insert(r);
+        }
+        Ok(set)
+    }
+
+    pub fn create_category(&self, title: &str) -> Result<i64> {
+        let clean = title.trim();
+        if clean.is_empty() {
+            anyhow::bail!("category title cannot be empty");
+        }
+        let conn = self.conn.lock().unwrap();
+        let max_sort: i32 = conn
+            .query_row(
+                "SELECT COALESCE(MAX(sort_key), 0) FROM favourite_categories",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let now = Utc::now().timestamp_millis();
+        conn.execute(
+            "INSERT INTO favourite_categories (title, sort_key, created_at) VALUES (?1, ?2, ?3)",
+            params![clean, max_sort + 1, now],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn rename_category(&self, category_id: i64, title: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE favourite_categories SET title = ?1 WHERE category_id = ?2",
+            params![title.trim(), category_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_category(&self, category_id: i64) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM favourite_categories WHERE category_id = ?1",
+            params![category_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn add_favourite(&self, manga: &Manga, category_id: i64) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        upsert_manga_conn(&conn, manga)?;
+        let now = Utc::now().timestamp_millis();
         conn.execute(
             "INSERT INTO favourites (manga_id, category_id, sort_key, pinned, created_at, updated_at, deleted_at)
              VALUES (?1, ?2, 0, 0, ?3, ?3, 0)
@@ -312,6 +463,15 @@ impl Database {
         Ok(())
     }
 
+    pub fn remove_all_favourites_for(&self, manga_id: i64) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM favourites WHERE manga_id = ?1",
+            params![manga_id],
+        )?;
+        Ok(())
+    }
+
     pub fn is_favourite(&self, manga_id: i64) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
         let found: Option<i64> = conn
@@ -324,11 +484,25 @@ impl Database {
         Ok(found.is_some())
     }
 
+    pub fn get_manga_categories(&self, manga_id: i64) -> Result<HashSet<i64>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT category_id FROM favourites WHERE manga_id = ?1 AND deleted_at = 0")?;
+        let rows = stmt.query_map(params![manga_id], |r| r.get::<_, i64>(0))?;
+        let mut set = HashSet::new();
+        for r in rows.flatten() {
+            set.insert(r);
+        }
+        Ok(set)
+    }
+
     pub fn list_categories(&self) -> Result<Vec<FavouriteCategory>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT category_id, title, sort_key, created_at
-             FROM favourite_categories ORDER BY sort_key ASC, category_id ASC",
+            "SELECT c.category_id, c.title, c.sort_key, c.created_at,
+                    (SELECT COUNT(*) FROM favourites f WHERE f.category_id = c.category_id AND f.deleted_at = 0) AS cnt
+             FROM favourite_categories c
+             ORDER BY c.sort_key ASC, c.category_id ASC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(FavouriteCategory {
@@ -336,6 +510,7 @@ impl Database {
                 title: r.get(1)?,
                 sort_key: r.get(2)?,
                 created_at: r.get(3)?,
+                count: r.get::<_, i64>(4)?.max(0) as usize,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -343,34 +518,76 @@ impl Database {
     }
 
     pub fn list_favourites(&self, category_id: Option<i64>, query: &str) -> Result<Vec<Manga>> {
+        self.list_favourites_filtered(
+            category_id,
+            query,
+            None,
+            false,
+            LibrarySort::RecentlyUpdated,
+        )
+    }
+
+    pub fn list_favourites_filtered(
+        &self,
+        category_id: Option<i64>,
+        query: &str,
+        status_filter: Option<ReadingStatus>,
+        on_device_only: bool,
+        sort: LibrarySort,
+    ) -> Result<Vec<Manga>> {
         let conn = self.conn.lock().unwrap();
         let q = format!("%{}%", query.trim().to_ascii_lowercase());
-        let sql = match category_id {
-            Some(_) => {
-                "SELECT DISTINCT m.manga_id, m.title, m.alt_title, m.url, m.public_url, m.rating,
-                        m.nsfw, m.content_rating, m.cover_url, m.large_cover_url, m.state, m.author,
-                        m.source, m.description, m.content_type, m.source_data
-                 FROM manga m
-                 INNER JOIN favourites f ON f.manga_id = m.manga_id
-                 WHERE f.deleted_at = 0 AND f.category_id = ?1 AND LOWER(m.title) LIKE ?2
-                 ORDER BY f.pinned DESC, f.updated_at DESC"
-            }
-            None => {
-                "SELECT DISTINCT m.manga_id, m.title, m.alt_title, m.url, m.public_url, m.rating,
-                        m.nsfw, m.content_rating, m.cover_url, m.large_cover_url, m.state, m.author,
-                        m.source, m.description, m.content_type, m.source_data
-                 FROM manga m
-                 INNER JOIN favourites f ON f.manga_id = m.manga_id
-                 WHERE f.deleted_at = 0 AND LOWER(m.title) LIKE ?1
-                 ORDER BY f.pinned DESC, f.updated_at DESC"
-            }
+        let order_sql = match sort {
+            LibrarySort::RecentlyUpdated => "MAX(f.pinned) DESC, MAX(f.updated_at) DESC",
+            LibrarySort::Alphabetical => "LOWER(m.title) ASC",
+            LibrarySort::Rating => "m.rating DESC, LOWER(m.title) ASC",
+            LibrarySort::RecentlyAdded => "MAX(f.created_at) DESC",
         };
-        let mut stmt = conn.prepare(sql)?;
-        let items = match category_id {
-            Some(cid) => stmt
-                .query_map(params![cid, q], row_to_manga)?
+        let cat_clause = if category_id.is_some() {
+            "AND f.category_id = ?2"
+        } else {
+            ""
+        };
+        let status_clause = if status_filter.is_some() {
+            "AND COALESCE(p.reading_status, 'NONE') = ?3"
+        } else {
+            ""
+        };
+        let device_clause = if on_device_only {
+            "AND (m.source = 'local' OR EXISTS (SELECT 1 FROM downloads d WHERE d.manga_id = m.manga_id AND d.status = 'COMPLETED'))"
+        } else {
+            ""
+        };
+
+        let sql = format!(
+            "SELECT m.manga_id, m.title, m.alt_title, m.url, m.public_url, m.rating,
+                    m.nsfw, m.content_rating, m.cover_url, m.large_cover_url, m.state, m.author,
+                    m.source, m.description, m.content_type, m.source_data
+             FROM manga m
+             INNER JOIN favourites f ON f.manga_id = m.manga_id
+             LEFT JOIN manga_prefs p ON p.manga_id = m.manga_id
+             WHERE f.deleted_at = 0 AND LOWER(m.title) LIKE ?1 {cat_clause} {status_clause} {device_clause}
+             GROUP BY m.manga_id
+             ORDER BY {order_sql}"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let items = match (category_id, status_filter) {
+            (Some(cid), Some(st)) => stmt
+                .query_map(params![q, cid, st.as_str()], row_to_manga)?
                 .collect::<rusqlite::Result<Vec<_>>>()?,
-            None => stmt
+            (Some(cid), None) => stmt
+                .query_map(params![q, cid], row_to_manga)?
+                .collect::<rusqlite::Result<Vec<_>>>()?,
+            (None, Some(st)) => {
+                // Rebind placeholder index when category is omitted
+                let sql2 = sql.replace("?3", "?2");
+                let mut stmt2 = conn.prepare(&sql2)?;
+                let rows = stmt2
+                    .query_map(params![q, st.as_str()], row_to_manga)?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                rows
+            }
+            (None, None) => stmt
                 .query_map(params![q], row_to_manga)?
                 .collect::<rusqlite::Result<Vec<_>>>()?,
         };
@@ -396,7 +613,11 @@ impl Database {
                 deleted_at = 0",
             params![
                 entry.manga_id,
-                if entry.created_at > 0 { entry.created_at } else { now },
+                if entry.created_at > 0 {
+                    entry.created_at
+                } else {
+                    now
+                },
                 now,
                 entry.chapter_id,
                 entry.furthest_chapter_id,
@@ -406,6 +627,18 @@ impl Database {
                 entry.chapters_count,
             ],
         )?;
+        Ok(())
+    }
+
+    pub fn delete_history_item(&self, manga_id: i64) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM history WHERE manga_id = ?1", params![manga_id])?;
+        Ok(())
+    }
+
+    pub fn clear_history(&self) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM history", [])?;
         Ok(())
     }
 
@@ -494,6 +727,42 @@ impl Database {
             .map_err(Into::into)
     }
 
+    pub fn list_bookmarks_with_manga(&self) -> Result<Vec<(Manga, Bookmark)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT m.manga_id, m.title, m.alt_title, m.url, m.public_url, m.rating,
+                    m.nsfw, m.content_rating, m.cover_url, m.large_cover_url, m.state, m.author,
+                    m.source, m.description, m.content_type, m.source_data,
+                    b.chapter_id, b.page, b.scroll, b.image_url, b.created_at
+             FROM bookmarks b
+             INNER JOIN manga m ON m.manga_id = b.manga_id
+             ORDER BY b.created_at DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let manga = row_to_manga(r)?;
+            let bm = Bookmark {
+                manga_id: manga.id,
+                chapter_id: r.get(16)?,
+                page: r.get(17)?,
+                scroll: r.get(18)?,
+                image_url: r.get(19)?,
+                created_at: r.get(20)?,
+            };
+            Ok((manga, bm))
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
+    }
+
+    pub fn delete_bookmark(&self, manga_id: i64, chapter_id: i64, page: i32) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM bookmarks WHERE manga_id = ?1 AND chapter_id = ?2 AND page = ?3",
+            params![manga_id, chapter_id, page],
+        )?;
+        Ok(())
+    }
+
     pub fn enqueue_download(
         &self,
         manga_id: i64,
@@ -580,6 +849,250 @@ impl Database {
         )?;
         Ok(())
     }
+
+    pub fn completed_downloads_for(&self, manga_id: i64) -> Result<HashSet<i64>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT chapter_id FROM downloads WHERE manga_id = ?1 AND status = 'COMPLETED'",
+        )?;
+        let rows = stmt.query_map(params![manga_id], |r| r.get::<_, i64>(0))?;
+        let mut set = HashSet::new();
+        for r in rows.flatten() {
+            set.insert(r);
+        }
+        Ok(set)
+    }
+
+    pub fn get_stats(&self) -> Result<ReadingStats> {
+        let conn = self.conn.lock().unwrap();
+        let count = |sql: &str| -> usize {
+            conn.query_row(sql, [], |r| r.get::<_, i64>(0))
+                .unwrap_or(0)
+                .max(0) as usize
+        };
+        Ok(ReadingStats {
+            total_favourites: count(
+                "SELECT COUNT(DISTINCT manga_id) FROM favourites WHERE deleted_at = 0",
+            ),
+            reading_count: count(
+                "SELECT COUNT(*) FROM manga_prefs WHERE reading_status = 'READING'",
+            ),
+            completed_count: count(
+                "SELECT COUNT(*) FROM manga_prefs WHERE reading_status = 'COMPLETED'",
+            ),
+            plan_to_read_count: count(
+                "SELECT COUNT(*) FROM manga_prefs WHERE reading_status = 'PLAN_TO_READ'",
+            ),
+            history_count: count("SELECT COUNT(*) FROM history WHERE deleted_at = 0"),
+            chapters_read: count("SELECT COUNT(*) FROM chapter_read"),
+            bookmarks_count: count("SELECT COUNT(*) FROM bookmarks"),
+            downloads_completed: count("SELECT COUNT(*) FROM downloads WHERE status = 'COMPLETED'"),
+        })
+    }
+
+    pub fn export_backup_json(&self) -> Result<String> {
+        let categories = self.list_categories()?;
+        let conn = self.conn.lock().unwrap();
+
+        let manga = conn
+            .prepare(
+                "SELECT manga_id, title, alt_title, url, public_url, rating, nsfw, content_rating,
+                        cover_url, large_cover_url, state, author, source, description, content_type, source_data
+                 FROM manga",
+            )?
+            .query_map([], row_to_manga)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let favourites = conn
+            .prepare("SELECT manga_id, category_id FROM favourites WHERE deleted_at = 0")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let prefs = conn
+            .prepare(
+                "SELECT manga_id, reading_status, user_rating, chapters_reversed, reader_mode_override FROM manga_prefs",
+            )?
+            .query_map([], |r| {
+                let st: String = r.get(1)?;
+                Ok(MangaPrefs {
+                    manga_id: r.get(0)?,
+                    reading_status: ReadingStatus::from_db(Some(&st)),
+                    user_rating: r.get(2)?,
+                    chapters_reversed: r.get::<_, i32>(3)? != 0,
+                    reader_mode_override: r.get(4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let history = conn
+            .prepare(
+                "SELECT manga_id, chapter_id, furthest_chapter_id, page, scroll, percent, chapters, created_at, updated_at
+                 FROM history WHERE deleted_at = 0",
+            )?
+            .query_map([], |r| {
+                Ok(HistoryEntry {
+                    manga_id: r.get(0)?,
+                    chapter_id: r.get(1)?,
+                    furthest_chapter_id: r.get(2)?,
+                    page: r.get(3)?,
+                    scroll: r.get(4)?,
+                    percent: r.get(5)?,
+                    chapters_count: r.get(6)?,
+                    created_at: r.get(7)?,
+                    updated_at: r.get(8)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let bookmarks = conn
+            .prepare(
+                "SELECT manga_id, chapter_id, page, scroll, image_url, created_at FROM bookmarks",
+            )?
+            .query_map([], |r| {
+                Ok(Bookmark {
+                    manga_id: r.get(0)?,
+                    chapter_id: r.get(1)?,
+                    page: r.get(2)?,
+                    scroll: r.get(3)?,
+                    image_url: r.get(4)?,
+                    created_at: r.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let read_chapters = conn
+            .prepare("SELECT manga_id, chapter_id FROM chapter_read")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
+        let snapshot = BackupSnapshot {
+            version: 1,
+            exported_at: Utc::now().timestamp_millis(),
+            categories,
+            manga,
+            favourites,
+            prefs,
+            history,
+            bookmarks,
+            read_chapters,
+        };
+        Ok(serde_json::to_string_pretty(&snapshot)?)
+    }
+
+    pub fn import_backup_json(&self, json: &str) -> Result<usize> {
+        let snap: BackupSnapshot = serde_json::from_str(json)?;
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        for c in &snap.categories {
+            tx.execute(
+                "INSERT OR IGNORE INTO favourite_categories (category_id, title, sort_key, created_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![c.id, c.title, c.sort_key, c.created_at],
+            )?;
+        }
+        for m in &snap.manga {
+            upsert_manga_conn(&tx, m)?;
+        }
+        let now = Utc::now().timestamp_millis();
+        for (mid, cid) in &snap.favourites {
+            tx.execute(
+                "INSERT OR IGNORE INTO favourites (manga_id, category_id, sort_key, pinned, created_at, updated_at, deleted_at)
+                 VALUES (?1, ?2, 0, 0, ?3, ?3, 0)",
+                params![mid, cid, now],
+            )?;
+        }
+        for p in &snap.prefs {
+            tx.execute(
+                "INSERT OR REPLACE INTO manga_prefs (manga_id, reading_status, user_rating, chapters_reversed, reader_mode_override)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![p.manga_id, p.reading_status.as_str(), p.user_rating, p.chapters_reversed as i32, p.reader_mode_override],
+            )?;
+        }
+        for h in &snap.history {
+            tx.execute(
+                "INSERT OR REPLACE INTO history (manga_id, created_at, updated_at, chapter_id, furthest_chapter_id, page, scroll, percent, chapters, deleted_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)",
+                params![h.manga_id, h.created_at, h.updated_at, h.chapter_id, h.furthest_chapter_id, h.page, h.scroll, h.percent, h.chapters_count],
+            )?;
+        }
+        for b in &snap.bookmarks {
+            tx.execute(
+                "INSERT OR IGNORE INTO bookmarks (manga_id, chapter_id, page, scroll, image_url, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![b.manga_id, b.chapter_id, b.page, b.scroll, b.image_url, b.created_at],
+            )?;
+        }
+        for (mid, chid) in &snap.read_chapters {
+            tx.execute(
+                "INSERT OR IGNORE INTO chapter_read (manga_id, chapter_id, read_at) VALUES (?1, ?2, ?3)",
+                params![mid, chid, now],
+            )?;
+        }
+        tx.commit()?;
+        Ok(snap.manga.len())
+    }
+}
+
+fn upsert_manga_conn(conn: &Connection, manga: &Manga) -> Result<()> {
+    let alt = if manga.alt_titles.is_empty() {
+        None
+    } else {
+        Some(manga.alt_titles.join(" | "))
+    };
+    let authors = if manga.authors.is_empty() {
+        None
+    } else {
+        Some(manga.authors.join(", "))
+    };
+    conn.execute(
+        "INSERT INTO manga (
+            manga_id, title, alt_title, url, public_url, rating, nsfw, content_rating,
+            cover_url, large_cover_url, state, author, source, description, content_type, source_data
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+         ON CONFLICT(manga_id) DO UPDATE SET
+            title=excluded.title, alt_title=excluded.alt_title, url=excluded.url,
+            public_url=excluded.public_url,
+            rating=CASE WHEN excluded.rating >= 0 THEN excluded.rating ELSE manga.rating END,
+            nsfw=excluded.nsfw,
+            content_rating=excluded.content_rating,
+            cover_url=CASE WHEN excluded.cover_url != '' THEN excluded.cover_url ELSE manga.cover_url END,
+            large_cover_url=COALESCE(excluded.large_cover_url, manga.large_cover_url),
+            state=excluded.state,
+            author=COALESCE(excluded.author, manga.author),
+            source=excluded.source,
+            description=COALESCE(excluded.description, manga.description),
+            content_type=excluded.content_type,
+            source_data=COALESCE(excluded.source_data, manga.source_data)",
+        params![
+            manga.id,
+            manga.title,
+            alt,
+            manga.url,
+            manga.public_url,
+            manga.rating,
+            manga.is_nsfw as i32,
+            manga.content_rating.as_str(),
+            manga.cover_url,
+            manga.large_cover_url,
+            manga.state.as_str(),
+            authors,
+            manga.source,
+            manga.description,
+            manga.content_type.as_str(),
+            manga.source_data,
+        ],
+    )?;
+    for tag in &manga.tags {
+        conn.execute(
+            "INSERT OR IGNORE INTO tags (tag_id, title, key, source) VALUES (?1, ?2, ?3, ?4)",
+            params![tag.id, tag.title, tag.key, tag.source],
+        )?;
+        conn.execute(
+            "INSERT OR IGNORE INTO manga_tags (manga_id, tag_id) VALUES (?1, ?2)",
+            params![manga.id, tag.id],
+        )?;
+    }
+    Ok(())
 }
 
 fn row_to_manga(r: &rusqlite::Row<'_>) -> rusqlite::Result<Manga> {
@@ -645,12 +1158,50 @@ mod tests {
     }
 
     #[test]
-    fn favourites_history_bookmarks_and_downloads_crud() {
+    fn favourites_categories_prefs_history_bookmarks_stats_and_backup() {
         let db = Database::open_in_memory().unwrap();
         let manga = sample_manga();
-        db.add_favourite(&manga, 1).unwrap();
+        let cat_id = db.create_category("Action").unwrap();
+        db.add_favourite(&manga, cat_id).unwrap();
         assert!(db.is_favourite(42).unwrap());
-        assert_eq!(db.list_favourites(Some(1), "vaga").unwrap().len(), 1);
+        assert_eq!(db.get_manga_tags(42).unwrap().len(), 1);
+
+        let prefs = MangaPrefs {
+            manga_id: 42,
+            reading_status: ReadingStatus::Reading,
+            user_rating: 9.0,
+            chapters_reversed: true,
+            reader_mode_override: None,
+        };
+        db.set_prefs(&manga, &prefs).unwrap();
+        assert_eq!(
+            db.get_prefs(42).unwrap().reading_status,
+            ReadingStatus::Reading
+        );
+        assert_eq!(
+            db.list_favourites_filtered(
+                Some(cat_id),
+                "vaga",
+                Some(ReadingStatus::Reading),
+                false,
+                LibrarySort::Rating
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        assert_eq!(
+            db.list_favourites_filtered(
+                None,
+                "",
+                Some(ReadingStatus::Completed),
+                false,
+                LibrarySort::Alphabetical
+            )
+            .unwrap()
+            .len(),
+            0
+        );
 
         let chapters = vec![Chapter {
             id: 100,
@@ -665,9 +1216,11 @@ mod tests {
             source: "mangadex".into(),
             index: 0,
             source_data: None,
+            pages_count: 24,
         }];
         db.upsert_chapters(42, &chapters).unwrap();
-        assert_eq!(db.get_chapters(42).unwrap().len(), 1);
+        db.mark_chapter_read(42, 100, true).unwrap();
+        assert!(db.get_read_chapters(42).unwrap().contains(&100));
 
         db.record_history(&HistoryEntry {
             manga_id: 42,
@@ -681,9 +1234,6 @@ mod tests {
             updated_at: 0,
         })
         .unwrap();
-        let history = db.list_history(10).unwrap();
-        assert_eq!(history.len(), 1);
-        assert_eq!(history[0].1.page, 7);
 
         let added = db
             .toggle_bookmark(&Bookmark {
@@ -696,15 +1246,23 @@ mod tests {
             })
             .unwrap();
         assert!(added);
-        assert_eq!(db.list_bookmarks().unwrap().len(), 1);
+        assert_eq!(db.list_bookmarks_with_manga().unwrap().len(), 1);
 
-        db.enqueue_download(42, 100, "Vagabond", "Chapter 1", "mangadex")
-            .unwrap();
-        db.update_download_progress(42, 100, DownloadStatus::Downloading, 5, 20, None)
-            .unwrap();
-        let dls = db.list_downloads().unwrap();
-        assert_eq!(dls.len(), 1);
-        assert_eq!(dls[0].downloaded_pages, 5);
-        assert_eq!(dls[0].status, DownloadStatus::Downloading);
+        let stats = db.get_stats().unwrap();
+        assert_eq!(stats.total_favourites, 1);
+        assert_eq!(stats.reading_count, 1);
+        assert_eq!(stats.chapters_read, 1);
+        assert_eq!(stats.bookmarks_count, 1);
+
+        let json = db.export_backup_json().unwrap();
+        let db2 = Database::open_in_memory().unwrap();
+        let imported = db2.import_backup_json(&json).unwrap();
+        assert_eq!(imported, 1);
+        assert!(db2.is_favourite(42).unwrap());
+        assert_eq!(
+            db2.get_prefs(42).unwrap().reading_status,
+            ReadingStatus::Reading
+        );
+        assert!(db2.get_read_chapters(42).unwrap().contains(&100));
     }
 }

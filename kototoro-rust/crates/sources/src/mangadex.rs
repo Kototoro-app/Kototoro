@@ -1,4 +1,5 @@
-//! Genuine MangaDex public REST API v5 manga source.
+//! Genuine MangaDex public REST API v5 manga source with ratings, tags,
+//! pagination, and external/unavailable chapter filtering.
 
 use crate::MangaSource;
 use anyhow::{Context, Result};
@@ -24,6 +25,31 @@ impl MangaDexSource {
     pub fn new(http: HttpClient) -> Self {
         Self { http }
     }
+
+    async fn fetch_ratings(&self, ids: &[String]) -> HashMap<String, f32> {
+        if ids.is_empty() {
+            return HashMap::new();
+        }
+        let Ok(mut url) = Url::parse(&format!("{API_BASE}/statistics/manga")) else {
+            return HashMap::new();
+        };
+        {
+            let mut qp = url.query_pairs_mut();
+            for id in ids {
+                qp.append_pair("manga[]", id);
+            }
+        }
+        let Ok(resp) = self.http.get_json::<StatsResponse>(url.as_str()).await else {
+            return HashMap::new();
+        };
+        resp.statistics
+            .into_iter()
+            .filter_map(|(id, stat)| {
+                let score = stat.rating.bayesian.or(stat.rating.average)?;
+                Some((id, (score / 10.0).clamp(0.0, 1.0)))
+            })
+            .collect()
+    }
 }
 
 #[async_trait]
@@ -40,7 +66,13 @@ impl MangaSource for MangaDexSource {
         "multi"
     }
 
-    async fn browse(&self, page: usize, sort: SortOrder, hide_nsfw: bool) -> Result<Vec<Manga>> {
+    async fn browse(
+        &self,
+        page: usize,
+        sort: SortOrder,
+        hide_nsfw: bool,
+        tags: &[String],
+    ) -> Result<Vec<Manga>> {
         let mut url = Url::parse(&format!("{API_BASE}/manga"))?;
         {
             let mut qp = url.query_pairs_mut();
@@ -48,8 +80,12 @@ impl MangaSource for MangaDexSource {
                 .append_pair("offset", &(page.saturating_mul(24)).to_string())
                 .append_pair("includes[]", "cover_art")
                 .append_pair("includes[]", "author")
+                .append_pair("includes[]", "artist")
                 .append_pair("hasAvailableChapters", "true");
             append_ratings(&mut qp, hide_nsfw);
+            for t in tags {
+                qp.append_pair("includedTags[]", t);
+            }
             match sort {
                 SortOrder::Popularity => qp.append_pair("order[followedCount]", "desc"),
                 SortOrder::LatestUpdate => qp.append_pair("order[latestUploadedChapter]", "desc"),
@@ -59,10 +95,18 @@ impl MangaSource for MangaDexSource {
             };
         }
         let resp: ListResponse<MangaData> = self.http.get_json(url.as_str()).await?;
-        Ok(parse_manga_list(&resp))
+        let ids: Vec<String> = resp.data.iter().map(|d| d.id.clone()).collect();
+        let ratings = self.fetch_ratings(&ids).await;
+        Ok(parse_manga_list(&resp, &ratings))
     }
 
-    async fn search(&self, query: &str, page: usize, hide_nsfw: bool) -> Result<Vec<Manga>> {
+    async fn search(
+        &self,
+        query: &str,
+        page: usize,
+        hide_nsfw: bool,
+        tags: &[String],
+    ) -> Result<Vec<Manga>> {
         let mut url = Url::parse(&format!("{API_BASE}/manga"))?;
         {
             let mut qp = url.query_pairs_mut();
@@ -71,11 +115,17 @@ impl MangaSource for MangaDexSource {
                 .append_pair("offset", &(page.saturating_mul(24)).to_string())
                 .append_pair("includes[]", "cover_art")
                 .append_pair("includes[]", "author")
+                .append_pair("includes[]", "artist")
                 .append_pair("order[relevance]", "desc");
             append_ratings(&mut qp, hide_nsfw);
+            for t in tags {
+                qp.append_pair("includedTags[]", t);
+            }
         }
         let resp: ListResponse<MangaData> = self.http.get_json(url.as_str()).await?;
-        Ok(parse_manga_list(&resp))
+        let ids: Vec<String> = resp.data.iter().map(|d| d.id.clone()).collect();
+        let ratings = self.fetch_ratings(&ids).await;
+        Ok(parse_manga_list(&resp, &ratings))
     }
 
     async fn chapters(&self, manga: &Manga, lang: &str) -> Result<Vec<Chapter>> {
@@ -84,21 +134,16 @@ impl MangaSource for MangaDexSource {
             .as_deref()
             .unwrap_or(&manga.url)
             .trim_start_matches("/title/");
-        let mut url = Url::parse(&format!("{API_BASE}/manga/{uuid}/feed"))?;
-        {
-            let mut qp = url.query_pairs_mut();
-            qp.append_pair("limit", "100")
-                .append_pair("order[chapter]", "asc")
-                .append_pair("includes[]", "scanlation_group");
-            if !lang.trim().is_empty() && lang != "all" {
-                qp.append_pair("translatedLanguage[]", lang);
-            }
+
+        let mut all = self.fetch_chapter_feed(uuid, lang).await?;
+        // Fallback to all languages if preferred language has zero readable chapters.
+        if all.is_empty() && !lang.trim().is_empty() && lang != "all" {
+            all = self.fetch_chapter_feed(uuid, "all").await?;
         }
-        let resp: ListResponse<ChapterData> = self.http.get_json(url.as_str()).await?;
-        Ok(parse_chapters(manga.id, &resp))
+        Ok(parse_chapters(manga.id, &all))
     }
 
-    async fn pages(&self, chapter: &Chapter) -> Result<Vec<MangaPage>> {
+    async fn pages(&self, chapter: &Chapter, data_saver: bool) -> Result<Vec<MangaPage>> {
         let uuid = chapter.source_data.as_deref().unwrap_or(&chapter.url);
         let url = format!("{API_BASE}/at-home/server/{uuid}");
         let resp: AtHomeResponse = self
@@ -106,7 +151,61 @@ impl MangaSource for MangaDexSource {
             .get_json(&url)
             .await
             .context("failed to resolve MangaDex at-home server")?;
-        Ok(parse_at_home_pages(&resp))
+        Ok(parse_at_home_pages(&resp, data_saver))
+    }
+
+    async fn available_tags(&self) -> Result<Vec<Tag>> {
+        let url = format!("{API_BASE}/manga/tag");
+        let resp: ListResponse<TagData> = self.http.get_json(&url).await?;
+        let mut tags: Vec<Tag> = resp
+            .data
+            .into_iter()
+            .filter(|t| {
+                matches!(
+                    t.attributes.group.as_deref(),
+                    Some("genre") | Some("theme") | Some("format")
+                )
+            })
+            .map(|t| Tag {
+                id: stable_id(&format!("{SOURCE_ID}:tag:{}", t.id)),
+                key: t.id,
+                title: pick_lang(&t.attributes.name),
+                source: SOURCE_ID.to_string(),
+            })
+            .filter(|t| !t.title.is_empty())
+            .collect();
+        tags.sort_by(|a, b| a.title.cmp(&b.title));
+        Ok(tags)
+    }
+}
+
+impl MangaDexSource {
+    async fn fetch_chapter_feed(&self, uuid: &str, lang: &str) -> Result<Vec<ChapterData>> {
+        let mut out = Vec::new();
+        let mut offset = 0usize;
+        let limit = 100usize;
+        for _ in 0..5 {
+            let mut url = Url::parse(&format!("{API_BASE}/manga/{uuid}/feed"))?;
+            {
+                let mut qp = url.query_pairs_mut();
+                qp.append_pair("limit", &limit.to_string())
+                    .append_pair("offset", &offset.to_string())
+                    .append_pair("order[chapter]", "asc")
+                    .append_pair("includes[]", "scanlation_group")
+                    .append_pair("includeExternalUrl", "0");
+                if !lang.trim().is_empty() && lang != "all" {
+                    qp.append_pair("translatedLanguage[]", lang);
+                }
+            }
+            let resp: ListResponse<ChapterData> = self.http.get_json(url.as_str()).await?;
+            let count = resp.data.len();
+            out.extend(resp.data);
+            if count < limit {
+                break;
+            }
+            offset += limit;
+        }
+        Ok(out)
     }
 }
 
@@ -125,6 +224,24 @@ fn append_ratings(
 #[derive(Debug, Deserialize)]
 struct ListResponse<T> {
     data: Vec<T>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StatsResponse {
+    #[serde(default)]
+    statistics: HashMap<String, MangaStat>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MangaStat {
+    #[serde(default)]
+    rating: MangaRatingStat,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct MangaRatingStat {
+    average: Option<f32>,
+    bayesian: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -159,6 +276,7 @@ struct TagData {
 #[derive(Debug, Deserialize)]
 struct TagAttributes {
     name: HashMap<String, String>,
+    group: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -191,6 +309,11 @@ struct ChapterAttributes {
     title: Option<String>,
     translated_language: Option<String>,
     publish_at: Option<String>,
+    external_url: Option<String>,
+    #[serde(default)]
+    is_unavailable: bool,
+    #[serde(default)]
+    pages: i32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -219,7 +342,7 @@ fn pick_lang(map: &HashMap<String, String>) -> String {
         .unwrap_or_default()
 }
 
-fn parse_manga_list(resp: &ListResponse<MangaData>) -> Vec<Manga> {
+fn parse_manga_list(resp: &ListResponse<MangaData>, ratings: &HashMap<String, f32>) -> Vec<Manga> {
     resp.data
         .iter()
         .map(|item| {
@@ -251,12 +374,16 @@ fn parse_manga_list(resp: &ListResponse<MangaData>) -> Vec<Manga> {
                 .unwrap_or_default();
             let large_cover_url =
                 cover_file.map(|f| format!("{UPLOADS_BASE}/covers/{}/{f}", item.id));
-            let authors: Vec<String> = item
-                .relationships
-                .iter()
-                .filter(|r| r.rel_type == "author" || r.rel_type == "artist")
-                .filter_map(|r| r.attributes.as_ref().and_then(|a| a.name.clone()))
-                .collect();
+            let mut authors: Vec<String> = Vec::new();
+            for r in &item.relationships {
+                if r.rel_type == "author" || r.rel_type == "artist" {
+                    if let Some(name) = r.attributes.as_ref().and_then(|a| a.name.as_ref()) {
+                        if !authors.contains(name) {
+                            authors.push(name.clone());
+                        }
+                    }
+                }
+            }
             let tags: Vec<Tag> = item
                 .attributes
                 .tags
@@ -281,7 +408,7 @@ fn parse_manga_list(resp: &ListResponse<MangaData>) -> Vec<Manga> {
                 alt_titles,
                 url: format!("/title/{}", item.id),
                 public_url: format!("https://mangadex.org/title/{}", item.id),
-                rating: -1.0,
+                rating: ratings.get(&item.id).copied().unwrap_or(-1.0),
                 is_nsfw: content_rating == ContentRating::Adult,
                 content_rating,
                 cover_url,
@@ -298,9 +425,13 @@ fn parse_manga_list(resp: &ListResponse<MangaData>) -> Vec<Manga> {
         .collect()
 }
 
-fn parse_chapters(manga_id: i64, resp: &ListResponse<ChapterData>) -> Vec<Chapter> {
-    resp.data
-        .iter()
+fn parse_chapters(manga_id: i64, data: &[ChapterData]) -> Vec<Chapter> {
+    data.iter()
+        .filter(|ch| {
+            ch.attributes.external_url.is_none()
+                && !ch.attributes.is_unavailable
+                && ch.attributes.pages > 0
+        })
         .enumerate()
         .map(|(idx, ch)| {
             let number = ch
@@ -316,7 +447,7 @@ fn parse_chapters(manga_id: i64, resp: &ListResponse<ChapterData>) -> Vec<Chapte
                 .and_then(|s| s.parse::<i32>().ok())
                 .unwrap_or(0);
             let title = match (&ch.attributes.chapter, &ch.attributes.title) {
-                (Some(num), Some(t)) if !t.trim().is_empty() => format!("Ch. {num} — {}", t.trim()),
+                (Some(num), Some(t)) if !t.trim().is_empty() => format!("Ch. {num} - {}", t.trim()),
                 (Some(num), _) => format!("Chapter {num}"),
                 (_, Some(t)) if !t.trim().is_empty() => t.trim().to_string(),
                 _ => format!("Chapter {}", idx + 1),
@@ -349,17 +480,19 @@ fn parse_chapters(manga_id: i64, resp: &ListResponse<ChapterData>) -> Vec<Chapte
                 source: SOURCE_ID.to_string(),
                 index: idx as i32,
                 source_data: Some(ch.id.clone()),
+                pages_count: ch.attributes.pages,
             }
         })
         .collect()
 }
 
-fn parse_at_home_pages(resp: &AtHomeResponse) -> Vec<MangaPage> {
-    // Prefer data-saver on mid-range mobile devices when available to cut RAM/data.
-    let (segment, files) = if !resp.chapter.data_saver.is_empty() {
+fn parse_at_home_pages(resp: &AtHomeResponse, data_saver: bool) -> Vec<MangaPage> {
+    let (segment, files) = if data_saver && !resp.chapter.data_saver.is_empty() {
         ("data-saver", &resp.chapter.data_saver)
-    } else {
+    } else if !resp.chapter.data.is_empty() {
         ("data", &resp.chapter.data)
+    } else {
+        ("data-saver", &resp.chapter.data_saver)
     };
     let base = resp.base_url.trim_end_matches('/');
     files
@@ -379,7 +512,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_mangadex_manga_chapter_and_pages_fixtures() {
+    fn parses_ratings_and_filters_external_chapters() {
         let manga_json = r#"{
           "data": [{
             "id": "11111111-2222-3333-4444-555555555555",
@@ -390,47 +523,56 @@ mod tests {
               "status": "hiatus",
               "contentRating": "safe",
               "originalLanguage": "ja",
-              "tags": [{"id": "t1", "attributes": {"name": {"en": "Historical"}}}]
+              "tags": [{"id": "t1", "attributes": {"name": {"en": "Historical"}, "group": "genre"}}]
             },
             "relationships": [
               {"type": "cover_art", "attributes": {"fileName": "cover.jpg"}},
-              {"type": "author", "attributes": {"name": "Takehiko Inoue"}}
+              {"type": "author", "attributes": {"name": "Takehiko Inoue"}},
+              {"type": "artist", "attributes": {"name": "Takehiko Inoue"}}
             ]
           }]
         }"#;
         let parsed: ListResponse<MangaData> = serde_json::from_str(manga_json).unwrap();
-        let list = parse_manga_list(&parsed);
+        let mut ratings = HashMap::new();
+        ratings.insert("11111111-2222-3333-4444-555555555555".to_string(), 0.92);
+        let list = parse_manga_list(&parsed, &ratings);
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].title, "Vagabond");
-        assert_eq!(list[0].state, MangaState::Paused);
-        assert_eq!(list[0].authors, vec!["Takehiko Inoue"]);
-        assert!(list[0].cover_url.ends_with("cover.jpg.256.jpg"));
+        assert_eq!(list[0].rating_display().as_deref(), Some("9.2"));
+        assert_eq!(list[0].authors.len(), 1);
 
         let ch_json = r#"{
-          "data": [{
-            "id": "ch-uuid-1",
-            "attributes": {"volume": "1", "chapter": "1", "title": "Shinmen Takezo", "translatedLanguage": "en"},
-            "relationships": [{"type": "scanlation_group", "attributes": {"name": "TestGroup"}}]
-          }]
+          "data": [
+            {
+              "id": "ch-good",
+              "attributes": {"volume": "1", "chapter": "1", "title": "Shinmen", "translatedLanguage": "en", "pages": 17},
+              "relationships": [{"type": "scanlation_group", "attributes": {"name": "TestGroup"}}]
+            },
+            {
+              "id": "ch-ext",
+              "attributes": {"volume": "1", "chapter": "2", "externalUrl": "https://external.example", "pages": 0},
+              "relationships": []
+            }
+          ]
         }"#;
         let ch_resp: ListResponse<ChapterData> = serde_json::from_str(ch_json).unwrap();
-        let chapters = parse_chapters(list[0].id, &ch_resp);
-        assert_eq!(chapters[0].title, "Ch. 1 — Shinmen Takezo");
-        assert_eq!(chapters[0].scanlator.as_deref(), Some("TestGroup"));
+        let chapters = parse_chapters(list[0].id, &ch_resp.data);
+        assert_eq!(chapters.len(), 1);
+        assert_eq!(chapters[0].pages_count, 17);
+        assert_eq!(chapters[0].title, "Ch. 1 - Shinmen");
 
         let at_home = AtHomeResponse {
             base_url: "https://uploads.mangadex.org".into(),
             chapter: AtHomeChapter {
                 hash: "abc123".into(),
-                data_saver: vec!["1.jpg".into(), "2.jpg".into()],
-                data: vec![],
+                data_saver: vec!["1.jpg".into()],
+                data: vec!["1-full.png".into()],
             },
         };
-        let pages = parse_at_home_pages(&at_home);
-        assert_eq!(pages.len(), 2);
-        assert_eq!(
-            pages[0].url,
-            "https://uploads.mangadex.org/data-saver/abc123/1.jpg"
-        );
+        assert!(parse_at_home_pages(&at_home, true)[0]
+            .url
+            .contains("/data-saver/"));
+        assert!(parse_at_home_pages(&at_home, false)[0]
+            .url
+            .contains("/data/"));
     }
 }

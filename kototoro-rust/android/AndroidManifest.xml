@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.skepsun.kototoro.rust"
-    android:versionCode="1"
-    android:versionName="0.1.0-rust">
+    android:versionCode="2"
+    android:versionName="0.2.0-rust">
 
-    <!-- Android 8.0+ through Android 15; verified target: Realme Narzo 50A (Android 13, arm64-v8a) -->
+    <!-- Android 8.0+ through Android 15; primary target: Realme Narzo 50A (Android 13, arm64-v8a) -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
     <!-- Strictly minimal manga-reader permissions only -->
@@ -16,18 +16,22 @@
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
     <application
-        android:label="Kototoro Rust"
+        android:label="Kototoro"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:hasCode="false"
         android:allowBackup="true"
         android:extractNativeLibs="true"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:theme="@style/AppTheme">
 
         <activity
             android:name="android.app.NativeActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:exported="true"
             android:launchMode="singleTop"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/AppTheme">
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="kototoro_rust" />
