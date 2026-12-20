@@ -2436,8 +2436,15 @@ struct DetailsSummaryView: View {
     @State private var heights = (folded: CGFloat(0), full: CGFloat(0))
     @AppStorage(TagFilterStore.warningsKey) private var tagWarnings = true
 
+    /// Sources can expose the same title as both a category and a tag; keep one chip per title.
+    private var uniqueTags: [String] {
+        var seen = Set<String>()
+        return tags.filter { seen.insert($0).inserted }
+    }
+
     var body: some View {
-        if !summary.isEmpty || !tags.isEmpty {
+        let shownTags = uniqueTags
+        if !summary.isEmpty || !shownTags.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 if showHeader {
                     Text("简介")
@@ -2479,9 +2486,9 @@ struct DetailsSummaryView: View {
                     }
                 }
 
-                if !tags.isEmpty {
+                if !shownTags.isEmpty {
                     FlowLayout(spacing: 6) {
-                        ForEach(tags, id: \.self) { tag in
+                        ForEach(Array(shownTags.enumerated()), id: \.offset) { _, tag in
                             // Android's sensitive-category highlight; a long press hides works with the tag.
                             let warned = tagWarnings && IosTags.shared.isWarned(title: tag)
                             Text(tag)

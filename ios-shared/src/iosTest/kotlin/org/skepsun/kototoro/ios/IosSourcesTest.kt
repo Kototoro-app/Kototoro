@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRequest
 import org.skepsun.kototoro.core.source.SourceResponse
 import org.skepsun.kototoro.core.source.SourceResult
+import org.skepsun.kototoro.core.source.SourceTag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -38,6 +39,17 @@ class IosSourcesTest {
         ),
     )
     private val hash = "a".repeat(64)
+
+    @Test
+    fun duplicateTagTitlesAreShownOnce() {
+        val tags = linkedSetOf(
+            SourceTag("XiuRen Extra", "category:1550", source),
+            SourceTag("XiuRen Extra", "tag:1549", source),
+            SourceTag("Cosplay", "tag:2", source),
+        )
+        assertEquals(listOf("XiuRen Extra", "Cosplay"),
+            IosSourceContent(content.copy(tags = tags)).tags)
+    }
 
     @Test
     fun episodeLinesPreserveParserAndAniyomiBranches() {

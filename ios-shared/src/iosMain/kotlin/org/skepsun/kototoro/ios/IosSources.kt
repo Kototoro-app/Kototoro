@@ -489,7 +489,8 @@ class IosSourceContent internal constructor(
     val contentRating: String? get() = value.contentRating?.takeIf(String::isNotBlank)
     /** Android's adult-work rule (`Content.isNsfw()`): what the incognito prompt and the 18+ marks go by. */
     val isNsfw: Boolean get() = value.isNsfw
-    val tags: List<String> get() = display.tags.map { it.title }
+    /** Linked categories and tags can share a title; the details page shows each title once. */
+    val tags: List<String> get() = display.tags.map { it.title }.distinct()
     val summary: String? get() = display.description?.takeIf(String::isNotBlank)
     val coverUrl: String? get() = (display.largeCoverUrl ?: display.coverUrl)?.takeIf(String::isNotBlank)
     val hasCover: Boolean get() = coverUrl != null
@@ -843,7 +844,15 @@ class IosSources(
     }
 
     @Throws(Exception::class)
-    suspend fun filterPanel(sourceName: String): IosFilterPanel {
+    suspend fun filterPanel(sourceName: String): IosFilterPanel = withContext(Dispatchers.Default) {
+        loadFilterPanel(sourceName)
+    }
+
+    /**
+     * Sources such as Xiuren can return hundreds or thousands of tags, so decoding the filter options and building
+     * the panel also stays off the Swift main actor (the transport exchange already runs on IO).
+     */
+    private suspend fun loadFilterPanel(sourceName: String): IosFilterPanel {
         while (true) {
             val revision = descriptorsMutex.withLock { sourceCacheRevision }
             val descriptor = descriptor(sourceName)

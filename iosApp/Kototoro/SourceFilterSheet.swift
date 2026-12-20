@@ -31,14 +31,10 @@ struct BrowseFilter: Equatable {
     /// Source settings may change the available tags and choices while the browse screen remains open.
     func reconciled(with panel: IosFilterPanel) -> BrowseFilter {
         var next = self
-        let tags = Set(panel.groups.flatMap { $0.tags.map(\.key) })
-        next.included.formIntersection(tags)
-        next.excluded = panel.excludeTags ? excluded.intersection(tags) : []
-        if !panel.multipleTags { next.included = Set(next.included.sorted().prefix(1)) }
-        for group in panel.groups where group.isExclusive {
-            let chosen = next.included.intersection(group.tags.map(\.key)).sorted()
-            if chosen.count > 1 { next.included.subtract(chosen.dropFirst()) }
-        }
+        // The shared layer reconciles tag keys so browsing does not bridge every source tag to Swift.
+        let tags = panel.reconciledTags(included: Array(included.sorted()), excluded: Array(excluded.sorted()))
+        next.included = Set(tags.included)
+        next.excluded = Set(tags.excluded)
         next.states.formIntersection(panel.states)
         next.ratings.formIntersection(panel.contentRatings)
         next.types.formIntersection(panel.types)

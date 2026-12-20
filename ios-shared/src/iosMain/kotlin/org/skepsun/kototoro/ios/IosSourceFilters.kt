@@ -13,6 +13,9 @@ import org.skepsun.kototoro.core.source.SourceTriState
 
 class IosFilterGroup internal constructor(val title: String, val tags: List<IosSourceTag>, val isExclusive: Boolean)
 
+/** The tag keys a selection keeps after intersecting it with the source's current options. */
+class IosFilterTagSelection(val included: List<String>, val excluded: List<String>)
+
 /**
  * A control value in Swift-friendly form; the owning control's kind decides which field is meaningful.
  * [tri] is 0 ignore / 1 include / 2 exclude, and a sort [index] below zero clears the selection.
@@ -92,10 +95,69 @@ class IosFilterPanel internal constructor(
         IosFilterGroup(group.title, group.tags.map(::IosSourceTag), group.isExclusive)
     }
     private val controlsById = controls.flatMap { it.flatten() }.associateBy { it.id }
-    /** Tags for the browse screen's quick bar: real genres only, not a dynamic source's select/sort/text values. */
-    val quickTags: List<IosSourceTag> = run {
+    private val allQuickTags: List<IosSourceTag> = run {
         val keys = controlsById.values.mapNotNull { it.tagKey }.toSet()
         groups.flatMap { it.tags }.filter { !isDynamic || it.key in keys }.distinctBy { it.key }
+    }
+    /**
+     * Tags for the browse screen's quick bar: real genres only, not a dynamic source's select/sort/text values.
+     * Like Android's FilterHeaderProducer, the bar is capped so a source with hundreds of tags does not build
+     * hundreds of glass chips while browsing; the filter sheet still lists every tag.
+     */
+    val quickTags: List<IosSourceTag> get() = quickTags(QUICK_TAG_LIMIT, emptyList())
+
+    /** At most [limit] quick tags, keeping every selected key visible even when it is past the normal prefix. */
+    fun quickTags(limit: Int, selectedKeys: List<String>): List<IosSourceTag> {
+        if (limit <= 0) return emptyList()
+        if (selectedKeys.isEmpty()) return allQuickTags.take(limit)
+        val selected = selectedKeys.toSet()
+        val keep = LinkedHashSet<String>()
+        allQuickTags.forEach { if (it.key in selected) keep.add(it.key) }
+        for (tag in allQuickTags) {
+            if (keep.size >= limit) break
+            keep.add(tag.key)
+        }
+        return allQuickTags.filter { it.key in keep }
+    }
+
+    /** Quick tags keeping the current filter's included, excluded and active dynamic controls visible. */
+    fun quickTags(limit: Int, selection: IosFilterSelection?): List<IosSourceTag> =
+        quickTags(limit, activeTagKeys(selection).toList())
+
+    private fun activeTagKeys(selection: IosFilterSelection?): Set<String> {
+        if (selection == null) return emptySet()
+        val keys = LinkedHashSet<String>()
+        keys.addAll(selection.tagKeys)
+        keys.addAll(selection.excludedTagKeys)
+        for (change in selection.dynamic) {
+            val control = controlsById[change.id] ?: continue
+            val tagKey = control.tagKey ?: continue
+            val active = when (control.nodeKind) {
+                SourceFilterKind.CHECKBOX -> change.value.toggle
+                SourceFilterKind.TRISTATE -> change.value.tri != 0
+                else -> false
+            }
+            if (active) keys.add(tagKey)
+        }
+        return keys
+    }
+
+    /**
+     * Reconciles tag keys without bridging every option in [groups] to Swift while the browse screen loads.
+     * Inputs are expected sorted, matching the previous Swift-side exclusive-group rule.
+     */
+    fun reconciledTags(included: List<String>, excluded: List<String>): IosFilterTagSelection {
+        val available = groups.flatMapTo(HashSet()) { group -> group.tags.map { it.key } }
+        val keptIncluded = included.filterTo(mutableListOf()) { it in available }.distinct()
+        val keptExcluded = if (excludeTags) excluded.filter { it in available }.distinct() else emptyList()
+        val result = (if (multipleTags) keptIncluded else keptIncluded.take(1)).toMutableList()
+        for (group in groups) {
+            if (!group.isExclusive) continue
+            val groupKeys = group.tags.mapTo(HashSet()) { it.key }
+            val chosen = result.filter { it in groupKeys }
+            if (chosen.size > 1) result.removeAll(chosen.drop(1).toSet())
+        }
+        return IosFilterTagSelection(result, keptExcluded)
     }
     val states: List<String> = options.availableStates.toList()
     val contentRatings: List<String> = options.availableContentRating.toList()
@@ -113,6 +175,11 @@ class IosFilterPanel internal constructor(
     internal fun tag(key: String): SourceTag? = options.effectiveTagGroups.firstNotNullOfOrNull { group ->
         group.tags.firstOrNull { it.key == key }
     } ?: options.availableTags.firstOrNull { it.key == key }
+
+    companion object {
+        /** Android's FilterHeaderProducer quick-chip limit. */
+        const val QUICK_TAG_LIMIT: Int = 12
+    }
 }
 
 class IosFilterChange(val id: String, val value: IosFilterValue)
