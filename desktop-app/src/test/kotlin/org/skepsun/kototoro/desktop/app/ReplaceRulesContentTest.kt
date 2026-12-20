@@ -13,6 +13,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isRoot
@@ -37,7 +38,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The shared replace-rule page on its own: the loading/empty states, Android's grouping and summary line, the action
+ * The shared replace-rule page on its own: the loading/empty states, grouping and compact rows, the action
  * states an empty table greys out, and the editor's draft/validation/preview contract the hosts rely on.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -89,31 +90,38 @@ class ReplaceRulesContentTest {
                 assertNull(allEnabled)
             }
 
+            val longPattern = "very long imported pattern ".repeat(40) + "\nsecond line"
+            val replacement = "very long replacement ".repeat(40)
             runOnIdle {
                 rules = listOf(
                     ReplaceRuleUiModel(id = 1, name = "drop ads", pattern = "ads", replacement = "",
                         scopeTitle = true, scopeContent = true),
-                    ReplaceRuleUiModel(id = 2, name = "squeeze", group = " cleanup ", pattern = "\\s+",
-                        replacement = " ", isRegex = false, isEnabled = false),
+                    ReplaceRuleUiModel(id = 2, name = "squeeze", group = " cleanup ", pattern = "named " + longPattern,
+                        replacement = replacement, isRegex = false, isEnabled = false),
+                    ReplaceRuleUiModel(id = 3, name = " ", group = " cleanup ", pattern = longPattern),
                 )
             }
             // Android's group headings: the blank group of the first rule is named, the trimmed second one keeps its name.
             onNodeWithText(AndroidStrings["replace_rule_group_default"]).assertExists()
             onNodeWithText("cleanup").assertExists()
             onNodeWithText("drop ads").assertExists()
-            // Android's summary shape, in the UI language instead of the page's old English-only tokens.
-            onNodeWithText(
-                AndroidStrings["replace_rule_mode_text"] + " · " + AndroidStrings["novel_reader_replace_scope_content"],
-                substring = true,
-            ).assertExists()
-            onNodeWithText(
-                AndroidStrings["replace_rule_mode_regex"] + " · " +
-                    AndroidStrings["novel_reader_replace_scope_title_content"],
-                substring = true,
-            ).assertExists()
+            onNodeWithText("squeeze").assertExists()
+            onNodeWithText(replacement, substring = true).assertDoesNotExist()
+            onNodeWithText("named " + longPattern, substring = true).assertDoesNotExist()
+            // A named rule never renders its pattern; the unnamed rule keeps it as a one-line fallback.
+            onNodeWithText(longPattern).assertExists()
+            fun ruleHeight(id: Int) = onNodeWithTag("replace-rule:$id").getUnclippedBoundsInRoot().let {
+                it.bottom - it.top
+            }
+            val shortHeight = ruleHeight(1)
+            for (id in listOf(2, 3)) {
+                assertEquals(shortHeight, ruleHeight(id))
+            }
 
             onNodeWithTag("replace-rule:1").performClick()
             runOnIdle { assertEquals(1L, edited) }
+            onNodeWithTag("replace-rule:2").performScrollTo().performClick()
+            runOnIdle { assertEquals(2L, edited) }
             onNodeWithTag("replace-rule-toggle:2").performClick()
             runOnIdle { assertEquals(2L to true, toggled) }
             onNodeWithTag("replace-rules-export").performClick()
@@ -122,6 +130,13 @@ class ReplaceRulesContentTest {
             runOnIdle {
                 assertEquals(1, exported)
                 assertEquals(false, allEnabled)
+            }
+
+            onNodeWithTag("replace-rule:3").performScrollTo()
+            val report = Files.createDirectories(Path.of("build/reports/desktop-smoke"))
+                .resolve("shared-replace-rules-list-" + width + ".png")
+            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).use { image ->
+                image.encodeToData()?.use { Files.write(report, it.bytes) }
             }
 
             // A long table still reaches its last rule through the host's scroll container.
@@ -140,11 +155,6 @@ class ReplaceRulesContentTest {
             onNodeWithTag("replace-rules-import").assertIsNotEnabled()
             onNodeWithTag("replace-rules-export").assertIsNotEnabled()
             onNodeWithTag("replace-rule-toggle:30").assertIsNotEnabled()
-            val report = Files.createDirectories(Path.of("build/reports/desktop-smoke"))
-                .resolve("shared-replace-rules-list-" + width + ".png")
-            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).use { image ->
-                image.encodeToData()?.use { Files.write(report, it.bytes) }
-            }
         }
     }
 

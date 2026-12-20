@@ -173,7 +173,7 @@ fun ReplaceRulesContent(
                             item {
                                 SettingsSplitSwitchPreference(
                                     title = rule.name.ifBlank { rule.pattern },
-                                    summary = replaceRuleSummary(rule),
+                                    singleLineTitle = true,
                                     checked = rule.isEnabled,
                                     icon = rememberVectorPainter(ReaderPanelIcons.ReorderHandle),
                                     enabled = enabled,
@@ -189,20 +189,6 @@ fun ReplaceRulesContent(
             }
         }
     }
-}
-
-/** Android's rule summary: `mode · scope · pattern → replacement`. */
-@Composable
-private fun replaceRuleSummary(rule: ReplaceRuleUiModel): String {
-    val mode = uiString(if (rule.isRegex) "replace_rule_mode_regex" else "replace_rule_mode_text")
-    val scope = uiString(
-        when {
-            rule.scopeTitle && rule.scopeContent -> "novel_reader_replace_scope_title_content"
-            rule.scopeTitle -> "novel_reader_replace_scope_title"
-            else -> "novel_reader_replace_scope_content"
-        },
-    )
-    return "$mode · $scope · ${rule.pattern} → ${rule.replacement}"
 }
 
 @Composable
