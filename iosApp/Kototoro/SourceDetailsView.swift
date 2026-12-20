@@ -1190,30 +1190,36 @@ struct SourceWorkDetailsView: View {
         } catch { recordError = error.localizedDescription }
     }
 
+    /// The header row and its heavy blocks are built behind `DetailsDeferredView`s: inlined into one generic type, the
+    /// whole page overflowed the main thread's stack while opening (2.7.3, iOS 27.3).
     private var header: some View {
-        let shown = shownContent
-        return Section {
-            VStack(alignment: .leading, spacing: 14) {
-                if model.isVideo {
-                    videoHeroHeader(shown)
-                    summaryContent(shown, showHeader: false)
-                        .padding(.top, 2)
-                } else {
-                    coverRow(shown)
-                    primaryPlayRow
-                        .onScrollVisibilityChange(threshold: 0.01) { headerReadVisible = $0 }
-                    metaStrip(shown)
-                    summaryContent(shown, showHeader: true)
-                }
-                TrackingSyncBanner(content: model.details ?? model.content, tracking: library.library?.tracking,
-                                   model: library.trackingAccounts)
-                sourceSwitch
-            }
-            .padding(.vertical, 6)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+        Section {
+            DetailsDeferredView { AnyView(headerContent) }
+                .padding(.vertical, 6)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
         }
         .listRowSeparator(.hidden)
+    }
+
+    private var headerContent: some View {
+        let shown = shownContent
+        return VStack(alignment: .leading, spacing: 14) {
+            if model.isVideo {
+                DetailsDeferredView { AnyView(videoHeroHeader(shown)) }
+                summaryContent(shown, showHeader: false)
+                    .padding(.top, 2)
+            } else {
+                DetailsDeferredView { AnyView(coverRow(shown)) }
+                primaryPlayRow
+                    .onScrollVisibilityChange(threshold: 0.01) { headerReadVisible = $0 }
+                DetailsDeferredView { AnyView(metaStrip(shown)) }
+                summaryContent(shown, showHeader: true)
+            }
+            TrackingSyncBanner(content: model.details ?? model.content, tracking: library.library?.tracking,
+                               model: library.trackingAccounts)
+            sourceSwitch
+        }
     }
 
     private var primaryPlayRow: some View {
@@ -2237,6 +2243,23 @@ private struct DetailsMetaArrangementLayout: Layout {
         }
         return (items, y)
     }
+}
+
+/// Content built in this view's own body, behind a type-erased view.
+///
+/// Not generic on purpose: the view around it then names only this type, not the content's, and the content's type is
+/// looked up, built and laid out on the stack only when SwiftUI evaluates this body, not inside the outer body. One
+/// generic type for the whole details page overflowed the main thread's 1 MB stack while opening it: the runtime
+/// demangled that type recursively on top of the page's own large stack-allocated values (2.7.3 on iOS 27.3).
+/// Keep the closure's `AnyView(...)` at the call site, so the content's type is only needed inside the closure.
+struct DetailsDeferredView: View {
+    let content: () -> AnyView
+
+    init(_ content: @escaping () -> AnyView) {
+        self.content = content
+    }
+
+    var body: some View { content() }
 }
 
 /// The information strip under the primary action: columns split by hairlines between two rules.
