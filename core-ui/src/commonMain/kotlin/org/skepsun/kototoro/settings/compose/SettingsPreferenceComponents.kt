@@ -282,6 +282,7 @@ fun SettingsSplitSwitchPreference(
     modifier: Modifier = Modifier,
     switchModifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    singleLineTitle: Boolean = false,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -312,6 +313,8 @@ fun SettingsSplitSwitchPreference(
             ) {
                 Text(
                     text = title,
+                    maxLines = if (singleLineTitle) 1 else Int.MAX_VALUE,
+                    overflow = if (singleLineTitle) TextOverflow.Ellipsis else TextOverflow.Clip,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
