@@ -492,6 +492,64 @@ final class LocalImportTests: XCTestCase {
     }
 
     @MainActor
+    func testDetailsOpenFromSourceSearchAndFavourites() throws {
+        // 2.7.3 crashed (main thread stack overflow) on opening any details page: from the library's favourites, from
+        // search, from a source listing, favourited or not. The heaviest header (120 authors) opens from each.
+        let marker = "多作者紧凑测试"
+        importFile(source: "LOCAL", file: "fixture_details_authors", expectImport: false)
+        func assertDetailsOpened(_ step: String) {
+            XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 30), "\(step): \(app.debugDescription)")
+            XCTAssertTrue(app.buttons["details.meta.author"].waitForExistence(timeout: 10), "\(step): \(app.debugDescription)")
+            XCTAssertEqual(app.state, .runningForeground, "\(step): the app must not crash")
+            attach("详情打开：\(step)")
+        }
+
+        let listed = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "source.content.", marker)).firstMatch
+        XCTAssertTrue(listed.waitForExistence(timeout: 30), app.debugDescription)
+        listed.tap()
+        assertDetailsOpened("来源列表")
+
+        // Search, before the work is a favourite.
+        app.mainTab("搜索").tap()
+        let field = app.pageSearchField()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+        field.tap()
+        field.typeText(marker + "\n")
+        let result = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "search.result.", marker)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 30), app.debugDescription)
+        result.tap()
+        assertDetailsOpened("搜索未收藏")
+
+        // Favourite it into a new category, then open it from the library.
+        let favourite = app.buttons["details.favourite"]
+        XCTAssertTrue(favourite.waitForExistence(timeout: 20), app.debugDescription)
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: favourite)],
+             timeout: 20)
+        favourite.tap()
+        let add = app.buttons["favourite.category.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+        add.tap()
+        let name = app.textFields["favourite.category.title"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5), app.debugDescription)
+        name.typeText("详情回归")
+        app.alerts.buttons["创建"].tap()
+        let save = app.buttons["favourite.save"]
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: save)],
+             timeout: 10)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), app.debugDescription)
+
+        app.mainTab("作品库").tap()
+        let card = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "favourite.", marker)).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 30), app.debugDescription)
+        card.tap()
+        assertDetailsOpened("作品库收藏")
+    }
+
+    @MainActor
     func testLongDetailsTitleExpandsAndCollapsesWithinTheAndroidLineBudget() throws {
         // The fixture title needs far more than six lines at a phone width; Android folds it at three and opens it
         // to six, never to the whole paragraph, so the read button stays on screen.
