@@ -97,6 +97,7 @@ data class DesktopReaderSettings(
      */
     val webtoonWidthPercent: Int? = null,
     val liveSeek: Boolean = true,
+    val hideMenuBlur: Boolean = false,
 ) {
     /** Whether pages are cropped in the current reading mode. */
     val cropActive: Boolean get() = if (mode.isContinuous) cropContinuous else cropPaged

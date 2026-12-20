@@ -421,6 +421,7 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     fullscreenMode = stringResource(R.string.fullscreen_mode),
     showPagesNumbers = stringResource(R.string.show_pages_numbers),
     chapterTitleAtBottom = stringResource(R.string.reader_chapter_title_at_bottom),
+    hideMenuBlur = stringResource(R.string.reader_hide_menu_blur),
     sectionRenderer = stringResource(R.string.reader_panel_section_renderer),
     sceneRendererWebtoon = stringResource(R.string.reader_scene_renderer_webtoon),
     sceneRendererPaged = stringResource(R.string.reader_scene_renderer_paged),

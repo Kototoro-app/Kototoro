@@ -96,6 +96,7 @@ internal fun DesktopReaderOptionsPanel(
         onFullscreenChanged = { if (it != fullscreen) onToggleFullscreen?.invoke() },
         onPageNumbersChanged = { update(settings.copy(pageNumbers = it)) },
         onChapterTitleAtBottomChanged = { update(settings.copy(chapterTitleAtBottom = it)) },
+        onHideMenuBlurChanged = { update(settings.copy(hideMenuBlur = it)) },
         onPreloadReductionChanged = { update(settings.copy(reducePagePreloading = it)) },
         onCropPagesChanged = {
             update(if (settings.mode.isContinuous) settings.copy(cropContinuous = it) else settings.copy(cropPaged = it))
@@ -190,6 +191,7 @@ internal fun DesktopReaderSettings.toOptionsState(
     fullscreen = fullscreen,
     pageNumbers = pageNumbers,
     chapterTitleAtBottom = chapterTitleAtBottom,
+    hideMenuBlur = hideMenuBlur,
     continuousHorizontalReversed = continuousHorizontalReversed,
     preloadReduction = reducePagePreloading,
     cropPages = cropActive,
@@ -263,6 +265,7 @@ internal fun desktopReaderOptionsStrings() = ReaderOptionsStrings(
     fullscreenMode = AndroidStrings["fullscreen_mode"],
     showPagesNumbers = AndroidStrings["show_pages_numbers"],
     chapterTitleAtBottom = AndroidStrings["reader_chapter_title_at_bottom"],
+    hideMenuBlur = AndroidStrings["reader_hide_menu_blur"],
     sectionRenderer = AndroidStrings["reader_panel_section_renderer"],
     sceneRendererWebtoon = AndroidStrings["reader_scene_renderer_webtoon"],
     sceneRendererPaged = AndroidStrings["reader_scene_renderer_paged"],

@@ -44,6 +44,42 @@ import java.io.File
 @OptIn(ExperimentalTestApi::class)
 class ReaderPageRulerTest {
     @Test
+    fun menuBlurSwitchClearsBothEdgesIncludingTheTintFallback() {
+        for (blurEnabled in listOf(true, false)) runDesktopComposeUiTest(width = 320, height = 540) {
+            var hidden by mutableStateOf(false)
+            setContent {
+                Box(Modifier.fillMaxSize()) {
+                    ReaderPageLayer(
+                        controlsVisible = true,
+                        glassBackdrop = null,
+                        blurEnabled = blurEnabled,
+                        hideMenuBlur = hidden,
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawRect(Color.White)
+                            drawRect(Color.Black, size = size.copy(width = size.width / 2))
+                        }
+                    }
+                }
+            }
+
+            fun checkPage(clear: Boolean) {
+                val pixels = onRoot().captureToImage().toPixelMap()
+                val x = pixels.width / 2
+                assertEquals(Color.White, pixels[x, pixels.height / 2])
+                for (y in listOf(4, pixels.height - 5)) {
+                    assertEquals(clear, pixels[x, y] == Color.White && pixels[x - 1, y] == Color.Black)
+                }
+            }
+            checkPage(clear = false)
+            runOnIdle { hidden = true }
+            checkPage(clear = true)
+            runOnIdle { hidden = false }
+            checkPage(clear = false)
+        }
+    }
+
+    @Test
     fun scrubKeepsReleasedPageUntilHostCatchesUp() = runDesktopComposeUiTest(width = 480, height = 320) {
         var page by mutableIntStateOf(2)
         var live by mutableStateOf(false)

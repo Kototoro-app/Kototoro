@@ -1051,11 +1051,15 @@ private fun ReaderMangaSettingsPage(
             chapterTitleAtBottom = settings.observeAsState(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
                 isReaderChapterTitleAtBottom
             }.value,
+            hideMenuBlur = settings.observeAsState(AppSettings.KEY_READER_HIDE_MENU_BLUR) {
+                isReaderMenuBlurHidden
+            }.value,
             pageNumbers = settings.observeAsState(AppSettings.KEY_PAGES_NUMBERS) {
                 prefs.getBoolean(AppSettings.KEY_PAGES_NUMBERS, false)
             }.value,
         ),
         onLiveSeekChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_LIVE_SEEK, it) } },
+        onHideMenuBlurChange = { settings.isReaderMenuBlurHidden = it },
         onChapterTitleAtBottomChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM, it) } },
         onPageNumbersChange = { prefs.edit { putBoolean(AppSettings.KEY_PAGES_NUMBERS, it) } },
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
@@ -1063,6 +1067,7 @@ private fun ReaderMangaSettingsPage(
             chapterTitleAtBottom = painterResource(R.drawable.ic_format_size),
             pageNumbers = painterResource(R.drawable.ic_list_detailed),
             liveSeek = painterResource(R.drawable.ic_gesture_vertical),
+            hideMenuBlur = painterResource(R.drawable.ic_eye_off),
         ),
         platformControlsBefore = {
             SettingsSwitchPreference(

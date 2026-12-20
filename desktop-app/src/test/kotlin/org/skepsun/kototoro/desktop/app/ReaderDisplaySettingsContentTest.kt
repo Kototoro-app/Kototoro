@@ -34,6 +34,7 @@ class ReaderDisplaySettingsContentTest {
                             ReaderDisplaySettingsContent(state,
                                 { state = state.copy(chapterTitleAtBottom = it); titleWrites++ },
                                 { state = state.copy(pageNumbers = it); numberWrites++ },
+                                onHideMenuBlurChange = { state = state.copy(hideMenuBlur = it) },
                                 onLiveSeekChange = { state = state.copy(liveSeek = it) },
                                 platformControlsBefore = { Text("Device display controls") },
                                 platformControlsAfter = { Text("Color depth controls") })
@@ -56,10 +57,13 @@ class ReaderDisplaySettingsContentTest {
             }
             onNodeWithTag("reader-setting-live-seek").assertIsOff().performClick().assertIsOn()
             runOnIdle { assertEquals(ReaderDisplaySettingsUiState(true, false, true), state) }
+            onNodeWithTag("reader-setting-hide-menu-blur").performScrollTo().assertIsOff().performClick().assertIsOn()
+            runOnIdle { assertEquals(ReaderDisplaySettingsUiState(true, false, true, hideMenuBlur = true), state) }
             // External preference changes update the same switches without writing back to the host.
             runOnIdle { state = ReaderDisplaySettingsUiState(false, true) }
             onNodeWithTag("reader-setting-chapter-title-bottom").assertIsOff()
             onNodeWithTag("reader-setting-page-numbers").assertIsOn()
+            onNodeWithTag("reader-setting-hide-menu-blur").assertIsOff()
             runOnIdle { assertEquals(1, titleWrites); assertEquals(1, numberWrites) }
             val report = Files.createDirectories(Path.of("build/reports/desktop-smoke"))
                 .resolve("shared-reader-display-$width.png")
@@ -70,14 +74,14 @@ class ReaderDisplaySettingsContentTest {
     }
 
     @Test
-    fun `busy state blocks both display writes and absent platform controls add no rows`() =
+    fun `busy state blocks display writes and absent platform controls add no rows`() =
         runDesktopComposeUiTest(width = 380, height = 800) {
             var enabled by mutableStateOf(true)
             var writes = 0
             setContent {
                 DesktopTheme {
                     ReaderDisplaySettingsContent(ReaderDisplaySettingsUiState(false, true),
-                        { writes++ }, { writes++ }, enabled = enabled, pageNumbersSummary = null)
+                        { writes++ }, { writes++ }, { writes++ }, enabled = enabled, pageNumbersSummary = null)
                 }
             }
             runOnIdle { enabled = false }
@@ -86,6 +90,7 @@ class ReaderDisplaySettingsContentTest {
             onNodeWithText(AndroidStrings["show_pages_numbers_summary"]).assertDoesNotExist()
             onNodeWithTag("reader-setting-chapter-title-bottom").assertIsNotEnabled().performTouchInput { click() }
             onNodeWithTag("reader-setting-page-numbers").assertIsNotEnabled().performTouchInput { click() }
+            onNodeWithTag("reader-setting-hide-menu-blur").assertIsNotEnabled().performTouchInput { click() }
             runOnIdle { assertEquals(0, writes) }
             runOnIdle { enabled = true }
             onNodeWithTag("reader-setting-page-numbers").performClick()

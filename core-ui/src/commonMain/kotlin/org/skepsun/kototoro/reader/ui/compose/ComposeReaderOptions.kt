@@ -127,6 +127,7 @@ data class ComposeReaderOptionsState(
     val optimization: Boolean = false,
     val preloadReduction: Boolean = false,
     val chapterTitleAtBottom: Boolean = false,
+    val hideMenuBlur: Boolean = false,
     /** Keeps the floating column on screen while the rest of the chrome hides (issue #683). */
     val floatingControlsPinned: Boolean = false,
     val superResolution: Boolean = false,
@@ -170,6 +171,7 @@ data class ComposeReaderOptionsCallbacks(
     val onOptimizationChanged: (Boolean) -> Unit = {},
     val onPreloadReductionChanged: (Boolean) -> Unit = {},
     val onChapterTitleAtBottomChanged: (Boolean) -> Unit = {},
+    val onHideMenuBlurChanged: (Boolean) -> Unit = {},
     val onSuperResolutionChanged: (Boolean) -> Unit = {},
     val onBackgroundChanged: (ReaderBackground) -> Unit = {},
     val onImageServerChanged: (String?) -> Unit = {},
@@ -253,6 +255,7 @@ data class ReaderOptionsStrings(
     val fullscreenMode: String,
     val showPagesNumbers: String,
     val chapterTitleAtBottom: String,
+    val hideMenuBlur: String,
     val sectionRenderer: String,
     val sceneRendererWebtoon: String,
     val sceneRendererPaged: String,
@@ -538,6 +541,13 @@ fun ReaderLayoutOptionsPage(
                         modifier = Modifier.testTag("reader-options-chapter-title-bottom"),
                     )
                 }
+                ReaderOptionDivider()
+                ReaderOptionSwitchRow(
+                    label = strings.hideMenuBlur,
+                    checked = state.hideMenuBlur,
+                    onCheckedChange = callbacks.onHideMenuBlurChanged,
+                    modifier = Modifier.testTag("reader-options-hide-menu-blur"),
+                )
             }
         }
         if (features.sceneRenderers) {

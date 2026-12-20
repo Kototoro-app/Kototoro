@@ -398,6 +398,7 @@ class SettingsSearchHelper @Inject constructor(
             "reader_chapter_toast" to R.string.reader_chapter_toast,
             "reader_chapter_break" to R.string.reader_chapter_break,
             "reader_chapter_title_bottom" to R.string.reader_chapter_title_at_bottom,
+            AppSettings.KEY_READER_HIDE_MENU_BLUR to R.string.reader_hide_menu_blur,
             "reader_floating_controls_pinned" to R.string.reader_floating_controls_pinned,
             "reader_background" to R.string.background,
             "pages_numbers" to R.string.show_pages_numbers,
