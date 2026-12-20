@@ -85,8 +85,18 @@ final class SourceBrowseModel: ObservableObject {
     func apply(_ next: BrowseFilter) async {
         guard next != filter else { return }
         filter = next
+        refreshCategories()
         synchronizeCategory()
         await reload()
+    }
+
+    /// Keep the bar capped like Android while preserving tags selected through the filter sheet beyond the cap.
+    private func refreshCategories() {
+        guard let panel else {
+            categories = []
+            return
+        }
+        categories = panel.quickTags(limit: 12, selection: filter.selection)
     }
 
     private func synchronizeCategory() {
@@ -178,8 +188,8 @@ final class SourceBrowseModel: ObservableObject {
             let loaded = try await runtime.filterPanel(sourceName: source.name)
             guard !Task.isCancelled, panelRequest == request else { return }
             panel = loaded
-            categories = loaded.quickTags
             filter = filter.reconciled(with: loaded)
+            refreshCategories()
             synchronizeCategory()
             // Android's auto-applied saved filter, once per opening and only over an untouched filter.
             if !autoFilterApplied, filter.count == 0, filter.order == nil,
