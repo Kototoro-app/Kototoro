@@ -3,27 +3,31 @@ package org.skepsun.kototoro.favourites.data
 import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
-import org.skepsun.kototoro.history.data.HistoryEntity
-import org.skepsun.kototoro.history.data.deleteSelectedHistory
-import org.skepsun.kototoro.history.data.restoreSelectedHistory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.library.applySyncedHistory
 import org.skepsun.kototoro.core.parser.StoredContentIdentityResolver
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.favourites.domain.FavouritesRepository
+import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.history.data.deleteSelectedHistory
+import org.skepsun.kototoro.history.data.restoreSelectedHistory
+import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.tracker.domain.SourceTrackerEvent
 import org.skepsun.kototoro.tracker.domain.SourceTrackerEventEmitter
 
 @RunWith(AndroidJUnit4::class)
 class FavouriteSelectionDatabaseTest {
     @Test
-    fun historyUndoKeepsOriginalDatesAndSkipsNewerProgressAndDeletions() = runTest {
+    fun historyUndoOutranksSyncedDeletionAndSkipsNewerProgressAndDeletions() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, MangaDatabase::class.java).build()
         try {
@@ -35,12 +39,17 @@ class FavouriteSelectionDatabaseTest {
             rows.forEach { dao.upsert(it) }
             val deleted = db.withTransaction { dao.deleteSelectedHistory(setOf(1, 2, 3, 4)) }
             assertEquals(3, deleted.size)
-            val newer = rows[1].copy(page = 15, updatedAt = 54321)
+            val tombstone = deleted.single { it.before.mangaId == 1L }.deleted
+            val later = tombstone.updatedAt + 1
+            val newer = rows[1].copy(page = 15, updatedAt = later)
             dao.update(newer)
-            val deletedAgain = rows[2].copy(updatedAt = 76543, deletedAt = 76543)
+            val deletedAgain = rows[2].copy(updatedAt = later, deletedAt = later)
             dao.upsertSync(deletedAgain)
             db.withTransaction { dao.restoreSelectedHistory(deleted) }
-            assertEquals(rows[0], dao.find(1))
+            val restored = requireNotNull(dao.find(1))
+            assertTrue(restored.updatedAt > tombstone.deletedAt)
+            assertEquals(rows[0].copy(updatedAt = restored.updatedAt), restored)
+            assertFalse(db.withTransaction { db.applySyncedHistory(1, SyncHistory(tombstone)) })
             assertEquals(newer, dao.find(2))
             assertEquals(deletedAgain, dao.findIncludingDeleted(3))
         } finally {

@@ -16,7 +16,10 @@ internal suspend fun HistoryDao.deleteSelectedHistory(ids: Set<Long>): List<Hist
 }
 
 internal suspend fun HistoryDao.restoreSelectedHistory(changes: List<HistoryDeletion>) {
+    val now = System.currentTimeMillis()
     for ((before, deleted) in changes) {
-        if (findIncludingDeleted(before.mangaId) == deleted) update(before)
+        if (findIncludingDeleted(before.mangaId) != deleted) continue
+        // Sync favours deletions on timestamp ties, even if Undo runs in the same millisecond.
+        update(before.copy(updatedAt = maxOf(now, deleted.updatedAt + 1)))
     }
 }
