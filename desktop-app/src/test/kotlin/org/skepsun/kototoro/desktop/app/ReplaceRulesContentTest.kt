@@ -110,9 +110,12 @@ class ReplaceRulesContentTest {
             onNodeWithText("named " + longPattern, substring = true).assertDoesNotExist()
             // A named rule never renders its pattern; the unnamed rule keeps it as a one-line fallback.
             onNodeWithText(longPattern).assertExists()
-            val shortHeight = onNodeWithTag("replace-rule:1").getUnclippedBoundsInRoot().height
+            fun ruleHeight(id: Int) = onNodeWithTag("replace-rule:$id").getUnclippedBoundsInRoot().let {
+                it.bottom - it.top
+            }
+            val shortHeight = ruleHeight(1)
             for (id in listOf(2, 3)) {
-                assertEquals(shortHeight, onNodeWithTag("replace-rule:" + id).getUnclippedBoundsInRoot().height)
+                assertEquals(shortHeight, ruleHeight(id))
             }
 
             onNodeWithTag("replace-rule:1").performClick()
