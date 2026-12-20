@@ -17,6 +17,8 @@
 - [x] `DEPENDENCY_AUDIT.md`
 - [x] `RUST_MIGRATION_PLAN.md`
 - [x] `MIGRATION_CHECKLIST.md`
+- [x] `MIGRATION_REPORT.md`
+- [x] `RELEASE_NOTES.md`
 
 ## Phase 3 — Workspace Foundation
 - [x] `kototoro-rust/Cargo.toml` workspace
@@ -34,15 +36,16 @@
 - [x] `crates/app` runtime coordinator
 - [x] `crates/android` pure-Rust `NativeActivity` entry point
 
-## Phase 4 — Build, Audit & CI/CD
+## Phase 4 — Build, Audit, CI/CD & Release
 - [x] Host unit & integration tests passing (20/20 passed via `cargo nextest`)
 - [x] `cargo fmt --all` & `cargo clippy --workspace --all-targets -- -D warnings` clean
 - [x] `cargo audit`: **0 vulnerabilities** across 449 crate dependencies (4 unmaintained informational warnings)
 - [x] Android `arm64-v8a` `.so` compiled with `cargo-ndk` (7.8 MB stripped ARM aarch64)
 - [x] Installable APK packaged (`aapt2` + `zipalign -p` + `apksigner`, v2+v3 verified, **7.5 MB**)
 - [x] `.github/workflows/rust-android.yml` added
-- [ ] Push `rust-rewrite` to `shadowguarda/Kototoro`
-- [ ] Verify GitHub Actions workflow run
+- [x] Pushed `rust-rewrite` to `shadowguarda/Kototoro`
+- [x] GitHub Actions verified **green** (`run 50639648268`, artifact `kototoro-rust-arm64-debug-apk`)
+- [ ] Pre-release `v0.1.0-rust-alpha` published on `shadowguarda/Kototoro`
 
 ## Known Untested / Future Items
 - [ ] Live on-device testing on Realme Narzo 50A (Android 13) — no physical device attached in remote VM
