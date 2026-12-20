@@ -167,6 +167,7 @@ fun KototoroContentListScreen(
     // The page this list belongs to; its extra-card-info switch is stored per page.
     displaySection: ListDisplaySection? = null,
     selectedItemsIds: Set<Long>,
+    rangeSelection: GlassListSelection? = null,
     onPrepareItemTransition: (ContentListModel, Rect?) -> Unit = { _, _ -> },
     onItemClick: (ContentListModel) -> Unit,
     onItemLongClick: (ContentListModel) -> Unit,
@@ -301,11 +302,18 @@ fun KototoroContentListScreen(
     val isVerticalCardListAnimationEnabled = false
     val cardUiPrefs = screenPrefs.cardUiPrefs
 
+    val range = rangeSelection?.let {
+        RangeSelectionCover(it.active,
+            org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs.current?.isReducedVisualEffectsEnabled == true)
+    }
     val topBarInset = contentPadding.calculateTopPadding()
-    val innerPadding = remember(contentPadding, topBarInset) {
+    val actionInset = if (range?.active == true) {
+        WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + selectionBottomInset
+    } else 0.dp
+    val innerPadding = remember(contentPadding, topBarInset, actionInset) {
         PaddingValues(
             top = topBarInset,
-            bottom = contentPadding.calculateBottomPadding(),
+            bottom = maxOf(actionInset, contentPadding.calculateBottomPadding()),
             start = contentPadding.calculateLeftPadding(LayoutDirection.Ltr),
             end = contentPadding.calculateRightPadding(LayoutDirection.Ltr),
         )
@@ -397,6 +405,7 @@ fun KototoroContentListScreen(
                                     Box(Modifier.fillMaxWidth().horizontalBleed(GridHorizontalPadding)) { header() }
                                 } },
                                 modifier = Modifier.fillMaxSize()
+                                    .rangeGesture(rangeSelection, actualGridState, gridContentPadding)
                                     .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
                             ) { index ->
                                 val listModel = getItem(index) ?: return@ContentCollectionGrid
@@ -407,6 +416,7 @@ fun KototoroContentListScreen(
                                     ) {
                                         KototoroContentCardGrid(
                                             item = listModel,
+                                            range = range,
                                             isSelected = listModel.id in selectedItemsIds,
                                             isHighlighted = listModel.id == highlightedItemId,
                                             onClick = { coverBounds ->
@@ -472,6 +482,7 @@ fun KototoroContentListScreen(
                             visibleThreshold = loadMoreVisibleThreshold,
                             onLoadMore = onLoadMore,
                             modifier = Modifier.fillMaxSize()
+                                .rangeGesture(rangeSelection, actualListState, innerPadding)
                                 .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
                         ) { index ->
                             val listModel = getItem(index) ?: return@ContentCollectionColumn
@@ -485,6 +496,7 @@ fun KototoroContentListScreen(
                                     KototoroContentCardList(
                                         item = listModel,
                                         showSourceInSubtitle = displaySection == ListDisplaySection.HISTORY,
+                                        range = range,
                                         isSelected = listModel.id in selectedItemsIds,
                                         isHighlighted = listModel.id == highlightedItemId,
                                         sharedTransitionEnabled = sharedTransitionEnabled,
@@ -544,6 +556,7 @@ fun KototoroContentListScreen(
                             visibleThreshold = loadMoreVisibleThreshold,
                             onLoadMore = onLoadMore,
                             modifier = Modifier.fillMaxSize()
+                                .rangeGesture(rangeSelection, actualListState, innerPadding)
                                 .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
                         ) { index ->
                             val listModel = getItem(index) ?: return@ContentCollectionColumn
@@ -557,6 +570,7 @@ fun KototoroContentListScreen(
                                     KototoroContentCardDetailedList(
                                         item = listModel,
                                         showSourceInSubtitle = displaySection == ListDisplaySection.HISTORY,
+                                        range = range,
                                         isSelected = listModel.id in selectedItemsIds,
                                         isHighlighted = listModel.id == highlightedItemId,
                                         sharedTransitionEnabled = sharedTransitionEnabled,

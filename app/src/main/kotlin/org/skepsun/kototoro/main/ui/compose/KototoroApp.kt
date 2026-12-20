@@ -175,6 +175,15 @@ import org.skepsun.kototoro.core.ui.compose.heroTransitionTimestampMs
 import org.skepsun.kototoro.core.ui.compose.rememberRailAnimationFactor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
+import org.skepsun.kototoro.list.ui.compose.SelectionFeedbackHost
+import org.skepsun.kototoro.list.ui.compose.LocalSelectionFeedback
+import org.skepsun.kototoro.list.ui.compose.LocalSelectionRail
+import org.skepsun.kototoro.list.ui.compose.LocalSelectionOverlay
+import org.skepsun.kototoro.list.ui.compose.SelectionOverlayState
+import org.skepsun.kototoro.list.ui.compose.SelectionRail
+import org.skepsun.kototoro.list.ui.compose.fittingWindow
+import org.skepsun.kototoro.list.ui.compose.rememberSelectionFeedback
+import org.skepsun.kototoro.list.ui.compose.rememberGlassSelectionMotion
 import org.skepsun.kototoro.main.ui.compose.CompactTabsTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.RouteScopedTopBarOverrideState
@@ -1008,8 +1017,11 @@ fun KototoroApp(
     } else {
         resolvedTopBarOverrideState
     }
+    val glassSelection = (effectiveTopBarOverrideState as? ContentSelectionTopBarOverrideState)
+        ?.takeIf { it.glass != null }
+    val selectionMotion = rememberGlassSelectionMotion(glassSelection, reducedMotion)
     val hasSelectionTopChrome =
-        effectiveTopBarOverrideState is ExploreSourceSelectionTopBarState ||
+        selectionMotion.toolbar != null || effectiveTopBarOverrideState is ExploreSourceSelectionTopBarState ||
             effectiveTopBarOverrideState is ContentSelectionTopBarOverrideState
     val shouldKeepTopBarPinned = layeredTopBarOverrideState?.keepTopBarPinned == true ||
         topSegmentedSwitcherState != null
@@ -1103,7 +1115,7 @@ fun KototoroApp(
     val listTopInsetPx = resolveMainTopInsetPx(
         reservedHeightPx = reservedTopBarHeightPx,
         statusBarHeightPx = statusBarHeightPx,
-        offsetPx = effectiveTopBarOffset,
+        offsetPx = if (selectionMotion.toolbar != null) topAppBarState.heightOffset else effectiveTopBarOffset,
         keepExistingFloor = keepExistingTopInsetFloor,
     )
     val contentTopInsetPx = if (shouldReserveChromeInsets) listTopInsetPx else 0
@@ -1152,7 +1164,8 @@ fun KototoroApp(
         currentTopBarOwnerKey = currentTopBarOwnerKey,
         currentTopLevelKey = currentTopLevelKey,
         shouldUseMaterialTopBarScroll = shouldUseMaterialTopBarScroll,
-        preserveListOffset = glassMotion != null && !glassMotion.reduced && currentNavStack.getOrNull(1) is DetailsNavKey,
+        preserveListOffset = selectionMotion.toolbar != null ||
+            glassMotion != null && !glassMotion.reduced && currentNavStack.getOrNull(1) is DetailsNavKey,
         isChromeOffsetFromCurrentDestination = isChromeOffsetFromCurrentDestination,
         navigationSpaceId = navigationSpaceId,
         isLandscapeNavigation = isLandscapeNavigation,
@@ -1350,7 +1363,14 @@ fun KototoroApp(
             !(isFavoritesRoute && favoritesTabsPosition == FavoritesTabsPosition.INLINE_RAIL) &&
             (topSegmentedSwitcherState == null ||
                 segmentedSwitcherPlacement(topSegmentedSwitcherState, topBarStyle) != SegmentedSwitcherPlacement.IN_BAR)
+        val selectionFeedback = rememberSelectionFeedback()
+        val selectionRail = if (isTabletVerticalBar) {
+            SelectionRail(isTabletNavBarOnLeft, visibleStartInsetDp.takeIf { it >= 60.dp } ?: 76.dp).fittingWindow()
+        } else null
         CompositionLocalProvider(
+            LocalSelectionRail provides selectionRail,
+            LocalSelectionOverlay provides remember { SelectionOverlayState() },
+            LocalSelectionFeedback provides selectionFeedback,
             LocalLiquidGlassBackdrop provides activeLiquidGlassBackdrop,
             LocalLiquidGlassLayerBackdrop provides activeLiquidGlassBackdrop,
             LocalLiquidGlassBackdropHost provides liquidGlassBackdropHost,
@@ -1584,6 +1604,7 @@ fun KototoroApp(
                         }
                         MainTopChrome(
                         effectiveTopBarOverrideState = effectiveTopBarOverrideState,
+                        selectionMotion = selectionMotion,
                         isLandscapeNavigation = isLandscapeNavigation,
                         isLayeredSurface = isLayeredSurface,
                         chromeSharedTransitionScope = chromeSharedTransitionScope,
@@ -1601,7 +1622,7 @@ fun KototoroApp(
                         searchOverlayFadeProvider = searchOverlayFadeProvider,
                         onChromeFocusChanged = { focused -> isChromeFocused = focused },
                         onTopBarHeightMeasured = { newHeight ->
-                            if (topBarHeightPx != newHeight) {
+                            if (selectionMotion.toolbar == null && topBarHeightPx != newHeight) {
                                 topBarHeightPx = newHeight
                                 onTopBarHeightChanged(newHeight)
                             }
@@ -1719,6 +1740,8 @@ fun KototoroApp(
                         supportsSourceHealthToggle = isFavoritesRoute,
                     )
                     MainBottomChrome(
+                        selectionMotion = selectionMotion,
+                        reducedMotion = isReducedMotion,
                         isLandscapeNavigation = isLandscapeNavigation,
                         isNavBarOnLeft = isTabletNavBarOnLeft,
                         railActionsContent = verticalBarActions?.content,
@@ -1809,6 +1832,7 @@ fun KototoroApp(
                         expandedContinueBarHeightPx = expandedContinueBarHeightPx,
                         expandedContinueBarGapPx = expandedContinueBarGapPx,
                     )
+                    SelectionFeedbackHost(selectionFeedback, contentPadding, selectionMotion.toolbar != null)
                     }
                 }
             }
@@ -1995,7 +2019,7 @@ fun KototoroApp(
                 val isSidekickOnRight = (isTabletVerticalBar && !isTabletNavBarOnLeft) ||
                     sidekickPosition == SpaceSwitcherPosition.TOP_RIGHT ||
                     sidekickPosition == SpaceSwitcherPosition.CENTER_RIGHT
-                SpaceSidekick(
+                if (LocalSelectionOverlay.current?.nestedSelections == 0) SpaceSidekick(
                     state = spaceUiState,
                     onAction = onSpaceAction,
                     resumeItems = spaceResumeUiState.items,
@@ -2010,6 +2034,7 @@ fun KototoroApp(
                     // handle outranks it with zIndex 20), so it would cover and steal taps from the
                     // search button; there is nothing to switch spaces for while typing anyway.
                     visible = spaceUiState.switcherEnabled &&
+                        selectionMotion.navigationRestored &&
                         !(isTabletVerticalBar && shouldShowChrome) &&
                         !isSearchOverlayMounted &&
                         (!isSidekickOnRight || !isScrollbarActive.value) &&

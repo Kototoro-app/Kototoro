@@ -335,7 +335,7 @@ class HistoryListViewModel @Inject constructor(
      * content builder and the removal/navigation index, so switching the sort
      * order, a filter, the tab or the space never re-queries the database.
      */
-    private val derivedRows: StateFlow<List<org.skepsun.kototoro.history.domain.library.HistoryCardEntry>> =
+    private val derivedRows: StateFlow<List<org.skepsun.kototoro.history.domain.library.HistoryCardEntry>?> =
         combine(
             historySnapshot,
             uiParams,
@@ -363,10 +363,10 @@ class HistoryListViewModel @Inject constructor(
             )
         }.mapLatest { derived ->
             derived.visibleRows
-        }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+        }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
 
     private val rowsByUiId: Map<Long, org.skepsun.kototoro.history.domain.library.HistoryCardEntry>
-        get() = derivedRows.value.associateBy(
+        get() = derivedRows.value.orEmpty().associateBy(
             org.skepsun.kototoro.history.domain.library.HistoryCardEntry::uiId,
         )
 
@@ -383,7 +383,8 @@ class HistoryListViewModel @Inject constructor(
         hasAnyHistory,
         dateEnvironment,
     ) { rows, params, progressMode, hasAnyHistory, _ ->
-        buildListing(rows, params, progressMode, hasAnyHistory)
+        // A real empty snapshot clears obsolete selections. The initial load must not.
+        rows?.let { buildListing(it, params, progressMode, hasAnyHistory) }
     }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
 
     /**
@@ -398,9 +399,9 @@ class HistoryListViewModel @Inject constructor(
     }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, listOf(LoadingState))
 
     /** Every card of the current result, including those inside folded groups. */
-    val allCards: StateFlow<List<ContentListModel>> = listing
-        .map { it?.cards.orEmpty() }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+    val allCards: StateFlow<List<ContentListModel>?> = listing
+        .map { it?.cards }
+        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
 
     fun toggleGroup(groupId: String) {
         val current = collapsedGroups.value
@@ -487,7 +488,10 @@ class HistoryListViewModel @Inject constructor(
         }
     }
 
-    fun removeFromHistory(ids: Set<Long>) {
+    fun removeFromHistory(
+        ids: Set<Long>,
+        onRemoved: ((Int, org.skepsun.kototoro.core.ui.util.ReversibleHandle) -> Unit)? = null,
+    ) {
         if (ids.isEmpty()) {
             return
         }
@@ -498,14 +502,20 @@ class HistoryListViewModel @Inject constructor(
                 val row = rowsByUiId[uiId]
                 listOfNotNull(row?.displayMangaId ?: row?.anchorMangaId ?: uiId)
             }
+            if (onRemoved != null) {
+                val (count, undo) = repository.deleteSelection(mangaIds)
+                onRemoved(count, undo)
+                return@launchJob
+            }
             val handle = repository.delete(mangaIds)
             onActionDone.call(ReversibleAction(R.string.removed_from_history, handle))
         }
     }
 
-    fun markAsRead(items: Set<Content>) {
+    fun markAsRead(items: Set<Content>, onChanged: ((Int) -> Unit)? = null) {
         launchLoadingJob(Dispatchers.Default) {
-            markAsReadUseCase(items)
+            if (onChanged == null) markAsReadUseCase(items)
+            else markAsReadUseCase.markSelection(items, onChanged)
         }
     }
 

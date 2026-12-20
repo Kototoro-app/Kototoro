@@ -37,6 +37,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContentListFilter
@@ -44,6 +45,7 @@ import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.PendingDetailsNavigation
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.os.AppShortcutManager
+import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
@@ -68,13 +70,16 @@ import org.skepsun.kototoro.main.ui.navigation3.KototoroMotionCatalog
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.reader.ui.PageSaveHelper
+import org.skepsun.kototoro.remotelist.ui.ContentListSourceGateViewModel
 import org.skepsun.kototoro.remotelist.ui.RemoteListViewModel
 import org.skepsun.kototoro.search.ui.compose.AppSearchContentListRoute
+import org.skepsun.kototoro.list.ui.compose.StandaloneSelectionHost
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class ContentListActivity : BaseComposeActivity(), FilterCoordinator.Owner {
 
+    private val sourceGate: ContentListSourceGateViewModel by viewModels()
     private val viewModel: RemoteListViewModel by viewModels()
 
     @Inject
@@ -99,11 +104,23 @@ class ContentListActivity : BaseComposeActivity(), FilterCoordinator.Owner {
         val filter = intent.getParcelableExtraCompat<ParcelableContentListFilter>(AppRouter.KEY_FILTER)?.filter
         val sortOrder = intent.getSerializableExtraCompat<SortOrder>(AppRouter.KEY_SORT_ORDER)
 
-        if (filter != null) filterCoordinator.setAdjusted(filter)
-        if (sortOrder != null) filterCoordinator.setSortOrder(sortOrder)
+        // The list model binds its repository once. On a cold start wait for the same
+        // extension resolution as the main shell, before even accessing filterCoordinator.
+        var ready by mutableStateOf(false)
+        lifecycleScope.launch {
+            sourceGate.isResolutionReady.first { it }
+            if (filter != null) filterCoordinator.setAdjusted(filter)
+            if (sortOrder != null) filterCoordinator.setSortOrder(sortOrder)
+            ready = true
+        }
 
         setComposeContent {
-            ContentListNavHost()
+            StandaloneSelectionHost {
+                if (ready) ContentListNavHost()
+                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    KototoroLoadingIndicator()
+                }
+            }
         }
     }
 

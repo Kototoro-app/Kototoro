@@ -1,5 +1,9 @@
 package org.skepsun.kototoro.history.ui.compose
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +71,7 @@ fun HistoryScreen(
     isStatsEnabled: Boolean,
     gridScale: Float,
     selectedItemsIds: Set<Long>,
+    rangeSelection: org.skepsun.kototoro.list.ui.compose.GlassListSelection? = null,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onPrepareItemTransition: (ContentListModel, Rect?) -> Unit,
@@ -133,12 +138,12 @@ fun HistoryScreen(
         onLoadMore = onLoadMore,
         gridScale = gridScale,
         selectedItemsIds = selectedItemsIds,
+        rangeSelection = rangeSelection,
         onPrepareItemTransition = onPrepareItemTransition,
         onItemClick = { item ->
-            if (selectedItemsIds.isNotEmpty()) {
+            if (rangeSelection?.active == true || selectedItemsIds.isNotEmpty()) {
                 hapticFeedback.performSelectionHapticFeedback()
-            }
-            retainedState?.let { state ->
+            } else retainedState?.let { state ->
                 val (firstVisibleIndex, firstVisibleScrollOffset) = when (listMode) {
                     ListMode.GRID,
                     ListMode.COMPACT_GRID,
@@ -178,17 +183,23 @@ fun HistoryScreen(
         listState = listState,
         detailedListState = detailedListState,
         listHeader = {
-            HistoryHeader(
-                quickFilter = quickFilter.takeIf { showQuickFilterInline },
-                isStatsEnabled = isStatsEnabled,
-                onStatsClick = onStatsClick,
-                onQuickFilterOptionClick = onQuickFilterOptionClick,
-                statsSummary = statsSummary,
-                libraryQuery = libraryQuery,
-                onClearLibraryQuery = onClearLibraryQuery,
-                sourcePresetNotice = sourcePresetNotice,
-                onToggleSourcePreset = onToggleSourcePreset,
-            )
+            val inactive = rangeSelection?.active == true
+            androidx.compose.foundation.layout.Box(
+                Modifier.suppressTransitionInput(inactive)
+                    .then(if (inactive) Modifier.alpha(.56f).clearAndSetSemantics { } else Modifier),
+            ) {
+                HistoryHeader(
+                    quickFilter = quickFilter.takeIf { showQuickFilterInline },
+                    isStatsEnabled = isStatsEnabled,
+                    onStatsClick = if (inactive) ({}) else onStatsClick,
+                    onQuickFilterOptionClick = if (inactive) ({}) else onQuickFilterOptionClick,
+                    statsSummary = statsSummary,
+                    libraryQuery = libraryQuery,
+                    onClearLibraryQuery = if (inactive) ({}) else onClearLibraryQuery,
+                    sourcePresetNotice = sourcePresetNotice,
+                    onToggleSourcePreset = if (inactive) ({}) else onToggleSourcePreset,
+                )
+            }
         },
     )
 }

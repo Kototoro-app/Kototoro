@@ -44,6 +44,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import org.skepsun.kototoro.list.ui.compose.storedContentIds
+import org.skepsun.kototoro.list.ui.compose.behindSelectionReview
+import org.skepsun.kototoro.list.ui.compose.selectionIsRemote
+import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
 import dagger.hilt.android.EntryPointAccessors
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -120,6 +124,7 @@ import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.BaseApp
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.compose.SelectionAction
+import org.skepsun.kototoro.list.ui.compose.toggleTitle
 import org.skepsun.kototoro.list.ui.compose.ContentSelectionControl
 import org.skepsun.kototoro.list.ui.compose.contentListSharedElementKey
 import org.skepsun.kototoro.main.ui.compose.CompactFilterRailOverrideState
@@ -194,6 +199,7 @@ internal fun MainRouteScene(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .behindSelectionReview()
             .then(sourceModifier),
     ) {
         MainTopLevelNavDisplay(
@@ -1435,6 +1441,9 @@ internal fun LocalTopLevelRouteContent(
     val viewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.local.ui.LocalListViewModel>("local")
     val localLibraryQuery by viewModel.libraryQuery.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? androidx.activity.ComponentActivity
+    val localFeedback = org.skepsun.kototoro.list.ui.compose.LocalSelectionFeedback.current.takeIf {
+        org.skepsun.kototoro.list.ui.compose.useGlassSelection()
+    }
     var pendingRemoveSelection by remember { mutableStateOf<Set<Long>?>(null) }
 
     DisposableEffect(appRouter) {
@@ -1491,6 +1500,7 @@ internal fun LocalTopLevelRouteContent(
 
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
         org.skepsun.kototoro.list.ui.compose.AppContentListRoute(
+            allowGlassSelection = true,
             viewModel = viewModel,
             contentPadding = contentPadding,
             appRouter = appRouter,
@@ -1505,6 +1515,7 @@ internal fun LocalTopLevelRouteContent(
                 )
             },
             showRemoveOption = true,
+            removeSelectionActionTitleRes = if (localFeedback != null) org.skepsun.kototoro.R.string.delete else null,
             sharedElementInstanceKey = "main_local",
             isContentTypeFilterVisible = true,
             onNavigateToDetails = { _, content, sharedKey ->
@@ -1566,7 +1577,9 @@ internal fun LocalTopLevelRouteContent(
                     TvTextButton(
                         onClick = {
                             pendingRemoveSelection = null
-                            viewModel.delete(ids)
+                            viewModel.delete(ids, localFeedback?.let { host ->
+                                { count -> host.report(org.skepsun.kototoro.R.plurals.selection_deleted, count) }
+                            })
                         },
                     ) {
                         Text(text = stringResource(org.skepsun.kototoro.R.string.delete))
@@ -1632,6 +1645,7 @@ internal fun SuggestionsTopLevelRouteContent(
         LocalNavAnimatedVisibilityScope provides animatedVisibilityScope,
     ) {
         org.skepsun.kototoro.list.ui.compose.AppContentListRoute(
+            allowGlassSelection = true,
             viewModel = viewModel,
             contentPadding = contentPadding,
             appRouter = appRouter,
@@ -1684,7 +1698,11 @@ internal fun SuggestionsTopLevelRouteContent(
                 }
             },
             showQuickFilterInline = false,
-            onTopBarOverrideChanged = { suggestionsContextualTopBarOverride = it },
+            onTopBarOverrideChanged = {
+                if (!overrideStateEquivalent(suggestionsContextualTopBarOverride, it)) {
+                    suggestionsContextualTopBarOverride = it
+                }
+            },
             showRemoveOption = false,
             showScrollbar = true,
             sharedElementInstanceKey = "main_suggestions",
@@ -1812,6 +1830,8 @@ internal fun UpdatedTopLevelRouteContent(
     val totalNewChapters = remember(derivedGroups) {
         derivedGroups.sumOf { it.totalNewChapters }
     }
+    val glassUpdates = org.skepsun.kototoro.list.ui.compose.useGlassSelection()
+    val updatesFeedback = org.skepsun.kototoro.list.ui.compose.LocalSelectionFeedback.current.takeIf { glassUpdates }
     val updatedSnapshotItems = updatedContent
     val updatedSelectedItemIdsState = remember { mutableStateOf(emptySet<Long>()) }
     var updatedSelectedItemIds by updatedSelectedItemIdsState
@@ -1834,7 +1854,7 @@ internal fun UpdatedTopLevelRouteContent(
     // Updated mirrors History/Feed: selection state lives at the route and is reported
     // directly to the main chrome (a single pill bar in the top-bar slot). The action
     // list matches the Feed page exactly (已读移除 / 分享 / 收藏 / 全选).
-    SideEffect {
+    if (!glassUpdates) SideEffect {
         if (updatedSelectedItemIds.isNotEmpty()) {
             onExploreSourceSelectionTopBarChanged(
                 RouteScopedTopBarOverrideState(
@@ -1890,6 +1910,7 @@ internal fun UpdatedTopLevelRouteContent(
 
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
         org.skepsun.kototoro.list.ui.compose.AppContentListRoute(
+            allowGlassSelection = true,
             viewModel = viewModel,
             contentPadding = contentPadding,
             appRouter = appRouter,
@@ -1920,13 +1941,27 @@ internal fun UpdatedTopLevelRouteContent(
             // route must not draw its own inline bar: a same-slot duplicate would be
             // captured by the chrome glass backdrop and render as artifacts.
             showInlineSelectionTopBar = false,
-            selectionControl = remember(updatedSelectedItemIdsState) {
+            onTopBarOverrideChanged = {
+                if (glassUpdates) onExploreSourceSelectionTopBarChanged(
+                    RouteScopedTopBarOverrideState(TOP_BAR_OWNER_UPDATED, it),
+                )
+            },
+            inlineSelectionSupportedActions = setOf(
+                SelectionAction.SELECT_ALL, SelectionAction.REMOVE, SelectionAction.SHARE, SelectionAction.FAVOURITE,
+                SelectionAction.SAVE,
+            ),
+            inlineSelectionIncludeContextualActions = false,
+            selectionControl = if (glassUpdates) null else remember(updatedSelectedItemIdsState) {
                 ContentSelectionControl(updatedSelectedItemIdsState) { updatedSelectedItemIds = it }
             },
             sharedElementInstanceKey = "main_updated",
             isContentTypeFilterVisible = true,
             isSourceTagFilterVisible = true,
-            onRemoveSelection = { ids -> viewModel.remove(ids) },
+            onRemoveSelection = { ids ->
+                viewModel.remove(ids, updatesFeedback?.let { host ->
+                    { count -> host.report(org.skepsun.kototoro.R.plurals.selection_updates, count) }
+                })
+            },
             onNavigateToDetails = { _, content, sharedKey ->
                 navigateToDetailsWithContent(content, sharedKey)
             },
@@ -1992,18 +2027,42 @@ internal fun HistoryTopLevelRouteContent(
     val selectedGroupTab by viewModel.currentGroupTab.collectAsStateWithLifecycle()
     val selectedSourceTags by viewModel.currentSourceTags.collectAsStateWithLifecycle()
     // Includes cards of folded groups: a selection outlives folding.
-    val historyCards by viewModel.allCards.collectAsStateWithLifecycle()
+    val loadedHistory by viewModel.allCards.collectAsStateWithLifecycle()
+    val historyCards = loadedHistory.orEmpty()
     val historySourcePresetNotice by viewModel.sourcePresetNotice.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshDateEnvironment()
         onPauseOrDispose { }
     }
-    var selectedItemsIds by remember { mutableStateOf(emptySet<Long>()) }
+    var selectedItemsIds by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver<Set<Long>, LongArray>(
+            save = { it.toLongArray() }, restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(emptySet<Long>()) }
     var showClearDialog by remember { mutableStateOf(false) }
     var pendingMarkAsReadItems by remember { mutableStateOf<List<Content>?>(null) }
-    val selectedModels = remember(historyCards, selectedItemsIds) {
-        historyCards
-            .filter { it.id in selectedItemsIds }
+    val glassHistory = org.skepsun.kototoro.list.ui.compose.useGlassSelection()
+    val historyFeedback = org.skepsun.kototoro.list.ui.compose.LocalSelectionFeedback.current.takeIf { glassHistory }
+    var historyMode by rememberSaveable { mutableStateOf(false) }
+    val historyHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val selectingHistory = selectedItemsIds.isNotEmpty() || glassHistory && historyMode
+    val allHistory = remember(historyCards) { historyCards.associateBy { it.id } }
+    val historyOrder = remember(historySnapshotItems, allHistory) {
+        org.skepsun.kototoro.list.ui.compose.ContentSelectionOrder(
+            historySnapshotItems.filterIsInstance<org.skepsun.kototoro.list.ui.model.ContentListModel>().map { it.id },
+            validKeys = allHistory.keys,
+        )
+    }
+    LaunchedEffect(allHistory, glassHistory, loadedHistory != null) {
+        if (glassHistory && loadedHistory != null) selectedItemsIds = historyOrder.reconcile(selectedItemsIds)
+    }
+    val selectedModels by lazy(LazyThreadSafetyMode.NONE) {
+        historyCards.filter { it.id in selectedItemsIds }
+    }
+    val remoteHistory = selectionIsRemote(allHistory, selectedItemsIds)
+    fun closeHistorySelection() {
+        selectedItemsIds = emptySet()
+        historyMode = false
     }
 
     DisposableEffect(onContextualMenuActionsChanged) {
@@ -2030,19 +2089,23 @@ internal fun HistoryTopLevelRouteContent(
         }
     }
 
-    BackHandler(enabled = selectedItemsIds.isNotEmpty()) {
-        selectedItemsIds = emptySet()
+    BackHandler(enabled = selectingHistory) {
+        closeHistorySelection()
     }
 
     SideEffect {
-        if (selectedItemsIds.isNotEmpty()) {
+        if (selectingHistory) {
             onExploreSourceSelectionTopBarChanged(
                 RouteScopedTopBarOverrideState(
                     TOP_BAR_OWNER_HISTORY,
                     LayeredTopBarOverrideState(
                         contextualOverrideState = ContentSelectionTopBarOverrideState(
+                            glass = if (glassHistory) GlassSelectionChrome(
+                                selectedItemsIds, historyOrder, allHistory,
+                                totalCount = allHistory.size,
+                            ) else null,
                             selectedCount = selectedItemsIds.size,
-                            isAllNonLocal = selectedModels.none { it.manga.isLocal },
+                            isAllNonLocal = remoteHistory,
                             isSingleSelection = selectedItemsIds.size == 1,
                             showRemoveOption = true,
                             supportedActions = setOf(
@@ -2052,32 +2115,52 @@ internal fun HistoryTopLevelRouteContent(
                                 org.skepsun.kototoro.list.ui.compose.SelectionAction.FAVOURITE,
                                 org.skepsun.kototoro.list.ui.compose.SelectionAction.MARK_AS_COMPLETED,
                             ),
-                            onClearSelection = { selectedItemsIds = emptySet() },
+                            onDeselect = { id ->
+                                historyMode = true
+                                selectedItemsIds = selectedItemsIds - id
+                            },
+                            onDeselectAll = {
+                                selectedItemsIds = emptySet()
+                                historyMode = true
+                            },
+                            onClearSelection = { closeHistorySelection() },
                             onActionClick = { action ->
                                 when (action) {
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.SELECT_ALL -> {
-                                        selectedItemsIds = historyCards
-                                            .mapTo(linkedSetOf()) { it.id }
+                                        if (glassHistory) {
+                                            historyMode = true
+                                            historyHaptics.performSelectionHapticFeedback()
+                                        }
+                                        selectedItemsIds = allHistory.keys
                                     }
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.REMOVE -> {
-                                        viewModel.removeFromHistory(selectedItemsIds)
-                                        selectedItemsIds = emptySet()
+                                        viewModel.removeFromHistory(selectedItemsIds, historyFeedback?.let { host ->
+                                            { count, undo ->
+                                                host.report(org.skepsun.kototoro.R.plurals.selection_history, count, undo)
+                                            }
+                                        })
+                                        if (!glassHistory) closeHistorySelection()
                                     }
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.SAVE -> {
                                         appRouter.showDownloadDialog(selectedModels.map { it.manga }, rootView)
-                                        selectedItemsIds = emptySet()
+                                        if (!glassHistory) closeHistorySelection()
                                     }
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.FAVOURITE -> {
-                                        appRouter.showFavoriteDialog(selectedModels.map { it.manga })
-                                        selectedItemsIds = emptySet()
+                                        appRouter.showSelectionCategories(selectedModels.map { it.manga }, historyFeedback)
+                                        if (!glassHistory) closeHistorySelection()
                                     }
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.EDIT_OVERRIDE -> {
                                         selectedModels.singleOrNull()?.manga?.let(appRouter::openContentOverrideConfig)
-                                        selectedItemsIds = emptySet()
+                                        if (!glassHistory) closeHistorySelection()
                                     }
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.MARK_AS_COMPLETED -> {
                                         pendingMarkAsReadItems = selectedModels.map { it.manga }
-                                        selectedItemsIds = emptySet()
+                                        if (!glassHistory) closeHistorySelection()
+                                    }
+                                    SelectionAction.MIGRATE -> {
+                                        val targets = selectedModels.storedContentIds()
+                                        if (targets.isNotEmpty()) appRouter.openMigration(targets)
+                                        if (!glassHistory) closeHistorySelection()
                                     }
                                     else -> Unit
                                 }
@@ -2150,18 +2233,22 @@ internal fun HistoryTopLevelRouteContent(
             pullRefreshEnabled = false,
             isStatsEnabled = isStatsEnabled,
             gridScale = gridScale,
+            rangeSelection = if (glassHistory) {
+                org.skepsun.kototoro.list.ui.compose.GlassListSelection(
+                    historyOrder, selectedItemsIds, selectingHistory,
+                ) { ids, active ->
+                    selectedItemsIds = ids
+                    historyMode = active
+                }
+            } else null,
             selectedItemsIds = selectedItemsIds,
             viewModel = viewModel,
             onRefresh = { viewModel.onRefresh() },
             onLoadMore = { viewModel.requestMoreItems() },
             onPrepareItemTransition = { _, _ -> },
             onItemClick = { item ->
-                if (selectedItemsIds.isNotEmpty()) {
-                    selectedItemsIds = if (item.id in selectedItemsIds) {
-                        selectedItemsIds - item.id
-                    } else {
-                        selectedItemsIds + item.id
-                    }
+                if (selectingHistory) {
+                    selectedItemsIds = selectedItemsIds.toggleTitle(item.id, glassHistory)
                 } else {
                     val content = item.toContentWithOverride()
                     // Must mirror the grid card registration (contentListSharedElementKey with
@@ -2171,34 +2258,31 @@ internal fun HistoryTopLevelRouteContent(
                 }
             },
             onItemLongClick = { item ->
-                selectedItemsIds = if (item.id in selectedItemsIds) {
-                    selectedItemsIds - item.id
-                } else {
-                    selectedItemsIds + item.id
-                }
+                if (glassHistory) historyMode = true
+                selectedItemsIds = selectedItemsIds.toggleTitle(item.id, glassHistory)
             },
-            onClearSelection = { selectedItemsIds = emptySet() },
+            onClearSelection = { closeHistorySelection() },
             onSelectionAction = { action ->
                 when (action) {
                     org.skepsun.kototoro.list.ui.compose.SelectionAction.REMOVE -> {
                         viewModel.removeFromHistory(selectedItemsIds)
-                        selectedItemsIds = emptySet()
+                        closeHistorySelection()
                     }
                     org.skepsun.kototoro.list.ui.compose.SelectionAction.SAVE -> {
                         appRouter.showDownloadDialog(selectedModels.map { it.manga }, rootView)
-                        selectedItemsIds = emptySet()
+                        closeHistorySelection()
                     }
                     org.skepsun.kototoro.list.ui.compose.SelectionAction.FAVOURITE -> {
                         appRouter.showFavoriteDialog(selectedModels.map { it.manga })
-                        selectedItemsIds = emptySet()
+                        closeHistorySelection()
                     }
                     org.skepsun.kototoro.list.ui.compose.SelectionAction.EDIT_OVERRIDE -> {
                         selectedModels.singleOrNull()?.manga?.let(appRouter::openContentOverrideConfig)
-                        selectedItemsIds = emptySet()
+                        closeHistorySelection()
                     }
                     org.skepsun.kototoro.list.ui.compose.SelectionAction.MARK_AS_COMPLETED -> {
                         pendingMarkAsReadItems = selectedModels.map { it.manga }
-                        selectedItemsIds = emptySet()
+                        closeHistorySelection()
                     }
                     else -> Unit
                 }
@@ -2245,7 +2329,9 @@ internal fun HistoryTopLevelRouteContent(
                 confirmLabel = stringResource(android.R.string.ok),
                 cancelLabel = stringResource(android.R.string.cancel),
                 onConfirm = {
-                    viewModel.markAsRead(itemsToMark.toSet())
+                    viewModel.markAsRead(itemsToMark.toSet(), historyFeedback?.let { host ->
+                        { count -> host.report(org.skepsun.kototoro.R.plurals.selection_completed, count) }
+                    })
                     pendingMarkAsReadItems = null
                 },
                 onDismiss = { pendingMarkAsReadItems = null },

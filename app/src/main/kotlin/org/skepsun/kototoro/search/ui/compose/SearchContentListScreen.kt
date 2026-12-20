@@ -126,7 +126,25 @@ import org.skepsun.kototoro.core.util.ext.getCauseUrl
 import org.skepsun.kototoro.core.util.ext.findCloudFlareException
 import org.skepsun.kototoro.core.parser.favicon.directFaviconUriOrNull
 import org.skepsun.kototoro.core.parser.tvbox.TVBoxActionHostActivity
-import org.skepsun.kototoro.list.ui.compose.KototoroSelectionTopBar
+import org.skepsun.kototoro.list.ui.compose.ContentSelectionOrder
+import org.skepsun.kototoro.list.ui.compose.GlassListSelection
+import org.skepsun.kototoro.list.ui.compose.GlassSelectionToolbar
+import org.skepsun.kototoro.list.ui.compose.LocalSelectionRail
+import org.skepsun.kototoro.list.ui.compose.selectionRailPadding
+import org.skepsun.kototoro.list.ui.compose.standaloneSelectionRail
+import org.skepsun.kototoro.list.ui.compose.rememberGlassSelectionMotion
+import org.skepsun.kototoro.list.ui.compose.SelectionFeedbackHost
+import org.skepsun.kototoro.list.ui.compose.rememberSelectionFeedback
+import org.skepsun.kototoro.list.ui.compose.useGlassSelection
+import org.skepsun.kototoro.list.ui.compose.selectionIsRemote
+import org.skepsun.kototoro.list.ui.compose.behindSelectionReview
+import org.skepsun.kototoro.list.ui.compose.canReconcileSelection
+import org.skepsun.kototoro.list.ui.compose.LocalSelectionOverlay
+import org.skepsun.kototoro.list.ui.compose.rememberCatalogueOverlay
+import org.skepsun.kototoro.list.ui.compose.toggleTitle
+import org.skepsun.kototoro.main.ui.compose.ContentSelectionTopBarOverrideState
+import org.skepsun.kototoro.main.ui.compose.GlassSelectionChrome
+import org.skepsun.kototoro.main.ui.compose.MainSelectionTopChrome
 import org.skepsun.kototoro.list.ui.compose.SelectionAction
 import org.skepsun.kototoro.list.ui.compose.contentListSharedElementKey
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
@@ -142,7 +160,6 @@ import org.skepsun.kototoro.list.ui.compose.KototoroContentListScreen
 import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.ErrorState
 import org.skepsun.kototoro.list.ui.model.ListModel
-import org.skepsun.kototoro.list.ui.model.LoadingState
 import org.skepsun.kototoro.list.ui.model.QuickFilter
 import org.skepsun.kototoro.space.domain.SpaceId
 import org.skepsun.kototoro.remotelist.ui.RemoteListViewModel
@@ -351,7 +368,7 @@ fun AppSearchContentListRoute(
     sharedTransitionEnabled: Boolean = true,
     viewModel: RemoteListViewModel = hiltViewModel(),
 ) {
-    val items by viewModel.content.collectAsStateWithLifecycle(emptyList())
+    val items by viewModel.content.collectAsStateWithLifecycle()
     val isRandomLoading by viewModel.isRandomLoading.collectAsStateWithLifecycle(false)
     val filterSnapshot by viewModel.filterCoordinator.observe()
         .collectAsStateWithLifecycle(viewModel.filterCoordinator.snapshot())
@@ -465,24 +482,30 @@ fun AppSearchContentListRoute(
             }
         }
     }
-    var selectedItemsIds by rememberSaveable { mutableStateOf<Set<Long>>(emptySet()) }
+    val glass = useGlassSelection()
+    val feedback = rememberSelectionFeedback()
+    var selectedItemsIds by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver<Set<Long>, LongArray>(
+            save = { it.toLongArray() }, restore = { it.toSet() },
+        ),
+    ) { mutableStateOf(emptySet<Long>()) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    val showSelectionTopBar = selectedItemsIds.isNotEmpty() || glass && selectionMode
+    val cards = remember(contentListItems) { contentListItems.associateBy { it.id } }
+    val order = remember(contentListItems) { ContentSelectionOrder(cards.keys) }
+    fun clearSelection() {
+        selectedItemsIds = emptySet()
+        selectionMode = false
+    }
     val hapticFeedback = LocalHapticFeedback.current
     val focusRequester = remember { FocusRequester() }
     val isTv = LocalUiPresentationConfig.current.isTv
     val cardFocus = if (isTv) remember { FocusRequester() } else null
     val visibleCards = if (isTv) remember { FocusRequester() } else null
-    val selectedItems: Set<Content> = remember(selectedItemsIds, contentListItems) {
-        contentListItems
-            .asSequence()
-            .filter { it.id in selectedItemsIds }
-            .map { it.manga }
-            .toSet()
+    val selectedItems by lazy(LazyThreadSafetyMode.NONE) {
+        contentListItems.asSequence().filter { it.id in selectedItemsIds }.map { it.manga }.toSet()
     }
-    val isAllNonLocal = selectedItems.none { it.isLocal }
-
-    BackHandler(enabled = selectedItemsIds.isNotEmpty()) {
-        selectedItemsIds = emptySet()
-    }
+    val isAllNonLocal = selectionIsRemote(cards, selectedItemsIds)
 
     BackHandler(enabled = searchMode) {
         searchMode = false
@@ -555,13 +578,10 @@ fun AppSearchContentListRoute(
         isPreviewDetailsLoading = false
     }
 
-    LaunchedEffect(contentListItems) {
-        if (selectedItemsIds.isNotEmpty()) {
-            val availableIds = contentListItems.asSequence().map { it.id }.toSet()
-            val filteredSelection = selectedItemsIds.filterTo(mutableSetOf()) { it in availableIds }
-            if (filteredSelection != selectedItemsIds) {
-                selectedItemsIds = filteredSelection
-            }
+    val ready = canReconcileSelection(cards.isNotEmpty(), contentItems)
+    LaunchedEffect(order, ready) {
+        if (ready && selectedItemsIds.isNotEmpty()) {
+            selectedItemsIds = order.reconcile(selectedItemsIds)
         }
     }
 
@@ -572,7 +592,6 @@ fun AppSearchContentListRoute(
     }
     val statusBarTopPadding = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val maxCollapsePx = topActionsHeightPx
-    val showSelectionTopBar = selectedItemsIds.isNotEmpty()
     val extractedPinnedTags = remember(contentListItems, filterSnapshot.listFilter.tags, tagsProperty.availableItems) {
         buildSourcePinnedTags(
             contentItems = contentListItems,
@@ -584,7 +603,7 @@ fun AppSearchContentListRoute(
     val showSourcePageControls = viewModel.supportsPageJump && !searchMode && !showSelectionTopBar
     val topOverlayHeight = statusBarTopPadding + topActionsHeight +
         (if (showPinnedRow) SearchPinnedRowVisualHeight else 0.dp) +
-        (if (showSourcePageControls) SourcePageControlsHeight else 0.dp)
+        (if (showSourcePageControls || glass && viewModel.supportsPageJump && !searchMode) SourcePageControlsHeight else 0.dp)
     val wideGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val wideListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val wideDetailedListState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -786,38 +805,63 @@ fun AppSearchContentListRoute(
         )
     }
 
-    val topBarContent: @Composable () -> Unit = {
-        if (showSelectionTopBar) {
-            KototoroSelectionTopBar(
-                selectedCount = selectedItemsIds.size,
-                isAllNonLocal = isAllNonLocal,
-                isSingleSelection = selectedItemsIds.size == 1,
-                supportedActions = buildSet {
-                    add(SelectionAction.SHARE)
-                    add(SelectionAction.FAVOURITE)
-                    if (isAllNonLocal) add(SelectionAction.SAVE)
-                },
-                onClearSelection = { selectedItemsIds = emptySet() },
-                onActionClick = { action ->
-                    when (action) {
-                        SelectionAction.SHARE -> {
-                            ShareHelper(context).shareContentLinks(selectedItems)
-                            selectedItemsIds = emptySet()
-                        }
-                        SelectionAction.FAVOURITE -> {
-                            appRouter.showFavoriteDialog(selectedItems)
-                            selectedItemsIds = emptySet()
-                        }
-                        SelectionAction.SAVE -> {
-                            if (isAllNonLocal) {
-                                appRouter.showDownloadDialog(selectedItems)
-                                selectedItemsIds = emptySet()
-                            }
-                        }
-                        else -> Unit
+    BackHandler(enabled = showSelectionTopBar) { clearSelection() }
+    val selectionBar = if (showSelectionTopBar) {
+        ContentSelectionTopBarOverrideState(
+            glass = if (glass) GlassSelectionChrome(
+                selectedItemsIds, order, cards, resolvedSourceTitle,
+            ) else null,
+            selectedCount = selectedItemsIds.size,
+            loadedSelectionCount = cards.size.takeIf { glass },
+            // Remote results need not exist in Room, which migration requires.
+            includeContextualActions = false,
+            isAllNonLocal = isAllNonLocal,
+            isSingleSelection = selectedItemsIds.size == 1,
+            onDeselect = { id ->
+                selectionMode = true
+                selectedItemsIds = selectedItemsIds - id
+            },
+            onDeselectAll = {
+                selectionMode = true
+                selectedItemsIds = emptySet()
+            },
+            supportedActions = buildSet {
+                add(SelectionAction.SHARE)
+                add(SelectionAction.FAVOURITE)
+                if (isAllNonLocal) add(SelectionAction.SAVE)
+            },
+            onClearSelection = ::clearSelection,
+            onActionClick = { action ->
+                when (action) {
+                    SelectionAction.SELECT_ALL -> {
+                        if (glass) hapticFeedback.performSelectionHapticFeedback()
+                        selectionMode = true
+                        selectedItemsIds = cards.keys
                     }
-                },
-            )
+                    SelectionAction.SHARE -> ShareHelper(context).shareContentLinks(selectedItems)
+                    SelectionAction.FAVOURITE -> appRouter.showSelectionCategories(selectedItems, feedback.takeIf { glass })
+                    SelectionAction.SAVE -> if (isAllNonLocal) appRouter.showDownloadDialog(selectedItems)
+                    else -> Unit
+                }
+                if (!glass && action in setOf(SelectionAction.SHARE, SelectionAction.FAVOURITE, SelectionAction.SAVE)) {
+                    clearSelection()
+                }
+            },
+        )
+    } else null
+    val motion = rememberGlassSelectionMotion(selectionBar)
+    val toolbar = motion.toolbar ?: selectionBar
+    val selectingGlass = toolbar?.glass != null
+    LaunchedEffect(selectingGlass) {
+        if (selectingGlass) {
+            viewModel.panels.closePreview()
+            viewModel.panels.setFilterOpen(false)
+            showFilterSheet = false
+        }
+    }
+    val topBarContent: @Composable () -> Unit = {
+        if (toolbar != null) {
+            MainSelectionTopChrome(toolbar, motion.headerModifier())
         } else {
                 SearchContentTopBar(
                     searchMode = searchMode,
@@ -894,7 +938,10 @@ fun AppSearchContentListRoute(
         }
     }
 
+    val rail = standaloneSelectionRail(settings)
     CompositionLocalProvider(
+        LocalSelectionRail provides rail,
+        LocalSelectionOverlay provides rememberCatalogueOverlay(selectingGlass),
         LocalLiquidGlassBackdrop provides resolvedGlassBackdrop,
         LocalLiquidGlassLayerBackdrop provides listLayerBackdrop,
     ) {
@@ -906,6 +953,7 @@ fun AppSearchContentListRoute(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .behindSelectionReview()
                         .then(liquidGlassSourceModifier),
                 ) {
                     KototoroContentListScreen(
@@ -920,51 +968,35 @@ fun AppSearchContentListRoute(
                         ),
                         sharedTransitionEnabled = sharedTransitionEnabled,
                         tvContentFocusRequester = cardFocus,
-                        modifier = Modifier.nestedScroll(nestedScrollConnection).then(
-                            if (visibleCards != null) Modifier.focusRequester(visibleCards).focusGroup() else Modifier,
-                        ),
+                        modifier = Modifier
+                            .selectionRailPadding(if (toolbar?.glass != null) rail else null)
+                            .nestedScroll(nestedScrollConnection)
+                            .then(
+                                if (visibleCards != null) Modifier.focusRequester(visibleCards).focusGroup() else Modifier,
+                            ),
                         onPrepareItemTransition = { _, _ -> },
                         onItemClick = itemClick@{ item ->
-                            if (selectedItemsIds.isNotEmpty()) {
+                            if (showSelectionTopBar) {
                                 hapticFeedback.performSelectionHapticFeedback()
-                                selectedItemsIds = if (item.id in selectedItemsIds) selectedItemsIds - item.id else selectedItemsIds + item.id
+                                selectedItemsIds = selectedItemsIds.toggleTitle(item.id, glass)
                             } else {
                                 openContentOrPreview(item)
                             }
                         },
                         onItemLongClick = { item ->
-                            selectedItemsIds = if (item.id in selectedItemsIds) selectedItemsIds - item.id else selectedItemsIds + item.id
+                            if (glass) selectionMode = true
+                            selectedItemsIds = selectedItemsIds.toggleTitle(item.id, glass)
                         },
                         onLoadMore = { viewModel.loadNextPage() },
                         onRefresh = { viewModel.onRefresh() },
-                        onClearSelection = { selectedItemsIds = emptySet() },
-                        onSelectionAction = { action ->
-                            when (action) {
-                                SelectionAction.SHARE -> {
-                                    ShareHelper(context).shareContentLinks(selectedItems)
-                                    selectedItemsIds = emptySet()
-                                    true
-                                }
-
-                                SelectionAction.FAVOURITE -> {
-                                    appRouter.showFavoriteDialog(selectedItems)
-                                    selectedItemsIds = emptySet()
-                                    true
-                                }
-
-                                SelectionAction.SAVE -> {
-                                    if (isAllNonLocal) {
-                                        appRouter.showDownloadDialog(selectedItems)
-                                        selectedItemsIds = emptySet()
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                }
-
-                                else -> false
+                        onClearSelection = ::clearSelection,
+                        onSelectionAction = { selectionBar?.onActionClick?.invoke(it) },
+                        rangeSelection = if (glass) {
+                            GlassListSelection(order, selectedItemsIds, selectionMode) { ids, active ->
+                                selectedItemsIds = ids
+                                selectionMode = active
                             }
-                        },
+                        } else null,
                         selectedItemsIds = selectedItemsIds,
                         showInlineSelectionTopBar = false,
                         onEmptyActionClick = viewModel.filterCoordinator::reset,
@@ -983,7 +1015,11 @@ fun AppSearchContentListRoute(
                 ) {
                     topBarContent()
                 }
-                if (isWideAdaptiveLayout) {
+                if (toolbar?.glass != null) {
+                    GlassSelectionToolbar(toolbar, motion)
+                }
+                SelectionFeedbackHost(feedback, paddingValues, selectingGlass)
+                if (isWideAdaptiveLayout && !selectingGlass) {
                     val navigationBottomPadding = paddingValues.calculateBottomPadding()
                     AnimatedVisibility(
                         visible = panels.filterOpen,

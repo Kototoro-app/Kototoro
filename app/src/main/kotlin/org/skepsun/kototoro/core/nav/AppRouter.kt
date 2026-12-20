@@ -903,7 +903,14 @@ class AppRouter(
     fun showFavoriteDialog(manga: Content) = showFavoriteDialog(setOf(manga))
 
     /** [onDismiss] runs once the dialog closes, whichever way, after its category changes were applied. */
-    fun showFavoriteDialog(manga: Collection<Content>, onDismiss: (() -> Unit)? = null) {
+    fun showFavoriteDialog(manga: Collection<Content>, onDismiss: (() -> Unit)? = null) =
+        showSelectionCategories(manga, null, onDismiss)
+
+    fun showSelectionCategories(
+        manga: Collection<Content>,
+        feedback: org.skepsun.kototoro.list.ui.compose.SelectionFeedback?,
+        onDismiss: (() -> Unit)? = null,
+    ) {
         if (manga.isEmpty()) {
             return
         }
@@ -911,6 +918,7 @@ class AppRouter(
         if (composeActivity != null) {
             val mangaList = manga.toList()
             val key = "favourite-dialog"
+            val report = feedback?.let { it::show }
             val dismiss: () -> Unit = {
                 composeActivity.dismissComposeModal(key)
                 onDismiss?.invoke()
@@ -920,11 +928,12 @@ class AppRouter(
                 if (single == null) {
                     FavoriteCategoryDialogRoute(
                         manga = mangaList,
+                        feedback = report,
                         onManageCategories = ::openFavoriteCategories,
                         onDismiss = dismiss,
                     )
                 } else {
-                    DuplicateAwareFavoriteDialog(single, dismiss)
+                    DuplicateAwareFavoriteDialog(single, dismiss, report)
                 }
             }
             return
@@ -932,7 +941,7 @@ class AppRouter(
     }
 
     @androidx.compose.runtime.Composable
-    private fun DuplicateAwareFavoriteDialog(single: Content, dismiss: () -> Unit) {
+    private fun DuplicateAwareFavoriteDialog(single: Content, dismiss: () -> Unit, feedback: ((org.skepsun.kototoro.favourites.domain.FavouriteSelectionChange) -> Unit)?) {
         val duplicateViewModel: org.skepsun.kototoro.migration.ui.duplicate.DuplicateFavouriteViewModel =
             androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(key = "dup-${single.id}")
         androidx.compose.runtime.LaunchedEffect(single.id) { duplicateViewModel.check(single) }
@@ -942,6 +951,7 @@ class AppRouter(
             found == null -> Unit
             found.isEmpty() || addAnyway.value -> FavoriteCategoryDialogRoute(
                 manga = listOf(single),
+                feedback = feedback,
                 onManageCategories = ::openFavoriteCategories,
                 onDismiss = dismiss,
             )

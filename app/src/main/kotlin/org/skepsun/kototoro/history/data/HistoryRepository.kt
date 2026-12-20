@@ -380,6 +380,18 @@ class HistoryRepository @Inject constructor(
         mangaRepository.gcChaptersCache()
     }
 
+    suspend fun deleteSelection(ids: Set<Long>): Pair<Int, ReversibleHandle> {
+        val changed = db.withTransaction {
+            val active = db.getHistoryDao().deleteSelectedHistory(ids)
+            mangaRepository.gcChaptersCache()
+            active
+        }
+        emitUnreadAll(changed.map { it.before.mangaId })
+        return changed.size to ReversibleHandle {
+            db.withTransaction { db.getHistoryDao().restoreSelectedHistory(changed) }
+        }
+    }
+
     suspend fun delete(ids: Collection<Long>): ReversibleHandle {
         db.withTransaction {
             for (id in ids) {
