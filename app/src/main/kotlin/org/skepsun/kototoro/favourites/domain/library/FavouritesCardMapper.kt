@@ -13,6 +13,8 @@ import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.ui.widgets.ChipModel
+import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
+import org.skepsun.kototoro.details.data.DetailsCoverChoice
 import org.skepsun.kototoro.list.domain.ContentListMapper
 import org.skepsun.kototoro.list.domain.deriveReadingStatus
 import org.skepsun.kototoro.list.domain.toReadingStatusOrNull
@@ -85,7 +87,11 @@ class FavouritesCardMapper @Inject constructor(
         val needsSourceLabel = slice.mode == ListMode.LIST || slice.mode == ListMode.DETAILED_LIST
         val sourcesByName = HashMap<String, ContentSource>(8)
         val sourceResolver: (String) -> ContentSource = { name -> sourcesByName.getOrPut(name) { createContentSource(name) } }
+        val coverChoices = settings.detailsCoverChoicesSnapshot()
         return rows.map { row ->
+            val chosenCover = row.chosenCoverUrl(coverChoices) {
+                it.trim().takeIfUsableImageUri()
+            }
             buildFavouriteCardModel(
                 FavouriteCardModelRequest(
                     row = row,
@@ -96,6 +102,7 @@ class FavouritesCardMapper @Inject constructor(
                     brokenTitle = brokenTitle,
                     tagTint = tagTint,
                     sourceResolver = sourceResolver,
+                    chosenCoverUrl = chosenCover,
                 ),
             )
         }
@@ -122,13 +129,14 @@ data class FavouriteCardModelRequest(
     val brokenTitle: String,
     val tagTint: (String) -> Int = { 0 },
     val sourceResolver: (String) -> ContentSource = { createContentSource(it) },
+    val chosenCoverUrl: String? = null,
 )
 
 /** Pure row -> card model mapping, unit-tested without Android (see `FavouritesCardMapperTest`). */
 internal fun buildFavouriteCardModel(request: FavouriteCardModelRequest): ContentListModel {
     val row = request.row
     val manga = row.toStubContent(request.brokenTitle, request.mode, request.sourceResolver)
-    val override = row.toDisplayOverride()
+    val override = row.toDisplayOverride(request.chosenCoverUrl)
     val trackingService = row.metadataTrackingService?.let { id ->
         ScrobblerService.entries.firstOrNull { it.id == id }
     }
@@ -201,13 +209,25 @@ internal fun buildFavouriteCardModel(request: FavouriteCardModelRequest): Conten
 }
 
 /**
- * Card override: the entity-level manual override first, the tracking site that owns the
- * display metadata authority as fallback — field by field, exactly like
- * `ContentListMapper.resolveDisplayOverride` did for the aggregate chain.
+ * Explicit detail-cover choices reuse the URLs already projected for this work.
+ * Automatic or unavailable choices leave the existing card fallback chain intact.
  */
-private fun FavouriteCardRow.toDisplayOverride(): ContentOverride? {
+internal fun FavouriteCardRow.chosenCoverUrl(
+    choices: Map<String, *>,
+    usable: (String) -> String? = { it.trim().takeIf(String::isNotEmpty) },
+): String? {
+    if (choices.isEmpty()) return null
+    val stored = displayMangaId?.let { choices[it.toString()] as? String }
+    return when (DetailsCoverChoice.fromStored(stored)) {
+        DetailsCoverChoice.AUTOMATIC -> null
+        DetailsCoverChoice.READING_SOURCE -> largeCoverUrl?.let(usable) ?: coverUrl?.let(usable)
+        DetailsCoverChoice.METADATA_PROVIDER -> metadataTrackingCoverUrl?.let(usable)
+    }
+}
+
+private fun FavouriteCardRow.toDisplayOverride(chosenCoverUrl: String?): ContentOverride? {
     val merged = ContentOverride(
-        coverUrl = overrideCoverUrl?.takeIf { it.isNotBlank() } ?: metadataTrackingCoverUrl,
+        coverUrl = chosenCoverUrl ?: overrideCoverUrl?.takeIf { it.isNotBlank() } ?: metadataTrackingCoverUrl,
         title = overrideTitle?.takeIf { it.isNotBlank() } ?: metadataTrackingTitle,
         contentRating = null,
     )

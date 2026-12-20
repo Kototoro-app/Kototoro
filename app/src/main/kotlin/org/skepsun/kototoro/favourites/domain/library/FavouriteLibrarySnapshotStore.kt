@@ -133,6 +133,7 @@ class FavouriteLibrarySnapshotStore @Inject constructor(
                 title = base.displayTitle.orEmpty(),
                 altTitle = base.displayAltTitle,
                 coverUrl = base.displayCoverUrl?.takeIf { it.isNotBlank() },
+                largeCoverUrl = base.displayLargeCoverUrl?.takeIf { it.isNotBlank() },
                 author = base.displayAuthor,
                 sourceName = base.displaySource.orEmpty(),
                 sourceGroupFlags = sourceGroupFlags(base),

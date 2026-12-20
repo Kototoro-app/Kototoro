@@ -56,6 +56,7 @@ data class FavouriteCardRow(
     val createdAt: Long,
     val updatedAt: Long,
     val cachedUnreadChapterCount: Int? = null,
+    val largeCoverUrl: String? = null,
 ) {
     val unreadChapterCount: Int? =
         cachedUnreadChapterCount ?: ReadingProgress.estimateUnreadChapters(progressPercent, progressTotalChapters)

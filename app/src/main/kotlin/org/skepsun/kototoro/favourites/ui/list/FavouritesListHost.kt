@@ -128,7 +128,8 @@ class FavouritesListHost internal constructor(
         libraryState,
         container.observeListModeWithTriggers(),
         container.libraryQuery,
-    ) { library, mode, query ->
+        container.detailsCoverChanges,
+    ) { library, mode, query, _ ->
         buildCards(library, mode, cardMapper, foldFolders = query.isBlank())
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -144,7 +145,8 @@ class FavouritesListHost internal constructor(
     val shelf: StateFlow<FavouritesShelfState> = combine(
         libraryState,
         container.isShelfEnabled,
-    ) { library, isEnabled ->
+        container.detailsCoverChanges,
+    ) { library, isEnabled, _ ->
         buildShelf(library, isEnabled, cardMapper)
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -209,7 +211,8 @@ class FavouritesListHost internal constructor(
     fun observeFolderCards(name: String): Flow<List<ContentGridModel>> = combine(
         libraryState,
         container.folderSortPrefs,
-    ) { library, folderPrefs ->
+        container.detailsCoverChanges,
+    ) { library, folderPrefs, _ ->
         val rawMembers = folderEntries(library).filterIsInstance<FavouriteFolderEntry.Folder>()
             .firstOrNull { it.name == name }?.ids.orEmpty()
         val pinnedIds = library.pinnedIdsByCategory[categoryId].orEmpty()

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.ProgressIndicatorMode
+import org.skepsun.kototoro.details.data.DetailsCoverChoice
 import org.skepsun.kototoro.list.domain.ReadingProgress
 import org.skepsun.kototoro.list.ui.compose.hasVisibleCardBadges
 import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
@@ -201,6 +202,52 @@ class FavouritesCardMapperTest {
             model.metadataTrackingService?.id,
             "the badge follows the authority regardless of the manual override",
         )
+    }
+
+    @Test
+    fun `explicit choices replace only the card cover in every display mode`() {
+        val tracker = ScrobblerService.entries.first()
+        val work = row(
+            overrideTitle = "Edited Title",
+            overrideCoverUrl = "https://manual/cover",
+            metadataTrackingService = tracker.id,
+            metadataTrackingCoverUrl = "https://tracker/cover",
+        ).copy(largeCoverUrl = "https://source/large")
+        for (mode in ListMode.entries) {
+            for ((choice, url) in listOf(
+                DetailsCoverChoice.READING_SOURCE to "https://source/large",
+                DetailsCoverChoice.METADATA_PROVIDER to "https://tracker/cover",
+                DetailsCoverChoice.AUTOMATIC to "https://manual/cover",
+            )) {
+                val model = buildFavouriteCardModel(
+                    request(source = work, mode = mode).copy(chosenCoverUrl = work.chosenCoverUrl(mapOf("101" to choice.name))),
+                )
+                assertEquals(url, model.coverUrl, "$mode / $choice")
+                assertEquals(work.entityId, model.id)
+                assertEquals("Edited Title", model.title)
+                assertEquals(tracker, model.metadataTrackingService)
+            }
+        }
+    }
+
+    @Test
+    fun `missing chosen cover falls back without changing the automatic order`() {
+        val work = row(coverUrl = "  ", metadataTrackingCoverUrl = "https://tracker/cover")
+        val sourceChoice = work.chosenCoverUrl(mapOf("101" to DetailsCoverChoice.READING_SOURCE.name))
+        assertNull(sourceChoice)
+        assertEquals(
+            "https://tracker/cover",
+            buildFavouriteCardModel(request(source = work).copy(chosenCoverUrl = sourceChoice)).coverUrl,
+        )
+
+        val source = row().copy(largeCoverUrl = "missing")
+        val regular = source.chosenCoverUrl(mapOf("101" to DetailsCoverChoice.READING_SOURCE.name)) {
+            it.takeUnless { it == "missing" }
+        }
+        assertEquals(source.coverUrl, regular)
+        assertNull(source.chosenCoverUrl(mapOf("101" to DetailsCoverChoice.METADATA_PROVIDER.name)))
+        assertNull(source.chosenCoverUrl(mapOf("1" to DetailsCoverChoice.READING_SOURCE.name)))
+        assertNull(source.chosenCoverUrl(mapOf("101" to "UNKNOWN")))
     }
 
     @Test

@@ -22,6 +22,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
@@ -4211,10 +4214,17 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     internal fun getDetailsCoverChoice(workId: Long): String? =
         detailsCoverPrefs.getString(workId.toString(), null)
 
+    private val detailsCoverChangeVersion = MutableStateFlow(0L)
+    internal val detailsCoverChanges = detailsCoverChangeVersion.asStateFlow()
+
+    internal fun detailsCoverChoicesSnapshot(): Map<String, *> = detailsCoverPrefs.all
+
     internal fun setDetailsCoverChoice(workId: Long, choice: String?) {
+        if (getDetailsCoverChoice(workId) == choice) return
         detailsCoverPrefs.edit {
             if (choice == null) remove(workId.toString()) else putString(workId.toString(), choice)
         }
+        detailsCoverChangeVersion.update { it + 1 }
     }
 
     // ==================== Video Intro/Outro Skip ====================
