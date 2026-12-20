@@ -373,6 +373,8 @@ class FavouritesContainerViewModel @Inject constructor(
         mode
     }
 
+    internal val detailsCoverChanges get() = settings.detailsCoverChanges
+
     // ------------------------------------------------------------ list actions
 
     /** Remove the selection (entity row ids) from favourites or from one category. */

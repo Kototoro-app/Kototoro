@@ -237,7 +237,8 @@ class MangaDatabaseDaoSmokeTest {
         try {
             db.getMangaDao().upsert(MangaEntity(
                 id = 1, title = "Work", altTitles = null, url = "1", publicUrl = "https://example.org/1",
-                rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,
+                rating = 0f, isNsfw = false, contentRating = null, coverUrl = "https://example.org/cover",
+                largeCoverUrl = "https://example.org/cover-large",
                 state = null, authors = null, source = "TEST",
             ))
             val category = db.getFavouriteCategoriesDao().insert(
@@ -246,7 +247,10 @@ class MangaDatabaseDaoSmokeTest {
             db.getFavouritesDao().upsert(FavouriteEntity(1, category, 0, false, 1, 0, 1))
             val favourites = db.getFavouriteLibraryReadDao().observeFavouriteCardBaseRows()
             val history = db.getHistoryLibraryReadDao().observeHistoryCardBaseRows()
-            assertNull(favourites.first().single().unreadChapterCount)
+            val firstCard = favourites.first().single()
+            assertEquals("https://example.org/cover", firstCard.displayCoverUrl)
+            assertEquals("https://example.org/cover-large", firstCard.displayLargeCoverUrl)
+            assertNull(firstCard.unreadChapterCount)
 
             fun chapter(id: Long, number: Float, volume: Int, branch: String?) =
                 ChapterEntity(id, 1, "Chapter $number", number, volume, "$id", null, 0, branch, "TEST", id.toInt())

@@ -44,6 +44,7 @@ abstract class FavouriteLibraryReadDao {
             m.title AS display_title,
             m.alt_title AS display_alt_title,
             m.cover_url AS display_cover_url,
+            m.large_cover_url AS display_large_cover_url,
             m.author AS display_author,
             m.source AS display_source,
             m.content_type AS display_content_type,
