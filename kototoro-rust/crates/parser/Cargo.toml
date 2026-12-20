@@ -1,0 +1,9 @@
+[package]
+name = "kototoro-parser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+quick-xml.workspace = true
+scraper.workspace = true

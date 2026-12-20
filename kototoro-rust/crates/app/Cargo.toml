@@ -1,0 +1,25 @@
+[package]
+name = "kototoro-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+eframe.workspace = true
+egui.workspace = true
+kototoro-cache.workspace = true
+kototoro-database.workspace = true
+kototoro-downloads.workspace = true
+kototoro-image-engine.workspace = true
+kototoro-manga.workspace = true
+kototoro-network.workspace = true
+kototoro-reader.workspace = true
+kototoro-settings.workspace = true
+kototoro-sources.workspace = true
+kototoro-ui.workspace = true
+tokio.workspace = true
+
+[target.'cfg(all(unix, not(target_os = "android"), not(target_os = "macos")))'.dependencies]
+eframe = { workspace = true, features = ["x11", "wayland"] }

@@ -1,0 +1,11 @@
+[package]
+name = "kototoro-database"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+kototoro-manga.workspace = true
+rusqlite.workspace = true

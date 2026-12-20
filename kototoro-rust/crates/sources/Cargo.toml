@@ -1,0 +1,20 @@
+[package]
+name = "kototoro-sources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+kototoro-manga.workspace = true
+kototoro-network.workspace = true
+kototoro-parser.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

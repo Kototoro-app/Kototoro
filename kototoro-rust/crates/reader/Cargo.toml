@@ -1,0 +1,9 @@
+[package]
+name = "kototoro-reader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kototoro-manga.workspace = true
+kototoro-settings.workspace = true

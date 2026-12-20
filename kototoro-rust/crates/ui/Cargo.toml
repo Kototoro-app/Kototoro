@@ -1,0 +1,11 @@
+[package]
+name = "kototoro-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+egui.workspace = true
+kototoro-manga.workspace = true
+kototoro-reader.workspace = true
+kototoro-settings.workspace = true

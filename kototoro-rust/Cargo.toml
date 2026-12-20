@@ -1,0 +1,62 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/manga",
+    "crates/settings",
+    "crates/cache",
+    "crates/database",
+    "crates/parser",
+    "crates/network",
+    "crates/image_engine",
+    "crates/reader",
+    "crates/downloads",
+    "crates/sources",
+    "crates/ui",
+    "crates/app",
+    "crates/android",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+url = { version = "2.5", features = ["serde"] }
+lru = "0.18"
+rusqlite = { version = "0.44", features = ["bundled"] }
+quick-xml = "0.41"
+scraper = "0.22"
+zip = { version = "9.0", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+tokio = { version = "1.42", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "io-util"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "deflate"] }
+async-trait = "0.1"
+egui = "0.31"
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts"] }
+tempfile = "3.14"
+
+# Local workspace crates
+kototoro-manga = { path = "crates/manga" }
+kototoro-settings = { path = "crates/settings" }
+kototoro-cache = { path = "crates/cache" }
+kototoro-database = { path = "crates/database" }
+kototoro-parser = { path = "crates/parser" }
+kototoro-network = { path = "crates/network" }
+kototoro-image-engine = { path = "crates/image_engine" }
+kototoro-reader = { path = "crates/reader" }
+kototoro-downloads = { path = "crates/downloads" }
+kototoro-sources = { path = "crates/sources" }
+kototoro-ui = { path = "crates/ui" }
+kototoro-app = { path = "crates/app" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
