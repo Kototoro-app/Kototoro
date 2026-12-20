@@ -3,3 +3,4 @@
 *.keystore
 *.apk
 *.tmp
+!build-apk.sh
