@@ -545,6 +545,11 @@ internal object NovelExcerptDateHelper {
 
 internal object NovelExcerptCardRenderer {
 
+    const val CARD_WIDTH_PX = 1080
+    const val CARD_MARGIN_PX = 96
+    const val IMAGE_MAX_WIDTH_PX = CARD_WIDTH_PX - CARD_MARGIN_PX * 2
+    const val IMAGE_MAX_HEIGHT_PX = 600
+
     fun calculateTotalPages(
         context: Context?,
         data: NovelExcerptData,
@@ -558,7 +563,7 @@ internal object NovelExcerptCardRenderer {
             typeface = tf
             textSize = 48f
         }
-        val lines = wrapLines(data.selectedText, paint, 888f)
+        val lines = wrapLines(data.selectedText, paint, IMAGE_MAX_WIDTH_PX.toFloat())
         val hasImage = data.imageBitmap != null || !data.imageUri.isNullOrBlank()
         val linesPerPage = if (hasImage) 6 else 12
         return maxOf(1, (lines.size + linesPerPage - 1) / linesPerPage)
@@ -571,8 +576,8 @@ internal object NovelExcerptCardRenderer {
         pageIndex: Int = 0,
         pageCount: Int = 1,
     ): ExcerptCardLayout {
-        val width = 1080
-        val margin = 96f
+        val width = CARD_WIDTH_PX
+        val margin = CARD_MARGIN_PX.toFloat()
         val contentWidth = width - margin * 2
         val activeBg = configuration.background.color ?: configuration.template.defaultBackgroundColor
         val backgroundInt = activeBg.toArgb()
@@ -605,7 +610,7 @@ internal object NovelExcerptCardRenderer {
             val aspect = img.width.toFloat() / img.height.toFloat()
             val maxAllowedHeight = when (configuration.template) {
                 NovelExcerptTemplate.SHADOW, NovelExcerptTemplate.INK_WHITE -> 500f
-                else -> 600f
+                else -> IMAGE_MAX_HEIGHT_PX.toFloat()
             }
             val targetW = contentWidth
             val targetH = targetW / aspect

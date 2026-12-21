@@ -329,4 +329,141 @@ class DecodePlannerTest {
         assertEquals(2, (croppedBudgetPlan as DecodePlan.SampledSingle).sampleSize)
         assertEquals(IntSize(1180, 1680), croppedBudgetPlan.targetSize)
     }
+
+    @Test
+    fun `allocator policy distinguishes CPU read, display-only and region tiles`() {
+        assertEquals(
+            DecodeAllocatorPolicy.SOFTWARE,
+            DecodeAllocatorPolicy.resolve(PixelUsage.CPU_READ_REQUIRED, allowHardware = true),
+        )
+        assertEquals(
+            DecodeAllocatorPolicy.SOFTWARE,
+            DecodeAllocatorPolicy.resolve(PixelUsage.CPU_READ_REQUIRED, allowHardware = false),
+        )
+        assertEquals(
+            DecodeAllocatorPolicy.HARDWARE,
+            DecodeAllocatorPolicy.resolve(PixelUsage.DISPLAY_ONLY, allowHardware = true),
+        )
+        assertEquals(
+            DecodeAllocatorPolicy.SOFTWARE,
+            DecodeAllocatorPolicy.resolve(PixelUsage.DISPLAY_ONLY, allowHardware = false),
+        )
+        assertEquals(
+            DecodeAllocatorPolicy.SOFTWARE,
+            DecodeAllocatorPolicy.resolve(PixelUsage.REGION_TILE, allowHardware = true),
+        )
+    }
+
+    @Test
+    fun `planner carries the resolved allocator policy for display and CPU-read pages`() {
+        val metadata = ImageSourceMetadata(size = IntSize(800, 1440), mimeType = "image/jpeg")
+        val resolved = RendererCapabilities.Resolved(maxDrawableWidthPx = 8192, maxDrawableHeightPx = 8192)
+
+        val displayPlan = planner.plan(
+            pageId = PageId(16L),
+            metadata = metadata,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            pixelUsage = PixelUsage.DISPLAY_ONLY,
+            capabilities = resolved,
+        ) as DecodePlan.Single
+        assertEquals(DecodeAllocatorPolicy.HARDWARE, displayPlan.allocatorPolicy)
+
+        val cpuReadPlan = planner.plan(
+            pageId = PageId(17L),
+            metadata = metadata,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            pixelUsage = PixelUsage.CPU_READ_REQUIRED,
+            capabilities = resolved,
+        ) as DecodePlan.Single
+        assertEquals(DecodeAllocatorPolicy.SOFTWARE, cpuReadPlan.allocatorPolicy)
+
+        val unknownCapabilitiesPlan = planner.plan(
+            pageId = PageId(18L),
+            metadata = metadata,
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            pixelUsage = PixelUsage.DISPLAY_ONLY,
+            capabilities = RendererCapabilities.Unknown,
+        ) as DecodePlan.Single
+        assertEquals(DecodeAllocatorPolicy.SOFTWARE, unknownCapabilitiesPlan.allocatorPolicy)
+    }
+
+    @Test
+    fun `region tile usage forces tiling even when the page fits a single bitmap`() {
+        val plan = planner.plan(
+            pageId = PageId(19L),
+            metadata = ImageSourceMetadata(size = IntSize(800, 1440)),
+            viewportWidth = 1080,
+            viewportHeight = 2400,
+            pixelUsage = PixelUsage.REGION_TILE,
+            capabilities = RendererCapabilities.Resolved(8192, 8192),
+        )
+        assertTrue(plan is DecodePlan.Tiled, "expected REGION_TILE to force Tiled, got $plan")
+    }
+
+    @Test
+    fun `64 MiB single-bitmap budget splits 4096 square from one extra row at the same scale`() {
+        val capabilities = RendererCapabilities.Resolved(16384, 16384)
+
+        val exactBudgetPlan = planner.plan(
+            pageId = PageId(20L),
+            metadata = ImageSourceMetadata(size = IntSize(4096, 4096)),
+            viewportWidth = 4096,
+            viewportHeight = 4096,
+            cameraScale = 1.0f,
+            capabilities = capabilities,
+            format = RasterFormat.ARGB_8888,
+        )
+        assertTrue(exactBudgetPlan is DecodePlan.Single, "expected 4096x4096 Single, got $exactBudgetPlan")
+        assertEquals(
+            TilePolicy.DEFAULT_WORKING_SET_COST_BUDGET_BYTES,
+            exactBudgetPlan.estimatedResidentCostBytes,
+        )
+
+        val oneRowOverPlan = planner.plan(
+            pageId = PageId(21L),
+            metadata = ImageSourceMetadata(size = IntSize(4096, 4097)),
+            viewportWidth = 4096,
+            viewportHeight = 4097,
+            cameraScale = 1.0f,
+            capabilities = capabilities,
+            format = RasterFormat.ARGB_8888,
+        )
+        assertTrue(oneRowOverPlan is DecodePlan.Tiled, "expected 4096x4097 Tiled, got $oneRowOverPlan")
+        assertEquals(1, (oneRowOverPlan as DecodePlan.Tiled).lod.sampleSize)
+    }
+
+    @Test
+    fun `8192 safety ceiling rejects one pixel beyond it at the same scale`() {
+        val capabilities = RendererCapabilities.Resolved(16384, 16384)
+
+        val withinCeiling = planner.plan(
+            pageId = PageId(22L),
+            metadata = ImageSourceMetadata(size = IntSize(8192, 1024)),
+            viewportWidth = 8192,
+            viewportHeight = 1024,
+            cameraScale = 1.0f,
+            capabilities = capabilities,
+        )
+        assertTrue(withinCeiling is DecodePlan.Single, "expected 8192x1024 Single, got $withinCeiling")
+        assertEquals(
+            IntSize(8192, 8192),
+            capabilities.effectiveLimits(
+                safetyLimitPx = TilePolicy.DEFAULT_SAFETY_DIMENSION_LIMIT_PX,
+            ),
+        )
+
+        val beyondCeiling = planner.plan(
+            pageId = PageId(23L),
+            metadata = ImageSourceMetadata(size = IntSize(8193, 1024)),
+            viewportWidth = 8193,
+            viewportHeight = 1024,
+            cameraScale = 1.0f,
+            capabilities = capabilities,
+        )
+        assertTrue(beyondCeiling is DecodePlan.Tiled, "expected 8193x1024 Tiled, got $beyondCeiling")
+        assertEquals(1, (beyondCeiling as DecodePlan.Tiled).lod.sampleSize)
+    }
 }
