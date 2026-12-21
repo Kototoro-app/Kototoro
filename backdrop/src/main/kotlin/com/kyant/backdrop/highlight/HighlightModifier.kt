@@ -1,6 +1,7 @@
 package com.kyant.backdrop.highlight
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
@@ -9,6 +10,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.node.DrawModifierNode
@@ -19,6 +21,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.fastCoerceAtMost
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.RuntimeShaderCacheImpl
 import com.kyant.backdrop.internal.RecordKey
 import com.kyant.backdrop.internal.ShapeProvider
@@ -107,7 +110,6 @@ internal class HighlightNode(
                 )
 
             highlightLayer.alpha = highlight.alpha
-            highlightLayer.blendMode = highlight.style.blendMode
 
             val recordKey = RecordKey(
                 size,
@@ -129,9 +131,27 @@ internal class HighlightNode(
 
                 configurePaint(highlight)
 
+                val cachedHighlight = (shapeProvider.innerShape as? CachedGlassShape)?.prepareHighlight(
+                    size, density, paint, highlight.blurRadius.toPx(),
+                )
+                // The tiles never overlap. Apply the rim blend to them individually so the
+                // layer can replay its drawing commands without a panel-sized buffer.
+                val tiled = cachedHighlight != null && (highlight.style.blendMode == BlendMode.Plus ||
+                    highlight.style.blendMode == BlendMode.SrcOver)
+                highlightLayer.compositingStrategy = if (tiled) {
+                    CompositingStrategy.ModulateAlpha
+                } else {
+                    CompositingStrategy.Auto
+                }
+                highlightLayer.blendMode = if (tiled) BlendMode.SrcOver else highlight.style.blendMode
+                paint.blendMode = if (tiled) highlight.style.blendMode else BlendMode.SrcOver
                 highlightLayer.record(safeSize) {
                     translate(1f, 1f) {
                         val canvas = drawContext.canvas
+                        if (cachedHighlight != null) {
+                            cachedHighlight(canvas)
+                            return@translate
+                        }
                         canvas.save()
                         canvas.clipOutline(outline, clipPath)
                         canvas.drawOutline(outline, paint)

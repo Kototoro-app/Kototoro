@@ -17,6 +17,7 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.internal.RecordKey
 import com.kyant.backdrop.internal.ShapeProvider
 import com.kyant.backdrop.internal.blur
@@ -106,7 +107,21 @@ internal class ShadowNode(
 
                 configurePaint(shadow)
 
+                val cachedShadow = (shapeProvider.innerShape as? CachedGlassShape)?.prepareShadow(
+                    size, density, paint, radius, offsetX, offsetY,
+                )
+                // The cached tiles already have their centres cut out. Only the path fallback
+                // needs a separate surface to keep its Clear operation off the artwork.
+                shadowLayer.compositingStrategy = if (cachedShadow != null) {
+                    CompositingStrategy.Auto
+                } else {
+                    CompositingStrategy.Offscreen
+                }
                 shadowLayer.record(shadowSize) {
+                    if (cachedShadow != null) {
+                        translate(radius * 2f, radius * 2f) { cachedShadow(drawContext.canvas) }
+                        return@record
+                    }
                     translate(radius * 2f + offsetX, radius * 2f + offsetY) {
                         val canvas = drawContext.canvas
                         canvas.drawOutline(outline, paint)
