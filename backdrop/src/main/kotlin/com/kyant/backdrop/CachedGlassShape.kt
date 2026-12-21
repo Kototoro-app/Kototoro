@@ -2,6 +2,7 @@ package com.kyant.backdrop
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -16,8 +17,10 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -58,6 +61,28 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
         corners.prepare(density)
         corners.clip(canvas, size, visibleHeightPx)
     }
+
+    /** Clips content to the cached continuous corner spandrels without a full-size path mask upload. */
+    fun clip(visibleHeightPxProvider: (() -> Float)? = null): Modifier =
+        Modifier
+            .graphicsLayer {
+                clip = true
+                shape = if (fits(size, this)) RectangleShape else original
+            }
+            .drawWithContent {
+                if (fits(size, this)) {
+                    val canvas = drawContext.canvas
+                    canvas.save()
+                    try {
+                        applyCornerClip(canvas, size, this, visibleHeightPxProvider?.invoke())
+                        drawContent()
+                    } finally {
+                        canvas.restore()
+                    }
+                } else {
+                    drawContent()
+                }
+            }
 
     /** Draws the cached hairline inside the corner-clipped surface using source-over blending. */
     fun foreground(hairline: Color): Modifier {

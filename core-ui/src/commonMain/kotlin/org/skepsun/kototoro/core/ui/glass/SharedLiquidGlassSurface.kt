@@ -45,6 +45,19 @@ private const val GlassStaticHighlightAngleDeg = 45f
 /** `vibrancy()`'s saturation, applied by the lens shader when a lens is drawn. */
 private const val GlassLensVibrancySaturation = 1.5f
 
+/**
+ * Wraps [base] so source-over glass surfaces render with [androidx.compose.ui.graphics.CompositingStrategy.Auto]
+ * instead of allocating a surface-sized offscreen FBO.
+ */
+fun autoCompositingBackdrop(base: Backdrop): Backdrop =
+    if (base.prefersAutoCompositing) {
+        base
+    } else {
+        object : Backdrop by base {
+            override val prefersAutoCompositing: Boolean get() = true
+        }
+    }
+
 @Composable
 fun SharedLiquidGlassSurface(
     backdrop: Backdrop,

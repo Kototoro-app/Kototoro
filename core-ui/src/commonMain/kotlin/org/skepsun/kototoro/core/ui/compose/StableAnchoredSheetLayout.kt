@@ -233,6 +233,10 @@ private class StableSheetState(
     val offset: Float
         get() = anchoredState.offset.takeIf(Float::isFinite) ?: hostHeightPx
 
+    /** Visible portion of the sheet above the bottom of the host, read in draw phase by clipped backdrops. */
+    val visibleHeightPx: Float
+        get() = (hostHeightPx - offset).coerceAtLeast(0f)
+
     val scrimAlpha: Float
         get() = if (hostHeightPx <= 0f) {
             0f
@@ -432,6 +436,8 @@ class StableSheetSlotScope internal constructor(
     val collapse: () -> Unit,
     /** Expanded beyond an available peek anchor, which can restore the header when dragged down. */
     val isExpandedPastPeek: Boolean = false,
+    /** Draw-phase reader for the sheet's visible height above the bottom of the host. */
+    val visibleHeightPxProvider: () -> Float = { Float.POSITIVE_INFINITY },
 )
 
 /**
@@ -514,6 +520,7 @@ fun StableAnchoredSheetLayout(
         snapshotFlow { state.hasAnchors }.first { it }
         state.open()
     }
+    val visibleHeightPxProvider = remember(state) { { state.visibleHeightPx } }
     val currentOnBackOverride = rememberUpdatedState(onBackOverride)
     PlatformBackHandler(
         onBack = {
@@ -595,6 +602,7 @@ fun StableAnchoredSheetLayout(
                         openExpanded = openExpanded,
                         target = state.anchoredState.targetValue,
                     ),
+                    visibleHeightPxProvider = visibleHeightPxProvider,
                 ),
             )
         }

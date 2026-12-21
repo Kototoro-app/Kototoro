@@ -89,10 +89,12 @@ RuntimeEffect, shaders and render effects from the original Skiko implementation
    10 -> 9 ms; home scrolling unchanged. Glass over vivid covers differs by at most 21/255 (the
    saturation now runs after the blur instead of before); the top bar differs by at most 3/255.
 
-5. `CachedGlassShape` lets the compact chapter panel reuse a fixed-radius Kyant rounded rectangle
-   without full-size path mask uploads or an offscreen foreground layer. It caches four small
-   corner spandrel clip paths (`ClipOp.Difference`, skipping bottom corners while clipped below the
-   viewport) plus small nine-patch alpha masks for the hairline border, highlight and shadow, while
+5. `CachedGlassShape` lets large fixed-radius glass surfaces (such as the compact chapter panel,
+   reader options/chapter sheets, search filter overlays, glass menus, and details summary cards)
+   reuse a Kyant rounded rectangle without full-size path mask uploads or an offscreen foreground
+   layer. It caches four small corner spandrel clip paths (`ClipOp.Difference`, skipping bottom
+   corners while clipped below the viewport, also exposed via `clip(...)` for sibling-content
+   surfaces) plus small nine-patch alpha masks for the hairline border, highlight and shadow, while
    keeping the original outline for the lens and for sizes where Kyant compresses the corners.
    Artwork, text and the directional highlight shader stay live. Because the foreground and hairline
    use ordinary source-over drawing inside the corner clip, surfaces whose backdrop sets
