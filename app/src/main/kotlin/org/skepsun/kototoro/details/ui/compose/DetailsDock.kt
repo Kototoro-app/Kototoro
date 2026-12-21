@@ -62,6 +62,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -70,6 +71,7 @@ import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.adaptive.tvSliderDpad
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -1256,25 +1258,66 @@ internal fun DetailsDockActionButton(
         label = "detailsDockSelectionContentColor",
     )
     val shape = RoundedCornerShape(if (modernStyle) 18.dp else 16.dp)
-    // A tab only gets a 42 dp slot in the dock, but Material3 pulls every icon button out to its
-    // 48 dp touch target, so the button overflowed its slot and the dock clipped it back: the focus
-    // outline is drawn on the button's own edge and therefore fell entirely outside that clip, which
-    // is why these three tabs never showed a ring on the remote. Capping the minimum keeps the
-    // button - and its ring - exactly on the slot the dock lays out.
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides DockActionButtonSize) {
-        IconButton(
-            onClick = onClick,
+    if (modernStyle && LocalInterfaceStyle.current == InterfaceStyle.IOS) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val pressAlphaState = animateFloatAsState(
+            targetValue = if (isPressed) 0.14f else 0f,
+            animationSpec = tween(durationMillis = if (isPressed) 80 else 160),
+            label = "detailsDockPressAlpha",
+        )
+        val pressTint = MaterialTheme.colorScheme.onSurface
+        // Use Compose-driven press feedback on the iOS glass dock instead of Material's
+        // RenderThread RippleDrawable, whose +1.7 ms asynchronous redraw callback preempts
+        // normal 4-6 ms UI frames on 120 Hz displays with Frame skipped: AlreadyDrawn.
+        Box(
             modifier = Modifier
                 .padding(end = spacingAfter)
                 .width(DockActionButtonSize)
                 .height(DockActionButtonSize)
-                .tvIconButtonRing(shape),
+                .tvIconButtonRing(shape)
+                .clip(shape)
+                .drawBehind {
+                    val alpha = pressAlphaState.value
+                    if (alpha > 0f) {
+                        drawRect(pressTint.copy(alpha = alpha))
+                    }
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = rememberSafePainter(iconRes),
                 contentDescription = contentDescription,
                 tint = contentColor,
             )
+        }
+    } else {
+        // A tab only gets a 42 dp slot in the dock, but Material3 pulls every icon button out to its
+        // 48 dp touch target, so the button overflowed its slot and the dock clipped it back: the focus
+        // outline is drawn on the button's own edge and therefore fell entirely outside that clip, which
+        // is why these three tabs never showed a ring on the remote. Capping the minimum keeps the
+        // button - and its ring - exactly on the slot the dock lays out.
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides DockActionButtonSize) {
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier
+                    .padding(end = spacingAfter)
+                    .width(DockActionButtonSize)
+                    .height(DockActionButtonSize)
+                    .tvIconButtonRing(shape),
+            ) {
+                Icon(
+                    painter = rememberSafePainter(iconRes),
+                    contentDescription = contentDescription,
+                    tint = contentColor,
+                )
+            }
         }
     }
 }

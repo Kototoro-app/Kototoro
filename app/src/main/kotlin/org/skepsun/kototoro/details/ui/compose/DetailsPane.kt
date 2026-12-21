@@ -17,12 +17,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
@@ -31,6 +36,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.chapters.LocalChapterDirectoryMeasureHeightFractionProvider
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.BottomClippedBackdrop
@@ -56,13 +63,44 @@ import org.skepsun.kototoro.details.ui.pager.pages.PagesViewModel
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.ui.PageSaveHelper
 
+private val CompactPanelShape = CachedGlassShape(RoundedRectangle(28.dp))
+
 internal const val DETAILS_PANE_PRESS_FEEDBACK_ENABLED = false
 
 internal fun chapterPanelEffectInputScale(qualityScale: Float): Float =
     if (qualityScale == BackdropQuality.QUALITY) 1f else 0.5f
 
+internal fun compactChapterPanelBackdrop(
+    base: Backdrop,
+    visibleHeightProvider: () -> Float,
+): Backdrop = object : Backdrop by base, BottomClippedBackdrop {
+    override val visibleHeightPx: Float get() = visibleHeightProvider().coerceAtLeast(0f)
+    override val effectInputScale: Float get() = chapterPanelEffectInputScale(BackdropQuality.inputScale)
+    override val prefersAutoCompositing: Boolean get() = true
+}
+
 internal fun compactChapterPanelReveal(expansionProgress: Float): Float =
     ((easedOpacityProgress(expansionProgress) - 0.04f) / 0.28f).coerceIn(0f, 1f)
+
+internal const val COMPACT_PANEL_STAGE_UNMEASURED = 0
+internal const val COMPACT_PANEL_STAGE_SHELL = 1
+internal const val COMPACT_PANEL_STAGE_INITIAL_ROWS = 2
+internal const val COMPACT_PANEL_STAGE_FULL = 3
+
+internal fun shouldPreMeasureCompactChapterPanel(
+    panelExpanding: Boolean,
+    stage: Int,
+): Boolean = panelExpanding && stage >= COMPACT_PANEL_STAGE_SHELL
+
+internal fun compactChapterPanelMeasureHeightFraction(
+    stage: Int,
+    panelVisible: Boolean,
+): Float = when {
+    panelVisible || stage >= COMPACT_PANEL_STAGE_FULL -> 1f
+    stage == COMPACT_PANEL_STAGE_INITIAL_ROWS -> 0.34f
+    stage == COMPACT_PANEL_STAGE_SHELL -> 0f
+    else -> 0f
+}
 
 internal fun shouldCacheCompactSummary(
     captureEdge: Boolean,
@@ -167,7 +205,13 @@ internal fun DetailsPaneContent(
         76.dp
     }
     val useCompactPaneSurfaceTint = showCollapsedHandle
-    val paneShape = RoundedRectangle(28.dp)
+    // The compact glass panel is almost screen-sized even when only its top edge is visible.
+    // Reuse the continuous corner coverage across manga visits without caching the live panel.
+    val paneShape = if (showCollapsedHandle && isModernDetailsDockEnabled) {
+        CompactPanelShape
+    } else {
+        RoundedRectangle(28.dp)
+    }
     val paneGlassStyle = if (useCompactPaneSurfaceTint || !showCollapsedHandle) {
         GlassDefaults.prominentStyle()
     } else {
@@ -179,19 +223,60 @@ internal fun DetailsPaneContent(
     val panelBackdrop = remember(dockBackdrop, showCollapsedHandle, detailsPaneState, panelTopPaddingPx) {
         if (showCollapsedHandle && dockBackdrop != null) {
             // Read quality while resolving the effect so an open sheet follows preference changes.
-            object : Backdrop by dockBackdrop, BottomClippedBackdrop {
-                override val visibleHeightPx get() = (detailsPaneState.visibleHeightPx - panelTopPaddingPx).coerceAtLeast(0f)
-                override val effectInputScale get() = chapterPanelEffectInputScale(BackdropQuality.inputScale)
+            compactChapterPanelBackdrop(dockBackdrop) {
+                detailsPaneState.visibleHeightPx - panelTopPaddingPx
             }
         } else {
             dockBackdrop
         }
     }
-    val panelVisible by remember(showCollapsedHandle, isModernDetailsDockEnabled, sheetExpansionProgressProvider) {
+    val panelVisibleState = remember(showCollapsedHandle, isModernDetailsDockEnabled, sheetExpansionProgressProvider) {
         derivedStateOf {
             !showCollapsedHandle || !isModernDetailsDockEnabled ||
                 compactChapterPanelReveal(sheetExpansionProgressProvider()) > 0f
         }
+    }
+    val panelVisible by panelVisibleState
+    val panelExpandingState = remember(showCollapsedHandle, isModernDetailsDockEnabled, sheetExpansionProgressProvider) {
+        derivedStateOf {
+            !showCollapsedHandle || !isModernDetailsDockEnabled ||
+                sheetExpansionProgressProvider() > 0f
+        }
+    }
+    val panelExpanding by panelExpandingState
+    val revealStageState = remember(showCollapsedHandle, isModernDetailsDockEnabled) {
+        mutableIntStateOf(
+            if (showCollapsedHandle && isModernDetailsDockEnabled) {
+                COMPACT_PANEL_STAGE_UNMEASURED
+            } else {
+                COMPACT_PANEL_STAGE_FULL
+            },
+        )
+    }
+    LaunchedEffect(panelVisible) {
+        if (panelVisible && revealStageState.intValue < COMPACT_PANEL_STAGE_FULL) {
+            revealStageState.intValue = COMPACT_PANEL_STAGE_FULL
+        }
+    }
+    LaunchedEffect(panelExpanding) {
+        if (!panelExpanding || revealStageState.intValue >= COMPACT_PANEL_STAGE_FULL) return@LaunchedEffect
+        // Step through shell -> initial rows -> full grid during the ~50 ms pre-reveal spring
+        // frames (while the panel is still invisible and unplaced), keeping manga entry untouched.
+        withFrameNanos { }
+        if (revealStageState.intValue < COMPACT_PANEL_STAGE_SHELL) {
+            revealStageState.intValue = COMPACT_PANEL_STAGE_SHELL
+        }
+        withFrameNanos { }
+        if (revealStageState.intValue < COMPACT_PANEL_STAGE_INITIAL_ROWS) {
+            revealStageState.intValue = COMPACT_PANEL_STAGE_INITIAL_ROWS
+        }
+        withFrameNanos { }
+        if (revealStageState.intValue < COMPACT_PANEL_STAGE_FULL) {
+            revealStageState.intValue = COMPACT_PANEL_STAGE_FULL
+        }
+    }
+    val measureHeightFractionProvider = remember(panelVisibleState, revealStageState) {
+        { compactChapterPanelMeasureHeightFraction(revealStageState.intValue, panelVisibleState.value) }
     }
     val actionsRow: @Composable (Modifier) -> Unit = { actionsModifier ->
         DetailsPaneActionsRow(
@@ -247,11 +332,20 @@ internal fun DetailsPaneContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .layout { measurable, constraints ->
-                        // Keep the pager's composition and scroll state across collapse. A fully
-                        // transparent panel needs neither grid measurement nor a placed glass layer.
-                        if (panelVisible) {
+                        // Keep the pager's composition and scroll state across collapse. Stay
+                        // unmeasured while collapsed at rest, pre-measure progressively during the
+                        // invisible pre-reveal frames, and place only once reveal opacity is > 0.
+                        if (panelVisibleState.value) {
                             val panel = measurable.measure(constraints)
                             layout(panel.width, panel.height) { panel.place(0, 0) }
+                        } else if (
+                            shouldPreMeasureCompactChapterPanel(
+                                panelExpanding = panelExpandingState.value,
+                                stage = revealStageState.intValue,
+                            )
+                        ) {
+                            measurable.measure(constraints)
+                            layout(constraints.maxWidth, constraints.maxHeight) {}
                         } else {
                             layout(constraints.maxWidth, constraints.maxHeight) {}
                         }
@@ -271,6 +365,9 @@ internal fun DetailsPaneContent(
                                     translationY = with(density) {
                                         (18.dp * (1f - modernPanelRevealProgress)).toPx()
                                     }
+                                    if (showCollapsedHandle) {
+                                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                                    }
                                 }
                         } else {
                             Modifier
@@ -288,53 +385,57 @@ internal fun DetailsPaneContent(
                 if (LocalDetailsReveal.current != null && !panelVisible &&
                     LocalNavAnimatedVisibilityScope.current?.transition?.currentState == EnterExitState.PreEnter
                 ) return@GlassSurface
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
+                CompositionLocalProvider(
+                    LocalChapterDirectoryMeasureHeightFractionProvider provides measureHeightFractionProvider,
                 ) {
-                    Column(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
                     ) {
-                        if (!isModernDetailsDockEnabled) {
-                            actionsRow(Modifier)
-                        }
-                        Box(
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                                .fillMaxWidth(),
                         ) {
-                            ChaptersPagesTabsContent(
-                                viewModel = viewModel,
-                                pagesViewModel = pagesViewModel,
-                                bookmarksViewModel = bookmarksViewModel,
-                                settings = settings,
-                                appRouter = appRouter,
-                                pageSaveHelper = pageSaveHelper,
-                                metadataChapterTabs = metadataChapterTabs,
-                                readingChapterTabs = readingChapterTabs,
-                                onSelectMetadataChapterTab = onSelectMetadataChapterTab,
-                                onSelectReadingChapterTab = onSelectReadingChapterTab,
-                                onChooseReadingSource = onChooseReadingSource,
-                                isMergeRepeatedChapters = isMergeRepeatedChapters,
-                                selectedTabId = resolveDetailsTabSelection(selectedTabId, availableTabIds),
-                                showTabStrip = false,
-                                // The wide pane's ReadDock owns initial TV focus.
-                                requestInitialFocus = showCollapsedHandle,
-                                isSheetFullyExpanded = isSheetFullyExpanded,
-                                isChapterListScrollEnabled = true,
-                                handleSelectionBackPressInternally = !showCollapsedHandle,
-                                detailsPaneState = if (showCollapsedHandle) detailsPaneState else null,
-                                pageThumbnailAspectRatio = pageThumbnailAspectRatio,
-                                chapterQuery = chapterQuery,
-                                isChapterSearchVisible = isChapterSearchVisible,
-                                onChapterQueryChange = onChapterQueryChange,
-                                onChapterSelectionStateChange = detailsPaneState::onChapterSelectionStateChanged,
-                                onSelectedTabIdChange = { tabId ->
-                                    val resolvedTab = resolveDetailsTabSelection(tabId, availableTabIds)
-                                    onSelectedTabIdChange(resolvedTab)
-                                },
-                            )
+                            if (!isModernDetailsDockEnabled) {
+                                actionsRow(Modifier)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                ChaptersPagesTabsContent(
+                                    viewModel = viewModel,
+                                    pagesViewModel = pagesViewModel,
+                                    bookmarksViewModel = bookmarksViewModel,
+                                    settings = settings,
+                                    appRouter = appRouter,
+                                    pageSaveHelper = pageSaveHelper,
+                                    metadataChapterTabs = metadataChapterTabs,
+                                    readingChapterTabs = readingChapterTabs,
+                                    onSelectMetadataChapterTab = onSelectMetadataChapterTab,
+                                    onSelectReadingChapterTab = onSelectReadingChapterTab,
+                                    onChooseReadingSource = onChooseReadingSource,
+                                    isMergeRepeatedChapters = isMergeRepeatedChapters,
+                                    selectedTabId = resolveDetailsTabSelection(selectedTabId, availableTabIds),
+                                    showTabStrip = false,
+                                    // The wide pane's ReadDock owns initial TV focus.
+                                    requestInitialFocus = showCollapsedHandle,
+                                    isSheetFullyExpanded = isSheetFullyExpanded,
+                                    isChapterListScrollEnabled = true,
+                                    handleSelectionBackPressInternally = !showCollapsedHandle,
+                                    detailsPaneState = if (showCollapsedHandle) detailsPaneState else null,
+                                    pageThumbnailAspectRatio = pageThumbnailAspectRatio,
+                                    chapterQuery = chapterQuery,
+                                    isChapterSearchVisible = isChapterSearchVisible,
+                                    onChapterQueryChange = onChapterQueryChange,
+                                    onChapterSelectionStateChange = detailsPaneState::onChapterSelectionStateChanged,
+                                    onSelectedTabIdChange = { tabId ->
+                                        val resolvedTab = resolveDetailsTabSelection(tabId, availableTabIds)
+                                        onSelectedTabIdChange(resolvedTab)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
