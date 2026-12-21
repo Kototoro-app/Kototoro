@@ -2611,6 +2611,13 @@
     <string name="video_subtitle_off">關閉</string>
     <string name="video_subtitle_embedded">內嵌字幕</string>
     <string name="video_subtitle_external">外掛字幕</string>
+    <string name="video_subtitle_local">本機檔案</string>
+    <string name="video_subtitle_local_fallback">本機字幕</string>
+    <string name="video_subtitle_pick_local">選擇本機字幕檔案</string>
+    <string name="video_subtitle_local_torrent_unsupported">種子播放不支援選擇本機字幕</string>
+    <string name="video_subtitle_file_unreadable">無法讀取所選字幕檔案</string>
+    <string name="video_subtitle_file_empty">所選字幕檔案為空</string>
+    <string name="video_subtitle_unsupported_file">不支援的字幕檔案，請選擇 .vtt 或 .srt 檔案</string>
     <string name="video_subtitle_track">字幕軌道</string>
     <string name="video_super_resolution">超分辨率</string>
     <string name="video_super_resolution_advanced">高級</string>

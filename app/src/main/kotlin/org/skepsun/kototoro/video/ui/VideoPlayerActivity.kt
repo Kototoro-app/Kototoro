@@ -140,6 +140,8 @@ import org.skepsun.kototoro.video.player.VideoStreamSizeProbe
 import org.skepsun.kototoro.video.player.withPlaybackInterceptor
 import org.skepsun.kototoro.video.player.isAniyomiLocalHlsProxyUrl
 import org.skepsun.kototoro.video.player.VideoPlayerEngine
+import org.skepsun.kototoro.video.player.LocalSubtitleFileLoader
+import org.skepsun.kototoro.video.player.LocalSubtitleImportResult
 import org.skepsun.kototoro.video.data.VideoLocalCacheProxy
 import org.skepsun.kototoro.video.data.VideoCache
 import org.skepsun.kototoro.video.data.VideoEpisodeTimingStore
@@ -171,6 +173,7 @@ import org.skepsun.kototoro.video.domain.SubtitleSelectionResult
 import org.skepsun.kototoro.video.domain.SubtitleSessionController
 import org.skepsun.kototoro.video.domain.buildSubtitleDisplayNames
 import org.skepsun.kototoro.video.domain.resolveSubtitleLineByUniqueHost
+import org.skepsun.kototoro.video.domain.mergeLocalSubtitleTracks
 import org.skepsun.kototoro.video.domain.toCloudstreamPlaybackSubtitle
 import org.skepsun.kototoro.video.domain.toPlaybackSubtitle
 import org.skepsun.kototoro.video.domain.toPlaybackSubtitles
@@ -320,6 +323,43 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val completion: CompletableDeferred<SubtitleSelectionResult>,
     )
 
+    private data class LocalSubtitlePickerRequest(
+        val mediaUrl: String?,
+        val chapterId: Long?,
+        val wasPlaying: Boolean,
+        val playbackSpeed: Float,
+        val previousManualSelection: ManualSubtitleSelection?,
+        val previousSelectedTrackId: String?,
+    )
+
+    private sealed interface LocalSubtitlePhase {
+        data object Idle : LocalSubtitlePhase
+        data class Picking(val request: LocalSubtitlePickerRequest) : LocalSubtitlePhase
+        data class Loading(val request: LocalSubtitlePickerRequest) : LocalSubtitlePhase
+        data class Applying(
+            val request: LocalSubtitlePickerRequest,
+            val track: PlaybackSubtitle,
+        ) : LocalSubtitlePhase
+    }
+
+    private data class LocalSubtitleState(
+        val selectedTrack: PlaybackSubtitle? = null,
+        val phase: LocalSubtitlePhase = LocalSubtitlePhase.Idle,
+    ) {
+        val request: LocalSubtitlePickerRequest?
+            get() = when (val current = phase) {
+                LocalSubtitlePhase.Idle -> null
+                is LocalSubtitlePhase.Picking -> current.request
+                is LocalSubtitlePhase.Loading -> current.request
+                is LocalSubtitlePhase.Applying -> current.request
+            }
+
+        val pendingTrack: PlaybackSubtitle?
+            get() = (phase as? LocalSubtitlePhase.Applying)?.track
+
+        val inFlight: Boolean get() = phase != LocalSubtitlePhase.Idle
+    }
+
     private enum class PlayerUiState {
         Hidden,
         ControlsVisible,
@@ -398,6 +438,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var pendingExternalAudio: List<eu.kanade.tachiyomi.animesource.model.Track> = emptyList()
     private lateinit var subtitleSessionController: SubtitleSessionController
     private var pendingSubtitleReload: PendingSubtitleReload? = null
+    private var localSubtitleState = LocalSubtitleState()
+    private var localSubtitlePickerJob: Job? = null
     private lateinit var playerView: PlayerView
     private lateinit var enhancementView: EnhancedVideoSurfaceView
     private var enhancementVideoSurface: Surface? = null
@@ -418,6 +460,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var superResolutionDialogVisible by mutableStateOf(false)
     private var superResolutionDialogVersion by mutableStateOf(0)
     private var dlnaDialogState by mutableStateOf<DlnaDeviceDialogState?>(null)
+    private val localSubtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        onLocalSubtitlePickerResult(uri)
+    }
     private val subtitleFontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
@@ -686,6 +731,14 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         SubtitleSelectionResult.Failed(message ?: getString(R.string.video_subtitle_load_failed)),
                     )
                     pendingSubtitleReload = null
+                }
+                if (localSubtitleState.pendingTrack?.id == trackId) {
+                    // The picker flow sees the failed selection or failed id and rolls back.
+                    return@runOnUiThread
+                }
+                if (localSubtitleState.selectedTrack?.id == trackId) {
+                    removeFailedSelectedLocalSubtitle(trackId)
+                    return@runOnUiThread
                 }
                 val state = subtitleSessionController.state.value
                 if (state.selectedTrackId == trackId || state.pendingTrackId == trackId) {
@@ -1081,6 +1134,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                 state = buildSubtitleSettingsDialogState(),
                                 onDismissRequest = { subtitleSettingsDialogVisible = false },
                                 onSubtitleTrackSelected = ::selectSubtitleTrack,
+                                onPickLocalSubtitle = ::startLocalSubtitlePicker,
                                 onStyleChanged = { newState ->
                                     appSettings.videoSubtitleFontSize = newState.fontSizeSp
                                     appSettings.videoSubtitleBold = newState.bold
@@ -2061,13 +2115,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         )
                         pendingExternalAudio = audios
                     } else {
-                        pendingExternalSubtitles = emptyList()
+                        updateExternalSubtitleCatalog(emptyList())
                         pendingExternalAudio = emptyList()
                     }
                 }
             }.onFailure { e ->
                 Log.w("VideoPlayerActivity", "Failed to resolve local external tracks for $localUrl", e)
-                pendingExternalSubtitles = emptyList()
+                updateExternalSubtitleCatalog(emptyList())
                 pendingExternalAudio = emptyList()
             }
             currentVideoSource = manga?.source ?: source
@@ -2236,7 +2290,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                     if (page != null) {
                                         val streamUrl = repo.getPageUrl(page)
                                         val streamHeaders = mergeHeaders(repo.getRequestHeaders(), page.headers)
-                                        pendingExternalSubtitles = emptyList()
+                                        updateExternalSubtitleCatalog(emptyList())
                                         pendingExternalAudio = emptyList()
                                         Log.d(
                                             "VideoPlayerActivity",
@@ -2468,10 +2522,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         externalTrackLoadingJob?.cancel()
         playbackHealthCheckGeneration++
         if (isTorrent) {
+            abortLocalSubtitleRequestForMediaChange()
             startTorrentPlayback(url, source, headers, startMs)
             return
         }
         if (currentMediaUrl != url) {
+            abortLocalSubtitleRequestForMediaChange()
             torrentStreamService.release(currentMediaUrl)
             failedExternalSubtitleIds.clear()
         }
@@ -2575,7 +2631,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val requestId = "${++playbackRequestGeneration}:${playUrl.hashCode()}"
         val mediaKind = normalized.mediaKind.takeUnless { dynamicCloudstreamPlaylistUrl != null }
             ?: PlaybackMediaKind.HLS
-        val selectedSubtitles = pendingExternalSubtitles.map { track ->
+        val externalTracks = if (attachExternalSubtitles) {
+            mergeLocalSubtitleTracks(
+                pendingExternalSubtitles,
+                currentUserLocalSubtitleTracks(),
+            )
+        } else {
+            pendingExternalSubtitles
+        }
+        val selectedSubtitles = externalTracks.map { track ->
             val uri = track.uri?.toString()
             if (hostedStream != null && uri != null && AniyomiHostedStream.isPlaceholder(uri)) {
                 track.copy(uri = Uri.parse(hostedStream.rewrite(uri)))
@@ -3023,7 +3087,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         failedCloudstreamMirrors.clear()
         cloudstreamPlaybackLinks.clear()
         currentVideoIndex = 0
-        pendingExternalSubtitles = emptyList()
+        pendingExternalSubtitles = mergeLocalSubtitleTracks(
+            emptyList(),
+            currentUserLocalSubtitleTracks(),
+        )
         pendingExternalAudio = emptyList()
         updateQualityButtonVisibility()
         val videosByUrl = LinkedHashMap<String, Video>()
@@ -3696,12 +3763,23 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         autoSelectTracksByLanguage()
     }
 
+    private fun currentUserLocalSubtitleTracks(): List<PlaybackSubtitle> =
+        listOfNotNull(localSubtitleState.pendingTrack, localSubtitleState.selectedTrack)
+
+    private fun subtitlePanelIndexFor(trackId: String?, tracks: List<PlaybackSubtitle>): Int {
+        if (trackId == null) return 0
+        return tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.plus(1) ?: 0
+    }
+
     private fun updateExternalSubtitleCatalog(tracks: List<PlaybackSubtitle>) {
         val associated = resolveSubtitleLineByUniqueHost(
             tracks.distinctBy(PlaybackSubtitle::id),
             availableVideos.map { it.videoUrl to it.videoTitle },
         )
-        pendingExternalSubtitles = associated
+        pendingExternalSubtitles = mergeLocalSubtitleTracks(
+            associated,
+            currentUserLocalSubtitleTracks(),
+        )
         if (::subtitleSessionController.isInitialized) {
             subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
             subtitleSessionController.updateExternalTracks(
@@ -3711,6 +3789,338 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             )
         }
         subtitleCatalogVersion++
+    }
+
+    private fun startLocalSubtitlePicker() {
+        if (localSubtitleState.inFlight) return
+        val player = videoPlayer ?: run {
+            showPlayerMessage(R.string.video_subtitle_load_failed)
+            return
+        }
+        val mediaUrl = currentMediaUrl
+        if (mediaUrl.isNullOrBlank()) {
+            showPlayerMessage(R.string.video_subtitle_load_failed)
+            return
+        }
+        if (mediaUrl.isTorrentLocator()) {
+            showPlayerMessage(R.string.video_subtitle_local_torrent_unsupported)
+            return
+        }
+        val request = LocalSubtitlePickerRequest(
+            mediaUrl = mediaUrl,
+            chapterId = currentReaderStateOrIntent()?.chapterId,
+            wasPlaying = player.player.playWhenReady,
+            playbackSpeed = player.player.playbackParameters.speed,
+            previousManualSelection = userManualSubtitleSelection,
+            previousSelectedTrackId = subtitleSessionController.state.value.selectedTrackId
+                ?: player.getSubtitleTracks().firstOrNull { it.isSelected }?.id,
+        )
+        localSubtitleState = localSubtitleState.copy(phase = LocalSubtitlePhase.Picking(request))
+        subtitleSettingsDialogVisible = false
+        lastPipParams = null
+        refreshPipParams()
+        try {
+            localSubtitlePicker.launch(arrayOf("*/*"))
+        } catch (error: Exception) {
+            Log.w("VideoPlayerActivity", "Could not launch local subtitle picker", error)
+            clearLocalSubtitleInFlight()
+            showPlayerMessage(R.string.video_subtitle_file_unreadable)
+        }
+    }
+
+    private fun onLocalSubtitlePickerResult(uri: Uri?) {
+        val request = (localSubtitleState.phase as? LocalSubtitlePhase.Picking)?.request ?: return
+        if (!isActiveLocalSubtitleRequest(request)) {
+            if (localSubtitleState.request === request) clearLocalSubtitleInFlight()
+            return
+        }
+        if (uri == null) {
+            restorePlaybackAfterLocalSubtitlePicker(request, restoreSpeed = false)
+            clearLocalSubtitleInFlight()
+            return
+        }
+        localSubtitleState = localSubtitleState.copy(phase = LocalSubtitlePhase.Loading(request))
+        val fallbackLabel = getString(R.string.video_subtitle_local_fallback)
+        localSubtitlePickerJob?.cancel()
+        localSubtitlePickerJob = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    LocalSubtitleFileLoader.load(applicationContext, uri, fallbackLabel)
+                }
+                if (!isActiveLocalSubtitleRequest(request) ||
+                    localSubtitleState.phase != LocalSubtitlePhase.Loading(request)
+                ) {
+                    return@launch
+                }
+                when (result) {
+                    is LocalSubtitleImportResult.Valid -> startLocalSubtitleAttempt(uri, result, request)
+                    LocalSubtitleImportResult.Empty -> failLocalSubtitlePicker(request, R.string.video_subtitle_file_empty)
+                    LocalSubtitleImportResult.Unsupported -> failLocalSubtitlePicker(request, R.string.video_subtitle_unsupported_file)
+                    LocalSubtitleImportResult.Unreadable -> failLocalSubtitlePicker(request, R.string.video_subtitle_file_unreadable)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("VideoPlayerActivity", "Local subtitle picker failed", error)
+                if (isActiveLocalSubtitleRequest(request) &&
+                    localSubtitleState.phase == LocalSubtitlePhase.Loading(request)
+                ) {
+                    failLocalSubtitlePicker(request, R.string.video_subtitle_file_unreadable)
+                }
+            }
+        }
+    }
+
+    private suspend fun startLocalSubtitleAttempt(
+        uri: Uri,
+        result: LocalSubtitleImportResult.Valid,
+        request: LocalSubtitlePickerRequest,
+    ) {
+        if (!isActiveLocalSubtitleRequest(request) ||
+            localSubtitleState.phase != LocalSubtitlePhase.Loading(request)
+        ) {
+            return
+        }
+        val track = PlaybackSubtitle.external(
+            url = uri.toString(),
+            label = result.label,
+            languageTag = null,
+            origin = SubtitleOrigin.LOCAL_FILE,
+            mimeType = result.mimeType,
+            headers = emptyMap(),
+        )
+        localSubtitleState = localSubtitleState.copy(phase = LocalSubtitlePhase.Applying(request, track))
+        failedExternalSubtitleIds.remove(track.id)
+        val base = subtitleSessionController.state.value.tracks.filter { it.origin != SubtitleOrigin.EMBEDDED }
+        val merged = mergeLocalSubtitleTracks(
+            base,
+            listOfNotNull(track, localSubtitleState.selectedTrack),
+        )
+        pendingExternalSubtitles = merged
+        subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
+        subtitleSessionController.updateExternalTracks(merged)
+        subtitleCatalogVersion++
+        userManualSubtitleSelection = ManualSubtitleSelection.Track(
+            language = null,
+            title = track.label,
+            id = track.id,
+        )
+        val selectionResult = try {
+            subtitleSessionController.select(track.id)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w("VideoPlayerActivity", "Local subtitle selection failed", error)
+            SubtitleSelectionResult.Failed(error.message ?: "Local subtitle selection failed")
+        }
+        val applying = localSubtitleState.phase as? LocalSubtitlePhase.Applying
+        if (!isActiveLocalSubtitleRequest(request) ||
+            applying?.request !== request ||
+            applying.track.id != track.id
+        ) {
+            return
+        }
+        if (selectionResult is SubtitleSelectionResult.Selected && track.id !in failedExternalSubtitleIds) {
+            val previousSelected = localSubtitleState.selectedTrack
+            localSubtitleState = LocalSubtitleState(selectedTrack = track)
+            val remaining = subtitleSessionController.state.value.tracks
+                .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id != previousSelected?.id }
+            val committed = mergeLocalSubtitleTracks(remaining, listOf(track))
+            pendingExternalSubtitles = committed
+            subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
+            subtitleSessionController.updateExternalTracks(committed)
+            subtitleCatalogVersion++
+            subtitlePanelSelectedIndex = subtitlePanelIndexFor(track.id, subtitleSessionController.state.value.tracks)
+            userManualSubtitleSelection = ManualSubtitleSelection.Track(
+                language = null,
+                title = track.label,
+                id = track.id,
+            )
+            restorePlaybackAfterLocalSubtitlePicker(request, restoreSpeed = true)
+            refreshPipParams()
+        } else {
+            rollbackLocalSubtitleAttempt(
+                track = track,
+                request = request,
+                messageRes = R.string.video_subtitle_load_failed,
+            )
+        }
+    }
+
+    private fun failLocalSubtitlePicker(request: LocalSubtitlePickerRequest, messageRes: Int) {
+        if (!isActiveLocalSubtitleRequest(request)) return
+        restorePlaybackAfterLocalSubtitlePicker(request, restoreSpeed = true)
+        clearLocalSubtitleInFlight()
+        showPlayerMessage(messageRes)
+    }
+
+    private fun rollbackLocalSubtitleAttempt(
+        track: PlaybackSubtitle,
+        request: LocalSubtitlePickerRequest,
+        messageRes: Int,
+    ) {
+        val applying = localSubtitleState.phase as? LocalSubtitlePhase.Applying
+        if (applying?.request !== request || applying.track.id != track.id) return
+        if (!isActiveLocalSubtitleRequest(request)) {
+            abortLocalSubtitleRequestForMediaChange()
+            return
+        }
+        val previousLocal = localSubtitleState.selectedTrack
+        localSubtitleState = localSubtitleState.copy(phase = LocalSubtitlePhase.Idle)
+        failedExternalSubtitleIds.remove(track.id)
+        val base = subtitleSessionController.state.value.tracks
+            .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id != track.id }
+        val restored = mergeLocalSubtitleTracks(base, listOfNotNull(previousLocal))
+        pendingExternalSubtitles = restored
+        subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
+        subtitleSessionController.updateExternalTracks(restored)
+        subtitleCatalogVersion++
+        userManualSubtitleSelection = request.previousManualSelection
+            ?: request.previousSelectedTrackId?.let { previousId ->
+                ManualSubtitleSelection.Track(language = null, title = null, id = previousId)
+            }
+        subtitlePanelSelectedIndex = subtitlePanelIndexFor(
+            request.previousSelectedTrackId,
+            subtitleSessionController.state.value.tracks,
+        )
+        restorePreviousSubtitleSelection(request)
+        restorePlaybackAfterLocalSubtitlePicker(request, restoreSpeed = true)
+        refreshPipParams()
+        showPlayerMessage(messageRes)
+    }
+
+    private fun removeFailedSelectedLocalSubtitle(trackId: String) {
+        if (localSubtitleState.selectedTrack?.id != trackId) return
+        val stateBefore = subtitleSessionController.state.value
+        val wasCurrent = stateBefore.selectedTrackId == trackId || stateBefore.pendingTrackId == trackId
+        localSubtitleState = localSubtitleState.copy(selectedTrack = null)
+        failedExternalSubtitleIds.remove(trackId)
+        val base = stateBefore.tracks
+            .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id != trackId }
+        val restored = mergeLocalSubtitleTracks(base, emptyList())
+        pendingExternalSubtitles = restored
+        subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
+        subtitleSessionController.updateExternalTracks(restored)
+        subtitleCatalogVersion++
+        val manual = userManualSubtitleSelection
+        if (manual is ManualSubtitleSelection.Track && manual.id == trackId) {
+            userManualSubtitleSelection = null
+        }
+        if (wasCurrent) {
+            videoPlayer?.setSubtitleTrack(null)
+            subtitleSessionController.updateSelection(null)
+            subtitlePanelSelectedIndex = 0
+        }
+        showPlayerMessage(R.string.video_subtitle_load_failed)
+    }
+
+    private fun restorePreviousSubtitleSelection(request: LocalSubtitlePickerRequest) {
+        val player = videoPlayer ?: return
+        val previousId = request.previousSelectedTrackId
+        val available = player.getSubtitleTracks().mapTo(HashSet()) { it.id }
+        when {
+            previousId != null && previousId in available -> {
+                player.setSubtitleTrack(previousId)
+                subtitleSessionController.updateSelection(previousId)
+            }
+            request.previousManualSelection is ManualSubtitleSelection.Off -> {
+                player.setSubtitleTrack(null)
+                subtitleSessionController.updateSelection(null)
+            }
+            previousId != null -> {
+                subtitleSessionController.updateSelection(previousId)
+            }
+            else -> {
+                player.setSubtitleTrack(null)
+                subtitleSessionController.updateSelection(null)
+            }
+        }
+    }
+
+    private fun isSameLocalSubtitleMedia(request: LocalSubtitlePickerRequest): Boolean =
+        currentMediaUrl == request.mediaUrl &&
+            currentReaderStateOrIntent()?.chapterId == request.chapterId &&
+            !isFinishing &&
+            !isDestroyed
+
+    private fun isActiveLocalSubtitleRequest(request: LocalSubtitlePickerRequest): Boolean =
+        localSubtitleState.request === request && isSameLocalSubtitleMedia(request)
+
+    private fun restorePlaybackAfterLocalSubtitlePicker(
+        request: LocalSubtitlePickerRequest,
+        restoreSpeed: Boolean,
+    ) {
+        if (!isSameLocalSubtitleMedia(request)) return
+        val player = videoPlayer ?: return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (restoreSpeed) {
+            player.setRate(request.playbackSpeed.toDouble())
+        }
+        if (request.wasPlaying) player.play() else player.pause()
+    }
+
+    private fun clearLocalSubtitleInFlight() {
+        if (!localSubtitleState.inFlight) return
+        localSubtitleState = localSubtitleState.copy(phase = LocalSubtitlePhase.Idle)
+        refreshPipParams()
+    }
+
+    private fun abortLocalSubtitleRequestForMediaChange() {
+        val phase = localSubtitleState.phase
+        if (phase == LocalSubtitlePhase.Idle) return
+        val request = localSubtitleState.request
+        val pending = localSubtitleState.pendingTrack
+        localSubtitlePickerJob?.cancel()
+        localSubtitlePickerJob = null
+        if (pending != null && request != null) {
+            failedExternalSubtitleIds.remove(pending.id)
+            val base = subtitleSessionController.state.value.tracks
+                .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id != pending.id }
+            val restored = mergeLocalSubtitleTracks(
+                base,
+                listOfNotNull(localSubtitleState.selectedTrack),
+            )
+            pendingExternalSubtitles = restored
+            subtitleSessionController.setActivePlaybackLine(currentMediaUrl)
+            subtitleSessionController.updateExternalTracks(restored)
+            subtitleSessionController.updateSelection(request.previousSelectedTrackId)
+            subtitleCatalogVersion++
+            userManualSubtitleSelection = request.previousManualSelection
+                ?: request.previousSelectedTrackId?.let { previousId ->
+                    ManualSubtitleSelection.Track(language = null, title = null, id = previousId)
+                }
+            subtitlePanelSelectedIndex = subtitlePanelIndexFor(
+                request.previousSelectedTrackId,
+                subtitleSessionController.state.value.tracks,
+            )
+        }
+        pendingSubtitleReload?.let { pendingReload ->
+            pendingReload.completion.complete(SubtitleSelectionResult.Failed("Media changed"))
+            pendingSubtitleReload = null
+        }
+        localSubtitleState = localSubtitleState.copy(phase = LocalSubtitlePhase.Idle)
+        refreshPipParams()
+    }
+
+    private fun invalidateLocalSubtitleStateForNewMedia() {
+        localSubtitlePickerJob?.cancel()
+        localSubtitlePickerJob = null
+        val localIds = listOfNotNull(
+            localSubtitleState.selectedTrack?.id,
+            localSubtitleState.pendingTrack?.id,
+        ).toSet()
+        val manual = userManualSubtitleSelection
+        if (manual is ManualSubtitleSelection.Track && manual.id in localIds) {
+            userManualSubtitleSelection = null
+        }
+        val wasInFlight = localSubtitleState.inFlight
+        localSubtitleState = LocalSubtitleState()
+        pendingSubtitleReload?.let { pending ->
+            pending.completion.complete(SubtitleSelectionResult.Failed("Media changed"))
+            pendingSubtitleReload = null
+        }
+        subtitlePanelSelectedIndex = 0
+        if (wasInFlight) refreshPipParams()
     }
 
     private fun updateSubtitleSessionFromPlayer(tracks: List<VideoPlayerEngine.TrackInfo>) {
@@ -3756,10 +4166,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             return SubtitleSelectionResult.Failed("Late subtitle reload is not available for torrent playback")
         }
         val completion = CompletableDeferred<SubtitleSelectionResult>()
+        val pickerRequest = (localSubtitleState.phase as? LocalSubtitlePhase.Applying)
+            ?.takeIf { it.track.id == track.id }
+            ?.request
         pendingSubtitleReload = PendingSubtitleReload(
             trackId = track.id,
-            shouldResumePlayback = player.player.playWhenReady,
-            playbackSpeed = player.player.playbackParameters.speed,
+            shouldResumePlayback = pickerRequest?.wasPlaying ?: player.player.playWhenReady,
+            playbackSpeed = pickerRequest?.playbackSpeed ?: player.player.playbackParameters.speed,
             completion = completion,
         )
         pendingExternalSubtitles = subtitleSessionController.state.value.tracks
@@ -3786,7 +4199,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         } else {
             player.setSubtitleTrack(target.id)
             player.setRate(pending.playbackSpeed.toDouble())
-            if (!pending.shouldResumePlayback) player.pause()
+            if (!pending.shouldResumePlayback || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                player.pause()
+            } else if (localSubtitleState.pendingTrack?.id == pending.trackId) {
+                player.play()
+            }
             pending.completion.complete(SubtitleSelectionResult.Selected)
         }
         pendingSubtitleReload = null
@@ -4237,6 +4654,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 tracks = tracks,
                 embeddedOriginLabel = getString(R.string.video_subtitle_embedded),
                 externalOriginLabel = getString(R.string.video_subtitle_external),
+                localOriginLabel = getString(R.string.video_subtitle_local),
             ).toTypedArray()
         return VideoSubtitleSettingsDialogState(
             fontSizeSp = appSettings.videoSubtitleFontSize,
@@ -4286,8 +4704,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 id = track.id,
             )
             lifecycleScope.launch {
-                subtitleSessionController.select(track.id)
-                if (subtitleSessionController.state.value.error != null) {
+                val result = try {
+                    subtitleSessionController.select(track.id)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("VideoPlayerActivity", "Subtitle selection failed", error)
+                    SubtitleSelectionResult.Failed(error.message ?: "Subtitle selection failed")
+                }
+                if (result is SubtitleSelectionResult.Failed) {
                     showPlayerMessage(R.string.video_subtitle_load_failed)
                 }
             }
@@ -4713,6 +5138,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onDestroy() {
+        localSubtitlePickerJob?.cancel()
+        localSubtitlePickerJob = null
         if (pipReceiverRegistered) {
             unregisterReceiver(pipActionReceiver)
             pipReceiverRegistered = false
@@ -4927,7 +5354,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
-    private fun shouldAutoEnterPip(): Boolean = shouldAutoEnterVideoPip(
+    private fun shouldAutoEnterPip(): Boolean = !localSubtitleState.inFlight && shouldAutoEnterVideoPip(
         enabled = appSettings.videoAutoPictureInPicture,
         supported = supportsVideoPip,
         playing = videoPlayer?.isPlaying == true,
@@ -4979,7 +5406,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (!supportsVideoPip || isFinishing || isDestroyed) return
         if (!inVideoPip && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         // API 31+ needs parameters before the Home gesture, including when the setting is disabled again.
-        if (!inVideoPip && lastPipParams == null && !shouldAutoEnterPip()) return
+        if (!inVideoPip && lastPipParams == null && !shouldAutoEnterPip() && !localSubtitleState.inFlight) return
         val state = currentPipActionState(chapters ?: navigationChapters())
         val paramsKey = state to assVideoGeometry.aspect
         if (paramsKey == lastPipParams) return
@@ -5701,6 +6128,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val manga = currentMangaContent()
             ?: return false
 
+        invalidateLocalSubtitleStateForNewMedia()
         hideSeekFeedback()
 
         android.util.Log.d("VideoPlayer", "Chapter selected: ${chapter.title} (id=${chapter.id})")
@@ -5736,7 +6164,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     currentVideoIndex = 0
                     updateQualityButtonVisibility()
                     currentVideoSource = manga.source
-                    pendingExternalSubtitles = emptyList()
+                    updateExternalSubtitleCatalog(emptyList())
                     pendingExternalAudio = emptyList()
                     resetChapterState()
                     prepareAndPlay(localUrl, manga.source, headers = null)

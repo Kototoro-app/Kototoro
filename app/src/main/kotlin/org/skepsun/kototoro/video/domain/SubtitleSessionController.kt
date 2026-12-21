@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.video.domain
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +28,7 @@ interface SubtitleSessionController {
     fun updateEmbeddedTracks(tracks: List<PlaybackSubtitle>)
     fun setActivePlaybackLine(lineKey: String?)
     fun updateSelection(trackId: String?)
-    suspend fun select(trackId: String?)
+    suspend fun select(trackId: String?): SubtitleSelectionResult
 }
 
 class DefaultSubtitleSessionController(
@@ -72,23 +73,32 @@ class DefaultSubtitleSessionController(
         }
     }
 
-    override suspend fun select(trackId: String?) {
+    override suspend fun select(trackId: String?): SubtitleSelectionResult {
         val track = trackId?.let { id ->
             embeddedTracks[id] ?: externalTracks[id]
         }
         if (trackId != null && track == null) {
+            val failure = SubtitleSelectionResult.Failed("Subtitle track is no longer available")
             mutableState.value = mutableState.value.copy(
                 pendingTrackId = null,
-                error = "Subtitle track is no longer available",
+                error = failure.message,
             )
-            return
+            return failure
         }
         val generation = ++selectionGeneration
         mutableState.value = mutableState.value.copy(
             pendingTrackId = trackId,
             error = null,
         )
-        when (val result = selectionExecutor.select(track)) {
+        val result = try {
+            selectionExecutor.select(track)
+        } catch (error: CancellationException) {
+            if (generation == selectionGeneration) {
+                mutableState.value = mutableState.value.copy(pendingTrackId = null)
+            }
+            throw error
+        }
+        when (result) {
             SubtitleSelectionResult.Selected -> {
                 if (generation == selectionGeneration) {
                     mutableState.value = mutableState.value.copy(
@@ -107,6 +117,7 @@ class DefaultSubtitleSessionController(
                 }
             }
         }
+        return result
     }
 
     private fun publishTracks() {
