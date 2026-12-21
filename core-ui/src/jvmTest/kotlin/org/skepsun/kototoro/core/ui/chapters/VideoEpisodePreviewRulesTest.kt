@@ -68,4 +68,12 @@ class VideoEpisodePreviewRulesTest {
         assertTrue(manga.showBookmarksTab)
         assertEquals(3, manga.synopsisCollapsedMaxLines)
     }
+
+    @Test
+    fun `watched non-current episode rows dim their content alpha`() {
+        assertEquals(0.70f, videoEpisodeRowContentAlpha(isWatched = true, isCurrent = false))
+        assertEquals(1f, videoEpisodeRowContentAlpha(isWatched = true, isCurrent = true))
+        assertEquals(1f, videoEpisodeRowContentAlpha(isWatched = false, isCurrent = false))
+        assertEquals(1f, videoEpisodeRowContentAlpha(isWatched = false, isCurrent = true))
+    }
 }

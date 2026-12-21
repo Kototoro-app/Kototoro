@@ -537,49 +537,91 @@ fun ContentCardReadingProgressRing(
     label: String,
     completedIcon: Painter,
     modifier: Modifier = Modifier,
+    diameter: Dp = Dp.Unspecified,
 ) {
     val fraction = percent.coerceIn(0f, 1f)
     val strokeColor = MaterialTheme.colorScheme.primary
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
     val contentColor = if (completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-        // The label is sized from the ring, not the font scale: small grids shrink the ring to
-        // ~17dp and a fixed 9-10sp "99%" no longer fit inside it (#771).
-        val diameter = minOf(maxWidth, maxHeight)
-        val labelSize = with(LocalDensity.current) {
-            (diameter * progressRingLabelFraction(label.length)).toSp()
-        }
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = size.minDimension * 0.075f
-            val arcDiameter = size.minDimension - strokeWidth
-            drawCircle(color = backgroundColor, radius = size.minDimension / 2f)
-            if (fraction > 0f && !completed) drawArc(
-                color = strokeColor,
-                startAngle = -90f,
-                sweepAngle = 360f * fraction,
-                useCenter = false,
-                topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f),
-                size = Size(arcDiameter, arcDiameter),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+    if (diameter != Dp.Unspecified) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            ContentCardReadingProgressRingBody(
+                diameter = diameter,
+                fraction = fraction,
+                completed = completed,
+                label = label,
+                completedIcon = completedIcon,
+                strokeColor = strokeColor,
+                backgroundColor = backgroundColor,
+                contentColor = contentColor,
             )
         }
-        if (completed) {
-            Icon(painter = completedIcon, contentDescription = null, tint = contentColor,
-                modifier = Modifier.fillMaxSize(0.55f))
-        } else {
-            Text(
-                text = label,
-                color = contentColor,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = labelSize,
-                    lineHeight = labelSize,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.sp,
-                ),
-                maxLines = 1,
-                softWrap = false,
+    } else {
+        BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+            ContentCardReadingProgressRingBody(
+                diameter = minOf(maxWidth, maxHeight),
+                fraction = fraction,
+                completed = completed,
+                label = label,
+                completedIcon = completedIcon,
+                strokeColor = strokeColor,
+                backgroundColor = backgroundColor,
+                contentColor = contentColor,
             )
         }
+    }
+}
+
+@Composable
+private fun ContentCardReadingProgressRingBody(
+    diameter: Dp,
+    fraction: Float,
+    completed: Boolean,
+    label: String,
+    completedIcon: Painter,
+    strokeColor: Color,
+    backgroundColor: Color,
+    contentColor: Color,
+) {
+    // The label is sized from the ring, not the font scale: small grids shrink the ring to
+    // ~17dp and a fixed 9-10sp "99%" no longer fit inside it (#771).
+    val labelSize = with(LocalDensity.current) {
+        (diameter * progressRingLabelFraction(label.length)).toSp()
+    }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val strokeWidth = size.minDimension * 0.075f
+        val arcDiameter = size.minDimension - strokeWidth
+        drawCircle(color = backgroundColor, radius = size.minDimension / 2f)
+        if (fraction > 0f && !completed) drawArc(
+            color = strokeColor,
+            startAngle = -90f,
+            sweepAngle = 360f * fraction,
+            useCenter = false,
+            topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f),
+            size = Size(arcDiameter, arcDiameter),
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        )
+    }
+    if (completed) {
+        Icon(
+            painter = completedIcon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.fillMaxSize(0.55f),
+        )
+    } else {
+        Text(
+            text = label,
+            color = contentColor,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = labelSize,
+                lineHeight = labelSize,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.sp,
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

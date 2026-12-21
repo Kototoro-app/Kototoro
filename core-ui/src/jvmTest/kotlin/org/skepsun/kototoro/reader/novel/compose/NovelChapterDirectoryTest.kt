@@ -61,4 +61,11 @@ class NovelChapterDirectoryTest {
         assertEquals(NovelChapterReadState.UNREAD, novelChapterReadState(3, 2))
         assertEquals(NovelChapterReadState.UNREAD, novelChapterReadState(0, -1))
     }
+
+    @Test
+    fun `only read novel chapter rows dim their content alpha`() {
+        assertEquals(0.6f, novelChapterRowContentAlpha(NovelChapterReadState.READ))
+        assertEquals(1f, novelChapterRowContentAlpha(NovelChapterReadState.CURRENT))
+        assertEquals(1f, novelChapterRowContentAlpha(NovelChapterReadState.UNREAD))
+    }
 }

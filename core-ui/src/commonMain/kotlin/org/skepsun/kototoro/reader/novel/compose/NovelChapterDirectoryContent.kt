@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -184,6 +183,9 @@ fun NovelChapterDirectoryContent(
     }
 }
 
+internal fun novelChapterRowContentAlpha(state: NovelChapterReadState): Float =
+    if (state == NovelChapterReadState.READ) 0.6f else 1f
+
 /** A light row: read chapters fade, the current one gets a tinted background and an accent bar. */
 @Composable
 private fun NovelChapterRow(
@@ -204,6 +206,7 @@ private fun NovelChapterRow(
 ) {
     val colors = currentReaderPanelColors()
     val current = state == NovelChapterReadState.CURRENT
+    val contentAlpha = novelChapterRowContentAlpha(state)
     val shape = RoundedCornerShape(12.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -216,8 +219,7 @@ private fun NovelChapterRow(
             // It stays before clickable: onFocusChanged only sees the focus target that follows it.
             .tvFocusable(shape = shape, addFocusTarget = false)
             .clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .alpha(if (state == NovelChapterReadState.READ) 0.6f else 1f),
+            .heightIn(min = 48.dp),
     ) {
         Box(
             modifier = Modifier
@@ -228,7 +230,7 @@ private fun NovelChapterRow(
         Text(
             text = number.toString(),
             style = MaterialTheme.typography.labelMedium,
-            color = colors.contentSecondary,
+            color = colors.contentSecondary.copy(alpha = colors.contentSecondary.alpha * contentAlpha),
             textAlign = TextAlign.End,
             modifier = Modifier
                 .width(40.dp)
@@ -238,7 +240,7 @@ private fun NovelChapterRow(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-            color = colors.content,
+            color = colors.content.copy(alpha = colors.content.alpha * contentAlpha),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -250,7 +252,7 @@ private fun NovelChapterRow(
                 Icon(
                     imageVector = ReaderPanelIcons.Download,
                     contentDescription = downloadContentDescription,
-                    tint = colors.contentSecondary,
+                    tint = colors.contentSecondary.copy(alpha = colors.contentSecondary.alpha * contentAlpha),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -258,7 +260,7 @@ private fun NovelChapterRow(
             Icon(
                 imageVector = ReaderPanelIcons.SaveOk,
                 contentDescription = downloadedContentDescription,
-                tint = colors.contentSecondary,
+                tint = colors.contentSecondary.copy(alpha = colors.contentSecondary.alpha * contentAlpha),
                 modifier = Modifier
                     .padding(end = 10.dp)
                     .size(18.dp),
@@ -271,13 +273,14 @@ private fun NovelChapterRow(
                         progress = { translationProgress },
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = colors.accent,
+                        color = colors.accent.copy(alpha = colors.accent.alpha * contentAlpha),
                     )
                 } else {
+                    val translateTint = if (isTranslated) colors.accent else colors.contentSecondary
                     Icon(
                         imageVector = ReaderPanelIcons.Translate,
                         contentDescription = translateContentDescription,
-                        tint = if (isTranslated) colors.accent else colors.contentSecondary,
+                        tint = translateTint.copy(alpha = translateTint.alpha * contentAlpha),
                         modifier = Modifier.size(20.dp),
                     )
                 }
