@@ -1,6 +1,9 @@
 package org.skepsun.kototoro.search.ui.compose
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,9 +15,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.BottomClippedBackdrop
@@ -25,6 +30,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalStableSheetDismiss
 import org.skepsun.kototoro.core.ui.compose.StableSheetMaxScrimAlpha
 import org.skepsun.kototoro.core.ui.glass.GlassPrefs
 import org.skepsun.kototoro.core.ui.glass.GlassTuningParam
@@ -81,7 +87,7 @@ internal fun filterPanelBackdrop(
 ): Backdrop = if (visibleHeightPxProvider != null) {
     object : Backdrop by base, BottomClippedBackdrop {
         override val visibleHeightPx: Float
-            get() = visibleHeightPxProvider()
+            get() = visibleHeightPxProvider().coerceAtLeast(0f)
         override val effectInputScale: Float
             get() = filterPanelEffectInputScale(BackdropQuality.inputScale)
         override val prefersAutoCompositing: Boolean
@@ -158,9 +164,33 @@ internal fun SearchFilterDrawerGlassSurface(
         } else {
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = FILTER_DRAWER_BORDER_ALPHA_LIGHT)
         }
+        val dismissSheet = LocalStableSheetDismiss.current
         Box(
             modifier = modifier
                 .then(cachedShape.clip(visibleHeightPxProvider))
+                .pointerInput(cachedShape, dismissSheet, visibleHeightPxProvider) {
+                    if (dismissSheet == null) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial,
+                        )
+                        val inside = cachedShape.contains(
+                            point = down.position,
+                            size = size.toSize(),
+                            density = this,
+                            visibleHeightPx = visibleHeightPxProvider?.invoke(),
+                        )
+                        if (!inside) {
+                            down.consume()
+                            val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                            if (up != null) {
+                                up.consume()
+                                dismissSheet()
+                            }
+                        }
+                    }
+                }
                 .pointerInput(Unit) { detectTapGestures {} }
                 .then(cachedShape.foreground(borderColor)),
         ) {

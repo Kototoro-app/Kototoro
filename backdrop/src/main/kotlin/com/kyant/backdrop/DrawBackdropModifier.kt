@@ -311,26 +311,32 @@ private class DrawBackdropNode(
         val padding = padding
         val scale = resolutionScale
 
-        if (padding != 0f) {
-            canvas.translate(padding, padding)
-        }
-        if (scale != 1f) {
-            canvas.scale(1f / scale, 1f / scale)
-        }
+        // Run onDrawBackdrop in the full recording layer's coordinates (matching DrawScope.size,
+        // including blur padding) so backdrop base fills cover the entire input texture regardless
+        // of resolutionScale; translate and scale only the captured backdrop draw itself.
         onDrawBackdrop {
-            with(backdrop) {
-                drawBackdrop(
-                    density = if (scale != 1f) drawDensity else effectScope,
-                    coordinates = layoutCoordinates,
-                    layerBlock = layerBlock
-                )
+            if (padding != 0f) {
+                canvas.translate(padding, padding)
             }
-        }
-        if (scale != 1f) {
-            canvas.scale(scale, scale)
-        }
-        if (padding != 0f) {
-            canvas.translate(-padding, -padding)
+            if (scale != 1f) {
+                canvas.scale(1f / scale, 1f / scale)
+            }
+            try {
+                with(backdrop) {
+                    drawBackdrop(
+                        density = if (scale != 1f) drawDensity else effectScope,
+                        coordinates = layoutCoordinates,
+                        layerBlock = layerBlock
+                    )
+                }
+            } finally {
+                if (scale != 1f) {
+                    canvas.scale(scale, scale)
+                }
+                if (padding != 0f) {
+                    canvas.translate(-padding, -padding)
+                }
+            }
         }
     }
 

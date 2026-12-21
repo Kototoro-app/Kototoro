@@ -261,9 +261,8 @@ internal fun RootGlassMenuOverlay(
                                 // Menus are passive floating containers (not a press target
                                 // themselves); like sheets they render without any highlight.
                                 highlight = null,
-                                onDrawBackdrop = { drawBackdrop ->
+                                onDrawBehind = {
                                     drawRect(basePlateColor)
-                                    drawBackdrop()
                                 },
                                 onDrawSurface = {
                                     drawRect(surfaceColor.copy(alpha = request.surfaceAlpha))

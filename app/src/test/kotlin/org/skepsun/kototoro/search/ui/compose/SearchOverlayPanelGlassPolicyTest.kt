@@ -182,6 +182,8 @@ class SearchOverlayPanelGlassPolicyTest {
         assertEquals(640f, (sheetBackdrop as BottomClippedBackdrop).visibleHeightPx)
         visibleHeight = 1280f
         assertEquals(1280f, sheetBackdrop.visibleHeightPx)
+        visibleHeight = -40f
+        assertEquals(0f, sheetBackdrop.visibleHeightPx)
 
         val previousScale = BackdropQuality.inputScale
         try {

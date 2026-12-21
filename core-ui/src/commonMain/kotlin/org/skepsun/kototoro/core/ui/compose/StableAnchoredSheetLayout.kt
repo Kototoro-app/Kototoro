@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -61,6 +63,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * Provides the active [StableAnchoredSheetLayout] dismissal callback to sheet surfaces so
+ * corner-clipped surfaces (e.g. `CachedGlassShape.clip()`) can route outside-corner taps to
+ * dismissal without reinstating full-size path mask uploads.
+ */
+val LocalStableSheetDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 enum class StableSheetAnchor {
     Full,
@@ -579,32 +588,34 @@ fun StableAnchoredSheetLayout(
                 .offset { IntOffset(0, offset.roundToInt()) }
                 .then(if (receivesNestedScroll) Modifier.nestedScroll(nestedScrollConnection) else Modifier),
         ) {
-            sheet(
-                StableSheetSlotScope(
-                    dragModifier = sheetDragModifier,
-                    contentBottomPadding = with(density) { offset.toDp() },
-                    dismiss = dismissWithAnimation,
-                    expand = {
-                        coroutineScope.launch { state.expandOne() }
-                        Unit
-                    },
-                    expandToThreeQuarter = {
-                        coroutineScope.launch { state.expandToAtLeast(StableSheetAnchor.ThreeQuarter) }
-                        Unit
-                    },
-                    collapse = {
-                        coroutineScope.launch { state.collapseOne() }
-                        Unit
-                    },
-                    isExpandedPastPeek = stableSheetHeaderCollapsed(
-                        usePeekAnchor = usePeekAnchor,
-                        hasPeekAnchor = state.anchoredState.anchors.positionOf(StableSheetAnchor.Middle).isFinite(),
-                        openExpanded = openExpanded,
-                        target = state.anchoredState.targetValue,
+            CompositionLocalProvider(LocalStableSheetDismiss provides dismissWithAnimation) {
+                sheet(
+                    StableSheetSlotScope(
+                        dragModifier = sheetDragModifier,
+                        contentBottomPadding = with(density) { offset.toDp() },
+                        dismiss = dismissWithAnimation,
+                        expand = {
+                            coroutineScope.launch { state.expandOne() }
+                            Unit
+                        },
+                        expandToThreeQuarter = {
+                            coroutineScope.launch { state.expandToAtLeast(StableSheetAnchor.ThreeQuarter) }
+                            Unit
+                        },
+                        collapse = {
+                            coroutineScope.launch { state.collapseOne() }
+                            Unit
+                        },
+                        isExpandedPastPeek = stableSheetHeaderCollapsed(
+                            usePeekAnchor = usePeekAnchor,
+                            hasPeekAnchor = state.anchoredState.anchors.positionOf(StableSheetAnchor.Middle).isFinite(),
+                            openExpanded = openExpanded,
+                            target = state.anchoredState.targetValue,
+                        ),
+                        visibleHeightPxProvider = visibleHeightPxProvider,
                     ),
-                    visibleHeightPxProvider = visibleHeightPxProvider,
-                ),
-            )
+                )
+            }
         }
     }
 }
