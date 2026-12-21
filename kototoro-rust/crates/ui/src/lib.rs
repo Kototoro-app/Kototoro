@@ -5,6 +5,7 @@
 //! metadata card + progress bar + chapters/bookmarks), Reader (floating
 //! chrome + scrubber + options sheet), and More/Settings.
 
+pub mod i18n;
 pub mod icons;
 pub mod screens;
 pub mod theme;
@@ -27,6 +28,8 @@ pub enum NavTab {
     History,
     Favorites,
     Explore,
+    Feed,
+    /// Secondary utility hub (Downloads, Bookmarks, Stats, Settings), opened from top bar.
     More,
 }
 
@@ -229,11 +232,11 @@ pub fn render_app(ctx: &egui::Context, vm: &mut ViewModel<'_>, actions: &mut Vec
         return;
     }
 
-    // Main tabbed content with safe-area padding above & below for status bar + floating dock.
+    // Main tabbed content with original 16dp horizontal padding (dimens.xml: screen_padding).
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(p.bg).inner_margin(Margin {
-            left: 14,
-            right: 14,
+            left: theme::SCREEN_PADDING as i8,
+            right: theme::SCREEN_PADDING as i8,
             top: (top_inset + 8.0).round() as i8,
             bottom: 0,
         }))
@@ -244,11 +247,13 @@ pub fn render_app(ctx: &egui::Context, vm: &mut ViewModel<'_>, actions: &mut Vec
                 NavTab::History => screens::history::render(ui, vm, dock_reserve, &p, actions),
                 NavTab::Favorites => screens::favorites::render(ui, vm, dock_reserve, &p, actions),
                 NavTab::Explore => screens::explore::render(ui, vm, dock_reserve, &p, actions),
+                NavTab::Feed => screens::feed::render(ui, vm, dock_reserve, &p, actions),
                 NavTab::More => screens::more::render(ui, vm, dock_reserve, &p, actions),
             }
         });
 
-    widgets::floating_bottom_nav(ctx, vm.tab, bottom_inset, &p, actions);
+    let strings = i18n::Strings::for_lang(&vm.settings.ui_language);
+    widgets::floating_bottom_nav(ctx, vm.tab, bottom_inset, &strings, &p, actions);
     render_add_category_modal(ctx, vm, &p, actions);
     render_toast(ctx, vm.status_message, top_inset, &p, actions);
 }

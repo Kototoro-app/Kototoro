@@ -30,8 +30,21 @@ pub fn render(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if crate::widgets::circle_icon_button(
                 ui,
+                Icon::Settings,
+                crate::theme::TOP_BAR_BUTTON_SIZE,
+                p.surface,
+                p.text,
+                Some(p.border),
+            )
+            .clicked()
+            {
+                actions.push(UiAction::OpenMoreSection(MoreSection::Menu));
+                actions.push(UiAction::SwitchTab(NavTab::More));
+            }
+            if crate::widgets::circle_icon_button(
+                ui,
                 Icon::Search,
-                40.0,
+                crate::theme::TOP_BAR_BUTTON_SIZE,
                 p.surface,
                 p.text,
                 Some(p.border),

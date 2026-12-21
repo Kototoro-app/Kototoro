@@ -202,7 +202,15 @@ pub fn poster_card(
 
     if ui.is_rect_visible(card_rect) {
         let cover_rect = Rect::from_min_size(card_rect.min, vec2(width, cover_h));
-        paint_cover_in_rect(ui, cover_rect, &manga.cover_url, textures, p, 11, actions);
+        paint_cover_in_rect(
+            ui,
+            cover_rect,
+            &manga.cover_url,
+            textures,
+            p,
+            crate::theme::COVER_CORNER_RADIUS,
+            actions,
+        );
 
         // Subtle dark gradient along bottom edge so badges always pop.
         let grad_rect = Rect::from_min_max(
@@ -340,20 +348,21 @@ pub fn empty_state(ui: &mut Ui, icon: Icon, title: &str, subtitle: &str, p: &Pal
     });
 }
 
-/// Floating pill bottom navigation dock matching Kototoro screenshot 1.
+/// Floating pill bottom navigation dock matching original Kototoro `NavItem.kt` default 5 tabs.
 pub fn floating_bottom_nav(
     ctx: &egui::Context,
     active_tab: NavTab,
     bottom_inset: f32,
+    strings: &crate::i18n::Strings,
     p: &Palette,
     actions: &mut Vec<UiAction>,
 ) {
     let items = [
-        (NavTab::Home, "Home", Icon::Home),
-        (NavTab::History, "History", Icon::History),
-        (NavTab::Favorites, "Favorites", Icon::HeartFilled),
-        (NavTab::Explore, "Explore", Icon::Explore),
-        (NavTab::More, "More", Icon::More),
+        (NavTab::Home, strings.home, Icon::Home),
+        (NavTab::History, strings.history, Icon::History),
+        (NavTab::Favorites, strings.favorites, Icon::HeartFilled),
+        (NavTab::Explore, strings.explore, Icon::Explore),
+        (NavTab::Feed, strings.feed, Icon::Feed),
     ];
 
     egui::Area::new(egui::Id::new("floating_bottom_nav"))

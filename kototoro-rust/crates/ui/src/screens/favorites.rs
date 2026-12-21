@@ -199,7 +199,7 @@ pub fn render(
             }
 
             let cols = vm.settings.grid_columns.clamp(2, 5);
-            let gap = 8.0;
+            let gap = crate::theme::GRID_COLUMN_GAP;
             let card_w =
                 ((ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32).max(72.0);
             for row in filtered.chunks(cols) {
@@ -211,7 +211,7 @@ pub fn render(
                         }
                     }
                 });
-                ui.add_space(8.0);
+                ui.add_space(crate::theme::GRID_ROW_GAP);
             }
 
             ui.add_space(dock_reserve);

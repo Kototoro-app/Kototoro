@@ -127,6 +127,8 @@ pub struct AppSettings {
     pub local_manga_dir: String,
     /// Optional user-configured MangaDex data-saver mode toggle.
     pub data_saver: bool,
+    /// App UI locale code ("en", "hi", "es", "fr", "ja", "zh", "ru", "pt-br").
+    pub ui_language: String,
 }
 
 impl Default for AppSettings {
@@ -152,6 +154,7 @@ impl Default for AppSettings {
             safe_bottom_inset_dp: if is_android { 18 } else { 0 },
             local_manga_dir: String::new(),
             data_saver: true,
+            ui_language: "en".to_string(),
         }
     }
 }

@@ -517,6 +517,20 @@ fn render_appearance(
                 }
             }
         });
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new("App Language")
+                .font(bold_font(14.5))
+                .color(p.text),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for (code, label) in crate::i18n::SUPPORTED_UI_LANGUAGES {
+                if filter_chip(ui, label, vm.settings.ui_language == *code, None, p).clicked() {
+                    vm.settings.ui_language = (*code).to_string();
+                    changed = true;
+                }
+            }
+        });
     });
     ui.add_space(8.0);
     card(ui, p, |ui| {

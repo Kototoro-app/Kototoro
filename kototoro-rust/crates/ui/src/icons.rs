@@ -10,6 +10,7 @@ pub enum Icon {
     Heart,
     HeartFilled,
     Explore,
+    Feed,
     More,
     Search,
     Filter,
@@ -115,6 +116,20 @@ pub fn draw(painter: &Painter, center: Pos2, size: f32, icon: Icon, color: Color
             ];
             painter.add(egui::Shape::closed_line(diamond, st));
             painter.circle_filled(center, sw * 0.55, color);
+        }
+        Icon::Feed => {
+            let origin = p(-0.72, 0.72);
+            painter.circle_filled(origin, r * 0.22, color);
+            for radius in [r * 0.85, r * 1.48] {
+                let arc: Vec<Pos2> = (0..=14)
+                    .map(|i| {
+                        let a = -std::f32::consts::FRAC_PI_2
+                            + (i as f32 / 14.0) * std::f32::consts::FRAC_PI_2;
+                        pos2(origin.x + a.cos() * radius, origin.y + a.sin() * radius)
+                    })
+                    .collect();
+                painter.add(egui::Shape::line(arc, st));
+            }
         }
         Icon::More | Icon::Grid => {
             let s = r * 0.68;

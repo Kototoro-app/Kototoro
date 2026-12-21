@@ -241,8 +241,15 @@ pub fn render(
             let w = (ctx.screen_rect().width() - 28.0).max(200.0);
             ui.allocate_ui(vec2(w, 48.0), |ui| {
                 ui.horizontal(|ui| {
-                    if circle_icon_button(ui, Icon::Back, 42.0, hud_bg, hud_fg, Some(p.border))
-                        .clicked()
+                    if circle_icon_button(
+                        ui,
+                        Icon::Back,
+                        crate::theme::READER_CONTROL_SIZE,
+                        hud_bg,
+                        hud_fg,
+                        Some(p.border),
+                    )
+                    .clicked()
                     {
                         actions.push(UiAction::CloseReader);
                     }
@@ -277,7 +284,7 @@ pub fn render(
                         if circle_icon_button(
                             ui,
                             Icon::Sliders,
-                            42.0,
+                            crate::theme::READER_CONTROL_SIZE,
                             hud_bg,
                             hud_fg,
                             Some(p.border),

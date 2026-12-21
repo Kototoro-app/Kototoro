@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.skepsun.kototoro.rust"
-    android:versionCode="2"
-    android:versionName="0.2.0-rust">
+    android:versionCode="3"
+    android:versionName="0.2.1-rust">
 
     <!-- Android 8.0+ through Android 15; primary target: Realme Narzo 50A (Android 13, arm64-v8a) -->
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
