@@ -742,8 +742,15 @@
     <string name="video_subtitle_off">Off</string>
     <string name="video_subtitle_embedded">Embedded</string>
     <string name="video_subtitle_external">External</string>
+    <string name="video_subtitle_local">Local file</string>
+    <string name="video_subtitle_local_fallback">Local subtitle</string>
+    <string name="video_subtitle_pick_local">Choose local subtitle file</string>
+    <string name="video_subtitle_local_torrent_unsupported">Local subtitle selection is not available for torrent playback</string>
     <string name="video_no_subtitle_tracks">No subtitle tracks available</string>
     <string name="video_subtitle_load_failed">Failed to load subtitle</string>
+    <string name="video_subtitle_file_unreadable">Could not read the selected subtitle file</string>
+    <string name="video_subtitle_file_empty">The selected subtitle file is empty</string>
+    <string name="video_subtitle_unsupported_file">Unsupported subtitle file. Choose a .vtt or .srt file</string>
     <string name="video_no_audio_tracks">No audio tracks available</string>
     <string name="video_send_danmaku_hint">Send Danmaku…</string>
     <string name="video_play">Play</string>

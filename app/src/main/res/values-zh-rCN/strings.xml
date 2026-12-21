@@ -3418,6 +3418,13 @@
     <string name="video_subtitle_off">关闭</string>
     <string name="video_subtitle_embedded">内嵌字幕</string>
     <string name="video_subtitle_external">外挂字幕</string>
+    <string name="video_subtitle_local">本地文件</string>
+    <string name="video_subtitle_local_fallback">本地字幕</string>
+    <string name="video_subtitle_pick_local">选择本地字幕文件</string>
+    <string name="video_subtitle_local_torrent_unsupported">种子播放不支持选择本地字幕</string>
+    <string name="video_subtitle_file_unreadable">无法读取所选字幕文件</string>
+    <string name="video_subtitle_file_empty">所选字幕文件为空</string>
+    <string name="video_subtitle_unsupported_file">不支持的字幕文件，请选择 .vtt 或 .srt 文件</string>
     <string name="video_subtitle_track">字幕轨道</string>
     <string name="video_super_resolution_submode">子模式</string>
     <string name="video_super_resolution_submode_balanced">平衡</string>

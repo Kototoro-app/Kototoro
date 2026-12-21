@@ -5,6 +5,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,7 +42,7 @@ class SubtitleSessionControllerTest {
         assertEquals(external.id, controller.state.value.pendingTrackId)
         assertNull(controller.state.value.selectedTrackId)
         allowSelection.complete(Unit)
-        selection.await()
+        assertEquals(SubtitleSelectionResult.Selected, selection.await())
         assertEquals(external.id, controller.state.value.selectedTrackId)
         assertNull(controller.state.value.pendingTrackId)
     }
@@ -83,6 +84,29 @@ class SubtitleSessionControllerTest {
     }
 
     @Test
+    fun `cancelled selection clears pending while preserving current selection`() = runTest {
+        val allowSelection = CompletableDeferred<Unit>()
+        val controller = DefaultSubtitleSessionController {
+            allowSelection.await()
+            SubtitleSelectionResult.Selected
+        }
+        val current = subtitle("current", SubtitleOrigin.EMBEDDED)
+        val late = subtitle("late", SubtitleOrigin.CLOUDSTREAM_EXTERNAL)
+        controller.updateEmbeddedTracks(listOf(current))
+        controller.updateExternalTracks(listOf(late))
+        controller.updateSelection(current.id)
+
+        val selection = async { controller.select(late.id) }
+        runCurrent()
+        assertEquals(late.id, controller.state.value.pendingTrackId)
+
+        selection.cancelAndJoin()
+
+        assertNull(controller.state.value.pendingTrackId)
+        assertEquals(current.id, controller.state.value.selectedTrackId)
+    }
+
+    @Test
     fun `failed selection clears pending and exposes error`() = runTest {
         val controller = DefaultSubtitleSessionController {
             SubtitleSelectionResult.Failed("reload failed")
@@ -90,11 +114,23 @@ class SubtitleSessionControllerTest {
         val external = subtitle("failed", SubtitleOrigin.ANIYOMI_EXTERNAL)
         controller.updateExternalTracks(listOf(external))
 
-        controller.select(external.id)
+        val result = controller.select(external.id)
 
+        assertEquals(SubtitleSelectionResult.Failed("reload failed"), result)
         assertNull(controller.state.value.pendingTrackId)
         assertNull(controller.state.value.selectedTrackId)
         assertEquals("reload failed", controller.state.value.error)
+    }
+
+    @Test
+    fun `missing track selection returns failure`() = runTest {
+        val controller = DefaultSubtitleSessionController { SubtitleSelectionResult.Selected }
+
+        val result = controller.select("missing")
+
+        assertEquals(SubtitleSelectionResult.Failed("Subtitle track is no longer available"), result)
+        assertNull(controller.state.value.pendingTrackId)
+        assertEquals("Subtitle track is no longer available", controller.state.value.error)
     }
 
     @Test
@@ -214,6 +250,88 @@ class SubtitleSessionControllerTest {
     }
 
     @Test
+    fun `mergeLocalSubtitleTracks keeps local tracks across catalog updates and overrides duplicates`() {
+        val remote = subtitle(
+            "sub:1",
+            SubtitleOrigin.ANIYOMI_EXTERNAL,
+            uri = mockUri("https://cdn.example/en.vtt"),
+            label = "English",
+        )
+        val local = subtitle(
+            "local:1",
+            SubtitleOrigin.LOCAL_FILE,
+            uri = mockUri("content://picker/local.vtt"),
+            label = "local",
+            lang = null,
+        )
+        val duplicateLocal = subtitle(
+            "local:2",
+            SubtitleOrigin.LOCAL_FILE,
+            uri = mockUri("content://picker/local.vtt"),
+            label = "local duplicate",
+            lang = null,
+        )
+
+        assertEquals(
+            listOf(remote, local),
+            mergeLocalSubtitleTracks(listOf(remote), listOf(local, duplicateLocal)),
+        )
+        assertEquals(listOf(remote), mergeLocalSubtitleTracks(listOf(remote), emptyList()))
+
+        val sameUrlLocal = subtitle(
+            "local:3",
+            SubtitleOrigin.LOCAL_FILE,
+            uri = mockUri("https://cdn.example/en.vtt"),
+            label = "English local",
+            lang = "en",
+        )
+        assertEquals(
+            listOf(sameUrlLocal),
+            mergeLocalSubtitleTracks(listOf(remote), listOf(sameUrlLocal)),
+        )
+
+        val discoveredLocal = subtitle(
+            "local:discovered",
+            SubtitleOrigin.LOCAL_FILE,
+            uri = mockUri("content://picker/episode-en.vtt"),
+            label = "Episode English",
+            lang = "en",
+        )
+        assertEquals(
+            listOf(remote, discoveredLocal, local),
+            mergeLocalSubtitleTracks(listOf(remote, discoveredLocal), listOf(local)),
+        )
+    }
+
+    @Test
+    fun `buildSubtitleDisplayNames labels local files with local origin`() {
+        val embedded = subtitle("emb:1", SubtitleOrigin.EMBEDDED, label = "Japanese", lang = "ja")
+        val external = subtitle(
+            "sub:1",
+            SubtitleOrigin.ANIYOMI_EXTERNAL,
+            uri = mockUri("https://cdn.example/en.vtt"),
+            label = "English",
+        )
+        val local = subtitle(
+            "local:1",
+            SubtitleOrigin.LOCAL_FILE,
+            uri = mockUri("content://picker/local.vtt"),
+            label = "local",
+            lang = null,
+        )
+
+        assertEquals(
+            listOf("Japanese · Embedded", "English · External", "local · Local file"),
+            buildSubtitleDisplayNames(
+                listOf(embedded, external, local),
+                embeddedOriginLabel = "Embedded",
+                externalOriginLabel = "External",
+                localOriginLabel = "Local file",
+            ),
+        )
+    }
+
+    @Test
     fun `resolveSubtitleLineByUniqueHost binds only deterministic host matches and does not guess`() {
         val sameHostSub = subtitle(
             "sub:1",
@@ -249,7 +367,7 @@ class SubtitleSessionControllerTest {
         origin: SubtitleOrigin,
         uri: Uri? = null,
         label: String = id,
-        lang: String = "en",
+        lang: String? = "en",
         sourceLineKey: String? = null,
         sourceLineLabel: String? = null,
     ) = PlaybackSubtitle(

@@ -57,6 +57,19 @@ internal fun stablePlaybackSubtitleId(origin: SubtitleOrigin, identity: String):
     return "subtitle:${UUID.nameUUIDFromBytes(value.toByteArray(StandardCharsets.UTF_8))}"
 }
 
+internal fun mergeLocalSubtitleTracks(
+    sourceTracks: List<PlaybackSubtitle>,
+    localTracks: List<PlaybackSubtitle>,
+): List<PlaybackSubtitle> {
+    val locals = localTracks
+        .filter { it.origin == SubtitleOrigin.LOCAL_FILE }
+        .distinctBy { it.dedupeKey() }
+    if (locals.isEmpty()) return sourceTracks
+    val localIds = locals.mapTo(HashSet()) { it.id }
+    val localKeys = locals.mapTo(HashSet()) { it.dedupeKey() }
+    return sourceTracks.filterNot { it.id in localIds || it.dedupeKey() in localKeys } + locals
+}
+
 internal fun PlaybackSubtitle.dedupeKey(): String {
     val url = uri?.toString()?.trim()?.takeIf(String::isNotEmpty) ?: return "id:$id"
     val lang = languageTag?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -121,9 +134,15 @@ internal fun buildSubtitleDisplayNames(
     tracks: List<PlaybackSubtitle>,
     embeddedOriginLabel: String,
     externalOriginLabel: String,
+    localOriginLabel: String = externalOriginLabel,
 ): List<String> {
+    fun originLabel(track: PlaybackSubtitle): String = when (track.origin) {
+        SubtitleOrigin.EMBEDDED -> embeddedOriginLabel
+        SubtitleOrigin.LOCAL_FILE -> localOriginLabel
+        else -> externalOriginLabel
+    }
     val baseNames = tracks.map { track ->
-        val origin = if (track.origin == SubtitleOrigin.EMBEDDED) embeddedOriginLabel else externalOriginLabel
+        val origin = originLabel(track)
         listOfNotNull(track.label.takeIf(String::isNotBlank), origin).joinToString(" · ")
     }
     val indicesByBase = LinkedHashMap<String, MutableList<Int>>()
@@ -149,7 +168,7 @@ internal fun buildSubtitleDisplayNames(
         if ((indicesByBase[base.lowercase(Locale.ROOT)]?.size ?: 0) <= 1) {
             base
         } else {
-            val origin = if (track.origin == SubtitleOrigin.EMBEDDED) embeddedOriginLabel else externalOriginLabel
+            val origin = originLabel(track)
             val hint = lineTagsByIndex[index] ?: subtitleDisambiguationHint(track, includeFile = false)
             listOfNotNull(track.label.takeIf(String::isNotBlank), hint, origin).joinToString(" · ")
         }
@@ -160,7 +179,7 @@ internal fun buildSubtitleDisplayNames(
         if ((countsByHint[candidate.lowercase(Locale.ROOT)] ?: 0) <= 1) {
             candidate
         } else {
-            val origin = if (track.origin == SubtitleOrigin.EMBEDDED) embeddedOriginLabel else externalOriginLabel
+            val origin = originLabel(track)
             val hint = subtitleDisambiguationHint(track, includeFile = true)
             listOfNotNull(track.label.takeIf(String::isNotBlank), hint, origin).joinToString(" · ")
         }
