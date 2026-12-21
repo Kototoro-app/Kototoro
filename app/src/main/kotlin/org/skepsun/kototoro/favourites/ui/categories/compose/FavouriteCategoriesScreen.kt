@@ -705,6 +705,16 @@ private fun CoverStack(covers: List<Cover>, modifier: Modifier) {
     }
 }
 
+/**
+ * Returns the [ColorPainter] base color for [AsyncImage] `placeholder` / `error` in [StackCover].
+ *
+ * Coil forwards `AsyncImage(alpha = alpha)` to its active placeholder/error painter, so this returns
+ * the un-dimmed [containerColor] when `alpha < 1f` (avoiding `alpha * alpha` double-dimming) and
+ * `null` when `alpha >= 1f` (where the opaque `.background(containerColor)` handles loading/error).
+ */
+internal fun coverStackPlaceholderColor(containerColor: Color, alpha: Float): Color? =
+    if (alpha < 1f) containerColor else null
+
 @Composable
 private fun StackCover(cover: Cover?, modifier: Modifier, alpha: Float = 1f) {
     if (cover == null) {
@@ -718,11 +728,8 @@ private fun StackCover(cover: Cover?, modifier: Modifier, alpha: Float = 1f) {
             .build()
     }
     val containerColor = MaterialTheme.colorScheme.secondaryContainer
-    val placeholder = if (alpha < 1f) {
-        val color = containerColor.copy(alpha = containerColor.alpha * alpha)
+    val placeholder = coverStackPlaceholderColor(containerColor, alpha)?.let { color ->
         remember(color) { ColorPainter(color) }
-    } else {
-        null
     }
     AsyncImage(
         model = request,
