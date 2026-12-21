@@ -56,9 +56,11 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.glass.autoCompositingBackdrop
 import kotlin.math.roundToInt
 
 enum class ReaderControlDestination {
@@ -200,6 +202,8 @@ fun ReaderControlDock(
         )
         .animateContentSize(alignment = Alignment.BottomCenter)
     if (isIosStyle) {
+        val baseBackdrop = LocalLiquidGlassBackdrop.current
+        val dockBackdrop = remember(baseBackdrop) { baseBackdrop?.let(::autoCompositingBackdrop) }
         GlassSurface(
             modifier = dockModifier,
             shape = ReaderControlTokens.DockShape,
@@ -210,6 +214,7 @@ fun ReaderControlDock(
             // Reader bottom docks are compact floating control clusters, not a
             // passive nav bar — pill chrome (hairline + press gloss).
             componentRole = GlassComponentRole.PillControl,
+            backdropOverride = dockBackdrop,
         ) {
             ReaderControlDockContent(content)
         }

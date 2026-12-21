@@ -93,6 +93,8 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.glass.autoCompositingBackdrop
 import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.compose.KototoroSheetSurface
@@ -380,6 +382,8 @@ private fun SpaceSidekickPanel(
     } else {
         RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
     }
+    val baseBackdrop = LocalLiquidGlassBackdrop.current
+    val panelBackdrop = remember(baseBackdrop) { baseBackdrop?.let(::autoCompositingBackdrop) }
     GlassSurface(
         modifier = Modifier
             .fillMaxHeight()
@@ -438,6 +442,7 @@ private fun SpaceSidekickPanel(
             borderAlpha = 0.22f,
         ),
         shape = shape,
+        backdropOverride = panelBackdrop,
         pressFeedbackEnabled = false,
         // Floating workbench panel — pill chrome, not an edge-to-edge bar.
         componentRole = GlassComponentRole.PillControl,
@@ -445,7 +450,7 @@ private fun SpaceSidekickPanel(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f), shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.56f))
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(top = 20.dp),

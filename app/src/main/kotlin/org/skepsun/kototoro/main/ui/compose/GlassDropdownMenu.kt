@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.MaterialTheme
 import kotlin.math.roundToInt
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -77,6 +78,7 @@ import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassStyle
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.glass.autoCompositingBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 
 @Stable
@@ -90,6 +92,9 @@ internal val LocalRootGlassMenuHost = staticCompositionLocalOf<RootGlassMenuHost
 // buttons behind it legible between the menu's own rows, so the defaults stay on the dense side.
 private const val DefaultMenuSurfaceAlpha = 0.62f
 private val DefaultMenuBlurRadius = 16.dp
+private val DefaultMenuGlassShape = CachedGlassShape(RoundedRectangle(20.dp))
+
+internal fun menuPanelBackdrop(base: Backdrop): Backdrop = autoCompositingBackdrop(base)
 
 /** Shared frosted glass plate parameters used by full-control filter panels (Favourites & Search). */
 internal val FilterPanelGlassBlurRadius = DefaultMenuBlurRadius
@@ -217,6 +222,9 @@ internal fun RootGlassMenuOverlay(
                     .then(scrimModifier),
             )
         }
+        val menuBackdrop = remember(request.backdrop) { menuPanelBackdrop(request.backdrop) }
+        val borderColor = Color.White.copy(alpha = 0.22f)
+        val basePlateColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = FilterPanelGlassBaseAlpha)
         Box(
             modifier = Modifier
                 .align(AbsoluteAlignment.TopLeft)
@@ -235,25 +243,41 @@ internal fun RootGlassMenuOverlay(
                     measuredMenuWidthPx = it.size.width
                     measuredMenuHeightPx = it.size.height
                 }
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainer.copy(alpha = FilterPanelGlassBaseAlpha),
-                    request.shape,
-                )
-                .then(if (!useBlur) Modifier.background(surfaceColor, request.shape) else Modifier.drawBackdrop(
-                    backdrop = request.backdrop,
-                    shape = { request.shape },
-                    effects = {
-                        vibrancy()
-                        blur(request.blurRadius.toPx())
+                .then(
+                    if (!useBlur) {
+                        Modifier
+                            .background(basePlateColor, request.shape)
+                            .background(surfaceColor, request.shape)
+                            .border(1.dp, borderColor, request.shape)
+                    } else {
+                        Modifier
+                            .drawBackdrop(
+                                backdrop = menuBackdrop,
+                                shape = { request.shape },
+                                effects = {
+                                    vibrancy()
+                                    blur(request.blurRadius.toPx())
+                                },
+                                // Menus are passive floating containers (not a press target
+                                // themselves); like sheets they render without any highlight.
+                                highlight = null,
+                                onDrawBackdrop = { drawBackdrop ->
+                                    drawRect(basePlateColor)
+                                    drawBackdrop()
+                                },
+                                onDrawSurface = {
+                                    drawRect(surfaceColor.copy(alpha = request.surfaceAlpha))
+                                },
+                            )
+                            .then(
+                                if (request.shape is CachedGlassShape) {
+                                    request.shape.foreground(borderColor)
+                                } else {
+                                    Modifier.border(1.dp, borderColor, request.shape)
+                                },
+                            )
                     },
-                    // Menus are passive floating containers (not a press target
-                    // themselves); like sheets they render without any highlight.
-                    highlight = null,
-                    onDrawSurface = {
-                        drawRect(surfaceColor.copy(alpha = request.surfaceAlpha))
-                    },
-                ))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), request.shape),
+                ),
         ) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                 CompactMenuContent(request.scrollState, request.content)
@@ -320,7 +344,7 @@ fun GlassDropdownMenu(
     anchorTapThrough: Boolean = false,
     anchorBounds: Rect? = null,
     openAboveAnchor: Boolean = false,
-    shape: Shape = RoundedRectangle(20.dp),
+    shape: Shape = DefaultMenuGlassShape,
     style: GlassStyle = GlassDefaults.prominentStyle(),
     anchorFocusRequester: FocusRequester? = null,
     surfaceAlpha: Float = DefaultMenuSurfaceAlpha,

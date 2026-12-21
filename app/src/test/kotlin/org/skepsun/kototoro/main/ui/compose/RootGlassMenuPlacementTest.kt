@@ -1,12 +1,33 @@
 package org.skepsun.kototoro.main.ui.compose
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.kyant.backdrop.Backdrop
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class RootGlassMenuPlacementTest {
+
+    @Test
+    fun `menu panel backdrop enables auto compositing`() {
+        val base = object : Backdrop {
+            override val isCoordinatesDependent: Boolean = true
+            override fun DrawScope.drawBackdrop(
+                density: Density,
+                coordinates: LayoutCoordinates?,
+                layerBlock: (GraphicsLayerScope.() -> Unit)?,
+            ) = Unit
+        }
+        val wrapped = menuPanelBackdrop(base)
+        assertTrue(wrapped.prefersAutoCompositing)
+        assertTrue(wrapped.isCoordinatesDependent)
+    }
 
     @Test
     fun `compact RTL anchors the menu to the physical left edge of More`() {
