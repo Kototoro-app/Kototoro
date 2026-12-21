@@ -82,37 +82,36 @@ fun ChaptersScreenRoot(
     handleSelectionBackPressInternally: Boolean = true,
     onSelectionStateChange: (ChapterSelectionUiState?) -> Unit = {},
     dragModifier: Modifier = Modifier,
+    settings: AppSettings? = null,
 ) {
     val context = LocalContext.current
-    val isGridView by viewModel.isChaptersInGridView.collectAsStateWithLifecycle(initialValue = false)
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle(initialValue = false)
+    val isGridView by viewModel.isChaptersInGridView.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val quickFilter by viewModel.quickFilter.collectAsStateWithLifecycle(initialValue = emptyList())
-    val emptyReason by viewModel.emptyReason.collectAsStateWithLifecycle(initialValue = null)
-    val chapters by viewModel.chapters.collectAsStateWithLifecycle(initialValue = emptyList())
-    val selectedBranch by viewModel.selectedBranch.collectAsStateWithLifecycle(initialValue = null)
-    val contentDetails by viewModel.mangaDetails.collectAsStateWithLifecycle(initialValue = null)
+    val emptyReason by viewModel.emptyReason.collectAsStateWithLifecycle()
+    val chapters by viewModel.chapters.collectAsStateWithLifecycle()
+    val selectedBranch by viewModel.selectedBranch.collectAsStateWithLifecycle()
+    val contentDetails by viewModel.mangaDetails.collectAsStateWithLifecycle()
     val contentType = contentDetails?.toContent()?.source?.getContentType()
     val canTranslateChapters = contentType != ContentType.VIDEO && contentType != ContentType.HENTAI_VIDEO
     // Super resolution upscales page images, so it only applies to downloaded image chapters.
     val isImageContent = canTranslateChapters && contentType != ContentType.NOVEL &&
         contentType != ContentType.HENTAI_NOVEL
-    val activeTranslationChapterIds by viewModel.activeTranslationChapterIds.collectAsStateWithLifecycle(
-        initialValue = emptySet(),
-    )
+    val activeTranslationChapterIds by viewModel.activeTranslationChapterIds.collectAsStateWithLifecycle()
     var qualityProbeResult by remember { mutableStateOf<ChaptersPagesViewModel.QualityProbeResult?>(null) }
     var pendingRemoteTranslationConsent by remember { mutableStateOf<PendingRemoteTranslationConsent?>(null) }
 
     val appContext = context.applicationContext
-    val settings = remember(appContext) { AppSettings(appContext) }
+    val resolvedSettings = settings ?: remember(appContext) { AppSettings(appContext) }
     val rowActions = rememberChapterRowActionPrefs()
-    val gridSize by settings.observeAsState(AppSettings.KEY_GRID_SIZE_CHAPTERS) { gridSizeChapters }
-    val showMissingChapters by settings.observeAsState(AppSettings.KEY_MISSING_CHAPTER_INDICATORS) {
+    val gridSize by resolvedSettings.observeAsState(AppSettings.KEY_GRID_SIZE_CHAPTERS) { gridSizeChapters }
+    val showMissingChapters by resolvedSettings.observeAsState(AppSettings.KEY_MISSING_CHAPTER_INDICATORS) {
         isMissingChapterIndicatorsEnabled
     }
 
     val gridScale = (gridSize / 100f)
 
-    val chaptersWithHeaders = remember(chapters) {
+    val chaptersWithHeaders = remember(chapters, showMissingChapters) {
         chapters.withVolumeHeaders(context, showMissingChapters)
     }
     val missingChapterTotal = remember(chaptersWithHeaders) { chaptersWithHeaders.missingChapterTotal() }
@@ -225,7 +224,7 @@ fun ChaptersScreenRoot(
         context,
         isImageContent,
         router,
-        settings,
+        resolvedSettings,
         viewModel,
     ) {
         { chapterIds, isRetranslation ->
@@ -234,13 +233,13 @@ fun ChaptersScreenRoot(
                     viewModel.translate(chapterIds, allow, isRetranslation)
                 }
             }
-            val isConfigured = settings.readerTranslationApiEndpoint.isNotBlank() ||
-                settings.readerTranslationOnnxModelId.isNotBlank()
+            val isConfigured = resolvedSettings.readerTranslationApiEndpoint.isNotBlank() ||
+                resolvedSettings.readerTranslationOnnxModelId.isNotBlank()
             if (!isConfigured) {
                 proceed()
             } else {
                 when (
-                    val decision = settings.evaluateRemoteTranslationConsent(
+                    val decision = resolvedSettings.evaluateRemoteTranslationConsent(
                         isNovel = !isImageContent,
                         customProviderLabel = context.getString(R.string.ai_api_provider_custom),
                     )
@@ -337,7 +336,7 @@ fun ChaptersScreenRoot(
                 isBookmarkRemoveAction = selectedItems.isNotEmpty() && selectedItems.all { it.isBookmarked },
                 canTranslate = canTranslateChapters && selectedItems.isNotEmpty(),
                 canCancelTranslation = activeTranslationChapterIds.isNotEmpty(),
-                canPrepareSuperResolution = isImageContent && settings.isReaderSuperResolutionEnabled,
+                canPrepareSuperResolution = isImageContent && resolvedSettings.isReaderSuperResolutionEnabled,
                 onClearSelection = { selectedItemIds.clear() },
                 onSelectAll = {
                     selectedItemIds.clear()
@@ -388,7 +387,7 @@ fun ChaptersScreenRoot(
         RemoteTranslationConsentDialog(
             request = pending.request,
             onConfirm = {
-                settings.recordRemoteTranslationConsent(pending.request.consentKey)
+                resolvedSettings.recordRemoteTranslationConsent(pending.request.consentKey)
                 pendingRemoteTranslationConsent = null
                 pending.onConfirm()
             },

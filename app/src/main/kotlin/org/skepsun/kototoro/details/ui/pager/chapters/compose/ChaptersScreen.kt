@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import dagger.hilt.android.EntryPointAccessors
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.chapters.ChapterDirectoryLayout
 import org.skepsun.kototoro.core.ui.chapters.ChapterFilterBar
@@ -99,6 +100,9 @@ fun ChaptersScreen(
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val thumbnailEntryPoint = remember(context.applicationContext) {
+        EntryPointAccessors.fromApplication<ChapterThumbnailEntryPoint>(context.applicationContext)
+    }
     // A translated chapter keeps its translate button; using it again asks before dropping the existing renders.
     val retranslationRequest = remember { mutableStateOf<ChapterListItem?>(null) }
     val requestTranslate: (ChapterListItem) -> Unit = { item ->
@@ -108,11 +112,12 @@ fun ChaptersScreen(
             onItemTranslate?.invoke(item, false)
         }
     }
-    val gridState = rememberLazyGridState()
-    val listState = rememberLazyListState()
     val initialIndex = remember(items, initialChapterId) {
         items.indexOfFirst { it is ChapterListItem && it.chapter.id == initialChapterId }.takeIf { it >= 0 }
     }
+    val initialScrollIndex = (initialIndex?.plus(if (missingChapterTotal > 0) 1 else 0)) ?: 0
+    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = initialScrollIndex)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialScrollIndex)
     val focusTargetIndex = initialIndex ?: items.indexOfFirst { it is ChapterListItem }
     val defaultFocusRequester = remember { FocusRequester() }
     val fastScrollLabelProvider: (Int) -> String = remember(items) {
@@ -213,19 +218,37 @@ fun ChaptersScreen(
                 }
                 val focusRequester = defaultFocusRequester.takeIf { index == focusTargetIndex }
                 if (isGrid) {
-                    ChapterGridCard(item, selectedItemIds.contains(item.chapter.id), onClick,
-                        onLongClick = { onItemLongClick(item) }, focusRequester = focusRequester,
-                        showFirstPageThumbnail = showFirstPageThumbnails)
+                    ChapterGridCard(
+                        item = item,
+                        isSelected = selectedItemIds.contains(item.chapter.id),
+                        onClick = onClick,
+                        onLongClick = { onItemLongClick(item) },
+                        focusRequester = focusRequester,
+                        showFirstPageThumbnail = showFirstPageThumbnails,
+                        context = context,
+                        isTvPresentation = isTvPresentation,
+                        thumbnailResolver = thumbnailEntryPoint.chapterThumbnailResolver,
+                        statsResolver = thumbnailEntryPoint.localChapterStatsResolver,
+                    )
                 } else {
                     val isSelectionActive = selectedItemIds.isNotEmpty()
                     val canDownload = onItemDownload != null && !isSelectionActive &&
                         !item.isDownloaded && !item.chapter.source.isLocal
                     val canTranslate = onItemTranslate != null && !isSelectionActive
-                    ChapterListCard(item, selectedItemIds.contains(item.chapter.id), onClick,
-                        onLongClick = { onItemLongClick(item) }, focusRequester = focusRequester,
-                        onDownload = if (canDownload) ({ onItemDownload?.invoke(item) }) else null,
+                    ChapterListCard(
+                        item = item,
+                        isSelected = selectedItemIds.contains(item.chapter.id),
+                        onClick = onClick,
+                        onLongClick = { onItemLongClick(item) },
+                        focusRequester = focusRequester,
+                        onDownload = if (canDownload) ({ onItemDownload.invoke(item) }) else null,
                         onTranslate = if (canTranslate) ({ requestTranslate(item) }) else null,
-                        showFirstPageThumbnail = showFirstPageThumbnails)
+                        showFirstPageThumbnail = showFirstPageThumbnails,
+                        context = context,
+                        isTvPresentation = isTvPresentation,
+                        thumbnailResolver = thumbnailEntryPoint.chapterThumbnailResolver,
+                        statsResolver = thumbnailEntryPoint.localChapterStatsResolver,
+                    )
                 }
             }
             is ChapterGapItem -> ChapterGapDivider(item.missingCount)

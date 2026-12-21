@@ -128,7 +128,7 @@ fun ChaptersPagesTabsContent(
     val mangaDetails by viewModel.mangaDetails.collectAsStateWithLifecycle()
     val source = mangaDetails?.toContent()?.source
     val contentType = source?.getContentType()
-    val emptyReason by viewModel.emptyReason.collectAsStateWithLifecycle(initialValue = null)
+    val emptyReason by viewModel.emptyReason.collectAsStateWithLifecycle()
 
     val isNovel = contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL
     val isVideo = contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO
@@ -247,6 +247,7 @@ fun ChaptersPagesTabsContent(
                     DETAILS_TAB_CHAPTERS -> DetailsChapterPanels(
                         requestInitialFocus = requestInitialFocus && page == safeCurrentPage,
                         viewModel = viewModel,
+                        settings = settings,
                         router = router,
                         viewForSnackbar = viewForSnackbar,
                         lifecycleOwner = lifecycleOwner,
@@ -307,6 +308,7 @@ internal fun resolveChapterPanelMode(
 private fun DetailsChapterPanels(
     requestInitialFocus: Boolean,
     viewModel: ChaptersPagesViewModel,
+    settings: AppSettings,
     router: AppRouter,
     viewForSnackbar: android.view.View,
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
@@ -399,6 +401,7 @@ private fun DetailsChapterPanels(
                     handleSelectionBackPressInternally = handleSelectionBackPressInternally,
                     onSelectionStateChange = onChapterSelectionStateChange,
                     dragModifier = dragModifier,
+                    settings = settings,
                 )
             }
         }

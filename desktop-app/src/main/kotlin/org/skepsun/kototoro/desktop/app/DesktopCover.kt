@@ -34,17 +34,34 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 
 @Composable
-internal fun DesktopCover(content: SourceContent, cache: DesktopCovers, modifier: Modifier, large: Boolean = false) {
+internal fun DesktopCover(
+    content: SourceContent,
+    cache: DesktopCovers,
+    modifier: Modifier,
+    large: Boolean = false,
+    alpha: Float = 1f,
+    placeholderColor: Color = Color.Unspecified,
+) {
     var revision by remember(content.source.name, content.id, content.coverUrl, content.largeCoverUrl) {
         mutableIntStateOf(0)
     }
     val cover = rememberDesktopCover(content, cache, large, revision)
-    Box(modifier, contentAlignment = Alignment.Center) {
-        val image = cover.bitmap
-        if (image != null) Image(image, desktopText("details.cover", content.title), contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().testTag("cover:${content.id}"))
+    val image = cover.bitmap
+    val containerModifier = if (image == null && placeholderColor != Color.Unspecified) {
+        modifier.background(placeholderColor)
+    } else {
+        modifier
+    }
+    Box(containerModifier, contentAlignment = Alignment.Center) {
+        if (image != null) Image(
+            image,
+            desktopText("details.cover", content.title),
+            contentScale = ContentScale.Crop,
+            alpha = alpha,
+            modifier = Modifier.fillMaxSize().testTag("cover:${content.id}"),
+        )
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(content.title.take(1), fontSize = 44.sp, color = Accent)
+            Text(content.title.take(1), fontSize = 44.sp, color = Accent.copy(alpha = alpha))
             if (cover.failed) TextButton({ revision++ }, modifier = Modifier.testTag("cover-retry:${content.id}")) {
                 Text(desktopText("error.coverRetry"))
             }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import org.skepsun.kototoro.core.source.SourceChapter
 import org.skepsun.kototoro.core.source.SourceContent
@@ -104,15 +106,30 @@ internal fun DesktopChapterDirectoryCard(
         }
     }
     val thumbnailContent = remember(chapter) { chapterThumbnailContent(chapter) }
-    val thumbnail: (@Composable BoxScope.() -> Unit)? = if (thumbnailContent != null && covers != null) {
-        { DesktopCover(thumbnailContent, covers, Modifier.fillMaxSize()) }
-    } else null
     if (isGrid) {
+        val gridThumbnail: (@Composable BoxScope.(alpha: Float) -> Unit)? = if (thumbnailContent != null && covers != null) {
+            { alpha ->
+                DesktopCover(
+                    content = thumbnailContent,
+                    cache = covers,
+                    modifier = Modifier.fillMaxSize(),
+                    alpha = alpha,
+                    placeholderColor = if (alpha < 1f) {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f * alpha)
+                    } else {
+                        Color.Unspecified
+                    },
+                )
+            }
+        } else null
         ChapterGridCard(data, isSelected, onClick, onLongClick, modifier = modifier,
-            enabled = enabled, actions = actions, thumbnail = thumbnail)
+            enabled = enabled, actions = actions, thumbnail = gridThumbnail)
     } else {
+        val listThumbnail: (@Composable BoxScope.() -> Unit)? = if (thumbnailContent != null && covers != null) {
+            { DesktopCover(thumbnailContent, covers, Modifier.fillMaxSize()) }
+        } else null
         ChapterListCard(data, isSelected, onClick, onLongClick, modifier = modifier,
-            enabled = enabled, actions = actions, thumbnail = thumbnail)
+            enabled = enabled, actions = actions, thumbnail = listThumbnail)
     }
 }
 
