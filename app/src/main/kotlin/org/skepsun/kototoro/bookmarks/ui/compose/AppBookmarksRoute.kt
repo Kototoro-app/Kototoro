@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -18,7 +17,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.floor
@@ -54,6 +54,38 @@ private fun bookmarkListModelKey(model: Any): String = when (model) {
     is EmptyState -> "empty_state"
     is LoadingState -> "loading_state"
     else -> "bookmark_item:${model.hashCode()}"
+}
+
+private fun bookmarkListModelContentType(model: Any): String = when (model) {
+    is Bookmark -> "bookmark"
+    is ListHeader -> "header"
+    is EmptyState -> "empty"
+    is LoadingState -> "loading"
+    else -> "other"
+}
+
+internal fun bookmarkGridColumns(availableWidth: Dp, itemWidth: Dp, spacing: Dp): Int =
+    floor(((availableWidth.coerceAtLeast(itemWidth) + spacing) / (itemWidth + spacing)).toDouble())
+        .toInt()
+        .coerceAtLeast(1)
+
+internal class BookmarkGridCells(private val itemWidth: Dp) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val columns = bookmarkGridColumns(
+            availableWidth = availableSize.toDp(),
+            itemWidth = itemWidth,
+            spacing = spacing.toDp(),
+        )
+        val gridSizeWithoutSpacing = (availableSize - spacing * (columns - 1)).coerceAtLeast(0)
+        val slotSize = gridSizeWithoutSpacing / columns
+        val remainingPixels = gridSizeWithoutSpacing % columns
+        return List(columns) { index ->
+            slotSize + if (index < remainingPixels) 1 else 0
+        }
+    }
+
+    override fun equals(other: Any?): Boolean = other is BookmarkGridCells && itemWidth == other.itemWidth
+    override fun hashCode(): Int = itemWidth.hashCode()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,20 +141,12 @@ fun AppBookmarksRoute(
             modifier = Modifier.fillMaxSize()
         ) {
             val posterStyle = remember(gridScale) { compactPosterCardStyle(gridScale) }
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val horizontalPadding = contentPadding.calculateLeftPadding(LayoutDirection.Ltr) +
-                    contentPadding.calculateRightPadding(LayoutDirection.Ltr)
-                val gridSpacing = 6.dp
-                val availableWidth = (maxWidth - horizontalPadding).coerceAtLeast(posterStyle.itemWidth)
-                val gridColumns = remember(availableWidth, posterStyle.itemWidth, gridSpacing) {
-                    floor(
-                        ((availableWidth + gridSpacing) / (posterStyle.itemWidth + gridSpacing)).toDouble(),
-                    ).toInt().coerceAtLeast(1)
-                }
-
+            val gridSpacing = 6.dp
+            val gridCells = remember(posterStyle.itemWidth) { BookmarkGridCells(posterStyle.itemWidth) }
+            Box(modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(gridColumns),
+                    columns = gridCells,
                     contentPadding = contentPadding,
                     horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     modifier = Modifier.fillMaxSize()
@@ -130,6 +154,7 @@ fun AppBookmarksRoute(
                     items(
                         items = items,
                         key = ::bookmarkListModelKey,
+                        contentType = ::bookmarkListModelContentType,
                         span = { item ->
                             if (item is ListHeader || item is EmptyState || item is LoadingState) {
                                 GridItemSpan(maxLineSpan)

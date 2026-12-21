@@ -38,7 +38,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -205,12 +204,12 @@ private fun MigrationRow(
             model = rememberCoverRequest(item.target ?: item.origin),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            alpha = if (matched) 1f else 0.5f,
             colorFilter = if (matched) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
             modifier = Modifier
                 .width(48.dp)
                 .aspectRatio(13f / 18f)
-                .clip(RoundedCornerShape(8.dp))
-                .alpha(if (matched) 1f else 0.5f),
+                .clip(RoundedCornerShape(8.dp)),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

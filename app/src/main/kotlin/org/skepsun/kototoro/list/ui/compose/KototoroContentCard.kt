@@ -72,6 +72,7 @@ import org.skepsun.kototoro.core.ui.compose.ContentSourceResolvedIcon
 import org.skepsun.kototoro.core.ui.compose.CompactContentCoverCornerRadius
 import org.skepsun.kototoro.core.ui.compose.CompactContentCoverShape
 import org.skepsun.kototoro.core.ui.compose.ContentCoverCornerRadius
+import androidx.compose.ui.unit.Dp
 import org.skepsun.kototoro.core.ui.compose.ContentCoverShape
 import org.skepsun.kototoro.core.ui.compose.DeferredContentCoverBounds
 import org.skepsun.kototoro.core.ui.compose.rememberDeferredContentCoverBounds
@@ -364,7 +365,7 @@ fun KototoroContentCardGrid(
                 edgePadding = 5.dp,
                 // The bottom-end corner belongs to the title on the cover; the ring joins the end group.
                 endFooter = renderModel.progress?.takeIf { ringOnTop }?.let { progress ->
-                    { ContentCardReadingProgressIndicator(progress, Modifier.size(badgeMetrics.progressSize)) }
+                    { ContentCardReadingProgressIndicator(progress, Modifier.size(badgeMetrics.progressSize), diameter = badgeMetrics.progressSize) }
                 },
             )
         },
@@ -407,6 +408,7 @@ fun ContentCardBottomProgressBar(
 fun ContentCardReadingProgressIndicator(
     progress: ReadingProgress,
     modifier: Modifier = Modifier,
+    diameter: Dp = Dp.Unspecified,
 ) {
     if (!progress.isValid()) return
     val label = remember(progress) {
@@ -424,6 +426,7 @@ fun ContentCardReadingProgressIndicator(
         label = label,
         completedIcon = painterResource(id = R.drawable.ic_check),
         modifier = modifier,
+        diameter = diameter,
     )
 }
 
@@ -1125,6 +1128,7 @@ fun ContentCardCoverProgressIndicator(
                 bottom = metrics.progressAnchorInset + badgeReservedHeight,
             )
             .size(metrics.progressSize),
+        diameter = metrics.progressSize,
     )
 }
 

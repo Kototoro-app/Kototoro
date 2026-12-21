@@ -52,7 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
@@ -311,6 +310,7 @@ fun DiscoverHeroCarousel(
                     model = backgroundRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    alpha = 0.94f,
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
@@ -329,8 +329,7 @@ fun DiscoverHeroCarousel(
                             scaleY = backgroundScale
                             translationX = backgroundTranslationXState?.value ?: 0f
                             translationY = backgroundTranslationYState?.value ?: 0f
-                        }
-                        .alpha(0.94f),
+                        },
                 )
             }
         }
