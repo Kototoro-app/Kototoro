@@ -1085,6 +1085,7 @@ class VerticalBarActionsHost(val isBarOnLeft: Boolean = false) {
 }
 
 private val TopBarControlCapsuleShape = Capsule()
+private val InlineTopBarTabShape = RoundedCornerShape(8.dp)
 
 @Composable
 private fun TopBarSearchTriggerButton(
@@ -1366,7 +1367,11 @@ private fun InlineCompactTopBarTabsRail(
                 .align(Alignment.Center),
         ) {}
         val isIosTabStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
-        val tabPressIndication = if (isIosTabStyle) rememberGlassPressIndication() else LocalIndication.current
+        val tabPressIndication = if (isIosTabStyle) {
+            rememberGlassPressIndication(shape = InlineTopBarTabShape)
+        } else {
+            LocalIndication.current
+        }
         LazyRow(
             state = listState,
             modifier = Modifier
@@ -1389,7 +1394,7 @@ private fun InlineCompactTopBarTabsRail(
                         // A remote stops on the click below anyway, and the only feedback was the state
                         // layer Material draws for it, which from a sofa is no change at all. Same
                         // treatment as the shared TopBarTabsRail: ring on this node, before the click.
-                        .tvFocusable(shape = RoundedCornerShape(8.dp), addFocusTarget = false)
+                        .tvFocusable(shape = InlineTopBarTabShape, addFocusTarget = false)
                         .tvDownFocusLink(state.downFocusRequester)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },

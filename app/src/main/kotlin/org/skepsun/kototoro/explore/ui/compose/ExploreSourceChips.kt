@@ -353,25 +353,28 @@ private fun SourceChip(
         val artworkBackdrop = LocalArtworkBackdrop.current
         val pressIndication = rememberGlassControlPressIndication(
             componentRole = GlassComponentRole.PillControl,
-            backdrop = artworkBackdrop,
+            backdropOverride = artworkBackdrop,
         )
-        val glassAction = baseModifier
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = pressIndication,
-                role = Role.Button,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .then(semantics)
         GlassSurface(
-            modifier = glassAction,
+            modifier = Modifier.width(entry.width),
             shape = shape,
             style = GlassDefaults.subtleStyle(),
             componentRole = GlassComponentRole.PillControl,
             backdropOverride = artworkBackdrop,
         ) {
-            content()
+            Box(
+                modifier = baseModifier
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = pressIndication,
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                    .then(semantics),
+            ) {
+                content()
+            }
         }
     }
 }

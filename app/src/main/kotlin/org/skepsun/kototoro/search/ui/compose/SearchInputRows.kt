@@ -545,20 +545,19 @@ private fun PinnedRowPill(
     )
 
     TopBarControlSurface(
-        modifier = modifier
-            .height(SearchPinnedChipHeight)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = pressIndication,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            ),
+        modifier = modifier.height(SearchPinnedChipHeight),
     ) {
         Row(
             modifier = Modifier
                 .height(SearchPinnedChipHeight)
                 .then(if (selected) Modifier.background(selectedFillColor) else Modifier)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = pressIndication,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),

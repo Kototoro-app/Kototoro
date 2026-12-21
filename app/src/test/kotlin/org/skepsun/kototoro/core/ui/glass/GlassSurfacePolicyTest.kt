@@ -231,6 +231,26 @@ class GlassSurfacePolicyTest {
             componentRole = GlassComponentRole.Surface,
             pressFeedbackEnabled = true,
         ) shouldBe false
+
+        // Non-iOS styles (Material, Expressive, E-Ink) always preserve platform LocalIndication.
+        resolveGlassControlIndicationMode(
+            isIosStyle = false,
+            isLiveGlass = false,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = true,
+        ) shouldBe GlassControlIndicationMode.PlatformDefault
+        resolveGlassControlIndicationMode(
+            isIosStyle = true,
+            isLiveGlass = pillLive == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = true,
+        ) shouldBe GlassControlIndicationMode.DeferToLiveGlass
+        resolveGlassControlIndicationMode(
+            isIosStyle = true,
+            isLiveGlass = pillReduced == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = true,
+        ) shouldBe GlassControlIndicationMode.GlassPressTint
     }
 
     private fun contentOverlayRoute(

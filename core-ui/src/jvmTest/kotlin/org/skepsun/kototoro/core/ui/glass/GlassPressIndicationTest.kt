@@ -27,6 +27,72 @@ class GlassPressIndicationTest {
         assertEquals(GlassPressIndication(Color.White, 1f), GlassPressIndication(Color.White, 2f))
         assertNotEquals(base, GlassPressIndication(Color.Black, 0.14f))
         assertNotEquals(base, GlassPressIndication(Color.White, 0.2f))
+        val circular = GlassPressIndication(Color.White, 0.14f, androidx.compose.foundation.shape.CircleShape)
+        assertNotEquals(base, circular)
+        assertEquals(
+            circular,
+            GlassPressIndication(Color.White, 0.14f, androidx.compose.foundation.shape.CircleShape),
+        )
+    }
+
+    @Test
+    fun `glass control indication mode preserves platform default on non-iOS and routes live vs fallback on iOS`() {
+        for (role in GlassComponentRole.entries) {
+            assertEquals(
+                GlassControlIndicationMode.PlatformDefault,
+                resolveGlassControlIndicationMode(
+                    isIosStyle = false,
+                    isLiveGlass = false,
+                    componentRole = role,
+                    pressFeedbackEnabled = true,
+                ),
+            )
+            assertEquals(
+                GlassControlIndicationMode.PlatformDefault,
+                resolveGlassControlIndicationMode(
+                    isIosStyle = false,
+                    isLiveGlass = true,
+                    componentRole = role,
+                    pressFeedbackEnabled = true,
+                ),
+            )
+        }
+        assertEquals(
+            GlassControlIndicationMode.DeferToLiveGlass,
+            resolveGlassControlIndicationMode(
+                isIosStyle = true,
+                isLiveGlass = true,
+                componentRole = GlassComponentRole.PillControl,
+                pressFeedbackEnabled = true,
+            ),
+        )
+        assertEquals(
+            GlassControlIndicationMode.GlassPressTint,
+            resolveGlassControlIndicationMode(
+                isIosStyle = true,
+                isLiveGlass = false,
+                componentRole = GlassComponentRole.PillControl,
+                pressFeedbackEnabled = true,
+            ),
+        )
+        assertEquals(
+            GlassControlIndicationMode.GlassPressTint,
+            resolveGlassControlIndicationMode(
+                isIosStyle = true,
+                isLiveGlass = true,
+                componentRole = GlassComponentRole.PillControl,
+                pressFeedbackEnabled = false,
+            ),
+        )
+        assertEquals(
+            GlassControlIndicationMode.GlassPressTint,
+            resolveGlassControlIndicationMode(
+                isIosStyle = true,
+                isLiveGlass = true,
+                componentRole = GlassComponentRole.Surface,
+                pressFeedbackEnabled = true,
+            ),
+        )
     }
 
     @Test

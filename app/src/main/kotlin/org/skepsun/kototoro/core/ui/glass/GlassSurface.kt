@@ -2,6 +2,7 @@ package org.skepsun.kototoro.core.ui.glass
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -441,19 +442,27 @@ fun rememberGlassSurfaceColors(
 internal fun rememberGlassControlPressIndication(
     componentRole: GlassComponentRole,
     pressFeedbackEnabled: Boolean = true,
-    backdrop: Backdrop? = LocalLiquidGlassBackdrop.current,
+    backdropOverride: Backdrop? = null,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    shape: Shape? = null,
 ): Indication? {
-    val route = currentGlassSurfaceRoute(backdrop, componentRole)
-    return if (shouldDeferPressFeedbackToLiveGlass(
+    val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+    val effectiveBackdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
+    val route = currentGlassSurfaceRoute(effectiveBackdrop, componentRole)
+    return when (
+        resolveGlassControlIndicationMode(
+            isIosStyle = isIosStyle,
             isLiveGlass = route == GlassSurfaceRoute.Live,
             componentRole = componentRole,
             pressFeedbackEnabled = pressFeedbackEnabled,
         )
     ) {
-        null
-    } else {
-        rememberGlassPressIndication(color = color)
+        GlassControlIndicationMode.PlatformDefault -> LocalIndication.current
+        GlassControlIndicationMode.DeferToLiveGlass -> null
+        GlassControlIndicationMode.GlassPressTint -> rememberGlassPressIndication(
+            color = color,
+            shape = shape,
+        )
     }
 }
 
