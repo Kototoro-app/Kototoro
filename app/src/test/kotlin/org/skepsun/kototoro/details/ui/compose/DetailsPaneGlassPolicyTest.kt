@@ -6,6 +6,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Density
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
+import com.kyant.backdrop.BottomClippedBackdrop
 import org.skepsun.kototoro.core.ui.glass.GlassSurfaceRoute
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -72,6 +73,43 @@ class DetailsPaneGlassPolicyTest {
             assertEquals(1f, wrapped.effectInputScale)
         } finally {
             BackdropQuality.inputScale = previousScale
+        }
+    }
+
+    @Test
+    fun `compact chapter panel backdrop enables auto compositing and clamps visible height`() {
+        val base = object : Backdrop {
+            override val isCoordinatesDependent: Boolean = true
+            override fun DrawScope.drawBackdrop(
+                density: Density,
+                coordinates: LayoutCoordinates?,
+                layerBlock: (GraphicsLayerScope.() -> Unit)?,
+            ) = Unit
+        }
+        var rawHeight = -12f
+        val wrapped = compactChapterPanelBackdrop(base) { rawHeight }
+        assertTrue(wrapped.prefersAutoCompositing)
+        assertTrue(wrapped is BottomClippedBackdrop)
+        assertEquals(0f, (wrapped as BottomClippedBackdrop).visibleHeightPx)
+        rawHeight = 840f
+        assertEquals(840f, wrapped.visibleHeightPx)
+    }
+
+    @Test
+    fun `compact panel pre-reveal staging never clips once visible`() {
+        assertFalse(shouldPreMeasureCompactChapterPanel(panelExpanding = false, stage = COMPACT_PANEL_STAGE_UNMEASURED))
+        assertFalse(shouldPreMeasureCompactChapterPanel(panelExpanding = false, stage = COMPACT_PANEL_STAGE_SHELL))
+        assertFalse(shouldPreMeasureCompactChapterPanel(panelExpanding = false, stage = COMPACT_PANEL_STAGE_FULL))
+        assertFalse(shouldPreMeasureCompactChapterPanel(panelExpanding = true, stage = COMPACT_PANEL_STAGE_UNMEASURED))
+        assertTrue(shouldPreMeasureCompactChapterPanel(panelExpanding = true, stage = COMPACT_PANEL_STAGE_SHELL))
+        assertTrue(shouldPreMeasureCompactChapterPanel(panelExpanding = true, stage = COMPACT_PANEL_STAGE_INITIAL_ROWS))
+        assertTrue(shouldPreMeasureCompactChapterPanel(panelExpanding = true, stage = COMPACT_PANEL_STAGE_FULL))
+        assertEquals(0f, compactChapterPanelMeasureHeightFraction(COMPACT_PANEL_STAGE_UNMEASURED, panelVisible = false))
+        assertEquals(0f, compactChapterPanelMeasureHeightFraction(COMPACT_PANEL_STAGE_SHELL, panelVisible = false))
+        assertEquals(0.34f, compactChapterPanelMeasureHeightFraction(COMPACT_PANEL_STAGE_INITIAL_ROWS, panelVisible = false))
+        assertEquals(1f, compactChapterPanelMeasureHeightFraction(COMPACT_PANEL_STAGE_FULL, panelVisible = false))
+        for (stage in COMPACT_PANEL_STAGE_UNMEASURED..COMPACT_PANEL_STAGE_FULL) {
+            assertEquals(1f, compactChapterPanelMeasureHeightFraction(stage, panelVisible = true))
         }
     }
 

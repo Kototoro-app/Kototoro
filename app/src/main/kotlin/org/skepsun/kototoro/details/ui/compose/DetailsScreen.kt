@@ -827,13 +827,10 @@ private fun DetailsScreenContent(
     } else {
         0.dp
     }
-    val headerCoverVisualAlphaProvider = remember(isWideAdaptiveLayout, compactSheetExpansionProgressProvider) {
-        if (isWideAdaptiveLayout) {
-            { 1f }
-        } else {
-            { (1f - compactSheetExpansionProgressProvider()).coerceIn(0f, 1f) }
-        }
-    }
+    // DetailsScrollableContent already fades as a cached offscreen layer with (1f - expansion);
+    // mutating a child cover alpha per frame would both double-fade the cover and invalidate that
+    // screen-sized offscreen cache on every animation frame.
+    val headerCoverVisualAlphaProvider = remember { { 1f } }
 
     val clearChapterSearch: () -> Unit = remember(detailsPaneState, viewModel) {
         {

@@ -21,6 +21,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -58,6 +59,7 @@ fun SharedLiquidGlassSurface(
     exportedBackdrop: LayerBackdrop? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val lensShape = (shape as? CachedGlassShape)?.original ?: shape
     val tuningScope = GlassTuningScope.fromRole(componentRole)
     val colors = MaterialTheme.colorScheme
     val isDark = colors.onBackground.luminance() > 0.5f
@@ -114,6 +116,13 @@ fun SharedLiquidGlassSurface(
         }
     }
 
+    val hairline = if (tuning.isOn(tuningScope, GlassTuningParam.HAIRLINE_ENABLED)) {
+        (if (isDark) Color.White else colors.outlineVariant).copy(
+            alpha = tuning.value(tuningScope, GlassTuningParam.HAIRLINE_ALPHA),
+        )
+    } else {
+        Color.Unspecified
+    }
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Box(
             modifier = modifier
@@ -128,7 +137,7 @@ fun SharedLiquidGlassSurface(
                         // plain RectangleShape (edge-to-edge top chrome) degrade
                         // to blur instead of crashing during composition.
                         val press = resolveGlassPressProgress(pressFeedbackEnabled, pressProgress.value)
-                        val lensParams = if (shape is CornerBasedShape || shape is RoundedRectangularShape) {
+                        val lensParams = if (lensShape is CornerBasedShape || lensShape is RoundedRectangularShape) {
                             val lensBoost = 1f +
                                 tuning.value(tuningScope, GlassTuningParam.PRESS_LENS_STRENGTH) * press
                             val lensHeightDp = tuning.value(
@@ -147,7 +156,7 @@ fun SharedLiquidGlassSurface(
                                 // arc artifacts and corner discontinuities on small surfaces —
                                 // compact tab rails, pills, group controls.
                                 resolveGlassLensParameters(
-                                    shape = shape,
+                                    shape = lensShape,
                                     size = size,
                                     layoutDirection = layoutDirection,
                                     density = this,
@@ -279,24 +288,10 @@ fun SharedLiquidGlassSurface(
                 // separator line (same family as the shadow), not the Liquid
                 // Glass specular highlight.
                 .then(
-                    if (tuning.isOn(tuningScope, GlassTuningParam.HAIRLINE_ENABLED)) {
-                        Modifier.border(
-                            width = 1.dp,
-                            color = if (isDark) {
-                                Color.White.copy(alpha = tuning.value(
-                                    tuningScope,
-                                    GlassTuningParam.HAIRLINE_ALPHA,
-                                ))
-                            } else {
-                                colors.outlineVariant.copy(alpha = tuning.value(
-                                    tuningScope,
-                                    GlassTuningParam.HAIRLINE_ALPHA,
-                                ))
-                            },
-                            shape = shape,
-                        )
-                    } else {
-                        Modifier
+                    when {
+                        shape is CachedGlassShape -> shape.foreground(hairline)
+                        hairline != Color.Unspecified -> Modifier.border(1.dp, hairline, shape)
+                        else -> Modifier
                     },
                 ),
             content = content,

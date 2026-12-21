@@ -43,7 +43,7 @@ class SharedChapterDirectoryTest {
                                     Box(Modifier.fillMaxSize().background(Color(0xFF385D86)).testTag("thumbnail"))
                                 }
                                 if (grid) ChapterGridCard(data, false, { clicks++ },
-                                    modifier = Modifier.testTag("episode"), thumbnail = image)
+                                    modifier = Modifier.testTag("episode"), thumbnail = { _ -> image() })
                                 else ChapterListCard(data, false, { clicks++ },
                                     modifier = Modifier.testTag("episode"), thumbnail = image)
                             }

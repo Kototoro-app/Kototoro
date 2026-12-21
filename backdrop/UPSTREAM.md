@@ -13,8 +13,8 @@ The module uses Kotlin Multiplatform with Android and JVM targets at the same up
 - `src/skikoMain/kotlin` contains the four original Skiko `actual` files; `jvmMain` depends on it.
 - The four formerly flattened common files again contain their published `expect` declarations.
 
-There are 38 Kotlin files: 30 common, four Android and four Skiko. All restored platform sources and
-common declarations come from the published 2.0.0 source jars, not the changing upstream branch:
+The upstream import contained 30 common, four Android and four Skiko Kotlin files. The restored
+platform sources and common declarations come from the published 2.0.0 source jars.
 
 | Source archive | SHA-256 |
 | --- | --- |
@@ -81,12 +81,23 @@ RuntimeEffect, shaders and render effects from the original Skiko implementation
    old four-argument `lens` stays as a hidden overload. Kototoro's `SharedLiquidGlassSurface` and
    `SwipeableFilterChip` pass `saturation = 1.5f` instead of calling `vibrancy()` when a lens runs.
 
-   The compact chapter panel also opts into `BottomClippedBackdrop`. Its child keeps the
-   rounded outline clip with automatic compositing via `Backdrop.prefersAutoCompositing` (which
-   other source-over surfaces can also opt into). Its filtered input covers the visible
+   The compact chapter panel opts into `BottomClippedBackdrop`. Its filtered input covers the visible
    height plus overscan in 128-texel increments. The full logical panel still defines the lens.
 
    Status for 3 and 4 (Android 17 device, iOS interface style, debug build, A/B against the same
    build without them, two interleaved rounds): bottom-tab switching GPU p99 17 -> 12-14 ms, p90
    10 -> 9 ms; home scrolling unchanged. Glass over vivid covers differs by at most 21/255 (the
    saturation now runs after the blur instead of before); the top bar differs by at most 3/255.
+
+5. `CachedGlassShape` lets the compact chapter panel reuse a fixed-radius Kyant rounded rectangle
+   without full-size path mask uploads or an offscreen foreground layer. It caches four small
+   corner spandrel clip paths (`ClipOp.Difference`, skipping bottom corners while clipped below the
+   viewport) plus small nine-patch alpha masks for the hairline border, highlight and shadow, while
+   keeping the original outline for the lens and for sizes where Kyant compresses the corners.
+   Artwork, text and the directional highlight shader stay live. Because the foreground and hairline
+   use ordinary source-over drawing inside the corner clip, surfaces whose backdrop sets
+   `prefersAutoCompositing = true` render with `CompositingStrategy.Auto` rather than allocating a
+   panel-sized offscreen buffer. Cached shadow tiles already have the interior removed, so they
+   skip the separate clearing layer. For source-over and additive highlights, each tile applies
+   the rim blend directly without overlap. Keep one instance per fixed radius on the UI thread to
+   reuse the clip paths and masks across visits.
