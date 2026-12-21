@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.reader.ui.compose.design
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -83,7 +84,12 @@ import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import kotlin.math.roundToInt
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.glass.rememberGlassPressIndication
 import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
+
+private val ReaderPillCapsuleShape = Capsule()
+private val ReaderChapterTitleChipShape = RoundedRectangle(24.dp)
+private val ReaderFloatingLabelShape = RoundedRectangle(22.dp)
 
 /**
  * The surfaces of the reader's floating chrome (top capsules, title chip, floating buttons, progress dock). Android
@@ -162,7 +168,7 @@ fun ReaderChromeTopBar(
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
         ReaderTopControlSurface(
-            shape = Capsule(),
+            shape = ReaderPillCapsuleShape,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .size(48.dp),
@@ -171,7 +177,7 @@ fun ReaderChromeTopBar(
                 onClick = onNavigateBack,
                 modifier = Modifier
                     .then(backFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                    .tvFocusable(shape = Capsule(), addFocusTarget = false)
+                    .tvFocusable(shape = ReaderPillCapsuleShape, addFocusTarget = false)
                     .testTag("reader-back"),
             ) {
                 Icon(
@@ -193,7 +199,7 @@ fun ReaderChromeTopBar(
         }
         if (showSecondaryControls) {
             ReaderTopControlSurface(
-                shape = Capsule(),
+                shape = ReaderPillCapsuleShape,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .size(48.dp),
@@ -202,7 +208,7 @@ fun ReaderChromeTopBar(
                     onClick = onOptions,
                     modifier = Modifier
                         .then(optionsFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                        .tvFocusable(shape = Capsule(), addFocusTarget = false)
+                        .tvFocusable(shape = ReaderPillCapsuleShape, addFocusTarget = false)
                         .testTag("reader-options"),
                 ) {
                     Icon(
@@ -230,17 +236,23 @@ fun ReaderChapterTitleChip(
     height: Dp = 48.dp,
     contentColor: Color = readerChromeTextColor(),
 ) {
-    val chapterControlShape = RoundedRectangle(24.dp)
+    val chapterControlShape = ReaderChapterTitleChipShape
+    val hasGlassSurface = LocalReaderChromeSurfaces.current != null
+    val clickIndication = if (hasGlassSurface) rememberGlassPressIndication(contentColor) else LocalIndication.current
     ReaderTopControlSurface(
         shape = chapterControlShape,
         modifier = modifier
             .widthIn(min = 148.dp, max = 176.dp)
             .height(height),
         contentModifier = Modifier
-            .clip(chapterControlShape)
+            .then(if (hasGlassSurface) Modifier else Modifier.clip(chapterControlShape))
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .tvFocusable(shape = chapterControlShape, borderWidth = 2.dp, addFocusTarget = false)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = clickIndication,
+                onClick = onClick,
+            )
             .testTag("reader-chapters"),
     ) {
         Column(
@@ -288,19 +300,23 @@ fun ReaderFloatingControlButton(
     onLongClick: (() -> Unit)? = null,
     contentColor: Color? = null,
 ) {
-    val shape = if (showLabel) RoundedRectangle(22.dp) else Capsule()
+    val shape = if (showLabel) ReaderFloatingLabelShape else ReaderPillCapsuleShape
     val sizeModifier = if (showLabel) {
         Modifier.fillMaxWidth().height(44.dp)
     } else {
         Modifier.size(44.dp)
     }
     val controlColor = contentColor ?: if (active) MaterialTheme.colorScheme.primary else readerControlContentColor()
+    val hasGlassSurface = LocalReaderChromeSurfaces.current != null
+    val clickIndication = if (hasGlassSurface) rememberGlassPressIndication(controlColor) else LocalIndication.current
     ReaderTopControlSurface(
         shape = shape,
         modifier = modifier.then(sizeModifier),
         contentModifier = Modifier
-            .clip(shape)
+            .then(if (hasGlassSurface) Modifier else Modifier.clip(shape))
             .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = clickIndication,
                 role = Role.Button,
                 onClickLabel = contentDescription,
                 onLongClickLabel = if (onLongClick != null) contentDescription else null,

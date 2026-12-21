@@ -25,11 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -125,7 +126,12 @@ fun SourceResultsTopBar(
             }
             androidx.compose.material3.Text(
                 text = title,
-                modifier = Modifier.weight(1f).alpha(chromeAlpha),
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        alpha = chromeAlpha
+                    },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.headlineMedium,
@@ -135,7 +141,13 @@ fun SourceResultsTopBar(
                 surface(Modifier.wrapContentWidth()) {
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides controlSize) {
                         Row(
-                            modifier = Modifier.height(controlSize).padding(horizontal = 2.dp).alpha(chromeAlpha),
+                            modifier = Modifier
+                                .height(controlSize)
+                                .padding(horizontal = 2.dp)
+                                .graphicsLayer {
+                                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                                    alpha = chromeAlpha
+                                },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             capsuleLeading?.invoke()
@@ -199,7 +211,10 @@ fun SourceResultsActionRail(
                 onClick = onBack,
                 modifier = backModifier
                     .size(controlSize)
-                    .alpha(chromeAlpha)
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        alpha = chromeAlpha
+                    }
                     .tvFocusable(shape = CircleShape, addFocusTarget = false),
             ) {
                 Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) { backIcon() }
@@ -208,7 +223,14 @@ fun SourceResultsActionRail(
         if (direct.isNotEmpty() || overflow.isNotEmpty()) {
             surface(Modifier.wrapContentWidth()) {
                 CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides controlSize) {
-                    Column(Modifier.padding(vertical = 2.dp).alpha(chromeAlpha)) {
+                    Column(
+                        Modifier
+                            .padding(vertical = 2.dp)
+                            .graphicsLayer {
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                alpha = chromeAlpha
+                            },
+                    ) {
                         direct.forEach { item -> CapsuleAction(item, controlSize, iconSize, menuHost) }
                         if (overflow.isNotEmpty()) {
                             MenuButton(moreIcon, moreLabel, moreModifier, controlSize, iconSize,
