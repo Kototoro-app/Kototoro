@@ -9,6 +9,10 @@ import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.SuccessResult
+import coil3.size.Dimension
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.size.Size
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,13 +32,14 @@ internal object NovelInlineImageLoader {
         epubFilePath: String?,
         chapterPath: String?,
         headers: Map<String, String>,
+        maxWidthPx: Int? = null,
     ): Bitmap? = withContext(Dispatchers.IO) {
         return@withContext when {
             imagePath.startsWith("http://", ignoreCase = true) ||
                 imagePath.startsWith("https://", ignoreCase = true) ||
                 imagePath.startsWith("file://", ignoreCase = true) ||
                 imagePath.startsWith("content://", ignoreCase = true) -> {
-                loadDirectBitmap(context, imageLoader, imagePath, source, headers)
+                loadDirectBitmap(context, imageLoader, imagePath, source, headers, maxWidthPx)
             }
 
             imagePath.startsWith("file+zip", ignoreCase = true) ||
@@ -46,7 +51,11 @@ internal object NovelInlineImageLoader {
                     .removePrefix("///")
                     .let { if (it.startsWith("/")) it else "/$it" }
                 val entryPath = uri.fragment?.removePrefix("/").orEmpty()
-                if (entryPath.isBlank()) null else loadEmbeddedBitmap(context, imageLoader, File(zipPath), entryPath)
+                if (entryPath.isBlank()) {
+                    null
+                } else {
+                    loadEmbeddedBitmap(context, imageLoader, File(zipPath), entryPath, maxWidthPx)
+                }
             }
 
             !epubFilePath.isNullOrBlank() -> {
@@ -60,11 +69,11 @@ internal object NovelInlineImageLoader {
                     } else {
                         extractor.resolveImagePath(chapterPath, imagePath)
                     }
-                    loadEmbeddedBitmap(context, imageLoader, epubFile, resolvedPath)
+                    loadEmbeddedBitmap(context, imageLoader, epubFile, resolvedPath, maxWidthPx)
                 }
             }
 
-            else -> loadDirectBitmap(context, imageLoader, imagePath, source, headers)
+            else -> loadDirectBitmap(context, imageLoader, imagePath, source, headers, maxWidthPx)
         }
     }
 
@@ -74,10 +83,12 @@ internal object NovelInlineImageLoader {
         imagePath: String,
         source: ContentSource?,
         headers: Map<String, String>,
+        maxWidthPx: Int?,
     ): Bitmap? {
         val requestBuilder = ImageRequest.Builder(context)
             .data(imagePath)
             .allowHardware(false)
+            .applyInlineSize(maxWidthPx)
         if (source != null) {
             requestBuilder.mangaSourceExtra(source)
         }
@@ -102,6 +113,7 @@ internal object NovelInlineImageLoader {
         imageLoader: ImageLoader,
         file: File,
         entryPath: String,
+        maxWidthPx: Int?,
     ): Bitmap? {
         if (!file.exists()) {
             return null
@@ -110,6 +122,7 @@ internal object NovelInlineImageLoader {
         return when (val result = imageLoader.execute(ImageRequest.Builder(context)
             .data(bytes)
             .allowHardware(false)
+            .applyInlineSize(maxWidthPx)
             .build())) {
             is SuccessResult -> result.image.toBitmap(
                 width = result.image.width,
@@ -118,5 +131,23 @@ internal object NovelInlineImageLoader {
 
             is ErrorResult -> throw result.throwable
         }
+    }
+}
+
+/**
+ * Width-only Coil target for an inline novel illustration. A null/non-positive width keeps the
+ * original unconstrained request (full-size viewer); a positive width lets Coil preserve the
+ * source aspect ratio while limiting the decoded width to the measured text column.
+ */
+internal fun inlineImageRequestSize(maxWidthPx: Int?): Size? {
+    val width = maxWidthPx?.takeIf { it > 0 } ?: return null
+    return Size(Dimension.Pixels(width), Dimension.Undefined)
+}
+
+private fun ImageRequest.Builder.applyInlineSize(maxWidthPx: Int?): ImageRequest.Builder = apply {
+    inlineImageRequestSize(maxWidthPx)?.let { targetSize ->
+        size(targetSize)
+        scale(Scale.FIT)
+        precision(Precision.INEXACT)
     }
 }

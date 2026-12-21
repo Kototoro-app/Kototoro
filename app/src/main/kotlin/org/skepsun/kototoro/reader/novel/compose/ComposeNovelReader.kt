@@ -2975,45 +2975,52 @@ private fun NovelComposeImage(
     imageContext: NovelComposeImageContext?,
     onClick: ((String) -> Unit)?,
 ) {
-    val context = LocalContext.current
-    val bitmap by produceState<android.graphics.Bitmap?>(
-        initialValue = null,
-        key1 = path,
-        key2 = imageContext,
-    ) {
-        value = imageContext?.let { image ->
-            runCatching {
-                NovelInlineImageLoader.loadBitmap(
-                    context = context,
-                    imageLoader = SingletonImageLoader.get(context),
-                    imagePath = path,
-                    source = null,
-                    epubFilePath = image.epubFilePath,
-                    chapterPath = image.chapterPath,
-                    headers = image.headers,
-                )
-            }.getOrNull()
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val maxWidthPx = constraints.maxWidth.takeIf {
+            constraints.hasBoundedWidth && it > 0
         }
-    }
-    val clickModifier = if (onClick == null) {
-        Modifier
-    } else {
-        Modifier.pointerInput(path, onClick) {
-            detectImageLongPress { onClick(path) }
+        val context = LocalContext.current
+        val bitmap by produceState<android.graphics.Bitmap?>(
+            initialValue = null,
+            key1 = path,
+            key2 = imageContext,
+            key3 = maxWidthPx,
+        ) {
+            value = imageContext?.let { image ->
+                runCatching {
+                    NovelInlineImageLoader.loadBitmap(
+                        context = context,
+                        imageLoader = SingletonImageLoader.get(context),
+                        imagePath = path,
+                        source = null,
+                        epubFilePath = image.epubFilePath,
+                        chapterPath = image.chapterPath,
+                        headers = image.headers,
+                        maxWidthPx = maxWidthPx,
+                    )
+                }.getOrNull()
+            }
         }
-    }
-    if (bitmap != null) {
-        androidx.compose.foundation.Image(
-            bitmap = bitmap!!.asImageBitmap(),
-            contentDescription = null,
-            modifier = clickModifier.fillMaxWidth(),
-        )
-    } else {
-        AsyncImage(
-            model = imageModel(path),
-            contentDescription = null,
-            modifier = clickModifier.fillMaxWidth(),
-        )
+        val clickModifier = if (onClick == null) {
+            Modifier
+        } else {
+            Modifier.pointerInput(path, onClick) {
+                detectImageLongPress { onClick(path) }
+            }
+        }
+        if (bitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = null,
+                modifier = clickModifier.fillMaxWidth(),
+            )
+        } else {
+            AsyncImage(
+                model = imageModel(path),
+                contentDescription = null,
+                modifier = clickModifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

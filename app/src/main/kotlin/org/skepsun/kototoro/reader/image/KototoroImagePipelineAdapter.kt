@@ -488,9 +488,7 @@ class KototoroImagePipelineAdapter(
                     // decodes the original resolution, which turns a 6000x9000 page into a ~216MB
                     // bitmap even though the planner resolved a ~13.5MB sampled decode for it.
                     var plannedDecodeSize: IntSize? = null
-                    // null = the plan said nothing (tiled/animated, or the renderer never reported its
-                    // limits); leave Coil's own choice alone. Only an explicit SOFTWARE verdict disables it.
-                    var planAllowsHardware: Boolean? = null
+                    var decodePlan: DecodePlan? = null
                     val tiledAsset: ReaderImageAsset.Tiled? = if (factory != null && !isAnimatedHint) {
                         runCatching {
                             val cropBounds = if (isCropEnabled) composePipeline.getTrimmedBounds(uri) else null
@@ -605,21 +603,7 @@ class KototoroImagePipelineAdapter(
                                 // working pages out of GPU memory (Coil's default is hardware on API 26+) and put
                                 // them in the Java heap. So an unresolved renderer means "no opinion", not "no
                                 // hardware": three states, and the null one preserves today's behaviour.
-                                planAllowsHardware = when (plan) {
-                                    is DecodePlan.Single ->
-                                        if (rendererCapabilities is RendererCapabilities.Resolved) {
-                                            plan.allocatorPolicy == DecodeAllocatorPolicy.HARDWARE
-                                        } else {
-                                            null
-                                        }
-                                    is DecodePlan.SampledSingle ->
-                                        if (rendererCapabilities is RendererCapabilities.Resolved) {
-                                            plan.allocatorPolicy == DecodeAllocatorPolicy.HARDWARE
-                                        } else {
-                                            null
-                                        }
-                                    else -> null
-                                }
+                                decodePlan = plan
                                 if (plan is DecodePlan.Tiled) {
                                     regionSources[pageId] = initialSource
                                     val split = page.split.toTileSplit()
@@ -688,16 +672,12 @@ class KototoroImagePipelineAdapter(
                         .allowConversionToBitmap(false)
                         .apply {
                             plannedDecodeSize?.let { size(it.width, it.height) }
-                            // H2: the decode plan already decides the allocation (DecodeAllocatorPolicy.HARDWARE
-                            // for display-only pixels when the renderer reported its limits, SOFTWARE when the
-                            // page will be read on the CPU). That decision was being computed and then ignored
-                            // here, so every page was uploaded to the GPU as a texture on first draw. Honour it,
-                            // and keep the RGB_565 exception (Coil cannot produce a hardware bitmap with it).
-                            if (bitmapConfig == Bitmap.Config.RGB_565) {
-                                allowHardware(false)
-                            } else {
-                                planAllowsHardware?.let { allowHardware(it) }
-                            }
+                            // H2: the nullable plan's three-state verdict reaches every request path,
+                            // including factory-less/animated pages; RGB_565 always forces software.
+                            decodePlan.resolveCoilAllowHardware(
+                                rendererCapabilities = rendererCapabilities,
+                                isRgb565 = bitmapConfig == Bitmap.Config.RGB_565,
+                            )?.let { allowHardware(it) }
                             if (isReaderOptimizationEnabled) {
                                 memoryCachePolicy(CachePolicy.DISABLED)
                             }
@@ -1122,6 +1102,29 @@ internal fun ReaderPageSplit.toTileSplit(): TileSplit = when (this) {
 internal fun DecodePlan?.requestedDecodeSize(): IntSize? = when (this) {
     is DecodePlan.SampledSingle -> targetSize
     else -> null
+}
+
+/**
+ * Three-state hardware policy for the Coil request built from [this] plan:
+ * `true` = hardware, `false` = software, `null` = no opinion (leave Coil's default alone).
+ *
+ * A resolved renderer may only allow HARDWARE when the plan chose it, so CPU-read pages and region
+ * tiles stay software even when hardware is available. An unresolved renderer means "no opinion"
+ * rather than "no hardware": the planner itself falls back to SOFTWARE without reported limits, and
+ * acting on that fallback would move working pages out of GPU memory. RGB_565 must disable hardware
+ * before any plan verdict because Coil cannot produce a hardware bitmap in that config.
+ */
+internal fun DecodePlan?.resolveCoilAllowHardware(
+    rendererCapabilities: RendererCapabilities,
+    isRgb565: Boolean,
+): Boolean? {
+    if (isRgb565) return false
+    if (rendererCapabilities !is RendererCapabilities.Resolved) return null
+    return when (this) {
+        is DecodePlan.Single -> allocatorPolicy == DecodeAllocatorPolicy.HARDWARE
+        is DecodePlan.SampledSingle -> allocatorPolicy == DecodeAllocatorPolicy.HARDWARE
+        else -> null
+    }
 }
 
 /** Shortfall below which a sampled page is left as it is rather than decoded again. */

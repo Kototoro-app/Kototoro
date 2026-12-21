@@ -3,21 +3,57 @@ package org.skepsun.kototoro.reader.novel.compose
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.exifinterface.media.ExifInterface
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.size.Precision
+import coil3.size.Scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.util.ShareHelper
 import org.skepsun.kototoro.core.util.ext.toBitmapOrNull
+import org.skepsun.kototoro.reader.ui.colorfilter.applyExifOrientation
+import org.skepsun.kototoro.reader.ui.colorfilter.isExifTransposed
 import java.io.File
+import java.io.InputStream
+
+internal enum class ExcerptImageSourceKind {
+    CONTENT,
+    FILE,
+    ABSOLUTE_PATH,
+    UNSUPPORTED,
+}
+
+internal fun classifyExcerptImageSource(uriString: String): ExcerptImageSourceKind {
+    val scheme = excerptUriScheme(uriString)
+    return when {
+        scheme.equals("content", ignoreCase = true) -> ExcerptImageSourceKind.CONTENT
+        scheme.equals("file", ignoreCase = true) -> ExcerptImageSourceKind.FILE
+        scheme == null && uriString.startsWith("/") -> ExcerptImageSourceKind.ABSOLUTE_PATH
+        else -> ExcerptImageSourceKind.UNSUPPORTED
+    }
+}
+
+private fun excerptUriScheme(uriString: String): String? {
+    val colon = uriString.indexOf(':')
+    if (colon <= 0) return null
+    val slash = uriString.indexOf('/')
+    if (slash >= 0 && slash < colon) return null
+    val scheme = uriString.substring(0, colon)
+    if (!scheme.first().isLetter()) return null
+    return scheme.takeIf { value ->
+        value.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }
+    }
+}
 
 object NovelExcerptHelper {
 
@@ -26,22 +62,94 @@ object NovelExcerptHelper {
         runCatching {
             val request = ImageRequest.Builder(context)
                 .data(uriString)
+                .size(
+                    NovelExcerptCardRenderer.IMAGE_MAX_WIDTH_PX,
+                    NovelExcerptCardRenderer.IMAGE_MAX_HEIGHT_PX,
+                )
+                .scale(Scale.FIT)
+                .precision(Precision.INEXACT)
                 .allowHardware(false)
                 .build()
             SingletonImageLoader.get(context).execute(request).toBitmapOrNull()
         }.getOrNull() ?: runCatching {
-            val uri = Uri.parse(uriString)
-            if (uri.scheme == "file" || uri.path?.startsWith("/") == true) {
-                val file = if (uri.scheme == "file") File(uri.path.orEmpty()) else File(uriString)
-                if (file.exists()) {
-                    android.graphics.BitmapFactory.decodeFile(file.absolutePath)
-                } else null
-            } else if (uri.scheme == "content") {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    android.graphics.BitmapFactory.decodeStream(stream)
+            when (classifyExcerptImageSource(uriString)) {
+                ExcerptImageSourceKind.CONTENT -> {
+                    decodeExcerptContent(context, Uri.parse(uriString))
                 }
-            } else null
+                ExcerptImageSourceKind.FILE -> {
+                    val path = Uri.parse(uriString).path
+                    if (path.isNullOrBlank()) null else decodeExcerptFile(File(path))
+                }
+                ExcerptImageSourceKind.ABSOLUTE_PATH -> {
+                    decodeExcerptFile(File(uriString))
+                }
+                ExcerptImageSourceKind.UNSUPPORTED -> null
+            }
         }.getOrNull()
+    }
+
+    /**
+     * Power-of-two BitmapFactory sample size that brings the decoded bounds down to the card's
+     * image box while keeping enough pixels for the fitted aspect ratio. Uses the oriented display
+     * dimensions so EXIF-rotated photos are sampled against the box they actually render into.
+     */
+    internal fun calculateExcerptSampleSize(
+        srcWidth: Int,
+        srcHeight: Int,
+        targetWidth: Int = NovelExcerptCardRenderer.IMAGE_MAX_WIDTH_PX,
+        targetHeight: Int = NovelExcerptCardRenderer.IMAGE_MAX_HEIGHT_PX,
+        transposed: Boolean = false,
+    ): Int {
+        if (srcWidth <= 0 || srcHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
+            return 1
+        }
+        val displayWidth = if (transposed) srcHeight else srcWidth
+        val displayHeight = if (transposed) srcWidth else srcHeight
+        return Integer.highestOneBit(
+            maxOf(
+                1,
+                displayWidth / targetWidth,
+                displayHeight / targetHeight,
+            ),
+        )
+    }
+
+    private fun decodeExcerptFile(file: File): Bitmap? {
+        if (!file.exists()) return null
+        return decodeExcerptImage { file.inputStream() }
+    }
+
+    private fun decodeExcerptContent(context: Context, uri: Uri): Bitmap? {
+        val resolver = context.contentResolver
+        return decodeExcerptImage { resolver.openInputStream(uri) }
+    }
+
+    private fun decodeExcerptImage(openStream: () -> InputStream?): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val hasBounds = openStream()?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+            bounds.outWidth > 0 && bounds.outHeight > 0
+        } ?: false
+        if (!hasBounds) return null
+        val orientation = runCatching {
+            openStream()?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = calculateExcerptSampleSize(
+                srcWidth = bounds.outWidth,
+                srcHeight = bounds.outHeight,
+                transposed = isExifTransposed(orientation),
+            )
+        }
+        val decoded = openStream()?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, options)
+        } ?: return null
+        return applyExifOrientation(decoded, orientation)
     }
 
     suspend fun saveExcerptToGallery(

@@ -182,4 +182,32 @@ class TileMemoryBudgetTest {
         assertEquals(0L, budget.residentBytes)
         assertNull(budget.retentionOf(a))
     }
+
+    @Test
+    fun `default residency cap is 256 MiB while planner single budget stays 64 MiB`() {
+        var clock = 0L
+        val budget = TileMemoryBudget(clock = { ++clock })
+        val cap = 256L * 1024L * 1024L
+
+        assertEquals(TileMemoryBudget.DEFAULT_MAX_BYTES, budget.maxBytes)
+        assertEquals(cap, budget.maxBytes)
+        assertEquals(64L * 1024L * 1024L, TilePolicy.DEFAULT_WORKING_SET_COST_BUDGET_BYTES)
+        assertEquals(
+            TilePolicy.DEFAULT_WORKING_SET_COST_BUDGET_BYTES,
+            TilePolicy().defaultWorkingSetCostBudgetBytes,
+        )
+
+        // A 128 MiB resident tile ledger stays under the 256 MiB cap even though a single bitmap
+        // above the planner's separate 64 MiB working-set budget is rejected by DecodePlanner.
+        val first = key(1)
+        val second = key(2)
+        val third = key(3)
+        assertEquals(emptyList<TileKey>(), budget.charge(first, 128L * 1024L * 1024L, TileRetention.NEARBY))
+        assertEquals(emptyList<TileKey>(), budget.charge(second, 128L * 1024L * 1024L, TileRetention.NEARBY))
+        assertEquals(cap, budget.residentBytes)
+
+        // One byte over the cap evicts the least recently used evictable tile.
+        assertEquals(listOf(first), budget.charge(third, 1L, TileRetention.NEARBY))
+        assertEquals(128L * 1024L * 1024L + 1L, budget.residentBytes)
+    }
 }
