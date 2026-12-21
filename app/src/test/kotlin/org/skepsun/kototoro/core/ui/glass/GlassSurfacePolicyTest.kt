@@ -182,6 +182,57 @@ class GlassSurfacePolicyTest {
         ) shouldBe 0.dp
     }
 
+    @Test
+    fun `live glass press deferral falls back to compose press indication when glass or press feedback is off`() {
+        val pillLive = contentOverlayRoute(componentRole = GlassComponentRole.PillControl)
+        val pillDisabled = contentOverlayRoute(
+            componentRole = GlassComponentRole.PillControl,
+            glassEnabled = false,
+        )
+        val pillReduced = contentOverlayRoute(
+            componentRole = GlassComponentRole.PillControl,
+            reducedEffects = true,
+        )
+        val pillTunedOff = contentOverlayRoute(
+            componentRole = GlassComponentRole.PillControl,
+            tuning = emptyGlassTuningState().withValues(
+                mapOf((GlassTuningScope.PILL_CONTROL to GlassTuningParam.GLASS_ENABLED) to 0f),
+            ),
+        )
+        val surfaceLive = contentOverlayRoute(componentRole = GlassComponentRole.Surface)
+
+        shouldDeferPressFeedbackToLiveGlass(
+            isLiveGlass = pillLive == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = true,
+        ) shouldBe true
+        shouldDeferPressFeedbackToLiveGlass(
+            isLiveGlass = pillLive == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = false,
+        ) shouldBe false
+        shouldDeferPressFeedbackToLiveGlass(
+            isLiveGlass = pillDisabled == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = true,
+        ) shouldBe false
+        shouldDeferPressFeedbackToLiveGlass(
+            isLiveGlass = pillReduced == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = true,
+        ) shouldBe false
+        shouldDeferPressFeedbackToLiveGlass(
+            isLiveGlass = pillTunedOff == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.PillControl,
+            pressFeedbackEnabled = true,
+        ) shouldBe false
+        shouldDeferPressFeedbackToLiveGlass(
+            isLiveGlass = surfaceLive == GlassSurfaceRoute.Live,
+            componentRole = GlassComponentRole.Surface,
+            pressFeedbackEnabled = true,
+        ) shouldBe false
+    }
+
     private fun contentOverlayRoute(
         interfaceStyle: InterfaceStyle = InterfaceStyle.IOS,
         glassEnabled: Boolean = true,

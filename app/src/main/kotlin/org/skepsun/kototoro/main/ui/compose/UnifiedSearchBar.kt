@@ -1,8 +1,10 @@
 package org.skepsun.kototoro.main.ui.compose
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,14 +51,19 @@ import androidx.compose.ui.unit.dp
 import com.kyant.shapes.Capsule
 import kotlin.math.roundToInt
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.adaptive.tvTextInputFocusEscape
 import org.skepsun.kototoro.core.ui.buttons.FilledIconButton
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarItemSpacing
+import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
+import org.skepsun.kototoro.core.ui.glass.rememberGlassControlPressIndication
+import org.skepsun.kototoro.core.ui.glass.rememberGlassPressIndication
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.settings.rememberSyncedSearchFieldValue
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 
 /**
@@ -306,6 +313,12 @@ internal fun UnifiedMorphingSearchBar(
                                 }
                             }
                             if (currentText.isNotEmpty()) {
+                                val isIosClearStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+                                val clearIndication = if (isIosClearStyle) {
+                                    rememberGlassPressIndication()
+                                } else {
+                                    LocalIndication.current
+                                }
                                 // Compact iOS-style circular clear badge inside the text field,
                                 // visually distinct from the trailing glass dismiss button.
                                 Box(
@@ -328,6 +341,8 @@ internal fun UnifiedMorphingSearchBar(
                                         }
                                         .tvFocusable(shape = CircleShape, addFocusTarget = false)
                                         .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = clearIndication,
                                             role = Role.Button,
                                             onClickLabel = stringResource(R.string.clear),
                                             onClick = {
@@ -363,21 +378,49 @@ internal fun UnifiedMorphingSearchBar(
             }
 
             // Child 1: Trailing circular Liquid Glass dismiss button (exact 44.dp circle matching the pill).
+            val isIosCloseStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
             TopBarControlSurface(
                 allowBackdrop = true,
             ) {
-                IconButton(
-                    onClick = onCloseClick,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.close),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
+                if (isIosCloseStyle) {
+                    val closeLabel = stringResource(R.string.close)
+                    val closeIndication = rememberGlassControlPressIndication(
+                        componentRole = GlassComponentRole.PillControl,
                     )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .tvFocusable(shape = CircleShape, addFocusTarget = false)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = closeIndication,
+                                role = Role.Button,
+                                onClickLabel = closeLabel,
+                                onClick = onCloseClick,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = closeLabel,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = onCloseClick,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .tvFocusable(shape = CircleShape, addFocusTarget = false),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
 

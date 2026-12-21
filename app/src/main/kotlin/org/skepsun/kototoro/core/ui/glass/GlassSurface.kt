@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.ui.glass
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -437,6 +438,29 @@ fun rememberGlassSurfaceColors(
 }
 
 @Composable
+internal fun rememberGlassControlPressIndication(
+    componentRole: GlassComponentRole,
+    pressFeedbackEnabled: Boolean = true,
+    backdrop: Backdrop? = LocalLiquidGlassBackdrop.current,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+): Indication? {
+    val route = currentGlassSurfaceRoute(backdrop, componentRole)
+    return if (shouldDeferPressFeedbackToLiveGlass(
+            isLiveGlass = route == GlassSurfaceRoute.Live,
+            componentRole = componentRole,
+            pressFeedbackEnabled = pressFeedbackEnabled,
+        )
+    ) {
+        null
+    } else {
+        rememberGlassPressIndication(color = color)
+    }
+}
+
+private val GlassTopBarContainerShape = RoundedRectangle(30.dp)
+private val GlassBottomBarContainerShape = RoundedRectangle(32.dp)
+
+@Composable
 fun GlassTopBarContainer(
     modifier: Modifier = Modifier,
     style: GlassStyle = GlassDefaults.topBarChromeStyle(),
@@ -445,7 +469,7 @@ fun GlassTopBarContainer(
     GlassSurface(
         modifier = modifier,
         style = style,
-        shape = RoundedRectangle(30.dp),
+        shape = GlassTopBarContainerShape,
         componentRole = GlassComponentRole.TopBar,
         content = content,
     )
@@ -461,7 +485,7 @@ fun GlassBottomBarContainer(
     GlassSurface(
         modifier = modifier,
         style = style,
-        shape = RoundedRectangle(32.dp),
+        shape = GlassBottomBarContainerShape,
         componentRole = GlassComponentRole.BottomBar,
         pressFeedbackEnabled = pressFeedbackEnabled,
         content = content,

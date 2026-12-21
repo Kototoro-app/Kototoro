@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
@@ -39,6 +40,8 @@ val LocalComposeModalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
  * every other style: a stable Material surface, the same fallback [GlassSurface] uses everywhere). Show it from
  * `BaseComposeActivity.showComposeModal`; a platform `AlertDialog` is a separate window and cannot do this.
  */
+private val DialogGlassShape = CachedGlassShape(RoundedRectangle(28.dp))
+
 @Composable
 fun KototoroGlassDialog(
     onDismissRequest: () -> Unit,
@@ -69,7 +72,7 @@ fun KototoroGlassDialog(
                     indication = null,
                     onClick = {},
                 ),
-            shape = RoundedRectangle(28.dp),
+            shape = DialogGlassShape,
             // Denser than the sheet default: a dialog's text sits over arbitrary page content, so the tint has to hold
             // contrast on its own and the glass only adds depth.
             style = GlassDefaults.prominentStyle().copy(

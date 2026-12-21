@@ -62,7 +62,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -71,7 +70,7 @@ import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.adaptive.tvSliderDpad
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import org.skepsun.kototoro.core.ui.glass.rememberGlassPressIndication
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -1260,13 +1259,9 @@ internal fun DetailsDockActionButton(
     val shape = RoundedCornerShape(if (modernStyle) 18.dp else 16.dp)
     if (modernStyle && LocalInterfaceStyle.current == InterfaceStyle.IOS) {
         val interactionSource = remember { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-        val pressAlphaState = animateFloatAsState(
-            targetValue = if (isPressed) 0.14f else 0f,
-            animationSpec = tween(durationMillis = if (isPressed) 80 else 160),
-            label = "detailsDockPressAlpha",
+        val pressIndication = rememberGlassPressIndication(
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        val pressTint = MaterialTheme.colorScheme.onSurface
         // Use Compose-driven press feedback on the iOS glass dock instead of Material's
         // RenderThread RippleDrawable, whose +1.7 ms asynchronous redraw callback preempts
         // normal 4-6 ms UI frames on 120 Hz displays with Frame skipped: AlreadyDrawn.
@@ -1277,15 +1272,9 @@ internal fun DetailsDockActionButton(
                 .height(DockActionButtonSize)
                 .tvIconButtonRing(shape)
                 .clip(shape)
-                .drawBehind {
-                    val alpha = pressAlphaState.value
-                    if (alpha > 0f) {
-                        drawRect(pressTint.copy(alpha = alpha))
-                    }
-                }
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = pressIndication,
                     role = Role.Button,
                     onClick = onClick,
                 ),
