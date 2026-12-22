@@ -1,8 +1,8 @@
 package org.skepsun.kototoro.cloudstream.ios
 
 import com.lagradost.cloudstream3.USER_AGENT
-import okhttp3.Cookie
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.cloudstream.desktop.CloudstreamPluginRegistry
 import org.skepsun.kototoro.cloudstream.desktop.CloudstreamSourceRuntime
@@ -43,6 +43,9 @@ class CloudstreamPluginHost(
 ) : Closeable {
     @Volatile private var registry: CloudstreamPluginRegistry? = null
     @Volatile private var runtime: CloudstreamSourceRuntime? = null
+
+    /** Challenges plugin requests met, for calls whose plugin swallowed them. */
+    val challenges = CloudstreamChallenges()
 
     /** Owns the loaded plugins' sources only; lists nothing until a plugin loaded. */
     val route = RoutedSourceRuntime.Route(::owns, Delegate())
@@ -96,10 +99,12 @@ class CloudstreamPluginHost(
         pruneCache(plugins)
     }
 
-    private fun registry(): CloudstreamPluginRegistry = registry ?: CloudstreamPluginRegistry(cache, context, client)
-        .also { created ->
+    private fun registry(): CloudstreamPluginRegistry = registry
+        ?: CloudstreamPluginRegistry(cache, context, client, IosCloudstreamPlatform(challenges)).also { created ->
+            // Behind Cloudstream's header scope, in front of the platform's Cloudflare interceptor.
+            app.baseClient = app.baseClient.newBuilder().apply { interceptors().add(1, challenges.interceptor) }.build()
             registry = created
-            runtime = CloudstreamSourceRuntime(created, images)
+            runtime = CloudstreamSourceRuntime(created, images, ::avPlayerPlays)
         }
 
     /** Converted classes of plugins no longer installed (their names start with the plugin's SHA-256). */
@@ -122,41 +127,78 @@ class CloudstreamPluginHost(
     private fun live(sourceName: String): CloudstreamSourceRuntime =
         runtime?.takeIf { owns(sourceName) } ?: throw SourceUnavailableException(sourceName)
 
+    /**
+     * Runs [block] for [sourceName]; when it fails, or ends [empty], after a request of the call met a challenge, the
+     * call fails with that challenge instead (the app verifies the site and retries).
+     */
+    private suspend fun <T> surfacing(sourceName: String, empty: (T) -> Boolean, block: suspend () -> T): T {
+        val mark = challenges.mark()
+        val result = try {
+            block()
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            val challenge = CloudstreamChallenges.find(error) ?: challenges.since(mark) ?: throw error
+            challenges.attribute(sourceName, challenge)
+            throw challenge
+        }
+        if (empty(result)) challenges.since(mark)?.let { challenge ->
+            challenges.attribute(sourceName, challenge)
+            throw challenge
+        }
+        return result
+    }
+
     /** The route's runtime: forwards to the registry's runtime once there is one. */
     private inner class Delegate : SourceRuntime {
         override suspend fun getSources(): List<SourceRef> = runtime?.getSources().orEmpty()
         override suspend fun describe(sourceName: String) = live(sourceName).describe(sourceName)
         override suspend fun getFilterOptions(sourceName: String) = live(sourceName).getFilterOptions(sourceName)
+        override suspend fun getPreferences(sourceName: String) = live(sourceName).getPreferences(sourceName)
         override suspend fun getList(sourceName: String, offset: Int, order: String?, filter: SourceFilter?) =
-            live(sourceName).getList(sourceName, offset, order, filter)
+            surfacing(sourceName, { it.isEmpty() }) { live(sourceName).getList(sourceName, offset, order, filter) }
         override suspend fun getDetails(content: SourceContent, fetchMode: SourceDetailsFetchMode) =
-            live(content.source.name).getDetails(content, fetchMode)
+            surfacing(content.source.name, { false }) { live(content.source.name).getDetails(content, fetchMode) }
         override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?) =
-            live(chapter.source.name).getPages(chapter, nextChapterUrl)
+            surfacing(chapter.source.name, { it.isEmpty() }) { live(chapter.source.name).getPages(chapter, nextChapterUrl) }
         override suspend fun getPageUrl(page: SourcePage) = live(page.source.name).getPageUrl(page)
         override suspend fun getRelated(content: SourceContent) = live(content.source.name).getRelated(content)
         override suspend fun fetchCover(content: SourceContent, large: Boolean) =
             live(content.source.name).fetchCover(content, large)
 
-        /** The provider's site, for the app's browser verification. */
+        /**
+         * The site to verify in the app's browser: the one the provider's last call failed a challenge on (an
+         * extractor's host, say), else the provider's own site, with the User-Agent its requests carry — Cloudflare
+         * ties a clearance to it.
+         */
         override suspend fun browserSession(sourceName: String): SourceBrowserSession {
             live(sourceName)
-            val url = registry?.source(sourceName)?.api?.mainUrl?.takeIf(String::isNotBlank)
+            val url = challenges.originOf(sourceName)
+                ?: registry?.source(sourceName)?.api?.mainUrl?.takeIf(String::isNotBlank)
                 ?: throw SourceOperationUnsupportedException()
-            return challengeSession(url) ?: SourceBrowserSession(url, USER_AGENT)
+            val session = challengeSession(url)
+            val userAgent = session?.userAgent?.takeIf(String::isNotBlank)
+                ?: challenges.userAgentOf(url)
+                ?: USER_AGENT
+            return session?.copy(userAgent = userAgent) ?: SourceBrowserSession(url, userAgent)
         }
 
-        /** Plugins share the platform client's cookie jar, so a clearance or login reaches every request of the site. */
+        /**
+         * Plugins share the platform client's cookie jar (persisted with the other extensions' cookies), so a
+         * clearance or login reaches every request of the site, including [CloudflareKiller]'s cookie headers.
+         */
         override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int {
             live(sourceName)
-            val httpUrl = url.toHttpUrlOrNull() ?: throw SourceInvalidArgumentException()
-            val parsed = cookies.mapNotNull { Cookie.parse(httpUrl, it) }
-            client.cookieJar.saveFromResponse(httpUrl, parsed)
-            return parsed.size
+            val kept = CloudstreamChallenges.importCookies(client.cookieJar, url, cookies)
+            if (kept < 0) throw SourceInvalidArgumentException()
+            if (kept > 0) challenges.cleared(sourceName)
+            return kept
         }
     }
 
     companion object {
+        /** AVPlayer plays progressive files and HLS; DASH manifests and torrents it cannot open. */
+        fun avPlayerPlays(type: ExtractorLinkType): Boolean = type == ExtractorLinkType.VIDEO || type == ExtractorLinkType.M3U8
+
         private fun sha256Of(plugin: SourceHostPlugin): String = plugin.sha256 ?: Files.newInputStream(Path.of(plugin.path))
             .use { input ->
                 val digest = java.security.MessageDigest.getInstance("SHA-256")

@@ -25,3 +25,13 @@ kotlin {
 ext.cloudstreamCompatibilityApi = apis
 ext.cloudstreamJavaVersion = 24
 apply from: rootProject.file('cloudstream-desktop/cloudstream-host.gradle')
+
+dependencies {
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+	testImplementation libs.okhttp.mockwebserver
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}

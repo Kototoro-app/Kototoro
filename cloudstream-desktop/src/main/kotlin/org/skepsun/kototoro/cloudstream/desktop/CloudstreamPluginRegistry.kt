@@ -84,6 +84,8 @@ class CloudstreamPluginRegistry(
     private val cache: Path,
     context: Any?,
     client: OkHttpClient,
+    /** Logging and challenge hooks of the shared engine; the iOS host hands challenges to the app's browser. */
+    private val platform: CloudstreamPlatform = DesktopCloudstreamPlatform,
 ) : Closeable {
     private val plugins = ConcurrentHashMap<String, CloudstreamPlugin>()
     private val catalogs = ConcurrentHashMap<String, CloudstreamCatalog>()
@@ -108,11 +110,15 @@ class CloudstreamPluginRegistry(
     fun source(sourceName: String): CloudstreamSource =
         sources().firstOrNull { it.name == sourceName } ?: throw SourceUnavailableException(sourceName)
 
+    /** True when the plugin providing [sourceName] declares an Android settings dialog (`Plugin.openSettings`). */
+    fun hasSettings(sourceName: String): Boolean =
+        (pluginFor(sourceName)?.plugin as? Plugin)?.openSettings != null
+
     /** The shared catalog of one provider; it keeps the provider's paging state, so it lives as long as the plugin. */
     fun catalog(sourceName: String): CloudstreamCatalog {
         val source = source(sourceName)
         return catalogs.compute(sourceName) { _, known ->
-            known?.takeIf { it.source == source } ?: CloudstreamCatalog(source, DesktopCloudstreamPlatform)
+            known?.takeIf { it.source == source } ?: CloudstreamCatalog(source, platform)
         }!!
     }
 

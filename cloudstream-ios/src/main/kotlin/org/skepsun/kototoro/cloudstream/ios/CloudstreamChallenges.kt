@@ -1,0 +1,133 @@
+package org.skepsun.kototoro.cloudstream.ios
+
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
+import okhttp3.Response
+import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamLoadLinksExecution
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamPlatform
+import org.skepsun.kototoro.core.source.SourceChallengeException
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * The browser challenges Cloudstream plugin requests met, so the app's verification flow (automatic attempt, then the
+ * visible browser; Swift's `ChallengeSolver`) can run even when a plugin swallowed the failure.
+ *
+ * On iOS the platform client's `CloudflareInterceptor` first tries the site in a hidden WKWebView and otherwise fails
+ * the request with a [SourceChallengeException]; plugins commonly catch that (`safeApiCall`, mirror loops) and return
+ * nothing. [interceptor] sits in Cloudstream's `app` client in front of that interceptor and notes each challenge, and
+ * also challenge responses no interceptor turned into failures (`cf-mitigated: challenge`, or a Cloudflare 403/503).
+ * A call that then ends empty or failed reports the first challenge noted since it started ([since]).
+ */
+class CloudstreamChallenges {
+    private val sequence = AtomicLong()
+    private val seen = ConcurrentLinkedDeque<Triple<Long, String, String?>>()
+    private val bySource = ConcurrentHashMap<String, String>()
+    private val userAgents = ConcurrentHashMap<String, String>()
+
+    /** A position in the challenge log; pass it to [since] after the call. */
+    fun mark(): Long = sequence.get()
+
+    /** The first challenge noted after [mark], or null. */
+    fun since(mark: Long): SourceChallengeException? =
+        seen.firstOrNull { it.first > mark }?.let { SourceChallengeException(it.second) }
+
+    /** Notes a challenge at [url], whose request carried [userAgent] (Cloudflare binds its clearance to it). */
+    fun record(url: String, userAgent: String?) {
+        seen.addLast(Triple(sequence.incrementAndGet(), url, userAgent))
+        if (!userAgent.isNullOrBlank()) {
+            SourceChallengeException.originOf(url)?.let { origin -> userAgents[origin] = userAgent }
+        }
+        while (seen.size > MAX_SEEN) seen.pollFirst()
+    }
+
+    /** Remembers that [source]'s call failed on [challenge], so its browser session opens that site. */
+    fun attribute(source: String, challenge: SourceChallengeException) {
+        challenge.origin?.let { bySource[source] = it }
+    }
+
+    /** The site [source] last failed a challenge on, if any. */
+    fun originOf(source: String): String? = bySource[source]
+
+    /** The User-Agent the challenged requests to [url]'s site carried, when one was seen. */
+    fun userAgentOf(url: String): String? = SourceChallengeException.originOf(url)?.let(userAgents::get)
+
+    /** Forgets [source]'s challenge once its cookies were imported. */
+    fun cleared(source: String) {
+        bySource.remove(source)?.let(userAgents::remove)
+    }
+
+    val interceptor = Interceptor { chain ->
+        val request = chain.request()
+        val response = try {
+            chain.proceed(request)
+        } catch (error: IOException) {
+            if (find(error) != null) record(request.url.toString(), request.header("User-Agent"))
+            throw error
+        }
+        if (isChallenge(response)) record(response.request.url.toString(), response.request.header("User-Agent"))
+        response
+    }
+
+    companion object {
+        private const val MAX_SEEN = 32
+
+        /** The [SourceChallengeException] in [error]'s cause chain, if any. */
+        fun find(error: Throwable): SourceChallengeException? {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth++ < 16) {
+                if (current is SourceChallengeException) return current
+                current = current.cause?.takeIf { it !== current }
+            }
+            return null
+        }
+
+        /** A Cloudflare challenge page (managed or interactive), told apart from ordinary 403/503s by its headers. */
+        fun isChallenge(response: Response): Boolean {
+            if (response.header("cf-mitigated").equals("challenge", ignoreCase = true)) return true
+            return response.code in setOf(403, 503) &&
+                response.header("Server").orEmpty().startsWith("cloudflare", ignoreCase = true) &&
+                response.header("cf-ray") != null && response.header("Content-Type").orEmpty().contains("html")
+        }
+
+        /** Stores browser cookies (`Set-Cookie` strings) for [url] in [jar]; the number kept. */
+        fun importCookies(jar: CookieJar, url: String, cookies: List<String>): Int {
+            val httpUrl = url.toHttpUrlOrNull() ?: return -1
+            val parsed = cookies.mapNotNull { Cookie.parse(httpUrl, it) }
+            jar.saveFromResponse(httpUrl, parsed)
+            return parsed.size
+        }
+    }
+}
+
+/**
+ * The iOS host's hooks into the shared Cloudstream engine. A challenge is never solved inside the JVM: the call fails
+ * with it, the app verifies the site (automatically or in its browser), imports the cookies and retries once.
+ */
+class IosCloudstreamPlatform(private val challenges: CloudstreamChallenges) : CloudstreamPlatform {
+    override fun warn(message: String, error: Throwable?) = log("W", message, error)
+    override fun error(message: String, error: Throwable?) = log("E", message, error)
+
+    override suspend fun <T> withLoadLinks(block: suspend () -> T): CloudstreamLoadLinksExecution<T> {
+        val mark = challenges.mark()
+        val value = block()
+        return CloudstreamLoadLinksExecution(value, challenges.since(mark))
+    }
+
+    override fun findChallenge(error: Throwable, source: CloudstreamSource): Throwable? =
+        CloudstreamChallenges.find(error)?.also { challenges.attribute(source.name, it) }
+
+    /** Hands the challenge to the app: it cannot be cleared without the app's browser. */
+    override suspend fun resolveChallenge(challenge: Throwable, url: String, stage: String): Boolean =
+        throw (challenge as? SourceChallengeException ?: CloudstreamChallenges.find(challenge) ?: SourceChallengeException(url))
+
+    private fun log(level: String, message: String, error: Throwable?) {
+        System.err.println("[cloudstream] $level $message" + (error?.let { ": $it" } ?: ""))
+    }
+}
