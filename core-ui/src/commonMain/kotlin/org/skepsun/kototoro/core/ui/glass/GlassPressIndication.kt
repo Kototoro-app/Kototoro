@@ -167,12 +167,8 @@ private class GlassPressIndicationNode(
                 } else {
                     // Cancelled gestures (e.g. scroll take-over) clear promptly without waiting.
                     animJob?.cancel()
-                    animJob = launch {
-                        alphaAnim.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = GlassPressOutDurationMs),
-                        )
-                    }
+                    animJob = null
+                    alphaAnim.snapTo(0f)
                 }
             }
         }

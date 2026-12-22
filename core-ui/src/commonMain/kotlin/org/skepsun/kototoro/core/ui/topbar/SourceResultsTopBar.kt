@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
@@ -144,10 +145,8 @@ fun SourceResultsTopBar(
                             modifier = Modifier
                                 .height(controlSize)
                                 .padding(horizontal = 2.dp)
-                                .graphicsLayer {
-                                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                                    alpha = chromeAlpha
-                                },
+                                // The leading slot can draw overlapping layers.
+                                .alpha(chromeAlpha),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             capsuleLeading?.invoke()

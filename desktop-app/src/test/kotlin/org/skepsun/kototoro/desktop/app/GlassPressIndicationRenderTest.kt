@@ -23,20 +23,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.prefs.UiPresentationMode
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
+import org.skepsun.kototoro.core.ui.adaptive.UiPresentationConfig
+import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.glass.GlassPressIndication
 import org.skepsun.kototoro.core.ui.glass.GlassPressOverlayAlpha
+import org.skepsun.kototoro.core.ui.topbar.SourceResultsTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.LocalReaderChromeControlIndication
 import org.skepsun.kototoro.reader.ui.compose.design.LocalReaderChromeSurfaces
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
@@ -44,6 +55,88 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeSurfaces
 
 @OptIn(ExperimentalTestApi::class)
 class GlassPressIndicationRenderTest {
+
+    @Test
+    fun `cancel clears a held press on the next frame`() {
+        runDesktopComposeUiTest(width = 160, height = 80) {
+            val source = MutableInteractionSource()
+            setContent {
+                Box(Modifier.fillMaxSize().background(Color.Black).clickable(
+                    interactionSource = source,
+                    indication = GlassPressIndication(Color.White),
+                ) {})
+            }
+            waitForIdle()
+            mainClock.autoAdvance = false
+            val press = PressInteraction.Press(Offset(80f, 40f))
+            source.tryEmit(press)
+            mainClock.advanceTimeBy(160)
+            assertTrue(onRoot().captureToImage().toPixelMap()[80, 40].red >= 0.12f)
+            source.tryEmit(PressInteraction.Cancel(press))
+            mainClock.advanceTimeByFrame()
+            assertEquals(0f, onRoot().captureToImage().toPixelMap()[80, 40].red, 0.005f)
+        }
+    }
+
+    @Test
+    fun `enter activates a focused TV control once and release fades out`() {
+        runDesktopComposeUiTest(width = 160, height = 80) {
+            var clicks = 0
+            setContent {
+                val tv = UiPresentationConfig(UiPresentationMode.TV, UiPresentationMode.TV)
+                CompositionLocalProvider(LocalUiPresentationConfig provides tv) {
+                    Box(
+                        Modifier.fillMaxSize().background(Color.Black).testTag("control")
+                            .tvFocusable(shape = CircleShape, addFocusTarget = false)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = GlassPressIndication(Color.White),
+                            ) { clicks++ },
+                    )
+                }
+            }
+            val control = onNodeWithTag("control")
+            control.requestFocus()
+            control.assertIsFocused()
+            waitForIdle()
+            mainClock.autoAdvance = false
+            control.performKeyInput { keyDown(Key.Enter) }
+            mainClock.advanceTimeBy(160)
+            assertTrue(onRoot().captureToImage().toPixelMap()[80, 40].red >= 0.12f)
+            control.performKeyInput { keyUp(Key.Enter) }
+            mainClock.advanceTimeByFrame()
+            assertTrue(onRoot().captureToImage().toPixelMap()[80, 40].red > 0f)
+            mainClock.advanceTimeBy(300)
+            assertEquals(0f, onRoot().captureToImage().toPixelMap()[80, 40].red, 0.005f)
+            assertEquals(1, clicks)
+        }
+    }
+
+    @Test
+    fun `top bar fades overlapping capsule content as a group`() {
+        runDesktopComposeUiTest(width = 320, height = 56) {
+            setContent {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    SourceResultsTopBar(
+                        title = "", onBack = {}, backIcon = {}, backLabel = "Back",
+                        actions = emptyList(), moreIcon = ColorPainter(Color.White), moreLabel = "More",
+                        surface = { modifier, content -> Box(modifier, content = content) },
+                        menuHost = { _, _, _, _ -> },
+                        chromeAlpha = 0.5f,
+                        capsuleLeading = {
+                            Box(Modifier.size(40.dp).background(Color.Red)) {
+                                Box(Modifier.fillMaxSize().background(Color.White))
+                            }
+                        },
+                    )
+                }
+            }
+            waitForIdle()
+            val pixel = onRoot().captureToImage().toPixelMap()[298, 28]
+            assertEquals(0.5f, pixel.green, 0.01f)
+            assertEquals(pixel.green, pixel.red, 0.01f)
+        }
+    }
 
     @Test
     fun `inner clickable and shaped GlassPressIndication stay clipped inside capsule corners`() {
@@ -96,7 +189,7 @@ class GlassPressIndicationRenderTest {
     }
 
     @Test
-    fun `same-frame tap and quick LazyRow tap produce visible press feedback while cancel clears`() {
+    fun `same-frame tap and quick LazyRow tap produce visible press feedback`() {
         runDesktopComposeUiTest(width = 160, height = 80) {
             val source = MutableInteractionSource()
             setContent {
