@@ -146,6 +146,8 @@ final class SourcesModel {
     }
     @ObservationIgnored nonisolated(unsafe) private var ownedRuntime: IosSources?
     @ObservationIgnored private var videoSources: IosVideoSources?
+    /// Legado (阅读) book sources: stored in the shared table, run by the embedded JVM (see `LegadoImportView`).
+    @ObservationIgnored private(set) var legadoSources: IosLegadoSources?
     @ObservationIgnored private var library: IosLibrary?
     private let appVersion = max(
         1, Int32(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1") ?? 1
@@ -167,6 +169,7 @@ final class SourcesModel {
         ("ANIYOMI", String(localized: "Aniyomi 动漫"), "play.rectangle"),
         ("JAR", String(localized: "解析器插件（kototoro / kotatsu / UMA）"), "shippingbox"),
         ("TVBOX", String(localized: "苹果 CMS / TVBox 影视"), "play.tv"),
+        ("LEGADO", String(localized: "阅读（Legado）书源"), "books.vertical"),
     ]
 
     struct BrowseInventory {
@@ -386,6 +389,11 @@ final class SourcesModel {
         videoSources = store
         // Imported files live next to the reader's picture store, so local pages use the same `<sha256>.img` files.
         let data = try? NativeSourceTransport.dataDirectory
+        // The embedded JVM reads the book sources from this file beside its preferences.
+        if NativeSourceTransport.isAvailable {
+            legadoSources = IosLegadoSources(library: library,
+                                             mirrorPath: data?.appendingPathComponent("legado/sources.json").path)
+        }
         runtime = IosSources(transport: NativeSourceTransport.isAvailable ? NativeSourceTransport() : nil,
                              videoSources: store,
                              localDirectory: data?.appendingPathComponent("local", isDirectory: true).path,
@@ -407,6 +415,8 @@ final class SourcesModel {
         error = nil
         defer { isLoading = false }
         do {
+            // Book sources restored from a backup or synced in reach the JVM before it lists its sources.
+            try? await legadoSources?.publish()
             let catalog = try await runtime.catalog()
             var rows = try await library?.sourceSettings() ?? []
             if let library {
@@ -445,10 +455,30 @@ final class SourcesModel {
         return text
     }
 
+    /// Imports Legado book sources from a link or from a catalog's text; returns the summary the sheet shows.
+    func importLegado(url: String? = nil, text: String? = nil) async throws -> String {
+        guard let legadoSources, let runtime else { throw CancellationError() }
+        let summary: IosLegadoImportSummary
+        if let url {
+            summary = try await legadoSources.importFrom(url: url)
+        } else {
+            summary = try await legadoSources.importText(text: text ?? "")
+        }
+        try await runtime.sourcesChanged()
+        await load()
+        var result = String(localized: "已导入 \(summary.imported) 个书源")
+        if summary.skipped > 0 { result += String(localized: "，跳过 \(summary.skipped) 个音频、图片或无网址的书源") }
+        return result
+    }
+
     func delete(_ source: IosSource) async {
         guard let videoSources, let runtime else { return }
         do {
-            try await videoSources.delete(id: source.name)
+            if source.ecosystem == "LEGADO", let legadoSources {
+                try await legadoSources.delete(id: source.name)
+            } else {
+                try await videoSources.delete(id: source.name)
+            }
             try await runtime.sourcesChanged()
             sources.removeAll { $0.name == source.name }
             catalogRevision += 1

@@ -1,4 +1,4 @@
-package org.skepsun.kototoro.desktop.app
+package org.skepsun.kototoro.legado.host
 
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -32,19 +32,23 @@ import java.util.Base64
 import java.util.zip.ZipInputStream
 
 /**
- * The desktop side of the shared Legado script host. Book sources are documents from the network, so their scripts
- * run in a Rhino context that only reaches the script API and a fixed set of harmless JDK classes, and that is
- * stopped after [DesktopLegadoRhino.TIMEOUT_MS]. Android capabilities without a desktop counterpart (WebView, the
- * in-app browser, font tables, 7z/rar) fail the script call instead of pretending to work.
+ * The JVM side of the shared Legado script host, used by the desktop app and the iOS embedded JVM. Book sources are
+ * documents from the network, so their scripts run in a Rhino context that only reaches the script API and a fixed
+ * set of harmless JDK classes, and that is stopped after [LegadoSandboxRhino.timeoutMillis]. Android capabilities
+ * without a counterpart here (WebView, the in-app browser, font tables, 7z/rar) fail the script call instead of
+ * pretending to work. [platformName] names the host in those failures ("the desktop", "iOS").
  */
-internal class DesktopLegadoScriptPlatform(
+class LegadoHostScriptPlatform(
     private val client: OkHttpClient,
     private val root: Path,
     private val stores: (String) -> SourcePreferences,
     private val message: (String) -> Unit = {},
+    private val userAgent: () -> String = { UserAgents.CHROME_DESKTOP },
+    private val platformName: String = "the desktop",
+    private val browserText: (LegadoBrowserMessage, String) -> String = ::defaultBrowserText,
 ) : LegadoScriptPlatform {
-    private val transport = DesktopLegadoTransport(client)
-    override val defaultUserAgent: String get() = UserAgents.CHROME_DESKTOP
+    private val transport = LegadoHostTransport(client, userAgent, platformName)
+    override val defaultUserAgent: String get() = userAgent()
 
     override val http: LegadoScriptHttp = object : LegadoScriptHttp {
         override suspend fun get(url: String): Response = transport.send(Request.Builder().url(url), emptyMap())
@@ -99,7 +103,7 @@ internal class DesktopLegadoScriptPlatform(
         ): LegadoHttpResponse? = unsupported("WebView")
     }
 
-    override fun enterRhinoContext(): Context = DesktopLegadoRhino.enterContext()
+    override fun enterRhinoContext(): Context = LegadoSandboxRhino.enterContext()
 
     /** The shared client's own jar, so scripts and requests see the same cookies. */
     override fun fallbackCookies(): LegadoScriptCookies = object : LegadoScriptCookies {
@@ -142,7 +146,7 @@ internal class DesktopLegadoScriptPlatform(
 
     override fun toast(message: String, long: Boolean) = message(message)
 
-    /** Sources use it as an install identifier; the desktop has no such value to hand out. */
+    /** Sources use it as an install identifier; a JVM host has no such value to hand out. */
     override fun androidId(): String = ""
 
     override fun base64Decode(value: String, flags: Int): ByteArray =
@@ -192,12 +196,7 @@ internal class DesktopLegadoScriptPlatform(
 
     override fun readBookConfig(): Map<String, Any?> = emptyMap()
 
-    override fun browserMessage(message: LegadoBrowserMessage, detail: String): String = when (message) {
-        LegadoBrowserMessage.STARTED -> AndroidStrings["legado_browser_verification_started"]
-        LegadoBrowserMessage.DONE -> AndroidStrings["legado_browser_verification_done"]
-        LegadoBrowserMessage.FAILED -> AndroidStrings["legado_browser_verification_failed"].replace("%s", detail)
-            .replace("%1\$s", detail)
-    }
+    override fun browserMessage(message: LegadoBrowserMessage, detail: String): String = browserText(message, detail)
 
     override fun startBrowserAwait(
         url: String,
@@ -216,19 +215,28 @@ internal class DesktopLegadoScriptPlatform(
         unsupported("opening links")
 
     private fun unsupported(what: String): Nothing =
-        throw UnsupportedOperationException("Legado scripts cannot use $what on the desktop")
+        throw UnsupportedOperationException("Legado scripts cannot use $what on $platformName")
 
     private companion object {
         const val NO_PADDING = 1
         const val URL_SAFE = 8
+
+        fun defaultBrowserText(message: LegadoBrowserMessage, detail: String): String = when (message) {
+            LegadoBrowserMessage.STARTED -> "Browser verification started"
+            LegadoBrowserMessage.DONE -> "Browser verification finished"
+            LegadoBrowserMessage.FAILED -> "Browser verification failed: $detail"
+        }
     }
 }
 
 /** Thrown past the engine's own error handling, so a runaway script ends the source operation instead of a rule. */
-internal class DesktopLegadoScriptTimeout : Error("Legado script timed out")
+class LegadoScriptTimeout : Error("Legado script timed out")
 
-/** Every Legado script context of the desktop: interpreted, time-bounded and confined by [DesktopLegadoClassShutter]. */
-internal object DesktopLegadoRhino : ContextFactory() {
+/**
+ * Every Legado script context of a JVM host: interpreted (optimization level -1, which the iOS Zero VM needs anyway
+ * and which the instruction observer requires), time-bounded and confined by [LegadoClassShutter].
+ */
+object LegadoSandboxRhino : ContextFactory() {
     /** Generous because `java.ajax` and friends block inside the script while the clock runs. */
     const val TIMEOUT_MS = 30_000L
     @Volatile var timeoutMillis = TIMEOUT_MS
@@ -239,23 +247,23 @@ internal object DesktopLegadoRhino : ContextFactory() {
         // The instruction observer only runs in interpreted mode.
         optimizationLevel = -1
         instructionObserverThreshold = 10_000
-        setClassShutter(DesktopLegadoClassShutter)
+        setClassShutter(LegadoClassShutter)
     }
 
     override fun observeInstructionCount(cx: Context, instructionCount: Int) {
         if (Thread.currentThread().isInterrupted || System.nanoTime() > (cx as TimedContext).deadline) {
-            throw DesktopLegadoScriptTimeout()
+            throw LegadoScriptTimeout()
         }
     }
 }
 
 /**
  * Android lets scripts reach any class because the app sandbox contains them; a desktop process has the user's whole
- * account. Scripts therefore see the script API, value types, text, crypto and HTML helpers — nothing that opens
+ * account (and the iOS JVM shares the app's data with every other source). Scripts therefore see the script API, value types, text, crypto and HTML helpers — nothing that opens
  * files, processes, class loaders or reflection. An object of any other class still passes through a script, but only
  * as an opaque `Object`.
  */
-internal object DesktopLegadoClassShutter : ClassShutter {
+object LegadoClassShutter : ClassShutter {
     private val classes = setOf(
         "java.lang.Object", "java.lang.String", "java.lang.StringBuilder", "java.lang.StringBuffer", "java.lang.CharSequence",
         "java.lang.Number", "java.lang.Integer", "java.lang.Long", "java.lang.Double", "java.lang.Float", "java.lang.Short",

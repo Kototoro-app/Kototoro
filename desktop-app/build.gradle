@@ -427,6 +427,7 @@ dependencies {
     implementation project(':cloudstream-desktop')
     implementation project(':source-tvbox')
     implementation project(':source-legado')
+    implementation project(':source-legado-host')
     implementation libs.rhino
     // AppDirs in the supplied compatibility runtime needs the Windows JNA platform classes at startup.
     runtimeOnly libs.jna.platform

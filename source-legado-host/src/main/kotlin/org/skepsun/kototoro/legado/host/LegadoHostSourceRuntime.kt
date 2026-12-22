@@ -1,8 +1,14 @@
-package org.skepsun.kototoro.desktop.app
+package org.skepsun.kototoro.legado.host
 
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Entities
+import org.skepsun.kototoro.core.parser.legado.runtime.LegadoPlanHttpExecutor
 import org.skepsun.kototoro.core.javascript.JavaScriptEngine
 import org.skepsun.kototoro.core.model.jsonsource.LegadoBookSource
+import org.skepsun.kototoro.core.model.jsonsource.LegadoSourceCatalog
+import org.skepsun.kototoro.core.model.jsonsource.LegadoStoredSource
 import org.skepsun.kototoro.core.source.*
 import org.skepsun.kototoro.core.parser.legado.LegadoExploreKinds
 import org.skepsun.kototoro.core.parser.legado.LegadoUrlRules
@@ -23,12 +29,21 @@ import org.skepsun.kototoro.parserhost.toSourceContent
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 
-/** Desktop adapter for the shared Legado novel parsers; the host supplies script, storage and HTTP services. */
-internal class DesktopLegadoSourceRuntime(
-    private val sources: suspend () -> List<DesktopLegadoSource>,
-    private val createEngine: (DesktopLegadoSource) -> JavaScriptEngine,
-    private val createExecutor: (DesktopLegadoSource) -> LegadoHttpExecutor,
+/**
+ * The shared Legado novel parsers as a [SourceRuntime] (only `bookSourceType` 0 sources). The embedding application
+ * supplies the source list and the script, storage and HTTP services; the desktop app and the iOS embedded JVM run it.
+ */
+class LegadoHostSourceRuntime(
+    private val sources: suspend () -> List<LegadoHostSource>,
+    private val createEngine: (LegadoHostSource) -> JavaScriptEngine,
+    private val createExecutor: (LegadoHostSource) -> LegadoHttpExecutor,
     private val variableStore: LegadoVariableStore? = null,
+    /** The title of the single discovery-category tag group, in the host's language. */
+    private val categoryGroupTitle: () -> String = { "Categories" },
+    /** The jar the sources' requests use; set, cookies from an in-app browser verification can be imported. */
+    private val cookieJar: CookieJar? = null,
+    /** The agent a browser verification should use when the source names none (clearance is bound to it). */
+    private val browserUserAgent: () -> String? = { null },
 ) : SourceRuntime {
 
     override suspend fun getSources(): List<SourceRef> = sources().filter { it.config.bookSourceType == 0 }.map { it.ref }
@@ -61,7 +76,7 @@ internal class DesktopLegadoSourceRuntime(
         val tags = withRuntime(source) { runtime, _ -> exploreKinds(source, runtime.createRuntimeContext(page = 1)) }
             .mapNotNull { kind -> kind.url?.takeIf(String::isNotBlank)?.let { SourceTag(kind.title, CATEGORY_PREFIX + it, source.ref) } }
             .toSet()
-        val groups = if (tags.isEmpty()) emptyList() else listOf(SourceTagGroup(desktopText("filters.categoryGroup"), tags))
+        val groups = if (tags.isEmpty()) emptyList() else listOf(SourceTagGroup(categoryGroupTitle(), tags))
         return SourceFilterOptions(tags, groups, emptySet(), emptySet(), emptySet(), emptySet(), emptySet())
     }
 
@@ -140,11 +155,27 @@ internal class DesktopLegadoSourceRuntime(
 
     override suspend fun getRelated(content: SourceContent): List<SourceContent> = emptyList()
 
-    private fun exploreKinds(source: DesktopLegadoSource, context: StandaloneLegadoRuleRuntimeContext) =
+    override suspend fun browserSession(sourceName: String): SourceBrowserSession {
+        val source = source(sourceName)
+        val agent = LegadoPlanHttpExecutor.parseHeaderJson(source.config.header).entries
+            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+        return SourceBrowserSession(source.config.bookSourceUrl, agent ?: browserUserAgent())
+    }
+
+    override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int {
+        val jar = cookieJar ?: throw SourceOperationUnsupportedException()
+        source(sourceName)
+        val target = url.toHttpUrlOrNull() ?: throw SourceInvalidArgumentException()
+        val parsed = cookies.mapNotNull { Cookie.parse(target, it) }
+        if (parsed.isNotEmpty()) jar.saveFromResponse(target, parsed)
+        return parsed.size
+    }
+
+    private fun exploreKinds(source: LegadoHostSource, context: StandaloneLegadoRuleRuntimeContext) =
         LegadoExploreKinds.parse(source.config.exploreUrl, context, source.config.bookSourceUrl)
 
     private suspend fun readToc(
-        source: DesktopLegadoSource,
+        source: LegadoHostSource,
         executor: LegadoHttpExecutor,
         context: StandaloneLegadoRuleRuntimeContext,
         tocUrl: String,
@@ -170,7 +201,7 @@ internal class DesktopLegadoSourceRuntime(
     }
 
     private suspend fun fetch(
-        source: DesktopLegadoSource,
+        source: LegadoHostSource,
         executor: LegadoHttpExecutor,
         context: StandaloneLegadoRuleRuntimeContext,
         url: String,
@@ -180,7 +211,7 @@ internal class DesktopLegadoSourceRuntime(
     }
 
     private fun requestPlan(
-        source: DesktopLegadoSource,
+        source: LegadoHostSource,
         context: StandaloneLegadoRuleRuntimeContext,
         url: String,
         key: String? = null,
@@ -209,18 +240,18 @@ internal class DesktopLegadoSourceRuntime(
         } ?: response
     }
 
-    private suspend fun source(name: String): DesktopLegadoSource =
+    private suspend fun source(name: String): LegadoHostSource =
         sources().firstOrNull { it.id == name && it.config.bookSourceType == 0 } ?: throw SourceUnavailableException(name)
 
     private suspend fun <T> withRuntime(
-        source: DesktopLegadoSource,
+        source: LegadoHostSource,
         block: suspend (StandaloneLegadoListRuntime, LegadoHttpExecutor) -> T,
     ): T {
         val engine = createEngine(source)
         return try {
             val executor = createExecutor(source)
             block(StandaloneLegadoListRuntime(engine, source.config, source.id, variableStore, executor), executor)
-        } catch (timeout: DesktopLegadoScriptTimeout) {
+        } catch (timeout: LegadoScriptTimeout) {
             // An Error on purpose inside Rhino (scripts cannot catch it); callers of a source expect an exception.
             throw IllegalStateException("Legado script timed out", timeout)
         } finally {
@@ -232,10 +263,17 @@ internal class DesktopLegadoSourceRuntime(
         private const val MAX_PAGES = 100
         private const val CATEGORY_PREFIX = "category:"
         fun owns(name: String): Boolean = name.startsWith("JSON_LEGADO_")
+
+        /** A stored source this runtime can run; null for other Legado kinds or an unreadable document. */
+        fun source(stored: LegadoStoredSource): LegadoHostSource? {
+            if (!owns(stored.id)) return null
+            return LegadoSourceCatalog.config(stored)?.let { LegadoHostSource(stored.id, it) }
+        }
     }
 }
 
-internal data class DesktopLegadoSource(val id: String, val config: LegadoBookSource) {
+/** A stored novel book source: its `JSON_LEGADO_` identity and its rules. */
+data class LegadoHostSource(val id: String, val config: LegadoBookSource) {
     val ref: SourceRef get() = SourceRef(id, "", "NOVEL")
     val parserSource: ContentSource get() = object : ContentSource {
         override val name = id

@@ -51,6 +51,8 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
     private var closed = false
     /** Parser plugins' cached source lists, so start-up does not open plugins whose sources go unused. */
     private var parserCatalogs: Path? = null
+    /** Legado book sources, one per platform: the source list file is shared by every reopened runtime set. */
+    private var legado: IosLegadoSources? = null
 
     override fun initialize(): ClassLoader = error("Persistent preferences are required by the iOS platform")
 
@@ -141,9 +143,12 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         }
         val runtime = ParserSourceRuntime(registry, parsers, images,
             ebookAssets = (images as? org.skepsun.kototoro.source.host.FileSourceImageStore)?.directory)
+        val books = legado ?: (preferences as? FileSourcePreferenceStore)?.let { store ->
+            IosLegadoSources(parsers.httpClient, store.directory.parent, store) { parsers.defaultUserAgent }
+        }?.also { legado = it }
         return SourceHostRuntimes(
-            routes = listOf(RoutedSourceRuntime.Route(registry::owns, runtime)),
-            titles = { registry.sources().associate { it.source.name to it.title } },
+            routes = listOfNotNull(RoutedSourceRuntime.Route(registry::owns, runtime), books?.route),
+            titles = { registry.sources().associate { it.source.name to it.title } + books?.titles().orEmpty() },
             sources = { registry.installed().associate { plugin -> plugin.id to plugin.sources.map { it.source } } },
             activeSourceOwners = { registry.sources().associate { it.source.name to it.pluginId } },
             update = { next, publish -> updatePlugins(registry, next, publish) },
@@ -209,7 +214,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         if (looper.get() != null && Looper.getMainLooper() === looper.get()) {
             release { Looper.clearMainLooperForTest() }
         }
-        application = null; preferences = null; client = null; container = null; thread = null
+        application = null; preferences = null; client = null; container = null; thread = null; legado = null
         if (ownsClaim) {
             synchronized(processOwner) {
                 claimed = false
