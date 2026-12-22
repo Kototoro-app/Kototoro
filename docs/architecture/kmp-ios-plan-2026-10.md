@@ -9631,13 +9631,29 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   路由 `JSON_LNREADER_` 到 `LNReaderSourceRuntime`，目录项 kind 为 `lnreader`、生态 `LNREADER`；浏览页「LNReader 小说插件」分组、
   来源选择器与自定义空间的来源类型（`JSON_LNREADER`）都已列出。「仓库与扩展 → 添加」里的「LNReader 小说插件…」打开
   `LNReaderPluginsView`（已安装/可安装、搜索、更新、移除、添加仓库或从链接安装）。正文走现有 `NovelReaderView`。
-- Android 未改：`app/core/lnreader` 仍用自己的 QuickJS 与 Jsoup 实现，脚本在两处各一份（commonMain 的 `LNReaderScripts` 由 Android
-  源码原样生成，唯一差异是 `fetchProto` 改走异步 `__nativeFetch`）。cheerio 的 `children/siblings/nextAll/prevAll/parents(selector)`
-  在共享版按 cheerio 语义过滤，Android 版会多返回匹配的后代。
-- 验证：`:source-lnreader:jvmTest`（夹具插件 + 假 HTTP，QuickJS）、`:source-lnreader:iosSimulatorArm64Test`（同一夹具在 JavaScriptCore）；
-  真实插件 `-PlnreaderOnline=novelbin -PlnreaderProxy=127.0.0.1:7890` 在 JVM 拿到列表/300 章/正文，加 `-PlnreaderRecord=/tmp/kototoro-lnreader-recording.json`
-  录下流量后 `LNReaderReplayTest` 在模拟器 JSC 上回放得到相同的 10 部、300 章、7173 字符（模拟器直连 GitHub 证书被本机网络改写，所以用回放）。
-  royalroad / scribblehub 是 Cloudflare 403，按挑战报出。
-- 未做：AES-GCM 不校验 tag；JSC 没有执行时间上限（只有调用级 30 s 超时，死循环脚本无法打断）；Cloudflare 站点需要的网页验证与 Cookie
-  回写未接（`importCookies` 已备好）；`fetchViaWebview` 不支持；Ktor Darwin 拿不到重定向后的最终 URL；插件设置（pluginSettings）无界面；
-  App 内的安装/浏览流程只做了编译验证，没有跑 UI 测试。
+- Android 已迁移到 `source-lnreader`：`app/core/lnreader` 删除了重复的 `LNReaderEngine`、`LNReaderFetchBridge`、`LNReaderPluginBridge` 与 `LNReaderUrlPolyfill`，改由 `LNReaderAndroidPlatform.kt` 注入 `QuickJsLNReaderEngine`、带 source tag 与拦截器异常透传的 `OkHttpLNReaderHttp`、`AndroidLNReaderStorage`（沿用原 `lnreader_plugin_storage` 与 `<pluginId>_DB_<key>` 布局）与 `JceLNReaderCrypto`；`LNReaderContentRepository`、`LNReaderPluginMetadata`（typealias）与 `LNReaderSettingsNodes`（复用共享 `LNReaderSettings`）保持原有 ID、存储和设置行为不变。`app/build.gradle` 引入 `:source-lnreader` 时 `exclude group: 'com.fleeksoft.ksoup'`，避免与 Android 已携带的 IReader `ksoup` fork（同包名与 manifest namespace）冲突。
+  cheerio 的 `children/siblings/nextAll/prevAll/parents(selector)` 在共享版统一按 cheerio 语义过滤（原 Android 版透传 Jsoup `Elements.select` 会多返回匹配的后代），由 `LNReaderCompatTest.traversalSelectorsFilterLikeCheerio` 覆盖。
+- Cloudflare 验证接入既有流程（§114/§115），没有新界面：
+  - 判定：`cf-mitigated: challenge`、Cloudflare 应答的 403（Android 原口径），或带挑战页标记的 403/503；普通 503 不算。
+  - 插件在进程内运行，`SourceChallengeException` 不经协议，`IosSourceErrors.challenge/message` 改为也沿 cause 链识别它。
+    所以浏览页、详情页、小说阅读器的错误态出现同一个「在浏览器中验证」：先由 `ChallengeSolver` 用不可见 WKWebView 自动尝试，
+    失败再打开 `SourceWebBrowser`，完成后 `importCookies` 并重试一次。来源设置页的「在内置浏览器中打开」同样把 Cookie 写回。
+  - `browserSession` 给出被挑战的页面：同站时是插件站点，否则是被挑战的 origin（请求本身可能是 POST 或 API 地址）。
+    同时给出该请求实际带的 User-Agent。插件没设 UA 时，请求统一带 `LNReaderHttp.userAgent`：iOS 上是本机系统版本的 Safari UA，
+    WKWebView 用同一个 UA；Ktor Darwin 走 URLSession，TLS 栈与 WebKit 同为系统网络栈。
+  - Cookie：`LNReaderCookieJar` 改为接口。响应的 `Set-Cookie` 与浏览器交回的 Cookie 都进 jar。
+    iOS 的 `SystemLNReaderCookieJar` 存进 `NSHTTPCookieStorage.shared`：持久 Cookie（`cf_clearance`、登录）跨重启保留，
+    按服务器的过期时间失效。请求显式带 Cookie 头，并关闭 URLSession 自带的 Cookie 处理（`HTTPShouldHandleCookies = false`），
+    避免重复。WKWebsiteDataStore 与系统 Cookie 存储并不同步，所以与其他来源一样，由「完成」或自动验证显式交回。
+- 运行时补齐与模拟器实测修复：
+  - AES-GCM tag 校验：`LNReaderAesGcm` 在 `commonMain` 上基于平台 AES-ECB 块加密实现 CTR + GHASH tag 校验；iOS 的 `CommonCryptoLNReaderCrypto` 调用它，tag 不符返回 null（`CommonCryptoGcmTest` / `LNReaderAesGcmTest`）。
+  - App Store 安全的 JSC 执行超时：`JavaScriptCoreEngine` 每个引擎独占 `lnreader-jsc` worker 线程，超时或取消时置 `abandoned = true` 并在后续宿主调用中协作终止，不触碰废弃上下文，新调用获取全新引擎（`JavaScriptCoreTimeoutTest`）。实测还修复了一处自死锁：`job.await()` 可能在 worker 线程内联恢复调用方，导致 `withContext` 的 `finally` 在 worker 线程自身调用 `worker.close()` 永久挂起；现改为经 `Dispatchers.Default` 的 `cleanupScope` 异步关闭 worker 并释放 `JSGlobalContextRef`。
+  - `fetchViaWebview`：新增 `IosLNReaderWebView` + `LNReaderWebView.swift`（隐藏 `WKWebView`，复用请求 UA 与双向 Cookie 同步），接入 `SourcesView`。实测修复了 `poll()` 中 `document.querySelector(\(escaped).slice(1, -1))` 的 JS 选择器 bug（改为 `[0]`）。
+  - 重定向与最终 URL：`IosLNReaderHttp.followsRedirects = false`（并关闭 Ktor `followRedirects`），由 `LNReaderFetch.execute` 按浏览器规则手动跟进 301/302/303/307/308 并逐跳处理 Cookie，保证 `response.url` 与 `response.redirected` 准确（`LNReaderHostFeaturesTest`）。
+  - 插件设置（`pluginSettings`）：共享 `LNReaderSettings` + `LNReaderStorageValues` 将插件声明的 `Switch`/`Text`/`Select`/`CheckboxGroup` 映射为 `SourcePreferenceScreen`，直接复用 iOS 原生 `SourceSettingsView` 表单并持久化到 `@libs/storage`（未修改的默认值在插件侧仍读作 `undefined`，与 LNReader 一致）；补齐 `MULTI_CHOICE` 行的 `accessibilityIdentifier`。
+- 验证：
+  - Android / JVM / iOS 单测：`:app:compileDebugKotlin`、`:app:testDebugUnitTest --tests "org.skepsun.kototoro.core.lnreader.*"`（`LNReaderAndroidPlatformTest` 中拦截器致命异常用例因 Android 版 `quickjs-kt` AAR 不含 macOS JVM 原生库而改用最小 stub 驱动真实 `LNReaderPluginContext` + `OkHttpLNReaderHttp`；完整 JS 引擎路径由 `:source-lnreader:jvmTest` 覆盖）、`:source-lnreader:jvmTest`、`:source-lnreader:iosSimulatorArm64Test`（含 `JavaScriptCoreTimeoutTest`、`CommonCryptoGcmTest`、`SystemCookieJarTest`）、`:ios-shared:iosSimulatorArm64Test --tests "org.skepsun.kototoro.ios.IosLNReader*"`（`IosLNReaderChallengeTest`、`IosLNReaderWebViewTest`）全部通过。
+  - iOS 模拟器端到端 UI 测试：`iosApp/Scripts/serve-lnreader-fixture.py` + `KototoroUITests/LNReaderUITests`（`-collect-test-diagnostics never`）在 `Kototoro iPhone QA`（iOS 27.0）通过（71.4 s），覆盖添加仓库 → 安装插件 → `fetchViaWebview` 浏览 → 原生 `SourceSettingsView` 表单修改 `Switch`/`Text` 并回读验证 → `302` 重定向详情页（验证最终 URL 与 WKWebView Cookie 透传）→ cheerio 去广告章节阅读。
+- 仍受外部环境限制：
+  - 真实 Cloudflare 站点（royalroad、scribblehub）仅在 JVM 探针确认被判为挑战；模拟器直连 GitHub 证书被本机网络改写，且交互式 Turnstile 无法在 UI 测试中自动化。
+  - 无宿主调用的纯 JS 死循环无法被 JSC 公开 API 强制抢占（无私有 watchdog），超时放弃后会保留该单线程直到进程退出。
