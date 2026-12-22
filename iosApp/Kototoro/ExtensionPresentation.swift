@@ -2,13 +2,14 @@ import Foundation
 import os
 
 enum ExtensionEcosystem: String, CaseIterable, Identifiable {
-    case mihon = "MIHON", aniyomi = "ANIYOMI", tsundoku = "TSUNDOKU", jar = "JAR"
+    case mihon = "MIHON", aniyomi = "ANIYOMI", tsundoku = "TSUNDOKU", ireader = "IREADER", jar = "JAR"
     var id: String { rawValue }
     var title: String {
         switch self {
         case .mihon: "Mihon"
         case .aniyomi: "Aniyomi"
         case .tsundoku: "Tsundoku"
+        case .ireader: "IReader"
         case .jar: String(localized: "解析器插件")
         }
     }
@@ -17,6 +18,7 @@ enum ExtensionEcosystem: String, CaseIterable, Identifiable {
         case .mihon: "book.closed"
         case .aniyomi: "play.rectangle"
         case .tsundoku: "text.book.closed"
+        case .ireader: "books.vertical"
         case .jar: "shippingbox"
         }
     }
@@ -24,7 +26,7 @@ enum ExtensionEcosystem: String, CaseIterable, Identifiable {
         switch self {
         case .mihon: String(localized: "漫画来源")
         case .aniyomi: String(localized: "动漫与视频来源")
-        case .tsundoku: String(localized: "小说来源")
+        case .tsundoku, .ireader: String(localized: "小说来源")
         case .jar: String(localized: "漫画、小说与视频解析器")
         }
     }

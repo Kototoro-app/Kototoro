@@ -82,7 +82,7 @@ data class IosSource(
     /** Distinct languages in [group]: above one, only the user's language is enabled by default. */
     val groupLanguages: Int = 1,
 ) {
-    /** CMS, MIHON, TSUNDOKU, ANIYOMI or JAR (kototoro / kotatsu / UMA parser plugins), from the wire identity. */
+    /** CMS, MIHON, TSUNDOKU, ANIYOMI, IREADER or JAR (kototoro / kotatsu / UMA parser plugins), from the wire identity. */
     val ecosystem: String get() = ecosystemOf(name)
     val isAdult: Boolean get() = contentType.startsWith("HENTAI_")
     /** MANGA, NOVEL or VIDEO without the adult marker. */
@@ -99,6 +99,7 @@ internal fun ecosystemOf(name: String): String = when {
     name.startsWith("MIHON_") -> "MIHON"
     name.startsWith("TSUNDOKU_") -> "TSUNDOKU"
     name.startsWith("ANIYOMI_") -> "ANIYOMI"
+    name.startsWith("IREADER_") -> "IREADER"
     else -> "JAR"
 }
 

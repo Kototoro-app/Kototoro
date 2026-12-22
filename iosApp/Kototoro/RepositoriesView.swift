@@ -924,6 +924,7 @@ private struct ExtensionIcon: View {
         case .mihon: .blue
         case .aniyomi: .purple
         case .tsundoku: .orange
+        case .ireader: .brown
         case .jar, nil: .teal
         }
     }

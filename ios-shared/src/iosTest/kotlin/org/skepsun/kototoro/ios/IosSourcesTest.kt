@@ -195,6 +195,7 @@ class IosSourcesTest {
         assertEquals(true, listed.isAdult)
         assertEquals("JAR", IosSource("MANGADEX", "", "", "MANGA", "extension").ecosystem)
         assertEquals("ANIYOMI", IosSource("ANIYOMI_1", "", "", "VIDEO", "extension").ecosystem)
+        assertEquals("IREADER", IosSource("IREADER_3970612267773145070", "", "", "NOVEL", "extension").ecosystem)
         assertEquals("CMS", IosSource("JSON_TVBOX_A", "", "", "VIDEO", "video").ecosystem)
         assertEquals("VIDEO", IosSourceContent(content.copy(source = SourceRef("ANIYOMI_1", "", "HENTAI_VIDEO"))).mediaKind)
     }

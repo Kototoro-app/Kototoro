@@ -84,7 +84,7 @@ final class SourceIconStore {
         let packaged = Self.isPackaged(source)
         let directory = directory
         let read = Task.detached(priority: .utility) { () -> UIImage? in
-            let build = packaged ? ExtensionArtifacts.extension(group)?.sha256 : nil
+            let build = packaged ? ExtensionArtifacts.package(group)?.sha256 : nil
             if packaged && build == nil { return nil }
             guard let path = Self.file(key, build: build, in: directory),
                   let data = try? Data(contentsOf: path) else { return nil }
@@ -99,7 +99,7 @@ final class SourceIconStore {
     }
 
     private static func isPackaged(_ source: IosSource) -> Bool {
-        ["MIHON", "ANIYOMI", "TSUNDOKU"].contains(source.ecosystem) && !source.group.isEmpty
+        ["MIHON", "ANIYOMI", "TSUNDOKU", "IREADER"].contains(source.ecosystem) && !source.group.isEmpty
     }
 
     func load(_ source: IosSource, runtime: IosSources) async -> UIImage? {
@@ -136,7 +136,7 @@ final class SourceIconStore {
         let directory = directory
         request.task = Task.detached(priority: .utility) { () -> UIImage? in
             // APK artwork is cached per build of the package, so an update never shows the previous icon.
-            let artifact = packaged ? ExtensionArtifacts.extension(group) : nil
+            let artifact = packaged ? ExtensionArtifacts.package(group) : nil
             if packaged && artifact == nil {
                 await self.finish(key, token, image: nil, failedKey: nil)
                 return nil
@@ -217,7 +217,7 @@ final class SourceIconStore {
                     continue
                 }
                 let key = "package.\(item.packageName)"
-                guard let artifact = ExtensionArtifacts.extension(item.packageName),
+                guard let artifact = ExtensionArtifacts.package(item.packageName),
                       let file = Self.file(key, build: artifact.sha256, in: directory),
                       !FileManager.default.fileExists(atPath: file.path),
                       let image = await Self.artwork(item.packageName, artifact: artifact, file: file) else { continue }

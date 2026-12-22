@@ -4851,6 +4851,22 @@
         }
       }
     },
+    "IReader 小说": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IReader novels"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IReader 小說"
+          }
+        }
+      }
+    },
     "Tsundoku 小说": {
       "localizations": {
         "en": {

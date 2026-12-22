@@ -164,6 +164,7 @@ final class SourcesModel {
         ("LOCAL", String(localized: "本地作品"), "folder"),
         ("MIHON", String(localized: "Mihon 漫画"), "book.closed"),
         ("TSUNDOKU", String(localized: "Tsundoku 小说"), "text.book.closed"),
+        ("IREADER", String(localized: "IReader 小说"), "books.vertical"),
         ("ANIYOMI", String(localized: "Aniyomi 动漫"), "play.rectangle"),
         ("JAR", String(localized: "解析器插件（kototoro / kotatsu / UMA）"), "shippingbox"),
         ("TVBOX", String(localized: "苹果 CMS / TVBox 影视"), "play.tv"),
