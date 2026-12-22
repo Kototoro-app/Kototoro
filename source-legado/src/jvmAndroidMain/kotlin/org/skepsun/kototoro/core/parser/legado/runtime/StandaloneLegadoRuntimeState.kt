@@ -115,8 +115,12 @@ class StandaloneLegadoRuntimeState(
         val source = sourceKey?.takeIf { it.isNotBlank() } ?: return
         val store = variableStore ?: return
 
+        val rawCurrent = store.getSourceVariable(source)
+        val trimmedCurrent = rawCurrent?.trim().orEmpty()
+        // If the source stores a plain string variable via `source.setVariable(...)`, do not overwrite it with JSON.
+        if (trimmedCurrent.isNotEmpty() && !trimmedCurrent.startsWith("{")) return
         val currentJson = runCatching {
-            org.json.JSONObject(store.getSourceVariable(source) ?: "{}")
+            org.json.JSONObject(trimmedCurrent.ifEmpty { "{}" })
         }.getOrDefault(org.json.JSONObject())
         if (value == null) {
             currentJson.remove(key)
@@ -143,6 +147,7 @@ class StandaloneLegadoRuntimeState(
             "chapterUrl",
             "chapterIndex",
             "source",
+            "sourceName",
             "java",
             "cookie",
             "cache",
