@@ -211,8 +211,11 @@ internal object CloudstreamDesktopEnvironment {
     fun install(context: Context?, client: OkHttpClient) {
         context?.let { CloudStreamApp.context = it }
         CloudstreamRequestScope.userAgent = USER_AGENT
-        // The platform client: shared cookies and the automatic Cloudflare solver, plus Cloudstream's source headers.
-        app.baseClient = client.newBuilder().apply { interceptors().add(0, CloudstreamRequestScope.interceptor()) }.build()
+        // The platform client: shared cookies and the automatic Cloudflare solver, plus Cloudstream's source headers,
+        // which find an enqueued call's source through the listener noting it when the call is created.
+        app.baseClient = client.newBuilder().apply { interceptors().add(0, CloudstreamRequestScope.interceptor()) }
+            .eventListenerFactory(CloudstreamRequestScope.eventListenerFactory(client.eventListenerFactory))
+            .build()
         app.defaultHeaders = mapOf("User-Agent" to USER_AGENT)
         // As the official app does at start-up: the library's YouTube extractor and YouTube plugins need it.
         NewPipe.init(CloudstreamNewPipeDownloader(client))

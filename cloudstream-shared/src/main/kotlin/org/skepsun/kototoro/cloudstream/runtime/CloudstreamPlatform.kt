@@ -3,10 +3,14 @@ package org.skepsun.kototoro.cloudstream.runtime
 import com.lagradost.cloudstream3.MainPageRequest
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * What the shared Cloudstream engine ([CloudstreamCatalog]) needs from its host. Android supplies its logging,
@@ -52,6 +56,8 @@ data class CloudstreamLoadLinksExecution<T>(val value: T, val challenge: Throwab
  */
 object CloudstreamRequestScope {
     private val currentSource = ThreadLocal<CloudstreamSource?>()
+    /** The source each call was created for ([eventListenerFactory]); weak, so finished calls are not kept. */
+    private val callSources = Collections.synchronizedMap(WeakHashMap<Call, CloudstreamSource>())
 
     /** The User-Agent for requests without one; Cloudstream's own by default. */
     @Volatile
@@ -75,9 +81,23 @@ object CloudstreamRequestScope {
         }
     }
 
-    /** Applies [withSourceHeaders] to requests made inside [withSource]. */
+    /**
+     * Notes, when a call is created (on the thread creating it, inside the plugin call's [withSource]), the source it is
+     * made for, then defers to [delegate]. Install it next to [interceptor]: calls enqueued with `Call.enqueue` (as
+     * NiceHttp makes them) run their interceptors on a dispatcher thread, where [current] knows no source.
+     */
+    fun eventListenerFactory(delegate: EventListener.Factory? = null): EventListener.Factory =
+        EventListener.Factory { call ->
+            current()?.let { callSources[call] = it }
+            delegate?.create(call) ?: EventListener.NONE
+        }
+
+    /** The source [call] was created for, when it was created inside [withSource] on a client with [eventListenerFactory]. */
+    fun sourceOf(call: Call): CloudstreamSource? = callSources[call]
+
+    /** Applies [withSourceHeaders] to requests made inside [withSource], synchronous or enqueued. */
     fun interceptor(): Interceptor = Interceptor { chain ->
-        val source = current()
+        val source = sourceOf(chain.call()) ?: current()
         chain.proceed(if (source == null) chain.request() else withSourceHeaders(chain.request(), source).build())
     }
 

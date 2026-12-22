@@ -76,8 +76,11 @@ class CloudstreamChallenges {
             delegate?.create(call) ?: EventListener.NONE
         }
 
-    /** The source [call] was created for, when it was created inside a source scope. */
-    internal fun sourceOf(call: Call): String? = callSources[call]
+    /**
+     * The source [call] was created for, when it was created inside a source scope: the one the shared request scope
+     * noted for its headers, else the one noted here (which also knows the [activeSource] fallback).
+     */
+    internal fun sourceOf(call: Call): String? = CloudstreamRequestScope.sourceOf(call)?.name ?: callSources[call]
 
     /** Notes a challenge at [url], whose request carried [userAgent] (Cloudflare binds its clearance to it). */
     fun record(url: String, userAgent: String?, sourceName: String? = currentSourceName()) {
