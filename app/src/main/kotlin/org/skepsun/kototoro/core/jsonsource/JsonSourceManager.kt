@@ -511,17 +511,6 @@ class JsonSourceManager @Inject constructor(
         }
     }
 
-    private fun LNReaderPluginMetadata.mergeMissing(fallback: LNReaderPluginMetadata): LNReaderPluginMetadata {
-        return LNReaderPluginMetadata(
-            id = id.ifBlank { fallback.id },
-            name = name.ifBlank { fallback.name },
-            site = site.ifBlank { fallback.site },
-            version = version.ifBlank { fallback.version },
-            lang = lang.ifBlank { fallback.lang },
-            icon = icon.ifBlank { fallback.icon },
-        )
-    }
-
     private fun normalizeLnReaderIconUrl(icon: String?): String? {
         val value = icon?.trim()?.takeIf { it.isNotBlank() } ?: return null
         if (value.startsWith("http://") || value.startsWith("https://")) return value

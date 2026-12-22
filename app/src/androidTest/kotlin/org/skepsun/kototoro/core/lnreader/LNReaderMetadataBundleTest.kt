@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.skepsun.kototoro.lnreader.LNReaderPluginContext
 
 /** Opt-in replay of the official Baca bundle; pass -e lnreaderMetadataBundle <device path>. */
 @RunWith(AndroidJUnit4::class)
@@ -33,14 +34,14 @@ class LNReaderMetadataBundleTest {
         assertEquals("1.1.", LNReaderPluginMetadata.extractFromCode(code, metadata.id)?.version)
         assertEquals(metadata, LNReaderPluginMetadata.extractFromCode(wrapped, metadata.id))
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val engine = LNReaderEngine(context, LNReaderFetchBridge(OkHttpClient(), metadata.id))
-        val qjs = engine.createPluginContext(wrapped, metadata.id)
+        val plugin = LNReaderPluginContext.load(QuickJsLNReaderEngine(), wrapped, metadata.id,
+            OkHttpLNReaderHttp(OkHttpClient(), null), AndroidLNReaderStorage(context))
         try {
-            assertEquals("1.1.10", qjs.evaluate<String>("globalThis.__plugin_bacalightnovel.version"))
-            assertEquals(metadata.id, qjs.evaluate<String>("globalThis.__plugin_bacalightnovel.id"))
-            assertTrue(qjs.evaluate<Boolean>("typeof globalThis.__plugin_bacalightnovel.parseNovel === 'function'"))
+            assertEquals("1.1.10", plugin.evaluate("globalThis.__plugin_bacalightnovel.version"))
+            assertEquals(metadata.id, plugin.evaluate("globalThis.__plugin_bacalightnovel.id"))
+            assertTrue(plugin.evaluate("typeof globalThis.__plugin_bacalightnovel.parseNovel === 'function'") == "true")
         } finally {
-            qjs.close()
+            plugin.close()
         }
     }
 }
