@@ -320,6 +320,70 @@ class SourceHostSessionTest {
     }
 
     @Test
+    fun `plugins of different ecosystems with the same id are installed replaced and removed apart`() = runBlocking {
+        val fixture = RuntimeJarFixture(directory)
+        val updates = mutableListOf<List<String>>()
+        fun platform(): SourceHostRuntimePlatform {
+            val loader = fixture.jars.compatibilityLoader()
+            return object : SourceHostRuntimePlatform {
+                override fun initialize(): ClassLoader = loader
+                override fun close() = loader.close()
+                override fun openRuntimes(plugins: List<SourceHostPlugin>, images: SourceImageStore?,
+                    preferences: SourcePreferenceStore?): SourceHostRuntimes = SourceHostRuntimes(emptyList(),
+                    update = { next, publish -> publish(); updates += next.map { it.path.substringAfterLast('.') }; true }) {}
+            }
+        }
+        val session = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform())
+        try {
+            val incoming = java.nio.file.Files.createDirectories(directory.resolve("incoming"))
+            suspend fun manage(request: HostManagementRequest) = SourceProtocolJson.decodeFromString<HostManagementResult>(
+                session.exchange(SourceProtocolJson.encodeToString(request)))
+            suspend fun listed() = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed
+                .map { it.ecosystem to it.packageName }.toSet()
+            suspend fun installCloudstream() {
+                val archive = incoming.resolve("Shared.cs3")
+                java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("classes.dex")); zip.write(byteArrayOf(1)); zip.closeEntry()
+                    zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+                    zip.write("""{"pluginClassName":"fixture.Plugin","name":"Shared","version":1}""".toByteArray())
+                    zip.closeEntry()
+                }
+                manage(HostManagementRequest(1, "install", archive.toString(), SourceHostManagement.hash(archive), "Shared", 1,
+                    "CLOUDSTREAM"))
+            }
+            suspend fun installJar(content: String) {
+                val archive = incoming.resolve("shared.jar")
+                java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("plugin.txt")); zip.write(content.toByteArray()); zip.closeEntry()
+                }
+                manage(HostManagementRequest(1, "install", archive.toString(), SourceHostManagement.hash(archive), "Shared", 1, "JAR"))
+            }
+            installCloudstream()
+            installJar("one")
+            // The parser JAR joins the Cloudstream plugin of the same name instead of replacing it.
+            assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), listed())
+            assertEquals(listOf("cs3", "jar"), updates.last().sorted())
+            // Updating one replaces only that one.
+            installJar("two")
+            assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), listed())
+            assertEquals(listOf("cs3", "jar"), updates.last().sorted())
+            // Removing the Cloudstream plugin leaves the parser JAR.
+            manage(HostManagementRequest(1, "uninstall", "", "", "Shared", 0, "CLOUDSTREAM"))
+            assertEquals(setOf("JAR" to "Shared"), listed())
+            assertEquals(listOf("jar"), updates.last())
+            // After a restart the record still tells them apart.
+            installCloudstream()
+            session.close()
+            val reopened = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform())
+            try {
+                val after = SourceProtocolJson.decodeFromString<HostManagementResult>(reopened.exchange(
+                    SourceProtocolJson.encodeToString(HostManagementRequest(1, "list", "", "", "", 0, "")))).installed
+                assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), after.map { it.ecosystem to it.packageName }.toSet())
+            } finally { reopened.close() }
+        } finally { session.close() }
+    }
+
+    @Test
     fun `local AUTO install accepts IReader jar whose filename differs from its manifest package`() = runBlocking {
         val fixture = RuntimeJarFixture(directory)
         val loader = fixture.jars.compatibilityLoader()

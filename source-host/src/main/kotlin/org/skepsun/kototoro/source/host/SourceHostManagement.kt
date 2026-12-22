@@ -50,7 +50,8 @@ internal class SourceHostManagement(
     private val file = directory.resolve("installed.json")
     private var state = readInstalled(directory)
     private val seededPackages = initial.jars.map { it.identity.packageName }.toSet()
-    private val seededPlugins = initial.plugins.map { it.id }.toSet()
+    /** Seeded plugins by [pluginKey]: the same ID may be a parser JAR in one ecosystem and a plugin in another. */
+    private val seededPlugins = initial.plugins.map(::pluginKey).toSet()
 
     init {
         // No conversion runs before the first request: leftovers belong to a process that was stopped mid-install.
@@ -93,8 +94,8 @@ internal class SourceHostManagement(
             val titles = pluginTitles()
             plugins.map {
                 val provided = sources[it.id].orEmpty()
-                val ecosystem = if (CloudstreamArtifacts.isCloudstream(it)) CloudstreamArtifacts.ECOSYSTEM else it.ecosystem
-                HostInstalled(it.id, it.versionCode, it.sha256.orEmpty(), ecosystem, it.id in seededPlugins,
+                val ecosystem = pluginKey(it).first
+                HostInstalled(it.id, it.versionCode, it.sha256.orEmpty(), ecosystem, pluginKey(it) in seededPlugins,
                     it.displayName, it.versionName, sourceNames = provided.mapNotNull { source -> titles[source.name] },
                     languages = provided.map { source -> source.locale }.distinct(), isAdult = it.isAdult,
                     sourceIds = provided.map { source -> source.name })
@@ -122,7 +123,7 @@ internal class SourceHostManagement(
                 Files.copy(archive, target, StandardCopyOption.REPLACE_EXISTING)
                 val plugin = SourceHostPlugin(relativizeToDirectory(directory, target), input.packageName, input.sha256,
                     input.versionCode.coerceAtLeast(1L))
-                val next = state.copy(plugins = state.plugins.filterNot { it.id == plugin.id } + plugin)
+                val next = state.copy(plugins = state.plugins.filterNot { pluginKey(it) == pluginKey(plugin) } + plugin)
                 installPlugins(mergedPlugins(next)) { persist(next) }
                 state = next
                 return
@@ -152,14 +153,14 @@ internal class SourceHostManagement(
                 val plugin = SourceHostPlugin(relativizeToDirectory(directory, target), metadata.packageName, convertedHash,
                     metadata.versionCode, IReaderJarInspector.ECOSYSTEM, metadata.displayName, metadata.versionName,
                     metadata.isNsfw)
-                val next = state.copy(plugins = state.plugins.filterNot { it.id == plugin.id } + plugin)
+                val next = state.copy(plugins = state.plugins.filterNot { pluginKey(it) == pluginKey(plugin) } + plugin)
                 installPlugins(mergedPlugins(next)) { persist(next) }
                 state = next
             } else if (ecosystem == "JAR") {
                 require(input.packageName.matches(Regex("[A-Za-z0-9_.-]{1,200}")))
                 val versionCode = if (input.versionCode > 0L) input.versionCode else 1L
                 val plugin = SourceHostPlugin(relativizeToDirectory(directory, target), input.packageName, convertedHash, versionCode)
-                val next = state.copy(plugins = state.plugins.filterNot { it.id == plugin.id } + plugin)
+                val next = state.copy(plugins = state.plugins.filterNot { pluginKey(it) == pluginKey(plugin) } + plugin)
                 installPlugins(mergedPlugins(next)) { persist(next) }
                 state = next
             } else {
@@ -184,8 +185,10 @@ internal class SourceHostManagement(
     private fun uninstall(input: HostManagementRequest) {
         // Bundled preview artifacts cannot be removed through the managed-installation API.
         if (input.ecosystem == "JAR" || input.ecosystem == CloudstreamArtifacts.ECOSYSTEM || input.ecosystem == IReaderJarInspector.ECOSYSTEM) {
-            require(input.packageName !in seededPlugins) { "Bundled parser cannot be removed" }
-            val next = state.copy(plugins = state.plugins.filterNot { it.id == input.packageName })
+            // Only the plugin of the named ecosystem: another ecosystem's plugin with the same ID stays installed.
+            val key = input.ecosystem to input.packageName
+            require(key !in seededPlugins) { "Bundled parser cannot be removed" }
+            val next = state.copy(plugins = state.plugins.filterNot { pluginKey(it) == key })
             installPlugins(mergedPlugins(next)) { persist(next) }; state = next
         } else {
             require(input.packageName !in seededPackages) { "Bundled extension cannot be removed" }
@@ -231,7 +234,7 @@ internal class SourceHostManagement(
 
     private fun mergedPlugins(next: SourceHostConfig): List<SourceHostPlugin> {
         val resolvedNext = next.plugins.map { it.copy(path = resolveInstalledPath(directory, it.path).toString()) }
-        return initial.plugins.filterNot { seed -> resolvedNext.any { it.id == seed.id } } + resolvedNext
+        return initial.plugins.filterNot { seed -> resolvedNext.any { pluginKey(it) == pluginKey(seed) } } + resolvedNext
     }
 
     private fun persist(next: SourceHostConfig) {
@@ -241,6 +244,14 @@ internal class SourceHostManagement(
     }
 
     companion object {
+        /**
+         * What tells installed plugins apart: their ecosystem (Cloudstream plugins by their `.cs3` artifact, as stored
+         * before the field existed) and ID. Package names are only unique within an ecosystem, so installing or
+         * removing one never replaces or removes another ecosystem's plugin of the same name.
+         */
+        fun pluginKey(plugin: SourceHostPlugin): Pair<String, String> =
+            (if (CloudstreamArtifacts.isCloudstream(plugin)) CloudstreamArtifacts.ECOSYSTEM else plugin.ecosystem) to plugin.id
+
         fun isManagement(request: String): Boolean =
             (runCatching { Json.parseToJsonElement(request) }.getOrNull() as? JsonObject)?.containsKey("managementVersion") == true
 
