@@ -60,9 +60,23 @@ internal class IReaderChallenges {
         url.toHttpUrlOrNull()?.host?.let(entries::remove)
     }
 
-    /** The newest challenge recorded at or after [since] (a [System.nanoTime] value), for any host. */
-    fun since(since: Long): SourceBrowserSession? =
-        entries.values.filter { it.at - since >= 0 }.maxByOrNull { it.at }?.session
+    /**
+     * The newest challenge recorded at or after [since] (a [System.nanoTime] value) matching [host] (or its
+     * subdomains), so concurrent calls across sources never inherit another source's challenge.
+     */
+    fun since(since: Long, host: String?): SourceBrowserSession? {
+        if (host == null) return null
+        return entries.entries
+            .filter { (entryHost, entry) -> entry.at - since >= 0 && matchesHost(entryHost, host) }
+            .maxByOrNull { it.value.at }
+            ?.value?.session
+    }
+
+    private fun matchesHost(entryHost: String, sourceHost: String): Boolean {
+        val a = entryHost.lowercase()
+        val b = sourceHost.lowercase()
+        return a == b || a.endsWith(".$b") || b.endsWith(".$a")
+    }
 
     fun session(url: String): SourceBrowserSession? = url.toHttpUrlOrNull()?.host?.let { entries[it]?.session }
 

@@ -174,4 +174,15 @@ class IReaderBrowserTest {
             assertEquals("KototoroTest/1.0 Safari", text.images[1].headers["User-Agent"])
         }
     }
+
+    @Test
+    fun `concurrent challenge on another host does not leak into source B`() {
+        val challenges = IReaderChallenges()
+        val before = System.nanoTime()
+        challenges.record("https://source-a.example/list", "UA/1.0")
+        assertEquals(null, challenges.since(before, "source-b.example"))
+        assertEquals(null, challenges.since(before, null))
+        assertEquals("https://source-a.example/list", challenges.since(before, "source-a.example")?.url)
+        assertEquals("https://source-a.example/list", challenges.since(before, "api.source-a.example")?.url)
+    }
 }

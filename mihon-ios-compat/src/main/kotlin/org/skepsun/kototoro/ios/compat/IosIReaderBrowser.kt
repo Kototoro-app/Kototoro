@@ -31,7 +31,13 @@ internal val iosWebKitUserAgent: String by lazy {
  * interceptor last saw, and a WKWebView page render for IReader's `BrowserEngine`. Cookies are the host client's jar
  * (and the shared WebKit cookie store), so a clearance works for both.
  */
-internal class IosIReaderBrowser(private val client: OkHttpClient) : IReaderBrowserPlatform {
+internal class IosIReaderBrowser(
+    private val client: OkHttpClient,
+    private val command: (operation: String, view: Long, payload: JsonObject) -> String = { operation, view, payload ->
+        IosWebKit.command(operation, view, payload)
+    },
+    private val isWebKitAvailable: () -> Boolean = { IosWebKit.isAvailable },
+) : IReaderBrowserPlatform {
     override val userAgent: String get() = iosWebKitUserAgent
 
     override fun challengeSession(url: String): SourceBrowserSession? =
@@ -44,12 +50,12 @@ internal class IosIReaderBrowser(private val client: OkHttpClient) : IReaderBrow
         selector: String?,
         timeoutMillis: Long,
     ): IReaderRenderedPage? {
-        if (!IosWebKit.isAvailable) return null
-        val view = runCatching { IosWebKit.command("create").toLong() }.getOrNull() ?: return null
+        if (!isWebKitAvailable()) return null
+        val view = runCatching { command("create", 0L, JsonObject(emptyMap())).toLong() }.getOrNull() ?: return null
         try {
             exportCookies(url)
-            IosWebKit.command("configure", view, IosWebKit.payload("userAgent" to userAgent, "javaScript" to true))
-            IosWebKit.command("load", view, IosWebKit.payload(
+            command("configure", view, IosWebKit.payload("userAgent" to userAgent, "javaScript" to true))
+            command("load", view, IosWebKit.payload(
                 "url" to url,
                 "headers" to buildJsonObject { headers.forEach { (name, value) -> put(name, value) } },
             ))
@@ -63,13 +69,13 @@ internal class IosIReaderBrowser(private val client: OkHttpClient) : IReaderBrow
             // A selector that never appeared still leaves the page itself worth reading.
             return renderResult(view, finalScript)?.let(::page)
         } finally {
-            runCatching { IosWebKit.command("destroy", view) }
+            runCatching { command("destroy", view, JsonObject(emptyMap())) }
             importCookies(url)
         }
     }
 
     private fun renderResult(view: Long, script: String): Rendered? {
-        val value = runCatching { IosWebKit.command("evaluate", view, IosWebKit.payload("script" to script)) }
+        val value = runCatching { command("evaluate", view, IosWebKit.payload("script" to script)) }
             .getOrNull() ?: return null
         if (value.isBlank() || value == "null") return null
         val result = runCatching { IosWebKit.json.parseToJsonElement(value).jsonObject }.getOrNull() ?: return null
@@ -88,7 +94,7 @@ internal class IosIReaderBrowser(private val client: OkHttpClient) : IReaderBrow
         for (cookie in runCatching { client.cookieJar.loadForRequest(httpUrl) }.getOrDefault(emptyList())) {
             if (cookie.expiresAt <= System.currentTimeMillis() || !cookie.matches(httpUrl)) continue
             runCatching {
-                IosWebKit.command("cookies.set", payload = IosWebKit.payload("url" to url, "header" to cookie.toString()))
+                command("cookies.set", 0L, IosWebKit.payload("url" to url, "header" to cookie.toString()))
             }
         }
     }
@@ -97,7 +103,7 @@ internal class IosIReaderBrowser(private val client: OkHttpClient) : IReaderBrow
     private fun importCookies(url: String) {
         val httpUrl = url.toHttpUrlOrNull() ?: return
         val listed = runCatching {
-            IosWebKit.json.parseToJsonElement(IosWebKit.command("cookies.list", payload = IosWebKit.payload("url" to url)))
+            IosWebKit.json.parseToJsonElement(command("cookies.list", 0L, IosWebKit.payload("url" to url)))
         }.getOrNull() ?: return
         val cookies = (listed as? JsonArray).orEmpty().mapNotNull { item ->
             val entry = item as? JsonObject ?: return@mapNotNull null
@@ -108,11 +114,12 @@ internal class IosIReaderBrowser(private val client: OkHttpClient) : IReaderBrow
         if (cookies.isNotEmpty()) runCatching { client.cookieJar.saveFromResponse(httpUrl, cookies) }
     }
 
-    private fun renderScript(selector: String?, waitForSelector: Boolean): String {
+    internal fun renderScript(selector: String?, waitForSelector: Boolean): String {
         val quoted = selector?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it).toString() } ?: "null"
         val requireSelector = waitForSelector && selector != null
         return """
             (function () {
+              if (!location.href || location.href === 'about:blank') return null;
               if (document.readyState !== 'complete') return null;
               var selector = $quoted;
               if (selector && !document.querySelector(selector) && $requireSelector) return null;

@@ -320,6 +320,54 @@ class SourceHostSessionTest {
     }
 
     @Test
+    fun `local AUTO install accepts IReader jar whose filename differs from its manifest package`() = runBlocking {
+        val fixture = RuntimeJarFixture(directory)
+        val loader = fixture.jars.compatibilityLoader()
+        val platform = object : SourceHostRuntimePlatform {
+            override fun initialize(): ClassLoader = loader
+            override fun close() = loader.close()
+            override fun openRuntimes(plugins: List<SourceHostPlugin>, images: SourceImageStore?,
+                preferences: SourcePreferenceStore?): SourceHostRuntimes = SourceHostRuntimes(emptyList(),
+                update = { _, publish -> publish(); true }) {}
+        }
+        val session = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform)
+        try {
+            val incoming = java.nio.file.Files.createDirectories(directory.resolve("incoming"))
+            val archive = incoming.resolve("downloaded-novel-v2.jar")
+            val manifest = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                    package="ireader.fixture.novel" android:versionCode="4" android:versionName="2.1">
+                    <uses-feature android:name="ireader" />
+                    <application android:label="IReader: Fixture Novel">
+                        <meta-data android:name="source.class" android:value=".FixtureNovel" />
+                    </application>
+                </manifest>
+            """.trimIndent()
+            java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("AndroidManifest.xml"))
+                zip.write(manifest.toByteArray())
+                zip.closeEntry()
+            }
+            val sha = SourceHostManagement.hash(archive)
+            suspend fun manage(request: HostManagementRequest) = SourceProtocolJson.decodeFromString<HostManagementResult>(
+                session.exchange(SourceProtocolJson.encodeToString(request)))
+            // Empty ecosystem becomes AUTO; local file import sends the filename as packageName.
+            manage(HostManagementRequest(1, "install", archive.toString(), sha, "downloaded-novel-v2", 1, ""))
+            val installed = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.single()
+            assertEquals("IREADER", installed.ecosystem)
+            assertEquals("ireader.fixture.novel", installed.packageName)
+            assertEquals("Fixture Novel", installed.displayName)
+            // Explicit IREADER install still rejects a mismatched packageName.
+            val rejected = runCatching {
+                session.exchange(SourceProtocolJson.encodeToString(HostManagementRequest(
+                    1, "install", archive.toString(), sha, "wrong.package", 1, "IREADER")))
+            }.exceptionOrNull()
+            assertTrue(rejected is IllegalArgumentException)
+        } finally { session.close() }
+    }
+
+    @Test
     fun `plugins without a runtime platform are rejected`() {
         val fixture = RuntimeJarFixture(directory)
         val loader = fixture.jars.compatibilityLoader()

@@ -339,17 +339,24 @@ class IReaderSourceRuntime(
         block: suspend (Source, IReaderSourceInfo) -> T,
     ): T = withContext(Dispatchers.IO) {
         val since = System.nanoTime()
+        var sourceHost: String? = null
         val result = try {
-            registry.withSource(sourceName, block)
+            registry.withSource(sourceName) { source, info ->
+                sourceHost = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }
+                    ?.toHttpUrlOrNull()?.host
+                block(source, info)
+            }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {
             if (IReaderChallenges.challengeIn(error) == null) {
-                clients?.challenges?.since(since)?.let { throw SourceChallengeException(it.url).apply { initCause(error) } }
+                clients?.challenges?.since(since, sourceHost)?.let {
+                    throw SourceChallengeException(it.url).apply { initCause(error) }
+                }
             }
             throw error
         }
-        if (empty(result)) clients?.challenges?.since(since)?.let { throw SourceChallengeException(it.url) }
+        if (empty(result)) clients?.challenges?.since(since, sourceHost)?.let { throw SourceChallengeException(it.url) }
         result
     }
 

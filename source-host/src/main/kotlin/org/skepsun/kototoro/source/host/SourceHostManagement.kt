@@ -146,7 +146,7 @@ internal class SourceHostManagement(
                 require(metadata.isCompatible) {
                     "Incompatible lib version: ${metadata.libVersion} (supported: ${IReaderJarMetadata.LIB_VERSION_MIN}-${IReaderJarMetadata.LIB_VERSION_MAX})"
                 }
-                require(input.packageName.isEmpty() || input.packageName == metadata.packageName) {
+                require(requested == "AUTO" || input.packageName.isEmpty() || input.packageName == metadata.packageName) {
                     "Extension ecosystem mismatch"
                 }
                 val plugin = SourceHostPlugin(relativizeToDirectory(directory, target), metadata.packageName, convertedHash,
