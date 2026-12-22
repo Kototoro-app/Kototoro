@@ -1,6 +1,12 @@
 package org.skepsun.kototoro.favourites.ui.categories.compose
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -10,18 +16,12 @@ import org.skepsun.kototoro.details.ui.pager.chapters.compose.chapterThumbnailWa
 class PlaceholderDimmingPolicyTest {
 
     @Test
-    fun `cover stack placeholder avoids double-dimming when rendered through AsyncImage alpha`() {
+    fun `cover stack dims the backing and transparent artwork in one layer`() {
         val base = Color(0xFF405060)
-
-        assertNull(coverStackPlaceholderColor(base, 1f))
-
-        val rear = requireNotNull(coverStackPlaceholderColor(base, 0.6f))
-        assertEquals(base, rear)
-        assertEquals(0.6f, rear.alpha * 0.6f, 1e-5f)
-
-        val middle = requireNotNull(coverStackPlaceholderColor(base, 0.3f))
-        assertEquals(base, middle)
-        assertEquals(0.3f, middle.alpha * 0.3f, 1e-5f)
+        for (opacity in listOf(0.6f, 0.3f, 1f)) {
+            val expected = Modifier.alpha(opacity).clip(RoundedCornerShape(4.dp)).background(base)
+            assertEquals(expected, Modifier.stackCoverSurface(base, opacity))
+        }
     }
 
     @Test

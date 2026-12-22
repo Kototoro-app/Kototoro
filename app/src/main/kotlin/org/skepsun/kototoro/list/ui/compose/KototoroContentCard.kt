@@ -55,6 +55,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,7 +73,6 @@ import org.skepsun.kototoro.core.ui.compose.ContentSourceResolvedIcon
 import org.skepsun.kototoro.core.ui.compose.CompactContentCoverCornerRadius
 import org.skepsun.kototoro.core.ui.compose.CompactContentCoverShape
 import org.skepsun.kototoro.core.ui.compose.ContentCoverCornerRadius
-import androidx.compose.ui.unit.Dp
 import org.skepsun.kototoro.core.ui.compose.ContentCoverShape
 import org.skepsun.kototoro.core.ui.compose.DeferredContentCoverBounds
 import org.skepsun.kototoro.core.ui.compose.rememberDeferredContentCoverBounds
@@ -365,7 +365,13 @@ fun KototoroContentCardGrid(
                 edgePadding = 5.dp,
                 // The bottom-end corner belongs to the title on the cover; the ring joins the end group.
                 endFooter = renderModel.progress?.takeIf { ringOnTop }?.let { progress ->
-                    { ContentCardReadingProgressIndicator(progress, Modifier.size(badgeMetrics.progressSize), diameter = badgeMetrics.progressSize) }
+                    {
+                        ContentCardReadingProgressIndicator(
+                            progress,
+                            Modifier.size(badgeMetrics.progressSize),
+                            diameter = badgeMetrics.progressSize,
+                        )
+                    }
                 },
             )
         },

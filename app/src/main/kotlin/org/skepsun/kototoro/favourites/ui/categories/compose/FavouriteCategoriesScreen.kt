@@ -67,8 +67,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -705,15 +705,9 @@ private fun CoverStack(covers: List<Cover>, modifier: Modifier) {
     }
 }
 
-/**
- * Returns the [ColorPainter] base color for [AsyncImage] `placeholder` / `error` in [StackCover].
- *
- * Coil forwards `AsyncImage(alpha = alpha)` to its active placeholder/error painter, so this returns
- * the un-dimmed [containerColor] when `alpha < 1f` (avoiding `alpha * alpha` double-dimming) and
- * `null` when `alpha >= 1f` (where the opaque `.background(containerColor)` handles loading/error).
- */
-internal fun coverStackPlaceholderColor(containerColor: Color, alpha: Float): Color? =
-    if (alpha < 1f) containerColor else null
+// Fade the image and its backing together so transparent pixels retain the container color.
+internal fun Modifier.stackCoverSurface(containerColor: Color, alpha: Float): Modifier =
+    alpha(alpha).clip(RoundedCornerShape(4.dp)).background(containerColor)
 
 @Composable
 private fun StackCover(cover: Cover?, modifier: Modifier, alpha: Float = 1f) {
@@ -728,19 +722,11 @@ private fun StackCover(cover: Cover?, modifier: Modifier, alpha: Float = 1f) {
             .build()
     }
     val containerColor = MaterialTheme.colorScheme.secondaryContainer
-    val placeholder = coverStackPlaceholderColor(containerColor, alpha)?.let { color ->
-        remember(color) { ColorPainter(color) }
-    }
     AsyncImage(
         model = request,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        alpha = alpha,
-        placeholder = placeholder,
-        error = placeholder,
-        modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (alpha < 1f) Color.Transparent else containerColor),
+        modifier = modifier.stackCoverSurface(containerColor, alpha),
     )
 }
 
