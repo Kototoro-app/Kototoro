@@ -211,7 +211,8 @@ struct SourceSettingsView: View {
         openingBrowser = true
         defer { openingBrowser = false }
         let session = try? await runtime.browserSession(sourceName: source.name)
-        browsing = BrowserTarget(url: url, userAgent: session?.userAgent ?? currentUserAgent)
+        browsing = await BrowserTarget(url: url, userAgent: session?.userAgent ?? currentUserAgent)
+            .scoped(to: source.name, runtime: runtime)
     }
 
     private func titled(_ node: IosPreferenceNode) -> some View {

@@ -303,6 +303,13 @@ class LNReaderSourceRuntime(
         return SourceBrowserSession(site, http.userAgent)
     }
 
+    /**
+     * The cookies [sourceName]'s requests to [url] carry, as `Set-Cookie` lines: all an isolated browser verification
+     * for that plugin starts with, so no other plugin's or web view's cookies take part in it.
+     */
+    suspend fun exportCookies(sourceName: String, url: String): List<String> =
+        cacheMutex.withLock { cookies.forPlugin(sourceName).export(url) }
+
     /** Stores browser cookies for [url] with that plugin's own; its later requests to that site send them. */
     override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int =
         cacheMutex.withLock { this.cookies.forPlugin(sourceName).import(url, cookies) }

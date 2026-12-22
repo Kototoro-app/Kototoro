@@ -811,6 +811,22 @@ class IosSources(
     suspend fun browserSession(sourceName: String): IosBrowserSession =
         runtime.browserSession(sourceName).let { IosBrowserSession(it.url, it.userAgent) }
 
+    /**
+     * True for sources whose browser verification must not use the app's shared web data (LNReader plugins, which keep
+     * cookies per plugin): the browser then runs in a fresh non-persistent store seeded with [isolatedBrowserCookies].
+     */
+    fun isolatesBrowser(sourceName: String): Boolean = LNReaderSourceRuntime.owns(sourceName)
+
+    /** The source's own cookies for [url] (`Set-Cookie` lines) to seed its isolated browser with; empty when unknown. */
+    @Throws(Exception::class)
+    suspend fun isolatedBrowserCookies(sourceName: String, url: String): List<String> = try {
+        lnReaderPlugins?.runtime?.exportCookies(sourceName, url).orEmpty()
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        emptyList()
+    }
+
     /** Cookies from the in-app browser (`Set-Cookie` lines) for the source's own requests; returns how many were kept. */
     @Throws(Exception::class)
     suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int {

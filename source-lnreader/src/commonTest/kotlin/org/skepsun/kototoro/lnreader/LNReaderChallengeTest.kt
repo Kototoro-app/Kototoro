@@ -78,6 +78,9 @@ class LNReaderChallengeTest {
         assertFailsWith<SourceChallengeException> { runtime.getList(other.id, 0, null, null) }
         assertFalse(cookies.forPlugin(other.id).cookieHeader(FIXTURE_SITE).orEmpty().contains("cf_clearance"))
         assertTrue(cookies.forPlugin(plugin.id).cookieHeader(FIXTURE_SITE)!!.contains("cf_clearance=passed"))
+        // A verification page cannot hand the plugin cookies for some other site.
+        assertEquals(0, runtime.importCookies(plugin.id, FIXTURE_SITE, listOf("token=x; Domain=.victim.example; Path=/")))
+        assertEquals(null, cookies.forPlugin(plugin.id).cookieHeader("https://victim.example/"))
     }
 
     @Test

@@ -304,6 +304,9 @@ class InMemoryLNReaderCookieJar : LNReaderCookieJar {
             if (name.isEmpty()) continue
             val domain = line.split(';').drop(1).map { it.trim() }
                 .firstOrNull { it.startsWith("domain=", true) }?.substringAfter('=')?.trim()?.trimStart('.')?.lowercase()
+                ?.takeIf { it.isNotEmpty() }
+            // A site sets cookies for itself and its parent domains only, never for another site.
+            if (domain != null && host != domain && !host.endsWith(".$domain")) continue
             byHost.getOrPut(domain ?: host) { LinkedHashMap() }[name] = pair.substringAfter('=').trim()
             count++
         }

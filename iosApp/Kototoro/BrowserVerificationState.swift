@@ -1,3 +1,13 @@
+/// Which automatic verification attempts may share one run (and its cookies): attempts for the same site and
+/// User-Agent, and for a source verified in its own isolated web data (an LNReader plugin) only that source's.
+enum BrowserVerificationScope {
+    static func solverKey(host: String, userAgent: String?, isolatedSource: String?) -> String {
+        let site = host.lowercased() + "|" + (userAgent ?? "")
+        guard let isolatedSource else { return "shared|" + site }
+        return "isolated|" + isolatedSource + "|" + site
+    }
+}
+
 /// A cookie alone is insufficient: the current main document must have finished without a challenge.
 struct BrowserVerificationState {
     let status: Int?
