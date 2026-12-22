@@ -207,43 +207,22 @@ class DesktopRepositories(
         val (_, bytes) = try { bytes(mirrored(cloudstreamMirror(address))) } catch (error: RepositoryHttpException) {
             if (error.status == 404) return null else throw error
         }
-        val document = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(bytes.decodeToString()) }.getOrNull()
-            ?: return null
-        val (name, lists) = when (document) {
-            is kotlinx.serialization.json.JsonObject -> {
-                val lists = (document["pluginLists"] as? kotlinx.serialization.json.JsonArray) ?: return null
-                (document.text("name") ?: DesktopRuntimeStrings.text("runtime.repository.cloudstreamDefault", "Cloudstream repository")) to lists.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
-            }
-            is kotlinx.serialization.json.JsonArray -> {
-                if ((document.firstOrNull() as? kotlinx.serialization.json.JsonObject)?.text("internalName") == null) return null
+        val text = bytes.decodeToString()
+        // The shared Cloudstream catalog decoder (also iOS's); list and plugin addresses resolve as before.
+        val index = CloudstreamRepositoryIndex.repository(text) { URI(address).resolve(it).toString() }
+        val (name, lists) = when {
+            index != null -> (index.name
+                ?: DesktopRuntimeStrings.text("runtime.repository.cloudstreamDefault", "Cloudstream repository")) to
+                index.pluginLists
+            CloudstreamRepositoryIndex.isPluginList(text) ->
                 DesktopRuntimeStrings.text("runtime.repository.cloudstreamPlugins", "Cloudstream plugin list") to listOf(address)
-            }
             else -> return null
         }
         val plugins = lists.flatMap { list ->
             val (listActual, data) = bytes(mirrored(cloudstreamMirror(list)))
-            (kotlinx.serialization.json.Json.parseToJsonElement(data.decodeToString()) as? kotlinx.serialization.json.JsonArray)
-                .orEmpty().mapNotNull { it as? kotlinx.serialization.json.JsonObject }.mapNotNull { plugin ->
-                    val id = plugin.text("internalName") ?: return@mapNotNull null
-                    val url = plugin.text("url") ?: return@mapNotNull null
-                    // Status 0 marks a plugin its authors took down.
-                    if (plugin.text("status") == "0") return@mapNotNull null
-                    val version = plugin.text("version")?.toLongOrNull()?.coerceAtLeast(1) ?: 1
-                    ExtensionStoreIndex.Extension(
-                        name = plugin.text("name") ?: id,
-                        packageName = DesktopExtensionFiles.cloudstreamPluginId(id),
-                        resources = ExtensionStoreIndex.Resources(
-                            apkUrl = listActual.resolve(url).toString(),
-                            iconUrl = plugin.text("iconUrl").orEmpty(),
-                        ),
-                        extensionLib = "cloudstream",
-                        versionCode = version,
-                        versionName = "v$version",
-                        contentWarning = ExtensionStoreIndex.ContentWarning.UNSPECIFIED,
-                        sources = listOf(ExtensionStoreIndex.Source(0, plugin.text("name") ?: id,
-                            plugin.text("language").orEmpty())),
-                    )
-                }
+            CloudstreamRepositoryIndex.plugins(data.decodeToString()) {
+                listActual.resolve(it).toString()
+            }
         }.distinctBy { it.packageName }
         require(plugins.isNotEmpty()) { DesktopRuntimeStrings.text("runtime.repository.cloudstreamEmpty", "the Cloudstream repository has no usable plugins") }
         // Same rule as the Mihon index: a stored name survives a refresh.

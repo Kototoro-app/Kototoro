@@ -40938,6 +40938,88 @@
           }
         }
       }
+    },
+    "影视插件（.cs3）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video plugins (.cs3)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影視外掛（.cs3）"
+          }
+        }
+      }
+    },
+    "Cloudstream 影视": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudstream video"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudstream 影視"
+          }
+        }
+      }
+    },
+    "此 Cloudstream 仓库没有插件列表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Cloudstream repository has no plugin lists"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Cloudstream 倉庫沒有外掛清單"
+          }
+        }
+      }
+    },
+    "不是 Cloudstream 仓库或插件列表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a Cloudstream repository or plugin list"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不是 Cloudstream 倉庫或外掛清單"
+          }
+        }
+      }
+    },
+    "找不到这个 Cloudstream 仓库短代码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Cloudstream repository has this shortcode"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到這個 Cloudstream 倉庫短代碼"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

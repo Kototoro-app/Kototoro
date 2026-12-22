@@ -9759,3 +9759,58 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
 - 仍受外部环境限制：
   - 真实 Cloudflare 站点（royalroad、scribblehub）仅在 JVM 探针确认被判为挑战；模拟器直连 GitHub 证书被本机网络改写，且交互式 Turnstile 无法在 UI 测试中自动化。
   - 无宿主调用的纯 JS 死循环无法被 JSC 公开 API 强制抢占（无私有 watchdog），超时放弃后会保留该单线程直到进程退出。
+
+## iOS 运行 Cloudstream3 插件（.cs3，嵌入式 JVM，2026-12-22）
+
+- 路线：沿用 Windows 的 `cloudstream-desktop`（`CloudstreamPluginRegistry` + `CloudstreamSourceRuntime`），作为
+  `MihonIosPlatform.openRuntimes` 里的又一条路由，不另写运行时。新模块 `cloudstream-ios`（仅 `-PwithMihonIosCompat`）
+  用固定的 Mobile API 编译同一份源码：构建逻辑抽到 `cloudstream-desktop/cloudstream-host.gradle`（共享 shim、
+  library jar 的预处理、fixture `.cs3`），两个模块各自只给出兼容 API 与 toolchain（Windows 21、iOS 24）。
+  Windows 行为不变；`DesktopActivityManager` 在没有 `java.management` 的 JVM（iOS 运行时）上退回本 JVM 的堆数字，
+  `describe` 多给出 provider 的 `mainUrl` 作为 homepage（图标用）。
+- 胶水：`cloudstream-ios` 的 `CloudstreamPluginHost` 每个平台一个（Cloudstream 的 `APIHolder`/`app` 是进程级全局，
+  registry 第一次有插件时才建），按 id→sha 增量加载/卸载，启动时单个插件失败只记日志；路由按 `CLOUDSTREAM_<插件>_<provider>`
+  归属，挑战会话取 iOS 客户端里 `CloudflareInterceptor.session(url)`，`importCookies` 写回同一 cookie jar。
+  `MihonIosPlatform` 按扩展名把插件分成解析器 JAR 与 `.cs3`，两类同时变化时才整体重开。iOS 平台现在也注册
+  `SystemConfigModule`（同 Windows），否则 `android.os.Build` 初始化失败，插件加载报 `ExceptionInInitializerError`。
+- 安装：`source-host` 管理接口接受 ecosystem `CLOUDSTREAM`（或空 ecosystem 且归档含 `classes.dex` + 带
+  `pluginClassName` 的 `manifest.json`），存成 `extensions/<sha256>.cs3`，列表报 `CLOUDSTREAM`；`SourceHostPlugin`
+  结构不变，靠扩展名区分（`CloudstreamArtifacts`）。
+- 仓库：`repo.json`/`plugins.json` 解码下沉为 `core-source` 的 `CloudstreamRepositoryIndex`（Windows 的
+  `DesktopRepositories` 改用它，相对图标地址顺带被解析）；`IosRepositories` 支持 `CLOUDSTREAM`，`repo.json` 返回
+  `pluginLists`，Swift 逐个下载后用 `cloudstreamList` 追加。
+- Swift：扩展管理新增 Cloudstream 生态（`film.stack` 图标、文件导入接受 `.cs3`、`kototoro://add-repo?kind=CLOUDSTREAM`
+  可用、文件夹地址多试 `plugins.json`），浏览/来源选择/自定义空间都有独立的 Cloudstream 分组；播放走既有 AVPlayer 链路
+  （多链接与字幕来自 `getPages`）。新增文案进 `Localizable.xcstrings`。
+- 验证：`CloudstreamRepositoryIndexTest`、`ExtensionRepositoryDetectionTest`、`SourceHostSessionTest`（含 `.cs3` 安装/卸载）、
+  `CloudstreamDesktopRuntimeTest`/`PluginBytecodeRewriterTest`、`DesktopRepositoriesTest` 的 Cloudstream 用例；
+  `:mihon-ios-compat:stagePreview` 后按 iOS classpath 规则组装 Mac JVM profile，用 fixture `.cs3` 跑
+  `probe-jvm-preview.py`（并用 `--limit-modules` 限制成 iOS 运行时的六个模块）：列表 2、详情、2 集、取流成功。
+- 未验证/缺口：真实公开插件在 iOS 上的运行（自动模式不允许在本机执行下载的第三方插件代码）；Zero 解释器下的
+  启动耗时（每次会话打开都会加载已装 `.cs3`，暂无来源列表缓存）；需要 WebView 的提取器依赖 `IosWebKit`，未在设备上验证；
+  插件显示名未进管理接口（列表用目录标题）。
+- 后续补齐与实测（2026-12-22）：
+  - **Cloudflare 网页验证端到端**：新增 `CloudstreamChallenges` / `IosCloudstreamPlatform`，拦截器挂在 `app.baseClient`
+    的 index 1（`CloudstreamRequestScope` 之后、`CloudflareInterceptor` 之前），记录 CF 挑战（`cf-mitigated: challenge`
+    或 `Server: cloudflare` + `cf-ray` + html）与 `User-Agent`；即使插件吞掉异常返回空列表也上报挑战并归因到源。
+    `VideoPlayerView.swift` 在播放器错误态接入 `ChallengeVerifyButton`（与浏览页/详情页/设置页复用同一验证与 Cookie 导入链路）。
+  - **`WebViewResolver`**：复用 `android.webkit.WebView` → `IosWebViewProvider` → `ExtensionWebKit.swift` 的 `request`
+    桥接拦截子请求，保留 `timeout` 与 `stopLoading`/`destroy` 清理；不通过 OkHttp 重放（`useOkhttp` 忽略）。
+  - **内置提取器与 NewPipe**：`:cloudstream-ios:test` 实测 `JsUnpacker`、`AesHelper`/`CryptoJS`、`M3u8Helper`、
+    `extractorApis`/`loadExtractor`、`NewPipe.init` 均通过（6/6）；`CloudstreamChallengesTest` 3/3 通过（CF 403 →
+    导入 cookie → 重试成功、记录 UA、拦截器异常捕获）。
+  - **播放与插件设置**：`CloudstreamPluginHost.avPlayerPlays` 仅保留 `VIDEO` 与 `M3U8`（AVPlayer 不支持 DASH/BT/磁力，
+    全部不支持时抛 `SourceOperationUnsupportedException`）；每链接请求头走 `AVURLAssetHTTPHeaderFieldsKey`，外挂字幕走既有
+    `SubtitleFile`（合并流与字幕请求头），线路切换走 `select(stream:)`。`CloudstreamSourceRuntime.getPreferences`
+    仅返回只读 `INFO` 节点说明插件是否声明了 Android Fragment 设置页（`Plugin.openSettings` 无法在 iOS 渲染）；
+    并补上 `CloudstreamPluginHost.Delegate.getPreferences` 转发。
+  - **仓库与短链**：`RepositoryLink.swift` 支持 `cloudstreamrepo://`、`https://cs.repo/?` 与短代码识别，
+    `RepositoriesModel.swift` 通过 `cutt.ly` / `l.cloudstream.cf` 读取重定向 `Location` 解析短代码。
+  - **iOS 嵌入式 JVM 修复**：实跑模拟器发现 JNI 附着线程的 `Thread.currentThread().contextClassLoader` 为 `null`，
+    导致 `GlobalConfigManager` 初始化时 Typesafe `ConfigFactory.parseResources` 抛 `BugOrBroken`。已在
+    `MihonIosPlatform.registerSystemConfig` 中默认设置 `suwayomi.tachidesk.config.server.rootDir` 并临时绑定
+    `javaClass.classLoader`（`finally` 恢复）。
+  - **模拟器端到端实测（`CloudstreamPluginTests`，Zero 解释器）**：安装真实公开插件 `InternetArchiveProvider`
+    （`recloudstream/extensions/master/repo.json`）→ 搜索 `"Elda al Dia"` → 详情 → AVPlayer 播放进度推进，1/1 通过
+    （总耗时 `115.54s`）：添加仓库 `~6.4s`，安装并加载 `.cs3` `~4.3s`，浏览首页列表 `~15.0s`（含展开/输入搜索框），
+    搜索→详情 `~4.9s`，打开播放器到起播推进 `~20.3s`（播放器界面出现 `~1.1s`）。

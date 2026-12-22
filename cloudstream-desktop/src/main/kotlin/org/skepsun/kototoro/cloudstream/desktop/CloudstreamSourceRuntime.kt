@@ -2,6 +2,7 @@ package org.skepsun.kototoro.cloudstream.desktop
 
 import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -22,6 +23,9 @@ import org.skepsun.kototoro.core.source.SourceInvalidArgumentException
 import org.skepsun.kototoro.core.source.SourceOperationUnsupportedException
 import org.skepsun.kototoro.core.source.SourcePage
 import org.skepsun.kototoro.core.source.SourcePagingMode
+import org.skepsun.kototoro.core.source.SourcePreferenceKind
+import org.skepsun.kototoro.core.source.SourcePreferenceNode
+import org.skepsun.kototoro.core.source.SourcePreferenceScreen
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
 import org.skepsun.kototoro.parserhost.toParser
@@ -42,6 +46,11 @@ import java.io.IOException
 class CloudstreamSourceRuntime(
     private val registry: CloudstreamPluginRegistry,
     private val images: SourceImageStore? = null,
+    /**
+     * The link types this host's player plays; mpv plays them all, AVPlayer (iOS) neither DASH nor torrents. Links of
+     * other types are left out, and an episode with only such links fails as unsupported rather than "no links".
+     */
+    private val playable: (ExtractorLinkType) -> Boolean = { true },
 ) : SourceRuntime {
     override suspend fun getSources(): List<SourceRef> = registry.sources().map(::sourceRef)
 
@@ -56,11 +65,40 @@ class CloudstreamSourceRuntime(
             filterCapabilities = catalog.filterCapabilities.toSourceCapabilities(),
             pagingMode = SourcePagingMode.PAGE_INDEX,
             isCoverFetchingSupported = images != null,
+            homepage = source.api.mainUrl.takeIf(String::isNotBlank),
         )
     }
 
     override suspend fun getFilterOptions(sourceName: String): SourceFilterOptions = execute(sourceName) { source ->
         registry.catalog(source.name).getFilterOptions().toSourceFilterOptions()
+    }
+
+    /**
+     * Cloudstream plugins declare their settings as an Android Fragment dialog (`Plugin.openSettings`) or keep them
+     * in plugin-private SharedPreferences; neither has a declared schema or can render here, so the native settings
+     * screen only reports whether the plugin has a dialog of its own.
+     */
+    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen = execute(sourceName) { source ->
+        val hasDialog = registry.hasSettings(source.name)
+        SourcePreferenceScreen(
+            source = sourceRef(source),
+            revision = "cloudstream:${source.name}:$hasDialog",
+            nodes = listOf(
+                SourcePreferenceNode(
+                    id = "cloudstream:settings",
+                    key = null,
+                    title = "Cloudstream 插件设置",
+                    summary = if (hasDialog) {
+                        "此插件的设置界面基于 Android Fragment，当前平台无法显示；插件仍以默认设置运行。"
+                    } else {
+                        "此插件没有声明设置；插件仍以默认设置运行。"
+                    },
+                    kind = SourcePreferenceKind.INFO,
+                    enabled = false,
+                    visible = true,
+                ),
+            ),
+        )
     }
 
     override suspend fun getList(sourceName: String, offset: Int, order: String?, filter: SourceFilter?): List<SourceContent> =
@@ -79,7 +117,10 @@ class CloudstreamSourceRuntime(
 
     override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?): List<SourcePage> =
         execute(chapter.source.name) { source ->
-            registry.catalog(source.name).getPlaybackLinks(chapter.toParser(resolver(source))).map { link ->
+            val links = registry.catalog(source.name).getPlaybackLinks(chapter.toParser(resolver(source)))
+            val kept = links.filter { playable(it.type) }
+            if (kept.isEmpty() && links.isNotEmpty()) throw SourceOperationUnsupportedException()
+            kept.map { link ->
                 link.page.toSourcePage().copy(
                     externalAudioTracks = link.audioTracks.map { SourceExternalTrack(it.url, it.lang, it.headers) },
                 )

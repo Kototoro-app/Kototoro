@@ -125,6 +125,7 @@
 		F00000000000000000000007 /* RepositoryLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000007 /* RepositoryLink.swift */; };
 		F00000000000000000000008 /* RepositoryLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000007 /* RepositoryLink.swift */; };
 		F00000000000000000000009 /* RepositoryLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* RepositoryLinkTests.swift */; };
+		C50000000000000000000001 /* CloudstreamPluginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51000000000000000000001 /* CloudstreamPluginTests.swift */; };
 		F20000000000000000000001 /* ReaderDownloadQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000001 /* ReaderDownloadQueue.swift */; };
 		F20000000000000000000002 /* ReaderDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* ReaderDownloadsView.swift */; };
 		F20000000000000000000003 /* ReaderDownloadQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000003 /* ReaderDownloadQueueTests.swift */; };
@@ -331,6 +332,7 @@
 		F10000000000000000000006 /* ProductFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductFlowTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000007 /* RepositoryLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepositoryLink.swift; sourceTree = "<group>"; };
 		F10000000000000000000009 /* RepositoryLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepositoryLinkTests.swift; sourceTree = "<group>"; };
+		C51000000000000000000001 /* CloudstreamPluginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudstreamPluginTests.swift; sourceTree = "<group>"; };
 		F30000000000000000000001 /* ReaderDownloadQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderDownloadQueue.swift; sourceTree = "<group>"; };
 		F30000000000000000000002 /* ReaderDownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderDownloadsView.swift; sourceTree = "<group>"; };
 		F30000000000000000000003 /* ReaderDownloadQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderDownloadQueueTests.swift; sourceTree = "<group>"; };
@@ -579,6 +581,7 @@
 				FB0000000000000000000002 /* ImageLoadPolicyTests.swift */,
 				FB0000000000000000000099 /* UITestSupport.swift */,
 				F10000000000000000000009 /* RepositoryLinkTests.swift */,
+				C51000000000000000000001 /* CloudstreamPluginTests.swift */,
 				F10000000000000000000006 /* ProductFlowTests.swift */,
 				A00000000000000000000014 /* LibraryPersistenceTests.swift */,
 				B00000000000000000000014 /* SourceRuntimeTests.swift */,
@@ -945,6 +948,7 @@
 				FA0000000000000000000099 /* UITestSupport.swift in Sources */,
 				F00000000000000000000008 /* RepositoryLink.swift in Sources */,
 				F00000000000000000000009 /* RepositoryLinkTests.swift in Sources */,
+				C50000000000000000000001 /* CloudstreamPluginTests.swift in Sources */,
 				F00000000000000000000006 /* ProductFlowTests.swift in Sources */,
 				A00000000000000000000004 /* LibraryPersistenceTests.swift in Sources */,
 				B00000000000000000000004 /* SourceRuntimeTests.swift in Sources */,

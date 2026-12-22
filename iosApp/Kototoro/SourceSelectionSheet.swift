@@ -5,7 +5,7 @@ import SwiftUI
 enum SourceProvider {
     /// The providers the picker offers, in the order `SourcesModel` groups the catalog by. Short names match
     /// Android's `source_type_*` labels, so the chips stay one row wide.
-    static let order = ["MIHON", "TSUNDOKU", "ANIYOMI", "JAR", "LEGADO", "LNREADER", "TVBOX", "CMS"]
+    static let order = ["MIHON", "TSUNDOKU", "ANIYOMI", "JAR", "CLOUDSTREAM", "LEGADO", "LNREADER", "TVBOX", "CMS"]
 
     static func title(_ key: String) -> String {
         switch key {

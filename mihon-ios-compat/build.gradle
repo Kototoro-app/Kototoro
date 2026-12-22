@@ -44,6 +44,8 @@ dependencies {
         // bundles (it sorts first on the staged classpath); that copy also serves accessors-smart.
         exclude group: 'org.ow2.asm', module: 'asm'
     }
+    // Cloudstream `.cs3` plugins: the Windows host's registry compiled against the same Mobile API.
+    implementation project(':cloudstream-ios')
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
     implementation libs.kotlinx.serialization.json
     compileOnly apis
