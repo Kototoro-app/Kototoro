@@ -298,6 +298,7 @@
     <string name="favourites_hidden_adult_title">Volwassen favorieten zijn verborgen</string>
     <string name="favourites_hidden_adult_subtitle">Schakel ”Verberg volwassen inhoud” uit in de instellingen</string>
     <string name="read_later">Later lezen</string>
+    <string name="favourites_category_later">Voor later</string>
     <string name="updates">Updates</string>
     <string name="text_feed_holder">Nieuwe hoofdstukken van wat je leest worden hier getoond</string>
     <string name="search_results">Zoekresultaten</string>

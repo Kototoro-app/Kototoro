@@ -106,6 +106,7 @@
     <string name="all_favourites">Всё избранное</string>
     <string name="favourites_category_empty">Категория пуста</string>
     <string name="read_later">Прочитать позже</string>
+    <string name="favourites_category_later">Позже</string>
     <string name="updates">Обновления</string>
     <string name="text_feed_holder">Новые главы того, что вы читаете, будут показаны здесь</string>
     <string name="search_results">Результаты поиска</string>

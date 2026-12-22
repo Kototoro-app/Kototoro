@@ -304,6 +304,7 @@
     <string name="favourites_hidden_adult_title">മറച്ചിരിക്കുന്നു</string>
     <string name="favourites_hidden_adult_subtitle">ക്രമീകരണങ്ങളിൽ ഇത് മാറ്റുക</string>
     <string name="read_later">പിന്നീട് വായിക്കൂ</string>
+    <string name="favourites_category_later">പിന്നീട്</string>
     <string name="updates">അപ്ഡേറ്റുകൾ</string>
     <string name="text_feed_holder">നിങ്ങൾ വായിക്കുന്നതിന്റെ പുതിയ അധ്യായങ്ങൾ ഇവിടെ കാണിക്കും</string>
     <string name="search_results">തിരച്ചിൽ ഫലങ്ങൾ</string>

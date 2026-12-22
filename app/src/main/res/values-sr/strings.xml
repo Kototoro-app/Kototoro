@@ -194,6 +194,7 @@
     <string name="import_completed">Увоз је завршен</string>
     <string name="show_reading_indicators">Прикажи показивач током читања</string>
     <string name="read_later">За касније</string>
+    <string name="favourites_category_later">За касније</string>
     <string name="backup_saved">Резервна копија је сачувана</string>
     <string name="local_manga_processing">Сачувана обрада манге</string>
     <string name="user_agent">Заглавље КорисничкогАгент-а</string>

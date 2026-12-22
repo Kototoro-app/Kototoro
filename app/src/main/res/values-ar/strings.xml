@@ -89,6 +89,7 @@
     <string name="remove_category">حذف</string>
     <string name="internal_storage">التخزين الداخلي</string>
     <string name="read_later">اقرأ لاحقا</string>
+    <string name="favourites_category_later">لاحقًا</string>
     <string name="backup_saved">تم حفظ النسخة الاحتياطية</string>
     <string name="create_backup">إنشاء نسخة احتياطية</string>
     <string name="enabled_d_of_d">تمكين %1$d من %2$d</string>

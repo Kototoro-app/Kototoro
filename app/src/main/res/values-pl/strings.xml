@@ -191,6 +191,7 @@
     <string name="all_favourites">Wszystkie ulubione</string>
     <string name="favourites_category_empty">Pusta kategoria</string>
     <string name="read_later">Czytaj później</string>
+    <string name="favourites_category_later">Później</string>
     <string name="updates">Aktualizacje</string>
     <string name="new_version_s">Nowa wersja: %s</string>
     <string name="size_s">Wielkość: %s</string>

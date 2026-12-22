@@ -82,6 +82,7 @@
     <string name="done">Tamat</string>
     <string name="favourites_category_empty">Kategori kosong</string>
     <string name="read_later">Baca kemudian</string>
+    <string name="favourites_category_later">Kemudian</string>
     <string name="search_results">Hasil carian</string>
     <string name="track_sources">Cari kemas kini</string>
     <string name="protect_application">Lindung apl</string>

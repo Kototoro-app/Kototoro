@@ -163,6 +163,7 @@
     <string name="pages_animation">Sidanimation</string>
     <string name="favourites_category_empty">Tom kategori</string>
     <string name="read_later">Läs senare</string>
+    <string name="favourites_category_later">Senare</string>
     <string name="updates">Uppdateringar</string>
     <string name="new_version_s">Ny version: %s</string>
     <string name="text_local_holder_secondary">Spara något från en onlinekatalog eller importera från en fil.</string>

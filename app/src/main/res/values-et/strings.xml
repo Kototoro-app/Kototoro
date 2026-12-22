@@ -60,6 +60,7 @@
     <string name="import_completed">Imporditud</string>
     <string name="show_reading_indicators">Näita lugemis progressi näitaja</string>
     <string name="read_later">Loe hiljem</string>
+    <string name="favourites_category_later">Hiljem</string>
     <string name="backup_saved">Tagavara salvestatud</string>
     <string name="local_manga_processing">Töötlen salvestatud manga</string>
     <string name="user_agent">UserAgent pealkiri</string>

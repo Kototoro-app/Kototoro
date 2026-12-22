@@ -298,6 +298,7 @@
     <string name="favourites_hidden_adult_title">වැඩිහිටි ප්‍රියතමයන් සඟවා ඇත</string>
     <string name="favourites_hidden_adult_subtitle">ඒවා පෙන්වීමට සැකසුම් තුළ \"වැඩිහිටි අන්තර්ගතය සඟවන්න\" අක්‍රීය කරන්න</string>
     <string name="read_later">පසුව කියවන්න</string>
+    <string name="favourites_category_later">පසුව</string>
     <string name="updates">යාවත්කාලීන</string>
     <string name="text_feed_holder">ඔබ කියවන දේවල නව පරිච්ඡේද මෙහි පෙන්වනු ලැබේ</string>
     <string name="search_results">සෙවුම් ප්‍රතිඵල</string>

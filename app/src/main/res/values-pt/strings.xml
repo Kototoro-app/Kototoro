@@ -168,6 +168,7 @@
     <string name="pages_animation">Animação de página</string>
     <string name="favourites_category_empty">Categoria vazia</string>
     <string name="read_later">Leia mais tarde</string>
+    <string name="favourites_category_later">Mais tarde</string>
     <string name="updates">Atualizações</string>
     <string name="all_favourites">Todos os favoritos</string>
     <string name="search_results">Resultados da pesquisa</string>

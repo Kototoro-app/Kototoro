@@ -110,6 +110,7 @@
     <string name="all_favourites">అన్ని ఫేవరిట్స్</string>
     <string name="favourites_category_empty">వర్గం ఖాళీగా ఉంది</string>
     <string name="read_later">తరువాత చదవు</string>
+    <string name="favourites_category_later">తరువాత</string>
     <string name="updates">నవీకరణలు</string>
     <string name="text_feed_holder">మీరు చదువుతున్న కొత్త అధ్యాయాలు ఇక్కడ చూపబడతాయి</string>
     <string name="search_results">వెతుకుపరి ఫలితాలు</string>

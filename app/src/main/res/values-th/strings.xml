@@ -70,6 +70,7 @@
     <string name="other_storage">พื้นที่จัดเก็บอื่น</string>
     <string name="favourites_category_empty">หมวดหมู่ที่ว่างเปล่า</string>
     <string name="read_later">อ่านทีหลัง</string>
+    <string name="favourites_category_later">ทีหลัง</string>
     <string name="updates">อัพเดท</string>
     <string name="search_results">รายการค้นหา</string>
     <string name="new_version_s">เวอร์ชั่นใหม่: %s</string>

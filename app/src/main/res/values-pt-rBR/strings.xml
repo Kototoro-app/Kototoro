@@ -98,6 +98,7 @@
     <string name="all_favourites">Todos os favoritos</string>
     <string name="favourites_category_empty">Categoria vazia</string>
     <string name="read_later">Ler depois</string>
+    <string name="favourites_category_later">Depois</string>
     <string name="updates">Atualizações</string>
     <string name="search_results">Resultados da busca</string>
     <string name="new_version_s">Nova versão: %s</string>

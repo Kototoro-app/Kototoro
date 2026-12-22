@@ -94,6 +94,7 @@
     <string name="favourites_categories">Favori kategoriler</string>
     <string name="done">Bitti</string>
     <string name="read_later">Sonra oku</string>
+    <string name="favourites_category_later">Sonra</string>
     <string name="pages_animation">Sayfa efekti</string>
     <string name="cannot_find_available_storage">Depolama yok</string>
     <string name="text_delete_local_manga">\"%s\" kalıcı olarak silinsin mi?</string>

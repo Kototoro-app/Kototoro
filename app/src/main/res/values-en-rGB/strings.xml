@@ -307,6 +307,7 @@
     <string name="favourites_hidden_adult_title">Adult favourites are hidden</string>
     <string name="favourites_hidden_adult_subtitle">Disable \"Hide adult content\" in settings to show them</string>
     <string name="read_later">Read later</string>
+    <string name="favourites_category_later">Later</string>
     <string name="updates">Updates</string>
     <string name="text_feed_holder">New chapters of what you are reading are shown here</string>
     <string name="search_results">Search results</string>

@@ -72,6 +72,7 @@
     <string name="text_feed_holder">Täällä näet lukemasi mangan uudet luvut</string>
     <string name="updates">Päivitykset</string>
     <string name="read_later">Lue myöhemmin</string>
+    <string name="favourites_category_later">Myöhemmin</string>
     <string name="favourites_category_empty">Tämä luokka on tyhjä</string>
     <string name="all_favourites">Kaikki suosikit</string>
     <string name="done">Valmis</string>

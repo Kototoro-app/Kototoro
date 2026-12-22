@@ -69,6 +69,7 @@
     <string name="text_feed_holder">Les nouveaux chapitres de ce que vous lisez sont affichés ici</string>
     <string name="updates">Mises à jour</string>
     <string name="read_later">Lire plus tard</string>
+    <string name="favourites_category_later">Plus tard</string>
     <string name="favourites_category_empty">Catégorie vide</string>
     <string name="all_favourites">Tous les favoris</string>
     <string name="done">Terminé</string>

@@ -61,6 +61,7 @@
     <string name="all_favourites">Alt du likar</string>
     <string name="favourites_category_empty">Tom hop</string>
     <string name="read_later">Les seinare</string>
+    <string name="favourites_category_later">Seinare</string>
     <string name="updates">Oppdateringar</string>
     <string name="search_results">Søkesvar</string>
     <string name="new_version_s">Ny utgåve: %s</string>

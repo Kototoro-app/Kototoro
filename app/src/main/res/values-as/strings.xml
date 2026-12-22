@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">বয়স্কৰ পচন্দসমূহ লুকুৱাই ৰখা হৈছে</string>
     <string name="favourites_hidden_adult_subtitle">সিহঁতক দেখুৱাবলৈ ছেটিংছত \"বয়স্ক সমল লুকুৱাওক\" নিষ্ক্ৰিয় কৰক</string>
     <string name="read_later">পিছত পঢ়ক</string>
+    <string name="favourites_category_later">পিছত</string>
     <string name="updates">আপডেটসসমূহ</string>
     <string name="text_feed_holder">আপুনি পঢ়ি থকা ডুখৰবোৰৰ নতুন অধ্যায়বোৰ ইয়াত দেখুওৱা হৈছে</string>
     <string name="search_results">অনুসন্ধানৰ ফলাফল</string>

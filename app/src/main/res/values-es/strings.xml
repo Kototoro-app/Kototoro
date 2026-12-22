@@ -100,6 +100,7 @@
     <string name="all_favourites">Todos los favoritos</string>
     <string name="favourites_category_empty">Categoría vacía</string>
     <string name="read_later">Leer más tarde</string>
+    <string name="favourites_category_later">Más tarde</string>
     <string name="updates">Actualizaciones</string>
     <string name="text_feed_holder">Aquí se muestran los nuevos capítulos de lo que está leyendo</string>
     <string name="search_results">Resultados de la búsqueda</string>

@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">已隱藏成人最愛</string>
     <string name="favourites_hidden_adult_subtitle">喺設定中停用「隱藏成人內容」以顯示佢哋</string>
     <string name="read_later">稍後閱讀</string>
+    <string name="favourites_category_later">稍後</string>
     <string name="updates">更新</string>
     <string name="text_feed_holder">你閱讀緊嘅內容嘅新章節會喺度顯示</string>
     <string name="search_results">搜尋結果</string>

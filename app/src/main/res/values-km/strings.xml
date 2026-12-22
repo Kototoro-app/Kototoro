@@ -326,6 +326,7 @@
     <string name="favourites_hidden_adult_title">ចំណូលចិត្តសម្រាប់មនុស្សពេញវ័យត្រូវបានលាក់</string>
     <string name="favourites_hidden_adult_subtitle">បិទ \"លាក់មាតិកាមនុស្សពេញវ័យ\" ក្នុងការកំណត់ដើម្បីបង្ហាញពួកវា</string>
     <string name="read_later">អានពេលក្រោយ</string>
+    <string name="favourites_category_later">ពេលក្រោយ</string>
     <string name="updates">បច្ចុប្បន្នភាព</string>
     <string name="text_feed_holder">ជំពូកថ្មីៗនៃអ្វីដែលអ្នកកំពុងអានត្រូវបានបង្ហាញទីនេះ</string>
     <string name="search_results">លទ្ធផលស្វែងរក</string>

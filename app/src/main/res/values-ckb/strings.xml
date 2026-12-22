@@ -300,6 +300,7 @@
     <string name="favourites_hidden_adult_title">دڵخوازە پێگەیشتووەکان شاراونەتەوە</string>
     <string name="favourites_hidden_adult_subtitle">«شاراردنەوەی ناوەڕۆکی پێگەیشتووان» لە ڕێکخستنەکان ناچالاک بکە بۆ پیشاندانیان</string>
     <string name="read_later">دواتر بخوێنەوە</string>
+    <string name="favourites_category_later">دواتر</string>
     <string name="updates">نوێکارییەکان</string>
     <string name="text_feed_holder">بەشە نوێکانی ئەوەی دەیخوێنیتەوە لێرە دەردەکەون</string>
     <string name="search_results">ئەنجامەکانی گەڕان</string>

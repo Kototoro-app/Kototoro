@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">Suaugusiųjų turinys paslėptas</string>
     <string name="favourites_hidden_adult_subtitle">Nustatymuose išjunkite „Slėpti suaugusiųjų turinį“, kad juos matytumėte</string>
     <string name="read_later">Skaityti vėliau</string>
+    <string name="favourites_category_later">Vėliau</string>
     <string name="updates">Atnaujinimai</string>
     <string name="text_feed_holder">Čia rodomi nauji skaitomų kūrinių skyriai</string>
     <string name="search_results">Paieškos rezultatai</string>

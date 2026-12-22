@@ -80,6 +80,7 @@
     <string name="not_available">사용할 수 없음</string>
     <string name="all_favourites">모든 즐겨찾기</string>
     <string name="read_later">나중에 읽기</string>
+    <string name="favourites_category_later">나중에</string>
     <string name="search_results">검색 결과</string>
     <string name="size_s">크기: %s</string>
     <string name="computing_">계산중…</string>

@@ -70,6 +70,7 @@
     <string name="done">Đã xong</string>
     <string name="favourites_category_empty">Danh mục trống</string>
     <string name="read_later">Đọc sau</string>
+    <string name="favourites_category_later">Để sau</string>
     <string name="updates">Cập nhật</string>
     <string name="search_results">Kết quả tìm kiếm</string>
     <string name="size_s">Kích thước: %s</string>
