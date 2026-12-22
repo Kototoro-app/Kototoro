@@ -172,7 +172,7 @@ class IosRepositories(private val library: IosLibrary) {
                 emptyList(), ExtensionRepoUrls.resourceBase(norm), repository.pluginLists)
         }
         require(CloudstreamRepositoryIndex.isPluginList(text)) { localized("不是 Cloudstream 仓库或插件列表") }
-        return IosRepositoryCatalog(url, CLOUDSTREAM, repositoryName(url), "", null, norm,
+        return IosRepositoryCatalog(norm, CLOUDSTREAM, repositoryName(url), "", null, norm,
             CloudstreamRepositoryIndex.plugins(text) { CloudstreamRepositoryIndex.resolve(url, it) },
             ExtensionRepoUrls.resourceBase(norm))
     }

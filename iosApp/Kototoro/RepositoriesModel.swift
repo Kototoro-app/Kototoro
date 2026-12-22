@@ -652,7 +652,7 @@ final class RepositoriesModel {
     }
     nonisolated static func normalizeRepoURL(_ urlString: String) -> String {
         var clean = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        for suffix in ["/index.min.json", "/index.json", "/index.pb", "/repo.json"] {
+        for suffix in ["/index.min.json", "/index.json", "/index.pb", "/repo.json", "/plugins.json"] {
             if clean.hasSuffix(suffix) {
                 clean = String(clean.dropLast(suffix.count))
             }

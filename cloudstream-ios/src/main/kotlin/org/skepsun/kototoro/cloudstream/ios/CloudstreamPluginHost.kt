@@ -3,6 +3,7 @@ package org.skepsun.kototoro.cloudstream.ios
 import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.cloudstream.desktop.CloudstreamPluginRegistry
 import org.skepsun.kototoro.cloudstream.desktop.CloudstreamSourceRuntime
@@ -131,22 +132,23 @@ class CloudstreamPluginHost(
      * Runs [block] for [sourceName]; when it fails, or ends [empty], after a request of the call met a challenge, the
      * call fails with that challenge instead (the app verifies the site and retries).
      */
-    private suspend fun <T> surfacing(sourceName: String, empty: (T) -> Boolean, block: suspend () -> T): T {
-        val mark = challenges.mark()
-        val result = try {
-            block()
-        } catch (error: Throwable) {
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            val challenge = CloudstreamChallenges.find(error) ?: challenges.since(mark) ?: throw error
-            challenges.attribute(sourceName, challenge)
-            throw challenge
+    private suspend fun <T> surfacing(sourceName: String, empty: (T) -> Boolean, block: suspend () -> T): T =
+        withContext(challenges.sourceContext(sourceName)) {
+            val mark = challenges.mark()
+            val result = try {
+                block()
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                val challenge = CloudstreamChallenges.find(error) ?: challenges.since(mark, sourceName) ?: throw error
+                challenges.attribute(sourceName, challenge)
+                throw challenge
+            }
+            if (empty(result)) challenges.since(mark, sourceName)?.let { challenge ->
+                challenges.attribute(sourceName, challenge)
+                throw challenge
+            }
+            result
         }
-        if (empty(result)) challenges.since(mark)?.let { challenge ->
-            challenges.attribute(sourceName, challenge)
-            throw challenge
-        }
-        return result
-    }
 
     /** The route's runtime: forwards to the registry's runtime once there is one. */
     private inner class Delegate : SourceRuntime {

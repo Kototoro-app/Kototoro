@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.cloudstream.ios
 
+import kotlinx.coroutines.asContextElement
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -8,11 +9,13 @@ import okhttp3.Response
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamLoadLinksExecution
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamPlatform
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamRequestScope
 import org.skepsun.kototoro.core.source.SourceChallengeException
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The browser challenges Cloudstream plugin requests met, so the app's verification flow (automatic attempt, then the
@@ -25,26 +28,39 @@ import java.util.concurrent.atomic.AtomicLong
  * A call that then ends empty or failed reports the first challenge noted since it started ([since]).
  */
 class CloudstreamChallenges {
+    private data class ChallengeEntry(val seq: Long, val url: String, val userAgent: String?, val sourceName: String?)
+
     private val sequence = AtomicLong()
-    private val seen = ConcurrentLinkedDeque<Triple<Long, String, String?>>()
+    private val seen = ConcurrentLinkedDeque<ChallengeEntry>()
     private val bySource = ConcurrentHashMap<String, String>()
     private val userAgents = ConcurrentHashMap<String, String>()
+    private val activeSource = ThreadLocal<String?>()
+
+    /** Coroutine context element tagging requests made on behalf of [sourceName] for challenge isolation. */
+    fun sourceContext(sourceName: String?): CoroutineContext = activeSource.asContextElement(sourceName)
 
     /** A position in the challenge log; pass it to [since] after the call. */
     fun mark(): Long = sequence.get()
 
-    /** The first challenge noted after [mark], or null. */
-    fun since(mark: Long): SourceChallengeException? =
-        seen.firstOrNull { it.first > mark }?.let { SourceChallengeException(it.second) }
+    /**
+     * The first challenge noted after [mark], or null. When [sourceName] is given, only challenges tagged with that
+     * source match so concurrent searches across sources never contaminate one another.
+     */
+    fun since(mark: Long, sourceName: String? = null): SourceChallengeException? =
+        seen.firstOrNull { entry ->
+            entry.seq > mark && (sourceName == null || entry.sourceName == sourceName)
+        }?.let { SourceChallengeException(it.url) }
 
     /** Notes a challenge at [url], whose request carried [userAgent] (Cloudflare binds its clearance to it). */
-    fun record(url: String, userAgent: String?) {
-        seen.addLast(Triple(sequence.incrementAndGet(), url, userAgent))
+    fun record(url: String, userAgent: String?, sourceName: String? = currentSourceName()) {
+        seen.addLast(ChallengeEntry(sequence.incrementAndGet(), url, userAgent, sourceName))
         if (!userAgent.isNullOrBlank()) {
             SourceChallengeException.originOf(url)?.let { origin -> userAgents[origin] = userAgent }
         }
         while (seen.size > MAX_SEEN) seen.pollFirst()
     }
+
+    private fun currentSourceName(): String? = CloudstreamRequestScope.current()?.name ?: activeSource.get()
 
     /** Remembers that [source]'s call failed on [challenge], so its browser session opens that site. */
     fun attribute(source: String, challenge: SourceChallengeException) {
@@ -116,8 +132,9 @@ class IosCloudstreamPlatform(private val challenges: CloudstreamChallenges) : Cl
 
     override suspend fun <T> withLoadLinks(block: suspend () -> T): CloudstreamLoadLinksExecution<T> {
         val mark = challenges.mark()
+        val sourceName = CloudstreamRequestScope.current()?.name
         val value = block()
-        return CloudstreamLoadLinksExecution(value, challenges.since(mark))
+        return CloudstreamLoadLinksExecution(value, challenges.since(mark, sourceName))
     }
 
     override fun findChallenge(error: Throwable, source: CloudstreamSource): Throwable? =

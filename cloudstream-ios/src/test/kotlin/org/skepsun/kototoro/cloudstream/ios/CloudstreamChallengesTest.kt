@@ -101,4 +101,18 @@ class CloudstreamChallengesTest {
         assertEquals("FixtureUA/1.0", challenges.userAgentOf(url))
         assertEquals(server.url("/").toString().trimEnd('/'), challenges.since(mark)?.origin)
     }
+
+    @Test
+    fun `concurrent challenge on source A does not leak to source B returning empty`() = runBlocking {
+        val challenges = CloudstreamChallenges()
+        val client = OkHttpClient.Builder().addInterceptor(challenges.interceptor).build()
+        val url = server.url("/series/a").toString()
+        val markB = challenges.mark()
+        kotlinx.coroutines.withContext(challenges.sourceContext("CLOUDSTREAM_A")) {
+            client.newCall(Request.Builder().url(url).build()).execute().close()
+        }
+        // Source B saw no challenge of its own and returns an empty list: must not inherit source A's challenge.
+        assertNull(challenges.since(markB, "CLOUDSTREAM_B"))
+        assertEquals(server.url("/").toString().trimEnd('/'), challenges.since(markB, "CLOUDSTREAM_A")?.origin)
+    }
 }
