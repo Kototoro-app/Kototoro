@@ -44,6 +44,12 @@ class LegadoHostSourceRuntime(
     private val cookieJar: CookieJar? = null,
     /** The agent a browser verification should use when the source names none (clearance is bound to it). */
     private val browserUserAgent: () -> String? = { null },
+    /**
+     * The session a browser verification of [url] should use, given the agent the source would send. iOS answers with
+     * what its Cloudflare interceptor recorded for that site (the request's actual agent), like its parser sources.
+     */
+    private val verificationSession: (url: String, userAgent: String?) -> SourceBrowserSession =
+        { url, agent -> SourceBrowserSession(url, agent) },
 ) : SourceRuntime {
 
     override suspend fun getSources(): List<SourceRef> = sources().filter { it.config.bookSourceType == 0 }.map { it.ref }
@@ -159,7 +165,7 @@ class LegadoHostSourceRuntime(
         val source = source(sourceName)
         val agent = LegadoPlanHttpExecutor.parseHeaderJson(source.config.header).entries
             .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-        return SourceBrowserSession(source.config.bookSourceUrl, agent ?: browserUserAgent())
+        return verificationSession(source.config.bookSourceUrl, agent ?: browserUserAgent())
     }
 
     override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int {

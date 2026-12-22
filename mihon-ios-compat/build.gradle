@@ -49,6 +49,8 @@ dependencies {
     compileOnly apis
     testImplementation apis
     testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+    // Same OkHttp release as the Mobile API (5.4.0), for the Legado challenge round trip.
+    testImplementation libs.okhttp.mockwebserver
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
 }
 

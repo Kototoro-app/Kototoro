@@ -3,6 +3,7 @@ package org.skepsun.kototoro.ios.compat
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.core.javascript.RhinoJavaScriptEngine
 import org.skepsun.kototoro.core.source.RoutedSourceRuntime
+import org.skepsun.kototoro.core.source.SourceBrowserSession
 import org.skepsun.kototoro.core.source.SourcePreferenceStore
 import org.skepsun.kototoro.legado.host.LegadoHostScriptPlatform
 import org.skepsun.kototoro.legado.host.LegadoHostSourceRuntime
@@ -43,6 +44,11 @@ internal class IosLegadoSources(
         cookieJar = client.cookieJar,
         categoryGroupTitle = { "" },
         browserUserAgent = userAgent,
+        // The challenged request's own site and agent, as the parser platform answers; else the source's.
+        verificationSession = { url, agent ->
+            client.interceptors.filterIsInstance<CloudflareInterceptor>().firstOrNull()?.session(url)
+                ?: SourceBrowserSession(url, agent)
+        },
     )
 
     val route = RoutedSourceRuntime.Route(LegadoHostSourceRuntime::owns, runtime)

@@ -11,6 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import org.skepsun.kototoro.core.model.jsonsource.LegadoBookSource
+import org.skepsun.kototoro.core.source.SourceChallengeException
 import org.skepsun.kototoro.core.parser.legado.ConcurrentRateLimiter
 import org.skepsun.kototoro.core.parser.legado.runtime.LegadoHttpExecutor
 import org.skepsun.kototoro.core.parser.legado.runtime.LegadoHttpResponse
@@ -127,7 +128,12 @@ class LegadoHostTransport(
         throw HttpStatusException(response.code)
     }
 
-    override fun isProtectionError(error: Exception): Boolean = error is HttpStatusException
+    /**
+     * Error statuses, and a challenge the client's interceptor gave up on: retrying would only show the site the same
+     * request again (and run another hidden-browser attempt), so the challenge goes straight to the app's verification.
+     */
+    override fun isProtectionError(error: Exception): Boolean =
+        error is HttpStatusException || generateSequence<Throwable>(error) { it.cause }.take(8).any { it is SourceChallengeException }
 
     private class HttpStatusException(code: Int) : java.io.IOException("HTTP $code")
 
