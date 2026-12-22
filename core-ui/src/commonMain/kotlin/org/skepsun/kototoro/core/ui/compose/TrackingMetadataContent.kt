@@ -2,7 +2,16 @@ package org.skepsun.kototoro.core.ui.compose
 
 import org.skepsun.kototoro.core.ui.chips.choicePillPosition
 import org.skepsun.kototoro.core.ui.chips.CompactChoicePill
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -56,6 +65,8 @@ data class TrackingMetadataSlot(
     val progress: Int = 0,
     val catalogLabel: String? = null,
     val searchable: Boolean = true,
+    /** Cover of the linked work (or the source's own cover); hosts draw it through `cover`. */
+    val coverUrl: String? = null,
 )
 
 @Composable
@@ -73,6 +84,8 @@ fun TrackingMetadataContent(
     modifier: Modifier = Modifier,
     headerModifier: Modifier = Modifier,
     searchContent: @Composable () -> Unit = {},
+    /** Draws [TrackingMetadataSlot.coverUrl] filling the given frame; the shared module loads no images itself. */
+    cover: @Composable (TrackingMetadataSlot) -> Unit = {},
 ) {
     val selected = slots.firstOrNull { it.key == selectedKey } ?: slots.firstOrNull()
     var showAllSlots by rememberSaveable { mutableStateOf(false) }
@@ -122,18 +135,19 @@ fun TrackingMetadataContent(
         item {
             if (showAllSlots) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val columns = if (maxWidth >= 460.dp) 3 else 2
-                    val itemWidth = (maxWidth - 8.dp * (columns - 1)) / columns
+                    val columns = ((maxWidth + 10.dp) / (TrackingSlotWidth + 10.dp)).toInt().coerceAtLeast(3)
+                    val itemWidth = (maxWidth - 10.dp * (columns - 1)) / columns
                     FlowRow(
                         maxItemsInEachRow = columns,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         slots.forEach { slot ->
                             TrackingMetadataSlotCard(
                                 slot = slot,
                                 active = slot.key == selected?.key,
                                 busy = busy,
+                                cover = cover,
                                 onClick = {
                                     onSelectSlot(slot)
                                     showAllSlots = false
@@ -144,14 +158,15 @@ fun TrackingMetadataContent(
                     }
                 }
             } else {
-                LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(slots, key = TrackingMetadataSlot::key) { slot ->
                         TrackingMetadataSlotCard(
                             slot = slot,
                             active = slot.key == selected?.key,
                             busy = busy,
+                            cover = cover,
                             onClick = { onSelectSlot(slot) },
-                            modifier = Modifier.width(156.dp),
+                            modifier = Modifier.width(TrackingSlotWidth),
                         )
                     }
                 }
@@ -162,11 +177,25 @@ fun TrackingMetadataContent(
             item(key = "selected:${slot.key}") {
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(slot.label, style = MaterialTheme.typography.titleSmall)
-                            slot.communityScore?.let {
-                                Text(uiString("details_tracking_community_score", it),
-                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (slot.title != null && slot.coverUrl != null) {
+                                TrackingSlotCover(slot, active = false, cover = cover, modifier = Modifier.width(44.dp))
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(slot.label, style = MaterialTheme.typography.titleSmall)
+                                slot.title?.let {
+                                    Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
+                                slot.communityScore?.let {
+                                    Text(uiString("details_tracking_community_score", it),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                         }
                         slot.catalogLabel?.let {
@@ -174,8 +203,6 @@ fun TrackingMetadataContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (slot.title != null) {
-                            Text(slot.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis)
                             FilledTonalButton(
                                 onClick = { onUseMetadata(slot) }, enabled = !busy && !slot.usesMetadata,
                                 modifier = Modifier.fillMaxWidth().testTag("tracking-use-metadata"),
@@ -211,53 +238,83 @@ fun TrackingMetadataContent(
     }
 }
 
+private val TrackingSlotWidth = 76.dp
+private val TrackingSlotShape = RoundedCornerShape(10.dp)
+
+/**
+ * One tracker as a narrow poster, as iOS's bindings panel: the linked work's cover, the site and the work's title.
+ * An unlinked site shows a "+" plate; the slot whose metadata the page uses carries a filled dot.
+ */
 @Composable
 private fun TrackingMetadataSlotCard(
     slot: TrackingMetadataSlot,
     active: Boolean,
     busy: Boolean,
+    cover: @Composable (TrackingMetadataSlot) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        enabled = !busy,
+    Column(
         modifier = modifier
             .testTag("tracking-slot:${slot.key}")
-            .tvFocusable(shape = RoundedCornerShape(18.dp), addFocusTarget = false),
-        shape = RoundedCornerShape(18.dp),
-        color = if (active) MaterialTheme.colorScheme.secondaryContainer
-            else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .5f))
-            else null,
+            .clip(TrackingSlotShape)
+            .tvFocusable(shape = TrackingSlotShape, addFocusTarget = false)
+            .clickable(enabled = !busy, onClick = onClick)
+            .semantics { selected = active },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TrackingSlotCover(slot, active = active, cover = cover, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (slot.usesMetadata) {
+                Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            }
             Text(
                 slot.label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                slot.title ?: uiString("details_tracking_unlinked"),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                minLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                uiString(
-                    when {
-                        slot.usesMetadata -> "details_tracking_metadata_active"
-                        slot.isOriginal -> "details_tracking_original"
-                        slot.title != null -> "details_tracking_linked"
-                        else -> "details_tracking_search_slot"
-                    },
-                ),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+        }
+        Text(
+            slot.title ?: uiString("details_tracking_unlinked"),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (slot.title == null) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TrackingSlotCover(
+    slot: TrackingMetadataSlot,
+    active: Boolean,
+    cover: @Composable (TrackingMetadataSlot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(2f / 3f)
+            .clip(TrackingSlotShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(
+                if (active) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, TrackingSlotShape)
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f), TrackingSlotShape),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (slot.title == null) "+" else slot.label.take(1),
+            style = if (slot.title == null) MaterialTheme.typography.headlineSmall
+                else MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f),
+        )
+        if (slot.title != null && slot.coverUrl != null) {
+            Box(Modifier.matchParentSize()) { cover(slot) }
         }
     }
 }

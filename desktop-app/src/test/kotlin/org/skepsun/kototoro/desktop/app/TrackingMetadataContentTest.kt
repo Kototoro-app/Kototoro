@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
@@ -134,5 +135,44 @@ class TrackingMetadataContentTest {
                 assertTrue(searching)
             }
             onNodeWithTag("tracking-search-results").assertExists()
+        }
+
+    @Test
+    fun `linked slots draw their cover through the host and unlinked slots do not`() =
+        runDesktopComposeUiTest(width = 380, height = 800) {
+            val covered = listOf(
+                TrackingMetadataSlot("original", "原始内容源", "葬送的芙莉莲", true, isOriginal = true,
+                    coverUrl = "https://example.org/source.jpg"),
+                TrackingMetadataSlot("anilist", "AniList", "Frieren", false, coverUrl = "https://example.org/a.jpg"),
+                TrackingMetadataSlot("mal", "MyAnimeList", null, false, coverUrl = "https://example.org/stale.jpg"),
+            )
+            setContent {
+                DesktopTheme {
+                    Surface {
+                        TrackingMetadataContent(covered, "anilist", statuses, false, false,
+                            onSelectSlot = {}, onUseMetadata = {}, onSearch = {}, onRemove = {},
+                            onSave = { _, _, _, _ -> },
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            cover = { slot ->
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.fillMaxSize()
+                                        .background(androidx.compose.ui.graphics.Color(0xFF6A8CAF))
+                                        .testTag("cover:${slot.key}"),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            onAllNodesWithTag("cover:original", useUnmergedTree = true).assertCountEquals(1)
+            // The rail tile and the selected slot's header both show the linked cover.
+            onAllNodesWithTag("cover:anilist", useUnmergedTree = true).assertCountEquals(2)
+            onAllNodesWithTag("cover:mal", useUnmergedTree = true).assertCountEquals(0)
+            onNodeWithTag("tracking-slot:anilist").assertIsSelected()
+            val report = Files.createDirectories(Path.of("build/reports/tracking-metadata"))
+                .resolve("covers-380.png")
+            Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).use { image ->
+                image.encodeToData()?.use { Files.write(report, it.bytes) }
+            }
         }
 }
