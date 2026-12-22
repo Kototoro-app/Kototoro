@@ -74,4 +74,22 @@ class LNReaderChallengeTest {
         assertFalse(isCloudflareChallenge(response(403, listOf("Server" to "nginx"))))
         assertFalse(isCloudflareChallenge(response(200, listOf("cf-mitigated" to "challenge"))))
     }
+
+    /** An engine whose script fails right after a fetch settles, as a plugin throwing on a broken page does. */
+    private class ThrowingAfterFetch(private val engine: LNReaderJsEngine) : LNReaderJsEngine by engine {
+        override suspend fun evaluate(script: String, fileName: String): String? {
+            if (fileName == "<fetch-settle>") throw LNReaderJsException("TypeError: cannot read the list")
+            return engine.evaluate(script, fileName)
+        }
+    }
+
+    @Test
+    fun challengeWinsOverTheScriptErrorItCaused() = runBlockingTest {
+        val http = ChallengeHttp(FakeHttp(FIXTURE_PAGES))
+        val runtime = LNReaderSourceRuntime({ ThrowingAfterFetch(createTestEngine()) }, http, InMemoryLNReaderStorage(),
+            { listOf(plugin) }, cookies = InMemoryLNReaderCookieJar())
+        val challenge = assertFailsWith<SourceChallengeException> { runtime.getList(plugin.id, 0, null, null) }
+        assertEquals("https://novels.example", challenge.origin)
+    }
 }
+

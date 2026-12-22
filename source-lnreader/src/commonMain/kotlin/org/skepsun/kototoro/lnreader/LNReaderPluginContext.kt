@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.lnreader
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -318,7 +319,29 @@ class LNReaderPluginContext private constructor(
     """.trimIndent()
 
     private suspend fun run(script: String, resultVar: String, methodName: String, default: String = "[]"): String {
-        val text = withTimeoutOrNull(timeoutMillis) {
+        val text = try {
+            evaluateUntilSettled(script, resultVar, methodName)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // A challenge met by a fetch of this call is the real failure, even when the script then threw.
+            fetch.pendingFatal?.let { throw it }
+            throw error
+        }
+        fetch.pendingFatal?.let { throw it }
+        if (text == null) throw LNReaderJsException("$methodName timed out after ${timeoutMillis / 1000} s")
+        val obj = json.parseToJsonElement(text).jsonObject
+        if (obj["success"]?.jsonPrimitive?.booleanOrNull == true) {
+            val data = obj["data"]
+            return if (data == null || data is JsonNull) default else data.asStringOrNull() ?: data.toString()
+        }
+        val error = obj["error"].asStringOrNull() ?: "Unknown error"
+        throw LNReaderJsException("$methodName failed: $error")
+    }
+
+    /** Runs [script] and settles its fetches until it stores [resultVar]; null when [timeoutMillis] ran out. */
+    private suspend fun evaluateUntilSettled(script: String, resultVar: String, methodName: String): String? =
+        withTimeoutOrNull(timeoutMillis) {
             engine.evaluate(script, "<$methodName>")
             val check = "(function() { var r = globalThis.$resultVar; if (!r) return null; " +
                 "var out = JSON.stringify(r); delete globalThis.$resultVar; return out; })()"
@@ -331,16 +354,6 @@ class LNReaderPluginContext private constructor(
             }
             result
         }
-        fetch.pendingFatal?.let { throw it }
-        if (text == null) throw LNReaderJsException("$methodName timed out after ${timeoutMillis / 1000} s")
-        val obj = json.parseToJsonElement(text).jsonObject
-        if (obj["success"]?.jsonPrimitive?.booleanOrNull == true) {
-            val data = obj["data"]
-            return if (data == null || data is JsonNull) default else data.asStringOrNull() ?: data.toString()
-        }
-        val error = obj["error"].asStringOrNull() ?: "Unknown error"
-        throw LNReaderJsException("$methodName failed: $error")
-    }
 
     private fun parseChapterItem(element: JsonElement): LNReaderChapter? {
         val ch = element as? JsonObject ?: return null

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.legado.host
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -117,11 +118,7 @@ internal object LegadoSourcePreferences {
                 val action = item.action?.trim().orEmpty()
                 if (action.isEmpty()) return SourcePreferenceUpdate(SourcePreferenceUpdateStatus.REJECTED, current)
                 val script = withLoginJsPrefix(source.config, action)
-                val feedback = runCatching { runScript(script) }
-                    .fold(
-                        onSuccess = { it?.toString()?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "完成" } },
-                        onFailure = { it.message?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "执行失败" } },
-                    )
+                val feedback = actionFeedback { runScript(script) }
                 SourcePreferenceUpdateStatus.ACCEPTED to feedback
             }
 
@@ -135,11 +132,7 @@ internal object LegadoSourcePreferences {
                         throw('Function login not implements!!!');
                     }
                 """.trimIndent()
-                val feedback = runCatching { runScript(script) }
-                    .fold(
-                        onSuccess = { it?.toString()?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "完成" } },
-                        onFailure = { it.message?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "执行失败" } },
-                    )
+                val feedback = actionFeedback { runScript(script) }
                 SourcePreferenceUpdateStatus.ACCEPTED to feedback
             }
 
@@ -147,11 +140,7 @@ internal object LegadoSourcePreferences {
                 val checkJs = source.config.loginCheckJs?.trim().orEmpty()
                 if (checkJs.isEmpty()) return SourcePreferenceUpdate(SourcePreferenceUpdateStatus.REJECTED, current)
                 val script = withLoginJsPrefix(source.config, checkJs)
-                val feedback = runCatching { evalExpression(script) }
-                    .fold(
-                        onSuccess = { it?.toString()?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "完成" } },
-                        onFailure = { it.message?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "执行失败" } },
-                    )
+                val feedback = actionFeedback { evalExpression(script) }
                 SourcePreferenceUpdateStatus.ACCEPTED to feedback
             }
 
@@ -377,21 +366,26 @@ internal object LegadoSourcePreferences {
         if (raw.isEmpty()) return emptyList()
         val resolved = when {
             raw.startsWith("@js:", ignoreCase = true) ->
-                runCatching { runScript(raw.substring(4))?.toString().orEmpty() }.getOrDefault("")
+                scriptText { runScript(raw.substring(4)) }.orEmpty()
             raw.startsWith("<js>", ignoreCase = true) && raw.contains("</js>", ignoreCase = true) ->
-                runCatching {
-                    runScript(raw.substringAfter("<js>", "").substringBeforeLast("</js>", ""))?.toString().orEmpty()
-                }.getOrDefault("")
+                scriptText { runScript(raw.substringAfter("<js>", "").substringBeforeLast("</js>", "")) }.orEmpty()
             else -> raw
         }.trim()
         if (resolved.isEmpty()) return emptyList()
         val element = runCatching { json.parseToJsonElement(resolved) }.getOrNull()
-            ?: runCatching {
-                val encoded = runScript("var __ui = $resolved; JSON.stringify(__ui);")?.toString().orEmpty()
-                json.parseToJsonElement(encoded)
-            }.getOrNull()
+            ?: scriptText { runScript("var __ui = $resolved; JSON.stringify(__ui);") }
+                ?.let { encoded -> runCatching { json.parseToJsonElement(encoded) }.getOrNull() }
             ?: return emptyList()
         return decodeLoginUiArray(element as? JsonArray ?: return emptyList())
+    }
+
+    /** [script]'s result as text, or null when it failed; a cancellation propagates instead of reading as failure. */
+    private suspend fun scriptText(script: suspend () -> Any?): String? = try {
+        script()?.toString()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        null
     }
 
     private fun decodeLoginUiArray(array: JsonArray): List<LoginUiItem> = array.mapNotNull { element ->
@@ -442,6 +436,18 @@ internal object LegadoSourcePreferences {
     private fun withLoginJsPrefix(config: LegadoBookSource, script: String): String {
         val prefix = loginJsBody(config) ?: return script
         return "$prefix\n$script"
+    }
+
+    /**
+     * The message a login action reports: its result, or why it failed. A cancelled action (the settings screen
+     * closed) is not a failure to report; it propagates.
+     */
+    private suspend fun actionFeedback(action: suspend () -> Any?): String = try {
+        action()?.toString()?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "完成" }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        error.message?.trim()?.take(MAX_MESSAGE_LENGTH).orEmpty().ifBlank { "执行失败" }
     }
 
     private fun putText(store: SourcePreferences, key: String, value: String?): Boolean =
