@@ -2,7 +2,11 @@
 
 package org.skepsun.kototoro.ios
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
 import org.skepsun.kototoro.core.db.entity.JsonSourceType
 import org.skepsun.kototoro.lnreader.LNReaderHttp
@@ -16,6 +20,7 @@ import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDefaults
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -99,6 +104,61 @@ class IosLNReaderWebViewTest {
             assertEquals(IosLNReaderHttp.userAgent, renderer.userAgent)
             assertTrue(jar.cookieHeader(site)!!.contains("fromweb=1"), jar.cookieHeader(site))
             assertTrue(cookieStore.forPlugin("JSON_LNREADER_other").cookieHeader(site)!!.contains("fromweb=1").not())
+            // The in-app browser verifies this plugin in isolation, seeded with its own cookies only.
+            assertTrue(sources.isolatesBrowser(metadata.sourceId))
+            assertFalse(sources.isolatesBrowser("MIHON_1"))
+            val seeded = sources.isolatedBrowserCookies(metadata.sourceId, site)
+            assertTrue(seeded.any { it.startsWith("seed=1") } && seeded.none { "foreign" in it }, seeded.toString())
+        } finally {
+            library.close()
+            NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)
+            files.removeItemAtPath(directory, null)
+        }
+    }
+
+    @Test
+    fun aRenderFinishingAfterAnUninstallLeavesTheReinstalledPluginsCookiesAlone() = runBlocking {
+        val directory = NSTemporaryDirectory() + NSUUID().UUIDString
+        val files = NSFileManager.defaultManager
+        check(files.createDirectoryAtPath(directory, true, null, null))
+        val suite = "lnreader.webview.late." + NSUUID().UUIDString
+        val library = IosLibrary("$directory/library.db")
+        val http = object : LNReaderHttp {
+            override val userAgent = IosLNReaderHttp.userAgent
+            override suspend fun execute(request: LNReaderHttpRequest): LNReaderHttpResponse = error("no HTTP expected")
+            override fun decode(bytes: ByteArray, charset: String): String? = null
+        }
+        val pending = CompletableDeferred<(String?, List<String>) -> Unit>()
+        val renderer = object : IosLNReaderWebRenderer {
+            override fun render(
+                url: String, waitForSelector: String?, timeoutMillis: Long, settleMillis: Long, userAgent: String?,
+                cookies: List<String>, completion: (String?, List<String>) -> Unit,
+            ): (() -> Unit)? {
+                pending.complete(completion)
+                return null
+            }
+        }
+        try {
+            val metadata = LNReaderPluginMetadata.extractFromCode(plugin, "webview")!!
+            val entity = JsonSourceEntity(
+                id = metadata.sourceId, name = metadata.name, type = JsonSourceType.LNREADER, config = plugin,
+                enabled = true, createdAt = 0, updatedAt = 0, lastUsedAt = 0, isPinned = false, iconUrl = null,
+            )
+            val dao = library.database.getJsonSourceDao()
+            dao.insertAll(listOf(entity))
+            val plugins = IosLNReaderPlugins(library, http, NSUserDefaults(suiteName = suite), renderer)
+            val sources = IosSources(null, null, null, null, plugins)
+            val call = async(Dispatchers.Default) { runCatching { sources.list(metadata.sourceId, 0) } }
+            val completion = withTimeout(10_000) { pending.await() }
+            // Uninstalled and installed again while that page was still rendering.
+            plugins.delete(metadata.sourceId)
+            dao.insertAll(listOf(entity))
+            plugins.runtime.invalidate()
+            val store = SystemLNReaderCookieJar(NSUserDefaults(suiteName = suite))
+            store.forPlugin(metadata.sourceId).import(site, listOf("fresh=1; Domain=.webview.test; Path=/"))
+            completion("<html><body class=\"ready\">Late</body></html>", listOf("late=1; Domain=.webview.test; Path=/"))
+            call.await()
+            assertEquals("fresh=1", store.forPlugin(metadata.sourceId).cookieHeader(site))
         } finally {
             library.close()
             NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)

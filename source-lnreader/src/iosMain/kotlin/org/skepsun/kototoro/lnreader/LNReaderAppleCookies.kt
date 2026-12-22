@@ -28,18 +28,35 @@ import platform.Foundation.timeZoneForSecondsFromGMT
  * process. Nothing goes to the system cookie storage, so one plugin (or the rest of the app) never sends another's
  * cookies, and a plugin only keeps cookies its request URL may set. Requests send them explicitly, so the HTTP client
  * must leave URL Loading's own cookie handling off (`HTTPShouldHandleCookies = false`).
+ *
+ * Each partition has a generation, which [clearAll] (an uninstall) advances: a jar taken before that, still held by a
+ * plugin call or page render that was running, neither reads nor writes any more, so a late response cannot put the
+ * old install's cookies into a reinstalled plugin's partition.
  */
 class SystemLNReaderCookieJar internal constructor(
     private val defaults: NSUserDefaults,
     private val partition: String,
     /** When this process started: session cookies saved before it belong to an earlier run. */
     private val sessionStart: Double,
+    /** The partition's generation this jar was taken in. */
+    private val generation: Long,
 ) : LNReaderCookieJar {
-    constructor(defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) : this(defaults, "", processStart)
+    constructor(defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) :
+        this(defaults, "", processStart, lock.locked { generationOf(defaults, "") })
 
-    override fun forPlugin(pluginId: String): SystemLNReaderCookieJar = SystemLNReaderCookieJar(defaults, pluginId, sessionStart)
+    internal constructor(defaults: NSUserDefaults, partition: String, sessionStart: Double) :
+        this(defaults, partition, sessionStart, lock.locked { generationOf(defaults, partition) })
+
+    override fun forPlugin(pluginId: String): SystemLNReaderCookieJar =
+        SystemLNReaderCookieJar(defaults, pluginId, sessionStart, lock.locked { generationOf(defaults, pluginId) })
+
+    /** False once the partition was cleared after this jar was taken: it then keeps nothing and sends nothing. */
+    val isCurrent: Boolean get() = lock.locked { current() }
+
+    private fun current() = generationOf(defaults, partition) == generation
 
     override fun import(url: String, setCookieLines: List<String>): Int {
+        if (!isCurrent) return 0
         val target = NSURL.URLWithString(url) ?: return 0
         val host = target.host?.lowercase() ?: return 0
         val now = nowSeconds()
@@ -82,8 +99,14 @@ class SystemLNReaderCookieJar internal constructor(
         update { cookies -> cookies.removeAll { it.hostMatches(host) } }
     }
 
-    /** Every cookie of this plugin goes, e.g. when the plugin is uninstalled. */
-    fun clearAll() = lock.locked { defaults.removeObjectForKey(key) }
+    /**
+     * Every cookie of this plugin goes, e.g. when the plugin is uninstalled, and the partition moves to a new
+     * generation first: jars taken before (this one included) are retired, and [forPlugin] hands out current ones.
+     */
+    fun clearAll() = lock.locked {
+        defaults.setObject("${generationOf(defaults, partition) + 1}", GENERATION_PREFIX + partition)
+        defaults.removeObjectForKey(key)
+    }
 
     private fun matching(url: String): List<StoredCookie> {
         val target = NSURL.URLWithString(url) ?: return emptyList()
@@ -98,6 +121,8 @@ class SystemLNReaderCookieJar internal constructor(
     }
 
     private fun update(change: (MutableList<StoredCookie>) -> Unit) = lock.locked {
+        // A late write through a jar from before an uninstall is dropped.
+        if (!current()) return@locked
         val now = nowSeconds()
         val cookies = load().filterTo(mutableListOf()) { it.isLive(now) }
         change(cookies)
@@ -110,6 +135,7 @@ class SystemLNReaderCookieJar internal constructor(
     }
 
     private fun load(): List<StoredCookie> {
+        if (!current()) return emptyList()
         val text = defaults.stringForKey(key) ?: return emptyList()
         val array = runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return emptyList()
         return array.mapNotNull { (it as? JsonObject)?.toStored() }
@@ -151,6 +177,7 @@ class SystemLNReaderCookieJar internal constructor(
 
     private companion object {
         const val KEY_PREFIX = "lnreader_plugin_cookies."
+        const val GENERATION_PREFIX = "lnreader_plugin_cookies_generation."
         const val MAX_COOKIES = 300
         val lock = NSLock()
         val processStart = nowSeconds()
@@ -161,6 +188,10 @@ class SystemLNReaderCookieJar internal constructor(
         }
 
         fun nowSeconds() = NSDate().timeIntervalSince1970
+
+        /** Read under [lock]; stored as text so it survives as a 64-bit number. */
+        fun generationOf(defaults: NSUserDefaults, partition: String): Long =
+            defaults.stringForKey(GENERATION_PREFIX + partition)?.toLongOrNull() ?: 0L
 
         fun NSHTTPCookie.toStored(now: Double) = StoredCookie(
             name = name,

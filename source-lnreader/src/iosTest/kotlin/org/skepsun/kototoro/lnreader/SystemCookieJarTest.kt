@@ -88,4 +88,24 @@ class SystemCookieJarTest {
         assertEquals(listOf("narrow=2; Path=/books", "wide=1; Domain=.scope.example; Path=/"), books)
         assertEquals("wide=1", jar.cookieHeader("https://scope.example/bookshelf"))
     }
+
+    @Test
+    fun aJarFromBeforeAnUninstallNeitherWritesNorReads() {
+        jar.import("https://late.example/", listOf("old=1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT"))
+        // Uninstalled while a call holding [jar] was still out.
+        root.forPlugin("JSON_LNREADER_a").clearAll()
+        assertFalse(jar.isCurrent)
+        // Reinstalled: the new install's jar.
+        val reinstalled = root.forPlugin("JSON_LNREADER_a")
+        assertTrue(reinstalled.isCurrent)
+        reinstalled.import("https://late.example/", listOf("fresh=1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT"))
+        // The old call's late response and its later reads go nowhere.
+        assertEquals(0, jar.import("https://late.example/", listOf("late=1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT")))
+        jar.store("https://late.example/", listOf("late2=1; Path=/"))
+        assertNull(jar.cookieHeader("https://late.example/"))
+        assertTrue(jar.export("https://late.example/").isEmpty())
+        assertEquals("fresh=1", reinstalled.cookieHeader("https://late.example/"))
+        // A new root over the same store (a relaunch) sees the current generation.
+        assertEquals("fresh=1", SystemLNReaderCookieJar(defaults).forPlugin("JSON_LNREADER_a").cookieHeader("https://late.example/"))
+    }
 }
