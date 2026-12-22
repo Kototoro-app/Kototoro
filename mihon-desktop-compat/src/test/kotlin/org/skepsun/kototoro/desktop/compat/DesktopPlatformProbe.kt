@@ -93,18 +93,13 @@ object DesktopPlatformProbe {
                                 val call = candidate.newCall(request(status))
                                 val failure = runCatching { call.execute().close() }.exceptionOrNull()
                                 check(failure is IOException) { "Expected an HTTP refusal for $status, got $failure" }
-                                if (candidate === client) {
-                                    check(failure.message == DesktopChallengeMessages.text(
-                                        "challenge.error.browserUnavailable",
-                                        "This source needs web verification, but the browser component is unavailable.",
-                                    ))
-                                } else {
-                                    check(failure.message == DesktopChallengeMessages.text(
-                                        "challenge.error.sourceRejected",
-                                        "The source refused this request. Open the source in your browser to check access.",
-                                    ))
-                                    check(failure.cause is NoClassDefFoundError && call.isCanceled())
-                                }
+                                // The network shield keeps the moved SDK handler away from its server-only path
+                                // (#1141), so a reordered client reaches the same verification step as the default.
+                                check(failure.message == DesktopChallengeMessages.text(
+                                    "challenge.error.browserUnavailable",
+                                    "This source needs web verification, but the browser component is unavailable.",
+                                )) { "Unexpected refusal for $status: ${failure.message}" }
+                                check(failure.cause == null) { "The SDK handler ran: ${failure.cause}" }
                             }
                         }
                     } finally {

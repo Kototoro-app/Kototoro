@@ -111,7 +111,10 @@ NetworkHelper 是 final 且没有公开 setter，因此版本适配集中于 `De
 检测使用 [Cloudflare 官方响应标记](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)
 `cf-mitigated: challenge`；普通 403 / Server: cloudflare 不触发交互。POST 等方法不自动重发。
 SDK 识别的 403/503 + Server: cloudflare/cloudflare-nginx 转为明确的 IOException；验证后的响应仍带
-挑战标记也明确失败。若扩展重排真实 SDK 拦截器导致它先遇到拒绝响应，只在检测到其缺失服务器配置类的
+挑战标记也明确失败。keiyoushi 的 `KeiSource` 会把真实 SDK 拦截器挪到派生客户端末尾（#1141），
+所以另加网络拦截器 `SdkChallengeShield`：它总在所有应用拦截器之下，把 SDK 会识别的 403/503 +
+cloudflare 响应的 `Server` 头暂改名为 `X-Kototoro-Hidden-Server`，SDK 处理器因此放行，桌面拦截器无论
+排在哪里都先恢复该头再走验证流程。若仍有扩展让 SDK 处理器碰到拒绝响应，只在检测到其缺失服务器配置类的
 特定异常时结束该请求，并提示用户在浏览器检查访问。离线 fixture 覆盖真实 SDK 类型、扩展重排、正常
 HTTP 响应以及拒绝响应。
 浏览器继承原请求 UA，push 同一 SDK Cookie store，接受后 pull；显式允许交互页面的 HTTP 4xx/5xx

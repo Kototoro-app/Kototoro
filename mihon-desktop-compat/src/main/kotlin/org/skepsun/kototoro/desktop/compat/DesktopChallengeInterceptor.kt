@@ -15,10 +15,15 @@ import org.skepsun.kototoro.core.network.webview.CloudflareSolveCoordinator
 import java.io.IOException
 import java.net.ProxySelector
 
-/** Preserve the SDK interceptor identity required by extensions; handle its responses in the next stage. */
 /**
- * Without a browser component ([challenges] null) the SDK handler is still kept from running: it would otherwise need a
- * Suwayomi server configuration and fail with a linkage error on the first Cloudflare 403.
+ * Preserve the SDK interceptor identity required by extensions; handle its responses in the next stage.
+ *
+ * The SDK handler must never see a Cloudflare 403/503: it would need a Suwayomi server configuration and fail with a
+ * linkage error. Placing our interceptor just below it is not enough, because extensions built on keiyoushi's
+ * `KeiSource` move the SDK interceptor to the end of their derived client, below ours (#1141). [SdkChallengeShield] is a
+ * network interceptor, so it stays below every application interceptor whatever the order; it hides the challenge from
+ * the SDK handler and [DesktopChallengeInterceptor] restores it wherever it sits. This holds without a browser component
+ * ([challenges] null) too.
  */
 internal fun installDesktopChallengeClient(helper: NetworkHelper, challenges: DesktopBrowserChallenges?): OkHttpClient {
     val original = helper.client
@@ -26,6 +31,7 @@ internal fun installDesktopChallengeClient(helper: NetworkHelper, challenges: De
     val matches = builder.interceptors().withIndex().filter { it.value is CloudflareInterceptor }
     check(matches.size == 1) { "Pinned SDK client must contain exactly one CloudflareInterceptor" }
     builder.interceptors().add(matches.single().index + 1, DesktopChallengeInterceptor(challenges, guardSdkHandler = true))
+    builder.addNetworkInterceptor(SdkChallengeShield)
     return replaceSdkClient(helper, builder.build())
 }
 
@@ -71,7 +77,10 @@ internal class DesktopChallengeInterceptor(
     private val coordinator: CloudflareSolveCoordinator = CloudflareSolveCoordinator(CloudflareHostCooldown()),
     private val solver: ClearanceSolver = challenges ?: ClearanceSolver { false },
 ) : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response {
+    // Every proceed, including the solver's retry, sees the challenge as the server sent it.
+    override fun intercept(chain: Interceptor.Chain): Response = interceptRestored(SdkChallengeRestoringChain(chain))
+
+    private fun interceptRestored(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (challenges == null) {
             val response = proceedWithSdkLinkageGuard(chain, request)
@@ -183,4 +192,29 @@ internal class DesktopChallengeInterceptor(
     private companion object {
         const val MAX_KEPT_ERROR_BODY = 1L shl 20
     }
+}
+
+/**
+ * Renames the `Server` header of a response the pinned SDK handler would treat as Cloudflare (403/503 from
+ * `cloudflare`/`cloudflare-nginx`), so that handler passes it on; [DesktopChallengeInterceptor] puts it back.
+ * Responses without the header, or any other response, are untouched.
+ */
+internal object SdkChallengeShield : Interceptor {
+    const val HIDDEN_SERVER_HEADER = "X-Kototoro-Hidden-Server"
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val response = chain.proceed(chain.request())
+        val server = response.header("Server") ?: return response
+        if (!isMihonCloudflareChallenge(response.code, server, null)) return response
+        return response.newBuilder().removeHeader("Server").header(HIDDEN_SERVER_HEADER, server).build()
+    }
+
+    fun restore(response: Response): Response {
+        val server = response.header(HIDDEN_SERVER_HEADER) ?: return response
+        return response.newBuilder().removeHeader(HIDDEN_SERVER_HEADER).header("Server", server).build()
+    }
+}
+
+private class SdkChallengeRestoringChain(private val delegate: Interceptor.Chain) : Interceptor.Chain by delegate {
+    override fun proceed(request: Request): Response = SdkChallengeShield.restore(delegate.proceed(request))
 }
