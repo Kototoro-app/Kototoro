@@ -41,12 +41,13 @@ class IosSpaces internal constructor(private val library: IosLibrary) {
             "ANIYOMI" -> "ANIYOMI"
             "TSUNDOKU" -> "TSUNDOKU"
             "CMS" -> "JSON_TVBOX"
+            "LNREADER" -> "JSON_LNREADER"
             "LOCAL" -> "NATIVE"
             else -> "EXTERNAL"
         }
 
         /** The source kinds iOS can run, with titles, for the space editor. */
-        val sourceKinds: List<String> = listOf("MIHON", "ANIYOMI", "TSUNDOKU", "EXTERNAL", "JSON_TVBOX", "NATIVE")
+        val sourceKinds: List<String> = listOf("MIHON", "ANIYOMI", "TSUNDOKU", "EXTERNAL", "JSON_TVBOX", "JSON_LNREADER", "NATIVE")
     }
 }
 

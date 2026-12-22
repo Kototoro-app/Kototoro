@@ -220,6 +220,9 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   成员/哈希变化，按编号维持打包后的类优先级。Compose 资源目录可定位随包桥，S3 待完成，见计划 §33–52。
 - `source-tvbox/` - 苹果 CMS / TVBox type 0/1 的共享 `SourceRuntime`（KMP 纯 Kotlin，HTTP 由平台注入）：配置导入、
   JSON/XML 解析，存储格式、`JSON_TVBOX_` ID、`tvbox://` URL 与 ID 哈希同 Android；iOS 默认构建经 Ktor Darwin 原生执行，见计划 §93。
+- `source-lnreader/` - LNReader JS 插件的共享 `SourceRuntime`（KMP：jvm/iOS）：元数据、仓库索引、polyfill/cheerio（Ksoup）/fetch 映射与
+  `JSON_LNREADER_` ID 规则同 Android，JS 引擎与 HTTP 由平台注入；iOS 用 JavaScriptCore（`JavaScriptCoreEngine`）原生运行，插件存
+  `json_sources`（type LNREADER），JVM 测试用 quickjs-kt。Android 的 `core/lnreader` 尚未迁到此模块，见计划「iOS 原生运行 LNReader 插件」。
 - `source-legado/` - Legado 书源运行时（KMP：`jvmAndroidMain` 由 Android 与桌面 JVM 共用，包名仍是
   `org.skepsun.kototoro.core.parser.legado` 与 `core.javascript`）：规则解析（JSoup/JSONPath/XPath/正则）、URL 请求计划、
   搜索/详情/目录/正文解析、发现分类 `LegadoExploreKinds`，以及脚本宿主——`RhinoJavaScriptEngine`、`LegadoJavaAPI`

@@ -146,6 +146,8 @@ final class SourcesModel {
     }
     @ObservationIgnored nonisolated(unsafe) private var ownedRuntime: IosSources?
     @ObservationIgnored private var videoSources: IosVideoSources?
+    /// LNReader JS plugins, run on JavaScriptCore without the embedded JVM.
+    @ObservationIgnored private(set) var lnReaderPlugins: IosLNReaderPlugins?
     @ObservationIgnored private var library: IosLibrary?
     private let appVersion = max(
         1, Int32(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1") ?? 1
@@ -167,6 +169,7 @@ final class SourcesModel {
         ("ANIYOMI", String(localized: "Aniyomi 动漫"), "play.rectangle"),
         ("JAR", String(localized: "解析器插件（kototoro / kotatsu / UMA）"), "shippingbox"),
         ("TVBOX", String(localized: "苹果 CMS / TVBox 影视"), "play.tv"),
+        ("LNREADER", String(localized: "LNReader 小说插件"), "books.vertical"),
     ]
 
     struct BrowseInventory {
@@ -368,6 +371,7 @@ final class SourcesModel {
         let pool = switch ecosystem {
         case "TVBOX": videoSourceList
         case "LOCAL": sources.filter { $0.kind == "local" }
+        case "LNREADER": sources.filter { $0.kind == "lnreader" }
         default: extensionSourceList.filter { $0.ecosystem == ecosystem }
         }
         return pool.filter { source in
@@ -384,12 +388,15 @@ final class SourcesModel {
         self.library = library
         let store = IosVideoSources(library: library)
         videoSources = store
+        let plugins = IosLNReaderPlugins(library: library)
+        lnReaderPlugins = plugins
         // Imported files live next to the reader's picture store, so local pages use the same `<sha256>.img` files.
         let data = try? NativeSourceTransport.dataDirectory
         runtime = IosSources(transport: NativeSourceTransport.isAvailable ? NativeSourceTransport() : nil,
                              videoSources: store,
                              localDirectory: data?.appendingPathComponent("local", isDirectory: true).path,
-                             imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path)
+                             imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path,
+                             lnReaderPlugins: plugins)
         ownedRuntime = runtime
     }
 
@@ -445,10 +452,20 @@ final class SourcesModel {
         return text
     }
 
+    /// Reloads the catalog after LNReader plugins were installed, updated or removed.
+    func pluginsChanged() async {
+        do { try await runtime?.sourcesChanged() } catch { self.error = error.localizedDescription }
+        await load()
+    }
+
     func delete(_ source: IosSource) async {
         guard let videoSources, let runtime else { return }
         do {
-            try await videoSources.delete(id: source.name)
+            if source.kind == "lnreader" {
+                try await lnReaderPlugins?.delete(id: source.name)
+            } else {
+                try await videoSources.delete(id: source.name)
+            }
             try await runtime.sourcesChanged()
             sources.removeAll { $0.name == source.name }
             catalogRevision += 1

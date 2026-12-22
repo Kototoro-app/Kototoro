@@ -5,12 +5,13 @@ import SwiftUI
 enum SourceProvider {
     /// The providers the picker offers, in the order `SourcesModel` groups the catalog by. Short names match
     /// Android's `source_type_*` labels, so the chips stay one row wide.
-    static let order = ["MIHON", "TSUNDOKU", "ANIYOMI", "JAR", "TVBOX", "CMS"]
+    static let order = ["MIHON", "TSUNDOKU", "ANIYOMI", "JAR", "TVBOX", "CMS", "LNREADER"]
 
     static func title(_ key: String) -> String {
         switch key {
         case "LOCAL": return String(localized: "本地")
         case "CMS": return "CMS"
+        case "LNREADER": return "LNReader"
         default: return key.isEmpty ? String(localized: "其他") : key.capitalized
         }
     }

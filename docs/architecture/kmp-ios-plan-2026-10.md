@@ -9612,3 +9612,32 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   在真机数据库副本上重放：MATO 11→0、保护同伴 13→0（通知各少一条），读计数尾部第 3 新章 11→2；repair 在 219 条 track /
   86 个角标的真实库上改了 31 行、清掉 4 个角标。`IosProductTest.novelChaptersDownloadButVideoIsRefused` 是视频下载
   落地后失效的旧断言（干净工作树同样失败），与本次改动无关。
+
+## iOS 原生运行 LNReader 插件（JavaScriptCore，无 JVM；2026-12-22）
+
+- 新模块 `source-lnreader`（KMP：jvm / iosArm64 / iosSimulatorArm64）实现 core-source `SourceRuntime`：列表/热门（含插件筛选，
+  标签键 `filterKey::value`）、搜索、详情（`parsePage` 分页补章）、章节正文（`getChapterContent`，8 章 LRU）、相关作品（按标题搜索）。
+  commonMain 放与平台无关的部分：插件元数据（`// kototoro-lnreader-metadata:` 头、代码内元数据提取）、仓库索引
+  `plugins.min.json` 解析与图标规范化、Android 原样搬来的 polyfill / cheerio / htmlparser2 / dayjs / URL / fetch 脚本，
+  cheerio 桥在 Ksoup 上执行，fetch 映射（Referer/Origin、表单编码、字符集、`cf-ray` 403 报 `SourceChallengeException`）。
+  ID 与 URL 规则与 Android 一致：来源 `JSON_LNREADER_<hash(site|id)>`、作品 `hash(path) & 0x7FFFFFFF`、章节 URL `novelPath|||chapterPath`、
+  存储键 `<pluginId>_DB_<key>`。语言名（如「Русский」「中文, 汉语, 漢語」）经 `LNReaderLanguages` 映射为 BCP 47。
+- JS 引擎与 HTTP 由平台注入（`LNReaderJsEngine` / `LNReaderHttp`，值以字符串过边界）。异步 fetch 与引擎无关：JS 的 Promise 通过同步
+  `__nativeFetchStart` 交给 Kotlin 协程，驱动循环收到完成后 `__lnFetchSettle(id)` 再取结果，整次调用 30 s 超时。
+  iOS 用 `JavaScriptCoreEngine`（K/N 的 JSC C API，单个 JSClass + `StableRef`，UTF-16 字符串；每次 evaluate 释放 API 锁时清空微任务），
+  `CommonCryptoLNReaderCrypto` 提供 AES-GCM 解密，`UserDefaultsLNReaderStorage` 存插件 storage；JVM 测试用 Android 同款 quickjs-kt。
+- iOS 接入：`IosLNReaderPlugins` 把插件写进共享 `json_sources` 表（type `LNREADER`，配置为带元数据头的 bundle，与 Android 同格式，
+  所以备份/同步互通），仓库列表存本机（默认官方仓库），下载先走所选 GitHub 镜像；HTTP 是 Ktor Darwin。`IosSources` 新增可选构造参数，
+  路由 `JSON_LNREADER_` 到 `LNReaderSourceRuntime`，目录项 kind 为 `lnreader`、生态 `LNREADER`；浏览页「LNReader 小说插件」分组、
+  来源选择器与自定义空间的来源类型（`JSON_LNREADER`）都已列出。「仓库与扩展 → 添加」里的「LNReader 小说插件…」打开
+  `LNReaderPluginsView`（已安装/可安装、搜索、更新、移除、添加仓库或从链接安装）。正文走现有 `NovelReaderView`。
+- Android 未改：`app/core/lnreader` 仍用自己的 QuickJS 与 Jsoup 实现，脚本在两处各一份（commonMain 的 `LNReaderScripts` 由 Android
+  源码原样生成，唯一差异是 `fetchProto` 改走异步 `__nativeFetch`）。cheerio 的 `children/siblings/nextAll/prevAll/parents(selector)`
+  在共享版按 cheerio 语义过滤，Android 版会多返回匹配的后代。
+- 验证：`:source-lnreader:jvmTest`（夹具插件 + 假 HTTP，QuickJS）、`:source-lnreader:iosSimulatorArm64Test`（同一夹具在 JavaScriptCore）；
+  真实插件 `-PlnreaderOnline=novelbin -PlnreaderProxy=127.0.0.1:7890` 在 JVM 拿到列表/300 章/正文，加 `-PlnreaderRecord=/tmp/kototoro-lnreader-recording.json`
+  录下流量后 `LNReaderReplayTest` 在模拟器 JSC 上回放得到相同的 10 部、300 章、7173 字符（模拟器直连 GitHub 证书被本机网络改写，所以用回放）。
+  royalroad / scribblehub 是 Cloudflare 403，按挑战报出。
+- 未做：AES-GCM 不校验 tag；JSC 没有执行时间上限（只有调用级 30 s 超时，死循环脚本无法打断）；Cloudflare 站点需要的网页验证与 Cookie
+  回写未接（`importCookies` 已备好）；`fetchViaWebview` 不支持；Ktor Darwin 拿不到重定向后的最终 URL；插件设置（pluginSettings）无界面；
+  App 内的安装/浏览流程只做了编译验证，没有跑 UI 测试。
