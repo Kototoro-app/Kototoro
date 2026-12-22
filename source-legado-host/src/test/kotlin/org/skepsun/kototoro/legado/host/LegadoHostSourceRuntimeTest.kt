@@ -218,8 +218,15 @@ class LegadoHostSourceRuntimeTest {
                     "done"
                 }
                 assertEquals("done", result)
-                // Deadline was shifted forward by the blocking wait, so instruction observation stays alive.
-                LegadoSandboxRhino.observeInstructionCount(context, 10_000)
+                // Deadline was shifted forward by the blocking wait, so real instruction observation stays alive.
+                val sum = context.evaluateString(
+                    context.initStandardObjects(),
+                    "var s = 0; for (var i = 0; i < 5000; i++) s += i; s;",
+                    "<deadline>",
+                    1,
+                    null,
+                )
+                assertEquals(12_497_500.0, (sum as Number).toDouble())
             } finally {
                 org.mozilla.javascript.Context.exit()
             }
