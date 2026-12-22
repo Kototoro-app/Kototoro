@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">လူကြီး အကြိုက်ဆုံးများကို ဝှက်ထားသည်</string>
     <string name="favourites_hidden_adult_subtitle">ပြသရန် ဆက်တင်များတွင် \"အရွယ်ရောက်ပြီးသူ အကြောင်းအရာကို ဝှက်ရန်\" ကို ပိတ်ပါ</string>
     <string name="read_later">နောက်မှ ဖတ်မည်</string>
+    <string name="favourites_category_later">နောက်မှ</string>
     <string name="updates">အပ်ဒိတ်များ</string>
     <string name="text_feed_holder">သင်ဖတ်နေသော အခန်းအသစ်များကို ဤနေရာတွင် ပြသပါမည်</string>
     <string name="search_results">ရှာဖွေမှု ရလဒ်များ</string>

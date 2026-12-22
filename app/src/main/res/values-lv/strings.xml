@@ -91,6 +91,7 @@
     <string name="all_favourites">Visi patīkošie</string>
     <string name="favourites_category_empty">Tukša ketegorija</string>
     <string name="read_later">Lasīt vēlāk</string>
+    <string name="favourites_category_later">Vēlāk</string>
     <string name="feed_will_update_soon">Drīz atjaunināsies</string>
     <string name="dont_check">Nemeklēt</string>
     <string name="enter_password">Ievadi paroli</string>

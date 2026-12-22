@@ -451,6 +451,7 @@
     <string name="remove_category">Ukloni</string>
     <string name="done">Gotovo</string>
     <string name="read_later">Pročitaj kasnije</string>
+    <string name="favourites_category_later">Kasnije</string>
     <string name="size_s">Veličina: %s</string>
     <string name="feed_will_update_soon">Ažuriranje sažetka sadržaja počet će uskoro</string>
     <string name="track_sources">Potražite ažuriranja</string>

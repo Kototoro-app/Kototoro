@@ -47,6 +47,7 @@
     <string name="all_favourites">Lahat ng paborito</string>
     <string name="favourites_category_empty">Walang laman ang kategorya</string>
     <string name="read_later">Basahin mamaya</string>
+    <string name="favourites_category_later">Mamaya</string>
     <string name="updates">Mga update</string>
     <string name="search_results">Mga resulta ng paghahanap</string>
     <string name="size_s">Laki: %s</string>

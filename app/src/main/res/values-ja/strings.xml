@@ -100,6 +100,7 @@
     <string name="done">完了</string>
     <string name="all_favourites">全てのお気に入り</string>
     <string name="read_later">後で読む</string>
+    <string name="favourites_category_later">後で</string>
     <string name="updates">更新</string>
     <string name="text_feed_holder">あなたが読んでいるものの新しい章がここに示されています</string>
     <string name="search_results">の検索結果</string>

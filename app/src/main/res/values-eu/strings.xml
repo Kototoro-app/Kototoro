@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">Heldueentzako gogokoak ezkutuan daude</string>
     <string name="favourites_hidden_adult_subtitle">Desgaitu \"Ezkutatu eduki helduak\" ezarpenetan erakusteko</string>
     <string name="read_later">Irakurri geroago</string>
+    <string name="favourites_category_later">Geroago</string>
     <string name="updates">Eguneratzeak</string>
     <string name="text_feed_holder">Irakurtzen ari zarenaren kapitulu berriak hemen agertzen dira</string>
     <string name="search_results">Bilaketaren emaitzak</string>

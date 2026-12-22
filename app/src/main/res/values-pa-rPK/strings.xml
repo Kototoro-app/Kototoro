@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">ਬਾਲਗ ਪਸੰਦੀਦਾ ਛੁਪਾਏ ਗਏ ਹਨ</string>
     <string name="favourites_hidden_adult_subtitle">ਉਹਨਾਂ ਨੂੰ ਦਿਖਾਉਣ ਲਈ ਸੈਟਿੰਗਾਂ ਵਿੱਚ \"ਬਾਲਗ ਸਮੱਗਰੀ ਛੁਪਾਓ\" ਬੰਦ ਕਰੋ</string>
     <string name="read_later">ਬਾਅਦ ਵਿੱਚ ਪੜ੍ਹੋ</string>
+    <string name="favourites_category_later">ਬਾਅਦ ਵਿੱਚ</string>
     <string name="updates">ਅੱਪਡੇਟ</string>
     <string name="text_feed_holder">تہاݙی پڑھݨ آلی چیز دے نਵੇਂ باب اتھاں ظاہر تھیندن</string>
     <string name="search_results">تلاش دے نتیجے</string>

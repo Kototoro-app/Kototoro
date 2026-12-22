@@ -107,6 +107,7 @@
     <string name="text_feed_holder">Qui potrai vedere i nuovi capitoli del manga che stai leggendo</string>
     <string name="updates">Aggiornamenti</string>
     <string name="read_later">Leggi più tardi</string>
+    <string name="favourites_category_later">Più tardi</string>
     <string name="favourites_category_empty">Questa categoria è vuota</string>
     <string name="all_favourites">Tutti i preferiti</string>
     <string name="done">Finito</string>

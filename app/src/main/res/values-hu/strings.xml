@@ -113,6 +113,7 @@
     <string name="cannot_find_available_storage">Nincs rendelkezésre álló tárhely</string>
     <string name="other_storage">Egyéb tárhely</string>
     <string name="read_later">Olvasás később</string>
+    <string name="favourites_category_later">Később</string>
     <string name="updates">Frissítések</string>
     <string name="search_results">eresési eredmények</string>
     <string name="new_version_s">Új verzió: %s</string>

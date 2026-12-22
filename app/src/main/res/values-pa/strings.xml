@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">ਬਾਲਗ ਮਨਪسੰਦ ਲੁਕੇ ਹੋਏ ਹਨ</string>
     <string name="favourites_hidden_adult_subtitle">ਉਨ੍ਹਾਂ ਨੂੰ ਦਿਖਾਉਣ ਲਈ ਸੈਟਿੰਗਾਂ ਵਿੱਚ \"ਬਾਲਗ ਸਮੱਗਰੀ ਲੁਕਾਓ\" ਅਯੋਗ ਕਰੋ</string>
     <string name="read_later">ਬਾਅਦ ਵਿੱਚ ਪੜ੍ਹੋ</string>
+    <string name="favourites_category_later">ਬਾਅਦ ਵਿੱਚ</string>
     <string name="updates">ਅੱਪਡੇਟ</string>
     <string name="text_feed_holder">ਤੁਹਾਡੇ ਪੜ੍ਹ ਰਹੇ ਨਵੇਂ ਅਧਿਆਇ ਇੱਥੇ ਦਿਖਾਏ ਗਏ ਹਨ</string>
     <string name="search_results">ਖੋਜ ਨਤੀਜੇ</string>

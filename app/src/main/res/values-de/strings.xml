@@ -102,6 +102,7 @@
     <string name="search_results">Suchergebnisse</string>
     <string name="text_feed_holder">Hier siehst du neue Kapitel der Mangas, welche du liest</string>
     <string name="read_later">Später lesen</string>
+    <string name="favourites_category_later">Später</string>
     <string name="favourites_category_empty">Diese Kategorie ist leer</string>
     <string name="all_favourites">Alle Favoriten</string>
     <string name="done">Fertig</string>

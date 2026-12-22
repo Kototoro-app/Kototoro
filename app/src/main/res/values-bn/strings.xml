@@ -92,6 +92,7 @@
     <string name="remove_category">অপসারণ</string>
     <string name="downloads_wifi_only_summary">মোবাইল নেটওয়ার্কে স্যুইচ করার সময় ডাউনলোড করা বন্ধ করুন</string>
     <string name="read_later">পরে পড়ুন</string>
+    <string name="favourites_category_later">পরে</string>
     <string name="cannot_find_available_storage">সঞ্চয়স্থান উপলব্ধ নয়</string>
     <string name="ignore_ssl_errors">SSL ত্রুটি উপেক্ষা করুন</string>
     <string name="server_address">সার্ভার ঠিকানা</string>

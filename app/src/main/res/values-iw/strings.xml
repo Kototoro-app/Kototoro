@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">מועדפים למבוגרים מוסתרים</string>
     <string name="favourites_hidden_adult_subtitle">השבת את ״הסתר תוכן למבוגרים״ בהגדרות כדי להציגם</string>
     <string name="read_later">קרא אחר כך</string>
+    <string name="favourites_category_later">אחר כך</string>
     <string name="updates">עדכונים</string>
     <string name="text_feed_holder">פרקים חדשים של מה שאתה קורא יוצגו כאן</string>
     <string name="search_results">תוצאות חיפוש</string>

@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">مفضلة الكبار مخفية</string>
     <string name="favourites_hidden_adult_subtitle">اقفل \"إخفاء محتوى الكبار\" من الإعدادات عشان تظهرها</string>
     <string name="read_later">اقرا بعدين</string>
+    <string name="favourites_category_later">بعدين</string>
     <string name="updates">التحديثات</string>
     <string name="text_feed_holder">الفصول الجديدة للى بتأراها بتظهر هنا</string>
     <string name="search_results">نتائج البحث</string>

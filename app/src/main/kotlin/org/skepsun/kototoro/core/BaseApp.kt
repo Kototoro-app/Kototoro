@@ -119,6 +119,11 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
+            try {
+                entryPoint.legacyLaterCategoryRename()()
+            } catch (e: Throwable) {
+                e.printStackTrace()
+            }
         }
         // Building this part of the Dagger graph (schedulers, scrobbler storages, extension managers)
         // on the main thread slowed down startup and the UI, so it is all initialized in the background.
@@ -263,6 +268,7 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         fun extensionInstallService(): org.skepsun.kototoro.extensions.install.ExtensionInstallService
         fun contentSourcesRepository(): org.skepsun.kototoro.explore.data.ContentSourcesRepository
         fun favouritesRepository(): org.skepsun.kototoro.favourites.domain.FavouritesRepository
+        fun legacyLaterCategoryRename(): org.skepsun.kototoro.favourites.domain.LegacyLaterCategoryRename
         fun historyRepository(): org.skepsun.kototoro.history.data.HistoryRepository
         fun imageLoader(): ImageLoader
     }

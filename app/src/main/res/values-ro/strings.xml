@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">Favoritele pentru adulți sunt ascunse</string>
     <string name="favourites_hidden_adult_subtitle">Dezactivează „Ascunde conținutul pentru adulți” în setări</string>
     <string name="read_later">De citit</string>
+    <string name="favourites_category_later">Mai târziu</string>
     <string name="updates">Actualizări</string>
     <string name="text_feed_holder">Capitolele noi ale lecturilor tale vor apărea aici</string>
     <string name="search_results">Rezultate căutare</string>

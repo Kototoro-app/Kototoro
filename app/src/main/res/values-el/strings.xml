@@ -86,6 +86,7 @@
     <string name="all_favourites">Όλα τα αγαπημένα</string>
     <string name="favourites_category_empty">Άδεια κατηγορία</string>
     <string name="read_later">Θα διαβαστούν αργότερα</string>
+    <string name="favourites_category_later">Αργότερα</string>
     <string name="updates">Ενημερώσεις</string>
     <string name="search_results">Αποτελέσματα αναζήτησης</string>
     <string name="new_version_s">Νέα έκδοση: %s</string>

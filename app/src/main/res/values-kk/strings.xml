@@ -94,6 +94,7 @@
     <string name="all_favourites">Таңдаулылар</string>
     <string name="favourites_category_empty">Бос санат</string>
     <string name="read_later">Кейінірек оқу</string>
+    <string name="favourites_category_later">Кейінірек</string>
     <string name="updates">Жаңартулар</string>
     <string name="text_feed_holder">Оқып жүргеніңіздің жаңа тараулары осы жерде болады</string>
     <string name="search_results">Іздеу нәтижесі</string>

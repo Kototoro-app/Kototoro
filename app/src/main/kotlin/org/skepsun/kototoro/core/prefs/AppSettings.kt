@@ -2106,6 +2106,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_BROKEN_SOURCE_VISIBILITY_MIGRATED, false)
         set(value) = prefs.edit { putBoolean(KEY_BROKEN_SOURCE_VISIBILITY_MIGRATED, value) }
 
+    /** The seeded "Read later" Favorites category has been checked once for the neutral "Later" name (#991). */
+    var isLegacyLaterCategoryRenamed: Boolean
+        get() = prefs.getBoolean(KEY_LEGACY_LATER_CATEGORY_RENAMED, false)
+        set(value) = prefs.edit { putBoolean(KEY_LEGACY_LATER_CATEGORY_RENAMED, value) }
+
     /**
      * The legacy single search switch. It is no longer written by search: the search scope has its own
      * [org.skepsun.kototoro.search.domain.SearchScopePrefs], which reads this value once when nothing is stored yet.
@@ -4093,6 +4098,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_EXTENSIONS_GRID = "extensions_grid"
         const val KEY_SHOW_BROKEN_SOURCES = "show_broken_sources"
         const val KEY_BROKEN_SOURCE_VISIBILITY_MIGRATED = "broken_source_visibility_migrated"
+        const val KEY_LEGACY_LATER_CATEGORY_RENAMED = "legacy_later_category_renamed"
         const val KEY_SEARCH_HIDE_EMPTY_SOURCES = "search_hide_empty_sources"
 
         // Tier 2: the persisted search scope, owned by the search page and the search overlay only.

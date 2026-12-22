@@ -68,6 +68,7 @@
     <string name="screenshots_block_nsfw">اجازه ندادن درصورت صحنه دار بودن</string>
     <string name="various_languages">زبان های مختلف</string>
     <string name="read_later">بعدا خواندن</string>
+    <string name="favourites_category_later">بعداً</string>
     <string name="text_feed_holder">چپترهای جدیدی که شما درحال خواندن هستید در اینجا نمایش داده می شوند</string>
     <string name="updates_feed_cleared">پاکسازی شد</string>
     <string name="protect_application">محافظت از برنامه</string>

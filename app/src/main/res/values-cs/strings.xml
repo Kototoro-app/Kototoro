@@ -380,6 +380,7 @@
     <string name="favourites_categories">Oblíbené kategorie</string>
     <string name="remove_category">Odstranit</string>
     <string name="read_later">Přečíst později</string>
+    <string name="favourites_category_later">Později</string>
     <string name="updates">Aktualizace</string>
     <string name="size_s">Velikost: %s</string>
     <string name="passwords_mismatch">Neodpovídající heslo</string>

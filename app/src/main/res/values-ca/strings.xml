@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">Els preferits per a adults estan amagats</string>
     <string name="favourites_hidden_adult_subtitle">Inhabiliteu «Amaga el contingut per a adults» a la configuració per mostrar-los</string>
     <string name="read_later">Llegir més tard</string>
+    <string name="favourites_category_later">Més tard</string>
     <string name="updates">Canvis</string>
     <string name="text_feed_holder">Els capítols nous del que esteu llegint es mostren aquí</string>
     <string name="search_results">Resultats de la cerca</string>

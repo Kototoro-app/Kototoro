@@ -299,6 +299,7 @@
     <string name="favourites_hidden_adult_title">પુખ્ત મનપસંદ છુપાયેલા છે</string>
     <string name="favourites_hidden_adult_subtitle">તેમને બતાવવા માટે સેટિંગ્સમાં \"પુખ્ત સામગ્રી છુપાવો\" અક્ષમ કરો</string>
     <string name="read_later">પછીથી વાંચો</string>
+    <string name="favourites_category_later">પછીથી</string>
     <string name="updates">અપડેટ્સ</string>
     <string name="text_feed_holder">તમે જે વાંચી રહ્યા છો તેના નવા પ્રકરણો અહીં દેખાશે</string>
     <string name="search_results">શોધ પરિણામો</string>

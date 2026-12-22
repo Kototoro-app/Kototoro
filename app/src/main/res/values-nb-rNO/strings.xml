@@ -96,6 +96,7 @@
     <string name="size_s">Størrelse: %s</string>
     <string name="search_results">Søkeresultater</string>
     <string name="read_later">Les senere</string>
+    <string name="favourites_category_later">Senere</string>
     <string name="favourites_category_empty">Tom kategori</string>
     <string name="all_favourites">Alle favoritter</string>
     <string name="done">Ferdig</string>

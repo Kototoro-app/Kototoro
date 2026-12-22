@@ -254,6 +254,7 @@
     <string name="all_favourites">அனைத்து பிடித்தவைகளும்</string>
     <string name="favourites_category_empty">வெற்று வகை</string>
     <string name="read_later">பின்னர் படியுங்கள்</string>
+    <string name="favourites_category_later">பின்னர்</string>
     <string name="updates">புதுப்பிப்புகள்</string>
     <string name="text_feed_holder">நீங்கள் படிக்கிறவற்றின் புதிய அத்தியாயங்கள் இங்கே காட்டப்பட்டுள்ளன</string>
     <string name="search_results">தேடல் முடிவுகள்</string>

@@ -302,6 +302,7 @@
     <string name="favourites_hidden_adult_title">Favorit diwasa didhelikake</string>
     <string name="favourites_hidden_adult_subtitle">Pateni \"Delikake konten diwasa\" ing setelan kanggo nampilake</string>
     <string name="read_later">Waca mengko</string>
+    <string name="favourites_category_later">Mengko</string>
     <string name="updates">Pembaruan</string>
     <string name="text_feed_holder">Bab anyar saka sing diwaca ditampilake ing kene</string>
     <string name="search_results">Asil panelusuran</string>
