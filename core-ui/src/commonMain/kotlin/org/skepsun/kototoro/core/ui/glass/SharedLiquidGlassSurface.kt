@@ -12,8 +12,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -75,6 +77,8 @@ fun SharedLiquidGlassSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val lensShape = (shape as? CachedGlassShape)?.original ?: shape
+    // Backdrop sets its clip in the placement layer, which only follows a morphing shape through a state read.
+    val currentShape by rememberUpdatedState(shape)
     val tuningScope = GlassTuningScope.fromRole(componentRole)
     val colors = MaterialTheme.colorScheme
     val isDark = colors.onBackground.luminance() > 0.5f
@@ -145,14 +149,17 @@ fun SharedLiquidGlassSurface(
                 .drawBackdrop(
                     backdrop = backdrop,
                     exportedBackdrop = exportedBackdrop,
-                    shape = { shape },
+                    shape = { currentShape },
                     effects = {
                         // lens() requires a CornerBasedShape or the kyant
                         // RoundedRectangularShape; guard so callers passing a
                         // plain RectangleShape (edge-to-edge top chrome) degrade
                         // to blur instead of crashing during composition.
                         val press = resolveGlassPressProgress(pressFeedbackEnabled, pressProgress.value)
-                        val lensParams = if (lensShape is CornerBasedShape || lensShape is RoundedRectangularShape) {
+                        val lensParams = if (
+                            lensShape is CornerBasedShape || lensShape is RoundedRectangularShape ||
+                            lensShape is LiquidPillsShape
+                        ) {
                             val lensBoost = 1f +
                                 tuning.value(tuningScope, GlassTuningParam.PRESS_LENS_STRENGTH) * press
                             val lensHeightDp = tuning.value(
@@ -202,19 +209,33 @@ fun SharedLiquidGlassSurface(
                         }
                         blur(tuning.value(tuningScope, GlassTuningParam.BLUR_RADIUS_DP).dp.toPx())
                         if (lensParams != null) {
-                            lens(
-                                refractionHeight = lensParams.refractionHeight,
-                                refractionAmount = lensParams.refractionAmount,
-                                depthEffect = tuning.isOn(tuningScope, GlassTuningParam.DEPTH_EFFECT),
-                                chromaticAberration = tuning.isOn(
-                                    tuningScope,
-                                    GlassTuningParam.CHROMATIC_ABERRATION,
-                                ) || (press > 0f && tuning.isOn(
-                                    tuningScope,
-                                    GlassTuningParam.PRESS_CHROMATIC_ABERRATION,
-                                )),
-                                saturation = if (vibrancy) GlassLensVibrancySaturation else 1f,
-                            )
+                            val depthEffect = tuning.isOn(tuningScope, GlassTuningParam.DEPTH_EFFECT)
+                            val chromaticAberration = tuning.isOn(
+                                tuningScope,
+                                GlassTuningParam.CHROMATIC_ABERRATION,
+                            ) || (press > 0f && tuning.isOn(
+                                tuningScope,
+                                GlassTuningParam.PRESS_CHROMATIC_ABERRATION,
+                            ))
+                            val lensSaturation = if (vibrancy) GlassLensVibrancySaturation else 1f
+                            if (lensShape is LiquidPillsShape) {
+                                liquidLens(
+                                    shape = lensShape,
+                                    refractionHeight = lensParams.refractionHeight,
+                                    refractionAmount = lensParams.refractionAmount,
+                                    depthEffect = depthEffect,
+                                    chromaticAberration = chromaticAberration,
+                                    saturation = lensSaturation,
+                                )
+                            } else {
+                                lens(
+                                    refractionHeight = lensParams.refractionHeight,
+                                    refractionAmount = lensParams.refractionAmount,
+                                    depthEffect = depthEffect,
+                                    chromaticAberration = chromaticAberration,
+                                    saturation = lensSaturation,
+                                )
+                            }
                         }
                     },
                     highlight = {
@@ -229,7 +250,7 @@ fun SharedLiquidGlassSurface(
                         val edgeStyle = resolveGlassHighlightStyle(
                             tuning.value(tuningScope, GlassTuningParam.HIGHLIGHT_STYLE).toInt(),
                             angle = GlassStaticHighlightAngleDeg,
-                        )
+                        ).let { if (lensShape is LiquidPillsShape) LiquidRimStyle(it, lensShape) else it }
                         when {
                             pressRimOn -> Highlight(
                                 style = edgeStyle,

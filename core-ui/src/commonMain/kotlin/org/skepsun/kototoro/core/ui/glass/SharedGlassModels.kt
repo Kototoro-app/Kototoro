@@ -141,6 +141,8 @@ private fun Shape.liquidLensCornerRadii(
             listOf(corners.topLeft, corners.topRight, corners.bottomRight, corners.bottomLeft)
         }
 
+        is LiquidPillsShape -> listOf(size.height / 2f)
+
         is CornerBasedShape -> {
             val maxRadius = size.minDimension / 2f
             val isLtr = layoutDirection == LayoutDirection.Ltr
