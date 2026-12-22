@@ -55,6 +55,13 @@ class DetailsPaneStateTest {
 
         assertFalse(state.isPaneSurfaceDragEnabled)
         assertFalse(state.isPaneTopBarDragEnabled)
+
+        // The dock tells the controls from a panel that is pulled down by this.
+        state.animateTo(CompactDetailsPaneAnchor.Full)
+        assertFalse(state.isPaneSurfaceDragEnabled)
+        state.hideGridSizeControls()
+        state.animateTo(CompactDetailsPaneAnchor.Collapsed)
+        assertTrue(state.isPaneSurfaceDragEnabled)
         scope.cancel()
     }
 

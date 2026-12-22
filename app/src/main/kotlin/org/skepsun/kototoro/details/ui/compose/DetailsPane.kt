@@ -378,6 +378,9 @@ internal fun DetailsPaneContent(
             chapterGridSizeValue = chapterGridSizeValue,
             pageThumbnailAspectRatio = pageThumbnailAspectRatio,
             isPageThumbnailsFitPreview = isPageThumbnailsFitPreview,
+            chapterQuery = chapterQuery,
+            isChapterSearchAnimated = isMotionEnabled,
+            onChapterQueryChange = onChapterQueryChange,
             onChapterSearchToggle = onChapterSearchToggle,
             onToggleChaptersReversed = onToggleChaptersReversed,
             onToggleChaptersGrid = onToggleChaptersGrid,
@@ -506,7 +509,8 @@ internal fun DetailsPaneContent(
                                     detailsPaneState = if (showCollapsedHandle) detailsPaneState else null,
                                     pageThumbnailAspectRatio = pageThumbnailAspectRatio,
                                     chapterQuery = chapterQuery,
-                                    isChapterSearchVisible = isChapterSearchVisible,
+                                    // Everywhere else the search bar opens in the row above the panel.
+                                    isChapterSearchVisible = isChapterSearchVisible && isTv,
                                     onChapterQueryChange = onChapterQueryChange,
                                     onChapterSelectionStateChange = detailsPaneState::onChapterSelectionStateChanged,
                                     onSelectedTabIdChange = { tabId ->
