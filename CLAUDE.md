@@ -213,7 +213,7 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   Cookie 删除 RPC 确认目标消失后返回，最长等 2 秒，超时明确报错。
   桌面 Session 显式启用 cf-mitigated GET/HEAD 人工交互，确认后共享 Cookie 并只重试一次；超时/取消
   释放窗口，JSONL 平台默认关闭。SDK 私有 client/cloudflareClient Lazy 委托绑定集中在固定版本 adapter，
-  保留原 CloudflareInterceptor 实例，在其后接桌面验证与响应保护，避免触发 server-only handler；
+  保留原 CloudflareInterceptor 实例，在其后接桌面验证与响应保护，并用网络拦截器 `SdkChallengeShield` 对 SDK 藏起挑战响应（扩展把它挪到末尾时也有效，#1141），避免触发 server-only handler；
   保留 SDK 客户端其他配置，升级须重验私有 ABI。
   完整 WebView API/真实挑战/代表源仍待；资源/系统服务明确 unsupported，HTTP cache 仍在 SDK 临时目录。
   默认 Android/source-host 发行不含第三方 API；Windows 预览锁定 29 个选入外部 JAR，拒绝

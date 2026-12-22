@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.compat
 
+import com.sun.net.httpserver.HttpServer
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.network.cloudflare.ClearanceSolver
 import java.io.File
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -135,5 +137,60 @@ class DesktopChallengeInterceptorTest {
             assertEquals(1, requests)
             assertNull(owner.pending.value)
         }
+    }
+
+    @Test
+    fun `a Cloudflare 403 is verified even when the extension moves the SDK interceptor below ours`() {
+        // keiyoushi's KeiSource moves the SDK interceptor to the end of its derived client (#1141). The shield is a
+        // network interceptor, so it still sits below it and the SDK handler never reaches its server-only path.
+        var challenged = true
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            val body = (if (challenged) "challenge" else "content").toByteArray()
+            if (challenged) exchange.responseHeaders.add("Server", "cloudflare")
+            exchange.sendResponseHeaders(if (challenged) 403 else 200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val url = "http://127.0.0.1:${server.address.port}/"
+            for (solvable in listOf(true, false)) challenges().use { owner ->
+                challenged = true
+                val solves = AtomicInteger()
+                val solver = ClearanceSolver { solves.incrementAndGet(); challenged = !solvable; solvable }
+                val client = OkHttpClient.Builder()
+                    .addInterceptor(DesktopChallengeInterceptor(owner, guardSdkHandler = true, solver = solver))
+                    .addInterceptor(eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor { })
+                    .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("X-Source", "1").build()) }
+                    .addNetworkInterceptor(SdkChallengeShield)
+                    .build()
+                if (solvable) {
+                    client.newCall(Request.Builder().url(url).build()).execute().use {
+                        assertEquals(200, it.code)
+                        assertEquals("content", it.body.string())
+                        assertNull(it.header(SdkChallengeShield.HIDDEN_SERVER_HEADER))
+                    }
+                } else {
+                    val failure = assertThrows(IOException::class.java) {
+                        client.newCall(Request.Builder().url(url).build()).execute().close()
+                    }
+                    assertEquals("Source access denied: HTTP 403", failure.message)
+                    assertNull(failure.cause, "the SDK handler must not have run")
+                }
+                assertEquals(1, solves.get())
+                assertNull(owner.pending.value)
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `the shield leaves other responses alone and restore is a no-op without its header`() {
+        val plain = Response.Builder().request(Request.Builder().url("https://fixture.invalid/").build())
+            .protocol(Protocol.HTTP_1_1).code(404).message("missing").header("Server", "cloudflare")
+            .body("x".toResponseBody()).build()
+        assertSame(plain, SdkChallengeShield.restore(plain))
+        assertEquals("cloudflare", plain.header("Server"))
     }
 }
