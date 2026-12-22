@@ -3059,6 +3059,8 @@
     <string name="extension_install_behavior_batch_title">Apply to all sources</string>
     <string name="extension_install_behavior_per_source">Per-source configuration</string>
     <string name="extension_install_behavior_sheet_summary">Choose how to handle extension sources when installing or importing</string>
+    <string name="sideload_system_apk_updates">Sideload updates for system APK extensions</string>
+    <string name="sideload_system_apk_updates_summary">Update installed APK extensions through the app-managed local copy instead of the system installer. Only updates apply; the system copy is kept and signature verification must pass.</string>
     <string name="update_extension">Update</string>
     <string name="update_all_extensions">Update all</string>
     <string name="cancel_update_all_extensions">Cancel update all</string>

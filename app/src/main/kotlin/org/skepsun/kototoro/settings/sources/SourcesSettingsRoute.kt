@@ -77,6 +77,9 @@ fun SourcesSettingsRoute(
     val extensionInstallPolicies = settings.observeAsState(AppSettings.KEY_EXTENSION_INSTALL_POLICIES) {
         extensionInstallPolicies
     }.value
+    val isSideloadSystemApkUpdatesEnabled = settings.observeAsState(
+        AppSettings.KEY_SIDELOAD_SYSTEM_APK_UPDATES,
+    ) { isSideloadSystemApkUpdatesEnabled }.value
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var sourceOrder by remember { mutableStateOf<List<org.skepsun.kototoro.core.ui.compose.ReorderItem>?>(null) }
@@ -136,6 +139,7 @@ fun SourcesSettingsRoute(
         isMirrorSwitchingEnabled = isMirrorSwitchingEnabled,
         isHandleLinksEnabled = isLinksEnabled,
         extensionInstallBehaviors = extensionInstallBehaviors,
+        isSideloadSystemApkUpdatesEnabled = isSideloadSystemApkUpdatesEnabled,
     )
 
     SourcesSettingsScreen(
@@ -224,6 +228,7 @@ fun SourcesSettingsRoute(
                 policy = policy,
             )
         },
+        onSideloadSystemApkUpdatesChange = { settings.isSideloadSystemApkUpdatesEnabled = it },
     )
 }
 

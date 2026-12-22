@@ -3077,6 +3077,8 @@
     <string name="extension_install_behavior_batch_title">批量统一设置</string>
     <string name="extension_install_behavior_per_source">按源类型设置</string>
     <string name="extension_install_behavior_sheet_summary">设置安装或导入各类型扩展源插件时的默认处理行为</string>
+    <string name="sideload_system_apk_updates">系统 APK 扩展更新时使用侧载</string>
+    <string name="sideload_system_apk_updates_summary">更新已安装的 APK 扩展时，使用应用内管理的本地副本侧载安装，不再打开系统安装器。仅在更新时生效，系统副本会保留，且必须通过签名校验。</string>
     <string name="installed">已安装</string>
     <string name="installed_extension">已安装</string>
     <string name="installed_repo_label">已安装</string>

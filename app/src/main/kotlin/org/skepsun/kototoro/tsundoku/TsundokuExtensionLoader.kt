@@ -83,9 +83,18 @@ class TsundokuExtensionLoader @Inject constructor(
         injektBridge.get().initialize()
 
         val pkgManager = context.packageManager
-        val pkgInfo = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
-            ?: LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(context, pkgManager, SPEC.ecosystemDir, packageName)
-            ?: return@withContext null
+        val installed = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
+        val local = LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(
+            context,
+            pkgManager,
+            SPEC.ecosystemDir,
+            packageName,
+        )
+        val pkgInfo = ExternalApkCandidateResolver.resolve(
+            installed = listOfNotNull(installed),
+            local = listOfNotNull(local),
+            mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+        ).firstOrNull() ?: return@withContext null
 
         when (TachiyomiApkClassifier.classify(pkgInfo, SPEC)) {
             TachiyomiApkClassification.Extension -> loadExtension(context, pkgInfo)

@@ -817,6 +817,7 @@ class SettingsSearchHelper @Inject constructor(
         listOf(
             "jar_priority_order" to R.string.jar_priority_order_title,
             "extension_install_behavior" to R.string.extension_install_behavior,
+            "sideload_system_apk_updates" to R.string.sideload_system_apk_updates,
         ).forEach { (key, titleRes) ->
             result.add(
                 SettingsItem(

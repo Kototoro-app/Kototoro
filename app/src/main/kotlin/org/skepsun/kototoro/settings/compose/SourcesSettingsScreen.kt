@@ -49,6 +49,7 @@ data class SourcesSettingsUiState(
     val isMirrorSwitchingEnabled: Boolean,
     val isHandleLinksEnabled: Boolean,
     val extensionInstallBehaviors: List<ExtensionInstallBehaviorItem>,
+    val isSideloadSystemApkUpdatesEnabled: Boolean,
 )
 
 enum class AdultContentFilterTarget {
@@ -89,6 +90,7 @@ fun SourcesSettingsScreen(
     onHandleLinksEnabledChange: (Boolean) -> Unit,
     onExtensionInstallPolicyChange: (String, ExtensionInstallPolicy) -> Unit,
     onBatchSetExtensionInstallPolicy: (ExtensionInstallPolicy) -> Unit,
+    onSideloadSystemApkUpdatesChange: (Boolean) -> Unit,
     onReorderSourcesClick: () -> Unit = {},
 ) {
     val adultContentFilterOptions = listOf(
@@ -146,6 +148,8 @@ fun SourcesSettingsScreen(
                 title = remoteSourcesTitle,
                 installIcon = painterResource(R.drawable.ic_extension),
                 contentPadding = contentPadding,
+                isSideloadSystemApkUpdatesEnabled = state.isSideloadSystemApkUpdatesEnabled,
+                onSideloadSystemApkUpdatesChange = onSideloadSystemApkUpdatesChange,
             )
         } else SourcesSettingsContent(
             state = SourcesSettingsContentState(

@@ -41,6 +41,7 @@ private inline fun <T> Flow<List<T>>.mapInstalledExtensionEntries(
     crossinline languageOf: (T) -> String,
     crossinline isNsfwOf: (T) -> Boolean,
     crossinline sourceNamesOf: (T) -> List<String>,
+    crossinline isManagedLocalOf: (T) -> Boolean = { false },
 ): Flow<List<InstalledExtensionEntry>> {
     return map { list ->
         list.map { ext ->
@@ -53,6 +54,7 @@ private inline fun <T> Flow<List<T>>.mapInstalledExtensionEntries(
                 lang = languageOf(ext),
                 isNsfw = isNsfwOf(ext),
                 sourceNames = sourceNamesOf(ext),
+                isManagedLocal = isManagedLocalOf(ext),
             )
         }
     }
@@ -175,6 +177,7 @@ internal fun observeMihonInstalledExtensionEntries(
         languageOf = { it.lang },
         isNsfwOf = { it.isNsfw },
         sourceNamesOf = { ext -> ext.sources.map { it.name } },
+        isManagedLocalOf = { it.isManagedLocal },
     )
 }
 
@@ -190,6 +193,7 @@ internal fun observeAniyomiInstalledExtensionEntries(
         languageOf = { it.lang },
         isNsfwOf = { it.isNsfw },
         sourceNamesOf = { ext -> ext.sources.map { it.name } },
+        isManagedLocalOf = { it.isManagedLocal },
     )
 }
 
@@ -205,6 +209,7 @@ internal fun observeIReaderInstalledExtensionEntries(
         languageOf = { ext -> ext.sources.map { it.lang }.selectExtensionLanguageCode() },
         isNsfwOf = { it.isNsfw },
         sourceNamesOf = { ext -> ext.sources.map { it.name } },
+        isManagedLocalOf = { it.isManagedLocal },
     )
 }
 

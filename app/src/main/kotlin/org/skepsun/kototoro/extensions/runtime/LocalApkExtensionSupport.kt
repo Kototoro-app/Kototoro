@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 object LocalApkExtensionSupport {
 
@@ -12,12 +14,22 @@ object LocalApkExtensionSupport {
 
     private val archiveIndexes = LocalArchivePackageIndex()
 
+    private fun managedExtensionsDirOrNull(context: Context, ecosystem: String): File? {
+        val base = context.filesDir ?: return null
+        if (base.path.isNullOrEmpty()) return null
+        return File(File(base, EXTENSIONS_DIR), ecosystem)
+    }
+
     fun getManagedExtensionsDir(context: Context, ecosystem: String): File {
-        return File(File(context.filesDir, EXTENSIONS_DIR), ecosystem).apply { mkdirs() }
+        val directory = managedExtensionsDirOrNull(context, ecosystem)
+            ?: throw IOException("Application files directory is unavailable")
+        directory.mkdirs()
+        return directory
     }
 
     fun findLocalApkFiles(context: Context, ecosystem: String): List<File> {
-        val children = getManagedExtensionsDir(context, ecosystem).listFiles().orEmpty()
+        val root = managedExtensionsDirOrNull(context, ecosystem) ?: return emptyList()
+        val children = root.listFiles().orEmpty()
         val directApks = children.filter { it.isFile && it.extension.equals("apk", ignoreCase = true) }
         val nestedApks = children.filter { it.isDirectory }.mapNotNull { dir ->
             val preferred = File(dir, "${dir.name}.apk")
@@ -44,7 +56,7 @@ object LocalApkExtensionSupport {
         ecosystem: String,
         packageName: String,
     ): PackageInfo? {
-        val root = getManagedExtensionsDir(context, ecosystem)
+        val root = managedExtensionsDirOrNull(context, ecosystem) ?: return null
         // Managed APKs are stored as `<package>.apk` or `<package>/<package>.apk`, so the usual lookup
         // needs a single archive parse instead of a walk over every archive of the ecosystem.
         directApkCandidates(root, packageName).firstNotNullOfOrNull { apkFile ->
@@ -128,12 +140,86 @@ object LocalApkExtensionSupport {
         packageName: String,
         sourceFile: File,
     ): File {
+        if (!sourceFile.isFile) {
+            throw IOException("Downloaded extension APK is missing: $sourceFile")
+        }
         val managedRoot = getManagedExtensionsDir(context, ecosystem)
         val targetDir = File(managedRoot, packageName).apply { mkdirs() }
         val targetFile = File(targetDir, "$packageName.apk")
-        sourceFile.copyTo(targetFile, overwrite = true)
-        targetFile.setReadOnly()
+        replaceManagedApkAtomically(sourceFile, targetFile)
+        // Older archives may live directly under the ecosystem directory (for example an IReader
+        // repository id copied in by hand). The new nested archive is the authoritative managed copy.
+        val directArchive = File(managedRoot, "$packageName.apk")
+        if (directArchive.exists() && directArchive.absoluteFile != targetFile.absoluteFile) {
+            directArchive.setWritable(true)
+            directArchive.delete()
+        }
+        archiveIndexes.invalidate(ecosystem)
+        invalidateLoadCache(context, ecosystem, packageName)
         return targetFile
+    }
+
+    /**
+     * Replaces [targetFile] only after the complete new archive was written next to it. The previous
+     * archive is moved aside and restored if the replacement fails, so a failed update never leaves a
+     * partial APK or loses the working managed copy.
+     */
+    internal fun replaceManagedApkAtomically(sourceFile: File, targetFile: File): File {
+        val directory = targetFile.parentFile
+            ?: throw IOException("Managed APK has no parent directory: $targetFile")
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            throw IOException("Unable to create managed APK directory: $directory")
+        }
+        val tempFile = File(directory, "${targetFile.name}.tmp")
+        val backupFile = File(directory, "${targetFile.name}.bak")
+        deleteWritable(tempFile)
+        deleteWritable(backupFile)
+
+        try {
+            FileOutputStream(tempFile).use { output ->
+                sourceFile.inputStream().use { input -> input.copyTo(output) }
+                output.fd.sync()
+            }
+            tempFile.setLastModified(sourceFile.lastModified())
+            tempFile.setReadOnly()
+
+            val hadPrevious = targetFile.exists()
+            if (hadPrevious && !targetFile.renameTo(backupFile)) {
+                throw IOException("Unable to back up managed APK: $targetFile")
+            }
+            if (!tempFile.renameTo(targetFile)) {
+                if (hadPrevious && backupFile.exists()) {
+                    restoreBackup(backupFile, targetFile)
+                }
+                throw IOException("Unable to install managed APK: $targetFile")
+            }
+            deleteWritable(backupFile)
+            return targetFile
+        } catch (error: Throwable) {
+            deleteWritable(tempFile)
+            if (!targetFile.exists() && backupFile.exists()) {
+                restoreBackup(backupFile, targetFile)
+            }
+            if (error is IOException) {
+                throw error
+            }
+            throw IOException("Unable to store managed APK: $targetFile", error)
+        }
+    }
+
+    private fun restoreBackup(backupFile: File, targetFile: File) {
+        backupFile.setWritable(true)
+        if (backupFile.renameTo(targetFile)) {
+            return
+        }
+        backupFile.copyTo(targetFile, overwrite = true)
+        deleteWritable(backupFile)
+    }
+
+    private fun deleteWritable(file: File) {
+        if (!file.exists()) return
+        file.setWritable(true)
+        file.delete()
     }
 
     fun isManagedLocalPackage(
@@ -144,7 +230,8 @@ object LocalApkExtensionSupport {
         if (sourcePath.isNullOrBlank()) {
             return false
         }
-        return File(sourcePath).isWithin(getManagedExtensionsDir(context, ecosystem))
+        val root = managedExtensionsDirOrNull(context, ecosystem) ?: return false
+        return File(sourcePath).isWithin(root)
     }
 
     fun deleteManagedLocalPackage(
@@ -152,7 +239,7 @@ object LocalApkExtensionSupport {
         ecosystem: String,
         packageName: String,
     ): Boolean {
-        val root = getManagedExtensionsDir(context, ecosystem)
+        val root = managedExtensionsDirOrNull(context, ecosystem) ?: return false
         // The archive name is not always the package name: IReader repositories store APKs under their
         // `ireader-<lang>-<name>` id while the archive declares `ireader.<name>.<lang>`, and APKs copied in by
         // hand keep their own file names. Match the parsed package too, or the delete finds nothing and falls
@@ -163,8 +250,25 @@ object LocalApkExtensionSupport {
         managedDeletionTargets(root, packageName, archives).forEach { target ->
             deleted = (if (target.isDirectory) target.deleteRecursively() else target.delete()) || deleted
         }
-        File(File(context.codeCacheDir, LOAD_CACHE_DIR), "$ecosystem-$packageName.apk").delete()
+        val cacheNames = buildSet {
+            add(packageName)
+            archives.forEach { (file, archivePackage) ->
+                if (archivePackage == packageName || file.nameWithoutExtension.equals(packageName, ignoreCase = true)) {
+                    add(archivePackage)
+                    add(file.nameWithoutExtension)
+                }
+            }
+        }
+        cacheNames.forEach { name -> invalidateLoadCache(context, ecosystem, name) }
+        archiveIndexes.invalidate(ecosystem)
         return deleted
+    }
+
+    fun invalidateLoadCache(context: Context, ecosystem: String, packageName: String) {
+        val cacheDir = context.codeCacheDir ?: return
+        if (cacheDir.path.isNullOrEmpty()) return
+        val targetFile = File(File(cacheDir, LOAD_CACHE_DIR), "$ecosystem-$packageName.apk")
+        deleteWritable(targetFile)
     }
 
     /** Files and per-package directories under [root] that hold [packageName], by archive name or parsed package. */

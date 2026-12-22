@@ -1059,6 +1059,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_LOCAL_APK_HOT_RELOAD, false)
         set(value) = prefs.edit { putBoolean(KEY_LOCAL_APK_HOT_RELOAD, value) }
 
+    /**
+     * Updates of system-installed APK extensions use the app-managed local APK flow instead of the system installer.
+     * Only updates of already-installed APK extensions are affected; the system copy is kept and validated.
+     */
+    var isSideloadSystemApkUpdatesEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SIDELOAD_SYSTEM_APK_UPDATES, false)
+        set(value) = prefs.edit { putBoolean(KEY_SIDELOAD_SYSTEM_APK_UPDATES, value) }
+
     var lnReaderRepoUrls: Set<String>
         get() = prefs.getStringSet(KEY_LNREADER_REPOS, null) ?: emptySet()
         set(value) = prefs.edit { putStringSet(KEY_LNREADER_REPOS, value) }
@@ -3851,6 +3859,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_STRICT_EXTENSION_LANGUAGE_FILTER = "strict_extension_language_filter"
         const val KEY_EXTENSION_INSTALL_POLICIES = "extension_install_policies"
         const val KEY_LOCAL_APK_HOT_RELOAD = "local_apk_hot_reload"
+        const val KEY_SIDELOAD_SYSTEM_APK_UPDATES = "sideload_system_apk_updates"
         const val KEY_GITHUB_MIRROR = "github_mirror"
         const val KEY_APP_UPDATE_MIRROR = "app_update_mirror"
         const val KEY_GITHUB_MIRROR_SYNC_URL = "github_mirror_sync_url"
