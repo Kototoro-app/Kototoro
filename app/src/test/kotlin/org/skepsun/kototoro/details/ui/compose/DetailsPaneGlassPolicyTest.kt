@@ -121,4 +121,17 @@ class DetailsPaneGlassPolicyTest {
             assertFalse(shouldCacheWideSummary(hasContentBackdrop = true, showSummaryCards = false, glassRoute = route))
         }
     }
+
+    @Test
+    fun `chapter motion yields to reduced effects e-ink television and disabled animations`() {
+        fun enabled(reduced: Boolean = false, eInk: Boolean = false, scale: Float = 1f, tv: Boolean = false) =
+            chapterPanelMotionEnabled(reducedEffects = reduced, eInk = eInk, animatorScale = scale, isTv = tv)
+
+        assertTrue(enabled())
+        assertTrue(enabled(scale = 0.5f))
+        assertFalse(enabled(reduced = true))
+        assertFalse(enabled(eInk = true))
+        assertFalse(enabled(scale = 0f))
+        assertFalse(enabled(tv = true))
+    }
 }

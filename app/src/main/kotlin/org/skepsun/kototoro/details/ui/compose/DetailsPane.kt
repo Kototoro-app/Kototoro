@@ -2,6 +2,9 @@ package org.skepsun.kototoro.details.ui.compose
 
 
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -34,8 +38,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.compose.currentAnimatorScale
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
+import org.skepsun.kototoro.core.ui.chapters.CHAPTER_ENTRANCE_TOTAL_MILLIS
+import org.skepsun.kototoro.core.ui.chapters.ChapterDirectoryMotion
+import org.skepsun.kototoro.core.ui.chapters.ChapterEdgeBlur
+import org.skepsun.kototoro.core.ui.chapters.LocalChapterDirectoryMotion
 import org.skepsun.kototoro.core.ui.chapters.LocalChapterDirectoryMeasureHeightFractionProvider
 import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.Backdrop
@@ -45,6 +56,7 @@ import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassBottomBarContainer
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
@@ -117,6 +129,60 @@ internal fun shouldCacheWideSummary(
     showSummaryCards: Boolean,
     glassRoute: GlassSurfaceRoute,
 ): Boolean = hasContentBackdrop && showSummaryCards && glassRoute == GlassSurfaceRoute.Live
+
+private const val CHAPTER_ENTRANCE_REMAINING_WAY = 0.3f
+
+internal fun chapterPanelMotionEnabled(
+    reducedEffects: Boolean,
+    eInk: Boolean,
+    animatorScale: Float,
+    isTv: Boolean,
+): Boolean = !reducedEffects && !eInk && !isTv && animatorScale > 0f
+
+/** Whether the pane has covered most of its way from the dock to its half open position. */
+private fun DetailsPaneState.isArriving(): Boolean =
+    translationY - hoveredOffsetPx <= (collapsedOffsetPx - hoveredOffsetPx) * CHAPTER_ENTRANCE_REMAINING_WAY
+
+/** [paneState] is null for the side pane, which is always open and ends where its list ends. */
+@Composable
+private fun rememberChapterPanelMotion(
+    enabled: Boolean,
+    panelVisible: Boolean,
+    paneState: DetailsPaneState?,
+): ChapterDirectoryMotion? {
+    // A panel that is already open, for example after returning from the reader, does not play its entrance again.
+    val entrance = remember { Animatable(if (panelVisible) CHAPTER_ENTRANCE_TOTAL_MILLIS.toFloat() else 0f) }
+    val prefs = LocalGlassPrefs.current
+    val blurRadius = immersiveEdgeBlurRadius()
+    // The same radius and switches as the main tabs' immersive edges.
+    val edgeBlur = ChapterEdgeBlur(
+        top = if (prefs?.isTopImmersiveEdgeEnabled ?: true) blurRadius else 0.dp,
+        bottom = if (prefs?.isBottomImmersiveEdgeEnabled ?: false) blurRadius else 0.dp,
+    )
+    val motion = remember(enabled, paneState, edgeBlur) {
+        if (!enabled) return@remember null
+        ChapterDirectoryMotion(
+            // Measured from the open position, because the host caps a pane that asks for more than its own height.
+            hiddenBottomPx = { paneState?.let { it.translationY - it.fullOffsetPx } ?: 0f },
+            entranceMillis = { entrance.value },
+            edgeBlur = edgeBlur,
+        )
+    }
+    LaunchedEffect(panelVisible, motion) {
+        val end = CHAPTER_ENTRANCE_TOTAL_MILLIS.toFloat()
+        when {
+            !panelVisible -> entrance.snapTo(0f)
+            motion == null -> entrance.snapTo(end)
+            entrance.value < end -> {
+                // Chapters set off while the panel is arriving. On its way up the two movements would compete, and the
+                // first opening may not even have composed its chapters by then.
+                snapshotFlow { motion.hasChapters && (paneState == null || paneState.isArriving()) }.first { it }
+                entrance.animateTo(end, tween(CHAPTER_ENTRANCE_TOTAL_MILLIS, easing = LinearEasing))
+            }
+        }
+    }
+    return motion
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -278,6 +344,18 @@ internal fun DetailsPaneContent(
     val measureHeightFractionProvider = remember(panelVisibleState, revealStageState) {
         { compactChapterPanelMeasureHeightFraction(revealStageState.intValue, panelVisibleState.value) }
     }
+    val isTv = LocalUiPresentationConfig.current.isTv
+    val isMotionEnabled = chapterPanelMotionEnabled(
+        reducedEffects = bottomBarGlassPrefs.isReducedVisualEffectsEnabled,
+        eInk = settings.isEInkModeEnabled,
+        animatorScale = currentAnimatorScale(),
+        isTv = isTv,
+    )
+    val chapterMotion = rememberChapterPanelMotion(
+        enabled = isMotionEnabled,
+        panelVisible = panelVisible,
+        paneState = detailsPaneState.takeIf { showCollapsedHandle },
+    )
     val actionsRow: @Composable (Modifier) -> Unit = { actionsModifier ->
         DetailsPaneActionsRow(
             modifier = actionsModifier,
@@ -387,6 +465,7 @@ internal fun DetailsPaneContent(
                 ) return@GlassSurface
                 CompositionLocalProvider(
                     LocalChapterDirectoryMeasureHeightFractionProvider provides measureHeightFractionProvider,
+                    LocalChapterDirectoryMotion provides chapterMotion,
                 ) {
                     Box(
                         modifier = Modifier
