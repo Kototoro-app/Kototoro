@@ -9612,3 +9612,42 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   在真机数据库副本上重放：MATO 11→0、保护同伴 13→0（通知各少一条），读计数尾部第 3 新章 11→2；repair 在 219 条 track /
   86 个角标的真实库上改了 31 行、清掉 4 个角标。`IosProductTest.novelChaptersDownloadButVideoIsRefused` 是视频下载
   落地后失效的旧断言（干净工作树同样失败），与本次改动无关。
+
+## 217. iOS：IReader 扩展接入嵌入式 JVM（2026-12-22）
+
+- 新模块 `source-ireader`（JVM）：用 IReader 官方 `source-api` 1.5.1 的 desktop 变体加载 dex-convert 转换后的 IReader APK，
+  实现 core-source `SourceRuntime`——列表（第一个 listing 为热门、第二个为最新）、`Filter.Title` 搜索、详情、分页章节
+  （`ChaptersPageInfo` 按 key 合并，失败回退 `getChapterList`）、章节正文（`Text` 原样或转义成 `<p>`，`ImageUrl` 转 `<img>`）。
+  ID 规则与 Android 相同：`IREADER_<source.id>`，作品/章节 id 为 `key.hashCode()`；相对 key 按作品 URL 解析。
+  Android 继续用 `app/ireader` 自己的实现（其中出错时返回空列表，这里改为把错误交给协议层）。
+- HTTP：`IReaderHttpClients` 用宿主的 OkHttp client 作 Ktor OkHttp 引擎（iOS 上即 Mobile API 的 client、Cookie 与挑战拦截器），
+  保留 Android 的 `{N}` 占位改写；偏好经 `SourcePreferences` 持久化（`ireader_<package>`）。
+- 识别与安装：`ApkManifest.isIReaderExtension`（`<uses-feature android:name="ireader"/>`），source-host 的
+  `IReaderJarInspector` 读转换后的文本清单；安装时自动识别为 `IREADER`，记录进 `installed.json` 的 `plugins`
+  （`SourceHostPlugin` 新增可选的 `ecosystem`/`displayName`/`versionName`/`isAdult`），列表/卸载/图标接口按插件处理。
+  `MihonIosPlatform` 把 IREADER 插件交给 `IReaderHostRuntimes`，其余仍由 parser-host 承担，用 `combineSourceHostRuntimes`
+  合成路由与增量更新。
+- 两个兼容问题：①DEX 的 `invoke-static` 不记录目标是否接口，dex2jar 一律写 Methodref，Kotlin 接口的 `fetch$default`
+  静态方法在 JVM 上抛 `IncompatibleClassChangeError`（ART 接受）；`IReaderClassLoader` 加载时用 ASM 把指向接口的
+  静态调用改成 InterfaceMethodref（NovelBin 等用到 BrowserEngine 的扩展因此可用）。②旧仓库（`repo` 分支，v1.x）的扩展
+  编译自 jsoup 时代的 API，与 1.5.1 的 ksoup 不兼容（`ClassCastException`）；当前仓库是 `repov2` 分支（v2.x，ksoup）。
+- 仓库：`decodeLegacyExtensionIndex` 认出 IReader 行（`apk` 以 `ireader-` 开头且没有 `sources`），用行上的 `id/lang/name`
+  合成唯一来源（`NOVEL`），图标按 `icon/<apk 去掉 .apk>.png`，`nsfw` 接受布尔值。iOS `IosRepositories` 支持 `IREADER`
+  仓库与来源键，`ecosystemOf` 识别 `IREADER_`，自定义空间增加 `IREADER` 来源类型。
+- iOS 界面：`ExtensionEcosystem.ireader`（标题 IReader、`books.vertical`、说明“小说来源”）进入仓库类型选择、扩展管理与图标颜色；
+  浏览页增加「IReader 小说」分组，来源选择器增加 IReader 芯片；扩展图标从插件 JAR 读取（`ExtensionArtifacts.package`）。
+  正文走既有的原生 `NovelReaderView`。新增文案 `IReader 小说` 已加入 `Localizable.xcstrings`（en / zh-Hant）。
+- 预览：`stage-mihon-preview.py` 增加按提交固定的 FreeWebNovel v2.21（`IREADER` 插件），`probe-jvm-preview.py` 按 IREADER 分组。
+  依赖随 `mihon-ios-compat:stagePreview` 进入 classpath：source-api-desktop、ksoup、kermit、kotlinx-datetime、gson 与
+  ktor 3.5.0（content-negotiation / serialization 仍是 source-api 依赖的 3.3.2）；koin 与 OkHttp 用 Mobile API 的副本。
+- 验证：`:source-ireader:test`（fixture 扩展 + MockWebServer 6 例、ClassLoader 修复 1 例）；真实 APK
+  （`-PrealIReaderApkDirectory`、`-PireaderOnline`，repov2 的 6 个扩展）全部转换、识别并构造，来源 ID 与仓库索引一致；
+  FreeWebNovel、NovelBin、Quanben 完成 列表→详情→第一章正文。NovelFull（扩展解析页码失败）、RoyalRoad（403/空列表）、
+  Ixdzs8（站点返回 HTML 而非 JSON）的失败在扩展/站点侧。Mac JVM 探针（`probe-jvm-preview.py`，与 iOS 相同的 Mobile API
+  classpath 和 `MihonIosPlatform`）：`IREADER_3970612267773145070 NOVEL list=20 title='Shadow Slave' chapters=3277 text=11553chars OK`。
+  `:core-source:jvmTest`（解码/识别）、`:source-host:test --tests *SourceHostSessionTest`、`:dex-convert:test --tests ApkManifestTest`、
+  `:mihon-ios-compat:compileKotlin`、`:ios-shared:compileKotlinIosSimulatorArm64`/`compileTestKotlinIosSimulatorArm64` 与
+  模拟器 `xcodebuild … build` 均通过。
+- 未做：桌面（`desktop-app`）尚未接入 IReader；IReader 筛选控件（除标题外）与 `getRelated` 留待后续。
+  `HttpClientsInterface.browser` 的类型是 source-api 的 final `BrowserEngine`，只能用它 desktop 版的纯 HTTP 实现——
+  它自建 OkHttp client，不经过宿主的 Cookie/代理/挑战拦截器，也没有真实 WebView；需要浏览器渲染的扩展在 iOS 上不可用。

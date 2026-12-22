@@ -237,6 +237,13 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
 - `parser-host/` - JVM 上加载 kototoro-parsers / kotatsu-parsers / UMA（Tsuki）插件 JAR：子优先 classloader、
   宿主共享 ABI、`ParserSourceRuntime`（OFFSET 分页、小说 `getChapterContent`）；真实插件用 `-PkototoroParsersJar`、
   `-PdexPluginJar`、`-PparserHostOnline` 选择性验证。
+- `source-ireader/` - JVM 上运行 IReader 扩展（dex-convert 转换后的 APK，按 `ireader` uses-feature 识别）：IReader
+  `source-api` 的 desktop 变体（Java 21 字节码）+ Ktor OkHttp 引擎，复用宿主 OkHttp client；`IReaderSourceRuntime`
+  实现列表/最新/热门、搜索、详情、分页章节与章节正文，ID 规则同 Android（`IREADER_<source.id>`、`key.hashCode()`）；
+  `IReaderClassLoader` 在加载时把 dex2jar 写成 Methodref 的接口静态调用改回 InterfaceMethodref；插件以
+  `ecosystem = "IREADER"` 存在 source-host 的 `plugins` 里，由 `combineSourceHostRuntimes` 与 parser 插件并列。iOS 已接入
+  （`mihon-ios-compat`），桌面未接；Android 仍用 `app/ireader` 自己的实现。测试 JDK 默认 21（`-PireaderTestJdk`），
+  真实 APK 用 `-PrealIReaderApkDirectory`（加 `-PireaderOnline` 联网）验证，见 iOS 计划 §217。
 - `community-indexer/` - 社区评分/评论的 Nostr 索引器（JVM，`application`，不随应用发布）：
   - 从中继拉取带 `org.kototoro` 标签的事件，存进 `Kototoro-app/community-index` 的 `archive` 分支；
   - 再从完整存档重建静态快照，发布到该仓库的 Pages（`https://kototoro-app.github.io/community-index/v1/manifest.json`）。
