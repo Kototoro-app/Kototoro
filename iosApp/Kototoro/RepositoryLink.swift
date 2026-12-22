@@ -49,6 +49,13 @@ struct RepositoryLink {
         return trimmed.count <= 64 && trimmed.range(of: "^[A-Za-z0-9!]{2,}$", options: .regularExpression) != nil
     }
 
+    /// Whether [text] should be looked up through Cloudstream's link shorteners: only when the user chose the
+    /// Cloudstream type. Elsewhere (including automatic detection) a bare word is a typo, and sending it to a
+    /// third-party shortener would leak what was typed and keep the user waiting on two timeouts.
+    static func resolvesCloudstreamShortcode(_ text: String, kind: String) -> Bool {
+        kind == "CLOUDSTREAM" && isCloudstreamShortcode(text)
+    }
+
     /// A direct index may have a custom name. Folder imports retain the existing bounded discovery order.
     var indexCandidates: [URL] {
         let ext = url.pathExtension.lowercased()

@@ -40731,6 +40731,38 @@
         }
       }
     },
+    "已启用 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enabled %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已啟用 %@"
+          }
+        }
+      }
+    },
+    "已停用 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disabled %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停用 %@"
+          }
+        }
+      }
+    },
     "已更新 %@": {
       "localizations": {
         "en": {
@@ -41033,6 +41065,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到這個 Cloudstream 倉庫短代碼"
+          }
+        }
+      }
+    },
+    "这不是仓库地址。如果是 Cloudstream 仓库短代码，请先把类型选为 Cloudstream。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a repository address. If it is a Cloudstream repository shortcode, choose the Cloudstream type first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這不是倉庫地址。如果是 Cloudstream 倉庫短代碼，請先把類型選為 Cloudstream。"
           }
         }
       }

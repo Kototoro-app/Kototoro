@@ -226,10 +226,12 @@ final class RepositoriesModel {
         busy = true; error = nil; status = nil
         defer { busy = false }
         do {
-            var text = text, kind = kind
-            if RepositoryLink.isCloudstreamShortcode(text), [RepositoryLink.automatic, "CLOUDSTREAM"].contains(kind) {
+            var text = text
+            if RepositoryLink.resolvesCloudstreamShortcode(text, kind: kind) {
                 text = try await Self.resolveCloudstreamShortcode(text)
-                kind = "CLOUDSTREAM"
+            } else if kind == RepositoryLink.automatic, RepositoryLink.isCloudstreamShortcode(text) {
+                // Not an address; it may be a Cloudstream shortcode, which is only resolved once the type says so.
+                throw CloudstreamShortcodeHint()
             }
             let link = try RepositoryLink.parse(text, defaultKind: kind)
             if link.url.pathExtension.lowercased() == "jar", link.kind != "TVBOX" {
@@ -677,6 +679,12 @@ private enum RepositoryDetectionError: Error { case ambiguous, video }
 
 private struct CloudstreamShortcodeError: LocalizedError {
     var errorDescription: String? { String(localized: "找不到这个 Cloudstream 仓库短代码") }
+}
+
+private struct CloudstreamShortcodeHint: LocalizedError {
+    var errorDescription: String? {
+        String(localized: "这不是仓库地址。如果是 Cloudstream 仓库短代码，请先把类型选为 Cloudstream。")
+    }
 }
 
 /// Leaves redirects unanswered, so a shortener's `Location` can be read.

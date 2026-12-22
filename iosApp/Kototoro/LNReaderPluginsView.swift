@@ -15,8 +15,10 @@ final class LNReaderPluginsModel {
     var error: String?
     var status: String?
     var repository = "" {
-        didSet { if oldValue != repository { Task { await loadCatalog() } } }
+        didSet { if oldValue != repository { reloadCatalog() } }
     }
+    /// The catalog request for the current repository; a newer repository's request replaces (cancels) it.
+    @ObservationIgnored private var catalogTask: Task<Void, Never>?
 
     @ObservationIgnored private weak var sources: SourcesModel?
     @ObservationIgnored private var plugins: IosLNReaderPlugins? { sources?.lnReaderPlugins }
@@ -28,9 +30,16 @@ final class LNReaderPluginsModel {
         if repository.isEmpty || !repositories.contains(repository) {
             repository = repositories.first ?? ""
         } else {
-            await loadCatalog()
+            reloadCatalog()
         }
         await reloadInstalled()
+        await catalogTask?.value
+    }
+
+    /// Starts loading the current repository's catalog, cancelling a load still running for another one.
+    private func reloadCatalog() {
+        catalogTask?.cancel()
+        catalogTask = Task { await loadCatalog() }
     }
 
     func reloadInstalled() async {
@@ -39,13 +48,22 @@ final class LNReaderPluginsModel {
     }
 
     func loadCatalog() async {
-        guard let plugins, !repository.isEmpty else { available = []; return }
+        guard let plugins, !repository.isEmpty else {
+            available = []
+            loading = false
+            return
+        }
+        let requested = repository
         loading = true
-        defer { loading = false }
+        defer { if repository == requested { loading = false } }
         do {
-            available = try await plugins.catalog(repositoryUrl: repository, mirrorId: GitHubMirror.selected)
+            let list = try await plugins.catalog(repositoryUrl: requested, mirrorId: GitHubMirror.selected)
+            // A response for a repository the user has since left must not replace the current one's list.
+            guard !Task.isCancelled, repository == requested else { return }
+            available = list
             error = nil
         } catch {
+            guard !Task.isCancelled, repository == requested else { return }
             available = []
             self.error = error.localizedDescription
         }
@@ -77,6 +95,21 @@ final class LNReaderPluginsModel {
             let name = try await plugins.installFromUrl(url: link, mirrorId: GitHubMirror.selected)
             status = String(localized: "已安装 \(name)")
             await changed()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Turns an installed plugin on or off; off keeps it installed but out of the source list.
+    func setEnabled(_ plugin: IosLNReaderInstalled, _ enabled: Bool) async {
+        guard let plugins, !busyIDs.contains(plugin.id) else { return }
+        busyIDs.insert(plugin.id)
+        defer { busyIDs.remove(plugin.id) }
+        do {
+            try await plugins.setEnabled(id: plugin.id, enabled: enabled)
+            status = enabled ? String(localized: "已启用 \(plugin.name)") : String(localized: "已停用 \(plugin.name)")
+            await reloadInstalled()
+            await sources?.pluginsChanged()
         } catch {
             self.error = error.localizedDescription
         }
@@ -220,6 +253,9 @@ struct LNReaderPluginsView: View {
                                 .compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            if !plugin.enabled {
+                                Text("已停用").font(.caption).foregroundStyle(.orange)
+                            }
                         }
                         Spacer()
                         if let update = model.update(for: plugin) {
@@ -227,6 +263,13 @@ struct LNReaderPluginsView: View {
                                 .buttonStyle(.bordered)
                                 .disabled(model.busyIDs.contains(plugin.id))
                         }
+                        Toggle("启用", isOn: Binding(
+                            get: { plugin.enabled },
+                            set: { enabled in Task { await model.setEnabled(plugin, enabled) } }
+                        ))
+                        .labelsHidden()
+                        .disabled(model.busyIDs.contains(plugin.id))
+                        .accessibilityIdentifier("lnreader.enabled.\(plugin.id)")
                     }
                     .swipeActions {
                         Button("移除", systemImage: "trash", role: .destructive) { removing = plugin }

@@ -136,6 +136,16 @@ class IosLNReaderPlugins internal constructor(
     @Throws(Exception::class)
     suspend fun installFromUrl(url: String, mirrorId: String): String = save(download(url.trim(), mirrorId), null)
 
+    /**
+     * Turns an installed plugin on or off (`json_sources.enabled`, which backups and sync carry, so a plugin disabled on
+     * another device can be turned back on here). Disabled plugins stay installed but leave the source list.
+     */
+    @Throws(Exception::class)
+    suspend fun setEnabled(id: String, enabled: Boolean) {
+        dao.setEnabled(id, enabled, kotlin.time.Clock.System.now().toEpochMilliseconds())
+        runtime.invalidate()
+    }
+
     @Throws(Exception::class)
     suspend fun delete(id: String) {
         dao.deleteById(id)
@@ -171,7 +181,7 @@ class IosLNReaderPlugins internal constructor(
         var lastError: Exception? = null
         for (candidate in listOf(IosGitHubMirror.rewrite(url, mirrorId), url).distinct()) {
             try {
-                val response = IosLNReaderHttp.client.get(candidate)
+                val response = IosLNReaderHttp.downloadClient.get(candidate)
                 if (!response.status.isSuccess()) throw IllegalStateException("HTTP ${response.status.value}")
                 return response.bodyAsText()
             } catch (error: CancellationException) {
@@ -223,6 +233,21 @@ internal object IosLNReaderHttp : LNReaderHttp {
             install(HttpTimeout) {
                 connectTimeoutMillis = 15_000
                 requestTimeoutMillis = 30_000
+            }
+        }
+    }
+
+    /**
+     * Repository indexes and plugin bundles: unlike plugin requests, these follow redirects (GitHub `raw` links,
+     * mirrors and shorteners answer with 301/302), up to Ktor's limit.
+     */
+    val downloadClient by lazy {
+        HttpClient(Darwin) {
+            expectSuccess = false
+            followRedirects = true
+            install(HttpTimeout) {
+                connectTimeoutMillis = 15_000
+                requestTimeoutMillis = 60_000
             }
         }
     }

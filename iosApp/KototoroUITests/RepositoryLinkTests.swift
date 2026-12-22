@@ -92,6 +92,15 @@ final class RepositoryLinkTests: XCTestCase {
         XCTAssertFalse(RepositoryLink.isCloudstreamShortcode("not-a-repository"))
     }
 
+    /// Shortcodes reach the third-party shorteners only when the user picked the Cloudstream type.
+    func testCloudstreamShortcodesResolveOnlyForTheCloudstreamType() {
+        XCTAssertTrue(RepositoryLink.resolvesCloudstreamShortcode("megarepo", kind: "CLOUDSTREAM"))
+        XCTAssertTrue(RepositoryLink.resolvesCloudstreamShortcode(" megarepo ", kind: "CLOUDSTREAM"))
+        XCTAssertFalse(RepositoryLink.resolvesCloudstreamShortcode("megarepo", kind: RepositoryLink.automatic))
+        XCTAssertFalse(RepositoryLink.resolvesCloudstreamShortcode("keiyoushi", kind: "MIHON"))
+        XCTAssertFalse(RepositoryLink.resolvesCloudstreamShortcode("https://example.org/repo.json", kind: "CLOUDSTREAM"))
+    }
+
     func testMalformedAndUnsupportedLinksFailBeforeImport() {
         for link in [
             "kototoro://add-repo?url=https://example.org&kind=MIHON&kind=JAR",
