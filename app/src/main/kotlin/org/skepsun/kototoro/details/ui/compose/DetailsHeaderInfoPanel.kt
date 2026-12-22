@@ -31,6 +31,12 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.testTag
+import java.util.Locale
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.outlined.Link
@@ -289,6 +295,141 @@ private fun SourceSummaryIcon(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The tracking sites this work is linked to, as one scrollable line of compact pills under the metadata strip: the
+ * linked work's cover, the site, and the reading status, progress and score kept there. It only summarises; tapping a
+ * pill opens the tracking sheet on that site, where the link, metadata and progress are edited, and the trailing
+ * button opens the sheet to link another site. The sheet stays the single place that changes anything.
+ */
+@Composable
+internal fun LinkedTrackingStrip(
+    items: List<LinkedTrackingItemUiModel>,
+    scrobblingStatuses: Array<String>,
+    isVideo: Boolean,
+    onItemClick: (LinkedTrackingItemUiModel) -> Unit,
+    onManageClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) return
+    val ordered = remember(items) { items.sortedByDescending { it.isPreferred } }
+    val pillShape = RoundedCornerShape(14.dp)
+    LazyRow(
+        modifier = modifier.fillMaxWidth().testTag("details-linked-tracking"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(ordered, key = { "${it.service.id}:${it.remoteId}" }) { item ->
+            val siteTitle = stringResource(item.service.titleResId)
+            val progressText = item.progress.takeIf { it > 0 }?.let {
+                stringResource(if (isVideo) R.string.episodes_watched_short else R.string.chapters_read_short, it)
+            }
+            val detail = if (item.hasScrobblingBinding) {
+                listOfNotNull(
+                    item.status?.let { scrobblingStatuses.getOrNull(it.ordinal) },
+                    progressText,
+                    item.rating?.takeIf { it > 0f }?.let { String.format(Locale.getDefault(), "★ %.1f", it * 10f) },
+                ).joinToString(" · ").ifEmpty { item.title }
+            } else {
+                item.title
+            }
+            Surface(
+                onClick = { onItemClick(item) },
+                modifier = Modifier
+                    .widthIn(max = 216.dp)
+                    .testTag("details-linked-tracking:${item.service.id}")
+                    .tvFocusable(shape = pillShape, addFocusTarget = false),
+                shape = pillShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 5.dp, top = 5.dp, bottom = 5.dp, end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LinkedTrackingCover(item, siteTitle)
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = rememberSafePainter(item.service.iconResId),
+                                contentDescription = null,
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = siteTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "manage") {
+            Surface(
+                onClick = onManageClick,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("details-linked-tracking-manage")
+                    .tvFocusable(shape = CircleShape, addFocusTarget = false),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = stringResource(R.string.details_tracking_metadata),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkedTrackingCover(item: LinkedTrackingItemUiModel, siteTitle: String) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .width(30.dp)
+            .height(42.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = siteTitle.take(1),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        item.coverUrl?.takeIfUsableImageUri()?.let { url ->
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

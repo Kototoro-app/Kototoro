@@ -989,6 +989,14 @@ internal fun DetailsHeader(
             }
         }
 
+        LinkedTrackingStrip(
+            items = linkedTrackingItems,
+            scrobblingStatuses = scrobblingStatuses,
+            isVideo = resolvedContentType == ContentType.VIDEO || resolvedContentType == ContentType.HENTAI_VIDEO,
+            onItemClick = onManageLinkedTracking,
+            onManageClick = onOpenMetadataSourceSheet,
+        )
+
         visibleTrackingSuggestion?.let { suggestion ->
             TrackingSuggestionRow(
                 modifier = Modifier.detailsReveal(RevealGroup.Metadata),
