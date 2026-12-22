@@ -3,7 +3,8 @@ package org.skepsun.kototoro.core.text
 /**
  * Character-by-character traditional/simplified Chinese conversion: the table Android has carried in catvod's `Trans`
  * since the TVBox import, moved here so every platform folds titles the same way (the community keys of plan §3.2
- * depend on it). One character maps to one character; anything not in the table is kept.
+ * depend on it), and Legado scripts' `java.t2s`/`java.s2t` on the JVM hosts. It sits in the lowest shared module so the
+ * iOS embedded JVM gets it without the database stack. One character maps to one character; anything not in the table is kept.
  */
 object ChineseScript {
 

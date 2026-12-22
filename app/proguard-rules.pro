@@ -58,6 +58,8 @@
 -keep class org.mozilla.classfile.** { *; }
 -dontwarn org.mozilla.javascript.**
 -dontwarn org.mozilla.classfile.**
+# Legado scripts call the font table reflectively (it replaced the @Keep QueryTTF).
+-keep class org.skepsun.kototoro.core.javascript.LegadoTtf { public *; }
 
 # Mihon / Aniyomi Extension Support
 # Extensions are separate APKs that depend on these classes in the host app.

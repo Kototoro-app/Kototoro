@@ -16,11 +16,13 @@ import org.skepsun.kototoro.core.javascript.LegadoScriptCookies
 import org.skepsun.kototoro.core.javascript.LegadoScriptHttp
 import org.skepsun.kototoro.core.javascript.LegadoScriptPlatform
 import org.skepsun.kototoro.core.javascript.LegadoScriptStore
+import org.skepsun.kototoro.core.javascript.LegadoTtf
 import org.skepsun.kototoro.core.model.jsonsource.LegadoBookSource
 import org.skepsun.kototoro.core.parser.legado.runtime.LegadoHttpResponse
 import org.skepsun.kototoro.core.source.SourcePreferenceEdit
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourcePreferences
+import org.skepsun.kototoro.core.text.ChineseScript
 import org.skepsun.kototoro.core.util.checkArchiveEntryDeclaredSize
 import org.skepsun.kototoro.core.util.readEntryBytes
 import org.skepsun.kototoro.parsers.network.UserAgents
@@ -34,9 +36,10 @@ import java.util.zip.ZipInputStream
 /**
  * The JVM side of the shared Legado script host, used by the desktop app and the iOS embedded JVM. Book sources are
  * documents from the network, so their scripts run in a Rhino context that only reaches the script API and a fixed
- * set of harmless JDK classes, and that is stopped after [LegadoSandboxRhino.timeoutMillis]. Android capabilities
- * without a counterpart here (WebView, the in-app browser, font tables, 7z/rar) fail the script call instead of
- * pretending to work. [platformName] names the host in those failures ("the desktop", "iOS").
+ * set of harmless JDK classes, and that is stopped after [LegadoSandboxRhino.timeoutMillis]. Font tables and Chinese
+ * script conversion use the shared pure-JVM implementations Android also runs. Android capabilities without a
+ * counterpart here (7z/rar, and WebView / the in-app browser unless the host supplies them) fail the script call
+ * instead of pretending to work. [platformName] names the host in those failures ("the desktop", "iOS").
  */
 class LegadoHostScriptPlatform(
     private val client: OkHttpClient,
@@ -157,9 +160,10 @@ class LegadoHostScriptPlatform(
         return (if (flags and NO_PADDING != 0) encoder.withoutPadding() else encoder).encodeToString(value)
     }
 
-    override fun t2s(text: String): String = unsupported("Chinese script conversion")
+    /** Android's `ChineseConverter` delegates to the same table. */
+    override fun t2s(text: String): String = ChineseScript.toSimplified(text)
 
-    override fun s2t(text: String): String = unsupported("Chinese script conversion")
+    override fun s2t(text: String): String = ChineseScript.toTraditional(text)
 
     override fun webViewUserAgent(): String = defaultUserAgent
 
@@ -188,7 +192,7 @@ class LegadoHostScriptPlatform(
         }
     }
 
-    override fun queryTtf(font: ByteArray): LegadoQueryTtf = unsupported("font glyph lookup")
+    override fun queryTtf(font: ByteArray): LegadoQueryTtf = LegadoTtf(font)
 
     override fun themeMode(): String = "0"
 
@@ -277,6 +281,7 @@ object LegadoClassShutter : ClassShutter {
         "org.skepsun.kototoro.core.javascript.LegadoJavaAPI", "org.skepsun.kototoro.core.javascript.LegadoCookieAPI",
         "org.skepsun.kototoro.core.javascript.StrResponse", "org.skepsun.kototoro.core.javascript.BookInfo",
         "org.skepsun.kototoro.core.javascript.ChapterInfo", "org.skepsun.kototoro.core.javascript.LegadoQueryTtf",
+        "org.skepsun.kototoro.core.javascript.LegadoTtf",
         "org.skepsun.kototoro.core.parser.legado.runtime.LegadoRuleJavaBridge",
         "org.skepsun.kototoro.core.parser.legado.bridge.StandaloneLegadoRuleRuntimeContext\$CacheBinding",
     )
