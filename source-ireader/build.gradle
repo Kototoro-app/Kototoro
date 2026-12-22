@@ -1,0 +1,71 @@
+// IReader extension runtime for the JVM hosts (the iOS embedded JVM first): loads IReader APKs that dex-convert turned
+// into JARs against IReader's own desktop source-api, and serves them through :core-source. HTTP, cookies and browser
+// challenges come from the embedding platform's OkHttp client through Ktor's OkHttp engine.
+plugins {
+	id 'org.jetbrains.kotlin.jvm'
+	id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+kotlin {
+	compilerOptions {
+		jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_11
+	targetCompatibility = JavaVersion.VERSION_11
+}
+
+// A self-built extension compiled against the same source-api, packed like a converted IReader APK.
+sourceSets {
+	fixture
+}
+def fixtureJar = tasks.register('fixtureJar', Jar) {
+	archiveFileName = 'fixture-ireader.jar'
+	destinationDirectory = layout.buildDirectory.dir('fixtures')
+	from sourceSets.fixture.output
+	from(file('src/fixture/AndroidManifest.xml'))
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}
+
+dependencies {
+	api project(':core-source')
+	api project(':source-host')
+	// The Gradle module metadata selects the `desktop` (standard JVM) variant of the artifact Android already uses.
+	api libs.ireader.source.api
+	api libs.ktor.client.core
+	implementation libs.ktor.client.okhttp
+	implementation libs.okhttp
+	implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
+	implementation libs.kotlinx.serialization.json
+	// Class-file repair at load time; at run time ASM comes with :dex-convert's dex2jar (d2j-external) on every host.
+	compileOnly 'org.ow2.asm:asm:9.10.1'
+
+	fixtureCompileOnly libs.ireader.source.api
+	fixtureCompileOnly libs.ktor.client.core
+
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+	testImplementation libs.okhttp.mockwebserver
+	testImplementation project(':dex-convert')
+	testCompileOnly 'org.ow2.asm:asm:9.10.1'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+	// IReader's desktop source-api is Java 21 bytecode (the iOS JVM is 26); this module's own output stays Java 11.
+	javaLauncher = javaToolchains.launcherFor {
+		languageVersion = JavaLanguageVersion.of(providers.gradleProperty('ireaderTestJdk').getOrElse('21').toInteger())
+	}
+	dependsOn fixtureJar
+	inputs.file(fixtureJar.flatMap { it.archiveFile })
+	systemProperty 'kototoro.ireader.fixture', fixtureJar.get().archiveFile.get().asFile.absolutePath
+	// Optional real artifacts (not committed): a directory of IReader APKs, and -PireaderOnline to talk to their sites.
+	providers.gradleProperty('realIReaderApkDirectory').orNull?.with { systemProperty 'kototoro.ireader.real.apks', it }
+	if (providers.gradleProperty('ireaderOnline').isPresent()) systemProperty 'kototoro.ireader.online', 'true'
+	['http.proxyHost', 'http.proxyPort', 'https.proxyHost', 'https.proxyPort'].each { key ->
+		System.getProperty(key)?.with { systemProperty key, it }
+	}
+}

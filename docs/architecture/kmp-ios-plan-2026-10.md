@@ -9715,7 +9715,7 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
 **边界**：支持文字（`0`）与图片（`2`）书源；音频（`1`）与文件（`3`）与 Android 一致暂不支持；7z/rar 维持明确失败；书源启用状态
 沿用 iOS 通用的来源开关（`json_sources.enabled` 为 false 的行不发布）。
 
-## iOS 原生运行 LNReader 插件（JavaScriptCore，无 JVM；2026-12-22）
+## 218. iOS 原生运行 LNReader 插件（JavaScriptCore，无 JVM；2026-12-22）
 
 - 新模块 `source-lnreader`（KMP：jvm / iosArm64 / iosSimulatorArm64）实现 core-source `SourceRuntime`：列表/热门（含插件筛选，
   标签键 `filterKey::value`）、搜索、详情（`parsePage` 分页补章）、章节正文（`getChapterContent`，8 章 LRU）、相关作品（按标题搜索）。
@@ -9760,7 +9760,7 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   - 真实 Cloudflare 站点（royalroad、scribblehub）仅在 JVM 探针确认被判为挑战；模拟器直连 GitHub 证书被本机网络改写，且交互式 Turnstile 无法在 UI 测试中自动化。
   - 无宿主调用的纯 JS 死循环无法被 JSC 公开 API 强制抢占（无私有 watchdog），超时放弃后会保留该单线程直到进程退出。
 
-## iOS 运行 Cloudstream3 插件（.cs3，嵌入式 JVM，2026-12-22）
+## 219. iOS 运行 Cloudstream3 插件（.cs3，嵌入式 JVM，2026-12-22）
 
 - 路线：沿用 Windows 的 `cloudstream-desktop`（`CloudstreamPluginRegistry` + `CloudstreamSourceRuntime`），作为
   `MihonIosPlatform.openRuntimes` 里的又一条路由，不另写运行时。新模块 `cloudstream-ios`（仅 `-PwithMihonIosCompat`）
@@ -9814,3 +9814,80 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
     （`recloudstream/extensions/master/repo.json`）→ 搜索 `"Elda al Dia"` → 详情 → AVPlayer 播放进度推进，1/1 通过
     （总耗时 `115.54s`）：添加仓库 `~6.4s`，安装并加载 `.cs3` `~4.3s`，浏览首页列表 `~15.0s`（含展开/输入搜索框），
     搜索→详情 `~4.9s`，打开播放器到起播推进 `~20.3s`（播放器界面出现 `~1.1s`）。
+
+## 220. iOS：IReader 扩展接入嵌入式 JVM（2026-12-22）
+
+- 新模块 `source-ireader`（JVM）：用 IReader 官方 `source-api` 1.5.1 的 desktop 变体加载 dex-convert 转换后的 IReader APK，
+  实现 core-source `SourceRuntime`——列表（第一个 listing 为热门、第二个为最新）、`Filter.Title` 搜索、详情、分页章节
+  （`ChaptersPageInfo` 按 key 合并，失败回退 `getChapterList`）、章节正文（`Text` 原样或转义成 `<p>`，`ImageUrl` 转 `<img>`）。
+  ID 规则与 Android 相同：`IREADER_<source.id>`，作品/章节 id 为 `key.hashCode()`；相对 key 按作品 URL 解析。
+  Android 继续用 `app/ireader` 自己的实现（其中出错时返回空列表，这里改为把错误交给协议层）。
+- HTTP：`IReaderHttpClients` 用宿主的 OkHttp client 作 Ktor OkHttp 引擎（iOS 上即 Mobile API 的 client、Cookie 与挑战拦截器），
+  保留 Android 的 `{N}` 占位改写；偏好经 `SourcePreferences` 持久化（`ireader_<package>`）。
+- 识别与安装：`ApkManifest.isIReaderExtension`（`<uses-feature android:name="ireader"/>`），source-host 的
+  `IReaderJarInspector` 读转换后的文本清单；安装时自动识别为 `IREADER`，记录进 `installed.json` 的 `plugins`
+  （`SourceHostPlugin` 新增可选的 `ecosystem`/`displayName`/`versionName`/`isAdult`），列表/卸载/图标接口按插件处理。
+  `MihonIosPlatform` 把 IREADER 插件交给 `IReaderHostRuntimes`，其余仍由 parser-host 承担，用 `combineSourceHostRuntimes`
+  合成路由与增量更新。
+- 两个兼容问题：①DEX 的 `invoke-static` 不记录目标是否接口，dex2jar 一律写 Methodref，Kotlin 接口的 `fetch$default`
+  静态方法在 JVM 上抛 `IncompatibleClassChangeError`（ART 接受）；`IReaderClassLoader` 加载时用 ASM 把指向接口的
+  静态调用改成 InterfaceMethodref（NovelBin 等用到 BrowserEngine 的扩展因此可用）。②旧仓库（`repo` 分支，v1.x）的扩展
+  编译自 jsoup 时代的 API，与 1.5.1 的 ksoup 不兼容（`ClassCastException`）；当前仓库是 `repov2` 分支（v2.x，ksoup）。
+- 仓库：`decodeLegacyExtensionIndex` 认出 IReader 行（`apk` 以 `ireader-` 开头且没有 `sources`），用行上的 `id/lang/name`
+  合成唯一来源（`NOVEL`），图标按 `icon/<apk 去掉 .apk>.png`，`nsfw` 接受布尔值。iOS `IosRepositories` 支持 `IREADER`
+  仓库与来源键，`ecosystemOf` 识别 `IREADER_`，自定义空间增加 `IREADER` 来源类型。
+- iOS 界面：`ExtensionEcosystem.ireader`（标题 IReader、`books.vertical`、说明“小说来源”）进入仓库类型选择、扩展管理与图标颜色；
+  浏览页增加「IReader 小说」分组，来源选择器增加 IReader 芯片；扩展图标从插件 JAR 读取（`ExtensionArtifacts.package`）。
+  正文走既有的原生 `NovelReaderView`。新增文案 `IReader 小说` 已加入 `Localizable.xcstrings`（en / zh-Hant）。
+- 预览：`stage-mihon-preview.py` 增加按提交固定的 FreeWebNovel v2.21（`IREADER` 插件），`probe-jvm-preview.py` 按 IREADER 分组。
+  依赖随 `mihon-ios-compat:stagePreview` 进入 classpath：source-api-desktop、ksoup、kermit、kotlinx-datetime、gson 与
+  ktor 3.5.0（content-negotiation / serialization 仍是 source-api 依赖的 3.3.2）；koin 与 OkHttp 用 Mobile API 的副本。
+- 验证：`:source-ireader:test`（fixture 扩展 + MockWebServer 6 例、ClassLoader 修复 1 例）；真实 APK
+  （`-PrealIReaderApkDirectory`、`-PireaderOnline`，repov2 的 6 个扩展）全部转换、识别并构造，来源 ID 与仓库索引一致；
+  FreeWebNovel、NovelBin、Quanben 完成 列表→详情→第一章正文。NovelFull（扩展解析页码失败）、RoyalRoad（403/空列表）、
+  Ixdzs8（站点返回 HTML 而非 JSON）的失败在扩展/站点侧。Mac JVM 探针（`probe-jvm-preview.py`，与 iOS 相同的 Mobile API
+  classpath 和 `MihonIosPlatform`）：`IREADER_3970612267773145070 NOVEL list=20 title='Shadow Slave' chapters=3277 text=11553chars OK`。
+  `:core-source:jvmTest`（解码/识别）、`:source-host:test --tests *SourceHostSessionTest`、`:dex-convert:test --tests ApkManifestTest`、
+  `:mihon-ios-compat:compileKotlin`、`:ios-shared:compileKotlinIosSimulatorArm64`/`compileTestKotlinIosSimulatorArm64` 与
+  模拟器 `xcodebuild … build` 均通过。
+- 浏览器与云验证（续）：`IReaderBrowserPlatform`（`source-ireader`）由 iOS `IosIReaderBrowser` 实现：
+  - 请求 User-Agent 用 WKWebView 的 `navigator.userAgent`（与 `IosParserPlatform` 共用 `iosWebKitUserAgent`），Ktor 自带的
+    `ktor-client` 视为未设置；`IReaderHttpClients` 在宿主 OkHttp client 的拦截器链上补齐 UA、记录挑战，并保留了
+    `{N}` 占位改写。拿到 Cloudflare 403/挑战页或平台 `CloudflareInterceptor` 抛出的 `SourceChallengeException` 时，
+    协议报 `CHALLENGE_REQUIRED`，扩展把挑战吃成空结果/解析失败也会在 `call` 里补报；`browserSession` 优先返回
+    平台拦截器记录的站点与 UA，`importCookies` 把 Cookie 写回宿主 client（Mobile API 的持久 Cookie jar），
+    会话 Cookie 延长到 13 个月。Swift 端沿用现有 `ChallengeSolver` 自动尝试与 `SourceWebBrowser` 可见表单，
+    两端 UA 相同，完成后重试一次；浏览/详情/小说与漫画阅读器的错误页和来源设置都提供“在浏览器中验证”。
+  - `BrowserEngine` 被 `IReaderClassLoader` 重定向到 `IReaderBrowserBridge`：平台实现 `render` 时用现有 `IosWebKit`
+    （create/configure/load/evaluate）在 WKWebView 里渲染页面（等 `document.readyState` 与可选 selector，带超时），
+    渲染前后与宿主 Cookie jar 双向同步站点 Cookie；渲染出的挑战页也会记成挑战。无 WebView 时退回宿主 Ktor/OkHttp
+    GET，仍经过统一的 Cookie/挑战链。测试 `IReaderBrowserTest` 覆盖 403 → 同 UA 打开验证页 → 导入 cookie → 重试成功、
+    浏览器渲染/纯 HTTP 回退与图片 Referer/UA。
+- 筛选、列表与正文（续）：`IReaderFilters` 覆盖 source-api 的全部筛选类型（Title/Author/Artist 文本、Note 标题、
+  Check/Genre 勾选或三态、Select、Sort 含方向、Group 嵌套），并额外给出 `listing` 选择（第三个及以后的 listing），
+  排序 `UPDATED` 仍对应第二个 listing；动态筛选 AST 经既有 `IosFilterPanel`/`SourceFilterSheet` 的原生表单渲染，
+  测试验证了全部类型与第三个 listing 的参数。章节正文把 `Text` 段落与 `ImageUrl` 转成内联 `<img>`/图片列表，
+  图片带站点 `Referer` 与平台 UA；`NovelReaderView` 已按 `IosChapterText.headers` 渲染内嵌插图（含标题图）。
+- 来源设置（续）：IReader 1.5.1 的 API 没有声明设置树或登录接口（`Command.Auth` 未被扩展使用，Android 的桥也只是
+  内存 `PreferenceStore`）。实现记录扩展实际通过 `PreferenceStore` 读取的键、类型与默认值（持久化在
+  `ireader_<package>` 的保留键里），由 `getPreferences`/`updatePreference` 输出 `SourcePreferenceScreen`；SwiftUI
+  `SourceSettingsView` 直接生成原生 Form（布尔为 Toggle，文本/数字/集合为带默认值的输入行，敏感键名按密文显示），
+  写回同一持久化 store，扩展下次读取即生效；登录仍走来源设置顶部的内置浏览器（Cookie 写回共享 jar）。
+- 仓库库版本：`IReaderJarMetadata.libVersion` 取 `versionName` 主版本，`isCompatible` 限定 2.x（`LIB_VERSION_MIN/MAX = 2.0`）；
+  安装（`SourceHostManagement`）与注册（`IReaderJarRegistry`）拒绝其他主版本并给出
+  `Incompatible lib version: X (supported: 2.0-2.0)` 消息；fixture 清单版本升到 2.3，测试覆盖 3.1 被拒。
+- 验证（续）：`:source-ireader:test` 14 项（13 通过、1 项 `RealIReaderApkTest` 因未设 `-PrealIReaderApkDirectory` 跳过、0 失败）、
+  `:mihon-ios-compat:test --tests "*IosCloudflareInterceptorTest"` 7 项通过（含 `IosIReaderBrowser` 挑战会话与无 WebView 时
+  `render` 返回 null）、`:mihon-ios-compat:stageIosHost` 通过（10 个项目 JAR 已同步进 `iosApp/build/jvm-real-api/lib/` 并更新
+  `inventory.json`）。模拟器定向 UI 测试 `KototoroUITests/ExtensionEcosystemTests/testIReaderNovelBrowseDetailsAndChapter`
+  （`KOTOTORO_JVM=1`，`Kototoro iPhone QA`）：切换到「小说」内容空间后成功列出并打开 `IREADER_3970612267773145070`
+  （FreeWebNovel）；点击后约 8.6 s（30.30 s → 38.87 s）触发 Cloudflare 挑战并启动自动验证（`source.solving`
+  「正在自动通过验证…」），约 30.5 s（38.87 s → 69.35 s）后结束并显示 `source.verify`；点击后约 2.2 s
+  （69.54 s → 71.71 s）打开可见验证页 `SourceWebBrowser`（`browser.done`），关闭后因站点仍需交互式验证按用例逻辑跳过
+  （72.953 s，0 失败，`** TEST SUCCEEDED **`）。因为 FreeWebNovel 当时处于交互式 Cloudflare 挑战，
+  未绕过验证，模拟器上未能测出列表→详情→章节的 Zero 耗时（Mac JVM 探针已验证该链路）。
+- 未做：桌面（`desktop-app`）尚未接入 IReader：桌面会话由 `MihonJarRegistry`/`ParserSourceRuntime` 及各自的安装记录
+  组成，没有 source-host 插件运行时（`SourceHostSession`）这条路径，需要另做桌面插件安装/路由与 UI，不是本轮顺手可接。
+  `getRelated` 仍按 Android 回退为标题搜索。IReader 扩展没有可声明的设置/登录 schema，设置页只能展示扩展读取过的键；
+  扩展未先读过的键在首次浏览前不会出现。模拟器上 `FreeWebNovel` 触发交互式 Cloudflare 挑战，未取得模拟器端列表→详情→正文
+  的 `IREADER_LATENCY` 数值。

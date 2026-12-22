@@ -95,7 +95,7 @@ def main():
             return
         by_prefix = {}
         for ref in sources:
-            prefix = ref["name"].split("_", 1)[0] if ref["name"].split("_", 1)[0] in ("MIHON", "TSUNDOKU", "ANIYOMI", "CLOUDSTREAM") else "JAR"
+            prefix = ref["name"].split("_", 1)[0] if ref["name"].split("_", 1)[0] in ("MIHON", "TSUNDOKU", "ANIYOMI", "IREADER", "CLOUDSTREAM") else "JAR"
             by_prefix.setdefault(prefix, []).append(ref)
         print("SOURCES", {k: len(v) for k, v in by_prefix.items()}, flush=True)
         wanted = options.sources or [v[0]["name"] for k, v in by_prefix.items() if k != "JAR"]

@@ -88,8 +88,8 @@ data class IosSource(
     val groupLanguages: Int = 1,
 ) {
     /**
-     * CMS, LNREADER, MIHON, TSUNDOKU, ANIYOMI, CLOUDSTREAM (`.cs3` plugins), LEGADO or JAR (kototoro / kotatsu / UMA
-     * parser plugins), from the wire identity.
+     * CMS, LNREADER, MIHON, TSUNDOKU, ANIYOMI, IREADER, CLOUDSTREAM (`.cs3` plugins), LEGADO or JAR (kototoro / kotatsu
+     * / UMA parser plugins), from the wire identity.
      */
     val ecosystem: String get() = ecosystemOf(name)
     val isAdult: Boolean get() = contentType.startsWith("HENTAI_")
@@ -108,6 +108,7 @@ internal fun ecosystemOf(name: String): String = when {
     name.startsWith("MIHON_") -> "MIHON"
     name.startsWith("TSUNDOKU_") -> "TSUNDOKU"
     name.startsWith("ANIYOMI_") -> "ANIYOMI"
+    name.startsWith("IREADER_") -> "IREADER"
     name.startsWith("CLOUDSTREAM_") -> "CLOUDSTREAM"
     // Legado (阅读) book sources, run by the embedded JVM's shared Legado host.
     name.startsWith("JSON_LEGADO_") -> "LEGADO"

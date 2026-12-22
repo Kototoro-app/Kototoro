@@ -27,6 +27,8 @@ import org.skepsun.kototoro.source.host.SourceHostPreferenceUiPlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimePlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimes
 import org.skepsun.kototoro.source.host.SourceImageStore
+import org.skepsun.kototoro.source.host.combineSourceHostRuntimes
+import org.skepsun.kototoro.source.ireader.IReaderHostRuntimes
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.KoinRegistrar
@@ -40,7 +42,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * iOS platform for the pinned Mobile API: Mihon / Tsundoku / Aniyomi extensions plus kototoro / kotatsu / UMA parser
- * JARs and Cloudstream `.cs3` plugins on one network client. Kototoro's native adapter supplies WebKit, ImageIO, CoreText and JavaScriptCore.
+ * JARs, Cloudstream `.cs3` plugins, Legado book sources and IReader extensions on one network client. Kototoro's native adapter supplies WebKit, ImageIO, CoreText and JavaScriptCore.
  */
 class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatform {
     private var application: IosApplication? = null
@@ -156,11 +158,12 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         preferences: SourcePreferenceStore?,
     ): SourceHostRuntimes {
         check(!closed)
+        val nonIReaderPlugins = plugins.filterNot(IReaderHostRuntimes::accepts)
         val parsers = IosParserPlatform(
             requireNotNull(client) { "Initialize the platform before opening plugin runtimes" },
             requireNotNull(preferences) { "Parser plugins need persistent preferences" },
         )
-        val (cloudstreamPlugins, parserPlugins) = plugins.partition(CloudstreamArtifacts::isCloudstream)
+        val (cloudstreamPlugins, parserPlugins) = nonIReaderPlugins.partition(CloudstreamArtifacts::isCloudstream)
         val registry = ParserPluginRegistry(parsers, catalogDirectory = parserCatalogs)
         val cloudstream = try {
             for (plugin in parserPlugins) {
@@ -179,7 +182,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         val books = legado ?: (preferences as? FileSourcePreferenceStore)?.let { store ->
             IosLegadoSources(parsers.httpClient, store.directory.parent, store, { parsers.defaultUserAgent }, application)
         }?.also { legado = it }
-        return SourceHostRuntimes(
+        val parserRuntimes = SourceHostRuntimes(
             routes = listOfNotNull(RoutedSourceRuntime.Route(registry::owns, runtime), cloudstream.route, books?.route),
             titles = {
                 registry.sources().associate { it.source.name to it.title } +
@@ -194,6 +197,18 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
             update = { next, publish -> updatePlugins(registry, cloudstream, next, publish) },
             owner = registry,
         )
+        // IReader extensions share the client (cookies, Cloudflare, URLSession transport) with every other ecosystem.
+        val ireader = try {
+            IReaderHostRuntimes.open(plugins.filter(IReaderHostRuntimes::accepts), requireNotNull(client), preferences,
+                parserCatalogs?.resolveSibling("ireader-catalogs"), browser = IosIReaderBrowser(requireNotNull(client)))
+        } catch (failure: Throwable) {
+            try { parserRuntimes.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+            throw failure
+        }
+        return combineSourceHostRuntimes(plugins, listOf(
+            { plugin: SourceHostPlugin -> !IReaderHostRuntimes.accepts(plugin) } to parserRuntimes,
+            IReaderHostRuntimes::accepts to ireader,
+        ))
     }
 
     /** Created with the first runtimes; its Cloudstream registry only once a `.cs3` plugin loads. */

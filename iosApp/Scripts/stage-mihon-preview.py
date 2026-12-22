@@ -8,6 +8,7 @@ Artifacts come from repositories listed on the Kototoro repo hub, pinned by SHA-
   * Tsundoku  AllNovelFull (NovelSourcery)  -> TSUNDOKU_<id>, novels
   * Aniyomi   AnimeGG, Anime1.me (yuzono)   -> ANIYOMI_<id>, video
   * JAR       kototoro-parsers plugin 137   -> parser enum names, served by :parser-host
+  * IReader   FreeWebNovel (IReaderorg)     -> IREADER_<id>, novels, served by :source-ireader
 
 Everything is written under ignored iosApp/build; nothing enters the default distribution.
 --runtime-only stages the same runtime without the samples, which Release IPAs drop anyway; CI uses it so the
@@ -22,6 +23,7 @@ import re
 import shutil
 import subprocess
 import zipfile
+from xml.etree import ElementTree
 from importlib.util import module_from_spec, spec_from_file_location
 
 APP = Path(__file__).resolve().parent.parent
@@ -47,6 +49,11 @@ ARTIFACTS = [
     ("aniyomi-zh.anime1-v14.4.apk",
      "https://raw.githubusercontent.com/yuzono/anime-repo/repo/apk/aniyomi-zh.anime1-v14.4.apk",
      "fa5bda416aa643af5ec98ddbc4273b4d4b54f62f443b6aa8de79cc1cc131b50c"),
+    # Pinned to a commit of the repository branch, which drops superseded APKs.
+    ("ireader-en-freewebnovel-v2.21.apk",
+     "https://raw.githubusercontent.com/IReaderorg/IReader-extensions/13c305b18d6061dd185095f1d468b28d2ab76f1e/apk/"
+     "ireader-en-freewebnovel-v2.21.apk",
+     "1899480245eac3a474862f1e0bfd9593c9343ddb62a81966a5edb3d32e49a91c"),
     ("kototoro-parsers-plugin-137.jar",
      "https://raw.githubusercontent.com/skepsun/kototoro-parsers/repo/apk/plugin.jar",
      "0826c8c91d671fa2a2fc961e274ce2542f2a124c8b2944b690cb3b336b4b0422"),
@@ -65,6 +72,16 @@ MOBILE_CORE = ("000-", "AndroidCompat", "server-", "android-jar")
 def base_name(jar):
     """Artifact name without version: okhttp-jvm-5.4.0.jar -> okhttp-jvm."""
     return re.sub(r"-\d[\w.\-]*$", "", jar.stem)
+
+
+def ireader_names(jar):
+    """Display name and version from the converted JAR's text manifest, as the host's IReaderJarInspector reads them."""
+    with zipfile.ZipFile(jar) as archive:
+        manifest = ElementTree.fromstring(archive.read("AndroidManifest.xml"))
+    android = "{http://schemas.android.com/apk/res/android}"
+    application = manifest.find("application")
+    label = (application.get(android + "label") if application is not None else None) or ""
+    return label.removeprefix("IReader: ").strip(), manifest.get(android + "versionName") or ""
 
 
 def sha256(path):
@@ -144,7 +161,13 @@ def main():
     jars, plugins = [], []
     for (name, _, _), info in zip(artifacts, converted):
         relative = Path(info["output"]).name
-        if info["kind"] == "apk":
+        if info["kind"] == "apk" and info.get("ireader"):
+            # IReader extensions are plugins of their own ecosystem: :source-ireader constructs them.
+            label, version = ireader_names(Path(info["output"]))
+            plugins.append({"path": relative, "id": info["packageName"], "sha256": info["sha256"],
+                            "versionCode": info["versionCode"], "ecosystem": "IREADER",
+                            "displayName": label or info["packageName"], "versionName": version})
+        elif info["kind"] == "apk":
             jars.append({"path": relative, "identity": {
                 "packageName": info["packageName"], "versionCode": info["versionCode"], "sha256": info["sha256"]}})
         else:
@@ -155,7 +178,7 @@ def main():
         "imageDirectory": "images", "preferenceDirectory": "prefs",
     }
     (sources / "config.json").write_text(json.dumps(config, indent=2))
-    (sources / "preview.json").write_text(json.dumps({"label": "真实扩展兼容性验证（Mihon/Tsundoku/Aniyomi/JAR）"},
+    (sources / "preview.json").write_text(json.dumps({"label": "真实扩展兼容性验证（Mihon/Tsundoku/Aniyomi/IReader/JAR）"},
                                                      ensure_ascii=False))
     # Fail closed if a stale build or dependency reintroduces TachiaZ shim classes.
     for item in lib.glob("*.jar"):

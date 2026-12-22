@@ -105,6 +105,20 @@ class IosCloudflareInterceptorTest {
     }
 
     @Test
+    fun `IReader browser platform reads the challenge session and renders only with a WebView`() {
+        val client = client(403, "<title>Just a moment...</title>", challenge = true)
+        val request = Request.Builder().url("https://site.test/list?page=2").header("User-Agent", "source UA").build()
+        assertThrows<IOException> { client.newCall(request).execute().close() }
+        val browser = IosIReaderBrowser(client)
+        val session = browser.challengeSession("https://site.test")
+        assertEquals(request.url.toString(), session?.url)
+        assertEquals("source UA", session?.userAgent)
+        assertNull(browser.challengeSession("https://other.test"))
+        assertTrue(browser.userAgent.isNotBlank())
+        assertNull(browser.render("https://site.test", emptyMap(), browser.userAgent, null, 500))
+    }
+
+    @Test
     fun `successful page with background Cloudflare script remains readable`() {
         val html = "<html><title>Books</title><script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script></html>"
         client(200, html).newCall(Request.Builder().url("https://site.test/list").build()).execute().use {

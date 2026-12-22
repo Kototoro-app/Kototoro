@@ -5,7 +5,7 @@ struct RepositoryLink {
     let kind: String
     /// Transient request only. Never a persisted ecosystem or an accepted explicit deep-link value.
     static let automatic = "AUTO"
-    static let kinds = ["MIHON", "ANIYOMI", "TSUNDOKU", "JAR", "CLOUDSTREAM", "TVBOX"]
+    static let kinds = ["MIHON", "ANIYOMI", "TSUNDOKU", "IREADER", "JAR", "CLOUDSTREAM", "TVBOX"]
     static func parse(_ text: String, defaultKind: String) throws -> RepositoryLink {
         if let address = cloudstreamAddress(text) { return try parse(address, defaultKind: "CLOUDSTREAM") }
         guard let input = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw URLError(.badURL) }

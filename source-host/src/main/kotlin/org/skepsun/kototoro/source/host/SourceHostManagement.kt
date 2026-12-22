@@ -63,7 +63,8 @@ internal class SourceHostManagement(
         val input = json.decodeFromString<HostManagementRequest>(request)
         require(input.managementVersion == 1) { "Unsupported management protocol" }
         if (input.operation == "icon") {
-            val icon = registry.icon(input.packageName)?.let { java.util.Base64.getEncoder().encodeToString(it) }
+            val icon = (registry.icon(input.packageName) ?: pluginIcon(input.packageName))
+                ?.let { java.util.Base64.getEncoder().encodeToString(it) }
             return json.encodeToString(HostManagementResult(icon = icon))
         }
         if (input.operation == "retainAniyomiPlaybackLease") {
@@ -89,11 +90,14 @@ internal class SourceHostManagement(
                 it.metadata.isNsfw, it.sources.map { source -> source.source.name })
         } + mergedPlugins(state).let { plugins ->
             val sources = pluginSources()
+            val titles = pluginTitles()
             plugins.map {
                 val provided = sources[it.id].orEmpty()
-                val ecosystem = if (CloudstreamArtifacts.isCloudstream(it)) CloudstreamArtifacts.ECOSYSTEM else "JAR"
+                val ecosystem = if (CloudstreamArtifacts.isCloudstream(it)) CloudstreamArtifacts.ECOSYSTEM else it.ecosystem
                 HostInstalled(it.id, it.versionCode, it.sha256.orEmpty(), ecosystem, it.id in seededPlugins,
-                    languages = provided.map { source -> source.locale }.distinct(), sourceIds = provided.map { source -> source.name })
+                    it.displayName, it.versionName, sourceNames = provided.mapNotNull { source -> titles[source.name] },
+                    languages = provided.map { source -> source.locale }.distinct(), isAdult = it.isAdult,
+                    sourceIds = provided.map { source -> source.name })
             }
         },
             sourceTitles = pluginTitles() + registry.installed().flatMap { it.sources }.associate { it.source.name to it.displayName },
@@ -132,9 +136,26 @@ internal class SourceHostManagement(
             val target = artifacts.resolve("$convertedHash.jar")
             Files.move(staging, target, StandardCopyOption.REPLACE_EXISTING)
             val hasManifest = ZipFile(target.toFile()).use { it.getEntry("AndroidManifest.xml") != null }
-            val ecosystem = input.ecosystem.ifEmpty { if (hasManifest) "AUTO" else "JAR" }
-            require(ecosystem in setOf("AUTO", "MIHON", "ANIYOMI", "TSUNDOKU", "JAR"))
-            if (ecosystem == "JAR") {
+            // IReader APKs carry no Tachiyomi keys; their `ireader` feature routes them before the Mihon inspector.
+            val ireader = if (hasManifest) IReaderJarInspector.inspect(target) else null
+            val requested = input.ecosystem.ifEmpty { if (hasManifest) "AUTO" else "JAR" }
+            val ecosystem = if (requested == "AUTO" && ireader != null) IReaderJarInspector.ECOSYSTEM else requested
+            require(ecosystem in setOf("AUTO", "MIHON", "ANIYOMI", "TSUNDOKU", "JAR", IReaderJarInspector.ECOSYSTEM))
+            if (ecosystem == IReaderJarInspector.ECOSYSTEM) {
+                val metadata = requireNotNull(ireader) { "Extension ecosystem mismatch" }
+                require(metadata.isCompatible) {
+                    "Incompatible lib version: ${metadata.libVersion} (supported: ${IReaderJarMetadata.LIB_VERSION_MIN}-${IReaderJarMetadata.LIB_VERSION_MAX})"
+                }
+                require(input.packageName.isEmpty() || input.packageName == metadata.packageName) {
+                    "Extension ecosystem mismatch"
+                }
+                val plugin = SourceHostPlugin(relativizeToDirectory(directory, target), metadata.packageName, convertedHash,
+                    metadata.versionCode, IReaderJarInspector.ECOSYSTEM, metadata.displayName, metadata.versionName,
+                    metadata.isNsfw)
+                val next = state.copy(plugins = state.plugins.filterNot { it.id == plugin.id } + plugin)
+                installPlugins(mergedPlugins(next)) { persist(next) }
+                state = next
+            } else if (ecosystem == "JAR") {
                 require(input.packageName.matches(Regex("[A-Za-z0-9_.-]{1,200}")))
                 val versionCode = if (input.versionCode > 0L) input.versionCode else 1L
                 val plugin = SourceHostPlugin(relativizeToDirectory(directory, target), input.packageName, convertedHash, versionCode)
@@ -162,7 +183,7 @@ internal class SourceHostManagement(
 
     private fun uninstall(input: HostManagementRequest) {
         // Bundled preview artifacts cannot be removed through the managed-installation API.
-        if (input.ecosystem == "JAR" || input.ecosystem == CloudstreamArtifacts.ECOSYSTEM) {
+        if (input.ecosystem == "JAR" || input.ecosystem == CloudstreamArtifacts.ECOSYSTEM || input.ecosystem == IReaderJarInspector.ECOSYSTEM) {
             require(input.packageName !in seededPlugins) { "Bundled parser cannot be removed" }
             val next = state.copy(plugins = state.plugins.filterNot { it.id == input.packageName })
             installPlugins(mergedPlugins(next)) { persist(next) }; state = next
@@ -171,6 +192,17 @@ internal class SourceHostManagement(
             val next = state.copy(jars = state.jars.filterNot { it.identity.packageName == input.packageName })
             persist(next); registry.unload(input.packageName); state = next
         }
+    }
+
+    /** The launcher icon dex-convert kept in a converted APK plugin (IReader); parser JARs have none. */
+    private fun pluginIcon(id: String): ByteArray? {
+        val plugin = mergedPlugins(state).firstOrNull { it.id == id && it.ecosystem != "JAR" } ?: return null
+        return runCatching {
+            ZipFile(plugin.path).use { zip ->
+                val entry = zip.getEntry(org.skepsun.kototoro.dex.ApkIcon.ENTRY) ?: return@use null
+                if (entry.size > 4 * 1024 * 1024) null else zip.getInputStream(entry).use { it.readNBytes(4 * 1024 * 1024) }
+            }
+        }.getOrNull()
     }
 
     /**

@@ -67,6 +67,8 @@ include(
     ':desktop-player', ':core-ui', ':core-cloudflare', ':cloudstream-shared', ':source-tvbox', ':source-lnreader', ':source-legado', ':source-legado-host', ':core-local',
     ':community-indexer',
 )
+// IReader extensions on the JVM hosts (iOS embedded JVM).
+include ':source-ireader'
 // Optional desktop compatibility adapter compiles against caller-supplied pinned APIs; no external jars ship by default.
 def withDesktopApp = providers.gradleProperty('withDesktopApp').map { it != 'false' }.getOrElse(false)
 if (withDesktopApp || providers.gradleProperty('withMihonDesktopCompat').map { it != 'false' }.getOrElse(false)) {

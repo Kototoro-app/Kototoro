@@ -42,14 +42,14 @@ class IosExtension internal constructor(internal val value: ExtensionStoreIndex.
     val isAdult: Boolean get() = value.contentWarning == ExtensionStoreIndex.ContentWarning.NSFW
     val sourceNames: List<String> get() = value.sources.map { it.name }
     /** Keep 64-bit identities as strings across the Swift bridge. Legacy name-only indexes provide no match. */
-    fun sourceKeys(kind: String): List<String> = if (kind in setOf("MIHON", "ANIYOMI", "TSUNDOKU")) {
+    fun sourceKeys(kind: String): List<String> = if (kind in setOf("MIHON", "ANIYOMI", "TSUNDOKU", "IREADER")) {
         value.sources.filter { it.id != 0L }.map { "${kind}_${it.id}" }
     } else emptyList()
     fun catalogSources(kind: String): List<IosCatalogSource> = value.sources.mapNotNull { source ->
         if (source.name.isBlank()) return@mapNotNull null
         val key = when (kind) {
             "JAR" -> source.runtimeKey
-            "MIHON", "ANIYOMI", "TSUNDOKU" -> source.id.takeIf { it != 0L }?.let { "${kind}_$it" }
+            "MIHON", "ANIYOMI", "TSUNDOKU", "IREADER" -> source.id.takeIf { it != 0L }?.let { "${kind}_$it" }
             else -> null
         }
         IosCatalogSource(source.name, source.language, source.homeUrl, key, source.contentType, source.iconUrl)
@@ -258,7 +258,7 @@ class IosRepositories(private val library: IosLibrary) {
     internal companion object {
         private const val AUTO = "AUTO"
         private const val CLOUDSTREAM = "CLOUDSTREAM"
-        private val supported = setOf("MIHON", "ANIYOMI", "TSUNDOKU", "JAR", CLOUDSTREAM)
+        private val supported = setOf("MIHON", "ANIYOMI", "TSUNDOKU", "IREADER", "JAR", CLOUDSTREAM)
 
         internal fun normalizeRepoUrl(url: String): String = ExtensionRepoUrls.repositoryBase(url)
 

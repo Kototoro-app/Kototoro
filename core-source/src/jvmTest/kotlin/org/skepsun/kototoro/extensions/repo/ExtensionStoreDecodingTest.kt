@@ -36,6 +36,29 @@ class ExtensionStoreDecodingTest {
     }
 
     @Test
+    fun `IReader rows describe their single source and name icons after the APK`() {
+        val input = """
+            [{"pkg":"ireader.novelfull.en","apk":"ireader-en-novelfull-v2.9.apk","name":"NovelFull",
+              "id":1811616907726599068,"lang":"en","code":1,"version":"2.9","nsfw":false},
+             {"pkg":"ireader.adult.cn","apk":"ireader-cn-adult-v1.2.apk","name":"IReader: Adult",
+              "id":5,"lang":"cn","code":2,"version":"1.2","nsfw":true}]
+        """.trimIndent()
+        val rows = decodeLegacyExtensionIndex(input.encodeToByteArray(), "IReaderorg/IReader-extensions")
+            .extensionList!!.extensions
+        assertEquals("apk/ireader-en-novelfull-v2.9.apk", rows[0].resources.apkUrl)
+        assertEquals("icon/ireader-en-novelfull-v2.9.png", rows[0].resources.iconUrl)
+        assertEquals(ExtensionStoreIndex.ContentWarning.SAFE, rows[0].contentWarning)
+        val source = rows[0].sources.single()
+        assertEquals(1811616907726599068L, source.id)
+        assertEquals("NovelFull", source.name)
+        assertEquals("en", source.language)
+        assertEquals("NOVEL", source.contentType)
+        assertEquals("Adult", rows[1].name)
+        assertEquals(ExtensionStoreIndex.ContentWarning.NSFW, rows[1].contentWarning)
+        assertEquals("IREADER", detectRepositoryKind(rows))
+    }
+
+    @Test
     fun `Aniyomi protobuf index and external list retain source metadata and skip torrent flags`() {
         val indexBytes = fixture("aniyomi-index.protobuf")
         val listBytes = fixture("aniyomi-extensions.protobuf")

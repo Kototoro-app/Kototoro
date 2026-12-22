@@ -46,6 +46,8 @@ dependencies {
     }
     // Cloudstream `.cs3` plugins: the Windows host's registry compiled against the same Mobile API.
     implementation project(':cloudstream-ios')
+    // IReader extensions (converted APKs) on the same client, with IReader's desktop source-api and Ktor's OkHttp engine.
+    implementation project(':source-ireader')
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
     implementation libs.kotlinx.serialization.json
     compileOnly apis

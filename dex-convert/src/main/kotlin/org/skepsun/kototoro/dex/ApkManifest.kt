@@ -6,6 +6,9 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.util.zip.ZipFile
 
+/** The uses-feature every IReader extension APK declares. */
+const val IREADER_FEATURE = "ireader"
+
 class ApkManifestException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
@@ -21,6 +24,12 @@ data class ApkManifest(
     val metaData: Map<String, String>,
     val icon: String? = null,
 ) {
+    /**
+     * IReader extensions declare the `ireader` uses-feature (Android's `IReaderExtensionLoader` filters on it); their
+     * source class is the `source.class` meta-data, not a Tachiyomi key, so the Tachiyomi inspectors must not see them.
+     */
+    val isIReaderExtension: Boolean get() = IREADER_FEATURE in features
+
     /** The same data as the plain-text manifest the JVM extension inspectors read from Keiyoushi-style jars. */
     fun toText(): String = buildString {
         fun attr(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
