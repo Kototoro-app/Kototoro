@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -136,24 +136,32 @@ fun TrackingMetadataContent(
             if (showAllSlots) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val columns = ((maxWidth + 10.dp) / (TrackingSlotWidth + 10.dp)).toInt().coerceAtLeast(3)
-                    val itemWidth = (maxWidth - 10.dp * (columns - 1)) / columns
-                    FlowRow(
-                        maxItemsInEachRow = columns,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        slots.forEach { slot ->
-                            TrackingMetadataSlotCard(
-                                slot = slot,
-                                active = slot.key == selected?.key,
-                                busy = busy,
-                                cover = cover,
-                                onClick = {
-                                    onSelectSlot(slot)
-                                    showAllSlots = false
-                                },
-                                modifier = Modifier.width(itemWidth),
-                            )
+                        slots.chunked(columns).forEach { rowSlots ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                rowSlots.forEach { slot ->
+                                    TrackingMetadataSlotCard(
+                                        slot = slot,
+                                        active = slot.key == selected?.key,
+                                        busy = busy,
+                                        cover = cover,
+                                        onClick = {
+                                            onSelectSlot(slot)
+                                            showAllSlots = false
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(columns - rowSlots.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
