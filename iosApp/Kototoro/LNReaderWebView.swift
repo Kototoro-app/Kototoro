@@ -4,7 +4,9 @@ import UIKit
 import WebKit
 
 /// The WKWebView side of an LNReader plugin's `fetchViaWebview`: an invisible view kept in the window so the page's
-/// scripts run at full speed, loaded with the plugin request's User-Agent and the runtime's cookies.
+/// scripts run at full speed, loaded with the plugin request's User-Agent and only the cookies that plugin's requests
+/// to the page carry. Each render gets its own non-persistent website data store, so no page sees the cookies,
+/// storage or cache of the app's other web views or of another plugin.
 @MainActor
 final class LNReaderWebRenderer: NSObject, IosLNReaderWebRenderer {
     static let shared = LNReaderWebRenderer()
@@ -91,7 +93,7 @@ private final class LNReaderRenderSession: NSObject, WKNavigationDelegate {
 
     func start() {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = .nonPersistent()
         if let ua = userAgent, ua.contains("iPhone") || ua.contains("iPad") || ua.contains("Android") {
             configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         }
@@ -117,7 +119,7 @@ private final class LNReaderRenderSession: NSObject, WKNavigationDelegate {
         Task { @MainActor [weak self] in
             guard let self, let view = self.webView else { return }
             let store = view.configuration.websiteDataStore.httpCookieStore
-            // WKWebView's store is separate from URL Loading's: copy the runtime's cookies in for this site.
+            // The fresh store starts empty: copy in the plugin's cookies for this page (the runtime picked them).
             for line in self.cookieLines {
                 for cookie in HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": line], for: self.url) {
                     await store.setCookie(cookie)

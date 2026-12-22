@@ -78,7 +78,7 @@ class IosLNReaderPlugins internal constructor(
 
     private val dao get() = library.database.getJsonSourceDao()
     internal val storage = UserDefaultsLNReaderStorage(defaults)
-    internal val cookies = SystemLNReaderCookieJar()
+    internal val cookies = SystemLNReaderCookieJar(defaults)
 
     /** The runtime serving the installed, enabled plugins. */
     internal val runtime: LNReaderSourceRuntime by lazy {
@@ -150,6 +150,7 @@ class IosLNReaderPlugins internal constructor(
     suspend fun delete(id: String) {
         dao.deleteById(id)
         storage.clear(id)
+        cookies.forPlugin(id).clearAll()
         runtime.invalidate()
     }
 

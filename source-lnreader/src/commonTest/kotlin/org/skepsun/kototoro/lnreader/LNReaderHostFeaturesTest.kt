@@ -70,6 +70,13 @@ class LNReaderHostFeaturesTest {
 
     private class FakeWebView : LNReaderWebView {
         val calls = mutableListOf<List<Any?>>()
+        val jars = mutableListOf<LNReaderCookieJar>()
+
+        override fun withCookies(cookies: LNReaderCookieJar): LNReaderWebView {
+            jars += cookies
+            return this
+        }
+
         override suspend fun render(url: String, waitForSelector: String?, timeoutMillis: Long, settleMillis: Long, userAgent: String?): String {
             calls += listOf(url, waitForSelector, timeoutMillis, settleMillis, userAgent)
             return "<div class=\"ready\">rendered</div>"
@@ -79,10 +86,13 @@ class LNReaderHostFeaturesTest {
     @Test
     fun webViewFetchRendersWhereThePlatformHasOne() = runBlockingTest {
         val web = FakeWebView()
+        val cookies = InMemoryLNReaderCookieJar()
         val runtime = LNReaderSourceRuntime(::createTestEngine, FakeHttp(emptyMap()), InMemoryLNReaderStorage(), { listOf(installed) },
-            web = web)
+            cookies = cookies, web = web)
         assertEquals("true:<div class=\"ready\">rendered</div>", runtime.getList(installed.id, 0, null, null).single().title)
         assertEquals(listOf<Any?>(site + "rendered", ".ready", 5000L, 10L, null), web.calls.single())
+        // The page loads with that plugin's cookies only.
+        assertTrue(web.jars.isNotEmpty() && web.jars.all { it === cookies.forPlugin(installed.id) })
         val without = LNReaderSourceRuntime(::createTestEngine, FakeHttp(emptyMap()), InMemoryLNReaderStorage(), { listOf(installed) })
         assertEquals("no webview", without.getList(installed.id, 0, null, null).single().title)
     }

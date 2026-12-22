@@ -2,13 +2,14 @@ package org.skepsun.kototoro.ios
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.skepsun.kototoro.lnreader.LNReaderWebView
-import org.skepsun.kototoro.lnreader.SystemLNReaderCookieJar
+import org.skepsun.kototoro.lnreader.LNReaderCookieJar
 import kotlin.coroutines.resume
 
 /**
  * The app's hidden WKWebView, for an LNReader plugin's `fetchViaWebview` (`@libs/fetch`). Implemented in Swift: the
- * view is created on the main thread with [userAgent], the same cookies the plugin's HTTP requests carry (as
- * `Set-Cookie` lines), and the page's own cookies are handed back for the shared runtime to persist.
+ * view is created on the main thread with [userAgent] and a fresh, non-persistent website data store holding only the
+ * cookies that plugin's HTTP requests to the page would carry (as `Set-Cookie` lines); the page's own cookies are
+ * handed back for the shared runtime to keep with that plugin's.
  */
 interface IosLNReaderWebRenderer {
     /**
@@ -27,10 +28,13 @@ interface IosLNReaderWebRenderer {
     ): (() -> Unit)?
 }
 
+/** Renders with the cookies of [cookies], which the runtime narrows to one plugin's partition ([withCookies]). */
 class IosLNReaderWebView(
     private val renderer: IosLNReaderWebRenderer,
-    private val cookies: SystemLNReaderCookieJar,
+    private val cookies: LNReaderCookieJar,
 ) : LNReaderWebView {
+    override fun withCookies(cookies: LNReaderCookieJar): LNReaderWebView = IosLNReaderWebView(renderer, cookies)
+
     override suspend fun render(
         url: String,
         waitForSelector: String?,

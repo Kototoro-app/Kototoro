@@ -49,7 +49,7 @@ class LNReaderChallengeTest {
         assertEquals(FIXTURE_SITE, session.url)
         assertEquals(http.userAgent, session.userAgent)
         // The challenge response's own cookie was kept, as a browser would.
-        assertTrue(cookies.cookieHeader(FIXTURE_SITE)!!.contains("__cf_bm=bot"))
+        assertTrue(cookies.forPlugin(plugin.id).cookieHeader(FIXTURE_SITE)!!.contains("__cf_bm=bot"))
 
         val imported = runtime.importCookies(plugin.id, session.url,
             listOf("cf_clearance=passed; Domain=.novels.example; Path=/; Secure; HttpOnly"))
@@ -61,6 +61,23 @@ class LNReaderChallengeTest {
         assertTrue(retried.headers.single { it.first == "Cookie" }.second.contains("cf_clearance=passed"))
         assertEquals(http.userAgent, retried.headers.single { it.first == "User-Agent" }.second)
         assertEquals(2, http.requests.count { it.url == "${FIXTURE_SITE}novels?page=1&genre=" })
+    }
+
+    @Test
+    fun aClearanceStaysWithThePluginItWasObtainedFor() = runBlockingTest {
+        val http = ChallengeHttp(FakeHttp(FIXTURE_PAGES))
+        val other = LNReaderInstalledPlugin("JSON_LNREADER_other", "Other", FIXTURE_PLUGIN)
+        val cookies = InMemoryLNReaderCookieJar()
+        val runtime = LNReaderSourceRuntime(::createTestEngine, http, InMemoryLNReaderStorage(), { listOf(plugin, other) },
+            cookies = cookies)
+
+        assertEquals(1, runtime.importCookies(plugin.id, FIXTURE_SITE,
+            listOf("cf_clearance=passed; Domain=.novels.example; Path=/; Secure; HttpOnly")))
+        assertEquals(listOf("First Tale", "Second Tale"), runtime.getList(plugin.id, 0, null, null).map { it.title })
+        // The same site, another plugin: it neither sends nor sees the first plugin's clearance.
+        assertFailsWith<SourceChallengeException> { runtime.getList(other.id, 0, null, null) }
+        assertFalse(cookies.forPlugin(other.id).cookieHeader(FIXTURE_SITE).orEmpty().contains("cf_clearance"))
+        assertTrue(cookies.forPlugin(plugin.id).cookieHeader(FIXTURE_SITE)!!.contains("cf_clearance=passed"))
     }
 
     @Test

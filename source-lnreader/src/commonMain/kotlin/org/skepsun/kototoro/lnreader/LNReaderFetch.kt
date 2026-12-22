@@ -263,10 +263,20 @@ private val CHALLENGE_MARKERS = listOf("challenge-platform", "cf_chl_", "Just a 
 
 /**
  * Cookies for the plugin's requests: what the sites set and what a browser verification handed over
- * (`Set-Cookie` lines), sent to the same host and its subdomains. Platforms back it with their own store
- * (iOS: the persistent system cookie storage); [InMemoryLNReaderCookieJar] lasts as long as the runtime.
+ * (`Set-Cookie` lines), sent to the same host and its subdomains. The runtime only ever uses one plugin's partition
+ * ([forPlugin]), so a plugin never sees the cookies (a login, a clearance) another plugin's sites set. Platforms back
+ * it with their own store (iOS: a persistent store per plugin); [InMemoryLNReaderCookieJar] lasts as long as the runtime.
  */
 interface LNReaderCookieJar {
+    /** The cookies of the plugin [pluginId] (its `JSON_LNREADER_` source name), kept apart from every other plugin's. */
+    fun forPlugin(pluginId: String): LNReaderCookieJar
+
+    /**
+     * The cookies a request to [url] would send, as `Set-Cookie` lines, for a WebView (whose cookie store is its own)
+     * to load the page with. Empty where the platform has no WebView.
+     */
+    fun export(url: String): List<String> = emptyList()
+
     /** Cookies from a browser verification for [url]; returns how many were taken. */
     fun import(url: String, setCookieLines: List<String>): Int
 
@@ -281,6 +291,9 @@ interface LNReaderCookieJar {
 
 class InMemoryLNReaderCookieJar : LNReaderCookieJar {
     private val byHost = LinkedHashMap<String, LinkedHashMap<String, String>>()
+    private val partitions = HashMap<String, InMemoryLNReaderCookieJar>()
+
+    override fun forPlugin(pluginId: String): LNReaderCookieJar = partitions.getOrPut(pluginId) { InMemoryLNReaderCookieJar() }
 
     override fun import(url: String, setCookieLines: List<String>): Int {
         val host = hostOf(url) ?: return 0

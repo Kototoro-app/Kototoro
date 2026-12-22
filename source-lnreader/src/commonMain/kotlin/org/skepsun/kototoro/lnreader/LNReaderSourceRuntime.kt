@@ -49,7 +49,7 @@ class LNReaderSourceRuntime(
     private val plugins: suspend () -> List<LNReaderInstalledPlugin>,
     private val crypto: LNReaderCrypto? = null,
     private val log: (level: String, message: String) -> Unit = { _, _ -> },
-    /** Where the plugins' cookies live; browser verifications import into it ([importCookies]). */
+    /** Where the plugins' cookies live, one partition per plugin; browser verifications import into it ([importCookies]). */
     private val cookies: LNReaderCookieJar = InMemoryLNReaderCookieJar(),
     /** `fetchViaWebview`; without one, plugins take their fallback path. */
     private val web: LNReaderWebView? = null,
@@ -303,9 +303,9 @@ class LNReaderSourceRuntime(
         return SourceBrowserSession(site, http.userAgent)
     }
 
-    /** Stores browser cookies for [url]; the plugin's later requests to that site send them. */
+    /** Stores browser cookies for [url] with that plugin's own; its later requests to that site send them. */
     override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int =
-        cacheMutex.withLock { this.cookies.import(url, cookies) }
+        cacheMutex.withLock { this.cookies.forPlugin(sourceName).import(url, cookies) }
 
     private suspend fun chapterHtml(chapter: SourceChapter): String {
         val key = chapter.source.name + "\u0000" + chapter.url
@@ -323,7 +323,10 @@ class LNReaderSourceRuntime(
 
     private suspend fun <T> withContext(sourceName: String, block: suspend (LNReaderPluginContext) -> T): T {
         val plugin = plugin(sourceName)
-        val context = LNReaderPluginContext.load(engines(), plugin.code, plugin.id, http, storage, crypto, cookies, log, web, callTimeoutMillis)
+        val jar = cacheMutex.withLock { cookies.forPlugin(plugin.id) }
+        val context = LNReaderPluginContext.load(
+            engines(), plugin.code, plugin.id, http, storage, crypto, jar, log, web?.withCookies(jar), callTimeoutMillis,
+        )
         try {
             if (cacheMutex.withLock { sourceName !in imageHeaders }) {
                 val headers = context.getImageRequestHeaders()

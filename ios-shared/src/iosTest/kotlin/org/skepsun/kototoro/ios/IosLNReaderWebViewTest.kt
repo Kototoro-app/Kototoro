@@ -18,7 +18,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** `fetchViaWebview` on the iOS bridge: the renderer gets the plugin's User-Agent and cookies, and hands cookies back. */
+/**
+ * `fetchViaWebview` on the iOS bridge: the renderer gets the plugin's User-Agent and that plugin's cookies (no other
+ * plugin's), and the cookies it hands back stay with that plugin.
+ */
 class IosLNReaderWebViewTest {
     private val site = "https://webview.test/"
     private val plugin = """
@@ -69,7 +72,7 @@ class IosLNReaderWebViewTest {
         check(files.createDirectoryAtPath(directory, true, null, null))
         val suite = "lnreader.webview.test." + NSUUID().UUIDString
         val library = IosLibrary("$directory/library.db")
-        val jar = SystemLNReaderCookieJar()
+        val cookieStore = SystemLNReaderCookieJar(NSUserDefaults(suiteName = suite))
         val http = object : LNReaderHttp {
             override val userAgent = IosLNReaderHttp.userAgent
             override suspend fun execute(request: LNReaderHttpRequest): LNReaderHttpResponse = error("no HTTP expected")
@@ -81,7 +84,10 @@ class IosLNReaderWebViewTest {
                 id = metadata.sourceId, name = metadata.name, type = JsonSourceType.LNREADER, config = plugin,
                 enabled = true, createdAt = 0, updatedAt = 0, lastUsedAt = 0, isPinned = false, iconUrl = null,
             )))
+            val jar = cookieStore.forPlugin(metadata.sourceId)
             jar.import(site, listOf("seed=1; Domain=.webview.test; Path=/"))
+            // Another plugin's cookie for the same site never reaches this plugin's page.
+            cookieStore.forPlugin("JSON_LNREADER_other").import(site, listOf("foreign=1; Domain=.webview.test; Path=/"))
             val renderer = FakeRenderer()
             val plugins = IosLNReaderPlugins(library, http, NSUserDefaults(suiteName = suite), renderer)
             val sources = IosSources(null, null, null, null, plugins)
@@ -89,10 +95,11 @@ class IosLNReaderWebViewTest {
             assertEquals(1, items.size)
             assertTrue(items.single().title.startsWith("true:"), items.single().title)
             assertTrue(renderer.cookies.any { "seed=1" in it }, renderer.cookies.toString())
+            assertTrue(renderer.cookies.none { "foreign=1" in it }, renderer.cookies.toString())
             assertEquals(IosLNReaderHttp.userAgent, renderer.userAgent)
             assertTrue(jar.cookieHeader(site)!!.contains("fromweb=1"), jar.cookieHeader(site))
+            assertTrue(cookieStore.forPlugin("JSON_LNREADER_other").cookieHeader(site)!!.contains("fromweb=1").not())
         } finally {
-            jar.clear(site)
             library.close()
             NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)
             files.removeItemAtPath(directory, null)

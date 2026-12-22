@@ -96,10 +96,11 @@ class IosLNReaderChallengeTest {
             val before = http.requests.size
             assertEquals(listOf("Alpha", "Beta"), sources.list(metadata.sourceId, 0).map { it.title })
             assertEquals(1, http.requests.size - before)
-            // Persistent: a fresh jar (as after a restart) still has it.
-            assertTrue(SystemLNReaderCookieJar().cookieHeader(site)!!.contains("cf_clearance=granted"))
+            // Persistent: a fresh jar (as after a restart) still has it, kept with this plugin only.
+            val cookieStore = SystemLNReaderCookieJar(NSUserDefaults(suiteName = suite))
+            assertTrue(cookieStore.forPlugin(metadata.sourceId).cookieHeader(site)!!.contains("cf_clearance=granted"))
+            assertEquals(null, cookieStore.forPlugin("JSON_LNREADER_other").cookieHeader(site))
         } finally {
-            SystemLNReaderCookieJar().clear(site)
             library.close()
             NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)
             files.removeItemAtPath(directory, null)

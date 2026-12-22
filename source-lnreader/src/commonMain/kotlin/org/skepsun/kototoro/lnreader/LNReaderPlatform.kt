@@ -88,6 +88,12 @@ interface LNReaderHttp {
  */
 interface LNReaderWebView {
     suspend fun render(url: String, waitForSelector: String?, timeoutMillis: Long, settleMillis: Long, userAgent: String?): String?
+
+    /**
+     * This WebView for one plugin, loading pages with the cookies in [cookies] (that plugin's partition) and keeping
+     * what the pages set there; the runtime renders only through such a view.
+     */
+    fun withCookies(cookies: LNReaderCookieJar): LNReaderWebView = this
 }
 
 /**

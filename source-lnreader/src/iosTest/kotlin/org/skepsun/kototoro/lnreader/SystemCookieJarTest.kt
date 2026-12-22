@@ -1,20 +1,29 @@
 package org.skepsun.kototoro.lnreader
 
-import platform.Foundation.NSHTTPCookieStorage
+import platform.Foundation.NSDate
+import platform.Foundation.NSUUID
+import platform.Foundation.NSUserDefaults
+import platform.Foundation.timeIntervalSince1970
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** A browser's clearance lands in the system cookie storage and goes out with requests to the site and its subdomains. */
+/**
+ * Each plugin's cookies in their own persistent store: a browser's clearance goes out with that plugin's requests to the
+ * site and its subdomains, and never with another plugin's.
+ */
 class SystemCookieJarTest {
-    private val jar = SystemLNReaderCookieJar(NSHTTPCookieStorage.sharedHTTPCookieStorage)
+    private val suite = "lnreader.cookies.test." + NSUUID().UUIDString
+    private val defaults = NSUserDefaults(suiteName = suite)
+    private val root = SystemLNReaderCookieJar(defaults)
+    private val jar = root.forPlugin("JSON_LNREADER_a")
 
     @AfterTest
     fun clean() {
-        jar.clear("https://www.challenge.example/")
-        jar.clear("https://challenge.example/")
+        NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)
     }
 
     @Test
@@ -26,7 +35,57 @@ class SystemCookieJarTest {
         assertEquals(2, taken)
         val header = jar.cookieHeader("https://www.challenge.example/novels?page=1")!!
         assertTrue("cf_clearance=passed" in header, header)
+        // `theme` is host-only: the bare host gets it, a subdomain does not.
+        assertFalse("theme=dark" in header, header)
         assertTrue("theme=dark" in jar.cookieHeader("https://challenge.example/")!!)
         assertNull(jar.cookieHeader("https://other.example/"))
+        // Secure cookies stay off plain HTTP.
+        assertEquals("theme=dark", jar.cookieHeader("http://challenge.example/"))
+    }
+
+    @Test
+    fun pluginsDoNotShareCookies() {
+        jar.import("https://shared.example/", listOf("login=a; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT"))
+        val other = root.forPlugin("JSON_LNREADER_b")
+        assertNull(other.cookieHeader("https://shared.example/"))
+        assertTrue(other.export("https://shared.example/").isEmpty())
+        other.import("https://shared.example/", listOf("login=b; Path=/"))
+        assertEquals("login=a", jar.cookieHeader("https://shared.example/"))
+        assertEquals("login=b", other.cookieHeader("https://shared.example/"))
+
+        other.clearAll()
+        assertNull(other.cookieHeader("https://shared.example/"))
+        assertEquals("login=a", jar.cookieHeader("https://shared.example/"))
+    }
+
+    @Test
+    fun aSiteCannotSetCookiesForAnotherSite() {
+        assertEquals(0, jar.import("https://evil.example/", listOf("token=stolen; Domain=.victim.example; Path=/")))
+        assertNull(jar.cookieHeader("https://victim.example/"))
+    }
+
+    @Test
+    fun persistentCookiesOutliveTheProcessAndSessionCookiesDoNot() {
+        jar.import("https://keep.example/", listOf(
+            "cf_clearance=kept; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT",
+            "session=gone; Path=/",
+        ))
+        assertEquals(setOf("cf_clearance=kept", "session=gone"), jar.cookieHeader("https://keep.example/")!!.split("; ").toSet())
+        // A later launch: a new jar over the same store, started after the cookies were saved.
+        val relaunched = SystemLNReaderCookieJar(defaults, "", NSDate().timeIntervalSince1970 + 1).forPlugin("JSON_LNREADER_a")
+        assertEquals("cf_clearance=kept", relaunched.cookieHeader("https://keep.example/"))
+    }
+
+    @Test
+    fun exportedLinesKeepTheCookieScope() {
+        jar.import("https://scope.example/", listOf(
+            "wide=1; Domain=.scope.example; Path=/",
+            "narrow=2; Path=/books",
+            "gone=3; Path=/; Max-Age=0",
+        ))
+        assertEquals(listOf("wide=1; Domain=.scope.example; Path=/"), jar.export("https://scope.example/"))
+        val books = jar.export("https://scope.example/books/1")
+        assertEquals(listOf("narrow=2; Path=/books", "wide=1; Domain=.scope.example; Path=/"), books)
+        assertEquals("wide=1", jar.cookieHeader("https://scope.example/bookshelf"))
     }
 }
