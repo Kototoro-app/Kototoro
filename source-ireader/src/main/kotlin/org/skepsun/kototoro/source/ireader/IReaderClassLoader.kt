@@ -15,6 +15,9 @@ import java.util.concurrent.ConcurrentHashMap
  * (the `fetch$default` helpers Kotlin puts on IReader's `BrowserEngineInterface`), which the JVM rejects with
  * IncompatibleClassChangeError. Android's ART accepts both forms. Each class is read once at definition time and such
  * calls are marked as interface calls when their owner (in the extension or the host) really is an interface.
+ *
+ * It also points calls to IReader's `BrowserEngine.fetch` at [IReaderBrowserBridge], which fetches through the
+ * platform (its browser, cookies and challenge handling) instead of the desktop engine's private client.
  */
 internal class IReaderClassLoader(path: Path, parent: ClassLoader) :
     URLClassLoader(arrayOf(path.toUri().toURL()), parent) {
@@ -41,6 +44,23 @@ internal class IReaderClassLoader(path: Path, parent: ClassLoader) :
                     override fun visitMethodInsn(
                         opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean,
                     ) {
+                        if (owner in ENGINES && name.startsWith("fetch")) {
+                            val rest = descriptor.substring(descriptor.indexOf('(') + 1)
+                            when {
+                                name == "fetch" && opcode != Opcodes.INVOKESTATIC -> {
+                                    changed = true
+                                    super.visitMethodInsn(Opcodes.INVOKESTATIC, IReaderBrowserBridge.OWNER, "fetch",
+                                        "(L$ENGINE_INTERFACE;$rest", false)
+                                    return
+                                }
+                                name == "fetch\$default" && opcode == Opcodes.INVOKESTATIC -> {
+                                    changed = true
+                                    super.visitMethodInsn(Opcodes.INVOKESTATIC, IReaderBrowserBridge.OWNER, "fetchDefault",
+                                        "(L$ENGINE_INTERFACE;" + rest.substringAfter(';'), false)
+                                    return
+                                }
+                            }
+                        }
                         val itf = isInterface || (opcode == Opcodes.INVOKESTATIC && isInterface(owner))
                         if (itf != isInterface) changed = true
                         super.visitMethodInsn(opcode, owner, name, descriptor, itf)
@@ -49,6 +69,11 @@ internal class IReaderClassLoader(path: Path, parent: ClassLoader) :
             }
         }, 0)
         return if (changed) writer.toByteArray() else bytes
+    }
+
+    private companion object {
+        const val ENGINE_INTERFACE = "ireader/core/http/BrowserEngineInterface"
+        val ENGINES = setOf("ireader/core/http/BrowserEngine", ENGINE_INTERFACE, "$ENGINE_INTERFACE\$DefaultImpls")
     }
 
     /** Without initializing anything: the extension's own class file, else the host's already loadable class. */

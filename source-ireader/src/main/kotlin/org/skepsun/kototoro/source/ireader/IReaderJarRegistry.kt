@@ -21,6 +21,7 @@ import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
 import java.security.MessageDigest
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -62,6 +63,7 @@ class IReaderJarRegistry(
     }
 
     private val extensions = LinkedHashMap<String, Extension>()
+    private val stores = ConcurrentHashMap<String, IReaderPreferenceStore>()
     private var closed = false
 
     @Synchronized
@@ -74,6 +76,9 @@ class IReaderJarRegistry(
     fun owns(sourceName: String): Boolean = extensions.values.any { extension ->
         extension.info.sources.any { it.source.name == sourceName }
     }
+
+    /** The persistent preference store of the source behind [sourceName], once its extension was constructed. */
+    internal fun preferences(sourceName: String): IReaderPreferenceStore? = stores[sourceName]
 
     @Synchronized
     fun load(plugin: SourceHostPlugin): LoadedIReaderExtension = replace(plugin) {}
@@ -88,6 +93,11 @@ class IReaderJarRegistry(
         val path = Path.of(plugin.path)
         val catalogued = plugin.sha256?.let(::readCatalog)
         val metadata = IReaderJarInspector.inspect(path) ?: throw SourceJarException(SourceJarFailure.INVALID_MANIFEST)
+        if (!metadata.isCompatible) {
+            throw IllegalArgumentException(
+                "Incompatible lib version: ${metadata.libVersion} (supported: ${IReaderJarMetadata.LIB_VERSION_MIN}-${IReaderJarMetadata.LIB_VERSION_MAX})",
+            )
+        }
         val (info, constructed) = if (catalogued != null && extensions[plugin.id] == null) {
             LoadedIReaderExtension(plugin, metadata, catalogued.map { it.info(plugin, metadata) }) to null
         } else {
@@ -104,6 +114,7 @@ class IReaderJarRegistry(
             throw failure
         }
         extensions.put(plugin.id, Extension(info, path, constructed))?.let { previous ->
+            previous.info.sources.forEach { if (info.sources.none { next -> next.source.name == it.source.name }) stores.remove(it.source.name) }
             previous.retired = true
             previous.closeIfIdle()
         }
@@ -112,7 +123,11 @@ class IReaderJarRegistry(
 
     @Synchronized
     fun unload(id: String) {
-        extensions.remove(id)?.let { it.retired = true; it.closeIfIdle() }
+        extensions.remove(id)?.let { extension ->
+            extension.info.sources.forEach { stores.remove(it.source.name) }
+            extension.retired = true
+            extension.closeIfIdle()
+        }
     }
 
     /** Runs [block] on the live source behind [sourceName], constructing its extension first if only catalogued. */
@@ -164,6 +179,7 @@ class IReaderJarRegistry(
         closed = true
         extensions.values.forEach { it.retired = true; it.closeIfIdle() }
         extensions.clear()
+        stores.clear()
     }
 
     private fun verify(path: Path, plugin: SourceHostPlugin) {
@@ -186,11 +202,14 @@ class IReaderJarRegistry(
                     constructor.parameterTypes.size == 1 &&
                         constructor.parameterTypes[0].isAssignableFrom(Dependencies::class.java)
                 }
+                val store = withDependencies?.let { IReaderPreferenceStore(preferences?.open("ireader_${plugin.id}")) }
                 val instance = if (withDependencies != null) {
-                    val store = IReaderPreferenceStore(preferences?.open("ireader_${plugin.id}"))
-                    withDependencies.newInstance(Dependencies(clients, store))
+                    withDependencies.newInstance(Dependencies(clients, requireNotNull(store)))
                 } else type.getDeclaredConstructor().newInstance()
-                instance as? Source ?: throw SourceJarException(SourceJarFailure.INVALID_ARCHIVE)
+                val source = instance as? Source ?: throw SourceJarException(SourceJarFailure.INVALID_ARCHIVE)
+                val wireName = sourceName(source.id)
+                if (store != null) stores[wireName] = store
+                return Constructed(loader, mapOf(wireName to source))
             } catch (error: InvocationTargetException) {
                 val target = error.targetException ?: error
                 throw if (target is LinkageError) SourceJarException(SourceJarFailure.INVALID_ARCHIVE, target) else target
@@ -199,7 +218,6 @@ class IReaderJarRegistry(
             } finally {
                 thread.contextClassLoader = previous
             }
-            return Constructed(loader, mapOf(sourceName(source.id) to source))
         } catch (failure: Throwable) {
             loader.close()
             throw failure

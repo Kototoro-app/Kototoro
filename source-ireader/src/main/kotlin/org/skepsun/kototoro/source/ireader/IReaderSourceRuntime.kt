@@ -26,6 +26,18 @@ import org.skepsun.kototoro.core.source.SourcePage
 import org.skepsun.kototoro.core.source.SourcePagingMode
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
+import okhttp3.Cookie
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.skepsun.kototoro.core.source.SourceBrowserSession
+import org.skepsun.kototoro.core.source.SourceChallengeException
+import org.skepsun.kototoro.core.source.SourceDynamicFilters
+import org.skepsun.kototoro.core.source.SourcePreferenceKind
+import org.skepsun.kototoro.core.source.SourcePreferenceNode
+import org.skepsun.kototoro.core.source.SourcePreferenceScreen
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdate
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
+import org.skepsun.kototoro.core.source.SourcePreferenceValue
+import org.skepsun.kototoro.core.source.SourceUnavailableException
 import java.util.Base64
 
 /**
@@ -34,7 +46,10 @@ import java.util.Base64
  * lists merged by key, and a chapter's text pages as its novel content. Failures propagate (Android logs them and
  * shows an empty list); the protocol reports them to the client.
  */
-class IReaderSourceRuntime(private val registry: IReaderJarRegistry) : SourceRuntime {
+class IReaderSourceRuntime(
+    private val registry: IReaderJarRegistry,
+    private val clients: IReaderHttpClients? = null,
+) : SourceRuntime {
 
     fun owns(sourceName: String): Boolean = registry.owns(sourceName)
 
@@ -51,13 +66,14 @@ class IReaderSourceRuntime(private val registry: IReaderJarRegistry) : SourceRun
                 isMultipleTagsSupported = false,
                 isTagsExclusionSupported = false,
                 isSearchSupported = catalog != null,
-                isSearchWithFiltersSupported = false,
+                isSearchWithFiltersSupported = catalog != null,
                 isYearSupported = false,
                 isYearRangeSupported = false,
                 isOriginalLocaleSupported = false,
                 isAuthorSearchSupported = false,
             ),
             pagingMode = SourcePagingMode.PAGE_INDEX,
+            isDynamicFilteringSupported = catalog != null,
             isChapterContentSupported = true,
             homepage = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }?.takeIf { it.startsWith("http") },
         )
@@ -67,22 +83,130 @@ class IReaderSourceRuntime(private val registry: IReaderJarRegistry) : SourceRun
         SourceFilterOptions(emptySet(), emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())
     }
 
-    /** PAGE_INDEX: offset 0 asks the extension for page 1 (IReader pages are 1-based). */
+    /** Every IReader filter type, and the listings beyond the popular / latest pair the sort orders choose. */
+    override suspend fun getDynamicFilters(sourceName: String): SourceDynamicFilters = call(sourceName) { source, info ->
+        val catalog = source as? CatalogSource ?: throw SourceOperationUnsupportedException()
+        SourceDynamicFilters(info.source, IReaderFilters.nodes(catalog.getListings(), catalog.getFilters()))
+    }
+
+    /**
+     * IReader's API declares no settings tree: an extension reads the keys it wants through its preference store.
+     * Those keys (type and default recorded when it reads them) are the extension's settings, persisted in the same
+     * `ireader_<package>` namespace it reads from; an unread extension simply has no rows yet.
+     */
+    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen = call(sourceName) { _, info ->
+        val store = registry.preferences(sourceName) ?: throw SourceOperationUnsupportedException()
+        preferenceScreen(info.source, store)
+    }
+
+    override suspend fun updatePreference(
+        sourceName: String,
+        revision: String,
+        nodeId: String,
+        value: SourcePreferenceValue,
+    ): SourcePreferenceUpdate = call(sourceName) { _, info ->
+        val store = registry.preferences(sourceName) ?: throw SourceOperationUnsupportedException()
+        if (revision != store.revisionId.toString()) throw SourceInvalidArgumentException()
+        val key = nodeId.removePrefix(PREFERENCE_PREFIX)
+        val declaration = store.declarations().firstOrNull { it.key == key && nodeId.startsWith(PREFERENCE_PREFIX) }
+            ?: throw SourceInvalidArgumentException()
+        val converted = when (declaration.type) {
+            "boolean" -> value as? SourcePreferenceValue.Toggle ?: throw SourceInvalidArgumentException()
+            "int" -> SourcePreferenceValue.Integer((value as? SourcePreferenceValue.Text)?.value?.trim()?.toIntOrNull()
+                ?: throw SourceInvalidArgumentException())
+            "long" -> SourcePreferenceValue.LongInteger((value as? SourcePreferenceValue.Text)?.value?.trim()?.toLongOrNull()
+                ?: throw SourceInvalidArgumentException())
+            "float" -> SourcePreferenceValue.FloatBits((value as? SourcePreferenceValue.Text)?.value?.trim()?.toFloatOrNull()
+                ?.let(java.lang.Float::floatToRawIntBits) ?: throw SourceInvalidArgumentException())
+            "stringSet" -> SourcePreferenceValue.TextSet(
+                ((value as? SourcePreferenceValue.Text)?.value ?: throw SourceInvalidArgumentException())
+                    .split(',').map(String::trim).filter(String::isNotEmpty).toSet(),
+            )
+            else -> value as? SourcePreferenceValue.Text ?: throw SourceInvalidArgumentException()
+        }
+        val saved = store.write(key, converted)
+        SourcePreferenceUpdate(
+            if (saved) SourcePreferenceUpdateStatus.ACCEPTED else SourcePreferenceUpdateStatus.PERSISTENCE_FAILED,
+            preferenceScreen(info.source, store),
+        )
+    }
+
+    private fun preferenceScreen(source: SourceRef, store: IReaderPreferenceStore): SourcePreferenceScreen =
+        SourcePreferenceScreen(
+            source = source,
+            revision = store.revisionId.toString(),
+            nodes = store.declarations().map { declaration ->
+                val secret = SECRET_KEY.containsMatchIn(declaration.key)
+                val current = when (declaration.type) {
+                    "boolean" -> SourcePreferenceValue.Toggle(
+                        (store.read(declaration.key) as? SourcePreferenceValue.Toggle)?.value
+                            ?: declaration.default.toBoolean(),
+                    )
+                    "int" -> SourcePreferenceValue.Text(
+                        ((store.read(declaration.key) as? SourcePreferenceValue.Integer)?.value
+                            ?: declaration.default.toIntOrNull())?.toString() ?: declaration.default,
+                    )
+                    "long" -> SourcePreferenceValue.Text(
+                        ((store.read(declaration.key) as? SourcePreferenceValue.LongInteger)?.value
+                            ?: declaration.default.toLongOrNull())?.toString() ?: declaration.default,
+                    )
+                    "float" -> SourcePreferenceValue.Text(
+                        ((store.read(declaration.key) as? SourcePreferenceValue.FloatBits)?.bits
+                            ?.let(java.lang.Float::intBitsToFloat) ?: declaration.default.toFloatOrNull())?.toString()
+                            ?: declaration.default,
+                    )
+                    "stringSet" -> SourcePreferenceValue.Text(
+                        (store.read(declaration.key) as? SourcePreferenceValue.TextSet)?.values?.sorted()?.joinToString(",")
+                            ?: declaration.default,
+                    )
+                    else -> SourcePreferenceValue.Text(
+                        (store.read(declaration.key) as? SourcePreferenceValue.Text)?.value ?: declaration.default,
+                    )
+                }
+                val kind = if (declaration.type == "boolean") SourcePreferenceKind.TOGGLE else SourcePreferenceKind.TEXT
+                SourcePreferenceNode(
+                    id = PREFERENCE_PREFIX + declaration.key,
+                    key = declaration.key,
+                    title = declaration.key.split('_', '-', '.', ':').filter(String::isNotBlank)
+                        .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } },
+                    summary = declaration.key,
+                    kind = kind,
+                    enabled = true,
+                    visible = true,
+                    value = current,
+                    defaultValue = if (kind == SourcePreferenceKind.TOGGLE) {
+                        SourcePreferenceValue.Toggle(declaration.default.toBoolean())
+                    } else {
+                        SourcePreferenceValue.Text(declaration.default)
+                    },
+                    isSecret = secret,
+                )
+            },
+        )
+
+    /**
+     * PAGE_INDEX: offset 0 asks the extension for page 1 (IReader pages are 1-based). A query or a changed filter
+     * goes through the extension's filter search (the query as its title filter), otherwise a listing is browsed.
+     */
     override suspend fun getList(sourceName: String, offset: Int, order: String?, filter: SourceFilter?) =
-        call(sourceName) { source, info ->
+        call(sourceName, List<SourceContent>::isEmpty) { source, info ->
             if (offset < 0 || offset == Int.MAX_VALUE) throw SourceInvalidArgumentException()
             val catalog = source as? CatalogSource ?: return@call emptyList()
             val page = offset + 1
             val query = filter?.query?.takeIf { it.isNotBlank() }
-            val result = if (query != null) {
-                val filters = catalog.getFilters().toMutableList()
-                val title = filters.firstOrNull { it is Filter.Title } as? Filter.Title
-                    ?: Filter.Title().also { filters.add(0, it) }
-                title.value = query
+            val changes = filter?.dynamicFilters.orEmpty()
+            val filters = catalog.getFilters().toMutableList()
+            val filtered = IReaderFilters.apply(filters, changes)
+            val result = if (query != null || filtered) {
+                if (query != null) {
+                    val title = filters.firstOrNull { it is Filter.Title } as? Filter.Title
+                        ?: Filter.Title().also { filters.add(0, it) }
+                    title.value = query
+                }
                 catalog.getMangaList(filters = filters, page = page)
             } else {
                 val listings = catalog.getListings()
-                val listing = when (order) {
+                val listing = IReaderFilters.listing(changes)?.let { listings.getOrNull(it) } ?: when (order) {
                     "UPDATED" -> listings.getOrNull(1) ?: listings.firstOrNull()
                     else -> listings.firstOrNull()
                 }
@@ -103,23 +227,65 @@ class IReaderSourceRuntime(private val registry: IReaderJarRegistry) : SourceRun
             else IReaderModelRules.content(details, info.source, content).copy(id = content.id, chapters = chapters)
         }
 
+    /**
+     * Text pages as paragraphs and image pages (or images inside a text page's markup) inline, each image listed with
+     * the headers the reader loads it with: the site as Referer and the User-Agent of IReader's requests.
+     */
     override suspend fun getChapterContent(chapter: SourceChapter, nextChapterUrl: String?): SourceChapterContent? =
-        call(chapter.source.name) { source, _ ->
+        call<SourceChapterContent?>(chapter.source.name, { it == null }) { source, _ ->
             val pages = source.getPageList(ChapterInfo(key = chapter.url, name = chapter.title.orEmpty()), emptyList())
+            val base = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }.orEmpty()
+            val headers = buildMap {
+                if (base.startsWith("http")) put("Referer", base.trimEnd('/') + "/")
+                clients?.let { put("User-Agent", it.userAgent) }
+            }
             val parts = mutableListOf<String>()
-            val images = mutableListOf<SourceContentImage>()
+            val images = LinkedHashMap<String, SourceContentImage>()
             for (page in pages) when (page) {
                 is Text -> page.text.takeIf(String::isNotBlank)?.let { text ->
-                    parts += if (HTML_MARKUP.containsMatchIn(text)) text else "<p>${escapeHtml(text)}</p>"
+                    if (HTML_MARKUP.containsMatchIn(text)) {
+                        parts += text
+                        IMAGE_SOURCE.findAll(text).forEach { match ->
+                            val url = resolve(base, unescapeHtml(match.groupValues[2]))
+                            if (url.startsWith("http")) images.getOrPut(url) { SourceContentImage(url, headers) }
+                        }
+                    } else {
+                        parts += "<p>${escapeHtml(text)}</p>"
+                    }
                 }
-                is ImageUrl -> page.url.takeIf(String::isNotBlank)?.let { url ->
-                    images += SourceContentImage(url)
+                is ImageUrl -> page.url.takeIf(String::isNotBlank)?.let { resolve(base, it) }?.let { url ->
+                    images.getOrPut(url) { SourceContentImage(url, headers) }
                     parts += "<img src=\"${escapeHtml(url)}\"/>"
                 }
                 else -> Unit
             }
-            if (parts.isEmpty()) null else SourceChapterContent(parts.joinToString("\n"), images)
+            if (parts.isEmpty()) null else SourceChapterContent(parts.joinToString("\n"), images.values.toList())
         }
+
+    /** The site, verified with the page and User-Agent a request of this source was actually challenged with. */
+    override suspend fun browserSession(sourceName: String): SourceBrowserSession {
+        val home = describe(sourceName).homepage ?: throw SourceOperationUnsupportedException()
+        val clients = clients ?: return SourceBrowserSession(home)
+        return clients.platform.challengeSession(home) ?: clients.challenges.session(home)
+            ?: SourceBrowserSession(home, clients.userAgent)
+    }
+
+    /**
+     * Browser cookies (a clearance, a login) into the platform's cookie jar, which every IReader request reads.
+     * Session cookies are kept across restarts as the browser keeps them.
+     */
+    override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int {
+        val clients = clients ?: throw SourceOperationUnsupportedException()
+        if (!registry.owns(sourceName)) throw SourceUnavailableException(sourceName)
+        val httpUrl = url.toHttpUrlOrNull() ?: throw SourceInvalidArgumentException()
+        val now = System.currentTimeMillis()
+        val parsed = cookies.mapNotNull { Cookie.parse(httpUrl, it) }.map { cookie ->
+            if (cookie.persistent) cookie else cookie.newBuilder().expiresAt(now + SESSION_LIFETIME_MILLIS).build()
+        }
+        clients.okHttp.cookieJar.saveFromResponse(httpUrl, parsed)
+        if (parsed.isNotEmpty()) clients.challenges.clear(url)
+        return parsed.size
+    }
 
     /** Android's page mapping: images and page addresses as pages, text pages as inline HTML documents. */
     override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?): List<SourcePage> =
@@ -162,10 +328,48 @@ class IReaderSourceRuntime(private val registry: IReaderJarRegistry) : SourceRun
         }
     }
 
-    private suspend fun <T> call(sourceName: String, block: suspend (Source, IReaderSourceInfo) -> T): T =
-        withContext(Dispatchers.IO) { registry.withSource(sourceName, block) }
+    /**
+     * Runs [block] on the source. When the call fails, or finds nothing ([empty]), after one of its requests met a
+     * browser verification, the verification is what the client learns: extensions tend to turn a challenge page
+     * into an empty result or a parsing error.
+     */
+    private suspend fun <T> call(
+        sourceName: String,
+        empty: (T) -> Boolean = { false },
+        block: suspend (Source, IReaderSourceInfo) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        val since = System.nanoTime()
+        val result = try {
+            registry.withSource(sourceName, block)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            if (IReaderChallenges.challengeIn(error) == null) {
+                clients?.challenges?.since(since)?.let { throw SourceChallengeException(it.url).apply { initCause(error) } }
+            }
+            throw error
+        }
+        if (empty(result)) clients?.challenges?.since(since)?.let { throw SourceChallengeException(it.url) }
+        result
+    }
 
     private companion object {
+        const val PREFERENCE_PREFIX = "ext:"
+        val SECRET_KEY = Regex("password|passwd|token|cookie|secret|auth|login|api[_-]?key", RegexOption.IGNORE_CASE)
+
+        /** About thirteen months, the longest lifetime browsers grant a cookie. */
+        const val SESSION_LIFETIME_MILLIS = 400L * 24 * 60 * 60 * 1000
+        val IMAGE_SOURCE = Regex("<img\\b[^>]*?\\bsrc\\s*=\\s*(['\"])(.*?)\\1", RegexOption.IGNORE_CASE)
+
+        fun resolve(base: String, url: String): String = when {
+            url.startsWith("//") -> "https:$url"
+            url.startsWith("http://") || url.startsWith("https://") || base.isEmpty() -> url
+            else -> base.toHttpUrlOrNull()?.resolve(url)?.toString() ?: url
+        }
+
+        fun unescapeHtml(value: String) = value.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">")
+
         val HTML_MARKUP = Regex("<\\s*/?\\s*(p|br|div|span|img|h[1-6]|strong|em|b|i|u|ul|ol|li|blockquote|a|hr|section|article|pre|table|tr|td)\\b[^>]*>", RegexOption.IGNORE_CASE)
 
         fun escapeHtml(value: String) = buildString(value.length + 16) {

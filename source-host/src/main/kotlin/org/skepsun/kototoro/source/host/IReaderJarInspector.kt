@@ -17,7 +17,18 @@ data class IReaderJarMetadata(
     /** Fully qualified; a leading dot in the manifest is resolved against [packageName] as on Android. */
     val sourceClass: String,
     val isNsfw: Boolean,
-)
+) {
+    /** Android's `IReaderExtensionLoader`: the leading dotted component of `versionName`, defaulting to 2. */
+    val libVersion: Double get() = versionName.substringBefore('.').toDoubleOrNull() ?: LIB_VERSION_MAX
+
+    /** Kototoro implements IReader's source-api 2.x; other library majors cannot be loaded. */
+    val isCompatible: Boolean get() = libVersion in LIB_VERSION_MIN..LIB_VERSION_MAX
+
+    companion object {
+        const val LIB_VERSION_MIN = 2.0
+        const val LIB_VERSION_MAX = 2.0
+    }
+}
 
 /**
  * Reads the text manifest dex-convert writes into converted IReader JARs. Data only: no extension class is loaded.

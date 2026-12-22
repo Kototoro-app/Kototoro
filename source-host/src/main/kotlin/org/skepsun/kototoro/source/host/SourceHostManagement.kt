@@ -127,6 +127,9 @@ internal class SourceHostManagement(
             require(ecosystem in setOf("AUTO", "MIHON", "ANIYOMI", "TSUNDOKU", "JAR", IReaderJarInspector.ECOSYSTEM))
             if (ecosystem == IReaderJarInspector.ECOSYSTEM) {
                 val metadata = requireNotNull(ireader) { "Extension ecosystem mismatch" }
+                require(metadata.isCompatible) {
+                    "Incompatible lib version: ${metadata.libVersion} (supported: ${IReaderJarMetadata.LIB_VERSION_MIN}-${IReaderJarMetadata.LIB_VERSION_MAX})"
+                }
                 require(input.packageName.isEmpty() || input.packageName == metadata.packageName) {
                     "Extension ecosystem mismatch"
                 }

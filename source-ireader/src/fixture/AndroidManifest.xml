@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ireader.fixture.en" android:versionCode="3" android:versionName="1.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ireader.fixture.en" android:versionCode="3" android:versionName="2.3">
     <uses-feature android:name="ireader"/>
     <application android:label="IReader: Fixture Novels">
         <meta-data android:name="source.class" android:value=".FixtureSource"/>

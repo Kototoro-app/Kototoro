@@ -17,9 +17,13 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.core.source.RoutedSourceRuntime
+import org.skepsun.kototoro.core.source.SourceInvalidArgumentException
 import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
 import org.skepsun.kototoro.core.source.SourceFilter
 import org.skepsun.kototoro.core.source.SourcePagingMode
+import org.skepsun.kototoro.core.source.SourcePreferenceKind
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
+import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceUnavailableException
 import org.skepsun.kototoro.source.host.FileSourcePreferenceStore
 import org.skepsun.kototoro.source.host.IReaderJarInspector
@@ -28,6 +32,9 @@ import org.skepsun.kototoro.source.host.SourceHostRuntimes
 import org.skepsun.kototoro.source.host.combineSourceHostRuntimes
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 class IReaderSourceRuntimeTest {
     @TempDir lateinit var root: Path
@@ -69,7 +76,7 @@ class IReaderSourceRuntimeTest {
     }
 
     private fun plugin(sha256: String? = IReaderJarRegistry.sha256(fixture)) = SourceHostPlugin(
-        fixture.toString(), "ireader.fixture.en", sha256, 3, IReaderJarInspector.ECOSYSTEM, "Fixture Novels", "1.3",
+        fixture.toString(), "ireader.fixture.en", sha256, 3, IReaderJarInspector.ECOSYSTEM, "Fixture Novels", "2.3",
     )
 
     private fun runtimes(preferences: FileSourcePreferenceStore? = null, catalogs: Path? = null) =
@@ -82,7 +89,9 @@ class IReaderSourceRuntimeTest {
         val metadata = requireNotNull(IReaderJarInspector.inspect(fixture))
         assertEquals("ireader.fixture.en", metadata.packageName)
         assertEquals(3L, metadata.versionCode)
-        assertEquals("1.3", metadata.versionName)
+        assertEquals("2.3", metadata.versionName)
+        assertTrue(metadata.isCompatible)
+        assertEquals(2.0, metadata.libVersion)
         assertEquals("Fixture Novels", metadata.displayName)
         assertEquals("ireader.fixture.en.FixtureSource", metadata.sourceClass)
         assertFalse(metadata.isNsfw)
@@ -208,6 +217,76 @@ class IReaderSourceRuntimeTest {
         var closed = false
         val runtimes = SourceHostRuntimes(emptyList(), update = { _, publish -> updates++; publish(); true },
             owner = java.io.Closeable { closed = true })
+    }
+
+    @Test
+    fun `preference keys read by the extension become persisted native settings`() = runBlocking {
+        val preferences = FileSourcePreferenceStore(root.resolve("prefs-settings"))
+        preferences.use { store ->
+            runtimes(store).use { host ->
+                val runtime = host.runtime()
+                val screen = runtime.getPreferences(expectedName)
+                assertEquals(setOf("opened", "site_tag", "adult_mode"), screen.nodes.mapNotNull { it.key }.toSet())
+                val adult = screen.nodes.single { it.key == "adult_mode" }
+                assertEquals(SourcePreferenceKind.TOGGLE, adult.kind)
+                assertEquals(false, (adult.value as SourcePreferenceValue.Toggle).value)
+                val text = screen.nodes.single { it.key == "site_tag" }
+                assertEquals(SourcePreferenceKind.TEXT, text.kind)
+                assertEquals("Site Tag", text.title)
+
+                val toggled = runtime.updatePreference(expectedName, screen.revision, adult.id,
+                    SourcePreferenceValue.Toggle(true))
+                assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, toggled.status)
+                assertEquals(true, (toggled.screen.nodes.single { it.key == "adult_mode" }.value
+                    as SourcePreferenceValue.Toggle).value)
+                assertThrows(SourceInvalidArgumentException::class.java) {
+                    runBlocking {
+                        runtime.updatePreference(expectedName, screen.revision, adult.id,
+                            SourcePreferenceValue.Toggle(false))
+                    }
+                }
+                val renamed = runtime.updatePreference(expectedName, toggled.screen.revision, text.id,
+                    SourcePreferenceValue.Text("mirror"))
+                assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, renamed.status)
+            }
+            runtimes(store).use { host ->
+                val runtime = host.runtime()
+                val screen = runtime.getPreferences(expectedName)
+                assertEquals(true, (screen.nodes.single { it.key == "adult_mode" }.value
+                    as SourcePreferenceValue.Toggle).value)
+                assertEquals("mirror", (screen.nodes.single { it.key == "site_tag" }.value
+                    as SourcePreferenceValue.Text).value)
+                runtime.getList(expectedName, 0, null, null)
+                assertTrue(requests.last { it.startsWith("/list") }.contains("tag=mirror"))
+            }
+        }
+    }
+
+    @Test
+    fun `extensions from another library major are rejected with a readable message`() {
+        val bad = root.resolve("future-ireader.jar")
+        ZipFile(fixture.toFile()).use { zip ->
+            ZipOutputStream(Files.newOutputStream(bad)).use { out ->
+                for (entry in zip.entries()) {
+                    out.putNextEntry(ZipEntry(entry.name))
+                    if (entry.name == "AndroidManifest.xml") {
+                        val manifest = zip.getInputStream(entry).use { it.readBytes().decodeToString() }
+                            .replace("android:versionName=\"2.3\"", "android:versionName=\"3.1\"")
+                        out.write(manifest.toByteArray())
+                    } else {
+                        zip.getInputStream(entry).use { it.copyTo(out) }
+                    }
+                    out.closeEntry()
+                }
+            }
+        }
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            IReaderJarRegistry(IReaderHttpClients(OkHttpClient())).use { registry ->
+                registry.load(SourceHostPlugin(bad.toString(), "ireader.fixture.en", null, 3,
+                    IReaderJarInspector.ECOSYSTEM, "Future", "3.1"))
+            }
+        }
+        assertTrue(failure.message!!.contains("Incompatible lib version: 3.0 (supported: 2.0-2.0)"))
     }
 
     @Test

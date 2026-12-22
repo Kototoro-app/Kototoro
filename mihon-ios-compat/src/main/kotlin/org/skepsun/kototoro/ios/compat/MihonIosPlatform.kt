@@ -155,7 +155,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         // IReader extensions share the client (cookies, Cloudflare, URLSession transport) with every other ecosystem.
         val ireader = try {
             IReaderHostRuntimes.open(plugins.filter(IReaderHostRuntimes::accepts), requireNotNull(client), preferences,
-                parserCatalogs?.resolveSibling("ireader-catalogs"))
+                parserCatalogs?.resolveSibling("ireader-catalogs"), browser = IosIReaderBrowser(requireNotNull(client)))
         } catch (failure: Throwable) {
             try { parserRuntimes.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
             throw failure

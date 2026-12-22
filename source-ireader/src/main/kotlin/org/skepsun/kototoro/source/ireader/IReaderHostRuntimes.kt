@@ -14,7 +14,8 @@ object IReaderHostRuntimes {
     fun accepts(plugin: SourceHostPlugin): Boolean = plugin.ecosystem == IReaderJarInspector.ECOSYSTEM
 
     /**
-     * Loads [plugins] (all IReader records) over [client]. An extension that fails to load is reported on stderr and
+     * Loads [plugins] (all IReader records) over [client], with the platform's [browser] for verification and
+     * rendering. An extension that fails to load is reported on stderr and
      * left out, so one broken extension does not take the others (or the host session) down with it.
      */
     fun open(
@@ -23,8 +24,9 @@ object IReaderHostRuntimes {
         preferences: SourcePreferenceStore?,
         catalogDirectory: Path? = null,
         hostLoader: ClassLoader = IReaderHostRuntimes::class.java.classLoader,
+        browser: IReaderBrowserPlatform = IReaderBrowserPlatform.None,
     ): SourceHostRuntimes {
-        val clients = IReaderHttpClients(client)
+        val clients = IReaderHttpClients(client, browser)
         val registry = IReaderJarRegistry(clients, preferences, hostLoader, catalogDirectory)
         for (plugin in plugins) {
             try {
@@ -33,7 +35,7 @@ object IReaderHostRuntimes {
                 System.err.println("[source-host] IReader extension ${plugin.id} failed to load: $failure")
             }
         }
-        val runtime = IReaderSourceRuntime(registry)
+        val runtime = IReaderSourceRuntime(registry, clients)
         return SourceHostRuntimes(
             routes = listOf(RoutedSourceRuntime.Route(runtime::owns, runtime)),
             titles = { registry.sources().associate { it.source.name to it.title } },
