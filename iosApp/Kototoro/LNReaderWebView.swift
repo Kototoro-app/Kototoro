@@ -12,14 +12,19 @@ final class LNReaderWebRenderer: NSObject, IosLNReaderWebRenderer {
 
     nonisolated func render(url: String, waitForSelector: String?, timeoutMillis: Int64, settleMillis: Int64,
                             userAgent: String?, cookies: [String],
-                            completion: @escaping (String?, [String]) -> Void) {
+                            completion: @escaping (String?, [String]) -> Void) -> (() -> Void)? {
+        let id = UUID()
+        let flag = CancellationFlag()
         Task { @MainActor in
+            guard !flag.isCancelled else {
+                completion(nil, [])
+                return
+            }
             guard let target = URL(string: url),
                   ["http", "https"].contains(target.scheme?.lowercased() ?? "") else {
                 completion(nil, [])
                 return
             }
-            let id = UUID()
             let session = LNReaderRenderSession(
                 url: target, waitForSelector: waitForSelector, timeoutMillis: timeoutMillis,
                 settleMillis: settleMillis, userAgent: userAgent, cookieLines: cookies
@@ -30,6 +35,29 @@ final class LNReaderWebRenderer: NSObject, IosLNReaderWebRenderer {
             sessions[id] = session
             session.start()
         }
+        return { [weak self] in
+            flag.cancel()
+            Task { @MainActor in
+                self?.sessions.removeValue(forKey: id)?.cancel()
+            }
+        }
+    }
+}
+
+private final class CancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
     }
 }
 
@@ -101,12 +129,17 @@ private final class LNReaderRenderSession: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard !finished, !didFinishNavigation else { return }
         didFinishNavigation = true
         guard let selector = waitForSelector?.trimmingCharacters(in: .whitespacesAndNewlines), !selector.isEmpty else {
             finishAfterSettle(webView)
             return
         }
         poll(selector, in: webView)
+    }
+
+    func cancel() {
+        complete(nil)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

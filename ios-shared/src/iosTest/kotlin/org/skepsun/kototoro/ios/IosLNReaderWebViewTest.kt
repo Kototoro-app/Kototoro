@@ -51,13 +51,14 @@ class IosLNReaderWebViewTest {
             userAgent: String?,
             cookies: List<String>,
             completion: (String?, List<String>) -> Unit,
-        ) {
+        ): (() -> Unit)? {
             this.cookies = cookies
             this.userAgent = userAgent
             completion(
                 "<html><body class=\"ready\">Rendered</body></html>",
                 listOf("fromweb=1; Domain=.webview.test; Path=/"),
             )
+            return null
         }
     }
 
@@ -96,5 +97,27 @@ class IosLNReaderWebViewTest {
             NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)
             files.removeItemAtPath(directory, null)
         }
+    }
+
+    @Test
+    fun cancellingRenderInvokesRendererCancelCallback() = runBlocking {
+        var cancelled = false
+        val renderer = object : IosLNReaderWebRenderer {
+            override fun render(
+                url: String,
+                waitForSelector: String?,
+                timeoutMillis: Long,
+                settleMillis: Long,
+                userAgent: String?,
+                cookies: List<String>,
+                completion: (String?, List<String>) -> Unit,
+            ): (() -> Unit)? = { cancelled = true }
+        }
+        val webView = IosLNReaderWebView(renderer, SystemLNReaderCookieJar())
+        val result = kotlinx.coroutines.withTimeoutOrNull(100) {
+            webView.render("https://cancel.test/", ".never", 5_000, 0, null)
+        }
+        assertEquals(null, result)
+        assertTrue(cancelled)
     }
 }

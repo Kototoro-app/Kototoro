@@ -68,14 +68,16 @@ private typealias NativeFunction = (List<String?>) -> String?
  * Time limit: the public API cannot interrupt a running script (the watchdog is private SPI), so each engine evaluates
  * on its own thread and a caller that stops waiting (a timeout or cancellation) abandons the engine: [evaluate]
  * returns at once, every later call into a native function throws (which ends scripts that poll the host), and the
- * context is never touched again, so a runaway script cannot wedge later calls, which get engines of their own. A
- * script spinning without calling the host keeps its thread until the app exits; the context is leaked with it.
+ * context is never touched again, so a runaway script cannot wedge later calls, which get engines of their own. Once
+ * an abandoned evaluation stops cooperatively, [close] releases its thread and context; only a script spinning
+ * without ever calling the host keeps its thread until the app exits.
  */
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 class JavaScriptCoreEngine : LNReaderJsEngine {
     private var context: JSGlobalContextRef? = JSGlobalContextCreate(null)
     private val worker = newSingleThreadContext("lnreader-jsc")
     private val scope = CoroutineScope(SupervisorJob() + worker)
+    @Volatile
     private var running: Deferred<String?>? = null
 
     /** Set once a caller gave up on a running evaluation; the engine is unusable from then on. */
@@ -129,18 +131,29 @@ class JavaScriptCoreEngine : LNReaderJsEngine {
     override fun close() {
         val ctx = context ?: return
         context = null
-        if (abandoned || running?.isActive == true) {
-            // The script may still be running on the worker: leave the context and the thread to it.
-            abandoned = true
-            return
-        }
+        val active = running
         // job.await() can resume the caller on the worker thread itself; closing the worker inline would join itself
         // and deadlock permanently. Shut it down off-thread, then release the context once the worker has stopped.
         val toClose = worker
-        cleanupScope.launch {
-            toClose.close()
-            JSGlobalContextRelease(ctx)
+        val release = {
+            cleanupScope.launch {
+                toClose.close()
+                JSGlobalContextRelease(ctx)
+            }
+            Unit
         }
+        if (abandoned || active?.isActive == true) {
+            abandoned = true
+            // Wait for a cooperatively-stopping script to leave JSEvaluateScript before releasing its context; a
+            // script that never calls back into the host never finishes and safely keeps its thread and context.
+            if (active == null || active.isCompleted) {
+                release()
+            } else {
+                active.invokeOnCompletion { release() }
+            }
+            return
+        }
+        release()
     }
 
     private companion object {

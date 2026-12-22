@@ -14,7 +14,7 @@ interface IosLNReaderWebRenderer {
     /**
      * Loads [url], waits for [waitForSelector] (when given) up to [timeoutMillis], then [settleMillis] before reading
      * the page's HTML. [completion] gets the HTML (null when the page did not load) and the page's `Set-Cookie` lines.
-     * Called from a background thread; [completion] may be called on any thread.
+     * Called from a background thread; [completion] may be called on any thread. May return a cancel callback.
      */
     fun render(
         url: String,
@@ -24,7 +24,7 @@ interface IosLNReaderWebRenderer {
         userAgent: String?,
         cookies: List<String>,
         completion: (String?, List<String>) -> Unit,
-    )
+    ): (() -> Unit)?
 }
 
 class IosLNReaderWebView(
@@ -39,10 +39,13 @@ class IosLNReaderWebView(
         userAgent: String?,
     ): String? = suspendCancellableCoroutine { continuation ->
         try {
-            renderer.render(url, waitForSelector, timeoutMillis, settleMillis, userAgent, cookies.export(url)) { html, lines ->
+            val cancel = renderer.render(
+                url, waitForSelector, timeoutMillis, settleMillis, userAgent, cookies.export(url),
+            ) { html, lines ->
                 if (lines.isNotEmpty()) cookies.import(url, lines)
                 if (continuation.isActive) continuation.resume(html)
             }
+            continuation.invokeOnCancellation { cancel?.invoke() }
         } catch (_: Exception) {
             if (continuation.isActive) continuation.resume(null)
         }
