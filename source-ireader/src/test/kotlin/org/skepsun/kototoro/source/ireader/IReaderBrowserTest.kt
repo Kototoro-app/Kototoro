@@ -185,4 +185,41 @@ class IReaderBrowserTest {
         assertEquals("https://source-a.example/list", challenges.since(before, "source-a.example")?.url)
         assertEquals("https://source-a.example/list", challenges.since(before, "api.source-a.example")?.url)
     }
+
+    @Test
+    fun `challenges match the source's registrable domain, not only its exact host`() {
+        val challenges = IReaderChallenges()
+        val before = System.nanoTime()
+        challenges.record("https://api.novels.example.com/list", "UA/1.0")
+        // A sibling subdomain of the same site (API or CDN host beside the source's baseUrl).
+        assertEquals("https://api.novels.example.com/list", challenges.since(before, "www.novels.example.com")?.url)
+        // Another site on the same public suffix is not the same site.
+        assertEquals(null, challenges.since(before, "other.co.uk"))
+        assertEquals(false, IReaderChallenges.sameSite("a.example.co.uk", "b.other.co.uk"))
+        assertEquals(true, IReaderChallenges.sameSite("a.example.co.uk", "www.example.co.uk"))
+        assertEquals(false, IReaderChallenges.sameSite("10.0.0.1", "10.0.0.2"))
+    }
+
+    @Test
+    fun `a call alone takes any challenge, overlapping calls only their own site's`() {
+        val challenges = IReaderChallenges()
+        val alone = challenges.begin()
+        challenges.record("https://cdn.elsewhere.example/page", "UA/1.0")
+        assertEquals("https://cdn.elsewhere.example/page", challenges.since(alone, "source.example")?.url)
+        assertEquals("https://cdn.elsewhere.example/page", challenges.since(alone, null)?.url)
+        challenges.end(alone)
+
+        val a = challenges.begin()
+        val b = challenges.begin()
+        challenges.record("https://source-a.example/list", "UA/1.0")
+        challenges.end(b)
+        // B finished already, but it overlapped A: A no longer accepts a foreign site's challenge.
+        assertEquals(null, challenges.since(a, "source-b.example"))
+        assertEquals("https://source-a.example/list", challenges.since(a, "www.source-a.example")?.url)
+        challenges.end(a)
+        // A fresh call after both ended is alone again and ignores challenges recorded before it began.
+        val later = challenges.begin()
+        assertEquals(null, challenges.since(later, "source-a.example"))
+        challenges.end(later)
+    }
 }

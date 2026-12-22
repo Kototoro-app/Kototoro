@@ -338,26 +338,33 @@ class IReaderSourceRuntime(
         empty: (T) -> Boolean = { false },
         block: suspend (Source, IReaderSourceInfo) -> T,
     ): T = withContext(Dispatchers.IO) {
-        val since = System.nanoTime()
+        val challenges = clients?.challenges
+        val window = challenges?.begin()
         var sourceHost: String? = null
-        val result = try {
-            registry.withSource(sourceName) { source, info ->
-                sourceHost = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }
-                    ?.toHttpUrlOrNull()?.host
-                block(source, info)
-            }
-        } catch (cancel: kotlinx.coroutines.CancellationException) {
-            throw cancel
-        } catch (error: Exception) {
-            if (IReaderChallenges.challengeIn(error) == null) {
-                clients?.challenges?.since(since, sourceHost)?.let {
-                    throw SourceChallengeException(it.url).apply { initCause(error) }
+        try {
+            val result = try {
+                registry.withSource(sourceName) { source, info ->
+                    sourceHost = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }
+                        ?.toHttpUrlOrNull()?.host
+                    block(source, info)
                 }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                if (IReaderChallenges.challengeIn(error) == null && window != null) {
+                    challenges.since(window, sourceHost)?.let {
+                        throw SourceChallengeException(it.url).apply { initCause(error) }
+                    }
+                }
+                throw error
             }
-            throw error
+            if (empty(result) && window != null) {
+                challenges.since(window, sourceHost)?.let { throw SourceChallengeException(it.url) }
+            }
+            result
+        } finally {
+            window?.let { challenges.end(it) }
         }
-        if (empty(result)) clients?.challenges?.since(since, sourceHost)?.let { throw SourceChallengeException(it.url) }
-        result
     }
 
     private companion object {

@@ -60,22 +60,46 @@ internal class IReaderChallenges {
         url.toHttpUrlOrNull()?.host?.let(entries::remove)
     }
 
-    /**
-     * The newest challenge recorded at or after [since] (a [System.nanoTime] value) matching [host] (or its
-     * subdomains), so concurrent calls across sources never inherit another source's challenge.
-     */
-    fun since(since: Long, host: String?): SourceBrowserSession? {
-        if (host == null) return null
-        return entries.entries
-            .filter { (entryHost, entry) -> entry.at - since >= 0 && matchesHost(entryHost, host) }
-            .maxByOrNull { it.value.at }
-            ?.value?.session
+    /** One runtime call's window, see [begin]. */
+    class CallWindow internal constructor(val since: Long) {
+        /** Another runtime call ran at some point during this one, so challenges must be matched to its site. */
+        @Volatile
+        var overlapped: Boolean = false
+            internal set
     }
 
-    private fun matchesHost(entryHost: String, sourceHost: String): Boolean {
-        val a = entryHost.lowercase()
-        val b = sourceHost.lowercase()
-        return a == b || a.endsWith(".$b") || b.endsWith(".$a")
+    private val active = LinkedHashSet<CallWindow>()
+
+    /** Opens a runtime call's window; pass it to [since] and close it with [end]. */
+    fun begin(): CallWindow = synchronized(active) {
+        val window = CallWindow(System.nanoTime())
+        if (active.isNotEmpty()) {
+            window.overlapped = true
+            active.forEach { it.overlapped = true }
+        }
+        active += window
+        window
+    }
+
+    fun end(window: CallWindow) {
+        synchronized(active) { active -= window }
+    }
+
+    /**
+     * The newest challenge recorded during [window] for the site of [host]. Alone, a call takes any challenge (an
+     * extension's API or CDN host may differ from its `baseUrl`); while other calls overlap, only one on the same
+     * registrable domain (eTLD+1), so concurrent calls across sources never inherit another source's challenge.
+     */
+    fun since(window: CallWindow, host: String?): SourceBrowserSession? =
+        since(window.since, host, anyHost = !window.overlapped)
+
+    /** The newest challenge recorded at or after [since] (a [System.nanoTime] value) matching [host]'s site. */
+    fun since(since: Long, host: String?, anyHost: Boolean = false): SourceBrowserSession? {
+        if (host == null && !anyHost) return null
+        return entries.entries
+            .filter { (entryHost, entry) -> entry.at - since >= 0 && (anyHost || sameSite(entryHost, host!!)) }
+            .maxByOrNull { it.value.at }
+            ?.value?.session
     }
 
     fun session(url: String): SourceBrowserSession? = url.toHttpUrlOrNull()?.host?.let { entries[it]?.session }
@@ -106,6 +130,18 @@ internal class IReaderChallenges {
             }
             return null
         }
+
+        /** Same host, or the same registrable domain (`api.site.com` and `www.site.com`); IPs only match exactly. */
+        internal fun sameSite(a: String, b: String): Boolean {
+            val left = a.lowercase()
+            val right = b.lowercase()
+            if (left == right) return true
+            val leftSite = registrableDomain(left) ?: return false
+            return leftSite == registrableDomain(right)
+        }
+
+        private fun registrableDomain(host: String): String? =
+            "https://$host/".toHttpUrlOrNull()?.topPrivateDomain()
 
         /** Cloudflare's interstitial: 403/503 marked `cf-mitigated`, or served by Cloudflare with its challenge page. */
         fun isChallenge(response: Response): Boolean {
