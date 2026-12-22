@@ -66,9 +66,20 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
      * `android.os.Build` reads AndroidCompat's system configuration when it initializes; Cloudstream plugins (and
      * extensions reading `Build.VERSION`) fail without the module. As on Windows: release builds are not debuggable.
      */
-    private fun registerSystemConfig() {
-        if (SystemConfigModule::class.java in GlobalConfigManager.loadedModules) return
-        GlobalConfigManager.registerModule(SystemConfigModule { ConfigFactory.parseString("isDebuggable = false") })
+    private fun registerSystemConfig(root: Path) {
+        if (System.getProperty("suwayomi.tachidesk.config.server.rootDir").isNullOrBlank()) {
+            System.setProperty("suwayomi.tachidesk.config.server.rootDir", root.toString())
+        }
+        // Native-attached threads on the embedded JVM have no context class loader, which Typesafe Config requires.
+        val current = Thread.currentThread()
+        val previous = current.contextClassLoader
+        if (previous == null) current.contextClassLoader = javaClass.classLoader
+        try {
+            if (SystemConfigModule::class.java in GlobalConfigManager.loadedModules) return
+            GlobalConfigManager.registerModule(SystemConfigModule { ConfigFactory.parseString("isDebuggable = false") })
+        } finally {
+            if (previous == null) current.contextClassLoader = previous
+        }
     }
 
     @Synchronized
@@ -81,7 +92,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         }
         val root = (preferences as? FileSourcePreferenceStore)?.directory?.parent?.resolve("compat")
             ?: error("File-backed preferences are required by the iOS platform")
-        registerSystemConfig()
+        registerSystemConfig(root)
         val ready = CountDownLatch(1)
         val startupFailure = AtomicReference<Throwable>()
         val main = Thread({
