@@ -40299,6 +40299,22 @@
         }
       }
     },
+    "没有可用的书源（跳过 %@ 个音频、文件或无网址的书源）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usable book sources (skipped %@ audio, file, or offline sources)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有可用的書源（跳過 %@ 個音訊、檔案或無網址的書源）"
+          }
+        }
+      }
+    },
     "没有可用的文字书源（跳过 %@ 个音频、图片或无网址的书源）": {
       "localizations": {
         "en": {

@@ -286,7 +286,7 @@ enum ExtensionIndex {
 
     private static func readableTitle(_ text: String, package: String) -> String? {
         guard var title = text.nilIfBlank, title != package else { return nil }
-        for prefix in ["Tachiyomi: ", "Mihon: ", "Aniyomi: ", "Tsundoku: "] {
+        for prefix in ["Tachiyomi: ", "Mihon: ", "Aniyomi: ", "Tsundoku: ", "IReader: "] {
             if title.hasPrefix(prefix) { title.removeFirst(prefix.count) }
         }
         if title.hasSuffix(".jar") { title.removeLast(4) }
