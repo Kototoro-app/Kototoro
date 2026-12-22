@@ -55,6 +55,88 @@ final class ReaderDownloadQueueTests: XCTestCase {
         XCTAssertEqual(revision("another work"), 0)
     }
 
+    func testRemoveCompletedClearsOnlyFinishedTasksAndKeepsTheirMarks() async throws {
+        let location = try file()
+        let queue = ReaderDownloadQueue(file: location)
+        let done = [request("1"), request("2"), request("3", source: "OTHER")]
+        let broken = request("4")
+        let waiting = request("5")
+        var held: CheckedContinuation<Void, Never>?
+        queue.attach { request, progress in
+            if request.chapterID == broken.chapterID { throw URLError(.badServerResponse) }
+            if request.chapterID == waiting.chapterID { await withCheckedContinuation { held = $0 } }
+            try await progress(1, 1)
+        }
+        try await queue.enqueue(done + [broken])
+        try await eventually { queue.entries.filter { $0.state == .completed }.count == 3 }
+        try await eventually { queue.entries.contains { $0.id == broken.id && $0.state == .failed } }
+        try await queue.enqueue([waiting])
+        try await eventually { held != nil }
+        let marks = queue.downloaded.keys
+        XCTAssertEqual(queue.completedCount, 3)
+
+        let cleared = try await queue.removeCompleted()
+
+        XCTAssertEqual(cleared, 3)
+        XCTAssertEqual(queue.completedCount, 0)
+        XCTAssertEqual(Set(queue.entries.map(\.id)), [broken.id, waiting.id])
+        XCTAssertEqual(queue.downloaded.keys, marks, "Cleared tasks keep their works' downloaded marks")
+        let clearedAgain = try await queue.removeCompleted()
+        XCTAssertEqual(clearedAgain, 0)
+        held?.resume()
+        try await eventually { queue.entries.first { $0.id == waiting.id }?.state == .completed }
+        // The cleared tasks stay gone after a reload.
+        let reloaded = ReaderDownloadQueue(file: location)
+        await reloaded.prepare()
+        XCTAssertEqual(Set(reloaded.entries.map(\.id)), [broken.id, waiting.id])
+    }
+
+    func testBatchPauseResumeAndRemoveTouchOnlyTheChosenTasks() async throws {
+        let location = try file()
+        let queue = ReaderDownloadQueue(file: location)
+        let requests = (1...4).map { request("\($0)") }
+        var held: CheckedContinuation<Void, Never>?
+        queue.attach { request, progress in
+            if request.chapterID == "1" { await withCheckedContinuation { held = $0 } }
+            try await progress(1, 1)
+        }
+        try await queue.enqueue(requests)
+        try await eventually { held != nil }
+        let all = Set(requests.map(\.id))
+        try await queue.pause(all)
+        XCTAssertTrue(queue.entries.allSatisfy { $0.state == .paused })
+        held?.resume()
+        try await eventually { !queue.hasActiveWorker }
+        // The running task was paused too: its late return must not complete it.
+        XCTAssertTrue(queue.entries.allSatisfy { $0.state == .paused })
+
+        try await queue.resume([requests[2].id, requests[3].id])
+        try await eventually { queue.entries.filter { $0.state == .completed }.count == 2 }
+        XCTAssertEqual(Set(queue.entries.filter { $0.state == .paused }.map(\.id)), [requests[0].id, requests[1].id])
+
+        try await queue.remove([requests[0].id, requests[2].id])
+        XCTAssertEqual(Set(queue.entries.map(\.id)), [requests[1].id, requests[3].id])
+        XCTAssertEqual(queue.downloaded.keys.count, 1, "A removed finished task keeps its work's mark")
+        let reloaded = ReaderDownloadQueue(file: location)
+        await reloaded.prepare()
+        XCTAssertEqual(Set(reloaded.entries.map(\.id)), [requests[1].id, requests[3].id])
+    }
+
+    func testFinishedTasksLeaveTheQueueWhenSetToAndKeepTheirMarks() async throws {
+        let queue = ReaderDownloadQueue(file: try file())
+        var removes = true
+        queue.removesCompleted = { removes }
+        queue.attach { _, progress in try await progress(1, 1) }
+        try await queue.enqueue([request("1")])
+        try await eventually { queue.entries.isEmpty && !queue.hasActiveWorker }
+        XCTAssertEqual(queue.downloaded.chapterRevision(source: request("1").source, contentID: request("1").contentID), 1)
+        XCTAssertEqual(queue.downloaded.keys.count, 1)
+        removes = false
+        try await queue.enqueue([request("2")])
+        try await eventually { queue.entries.first?.state == .completed }
+        XCTAssertEqual(queue.entries.map(\.id), [request("2").id])
+    }
+
     func testPauseAndImmediateResumeWaitForUninterruptibleRequest() async throws {
         let queue = ReaderDownloadQueue(file: try file())
         let first = request("9223372036854775807")

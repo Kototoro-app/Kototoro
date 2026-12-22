@@ -1105,7 +1105,7 @@ final class LocalImportTests: XCTestCase {
 
         app.sliders["reader.progress"].adjust(toNormalizedSliderPosition: 0.5)
         let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            (app.staticTexts["reader.currentPage"].value as? String) != "2"
+            (self.app.staticTexts["reader.currentPage"].value as? String) != "2"
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 15), .completed)
         let returnButton = app.buttons["reader.returnToOrigin"]
@@ -2107,8 +2107,10 @@ final class LocalImportTests: XCTestCase {
         XCTAssertTrue(task.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(task.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "已下载"))
             .firstMatch.waitForExistence(timeout: 30), task.debugDescription)
-        let remove = task.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "download.remove.")).firstMatch
-        XCTAssertTrue(remove.exists, task.debugDescription)
+        // Removing a task is the row's swipe action.
+        task.swipeLeft()
+        let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "download.remove.")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         remove.tap()
         app.terminate(); app.launch()
         importFile(source: "LOCAL", file: "fixture_storage_tasks", reuse: true)

@@ -88,10 +88,14 @@ final class DownloadedContent: ObservableObject {
         chapterRevisions["\(source)|\(contentID)"] ?? 0
     }
 
-    fileprivate func update(_ entries: [ReaderDownloadEntry]) {
+    /// Completed tasks plus the finished chapters on disk, whose tasks the user may have cleared from the queue.
+    fileprivate func update(_ entries: [ReaderDownloadEntry], stored: some Sequence<ReaderStorageMetadata>) {
         var chapters: [String: Set<String>] = [:]
         for entry in entries where entry.state == .completed {
             chapters["\(entry.request.source)|\(entry.request.contentID)", default: []].insert(entry.request.chapterID)
+        }
+        for metadata in stored {
+            chapters["\(metadata.source)|\(metadata.contentID)", default: []].insert(metadata.chapterID)
         }
         guard chapters != completedChapters else { return }
         for work in Set(chapters.keys).union(completedChapters.keys) where chapters[work] != completedChapters[work] {
@@ -126,7 +130,13 @@ final class ReaderDownloadQueue: ObservableObject {
 
     @Published private(set) var entries: [ReaderDownloadEntry] = [] {
         didSet {
-            downloaded.update(entries)
+            downloaded.update(entries, stored: storedChapters.values)
+        }
+    }
+    /// Finished chapters on disk by directory, so a work keeps its "downloaded" mark once its tasks are cleared.
+    private var storedChapters: [String: ReaderStorageMetadata] = [:] {
+        didSet {
+            downloaded.update(entries, stored: storedChapters.values)
         }
     }
     /// Works with a finished download; observed on its own by the work lists, which only show the mark.
@@ -149,6 +159,8 @@ final class ReaderDownloadQueue: ObservableObject {
     /// The user paused, removed or stopped this entry: work its operation handed to the system (an episode's
     /// background transfer) must stop too. Running out of background time does not call it; that work goes on.
     var onUserStop: (@MainActor (ReaderDownloadRequest) -> Void)?
+    /// Whether a task leaves the queue as soon as it finishes (the "remove when finished" download setting).
+    var removesCompleted: @MainActor () -> Bool = { false }
     private var lease: ReaderDownloadLease?
     private var leaseUserInitiated = false
     /// A tap queued or resumed work since the last lease began.
@@ -192,22 +204,32 @@ final class ReaderDownloadQueue: ObservableObject {
         pump()
     }
 
-    func pause(_ id: String) async throws {
+    func pause(_ id: String) async throws { try await pause([id]) }
+
+    /// Pauses the queued and running tasks among [ids] in one queue write.
+    func pause(_ ids: Set<String>) async throws {
         guard !maintainingStorage else { throw ReaderStorageError.busy }
-        let running = activeID == id ? worker : nil
-        try await update(id) { entry in
-            if entry.state == .queued || entry.state == .running { entry.state = .paused }
+        let running = activeID.map(ids.contains) == true ? worker : nil
+        try await write { next in
+            for index in next.indices where ids.contains(next[index].id)
+                && (next[index].state == .queued || next[index].state == .running) {
+                next[index].state = .paused
+            }
         }
         running?.cancel()
-        stopped(id)
+        for id in ids { stopped(id) }
     }
 
-    func resume(_ id: String) async throws {
+    func resume(_ id: String) async throws { try await resume([id]) }
+
+    /// Queues the paused and failed tasks among [ids] again in one queue write.
+    func resume(_ ids: Set<String>) async throws {
         guard !maintainingStorage else { throw ReaderStorageError.busy }
-        try await update(id) { entry in
-            if entry.state == .paused || entry.state == .failed {
-                entry.state = .queued
-                entry.failure = nil
+        try await write { next in
+            for index in next.indices where ids.contains(next[index].id)
+                && (next[index].state == .paused || next[index].state == .failed) {
+                next[index].state = .queued
+                next[index].failure = nil
             }
         }
         userStarted = true
@@ -215,14 +237,57 @@ final class ReaderDownloadQueue: ObservableObject {
     }
 
     /// Remove only the task record; downloaded files remain available for offline reading.
-    func remove(_ id: String) async throws {
+    func remove(_ id: String) async throws { try await remove([id]) }
+
+    /// Removes the task records among [ids] in one queue write; downloaded files remain available offline.
+    func remove(_ ids: Set<String>) async throws {
         guard !maintainingStorage else { throw ReaderStorageError.busy }
-        let running = activeID == id ? worker : nil
-        let request = entries.first { $0.id == id }?.request
-        try await write { $0.removeAll { $0.id == id } }
+        let running = activeID.map(ids.contains) == true ? worker : nil
+        let removed = entries.filter { ids.contains($0.id) }
+        guard !removed.isEmpty else { return }
+        retain(removed.filter { $0.state == .completed })
+        try await write { $0.removeAll { ids.contains($0.id) } }
         running?.cancel()
-        if let request { onUserStop?(request) }
+        for entry in removed { onUserStop?(entry.request) }
     }
+
+    /// Clears every finished task at once (Android's "Remove completed"); the downloaded files stay, and so do the
+    /// works' "downloaded" marks, which then come from the files. Returns how many tasks were cleared.
+    @discardableResult
+    func removeCompleted() async throws -> Int {
+        guard !maintainingStorage else { throw ReaderStorageError.busy }
+        let finished = entries.filter { $0.state == .completed }
+        guard !finished.isEmpty else { return 0 }
+        retain(finished)
+        try await write { $0.removeAll { $0.state == .completed } }
+        return finished.count
+    }
+
+    /// Finished tasks' files stay, so they mark their works once the tasks go, even before the disk scan has run.
+    private func retain(_ finished: [ReaderDownloadEntry]) {
+        for entry in finished {
+            let metadata = entry.request.storageMetadata
+            if storedChapters[metadata.directoryID] == nil { storedChapters[metadata.directoryID] = metadata }
+        }
+    }
+
+    var completedCount: Int { entries.count(where: { $0.state == .completed }) }
+
+    /// Reads which chapters are finished on disk; call after interrupted removals were recovered.
+    func loadStoredChapters(from store: ReaderStorageStore) async {
+        guard let records = try? await store.downloadRecords(payloads: false) else { return }
+        // A chapter removed while the scan ran must not come back.
+        storedChapters = Dictionary(records.map { ($0.metadata.directoryID, $0.metadata) },
+                                    uniquingKeysWith: { first, _ in first })
+            .merging(storedChapters, uniquingKeysWith: { _, current in current })
+            .filter { !removedDirectories.contains($0.key) }
+        removedDirectories = []
+        storedLoaded = true
+    }
+
+    /// Directories removed before the first disk scan finished.
+    private var removedDirectories: Set<String> = []
+    private var storedLoaded = false
 
     private func stopped(_ id: String) {
         if let request = entries.first(where: { $0.id == id })?.request { onUserStop?(request) }
@@ -254,6 +319,8 @@ final class ReaderDownloadQueue: ObservableObject {
         try await write { $0.removeAll { $0.request.storageMetadata.directoryID == id } }
         do { try await committing() }
         catch { try await write { $0 = previous }; throw error }
+        storedChapters[id] = nil
+        if !storedLoaded { removedDirectories.insert(id) }
     }
 
     func setForeground(_ value: Bool) async {
@@ -406,8 +473,18 @@ final class ReaderDownloadQueue: ObservableObject {
                     self.reportLease(entry.request, completed: completed, total: total)
                 }
                 try Task.checkCancellation()
-                try await update(entry.id) {
-                    if $0.state == .running { $0.state = .completed; $0.failure = nil }
+                let retire = removesCompleted()
+                try await write { next in
+                    guard let index = next.firstIndex(where: { $0.id == entry.id }), next[index].state == .running
+                    else { return }
+                    if retire {
+                        // Its files are finished: the work keeps its "downloaded" mark without the task.
+                        self.retain([next[index]])
+                        next.remove(at: index)
+                    } else {
+                        next[index].state = .completed
+                        next[index].failure = nil
+                    }
                 }
             } catch {
                 let canceled = Task.isCancelled || error is CancellationError

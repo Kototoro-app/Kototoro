@@ -202,8 +202,8 @@ actor ReaderStorageStore {
                        options: .atomic)
     }
 
-    /// Every finished offline chapter with its request, newest first.
-    func downloadRecords() throws -> [ReaderDownloadRecord] {
+    /// Every finished offline chapter with its request, newest first; without [payloads] the requests are not read.
+    func downloadRecords(payloads: Bool = true) throws -> [ReaderDownloadRecord] {
         var result: [ReaderDownloadRecord] = []
         for folder in try children(downloads) where Self.isDirectoryID(folder.lastPathComponent) {
             try Task.checkCancellation()
@@ -216,6 +216,10 @@ actor ReaderStorageStore {
                 .first { files.fileExists(atPath: $0.path) }
             guard let manifest, let completed = try? manifest.resourceValues(forKeys: Self.keys).contentModificationDate
             else { continue }
+            guard payloads else {
+                result.append(ReaderDownloadRecord(metadata: metadata, payload: nil, completedAt: completed))
+                continue
+            }
             let request = folder.appendingPathComponent(Self.requestName)
             let size = (try? request.resourceValues(forKeys: Self.keys).fileSize) ?? 0
             let payload = size > 0 && size <= Self.maximumRequestBytes
