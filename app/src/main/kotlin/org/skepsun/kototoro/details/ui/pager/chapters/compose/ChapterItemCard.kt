@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -238,12 +239,12 @@ private fun chapterThumbnail(
             .build()
     }
     return { alpha ->
-        val placeholderColor = if (alpha < 1f) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f * alpha)
-        } else {
-            null
+        val placeholder = chapterThumbnailAsyncPlaceholderColor(
+            surfaceVariant = MaterialTheme.colorScheme.surfaceVariant,
+            alpha = alpha,
+        )?.let { color ->
+            remember(color) { ColorPainter(color) }
         }
-        val placeholder = placeholderColor?.let { remember(it) { ColorPainter(it) } }
         AsyncImage(
             model = request,
             contentDescription = null,
@@ -255,6 +256,22 @@ private fun chapterThumbnail(
         )
     }
 }
+
+/**
+ * Color for Coil's `placeholder` / `error` [ColorPainter] on dimmed chapter thumbnails.
+ * Coil applies `AsyncImage(alpha = alpha)` to the painter, so this keeps the un-dimmed 50%
+ * `surfaceVariant` base to produce a single `0.5f * alpha` opacity (no `alpha * alpha` squaring).
+ */
+internal fun chapterThumbnailAsyncPlaceholderColor(surfaceVariant: Color, alpha: Float): Color? =
+    if (alpha < 1f) surfaceVariant.copy(alpha = 0.5f) else null
+
+/**
+ * Color for the plain waiting [Box] before `ChapterThumbnailResolver` returns a model; because
+ * no [AsyncImage] painter multiplies `alpha`, the waiting fill applies `0.5f * alpha` directly
+ * to match [chapterThumbnailAsyncPlaceholderColor] rendered through `AsyncImage(alpha = alpha)`.
+ */
+internal fun chapterThumbnailWaitingPlaceholderColor(surfaceVariant: Color, alpha: Float): Color? =
+    if (alpha < 1f) surfaceVariant.copy(alpha = 0.5f * alpha) else null
 
 /** Source artwork keeps its landscape frame; the first-page fallback is portrait. */
 private fun chapterThumbnailAspectRatio(item: ChapterListItem, hasArtwork: Boolean): Float {
@@ -285,13 +302,11 @@ private fun firstPageThumbnail(
         val image by produceState<Any?>(null, chapter.id, chapter.url) {
             value = resolver.thumbnail(chapter)
         }
-        val placeholderColor = if (alpha < 1f) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f * alpha)
-        } else {
-            null
-        }
+        val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
         if (image != null) {
-            val placeholder = placeholderColor?.let { remember(it) { ColorPainter(it) } }
+            val placeholder = chapterThumbnailAsyncPlaceholderColor(surfaceVariant, alpha)?.let { color ->
+                remember(color) { ColorPainter(color) }
+            }
             AsyncImage(
                 model = image,
                 contentDescription = null,
@@ -301,8 +316,10 @@ private fun firstPageThumbnail(
                 error = placeholder,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else if (placeholderColor != null) {
-            Box(Modifier.fillMaxSize().background(placeholderColor))
+        } else {
+            chapterThumbnailWaitingPlaceholderColor(surfaceVariant, alpha)?.let { waitingColor ->
+                Box(Modifier.fillMaxSize().background(waitingColor))
+            }
         }
     }
 }

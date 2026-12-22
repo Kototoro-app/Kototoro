@@ -55,6 +55,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -364,7 +365,13 @@ fun KototoroContentCardGrid(
                 edgePadding = 5.dp,
                 // The bottom-end corner belongs to the title on the cover; the ring joins the end group.
                 endFooter = renderModel.progress?.takeIf { ringOnTop }?.let { progress ->
-                    { ContentCardReadingProgressIndicator(progress, Modifier.size(badgeMetrics.progressSize)) }
+                    {
+                        ContentCardReadingProgressIndicator(
+                            progress,
+                            Modifier.size(badgeMetrics.progressSize),
+                            diameter = badgeMetrics.progressSize,
+                        )
+                    }
                 },
             )
         },
@@ -407,6 +414,7 @@ fun ContentCardBottomProgressBar(
 fun ContentCardReadingProgressIndicator(
     progress: ReadingProgress,
     modifier: Modifier = Modifier,
+    diameter: Dp = Dp.Unspecified,
 ) {
     if (!progress.isValid()) return
     val label = remember(progress) {
@@ -424,6 +432,7 @@ fun ContentCardReadingProgressIndicator(
         label = label,
         completedIcon = painterResource(id = R.drawable.ic_check),
         modifier = modifier,
+        diameter = diameter,
     )
 }
 
@@ -1125,6 +1134,7 @@ fun ContentCardCoverProgressIndicator(
                 bottom = metrics.progressAnchorInset + badgeReservedHeight,
             )
             .size(metrics.progressSize),
+        diameter = metrics.progressSize,
     )
 }
 

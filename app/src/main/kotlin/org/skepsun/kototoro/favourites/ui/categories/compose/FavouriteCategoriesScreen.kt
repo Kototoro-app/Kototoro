@@ -690,11 +690,13 @@ private fun CoverStack(covers: List<Cover>, modifier: Modifier) {
     Box(modifier = modifier) {
         StackCover(
             cover = covers.getOrNull(2),
-            modifier = Modifier.fillMaxSize().padding(start = 24.dp, bottom = 12.dp).alpha(0.6f),
+            alpha = 0.6f,
+            modifier = Modifier.fillMaxSize().padding(start = 24.dp, bottom = 12.dp),
         )
         StackCover(
             cover = covers.getOrNull(1),
-            modifier = Modifier.fillMaxSize().padding(start = 12.dp).alpha(0.3f),
+            alpha = 0.3f,
+            modifier = Modifier.fillMaxSize().padding(start = 12.dp),
         )
         StackCover(
             cover = covers.getOrNull(0),
@@ -703,8 +705,12 @@ private fun CoverStack(covers: List<Cover>, modifier: Modifier) {
     }
 }
 
+// Fade the image and its backing together so transparent pixels retain the container color.
+internal fun Modifier.stackCoverSurface(containerColor: Color, alpha: Float): Modifier =
+    alpha(alpha).clip(RoundedCornerShape(4.dp)).background(containerColor)
+
 @Composable
-private fun StackCover(cover: Cover?, modifier: Modifier) {
+private fun StackCover(cover: Cover?, modifier: Modifier, alpha: Float = 1f) {
     if (cover == null) {
         return
     }
@@ -715,13 +721,12 @@ private fun StackCover(cover: Cover?, modifier: Modifier) {
             .mangaSourceExtra(cover.mangaSource)
             .build()
     }
+    val containerColor = MaterialTheme.colorScheme.secondaryContainer
     AsyncImage(
         model = request,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+        modifier = modifier.stackCoverSurface(containerColor, alpha),
     )
 }
 

@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -304,16 +303,24 @@ private fun EpisodeGridChip(
     }
 }
 
+internal fun videoEpisodeRowContentAlpha(isWatched: Boolean, isCurrent: Boolean): Float =
+    if (isWatched && !isCurrent) 0.70f else 1f
+
 @Composable
 private fun EpisodePreviewListRow(
     episode: VideoEpisodePreviewItem,
     onClick: () -> Unit,
 ) {
-    val contentColor = when {
+    val contentAlpha = videoEpisodeRowContentAlpha(episode.isWatched, episode.isCurrent)
+    val baseContentColor = when {
         episode.isCurrent -> MaterialTheme.colorScheme.primary
         episode.isWatched -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val contentColor = baseContentColor.copy(alpha = baseContentColor.alpha * contentAlpha)
+    val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+        alpha = MaterialTheme.colorScheme.onSurfaceVariant.alpha * contentAlpha,
+    )
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (episode.isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent,
@@ -328,8 +335,7 @@ private fun EpisodePreviewListRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 10.dp, vertical = 10.dp)
-                .alpha(if (episode.isWatched && !episode.isCurrent) 0.70f else 1f),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -355,7 +361,7 @@ private fun EpisodePreviewListRow(
                 Text(
                     text = episode.subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
