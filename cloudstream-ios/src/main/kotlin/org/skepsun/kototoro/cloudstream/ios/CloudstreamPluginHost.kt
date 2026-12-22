@@ -68,22 +68,23 @@ class CloudstreamPluginHost(
     }
 
     /**
-     * Loads what [plugins] adds or changes and unloads what it drops; [publish] runs after the new plugins loaded and
-     * before the dropped ones go, so a failed load leaves the install record as it was. A plugin that fails to load
-     * fails the whole call unless [tolerant] (start-up keeps the other plugins working).
+     * Loads what [plugins] adds or changes and unloads what it drops. New versions load next to the running ones, which
+     * keep serving; [publish] runs after every new version loaded, and only then do they replace the old ones in one
+     * step. A failed load or [publish] discards the new versions, so the running plugins and the install record stay as
+     * they were. A plugin that fails to load fails the whole call unless [tolerant] (start-up keeps the other plugins
+     * working, and a failed update keeps that plugin's running version).
      */
     @Synchronized
     fun update(plugins: List<SourceHostPlugin>, tolerant: Boolean = false, publish: () -> Unit = {}) {
         val wanted = plugins.associateBy { it.id }
         val current = registry?.installed().orEmpty().associateBy { it.id }
         val changed = plugins.filter { current[it.id]?.sha256 != sha256Of(it) }
-        val loaded = mutableListOf<String>()
+        val staged = mutableListOf<CloudstreamPluginRegistry.Staged>()
         try {
             for (plugin in changed) {
                 val start = System.nanoTime()
                 try {
-                    registry().load(Path.of(plugin.path), plugin.id, sha256Of(plugin))
-                    loaded += plugin.id
+                    staged += registry().stage(Path.of(plugin.path), plugin.id, sha256Of(plugin))
                 } catch (failure: Exception) {
                     if (!tolerant) throw failure
                     System.err.println("[source-host] Cloudstream plugin ${plugin.id} failed to load")
@@ -93,11 +94,13 @@ class CloudstreamPluginHost(
             }
             publish()
         } catch (failure: Throwable) {
-            loaded.forEach { id -> runCatching { registry?.unload(id) } }
+            staged.forEach { runCatching { it.discard() } }
             throw failure
         }
+        staged.forEach { it.commit() }
         (current.keys - wanted.keys).forEach { registry?.unload(it) }
-        pruneCache(plugins)
+        // A version still running (its update failed under [tolerant]) keeps its converted classes.
+        pruneCache(plugins.map(::sha256Of).toSet() + registry?.installed().orEmpty().map { it.sha256 })
     }
 
     private fun registry(): CloudstreamPluginRegistry = registry
@@ -113,9 +116,8 @@ class CloudstreamPluginHost(
         }
 
     /** Converted classes of plugins no longer installed (their names start with the plugin's SHA-256). */
-    private fun pruneCache(plugins: List<SourceHostPlugin>) {
+    private fun pruneCache(kept: Set<String>) {
         if (!Files.isDirectory(cache)) return
-        val kept = plugins.map(::sha256Of).toSet()
         Files.list(cache).use { files -> files.toList() }.forEach { file ->
             val hash = file.fileName.toString().substringBefore('-').substringBefore('.')
             if (hash.length == 64 && hash !in kept) runCatching { Files.deleteIfExists(file) }

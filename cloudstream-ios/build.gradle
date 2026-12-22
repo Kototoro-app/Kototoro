@@ -30,8 +30,13 @@ dependencies {
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
 	testImplementation libs.okhttp.mockwebserver
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
+	// The registry initializes the library's Android-facing globals; the pinned API supplies those classes in tests.
+	testRuntimeOnly apis
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// The d8-built fixture plugin (built only where the Android SDK is found; tests needing it are skipped otherwise).
+	dependsOn 'fixtureCs3'
+	systemProperty 'kototoro.cloudstream.fixture.cs3', cloudstreamFixtureCs3.get().asFile.absolutePath
 }
