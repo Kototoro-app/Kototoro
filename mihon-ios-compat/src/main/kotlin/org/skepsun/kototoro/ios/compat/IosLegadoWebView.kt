@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.ios.compat
 
 import android.content.Context
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -25,12 +27,14 @@ import org.skepsun.kototoro.core.javascript.LegadoBrowserResult
 import org.skepsun.kototoro.core.parser.legado.runtime.LegadoHttpResponse
 import org.skepsun.kototoro.legado.host.LegadoHostBrowser
 import org.skepsun.kototoro.legado.host.LegadoHostWebView
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Legado's WebView requests and in-app browser on iOS. Hidden loads and script evaluation use the WKWebView behind the
@@ -229,6 +233,23 @@ internal class IosLegadoWebView(
                 webView.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, loadedUrl: String?) {
                         if (continuation.isActive) continuation.resume(Unit)
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?,
+                    ) {
+                        if (request?.isForMainFrame == true && continuation.isActive) {
+                            continuation.resumeWithException(IOException(error?.description?.toString() ?: "WebView load failed"))
+                        }
+                    }
+
+                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(IOException("WebView render process gone"))
+                        }
+                        return true
                     }
                 }
                 start()

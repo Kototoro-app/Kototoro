@@ -205,6 +205,28 @@ class LegadoHostSourceRuntimeTest {
         assertEquals(listOf("$site/img/1.jpg", "$site/img/2.jpg"), pages.map { it.url })
         assertTrue(runtime.getChapterContent(chapter, null)!!.html.contains("$site/img/1.jpg"))
     }
+
+    @Test
+    fun `startBrowserAwait wait extends Rhino deadline instead of triggering timeout`() {
+        val previous = LegadoSandboxRhino.timeoutMillis
+        LegadoSandboxRhino.timeoutMillis = 250L
+        try {
+            val context = LegadoSandboxRhino.enterContext()
+            try {
+                val result = LegadoSandboxRhino.extendDeadlineForBlockingWait {
+                    Thread.sleep(400L)
+                    "done"
+                }
+                assertEquals("done", result)
+                // Deadline was shifted forward by the blocking wait, so instruction observation stays alive.
+                LegadoSandboxRhino.observeInstructionCount(context, 10_000)
+            } finally {
+                org.mozilla.javascript.Context.exit()
+            }
+        } finally {
+            LegadoSandboxRhino.timeoutMillis = previous
+        }
+    }
 }
 
 /** Script variables: one map per store name, nothing on disk. */

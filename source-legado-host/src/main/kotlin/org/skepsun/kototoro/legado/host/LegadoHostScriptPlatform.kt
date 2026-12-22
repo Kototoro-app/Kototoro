@@ -214,8 +214,9 @@ class LegadoHostScriptPlatform(
         parserSourceName: String?,
         refetchAfterSuccess: Boolean,
         html: String?,
-    ): LegadoBrowserResult? = browser?.startBrowserAwait(url, title, refetchAfterSuccess, html)
-        ?: unsupported("browser verification")
+    ): LegadoBrowserResult? = LegadoSandboxRhino.extendDeadlineForBlockingWait {
+        browser?.startBrowserAwait(url, title, refetchAfterSuccess, html) ?: unsupported("browser verification")
+    }
 
     override fun startBrowser(url: String, title: String, parserSourceName: String?, html: String?): Unit =
         browser?.startBrowser(url, title, html) ?: unsupported("the in-app browser")
@@ -252,13 +253,25 @@ object LegadoSandboxRhino : ContextFactory() {
     const val TIMEOUT_MS = 30_000L
     @Volatile var timeoutMillis = TIMEOUT_MS
 
-    private class TimedContext(factory: ContextFactory, val deadline: Long) : Context(factory)
+    private class TimedContext(factory: ContextFactory, var deadline: Long) : Context(factory)
 
     override fun makeContext(): Context = TimedContext(this, System.nanoTime() + timeoutMillis * 1_000_000L).apply {
         // The instruction observer only runs in interpreted mode.
         optimizationLevel = -1
         instructionObserverThreshold = 10_000
         setClassShutter(LegadoClassShutter)
+    }
+
+    /** Extends the current script context's deadline by the time spent waiting on user/browser interaction. */
+    internal fun <T> extendDeadlineForBlockingWait(block: () -> T): T {
+        val context = Context.getCurrentContext() as? TimedContext ?: return block()
+        val started = System.nanoTime()
+        return try {
+            block()
+        } finally {
+            val waited = (System.nanoTime() - started).coerceAtLeast(0L)
+            context.deadline += waited
+        }
     }
 
     override fun observeInstructionCount(cx: Context, instructionCount: Int) {
