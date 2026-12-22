@@ -225,15 +225,20 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   搜索/详情/目录/正文解析、发现分类 `LegadoExploreKinds`，以及脚本宿主——`RhinoJavaScriptEngine`、`LegadoJavaAPI`
   （脚本里的 `java`）、`LegadoCookieAPI`、`SharedJsScope`。平台能力经 `LegadoScriptPlatform` 注入：Android 是 `app` 的
   `AndroidLegadoScriptPlatform`（同文件里保留原参数的 `RhinoJavaScriptEngine(...)`/`LegadoJavaAPI(...)` 工厂函数，调用点不变），
-  桌面是 `desktop-app` 的 `DesktopLegadoScriptPlatform`。Android 脚本可触达任意类；桌面脚本跑在
-  `DesktopLegadoRhino`（30 s 超时）与白名单 `DesktopLegadoClassShutter` 里，未放行的类一经包装即报错，
-  WebView、内置浏览器、字体表、7z/rar、繁简转换在桌面直接失败。桌面入口是 `DesktopLegadoSourceRuntime`
-  （只收 `bookSourceType` 0 的小说书源，存在 `desktop_json_sources`）。请求规则（请求头/Cookie 合并、重试、限流、编码判定）
-  是共享的 `LegadoPlanHttpExecutor`，平台网络经 `LegadoPlanTransport` 注入：Android 的 `KototoroLegadoHttpExecutor` 只剩
-  网络/WebView/Cloudflare 适配，桌面的 `DesktopLegadoTransport` 用会话的共享客户端（网页验证由该客户端的拦截器处理），
-  并把剩下的 4xx/5xx 报成 `HTTP <code>`（Android 是解析成空列表）。真实书源探针：`-PrealLegadoCatalog=<file>` 跑
-  `DesktopLegadoSourceRuntimeTest`（用裸 OkHttp，不含会话客户端的验证与代理）；应用级回归是 `DesktopAppTest` 的
-  `legado-sources` 探针。
+  JVM 宿主（桌面与 iOS 嵌入式 JVM 共用）在独立 JVM 模块 `source-legado-host`（包 `org.skepsun.kototoro.legado.host`）：
+  `LegadoHostSourceRuntime`（只收 `bookSourceType` 0 的小说书源）、`LegadoHostScriptPlatform`、`LegadoHostTransport`/
+  `legadoHostExecutor`、`LegadoHostVariableStore`，脚本跑在 `LegadoSandboxRhino`（解释模式，桌面 30 s、iOS 60 s 超时）与白名单
+  `LegadoClassShutter` 里，未放行的类一经包装即报错，WebView、内置浏览器、字体表、7z/rar、繁简转换直接失败；
+  `desktop-app` 的 `DesktopLegado.kt` 只留原名的类型别名与工厂（`DesktopLegadoScriptPlatform(...)`、`desktopLegadoExecutor`、
+  带桌面文案的 `DesktopLegadoRuntime`），Android 脚本仍可触达任意类。导入规则 `LegadoSourceCatalog.read`/`LegadoStoredSource`
+  在 `core-source` commonMain（桌面存 `desktop_json_sources`，iOS 存共享 `json_sources` 表 LEGADO 行）。请求规则（请求头/Cookie
+  合并、重试、限流、编码判定）是共享的 `LegadoPlanHttpExecutor`，平台网络经 `LegadoPlanTransport` 注入：Android 的
+  `KototoroLegadoHttpExecutor` 只剩网络/WebView/Cloudflare 适配，JVM 宿主的 `LegadoHostTransport` 用宿主的共享客户端
+  （网页验证由该客户端的拦截器处理），并把剩下的 4xx/5xx 报成 `HTTP <code>`（Android 是解析成空列表）。iOS 由
+  `mihon-ios-compat` 的 `IosLegadoSources` 作为 `MihonIosPlatform.openRuntimes` 的额外路由，读 App 写出的
+  `<数据目录>/legado/sources.json`（`LegadoSourceFile`，变更即重读），用 Mobile API 客户端（Cookie、Cloudflare、URLSession），见计划 §217。
+  真实书源探针：`-PrealLegadoCatalog=<file>` 跑 `DesktopLegadoSourceRuntimeTest`（用裸 OkHttp，不含会话客户端的验证与代理）；
+  应用级回归是 `DesktopAppTest` 的 `legado-sources` 探针；宿主单测 `:source-legado-host:test`。
 - `parser-host/` - JVM 上加载 kototoro-parsers / kotatsu-parsers / UMA（Tsuki）插件 JAR：子优先 classloader、
   宿主共享 ABI、`ParserSourceRuntime`（OFFSET 分页、小说 `getChapterContent`）；真实插件用 `-PkototoroParsersJar`、
   `-PdexPluginJar`、`-PparserHostOnline` 选择性验证。

@@ -9612,3 +9612,64 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   在真机数据库副本上重放：MATO 11→0、保护同伴 13→0（通知各少一条），读计数尾部第 3 新章 11→2；repair 在 219 条 track /
   86 个角标的真实库上改了 31 行、清掉 4 个角标。`IosProductTest.novelChaptersDownloadButVideoIsRefused` 是视频下载
   落地后失效的旧断言（干净工作树同样失败），与本次改动无关。
+
+## 217. iOS 阅读（Legado）书源：嵌入式 JVM 运行共享的 Legado 宿主（2026-12-22）
+
+**方案**：Legado 规则引擎（`source-legado`，JSoup/JSONPath/XPath + Rhino）本来就是 JVM 代码，桌面已有一套完整的
+`SourceRuntime` 适配。iOS 不另写 Kotlin/Native 版本，而是把桌面适配里与平台无关的部分移进新的 JVM 模块
+`source-legado-host`，桌面与 iOS 嵌入式 JVM 共用一份：
+
+- `LegadoHostSourceRuntime`（原 `DesktopLegadoSourceRuntime`：发现分类→标签、搜索/浏览、详情+分页目录、分页正文，
+  只收 `bookSourceType` 0）；新增 `browserSession`（书源站点 + 书源自带或宿主默认 UA）与 `importCookies`（写入宿主共享 jar），
+  分类组标题由宿主提供。
+- `LegadoHostScriptPlatform` + `LegadoSandboxRhino`（解释模式 optimization level -1，指令计数超时）+ `LegadoClassShutter`
+  （原桌面白名单，逐字未改），`LegadoHostTransport`/`legadoHostExecutor`（原 `DesktopLegadoTransport`），UA 与“不支持”文案的
+  平台名作为参数；`LegadoHostVariableStore`。
+- 导入规则 `LegadoSourceCatalog.read`（数组或单个对象、只收 http(s) 文字书源、按 Android 的 `JSON_LEGADO_<hash>` 去重）与
+  存储形状 `LegadoStoredSource` 下沉到 `core-source` commonMain，桌面 `DesktopLegadoCatalog` 与 iOS Kotlin/Native 共用。
+- 桌面行为不变：`desktop-app/DesktopLegado.kt` 只保留原名的类型别名与工厂（`DesktopLegadoScriptPlatform(...)` 仍用 Android 的
+  浏览器验证文案，`DesktopLegadoRuntime` 仍用桌面的分类组标题），`DesktopSession` 只改了一处构造调用。
+
+**iOS 调用链**：`SwiftUI → IosSources → SourceProtocolClient → JNI → SourceHostSession → RoutedSourceRuntime`，
+`MihonIosPlatform.openRuntimes` 在解析器插件路由之外追加 `IosLegadoSources.route`（`JSON_LEGADO_` 前缀），书源标题经
+`SourceHostRuntimes.titles` 进入管理回复的 `sourceTitles`。不改 source-host 配置格式与 SPI。
+
+- **存储**：书源存在共享 Room 的 `json_sources` 表（type LEGADO、Android 同格式，备份与其他设备可见）。JVM 打不开 Room，
+  所以 `ios-shared` 的 `IosLegadoSources.publish()` 把启用的文字书源写成 `<数据目录>/legado/sources.json`
+  （`LegadoSourceCatalog.encodeStored`，临时文件 + 原子改名，内容未变不重写）；JVM 端 `LegadoSourceFile` 按修改时间/大小
+  变化重读，所以导入/删除不需要重开会话。导入、删除后各写一次，`SourcesModel.load()` 每次加载目录前也写一次（覆盖备份恢复/同步带来的行）。
+- **网络**：执行器与脚本 `java.ajax` 都用 Mobile API 的 `NetworkHelper.client`（`IosParserPlatform.httpClient`），因此 Cookie 存储、
+  `IosCloudflareInterceptor`（隐藏浏览器自动验证）、域名改写与 §118 的 URLSession 原生传输对书源同样生效；默认 UA 为 WKWebView 的 UA。
+  浏览器验证入口沿用通用的 `browserSession` / `importCookies`。
+- **脚本**：与桌面同一沙箱（白名单类、无文件/进程/反射），Zero 解释执行较慢，iOS 把超时设为桌面的两倍（60 s）。
+  脚本偏好（`legado_source_store` / `legado_book_store`）是宿主偏好目录里的 `legado:<name>` 命名空间。
+- **依赖**：`mihon-ios-compat` 依赖 `source-legado-host`，暂存脚本自动带上 source-legado、xsoup、json-path、json-smart、
+  accessors-smart、gson；jsoup/okhttp/slf4j 仍用 Mobile API 的一份。json-smart 传递的 ASM 9.3 被排除：它在暂存 classpath 上排在
+  `d2j-external`（自带新版 ASM，设备端 DEX 转换要用）之前，会遮住后者。
+- **界面**（`LegadoSources.swift`）：“内容源 → 添加”菜单的“导入阅读（Legado）书源…”打开表单页，分段选择“链接 / 粘贴 / 文件”
+  （`.fileImporter` 选 JSON），结果与跳过的音频/图片书源数在页内显示；“仓库”页新增“阅读（Legado）书源”分组，左滑或上下文菜单删除
+  （收藏与记录保留）。浏览/来源页按生态分区多出 `LEGADO`（`ecosystemOf`，`SourcesModel.ecosystems`、`SourceProvider.order`），
+  自定义空间的来源类型对应 Android 的 `JSON_LEGADO`。分类筛选组的标题在 iOS 侧本地化（JVM 不知道 App 语言）。
+  只有带 JVM 运行时的构建显示导入入口。新文案已加入 `Localizable.xcstrings`（en / zh-Hant）。
+
+**验证**
+
+- `:source-legado-host:test`：`LegadoHostSourceRuntimeTest`（MockWebServer 站点 + 真实 OkHttp：发布文件→`getSources`/标题→
+  发现分类与分类浏览→搜索→详情+两页目录→两页正文、UA 全部为宿主 UA、`browserSession`/`importCookies` 写入共享 jar、
+  重写文件后来源随之消失；沙箱拒绝 `Runtime.exec`/`File`/`getClassLoader`）与 `LegadoSourceCatalogImportTest` 全部通过。
+- 桌面不变：`:desktop-app:compileTestKotlin` 通过；`DesktopLegadoSourceRuntimeTest`（3 项，真实书源目录一项按约定跳过）与
+  `DesktopLegadoScriptPlatformArchiveEntryTest`（3 项）通过。
+- `:mihon-ios-compat:compileKotlin`、`:ios-shared:compileKotlinIosSimulatorArm64` 通过；`xcodebuild`（Debug、iphonesimulator，
+  `CODE_SIGNING_ALLOWED=NO`）BUILD SUCCEEDED。
+- Mac JVM（JDK 24，iOS 暂存 classpath：Mobile API + 本分支 `stagePreview` 的适配器与依赖，`MihonIosPlatform` 经 JSONL `serve`，
+  App 写出的 `legado/sources.json` 由脚本按同一 ID 规则生成，经本机代理）对公开目录 XIU2/Yuedu（22 个文字书源，关键词“斗罗”）：
+  22 个书源全部枚举；酷我小说（173 章）、速读谷（发现页→1025 章）、和图书（390 章）、阅友小说（733 章）完成列表→详情→目录→正文。
+  同一目录在桌面 `-PrealLegadoCatalog` 探针上通过的 3 个书源与之相同（桌面探针只看搜索，速读谷搜索为空）；其余失败都定位到站点：
+  403/404、TLS/证书、超时、书源脚本在当前页面上取不到匹配（`null` 的属性 “1”）、需要浏览器验证。iOS 客户端对 23qb、wcxsw、81zw2
+  返回 `CHALLENGE_REQUIRED`（`IosCloudflareInterceptor` 识别出挑战，设备上会走浏览器验证），桌面裸 OkHttp 对同站只得到 HTTP 403。
+  宿主日志没有沙箱拒绝类或类加载错误。
+- 未验证：iOS 模拟器 / 真机上的 Zero 解释执行（速度与 60 s 超时是否够用）、App 内导入表单与阅读器的 UI 回归、真实挑战页的浏览器验证闭环。
+
+**边界**：只支持文字书源（`bookSourceType` 0）；需要 WebView（`webView: true`、`java.webView`、`startBrowserAwait`）、字体表、
+7z/rar、繁简转换的规则在 iOS 上明确失败；书源登录界面（`loginUi`）与书源变量编辑尚无界面；书源启用状态沿用 iOS 通用的来源开关
+（`json_sources.enabled` 为 false 的行不发布）。
