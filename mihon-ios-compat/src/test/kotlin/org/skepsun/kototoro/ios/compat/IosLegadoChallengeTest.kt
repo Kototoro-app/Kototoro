@@ -82,7 +82,7 @@ class IosLegadoChallengeTest {
         val client = OkHttpClient.Builder().cookieJar(jar)
             .addInterceptor(CloudflareInterceptor(jar, browserFetch = { null })).build()
         FileSourcePreferenceStore(directory.resolve("prefs")).use { preferences ->
-            val runtime = IosLegadoSources(client, directory, preferences) { AGENT }.runtime
+            val runtime = IosLegadoSources(client, directory, preferences, userAgent = { AGENT }).runtime
             val search = SourceFilter(query = "书")
 
             val failure = runCatching { runtime.getList(id, 0, null, search) }.exceptionOrNull()
