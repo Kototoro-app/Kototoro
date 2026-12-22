@@ -8,6 +8,11 @@ enum DownloadSettings {
     static let requestDelayKey = "downloads_request_delay"
     static let retryCountKey = "downloads_retry_count"
     static let retryDelayKey = "downloads_retry_delay"
+    static let removesCompletedKey = "downloads_remove_completed"
+
+    /// Finished tasks leave the queue at once; their files stay. Off by default, so a finished download is visible
+    /// in the queue until the user clears it.
+    static var removesCompleted: Bool { UserDefaults.standard.bool(forKey: removesCompletedKey) }
 
     /// Pause before each page request, in milliseconds (0 by default, as on Windows: Android's 1.6 s only applies
     /// to sources that ask to be slowed down, which the shared source contract does not mark).
@@ -44,10 +49,19 @@ struct DownloadSettingsView: View {
     @AppStorage(DownloadSettings.requestDelayKey) private var requestDelay = 0
     @AppStorage(DownloadSettings.retryCountKey) private var retryCount = Int(IosDownloadSettings.shared.retryCountDefault)
     @AppStorage(DownloadSettings.retryDelayKey) private var retryDelay = Int(IosDownloadSettings.shared.retryDelayDefaultMs)
+    @AppStorage(DownloadSettings.removesCompletedKey) private var removesCompleted = false
     private let policy = IosDownloadSettings.shared
 
     var body: some View {
         Form {
+            Section {
+                Toggle("完成后移出队列", isOn: $removesCompleted)
+                    .accessibilityIdentifier("downloads.removesCompleted")
+            } header: {
+                Text("队列")
+            } footer: {
+                Text("下载完成的任务自动从队列中移除。已下载的文件会保留，作品仍标记为已下载。")
+            }
             Section {
                 Stepper("请求间隔 \(requestDelay) ms", value: $requestDelay, in: 0...Int(policy.requestDelayMaxMs), step: 200)
                     .accessibilityIdentifier("downloads.requestDelay")

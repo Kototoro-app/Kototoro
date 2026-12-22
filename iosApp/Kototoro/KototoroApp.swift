@@ -123,6 +123,8 @@ final class AppSession {
         await downloads.prepare()
         // Once only: recovering removals while the worker runs would block the queue as busy.
         await storage.prepare(queue: downloads)
+        // Works keep their "downloaded" mark from the files once their finished tasks are cleared from the queue.
+        if let store = storage.store { Task { await downloads.loadStoredChapters(from: store) } }
         sources.attach(database)
         repositories.attach(library: database, sources: sources)
         attached = true

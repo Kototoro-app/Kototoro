@@ -240,6 +240,7 @@ extension ReaderDownloadQueue {
                 work.progress(completed, of: total, subtitle: subtitle)
             }, end: { work.end(succeeded: true) })
         }
+        removesCompleted = { DownloadSettings.removesCompleted }
         // An episode's transfer belongs to the system; the user's pause or removal stops it there as well.
         onUserStop = { request in
             guard request.isVideo, let decoded = try? IosDownloadArchive().decode(json: request.payload),
