@@ -132,16 +132,18 @@ class CloudstreamPluginRegistry(
         fun commit() = synchronized(this@CloudstreamPluginRegistry) {
             if (settled) return@synchronized
             settled = true
+            // The switch comes first and cannot fail: releasing the old version afterwards only logs its failures,
+            // so the registry never keeps serving a version the caller already recorded as replaced.
             val replaced = plugins.put(plugin.id, plugin)
             // Usually [previous]; whatever was there is no longer reachable through the registry.
-            replaced?.takeIf { it !== plugin }?.let(::release)
-            previous?.takeIf { it !== replaced && it !== plugin }?.let(::release)
+            replaced?.takeIf { it !== plugin }?.let(::releaseQuietly)
+            previous?.takeIf { it !== replaced && it !== plugin }?.let(::releaseQuietly)
         }
 
         fun discard() = synchronized(this@CloudstreamPluginRegistry) {
             if (settled) return@synchronized
             settled = true
-            release(plugin)
+            releaseQuietly(plugin)
         }
     }
 
@@ -217,8 +219,17 @@ class CloudstreamPluginRegistry(
 
     @Synchronized
     fun unload(id: String): Boolean {
-        release(plugins.remove(id) ?: return false)
+        releaseQuietly(plugins.remove(id) ?: return false)
         return true
+    }
+
+    /** [release] for a version already out of [plugins]: a failure is logged, never handed to whoever removed it. */
+    private fun releaseQuietly(loaded: CloudstreamPlugin) {
+        try {
+            release(loaded)
+        } catch (failure: Exception) {
+            logger.warning("Releasing Cloudstream plugin ${loaded.id} failed: $failure")
+        }
     }
 
     /** Unregisters [loaded]'s providers and closes its class loader; a newer version of the same sources is untouched. */

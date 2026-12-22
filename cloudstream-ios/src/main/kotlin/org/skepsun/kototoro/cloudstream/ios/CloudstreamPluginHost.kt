@@ -74,7 +74,8 @@ class CloudstreamPluginHost(
      * Loads what [plugins] adds or changes and unloads what it drops. New versions load next to the running ones, which
      * keep serving; [publish] runs after every new version loaded, and only then do they replace the old ones in one
      * step. A failed load or [publish] discards the new versions, so the running plugins and the install record stay as
-     * they were. A plugin that fails to load fails the whole call unless [tolerant] (start-up keeps the other plugins
+     * they were; once [publish] succeeded, failing to unload old versions or prune their converted classes is only
+     * logged, and the call still succeeds with the new versions running. A plugin that fails to load fails the whole call unless [tolerant] (start-up keeps the other plugins
      * working, and a failed update keeps that plugin's running version).
      */
     @Synchronized
@@ -100,10 +101,20 @@ class CloudstreamPluginHost(
             staged.forEach { runCatching { it.discard() } }
             throw failure
         }
+        // The record is written: the new versions take over in one step, so what runs matches it. Commits only swap
+        // the registry's entries; the old versions' release behind them never throws.
         staged.forEach { it.commit() }
-        (current.keys - wanted.keys).forEach { registry?.unload(it) }
+        // Cleanup from here on cannot undo the switch: a failure only leaves something to collect later.
+        for (id in current.keys - wanted.keys) {
+            runCatching { registry?.unload(id) }.onFailure { warn("unloading $id failed after the update", it) }
+        }
         // A version still running (its update failed under [tolerant]) keeps its converted classes.
-        pruneCache(plugins.map(::sha256Of).toSet() + registry?.installed().orEmpty().map { it.sha256 })
+        runCatching { pruneCache(plugins.map(::sha256Of).toSet() + registry?.installed().orEmpty().map { it.sha256 }) }
+            .onFailure { warn("pruning converted plugins failed after the update", it) }
+    }
+
+    private fun warn(message: String, failure: Throwable) {
+        System.err.println("[source-host] Cloudstream: $message: $failure")
     }
 
     private fun registry(): CloudstreamPluginRegistry = registry

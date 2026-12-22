@@ -14,6 +14,7 @@ import org.skepsun.kototoro.source.host.SourceHostPluginKey
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -77,5 +78,37 @@ class CloudstreamPluginHostTest {
             host.close()
         }
         assertEquals(0, providers())
+    }
+
+    @Test
+    fun `cleanup failing after a recorded switch keeps the new version running`() {
+        val dex = fixtureDex()
+        val cache = directory.resolve("cache")
+        val host = CloudstreamPluginHost(cache, null, OkHttpClient(), null)
+        val accessible = PosixFilePermissions.fromString("rwx------")
+        try {
+            val first = archive("first.cs3", dex, "fixture.cloudstream.BareFixturePlugin", "1")
+            host.update(listOf(first))
+            val name = host.sources().getValue(SourceHostPluginKey("CLOUDSTREAM", "FixtureRepo")).single().name
+
+            // The record is written, then the converted-classes directory can no longer be listed: pruning fails.
+            val second = archive("second.cs3", dex, "fixture.cloudstream.BareFixturePlugin", "2")
+            host.update(listOf(second)) {
+                Files.setPosixFilePermissions(cache, PosixFilePermissions.fromString("-wx------"))
+            }
+            assumeTrue(!Files.isReadable(cache), "running as a user that reads any directory")
+            // The update still succeeded: the new version serves, in step with the record, and only one provider runs.
+            assertFalse(host.differs(listOf(second)))
+            assertTrue(host.owns(name))
+            assertEquals(1, providers())
+
+            // Removing it while cleanup keeps failing still unloads it.
+            host.update(emptyList())
+            assertFalse(host.owns(name))
+            assertEquals(0, providers())
+        } finally {
+            if (Files.isDirectory(cache)) Files.setPosixFilePermissions(cache, accessible)
+            host.close()
+        }
     }
 }
