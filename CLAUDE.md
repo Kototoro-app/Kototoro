@@ -242,7 +242,8 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   实现列表/最新/热门、搜索、详情、分页章节与章节正文，ID 规则同 Android（`IREADER_<source.id>`、`key.hashCode()`）；
   `IReaderClassLoader` 在加载时把 dex2jar 写成 Methodref 的接口静态调用改回 InterfaceMethodref；插件以
   `ecosystem = "IREADER"` 存在 source-host 的 `plugins` 里，由 `combineSourceHostRuntimes` 与 parser 插件并列。iOS 已接入
-  （`mihon-ios-compat`），桌面未接；Android 仍用 `app/ireader` 自己的实现。测试 JDK 默认 21（`-PireaderTestJdk`），
+  （`mihon-ios-compat`，含 WKWebView 渲染、Cloudflare 验证、动态筛选、内联插图、读取到的偏好键设置与库版本 2.x 校验），
+  桌面未接；Android 仍用 `app/ireader` 自己的实现。测试 JDK 默认 21（`-PireaderTestJdk`），
   真实 APK 用 `-PrealIReaderApkDirectory`（加 `-PireaderOnline` 联网）验证，见 iOS 计划 §217。
 - `community-indexer/` - 社区评分/评论的 Nostr 索引器（JVM，`application`，不随应用发布）：
   - 从中继拉取带 `org.kototoro` 标签的事件，存进 `Kototoro-app/community-index` 的 `archive` 分支；
