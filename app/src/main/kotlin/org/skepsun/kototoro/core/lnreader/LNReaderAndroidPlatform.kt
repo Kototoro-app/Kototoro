@@ -106,10 +106,61 @@ internal class OkHttpLNReaderHttp(
         )
     }
 
-    override fun fatalOf(error: Exception): Exception? =
-        generateSequence(error as Throwable) { it.cause }.firstOrNull {
-            it.javaClass.name.contains("CloudFlare") || it.javaClass.name.contains("InteractiveAction")
-        } as? Exception
+    override fun fatalOf(error: Exception): Exception? = lnReaderVerificationOf(error)
+}
+
+/**
+ * The browser verification behind [error] (a Cloudflare challenge or another interactive step, anywhere in its cause
+ * chain), if any. It ends the plugin call and must reach the caller, which opens the browser: never swallowed by a
+ * retry, an alternate path or a cached fallback.
+ */
+internal fun lnReaderVerificationOf(error: Throwable): Exception? =
+    generateSequence(error) { it.cause }.firstOrNull {
+        it.javaClass.name.contains("CloudFlare") || it.javaClass.name.contains("InteractiveAction")
+    } as? Exception
+
+/** Rethrows [error] when no retry or fallback may handle it: cancellation, or a browser verification. */
+internal fun rethrowLNReaderFatal(error: Throwable) {
+    if (error is kotlinx.coroutines.CancellationException) throw error
+    lnReaderVerificationOf(error)?.let { throw it }
+}
+
+/**
+ * The chapters of a novel paged through `parsePage` (pages 1..[totalPages]): each page gets three attempts with a
+ * growing pause; after a page fails for good the pages read so far are kept. Cancellation and browser verifications
+ * end it at once instead of counting as a failed attempt.
+ */
+internal suspend fun <T> collectLNReaderChapterPages(
+    totalPages: Int,
+    log: (String) -> Unit = {},
+    pause: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    fetchPage: suspend (Int) -> List<T>,
+): List<T> {
+    val chapters = mutableListOf<T>()
+    for (page in 1..totalPages) {
+        var success = false
+        var retries = 0
+        while (!success && retries < 3) {
+            try {
+                val pageChapters = fetchPage(page)
+                chapters.addAll(pageChapters)
+                log("parsePage($page/$totalPages) returned ${pageChapters.size} chapters")
+                success = true
+            } catch (e: Exception) {
+                rethrowLNReaderFatal(e)
+                retries++
+                log("parsePage($page) attempt $retries failed: ${e.message}")
+                if (retries >= 3) {
+                    log("parsePage($page) failed 3 times, giving up on remaining pages.")
+                    break
+                }
+                pause(1000L * retries)
+            }
+        }
+        if (!success) break
+        if (page < totalPages) pause(300L)
+    }
+    return chapters
 }
 
 /** `@libs/storage` in [LNReaderPluginStorage]'s SharedPreferences, under the layout Android has always used. */

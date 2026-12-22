@@ -159,7 +159,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getList failed for ${source.name}", e)
             throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
         }
@@ -189,30 +189,8 @@ class LNReaderContentRepository(
                         var finalizedChapters = details.chapters
                         if (finalizedChapters.isEmpty() && details.totalPages > 0) {
                             Log.d(TAG, "parseNovel returned 0 chapters but totalPages=${details.totalPages}, fetching via parsePage...")
-                            val allChapters = mutableListOf<LNReaderChapter>()
-                            for (page in 1..details.totalPages) {
-                                var success = false
-                                var retries = 0
-                                while (!success && retries < 3) {
-                                    try {
-                                        val pageChapters = bridge.parsePage(novelPath, page)
-                                        allChapters.addAll(pageChapters)
-                                        Log.d(TAG, "parsePage($page/${details.totalPages}) returned ${pageChapters.size} chapters")
-                                        success = true
-                                    } catch (e: Exception) {
-                                        retries++
-                                        Log.d(TAG, "parsePage($page) attempt $retries failed: ${e.message}")
-                                        if (retries >= 3) {
-                                            Log.e(TAG, "parsePage($page) failed 3 times, giving up on remaining pages.")
-                                            break
-                                        }
-                                        kotlinx.coroutines.delay(1000L * retries)
-                                    }
-                                }
-                                if (!success) break
-                                if (page < details.totalPages) {
-                                    kotlinx.coroutines.delay(300L)
-                                }
+                            val allChapters = collectLNReaderChapterPages(details.totalPages, { Log.d(TAG, it) }) { page ->
+                                bridge.parsePage(novelPath, page)
                             }
                             Log.d(TAG, "Finished fetching chapters. Total aggregated chapters: ${allChapters.size}")
                             finalizedChapters = allChapters
@@ -247,6 +225,8 @@ class LNReaderContentRepository(
                         )
                     }
                 }.onFailure { error ->
+                    // A challenge or cancellation is not a bad path: another path or the cached chapters cannot help.
+                    rethrowLNReaderFatal(error)
                     if (error is Exception) {
                         lastError = error
                         Log.w(TAG, "getDetails retry with alternate path failed for ${source.name}: path=$novelPath", error)
@@ -267,7 +247,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getDetails failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
         }
@@ -297,7 +277,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getPages failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
         }
@@ -321,7 +301,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getChapterContent failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
         }
@@ -349,6 +329,8 @@ class LNReaderContentRepository(
                 }
                 ContentListFilterOptions(tagGroups = tagGroups).also { cachedFilterOptions = it }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to get filters: ${e.message}")
             ContentListFilterOptions()
@@ -392,6 +374,7 @@ class LNReaderContentRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                lnReaderVerificationOf(e)?.let { throw it }
                 Log.e(TAG, "executeInPluginContext failed for ${source.name}", e)
                 throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
             }
@@ -403,7 +386,7 @@ class LNReaderContentRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e.javaClass.name.contains("CloudFlare") || e.javaClass.name.contains("InteractiveAction")) throw e
+                lnReaderVerificationOf(e)?.let { throw it }
                 Log.e(TAG, "executeInPluginContext failed for ${source.name}", e)
                 throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
             } finally {

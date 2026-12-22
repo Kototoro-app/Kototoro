@@ -157,4 +157,38 @@ class LNReaderAndroidPlatformTest {
         assertSame(protectedException, error)
         assertFalse(server.requestCount > 0)
     }
+
+    @Test
+    fun `a challenge while paging chapters ends the call instead of being retried`() = runBlocking {
+        val challenge = CloudFlareProtectedException(
+            url = "https://paged.example/", source = ContentSource("LNREADER_TEST"), headers = okhttp3.Headers.Builder().build(),
+        )
+        val attempts = mutableListOf<Int>()
+        val error = assertThrows(CloudFlareProtectedException::class.java) {
+            runBlocking {
+                collectLNReaderChapterPages(3, pause = {}) { page ->
+                    attempts += page
+                    // As the shared runtime reports it: the challenge as the cause of the plugin call's failure.
+                    if (page == 2) throw IllegalStateException("parsePage failed", challenge)
+                    listOf("chapter $page")
+                }
+            }
+        }
+        assertSame(challenge, error)
+        assertEquals(listOf(1, 2), attempts)
+    }
+
+    @Test
+    fun `ordinary page failures are retried and the pages read so far are kept`() = runBlocking {
+        val attempts = mutableListOf<Int>()
+        val pauses = mutableListOf<Long>()
+        val chapters = collectLNReaderChapterPages(3, pause = { pauses += it }) { page ->
+            attempts += page
+            if (page == 2) throw java.io.IOException("offline")
+            listOf("chapter $page")
+        }
+        assertEquals(listOf("chapter 1"), chapters)
+        assertEquals(listOf(1, 2, 2, 2), attempts)
+        assertEquals(listOf(300L, 1000L, 2000L), pauses)
+    }
 }
