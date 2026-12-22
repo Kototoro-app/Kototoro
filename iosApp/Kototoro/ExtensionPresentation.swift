@@ -51,6 +51,16 @@ struct InstalledExtension: Decodable, Identifiable {
     var sourceIds: [String]? = nil
     var id: String { Self.identity(ecosystem: ecosystem, package: packageName) }
     static func identity(ecosystem: String, package: String) -> String { ecosystem + ":" + package }
+
+    /// Matches the sources this package provides by wire name, ecosystem and package together: a package of the same
+    /// name in another ecosystem (a parser JAR and a Cloudstream plugin, say) never lists or switches this one's.
+    func providedSourceMatcher() -> (_ name: String, _ ecosystem: String, _ group: String) -> Bool {
+        let ids = Set(sourceIds ?? [])
+        let ecosystem = ecosystem, packageName = packageName
+        return { name, sourceEcosystem, group in
+            ids.contains(name) && sourceEcosystem == ecosystem && group == packageName
+        }
+    }
 }
 
 /// The catalog describes a candidate. Only the active runtime may authorize opening it.

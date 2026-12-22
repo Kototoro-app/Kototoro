@@ -5,6 +5,7 @@ import org.skepsun.kototoro.core.source.RoutedSourceRuntime
 import org.skepsun.kototoro.core.source.SourcePreferenceStore
 import org.skepsun.kototoro.source.host.IReaderJarInspector
 import org.skepsun.kototoro.source.host.SourceHostPlugin
+import org.skepsun.kototoro.source.host.SourceHostPluginKey
 import org.skepsun.kototoro.source.host.SourceHostRuntimes
 import java.nio.file.Path
 
@@ -39,7 +40,9 @@ object IReaderHostRuntimes {
         return SourceHostRuntimes(
             routes = listOf(RoutedSourceRuntime.Route(runtime::owns, runtime)),
             titles = { registry.sources().associate { it.source.name to it.title } },
-            sources = { registry.installed().associate { it.plugin.id to it.sources.map { info -> info.source } } },
+            sources = {
+                registry.installed().associate { SourceHostPluginKey.of(it.plugin) to it.sources.map { info -> info.source } }
+            },
             activeSourceOwners = { registry.sources().associate { it.source.name to it.pluginId } },
             update = { next, publish -> update(registry, next, publish) },
             owner = java.io.Closeable {

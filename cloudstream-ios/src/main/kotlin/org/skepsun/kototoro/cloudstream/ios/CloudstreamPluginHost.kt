@@ -19,7 +19,9 @@ import org.skepsun.kototoro.core.source.SourcePage
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
 import org.skepsun.kototoro.core.source.SourceUnavailableException
+import org.skepsun.kototoro.source.host.CloudstreamArtifacts
 import org.skepsun.kototoro.source.host.SourceHostPlugin
+import org.skepsun.kototoro.source.host.SourceHostPluginKey
 import org.skepsun.kototoro.source.host.SourceImageStore
 import java.io.Closeable
 import java.nio.file.Files
@@ -56,9 +58,10 @@ class CloudstreamPluginHost(
     /** Wire name → provider name, for host management replies. */
     fun titles(): Map<String, String> = registry?.sources().orEmpty().associate { it.name to it.displayName }
 
-    /** The providers each loaded plugin registered, by plugin id. */
-    fun sources(): Map<String, List<SourceRef>> = registry?.installed().orEmpty()
-        .associate { plugin -> plugin.id to plugin.sources.map(CloudstreamSourceRuntime::sourceRef) }
+    /** The providers each loaded plugin registered, by Cloudstream plugin key. */
+    fun sources(): Map<SourceHostPluginKey, List<SourceRef>> = registry?.installed().orEmpty().associate { plugin ->
+        SourceHostPluginKey(CloudstreamArtifacts.ECOSYSTEM, plugin.id) to plugin.sources.map(CloudstreamSourceRuntime::sourceRef)
+    }
 
     /** True when [plugins] (the Cloudstream ones of a plugin set) differ from what is loaded. */
     @Synchronized

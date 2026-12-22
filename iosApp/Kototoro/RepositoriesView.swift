@@ -1530,11 +1530,10 @@ private struct ExtensionDetailsView: View {
                         }
                     }
                     if model.busy || model.error != nil || model.status != nil { Section { RepositoryStatusView(model: model) } }
-                    let ids = Set(row.installed?.sourceIds ?? [])
+                    let provides = row.installed?.providedSourceMatcher()
                     let restrictToPublicSites = preferredRuntimeKey != nil && !showAdult
                     let provided = sources.sources.filter {
-                        ids.contains($0.name) && $0.group == row.packageName &&
-                            (!restrictToPublicSites || !$0.isAdult)
+                        provides?($0.name, $0.ecosystem, $0.group) == true && (!restrictToPublicSites || !$0.isAdult)
                     }
                     let sourceNames = if restrictToPublicSites, let package = row.available {
                         package.sites.filter { !MarketSiteSafety.isAdult($0, in: package, packageWarning: row.isAdult) }

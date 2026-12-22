@@ -23,6 +23,7 @@ import org.skepsun.kototoro.source.host.CloudstreamArtifacts
 import org.skepsun.kototoro.source.host.FileSourcePreferenceStore
 import org.skepsun.kototoro.source.host.MihonPreferenceBridge
 import org.skepsun.kototoro.source.host.SourceHostPlugin
+import org.skepsun.kototoro.source.host.SourceHostPluginKey
 import org.skepsun.kototoro.source.host.SourceHostPreferenceUiPlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimePlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimes
@@ -190,7 +191,10 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
                     books?.titles().orEmpty()
             },
             sources = {
-                registry.installed().associate { plugin -> plugin.id to plugin.sources.map { it.source } } +
+                // The parser registry only loads plain parser JARs; Cloudstream keys its own plugins.
+                registry.installed().associate { plugin ->
+                    SourceHostPluginKey("JAR", plugin.id) to plugin.sources.map { it.source }
+                } +
                     cloudstream.sources()
             },
             activeSourceOwners = { registry.sources().associate { it.source.name to it.pluginId } },

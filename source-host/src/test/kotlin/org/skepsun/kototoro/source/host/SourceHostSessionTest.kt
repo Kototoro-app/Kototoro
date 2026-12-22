@@ -235,7 +235,10 @@ class SourceHostSessionTest {
                 preferences: SourcePreferenceStore?): SourceHostRuntimes {
                 opens++
                 return SourceHostRuntimes(emptyList(),
-                    sources = { mapOf("fixture.plugin" to listOf(SourceRef("PLUGIN_JA", "ja", "MANGA"), SourceRef("PLUGIN_ALL", "", "MANGA"))) },
+                    sources = {
+                        mapOf(SourceHostPluginKey("JAR", "fixture.plugin") to
+                            listOf(SourceRef("PLUGIN_JA", "ja", "MANGA"), SourceRef("PLUGIN_ALL", "", "MANGA")))
+                    },
                     update = { next, publish -> publish(); updates += next.map { it.sha256.orEmpty() }; true }) {}
             }
         }
@@ -330,6 +333,13 @@ class SourceHostSessionTest {
                 override fun close() = loader.close()
                 override fun openRuntimes(plugins: List<SourceHostPlugin>, images: SourceImageStore?,
                     preferences: SourcePreferenceStore?): SourceHostRuntimes = SourceHostRuntimes(emptyList(),
+                    // Each ecosystem's runtime reports the sources of its own plugin under the shared ID.
+                    sources = {
+                        mapOf(
+                            SourceHostPluginKey("CLOUDSTREAM", "Shared") to listOf(SourceRef("CLOUDSTREAM_SHARED", "en", "VIDEO")),
+                            SourceHostPluginKey("JAR", "Shared") to listOf(SourceRef("PARSER_SHARED", "ja", "MANGA")),
+                        )
+                    },
                     update = { next, publish -> publish(); updates += next.map { it.path.substringAfterLast('.') }; true }) {}
             }
         }
@@ -363,6 +373,10 @@ class SourceHostSessionTest {
             // The parser JAR joins the Cloudstream plugin of the same name instead of replacing it.
             assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), listed())
             assertEquals(listOf("cs3", "jar"), updates.last().sorted())
+            // Each lists the sources (and so the switches) of its own ecosystem, not the other plugin's.
+            val bySystem = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed
+                .filter { it.packageName == "Shared" }.associate { it.ecosystem to it.sourceIds }
+            assertEquals(mapOf("CLOUDSTREAM" to listOf("CLOUDSTREAM_SHARED"), "JAR" to listOf("PARSER_SHARED")), bySystem)
             // Updating one replaces only that one.
             installJar("two")
             assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), listed())

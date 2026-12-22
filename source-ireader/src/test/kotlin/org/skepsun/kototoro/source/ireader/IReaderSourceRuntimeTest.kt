@@ -28,6 +28,7 @@ import org.skepsun.kototoro.core.source.SourceUnavailableException
 import org.skepsun.kototoro.source.host.FileSourcePreferenceStore
 import org.skepsun.kototoro.source.host.IReaderJarInspector
 import org.skepsun.kototoro.source.host.SourceHostPlugin
+import org.skepsun.kototoro.source.host.SourceHostPluginKey
 import org.skepsun.kototoro.source.host.SourceHostRuntimes
 import org.skepsun.kototoro.source.host.combineSourceHostRuntimes
 import java.nio.file.Files
@@ -196,7 +197,9 @@ class IReaderSourceRuntimeTest {
             assertEquals(1, published)
             val router = RoutedSourceRuntime { host.routes }
             assertEquals(expectedName, router.getSources().single { it.name.startsWith("IREADER_") }.name)
-            assertEquals(listOf(expectedName), host.sources()["ireader.fixture.en"]?.map { it.name })
+            assertEquals(listOf(expectedName), host.sources()[SourceHostPluginKey("IREADER", "ireader.fixture.en")]?.map { it.name })
+            // Keyed by ecosystem too: a parser JAR of the same ID would not pick up the IReader sources.
+            assertNull(host.sources()[SourceHostPluginKey("JAR", "ireader.fixture.en")])
             assertEquals(0, parserRuntime.updates)
 
             // A parser plugin alone goes to the parser runtime; changing both at once asks for a reopen.
@@ -206,7 +209,7 @@ class IReaderSourceRuntimeTest {
             assertFalse(requireNotNull(host.update)(listOf(parser.copy(sha256 = "1".repeat(64)))) { published++ })
 
             assertTrue(requireNotNull(host.update)(listOf(parser)) { published++ })
-            assertNull(host.sources()["ireader.fixture.en"])
+            assertNull(host.sources()[SourceHostPluginKey("IREADER", "ireader.fixture.en")])
             assertFalse(host.routes.first().owns(expectedName))
         }
         assertTrue(parserRuntime.closed)

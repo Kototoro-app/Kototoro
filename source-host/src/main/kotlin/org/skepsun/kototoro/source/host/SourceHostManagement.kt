@@ -40,7 +40,7 @@ internal class SourceHostManagement(
     private val initial: SourceHostConfig,
     private val registry: MihonJarRegistry,
     private val pluginTitles: () -> Map<String, String> = { emptyMap() },
-    private val pluginSources: () -> Map<String, List<SourceRef>> = { emptyMap() },
+    private val pluginSources: () -> Map<SourceHostPluginKey, List<SourceRef>> = { emptyMap() },
     private val activePluginOwners: () -> Map<String, String> = { emptyMap() },
     private val retainAniyomi: (String) -> String? = { null },
     private val releaseAniyomi: (String) -> Boolean = { false },
@@ -93,9 +93,9 @@ internal class SourceHostManagement(
             val sources = pluginSources()
             val titles = pluginTitles()
             plugins.map {
-                val provided = sources[it.id].orEmpty()
-                val ecosystem = pluginKey(it).first
-                HostInstalled(it.id, it.versionCode, it.sha256.orEmpty(), ecosystem, pluginKey(it) in seededPlugins,
+                val key = pluginKey(it)
+                val provided = sources[key].orEmpty()
+                HostInstalled(it.id, it.versionCode, it.sha256.orEmpty(), key.ecosystem, key in seededPlugins,
                     it.displayName, it.versionName, sourceNames = provided.mapNotNull { source -> titles[source.name] },
                     languages = provided.map { source -> source.locale }.distinct(), isAdult = it.isAdult,
                     sourceIds = provided.map { source -> source.name })
@@ -186,7 +186,7 @@ internal class SourceHostManagement(
         // Bundled preview artifacts cannot be removed through the managed-installation API.
         if (input.ecosystem == "JAR" || input.ecosystem == CloudstreamArtifacts.ECOSYSTEM || input.ecosystem == IReaderJarInspector.ECOSYSTEM) {
             // Only the plugin of the named ecosystem: another ecosystem's plugin with the same ID stays installed.
-            val key = input.ecosystem to input.packageName
+            val key = SourceHostPluginKey(input.ecosystem, input.packageName)
             require(key !in seededPlugins) { "Bundled parser cannot be removed" }
             val next = state.copy(plugins = state.plugins.filterNot { pluginKey(it) == key })
             installPlugins(mergedPlugins(next)) { persist(next) }; state = next
@@ -244,13 +244,8 @@ internal class SourceHostManagement(
     }
 
     companion object {
-        /**
-         * What tells installed plugins apart: their ecosystem (Cloudstream plugins by their `.cs3` artifact, as stored
-         * before the field existed) and ID. Package names are only unique within an ecosystem, so installing or
-         * removing one never replaces or removes another ecosystem's plugin of the same name.
-         */
-        fun pluginKey(plugin: SourceHostPlugin): Pair<String, String> =
-            (if (CloudstreamArtifacts.isCloudstream(plugin)) CloudstreamArtifacts.ECOSYSTEM else plugin.ecosystem) to plugin.id
+        /** See [SourceHostPluginKey]: installing or removing one plugin never touches another ecosystem's. */
+        fun pluginKey(plugin: SourceHostPlugin): SourceHostPluginKey = SourceHostPluginKey.of(plugin)
 
         fun isManagement(request: String): Boolean =
             (runCatching { Json.parseToJsonElement(request) }.getOrNull() as? JsonObject)?.containsKey("managementVersion") == true

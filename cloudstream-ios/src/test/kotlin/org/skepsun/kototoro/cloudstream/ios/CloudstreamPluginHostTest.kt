@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.source.host.SourceHostPlugin
+import org.skepsun.kototoro.source.host.SourceHostPluginKey
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -51,7 +52,7 @@ class CloudstreamPluginHostTest {
         try {
             val first = archive("first.cs3", dex, "fixture.cloudstream.BareFixturePlugin", "1")
             host.update(listOf(first))
-            val name = host.sources().getValue("FixtureRepo").single().name
+            val name = host.sources().getValue(SourceHostPluginKey("CLOUDSTREAM", "FixtureRepo")).single().name
             assertTrue(host.owns(name))
 
             // The new version converts but its plugin class is missing: the old one keeps serving.

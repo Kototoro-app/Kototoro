@@ -32,12 +32,30 @@ interface SourceHostRuntimePlatform : SourceHostPlatform {
     ): SourceHostRuntimes
 }
 
+/**
+ * What tells installed plugins apart: their ecosystem and ID. Package names are only unique within an ecosystem, so
+ * a parser JAR, an IReader extension and a Cloudstream plugin may share one ID; anything keyed per plugin (records,
+ * installs, the sources each one provides) uses this pair.
+ */
+data class SourceHostPluginKey(val ecosystem: String, val id: String) {
+    companion object {
+        /** Cloudstream plugins by their `.cs3` artifact, as stored before [SourceHostPlugin.ecosystem] existed. */
+        fun of(plugin: SourceHostPlugin): SourceHostPluginKey = SourceHostPluginKey(
+            if (CloudstreamArtifacts.isCloudstream(plugin)) CloudstreamArtifacts.ECOSYSTEM else plugin.ecosystem,
+            plugin.id,
+        )
+    }
+}
+
 class SourceHostRuntimes(
     val routes: List<RoutedSourceRuntime.Route>,
     /** Readable source titles keyed by wire name, for host management replies. */
     val titles: () -> Map<String, String> = { emptyMap() },
-    /** Sources each loaded plugin provides (by plugin id, including ones another plugin's copy shadows). */
-    val sources: () -> Map<String, List<org.skepsun.kototoro.core.source.SourceRef>> = { emptyMap() },
+    /**
+     * Sources each loaded plugin provides, by [SourceHostPluginKey] (including ones another plugin's copy shadows):
+     * plugins of different ecosystems with the same ID keep their own lists.
+     */
+    val sources: () -> Map<SourceHostPluginKey, List<org.skepsun.kototoro.core.source.SourceRef>> = { emptyMap() },
     /**
      * Applies a new plugin set to these live runtimes, calling the publish callback before the change becomes
      * visible; false asks the host to open a full replacement instead. Loading only the changed plugin keeps
