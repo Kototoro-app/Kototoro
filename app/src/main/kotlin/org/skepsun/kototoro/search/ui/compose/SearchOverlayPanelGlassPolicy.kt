@@ -1,7 +1,5 @@
 package org.skepsun.kototoro.search.ui.compose
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
@@ -21,12 +18,15 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.BottomClippedBackdrop
+import com.kyant.backdrop.CachedGlassShape
+import org.skepsun.kototoro.core.ui.glass.dismissOnGlassCornerTap
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalStableSheetDismiss
 import org.skepsun.kototoro.core.ui.compose.StableSheetMaxScrimAlpha
 import org.skepsun.kototoro.core.ui.glass.GlassPrefs
 import org.skepsun.kototoro.core.ui.glass.GlassTuningParam
@@ -83,7 +83,7 @@ internal fun filterPanelBackdrop(
 ): Backdrop = if (visibleHeightPxProvider != null) {
     object : Backdrop by base, BottomClippedBackdrop {
         override val visibleHeightPx: Float
-            get() = visibleHeightPxProvider()
+            get() = visibleHeightPxProvider().coerceAtLeast(0f)
         override val effectInputScale: Float
             get() = filterPanelEffectInputScale(BackdropQuality.inputScale)
         override val prefersAutoCompositing: Boolean
@@ -114,6 +114,15 @@ internal fun shouldUseFrostedFilterDrawerBackdrop(
     hasBackdrop &&
     tuning.isOn(GlassTuningScope.MENU, GlassTuningParam.GLASS_ENABLED)
 
+private val SearchFilterSheetShape = CachedGlassShape(RoundedRectangle(28.dp))
+private val SearchFilterDrawerShape = CachedGlassShape(RoundedRectangle(24.dp))
+
+internal fun searchFilterGlassShape(cornerRadius: Dp): CachedGlassShape = when (cornerRadius) {
+    28.dp -> SearchFilterSheetShape
+    24.dp -> SearchFilterDrawerShape
+    else -> CachedGlassShape(RoundedRectangle(cornerRadius))
+}
+
 /**
  * Search filter drawer / sheet surface: renders the same frosted 16dp-blur plate as the Favourites
  * filter popup when frosted glass is enabled, and an opaque solid Material surface otherwise.
@@ -135,7 +144,7 @@ internal fun SearchFilterDrawerGlassSurface(
         tuning = tuning,
     )
     if (useFrosted && backdrop != null) {
-        val shape = RoundedRectangle(cornerRadius)
+        val cachedShape = remember(cornerRadius) { searchFilterGlassShape(cornerRadius) }
         val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
         val opaqueBaseColor = resolveOpaqueFilterBackdropBaseColor(
             background = MaterialTheme.colorScheme.background,
@@ -150,21 +159,25 @@ internal fun SearchFilterDrawerGlassSurface(
         } else {
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = FILTER_DRAWER_BORDER_ALPHA_LIGHT)
         }
+        val dismissSheet = LocalStableSheetDismiss.current
         Box(
             modifier = modifier
-                .clip(shape)
+                .then(cachedShape.clip(visibleHeightPxProvider))
+                .then(
+                    if (dismissSheet == null) Modifier
+                    else Modifier.dismissOnGlassCornerTap(cachedShape, dismissSheet, visibleHeightPxProvider),
+                )
                 .pointerInput(Unit) { detectTapGestures {} }
-                .border(1.dp, borderColor, shape),
+                .then(cachedShape.foreground(borderColor)),
         ) {
             // Childless sibling RenderNode: scrolling foreground content() never invalidates
             // DrawBackdropNode or forces the GPU to re-blur the stationary backdrop.
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(surfaceColor.copy(alpha = FILTER_DRAWER_BASE_ALPHA), shape)
                     .drawBackdrop(
                         backdrop = panelBackdrop,
-                        shape = { shape },
+                        shape = { cachedShape },
                         effects = {
                             vibrancy()
                             blur(FILTER_DRAWER_BLUR_RADIUS.toPx())

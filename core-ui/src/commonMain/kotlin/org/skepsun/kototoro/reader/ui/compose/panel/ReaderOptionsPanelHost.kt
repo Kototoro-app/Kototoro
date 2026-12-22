@@ -32,7 +32,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -45,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.delay
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
@@ -56,7 +56,7 @@ import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelColors
 
 enum class ReaderPanelSurfaceMode { Glass, Opaque, EInk }
 
-private val GlassShape = RoundedRectangle(28.dp)
+private val GlassShape = CachedGlassShape(RoundedRectangle(28.dp))
 private const val GLASS_VEIL_ALPHA = 0.62f
 
 /** How many frames a sheet focus request is retried before the panel gives up on the ring. */
@@ -68,7 +68,11 @@ private const val COLLAPSE_FOCUS_FRAMES = 3
 /** Draws a glass sheet over the page (Android's liquid glass). Without one, a glass panel falls back to opaque. */
 interface ReaderPanelGlass {
     @Composable
-    fun Sheet(shape: Shape, content: @Composable () -> Unit)
+    fun Sheet(
+        shape: Shape,
+        visibleHeightPxProvider: (() -> Float)? = null,
+        content: @Composable () -> Unit,
+    )
 }
 
 val LocalReaderPanelGlass = staticCompositionLocalOf<ReaderPanelGlass?> { null }
@@ -278,7 +282,7 @@ fun ReaderPanelHost(
                 }
             }
             CompositionLocalProvider(LocalReaderSheetActions provides sheetActions) {
-                ReaderPanelSurface(surfaceMode, colors) {
+                ReaderPanelSurface(surfaceMode, colors, scope.visibleHeightPxProvider) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -354,19 +358,19 @@ fun ReaderPanelHost(
 private fun ReaderPanelSurface(
     mode: ReaderPanelSurfaceMode,
     colors: ReaderPanelColors,
+    visibleHeightPxProvider: (() -> Float)? = null,
     content: @Composable () -> Unit,
 ) {
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val glass = LocalReaderPanelGlass.current
     when {
-        mode == ReaderPanelSurfaceMode.Glass && glass != null -> glass.Sheet(GlassShape) {
+        mode == ReaderPanelSurfaceMode.Glass && glass != null -> glass.Sheet(GlassShape, visibleHeightPxProvider) {
             // The liquid glass tint alpha comes from the glass tuning (about 0.4), which lets a busy
             // manga page drown the panel text; this veil in the panel colour keeps the blur visible
-            // but the text readable.
+            // but the text readable. GlassSurface already clips its content to the sheet shape.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(GlassShape)
                     .background(colors.container.copy(alpha = GLASS_VEIL_ALPHA)),
             ) {
                 content()

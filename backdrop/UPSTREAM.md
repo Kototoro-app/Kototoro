@@ -62,6 +62,9 @@ RuntimeEffect, shaders and render effects from the original Skiko implementation
    Its foreground and the neighbouring dock stay at their usual resolution.
    Effects can set `BackdropEffectScope.requiresFullResolution` when a zero-radius region must meet
    unfiltered content. The immersive progressive blur uses this to avoid a resampling seam at its content edge.
+   `recordBackdropBlock` applies blur padding translation and `1 / resolutionScale` only around the
+   captured `backdrop.drawBackdrop(...)` call so `onDrawBackdrop` base fills (using `DrawScope.size`)
+   cover the full padded recording buffer uniformly at all quality presets.
 
    Status: compiled, not yet measured or visually compared on device.
 
@@ -89,11 +92,16 @@ RuntimeEffect, shaders and render effects from the original Skiko implementation
    10 -> 9 ms; home scrolling unchanged. Glass over vivid covers differs by at most 21/255 (the
    saturation now runs after the blur instead of before); the top bar differs by at most 3/255.
 
-5. `CachedGlassShape` lets the compact chapter panel reuse a fixed-radius Kyant rounded rectangle
-   without full-size path mask uploads or an offscreen foreground layer. It caches four small
-   corner spandrel clip paths (`ClipOp.Difference`, skipping bottom corners while clipped below the
-   viewport) plus small nine-patch alpha masks for the hairline border, highlight and shadow, while
-   keeping the original outline for the lens and for sizes where Kyant compresses the corners.
+5. `CachedGlassShape` lets large fixed-radius glass surfaces (such as the compact chapter panel,
+   reader options/chapter sheets, search filter overlays, glass menus, and details summary cards)
+   reuse a Kyant rounded rectangle without full-size path mask uploads or an offscreen foreground
+   layer. It caches four small corner spandrel clip paths (`ClipOp.Difference`, skipping bottom
+   corners while clipped below the viewport, also exposed via `clip(...)` for sibling-content
+   surfaces) plus small nine-patch alpha masks for the hairline border, highlight and shadow, while
+   keeping the original outline for the lens and for sizes where Kyant compresses the corners, and
+   exposing `contains(...)` (backed by a cached per-density corner scanline table) for curved hit-testing.
+   `Mask.prepare` and `internal/Outline.kt` allocate a temporary `Path` when clipping `Outline.Rounded`
+   so `RoundedCornerStyle.Circular` highlights never dereference a null path.
    Artwork, text and the directional highlight shader stay live. Because the foreground and hairline
    use ordinary source-over drawing inside the corner clip, surfaces whose backdrop sets
    `prefersAutoCompositing = true` render with `CompositingStrategy.Auto` rather than allocating a

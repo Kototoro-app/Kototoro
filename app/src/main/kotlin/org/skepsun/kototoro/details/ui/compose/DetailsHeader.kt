@@ -88,6 +88,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
+import com.kyant.backdrop.CachedGlassShape
 import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
@@ -1117,6 +1118,11 @@ private fun DetailsMetaItem.asMetadataEntry(@DrawableRes iconRes: Int): DetailsM
 
 internal val DetailsSummaryGlassRole = GlassComponentRole.ContentOverlay
 
+private val DetailsSummaryGlassShapes = mutableMapOf<Dp, CachedGlassShape>()
+
+internal fun summaryCardGlassShape(cornerRadius: Dp): CachedGlassShape =
+    DetailsSummaryGlassShapes.getOrPut(cornerRadius) { CachedGlassShape(RoundedRectangle(cornerRadius)) }
+
 internal fun summaryCardBackdrop(base: Backdrop): Backdrop =
     object : Backdrop by base {
         override val effectInputScale: Float
@@ -1138,7 +1144,7 @@ private fun DetailsSummaryCard(
         GlassSurface(
             modifier = modifier,
             style = GlassDefaults.subtleStyle(),
-            shape = RoundedRectangle(cornerRadius),
+            shape = summaryCardGlassShape(cornerRadius),
             componentRole = DetailsSummaryGlassRole,
             highlightOnIdle = false,
             pressFeedbackEnabled = false,

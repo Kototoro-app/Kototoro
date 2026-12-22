@@ -2,6 +2,7 @@ package com.kyant.backdrop
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -16,8 +17,10 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -57,6 +60,62 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
     ) {
         corners.prepare(density)
         corners.clip(canvas, size, visibleHeightPx)
+    }
+
+    /**
+     * Clips content to the cached continuous corner spandrels without a full-size path mask upload.
+     *
+     * Note: when [fits] is true, the underlying layer stays [RectangleShape] so drawing is clipped
+     * via canvas spandrels while pointer hit-testing still sees the rectangular bounds. Callers
+     * that intercept taps over a dismissible scrim should also check [contains] on the down event.
+     */
+    fun clip(visibleHeightPxProvider: (() -> Float)? = null): Modifier =
+        Modifier
+            .graphicsLayer {
+                clip = true
+                shape = if (fits(size, this)) RectangleShape else original
+            }
+            .drawWithContent {
+                if (fits(size, this)) {
+                    val canvas = drawContext.canvas
+                    canvas.save()
+                    try {
+                        applyCornerClip(canvas, size, this, visibleHeightPxProvider?.invoke())
+                        drawContent()
+                    } finally {
+                        canvas.restore()
+                    }
+                } else {
+                    drawContent()
+                }
+            }
+
+    /**
+     * Returns `true` when [point] (in local coordinates) lies inside the visible rounded outline.
+     * Uses the cached single-corner scanline table when [fits] is true (zero per-tap allocation)
+     * and falls back to exact outline sampling for smaller sizes.
+     */
+    fun contains(
+        point: Offset,
+        size: Size,
+        density: Density,
+        visibleHeightPx: Float? = null,
+    ): Boolean {
+        if (size.width <= 0f || size.height <= 0f) return false
+        if (point.x < 0f || point.y < 0f || point.x > size.width || point.y > size.height) return false
+        if (fits(size, density)) {
+            corners.prepare(density)
+            return corners.contains(point, size, visibleHeightPx)
+        }
+        val outline = original.createOutline(size, LayoutDirection.Ltr, density)
+        if (outline is Outline.Rectangle) return true
+        val probe = ImageBitmap(1, 1, ImageBitmapConfig.Argb8888)
+        val canvas = Canvas(probe)
+        canvas.translate(0.5f - point.x, 0.5f - point.y)
+        canvas.drawOutline(outline, Paint().apply { color = Color.White; isAntiAlias = true })
+        val pixel = IntArray(1)
+        probe.readPixels(pixel)
+        return (pixel[0] ushr 24) >= 128
     }
 
     /** Draws the cached hairline inside the corner-clipped surface using source-over blending. */
@@ -125,6 +184,7 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
         private lateinit var topRight: Path
         private lateinit var bottomLeft: Path
         private lateinit var bottomRight: Path
+        private lateinit var cornerInsetX: IntArray
 
         fun prepare(scale: Density) {
             if (density == scale.density && this::topLeft.isInitialized) return
@@ -146,6 +206,47 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
                 Rect(side - t, side - t, side, side),
                 Offset(-(side - t), -(side - t)),
             )
+            // Sample the symmetric top-left corner once per density for O(1) curved hit-testing.
+            val cornerBitmap = ImageBitmap(tile, tile, ImageBitmapConfig.Argb8888)
+            Canvas(cornerBitmap).drawOutline(
+                outline,
+                Paint().apply {
+                    color = Color.White
+                    isAntiAlias = true
+                },
+            )
+            val pixels = IntArray(tile * tile)
+            cornerBitmap.readPixels(pixels)
+            val insets = IntArray(tile)
+            for (y in 0 until tile) {
+                val rowOffset = y * tile
+                var inset = tile
+                for (x in 0 until tile) {
+                    if ((pixels[rowOffset + x] ushr 24) >= 128) {
+                        inset = x
+                        break
+                    }
+                }
+                insets[y] = inset
+            }
+            cornerInsetX = insets
+        }
+
+        fun contains(point: Offset, size: Size, visibleHeightPx: Float?): Boolean {
+            val t = tile.toFloat()
+            val checkBottom = visibleHeightPx == null || visibleHeightPx > size.height - t - 4f
+            val dy = when {
+                point.y < t -> point.y
+                checkBottom && point.y > size.height - t -> size.height - point.y
+                else -> return true
+            }
+            val dx = when {
+                point.x < t -> point.x
+                point.x > size.width - t -> size.width - point.x
+                else -> return true
+            }
+            val row = dy.toInt().coerceIn(0, tile - 1)
+            return dx >= cornerInsetX[row]
         }
 
         private fun spandrel(outlinePath: Path, cornerRect: Rect, shift: Offset): Path {
@@ -213,7 +314,9 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
                 paint.style = PaintingStyle.Stroke
                 paint.strokeWidth = stroke
             }
-            if (kind == Kind.Highlight) canvas.clipOutline(outline, null)
+            if (kind == Kind.Highlight) {
+                canvas.clipOutline(outline, if (outline is Outline.Rounded) Path() else null)
+            }
             if (blur > 0f) paint.blur(blur)
             canvas.translate(pad + dx, pad + dy)
             canvas.drawOutline(outline, paint)
