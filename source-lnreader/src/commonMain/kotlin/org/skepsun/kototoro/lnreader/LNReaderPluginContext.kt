@@ -6,7 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -14,6 +14,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -32,6 +34,8 @@ class LNReaderPluginContext private constructor(
     private val engine: LNReaderJsEngine,
     private val pluginId: String,
     private val fetch: LNReaderFetch,
+    private val userAgent: String?,
+    private val timeoutMillis: Long,
 ) {
     private val sanitizedId = pluginId.replace(Regex("[^a-zA-Z0-9_]"), "_")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -40,11 +44,39 @@ class LNReaderPluginContext private constructor(
     /** Touched only by the coroutine running [run] and by JavaScript it is evaluating, never concurrently. */
     private val responses = HashMap<String, String>()
 
+    /** The URL and User-Agent of the request that met a browser challenge, if one did. */
+    val challengedRequest: Pair<String, String?>? get() = fetch.challengedRequest
+
     private fun startFetch(id: String, url: String, init: String?, bodyBase64: String?) {
         scope.launch { completions.send(id to fetch.fetch(url, init, bodyBase64)) }
     }
 
     private fun takeResponse(id: String): String? = responses.remove(id)
+
+    private fun startWebviewFetch(web: LNReaderWebView, id: String, url: String, options: String?) {
+        scope.launch {
+            val parsed = options?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+            fun number(name: String) = (parsed?.get(name) as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()
+            val html = try {
+                if (!LNReaderFetch.isValidUrl(url)) null else web.render(
+                    url,
+                    (parsed?.get("waitForSelector") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
+                    (number("timeoutMs") ?: 15_000L).coerceIn(1_000L, 25_000L),
+                    (number("settleMs") ?: 0L).coerceIn(0L, 5_000L),
+                    userAgent,
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            val result = buildJsonObject {
+                put("ok", !html.isNullOrEmpty())
+                put("html", html.orEmpty())
+            }
+            completions.send(id to result.toString())
+        }
+    }
 
     fun close() {
         scope.cancel()
@@ -178,6 +210,55 @@ class LNReaderPluginContext private constructor(
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * The plugin's `pluginSettings` declaration (user-editable options such as host, e-mail or password). Plugins read
+     * the values back through `@libs/storage` under the setting's key, so only the declaration is extracted here.
+     */
+    suspend fun getPluginSettings(): List<LNReaderPluginSetting> {
+        val script = """
+            (function() {
+                try {
+                    var plugin = globalThis.__plugin_$sanitizedId;
+                    if (!plugin || !plugin.pluginSettings || typeof plugin.pluginSettings !== 'object') return JSON.stringify([]);
+                    var result = [];
+                    for (var key in plugin.pluginSettings) {
+                        var s = plugin.pluginSettings[key];
+                        if (!s || typeof s !== 'object') continue;
+                        result.push({
+                            key: String(key),
+                            label: String(s.label || key),
+                            type: String(s.type || 'Text'),
+                            value: s.value === undefined ? null : s.value,
+                            options: Array.isArray(s.options) ? s.options.map(function(o) {
+                                return { label: String(o.label || ''), value: String(o.value || '') };
+                            }) : []
+                        });
+                    }
+                    return JSON.stringify(result);
+                } catch (e) {
+                    return JSON.stringify([]);
+                }
+            })();
+        """.trimIndent()
+        val text = runCatching { engine.evaluate(script, "<getPluginSettings>") }.getOrNull() ?: return emptyList()
+        return runCatching {
+            json.parseToJsonElement(text).jsonArray.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val key = obj["key"].asStringOrNull() ?: return@mapNotNull null
+                LNReaderPluginSetting(
+                    key = key,
+                    label = obj["label"].asStringOrNull() ?: key,
+                    type = obj["type"].asStringOrNull() ?: "Text",
+                    defaultValue = obj["value"] ?: JsonNull,
+                    options = (obj["options"] as? JsonArray)?.mapNotNull { o ->
+                        val oo = o as? JsonObject ?: return@mapNotNull null
+                        LNReaderFilterOption(oo["label"].asStringOrNull() ?: return@mapNotNull null, oo["value"].asStringOrNull().orEmpty())
+                    }.orEmpty(),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
     /** The plugin's `imageRequestInit.headers`, with LNReader's lenient `referrer` spelling mapped to `Referer`. */
     suspend fun getImageRequestHeaders(): Map<String, String> {
         val text = runCatching {
@@ -200,6 +281,18 @@ class LNReaderPluginContext private constructor(
     // ==================== Driver ====================
 
     /** An async IIFE that stores `{success, data}` or `{success: false, error}` in [resultVar]. */
+    /** Runs [script] synchronously in the plugin's context (diagnostics and tests); its completion value as text. */
+    suspend fun evaluate(script: String): String? = engine.evaluate(script, "<script>")
+
+    /**
+     * Runs [body] as the body of an async function in the plugin's context, with `plugin` bound and its fetches
+     * driven like a plugin call's; returns the function's result (JSON-stringify objects yourself).
+     */
+    suspend fun runScript(body: String): String {
+        val resultVar = "__scriptResult_$sanitizedId"
+        return run(asyncCall(resultVar, body), resultVar, "script", default = "")
+    }
+
     private fun asyncCall(resultVar: String, body: String): String = """
         (async function() {
             try {
@@ -225,7 +318,7 @@ class LNReaderPluginContext private constructor(
     """.trimIndent()
 
     private suspend fun run(script: String, resultVar: String, methodName: String, default: String = "[]"): String {
-        val text = withTimeout(TIMEOUT_MILLIS) {
+        val text = withTimeoutOrNull(timeoutMillis) {
             engine.evaluate(script, "<$methodName>")
             val check = "(function() { var r = globalThis.$resultVar; if (!r) return null; " +
                 "var out = JSON.stringify(r); delete globalThis.$resultVar; return out; })()"
@@ -238,7 +331,8 @@ class LNReaderPluginContext private constructor(
             }
             result
         }
-        fetch.pendingChallenge?.let { throw it }
+        fetch.pendingFatal?.let { throw it }
+        if (text == null) throw LNReaderJsException("$methodName timed out after ${timeoutMillis / 1000} s")
         val obj = json.parseToJsonElement(text).jsonObject
         if (obj["success"]?.jsonPrimitive?.booleanOrNull == true) {
             val data = obj["data"]
@@ -316,8 +410,10 @@ class LNReaderPluginContext private constructor(
             crypto: LNReaderCrypto? = null,
             cookies: LNReaderCookieJar? = null,
             log: (level: String, message: String) -> Unit = { _, _ -> },
+            web: LNReaderWebView? = null,
+            timeoutMillis: Long = TIMEOUT_MILLIS,
         ): LNReaderPluginContext {
-            val context = LNReaderPluginContext(engine, pluginId, LNReaderFetch(http, cookies))
+            val context = LNReaderPluginContext(engine, pluginId, LNReaderFetch(http, cookies), http.userAgent, timeoutMillis)
             try {
                 val cheerio = LNReaderCheerio()
                 engine.defineFunction("__nativeFetchStart") { args ->
@@ -326,6 +422,11 @@ class LNReaderPluginContext private constructor(
                     null
                 }
                 engine.defineFunction("__nativeFetchTake") { args -> args.getOrNull(0)?.let(context::takeResponse) }
+                if (web != null) engine.defineFunction("__nativeWebviewStart") { args ->
+                    val id = args.getOrNull(0) ?: return@defineFunction null
+                    context.startWebviewFetch(web, id, args.getOrNull(1).orEmpty(), args.getOrNull(2))
+                    null
+                }
                 engine.defineFunction("__nativeConsole") { args ->
                     log(args.getOrNull(0) ?: "log", args.drop(1).joinToString(" ") { it ?: "null" })
                     null
@@ -354,6 +455,7 @@ class LNReaderPluginContext private constructor(
                     JsonArray(storage.keys(pluginId).map(::JsonPrimitive)).toString()
                 }
 
+                withTimeoutOrNull(timeoutMillis) {
                 engine.evaluate(NATIVE_FETCH, "<native-fetch>")
                 engine.evaluate(LNReaderScripts.fetchScript(), "<fetch-bridge>")
                 engine.evaluate(LNReaderScripts.consoleScript(), "<console>")
@@ -375,6 +477,8 @@ class LNReaderPluginContext private constructor(
                     })();
                     undefined;
                 """.trimIndent(), "<plugin-init>")
+                true
+                } ?: throw LNReaderJsException("Loading the plugin timed out after ${timeoutMillis / 1000} s")
                 return context
             } catch (error: Throwable) {
                 context.close()
@@ -399,6 +503,19 @@ class LNReaderPluginContext private constructor(
                             bodyBase64 == null ? null : String(bodyBase64));
                     });
                 };
+                if (typeof __nativeWebviewStart === 'function') {
+                    globalThis.__lnWebviewFetch = function(url, options) {
+                        return new Promise(function(resolve) {
+                            var id = String(next++);
+                            pending[id] = function(text) {
+                                var result = null;
+                                try { result = JSON.parse(text); } catch (e) {}
+                                resolve(result && typeof result === 'object' ? result : { ok: false, html: '' });
+                            };
+                            __nativeWebviewStart(id, String(url), JSON.stringify(options || {}));
+                        });
+                    };
+                }
                 globalThis.__lnFetchSettle = function(id) {
                     var resolve = pending[id];
                     delete pending[id];
@@ -456,3 +573,12 @@ data class LNReaderChapter(
 data class LNReaderFilter(val key: String, val label: String, val type: String, val options: List<LNReaderFilterOption>)
 
 data class LNReaderFilterOption(val label: String, val value: String)
+
+/** One of a plugin's `pluginSettings`: [type] is LNReader's `Text`, `Switch`, `Select` or `CheckboxGroup`. */
+data class LNReaderPluginSetting(
+    val key: String,
+    val label: String,
+    val type: String,
+    val defaultValue: JsonElement,
+    val options: List<LNReaderFilterOption> = emptyList(),
+)

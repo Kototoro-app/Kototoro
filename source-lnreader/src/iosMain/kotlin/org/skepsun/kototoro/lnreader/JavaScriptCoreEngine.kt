@@ -3,6 +3,17 @@
 package org.skepsun.kototoro.lnreader
 
 import kotlinx.cinterop.CPointer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.newSingleThreadContext
+import kotlin.concurrent.Volatile
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.StableRef
 import kotlinx.cinterop.alloc
@@ -53,12 +64,41 @@ private typealias NativeFunction = (List<String?>) -> String?
  * [LNReaderJsEngine] on the system JavaScriptCore, through its C API: no embedded JVM and no JIT entitlement needed
  * beyond what every app has. Native functions are JS objects of one class whose private data is the Kotlin body.
  * Promise jobs run when JavaScriptCore releases its API lock at the end of each evaluation.
+ *
+ * Time limit: the public API cannot interrupt a running script (the watchdog is private SPI), so each engine evaluates
+ * on its own thread and a caller that stops waiting (a timeout or cancellation) abandons the engine: [evaluate]
+ * returns at once, every later call into a native function throws (which ends scripts that poll the host), and the
+ * context is never touched again, so a runaway script cannot wedge later calls, which get engines of their own. A
+ * script spinning without calling the host keeps its thread until the app exits; the context is leaked with it.
  */
+@OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 class JavaScriptCoreEngine : LNReaderJsEngine {
     private var context: JSGlobalContextRef? = JSGlobalContextCreate(null)
+    private val worker = newSingleThreadContext("lnreader-jsc")
+    private val scope = CoroutineScope(SupervisorJob() + worker)
+    private var running: Deferred<String?>? = null
+
+    /** Set once a caller gave up on a running evaluation; the engine is unusable from then on. */
+    @Volatile
+    var abandoned: Boolean = false
+        private set
 
     override suspend fun evaluate(script: String, fileName: String): String? {
+        check(!abandoned) { "JavaScript engine abandoned after a timeout" }
         val ctx = checkNotNull(context) { "JavaScript context closed" }
+        val job = scope.async { evaluateNow(ctx, script, fileName) }
+        running = job
+        try {
+            return job.await()
+        } catch (error: CancellationException) {
+            if (job.isActive) abandoned = true
+            throw error
+        } finally {
+            if (!abandoned) running = null
+        }
+    }
+
+    private fun evaluateNow(ctx: JSGlobalContextRef, script: String, fileName: String): String? {
         return memScoped {
             val source = jsString(script)
             val url = jsString(fileName)
@@ -74,7 +114,12 @@ class JavaScriptCoreEngine : LNReaderJsEngine {
 
     override fun defineFunction(name: String, body: (List<String?>) -> String?) {
         val ctx = checkNotNull(context) { "JavaScript context closed" }
-        val data = StableRef.create<NativeFunction>(body)
+        val guarded: NativeFunction = { args ->
+            // Cooperative stop: a script the caller gave up on fails at its next call into the host.
+            check(!abandoned) { "Plugin call timed out" }
+            body(args)
+        }
+        val data = StableRef.create<NativeFunction>(guarded)
         val function = JSObjectMake(ctx, functionClass, data.asCPointer())
         val jsName = jsString(name)
         JSObjectSetProperty(ctx, JSContextGetGlobalObject(ctx), jsName, function, kJSPropertyAttributeNone, null)
@@ -82,11 +127,24 @@ class JavaScriptCoreEngine : LNReaderJsEngine {
     }
 
     override fun close() {
-        context?.let(::JSGlobalContextRelease)
+        val ctx = context ?: return
         context = null
+        if (abandoned || running?.isActive == true) {
+            // The script may still be running on the worker: leave the context and the thread to it.
+            abandoned = true
+            return
+        }
+        // job.await() can resume the caller on the worker thread itself; closing the worker inline would join itself
+        // and deadlock permanently. Shut it down off-thread, then release the context once the worker has stopped.
+        val toClose = worker
+        cleanupScope.launch {
+            toClose.close()
+            JSGlobalContextRelease(ctx)
+        }
     }
 
     private companion object {
+        val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         /** Function objects carrying a [StableRef] to their body, released when JavaScriptCore collects them. */
         val functionClass: JSClassRef by lazy {
             val definition = nativeHeap.alloc<JSClassDefinition>()

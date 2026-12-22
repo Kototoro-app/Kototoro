@@ -413,9 +413,9 @@ internal object LNReaderScripts {
 							}).catch(function() { return ''; });
 						},
 						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, options); },
-						fetchViaWebview: function() {
-							return Promise.reject(new Error('fetchViaWebview is not supported in Kototoro. Open the source in the in-app browser instead.'));
-						},
+						// The page rendered in a hidden web view, where the platform has one; otherwise absent, so plugins
+						// take the fallback they keep for apps without it (`typeof fetchViaWebview !== 'function'`).
+						fetchViaWebview: typeof globalThis.__lnWebviewFetch === 'function' ? globalThis.__lnWebviewFetch : undefined,
 						fetchFile: function(url) { return globalThis.fetch(url).then(function(res) { return res.text(); }); }
 					};
 					if (name === '@libs/novelStatus') return globalThis.__libs_novelStatus;

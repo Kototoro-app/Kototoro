@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.lnreader
 
+import org.skepsun.kototoro.core.source.SourceChallengeException
+
 /**
  * One JavaScript global context. Calls come from one coroutine at a time (a plugin session never overlaps itself),
  * so implementations need no locking of their own. Values cross the boundary as strings: the bridges exchange JSON.
@@ -51,6 +53,41 @@ interface LNReaderHttp {
 
     /** [bytes] as text in the named charset (`gbk`, `windows-1251`, ...); null when the platform does not know it. */
     fun decode(bytes: ByteArray, charset: String): String?
+
+    /**
+     * The User-Agent requests carry when the plugin sets none; null leaves it to the platform. A browser verification
+     * uses the same one, because Cloudflare binds its clearance to the User-Agent the challenge was passed with.
+     */
+    val userAgent: String? get() = null
+
+    /**
+     * True when [execute] follows redirects itself (OkHttp). Otherwise it returns 3xx responses as they are and the
+     * shared fetch follows them, keeping the cookie jar up to date on each hop and reporting the final URL.
+     */
+    val followsRedirects: Boolean get() = true
+
+    /**
+     * The failure to end the whole plugin call with when [response] is a browser challenge; null when it is not.
+     * The default recognises Cloudflare ([isCloudflareChallenge]) as a [SourceChallengeException]; Android keeps its
+     * own `CloudFlareProtectedException`, which carries what its browser needs to replay the request.
+     */
+    fun challengeFor(request: LNReaderHttpRequest, response: LNReaderHttpResponse): Exception? =
+        if (isCloudflareChallenge(response)) SourceChallengeException(response.finalUrl.ifEmpty { request.url }) else null
+
+    /**
+     * A failure of [execute] that must end the whole plugin call (even if the plugin catches the failed fetch), such
+     * as Android's interceptors asking for a browser verification; null for ordinary network errors.
+     */
+    fun fatalOf(error: Exception): Exception? = null
+}
+
+/**
+ * `fetchViaWebview` of `@libs/fetch`: [url] rendered in a hidden web view with [userAgent] and the site's cookies,
+ * waiting for [waitForSelector] (when given) up to [timeoutMillis], then [settleMillis] more; returns the page's HTML,
+ * or null when it did not load. Platforms without one leave plugins on their fallback path.
+ */
+interface LNReaderWebView {
+    suspend fun render(url: String, waitForSelector: String?, timeoutMillis: Long, settleMillis: Long, userAgent: String?): String?
 }
 
 /**

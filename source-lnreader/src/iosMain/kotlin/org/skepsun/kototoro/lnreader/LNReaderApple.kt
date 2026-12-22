@@ -42,39 +42,29 @@ fun decodeWithFoundation(bytes: ByteArray, charset: String): String? {
 }
 
 /**
- * `@libs/aes` GCM decryption: the counter-mode keystream from CommonCrypto's AES block cipher. The 128-bit tag is
- * dropped without verification (CommonCrypto has no public GCM), so tampered data is not detected; only 96-bit IVs,
- * the size plugins use, are supported.
+ * `@libs/aes` GCM decryption: [LNReaderAesGcm] (counter mode and the GHASH tag check) over CommonCrypto's AES block
+ * cipher, which is public where GCM itself is not. A wrong tag returns null, as on Android.
  */
 object CommonCryptoLNReaderCrypto : LNReaderCrypto {
-    override fun aesGcmDecrypt(key: ByteArray, iv: ByteArray, data: ByteArray): ByteArray? {
-        if (iv.size != 12 || data.size < 16 || key.size !in setOf(16, 24, 32)) return null
-        val cipher = data.copyOfRange(0, data.size - 16)
-        val blocks = (cipher.size + 15) / 16
-        val counters = ByteArray(blocks * 16)
-        for (block in 0 until blocks) {
-            iv.copyInto(counters, block * 16)
-            val counter = block + 2 // J0 = IV || 1; the first data block uses inc32(J0)
-            counters[block * 16 + 12] = (counter ushr 24).toByte()
-            counters[block * 16 + 13] = (counter ushr 16).toByte()
-            counters[block * 16 + 14] = (counter ushr 8).toByte()
-            counters[block * 16 + 15] = counter.toByte()
-        }
-        if (blocks == 0) return ByteArray(0)
-        val stream = ByteArray(counters.size)
+    override fun aesGcmDecrypt(key: ByteArray, iv: ByteArray, data: ByteArray): ByteArray? =
+        LNReaderAesGcm.decrypt(key, iv, data) { blocks -> encryptBlocks(key, blocks) }
+
+    /** AES-ECB over whole blocks: the GCM block function E(K, ·). */
+    fun encryptBlocks(key: ByteArray, blocks: ByteArray): ByteArray? {
+        if (blocks.isEmpty() || blocks.size % 16 != 0) return null
+        val output = ByteArray(blocks.size)
         val status = memScoped {
             val moved = alloc<size_tVar>()
             key.usePinned { k ->
-                counters.usePinned { input ->
-                    stream.usePinned { output ->
+                blocks.usePinned { input ->
+                    output.usePinned { out ->
                         CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionECBMode, k.addressOf(0), key.size.convert(), null,
-                            input.addressOf(0), counters.size.convert(), output.addressOf(0), stream.size.convert(), moved.ptr)
+                            input.addressOf(0), blocks.size.convert(), out.addressOf(0), output.size.convert(), moved.ptr)
                     }
                 }
             }
         }
-        if (status != kCCSuccess) return null
-        return ByteArray(cipher.size) { (cipher[it].toInt() xor stream[it].toInt()).toByte() }
+        return if (status == kCCSuccess) output else null
     }
 }
 

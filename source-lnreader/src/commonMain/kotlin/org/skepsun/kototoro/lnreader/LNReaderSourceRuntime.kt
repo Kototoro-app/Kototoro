@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.skepsun.kototoro.core.source.SourceBrowserSession
 import org.skepsun.kototoro.core.source.SourceChallengeException
 import org.skepsun.kototoro.core.source.SourceChapter
 import org.skepsun.kototoro.core.source.SourceChapterContent
@@ -14,8 +15,13 @@ import org.skepsun.kototoro.core.source.SourceFilter
 import org.skepsun.kototoro.core.source.SourceFilterCapabilities
 import org.skepsun.kototoro.core.source.SourceFilterOptions
 import org.skepsun.kototoro.core.source.SourceInvalidArgumentException
+import org.skepsun.kototoro.core.source.SourceOperationUnsupportedException
 import org.skepsun.kototoro.core.source.SourcePage
 import org.skepsun.kototoro.core.source.SourcePagingMode
+import org.skepsun.kototoro.core.source.SourcePreferenceScreen
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdate
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
+import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
 import org.skepsun.kototoro.core.source.SourceTag
@@ -43,8 +49,15 @@ class LNReaderSourceRuntime(
     private val plugins: suspend () -> List<LNReaderInstalledPlugin>,
     private val crypto: LNReaderCrypto? = null,
     private val log: (level: String, message: String) -> Unit = { _, _ -> },
+    /** Where the plugins' cookies live; browser verifications import into it ([importCookies]). */
+    private val cookies: LNReaderCookieJar = InMemoryLNReaderCookieJar(),
+    /** `fetchViaWebview`; without one, plugins take their fallback path. */
+    private val web: LNReaderWebView? = null,
+    /** How long one plugin call (or loading the plugin) may run before it fails. */
+    private val callTimeoutMillis: Long = 30_000L,
 ) : SourceRuntime {
-    private val cookies = LNReaderCookieJar()
+    /** Per source, the last challenged request (URL and User-Agent), which the browser verification repeats. */
+    private val challenges = HashMap<String, SourceBrowserSession>()
     private val filterCache = HashMap<String, SourceFilterOptions>()
     private val imageHeaders = HashMap<String, Map<String, String>>()
     private val cacheMutex = Mutex()
@@ -251,6 +264,45 @@ class LNReaderSourceRuntime(
     /** Headers the plugin asks for when its images load (`imageRequestInit.headers`), once it has been loaded. */
     suspend fun imageHeaders(sourceName: String): Map<String, String> = cacheMutex.withLock { imageHeaders[sourceName] }.orEmpty()
 
+    /** The plugin's `pluginSettings`; plugins without any answer unsupported, like sources without settings. */
+    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen {
+        val plugin = plugin(sourceName)
+        val settings = withContext(sourceName) { it.getPluginSettings() }
+        if (settings.isEmpty()) throw SourceOperationUnsupportedException()
+        return SourcePreferenceScreen(ref(plugin.id), revisionOf(plugin), LNReaderSettings.nodes(storage, plugin.id, settings))
+    }
+
+    override suspend fun updatePreference(
+        sourceName: String, revision: String, nodeId: String, value: SourcePreferenceValue,
+    ): SourcePreferenceUpdate {
+        val plugin = plugin(sourceName)
+        val settings = withContext(sourceName) { it.getPluginSettings() }
+        fun screen() = SourcePreferenceScreen(ref(plugin.id), revisionOf(plugin), LNReaderSettings.nodes(storage, plugin.id, settings))
+        val before = screen()
+        val node = before.nodes.firstOrNull { it.id == nodeId }
+        if (revision != before.revision || node == null) return SourcePreferenceUpdate(SourcePreferenceUpdateStatus.REJECTED, before)
+        val written = runCatching { LNReaderSettings.write(storage, plugin.id, node, value) }
+        return when {
+            written.isFailure -> SourcePreferenceUpdate(SourcePreferenceUpdateStatus.PERSISTENCE_FAILED, before)
+            written.getOrThrow() -> SourcePreferenceUpdate(SourcePreferenceUpdateStatus.ACCEPTED, screen())
+            else -> SourcePreferenceUpdate(SourcePreferenceUpdateStatus.REJECTED, before)
+        }
+    }
+
+    /** Settings are declared by the plugin's code, so a new version of it is a new revision. */
+    private fun revisionOf(plugin: LNReaderInstalledPlugin) = "lnreader:" + plugin.code.hashCode().toUInt().toString(16)
+
+    /**
+     * The challenged page (or the plugin's site) and the User-Agent the plugin's requests carry: the clearance a
+     * browser obtains only holds for that User-Agent.
+     */
+    override suspend fun browserSession(sourceName: String): SourceBrowserSession {
+        cacheMutex.withLock { challenges[sourceName] }?.let { return it }
+        val site = plugin(sourceName).metadata.site.takeIf { it.startsWith("http", ignoreCase = true) }
+            ?: throw SourceOperationUnsupportedException()
+        return SourceBrowserSession(site, http.userAgent)
+    }
+
     /** Stores browser cookies for [url]; the plugin's later requests to that site send them. */
     override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int =
         cacheMutex.withLock { this.cookies.import(url, cookies) }
@@ -271,13 +323,25 @@ class LNReaderSourceRuntime(
 
     private suspend fun <T> withContext(sourceName: String, block: suspend (LNReaderPluginContext) -> T): T {
         val plugin = plugin(sourceName)
-        val context = LNReaderPluginContext.load(engines(), plugin.code, plugin.id, http, storage, crypto, cookies, log)
+        val context = LNReaderPluginContext.load(engines(), plugin.code, plugin.id, http, storage, crypto, cookies, log, web, callTimeoutMillis)
         try {
             if (cacheMutex.withLock { sourceName !in imageHeaders }) {
                 val headers = context.getImageRequestHeaders()
                 cacheMutex.withLock { imageHeaders[sourceName] = headers }
             }
             return block(context)
+        } catch (error: SourceChallengeException) {
+            context.challengedRequest?.let { (url, userAgent) ->
+                // A page the browser can open: the plugin's site when it was challenged, else the challenged origin
+                // (the request itself may be a POST or an API address that never loads as a page).
+                val site = plugin.metadata.site
+                val origin = SourceChallengeException.originOf(url)
+                val page = if (origin != null && SourceChallengeException.originOf(site) == origin) site else origin?.let { "$it/" }
+                if (page != null) cacheMutex.withLock {
+                    challenges[sourceName] = SourceBrowserSession(page, userAgent ?: http.userAgent)
+                }
+            }
+            throw error
         } finally {
             context.close()
         }
