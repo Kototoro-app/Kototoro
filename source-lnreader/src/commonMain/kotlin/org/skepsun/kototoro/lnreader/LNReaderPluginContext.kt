@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.lnreader
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,10 +38,21 @@ class LNReaderPluginContext private constructor(
     private val fetch: LNReaderFetch,
     private val userAgent: String?,
     private val timeoutMillis: Long,
+    private val log: (level: String, message: String) -> Unit,
 ) {
     private val sanitizedId = pluginId.replace(Regex("[^a-zA-Z0-9_]"), "_")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    /** Finished fetches (`id` to response JSON), handed to JavaScript one at a time by [run]. */
+    /**
+     * Runs the fetches the plugin started. A failure in one is reported, never rethrown: an uncaught exception there
+     * would reach the platform's handler (on iOS, it ends the app).
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+        log("error", "LNReader fetch failed for $pluginId: $error")
+    })
+    /**
+     * Finished fetches (`id` to response JSON), handed to JavaScript one at a time by [run]. Delivered with `trySend`:
+     * a fetch that ends after [close] (its platform call ignoring cancellation, or racing the close on another
+     * thread) finds the channel closed, and its result is simply dropped.
+     */
     private val completions = Channel<Pair<String, String>>(Channel.UNLIMITED)
     /** Touched only by the coroutine running [run] and by JavaScript it is evaluating, never concurrently. */
     private val responses = HashMap<String, String>()
@@ -49,7 +61,7 @@ class LNReaderPluginContext private constructor(
     val challengedRequest: Pair<String, String?>? get() = fetch.challengedRequest
 
     private fun startFetch(id: String, url: String, init: String?, bodyBase64: String?) {
-        scope.launch { completions.send(id to fetch.fetch(url, init, bodyBase64)) }
+        scope.launch { completions.trySend(id to fetch.fetch(url, init, bodyBase64)) }
     }
 
     private fun takeResponse(id: String): String? = responses.remove(id)
@@ -75,7 +87,7 @@ class LNReaderPluginContext private constructor(
                 put("ok", !html.isNullOrEmpty())
                 put("html", html.orEmpty())
             }
-            completions.send(id to result.toString())
+            completions.trySend(id to result.toString())
         }
     }
 
@@ -166,8 +178,8 @@ class LNReaderPluginContext private constructor(
 
     /** The plugin's exported `filters`, read statically. */
     suspend fun getFilters(): List<LNReaderFilter> {
-        val text = runCatching {
-            engine.evaluate("""
+        val text = readDeclaration("<getFilters>") {
+            """
                 (function() {
                     try {
                         var plugin = globalThis.__plugin_$sanitizedId;
@@ -190,8 +202,8 @@ class LNReaderPluginContext private constructor(
                         return JSON.stringify({ success: false, error: String(e) });
                     }
                 })();
-            """.trimIndent(), "<getFilters>")
-        }.getOrNull() ?: return emptyList()
+            """.trimIndent()
+        } ?: return emptyList()
         return runCatching {
             val obj = json.parseToJsonElement(text).jsonObject
             if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) return emptyList()
@@ -241,7 +253,7 @@ class LNReaderPluginContext private constructor(
                 }
             })();
         """.trimIndent()
-        val text = runCatching { engine.evaluate(script, "<getPluginSettings>") }.getOrNull() ?: return emptyList()
+        val text = readDeclaration("<getPluginSettings>") { script } ?: return emptyList()
         return runCatching {
             json.parseToJsonElement(text).jsonArray.mapNotNull { element ->
                 val obj = element as? JsonObject ?: return@mapNotNull null
@@ -262,10 +274,9 @@ class LNReaderPluginContext private constructor(
 
     /** The plugin's `imageRequestInit.headers`, with LNReader's lenient `referrer` spelling mapped to `Referer`. */
     suspend fun getImageRequestHeaders(): Map<String, String> {
-        val text = runCatching {
-            engine.evaluate("(function() { return JSON.stringify(globalThis.__lnImageHeaders(globalThis.__plugin_$sanitizedId)); })()",
-                "<getImageHeaders>")
-        }.getOrNull() ?: return emptyMap()
+        val text = readDeclaration("<getImageHeaders>") {
+            "(function() { return JSON.stringify(globalThis.__lnImageHeaders(globalThis.__plugin_$sanitizedId)); })()"
+        } ?: return emptyMap()
         return runCatching {
             val headers = json.parseToJsonElement(text).jsonObject
                 .mapNotNull { (k, v) -> v.asStringOrNull()?.let { k to it } }
@@ -280,6 +291,22 @@ class LNReaderPluginContext private constructor(
     }
 
     // ==================== Driver ====================
+
+    /**
+     * Reads one of the plugin's declarations (`filters`, `pluginSettings`, `imageRequestInit`) with the same time limit
+     * as a plugin call: they may be getters running plugin code. A script error reads as nothing (null), as before;
+     * running out of time fails, since the engine is then given up ([LNReaderJsEngine] cannot interrupt a script).
+     */
+    private suspend fun readDeclaration(fileName: String, script: () -> String): String? {
+        val result = try {
+            withTimeoutOrNull(timeoutMillis) { Result.success(engine.evaluate(script(), fileName)) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Result.failure(error)
+        } ?: throw LNReaderJsException("$fileName timed out after ${timeoutMillis / 1000} s")
+        return result.getOrNull()
+    }
 
     /** An async IIFE that stores `{success, data}` or `{success: false, error}` in [resultVar]. */
     /** Runs [script] synchronously in the plugin's context (diagnostics and tests); its completion value as text. */
@@ -426,7 +453,7 @@ class LNReaderPluginContext private constructor(
             web: LNReaderWebView? = null,
             timeoutMillis: Long = TIMEOUT_MILLIS,
         ): LNReaderPluginContext {
-            val context = LNReaderPluginContext(engine, pluginId, LNReaderFetch(http, cookies), http.userAgent, timeoutMillis)
+            val context = LNReaderPluginContext(engine, pluginId, LNReaderFetch(http, cookies), http.userAgent, timeoutMillis, log)
             try {
                 val cheerio = LNReaderCheerio()
                 engine.defineFunction("__nativeFetchStart") { args ->
