@@ -9612,3 +9612,33 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   在真机数据库副本上重放：MATO 11→0、保护同伴 13→0（通知各少一条），读计数尾部第 3 新章 11→2；repair 在 219 条 track /
   86 个角标的真实库上改了 31 行、清掉 4 个角标。`IosProductTest.novelChaptersDownloadButVideoIsRefused` 是视频下载
   落地后失效的旧断言（干净工作树同样失败），与本次改动无关。
+
+## iOS 运行 Cloudstream3 插件（.cs3，嵌入式 JVM，2026-12-22）
+
+- 路线：沿用 Windows 的 `cloudstream-desktop`（`CloudstreamPluginRegistry` + `CloudstreamSourceRuntime`），作为
+  `MihonIosPlatform.openRuntimes` 里的又一条路由，不另写运行时。新模块 `cloudstream-ios`（仅 `-PwithMihonIosCompat`）
+  用固定的 Mobile API 编译同一份源码：构建逻辑抽到 `cloudstream-desktop/cloudstream-host.gradle`（共享 shim、
+  library jar 的预处理、fixture `.cs3`），两个模块各自只给出兼容 API 与 toolchain（Windows 21、iOS 24）。
+  Windows 行为不变；`DesktopActivityManager` 在没有 `java.management` 的 JVM（iOS 运行时）上退回本 JVM 的堆数字，
+  `describe` 多给出 provider 的 `mainUrl` 作为 homepage（图标用）。
+- 胶水：`cloudstream-ios` 的 `CloudstreamPluginHost` 每个平台一个（Cloudstream 的 `APIHolder`/`app` 是进程级全局，
+  registry 第一次有插件时才建），按 id→sha 增量加载/卸载，启动时单个插件失败只记日志；路由按 `CLOUDSTREAM_<插件>_<provider>`
+  归属，挑战会话取 iOS 客户端里 `CloudflareInterceptor.session(url)`，`importCookies` 写回同一 cookie jar。
+  `MihonIosPlatform` 按扩展名把插件分成解析器 JAR 与 `.cs3`，两类同时变化时才整体重开。iOS 平台现在也注册
+  `SystemConfigModule`（同 Windows），否则 `android.os.Build` 初始化失败，插件加载报 `ExceptionInInitializerError`。
+- 安装：`source-host` 管理接口接受 ecosystem `CLOUDSTREAM`（或空 ecosystem 且归档含 `classes.dex` + 带
+  `pluginClassName` 的 `manifest.json`），存成 `extensions/<sha256>.cs3`，列表报 `CLOUDSTREAM`；`SourceHostPlugin`
+  结构不变，靠扩展名区分（`CloudstreamArtifacts`）。
+- 仓库：`repo.json`/`plugins.json` 解码下沉为 `core-source` 的 `CloudstreamRepositoryIndex`（Windows 的
+  `DesktopRepositories` 改用它，相对图标地址顺带被解析）；`IosRepositories` 支持 `CLOUDSTREAM`，`repo.json` 返回
+  `pluginLists`，Swift 逐个下载后用 `cloudstreamList` 追加。
+- Swift：扩展管理新增 Cloudstream 生态（`film.stack` 图标、文件导入接受 `.cs3`、`kototoro://add-repo?kind=CLOUDSTREAM`
+  可用、文件夹地址多试 `plugins.json`），浏览/来源选择/自定义空间都有独立的 Cloudstream 分组；播放走既有 AVPlayer 链路
+  （多链接与字幕来自 `getPages`）。新增文案进 `Localizable.xcstrings`。
+- 验证：`CloudstreamRepositoryIndexTest`、`ExtensionRepositoryDetectionTest`、`SourceHostSessionTest`（含 `.cs3` 安装/卸载）、
+  `CloudstreamDesktopRuntimeTest`/`PluginBytecodeRewriterTest`、`DesktopRepositoriesTest` 的 Cloudstream 用例；
+  `:mihon-ios-compat:stagePreview` 后按 iOS classpath 规则组装 Mac JVM profile，用 fixture `.cs3` 跑
+  `probe-jvm-preview.py`（并用 `--limit-modules` 限制成 iOS 运行时的六个模块）：列表 2、详情、2 集、取流成功。
+- 未验证/缺口：真实公开插件在 iOS 上的运行（自动模式不允许在本机执行下载的第三方插件代码）；Zero 解释器下的
+  启动耗时（每次会话打开都会加载已装 `.cs3`，暂无来源列表缓存）；需要 WebView 的提取器依赖 `IosWebKit`，未在设备上验证；
+  插件显示名未进管理接口（列表用目录标题）。

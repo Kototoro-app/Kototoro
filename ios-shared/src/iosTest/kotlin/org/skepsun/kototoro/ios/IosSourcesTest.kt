@@ -196,6 +196,9 @@ class IosSourcesTest {
         assertEquals("JAR", IosSource("MANGADEX", "", "", "MANGA", "extension").ecosystem)
         assertEquals("ANIYOMI", IosSource("ANIYOMI_1", "", "", "VIDEO", "extension").ecosystem)
         assertEquals("CMS", IosSource("JSON_TVBOX_A", "", "", "VIDEO", "video").ecosystem)
+        val cloudstream = IosSource("CLOUDSTREAM_FixtureRepo_Fixture Stream", "", "zh", "VIDEO", "extension")
+        assertEquals("CLOUDSTREAM", cloudstream.ecosystem)
+        assertEquals("CLOUDSTREAM", IosSpaces.sourceKind(cloudstream))
         assertEquals("VIDEO", IosSourceContent(content.copy(source = SourceRef("ANIYOMI_1", "", "HENTAI_VIDEO"))).mediaKind)
     }
 

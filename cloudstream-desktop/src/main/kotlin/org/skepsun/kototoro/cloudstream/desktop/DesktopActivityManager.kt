@@ -34,7 +34,7 @@ object DesktopActivityManager {
 	/** `ActivityManager.getMemoryInfo(info)`: physical memory as Android reports it, low below a tenth free. */
 	@JvmStatic
 	fun getMemoryInfo(@Suppress("UNUSED_PARAMETER") manager: ActivityManager, info: DesktopMemoryInfo) {
-		val system = ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
+		val system = operatingSystem()
 		val total = system?.totalMemorySize ?: Runtime.getRuntime().maxMemory()
 		val free = system?.freeMemorySize ?: Runtime.getRuntime().freeMemory()
 		info.totalMem = total
@@ -42,6 +42,16 @@ object DesktopActivityManager {
 		info.availMem = free
 		info.threshold = total / LOW_MEMORY_DIVISOR
 		info.lowMemory = free < info.threshold
+	}
+
+	/**
+	 * The machine's memory figures; null where the JVM has no `java.management` module (the iOS embedded runtime), so
+	 * plugins see this JVM's own heap instead.
+	 */
+	private fun operatingSystem(): com.sun.management.OperatingSystemMXBean? = try {
+		ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
+	} catch (_: LinkageError) {
+		null
 	}
 
 	private const val LOW_MEMORY_DIVISOR = 10

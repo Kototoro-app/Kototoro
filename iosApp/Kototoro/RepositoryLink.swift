@@ -5,7 +5,7 @@ struct RepositoryLink {
     let kind: String
     /// Transient request only. Never a persisted ecosystem or an accepted explicit deep-link value.
     static let automatic = "AUTO"
-    static let kinds = ["MIHON", "ANIYOMI", "TSUNDOKU", "JAR", "TVBOX"]
+    static let kinds = ["MIHON", "ANIYOMI", "TSUNDOKU", "JAR", "CLOUDSTREAM", "TVBOX"]
     static func parse(_ text: String, defaultKind: String) throws -> RepositoryLink {
         guard let input = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw URLError(.badURL) }
         var address = input.string ?? ""
@@ -36,7 +36,9 @@ struct RepositoryLink {
         if url.query != nil || ["json", "pb"].contains(ext) || (kind == Self.automatic && !ext.isEmpty && !url.hasDirectoryPath) {
             return [url]
         }
-        let indexes = ["index.pb", "repo.json", "index.json", "index.min.json"].map { url.appendingPathComponent($0) }
+        // Cloudstream repositories publish `repo.json`, or only a `plugins.json` list.
+        let names = ["index.pb", "repo.json", "index.json", "index.min.json"] + (kind == "CLOUDSTREAM" ? ["plugins.json"] : [])
+        let indexes = names.map { url.appendingPathComponent($0) }
         // A bare path can itself serve the index, even without a file extension.
         return !url.hasDirectoryPath && !url.path.isEmpty && ext.isEmpty ? indexes + [url] : indexes
     }

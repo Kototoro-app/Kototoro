@@ -269,6 +269,57 @@ class SourceHostSessionTest {
     }
 
     @Test
+    fun `cloudstream archives install as cs3 plugins listed under their own ecosystem`() = runBlocking {
+        val fixture = RuntimeJarFixture(directory)
+        val loader = fixture.jars.compatibilityLoader()
+        val updates = mutableListOf<List<String>>()
+        val platform = object : SourceHostRuntimePlatform {
+            override fun initialize(): ClassLoader = loader
+            override fun close() = loader.close()
+            override fun openRuntimes(plugins: List<SourceHostPlugin>, images: SourceImageStore?,
+                preferences: SourcePreferenceStore?): SourceHostRuntimes = SourceHostRuntimes(emptyList(),
+                update = { next, publish -> publish(); updates += next.map { it.path.substringAfterLast('.') }; true }) {}
+        }
+        val session = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform)
+        try {
+            val incoming = java.nio.file.Files.createDirectories(directory.resolve("incoming"))
+            val archive = incoming.resolve("FixtureRepo.cs3")
+            java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("classes.dex")); zip.write(byteArrayOf(1)); zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+                zip.write("""{"pluginClassName":"fixture.Plugin","name":"FixtureRepo","version":2}""".toByteArray())
+                zip.closeEntry()
+            }
+            val sha = SourceHostManagement.hash(archive)
+            suspend fun manage(request: HostManagementRequest) = SourceProtocolJson.decodeFromString<HostManagementResult>(
+                session.exchange(SourceProtocolJson.encodeToString(request)))
+            // A file picked without a catalog row is recognised by its manifest.
+            manage(HostManagementRequest(1, "install", archive.toString(), sha, "FixtureRepo", 2, ""))
+            val listed = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.single()
+            assertEquals("CLOUDSTREAM", listed.ecosystem)
+            assertEquals("FixtureRepo", listed.packageName)
+            assertEquals(listOf(listOf("cs3")), updates)
+            val extensions = directory.resolve("extensions")
+            assertEquals(listOf("$sha.cs3"), java.nio.file.Files.list(extensions).use { it.map { f -> f.fileName.toString() }.toList() })
+            // A parser JAR is not a Cloudstream plugin.
+            val jar = incoming.resolve("plugin.jar")
+            java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(jar)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("plugin.txt")); zip.write(1); zip.closeEntry()
+            }
+            val rejected = runCatching {
+                session.exchange(SourceProtocolJson.encodeToString(HostManagementRequest(
+                    1, "install", jar.toString(), SourceHostManagement.hash(jar), "Other", 1, "CLOUDSTREAM")))
+            }.exceptionOrNull()
+            assertTrue(rejected is IllegalArgumentException)
+            assertEquals(listOf("FixtureRepo"),
+                manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.map { it.packageName })
+            manage(HostManagementRequest(1, "uninstall", "", "", "FixtureRepo", 0, "CLOUDSTREAM"))
+            assertTrue(manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.isEmpty())
+            assertEquals(emptyList<String>(), java.nio.file.Files.list(extensions).use { it.map { f -> f.fileName.toString() }.toList() })
+        } finally { session.close() }
+    }
+
+    @Test
     fun `plugins without a runtime platform are rejected`() {
         val fixture = RuntimeJarFixture(directory)
         val loader = fixture.jars.compatibilityLoader()

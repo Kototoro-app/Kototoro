@@ -96,6 +96,8 @@ include ':ios-shared'
 if (providers.gradleProperty('withMihonIosCompat').map { it != 'false' }.getOrElse(false)) {
     include ':mihon-ios-compat'
     include ':mihon-ios-shims'
+    // Cloudstream `.cs3` plugins in the same embedded JVM (the Windows host's registry against the Mobile API).
+    include ':cloudstream-ios'
 }
 
 // 使用远程 DanmakuRenderEngine（本地工程 AGP 4.2.2 与当前 Gradle 不兼容）

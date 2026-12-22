@@ -38,6 +38,8 @@ dependencies {
     implementation project(':core-source')
     // kototoro / kotatsu / UMA parser JARs share the Mobile API's OkHttp client and cookie store.
     implementation project(':parser-host')
+    // Cloudstream `.cs3` plugins: the Windows host's registry compiled against the same Mobile API.
+    implementation project(':cloudstream-ios')
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
     implementation libs.kotlinx.serialization.json
     compileOnly apis

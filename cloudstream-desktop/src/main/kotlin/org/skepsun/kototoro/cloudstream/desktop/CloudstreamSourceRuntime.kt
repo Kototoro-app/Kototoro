@@ -56,6 +56,7 @@ class CloudstreamSourceRuntime(
             filterCapabilities = catalog.filterCapabilities.toSourceCapabilities(),
             pagingMode = SourcePagingMode.PAGE_INDEX,
             isCoverFetchingSupported = images != null,
+            homepage = source.api.mainUrl.takeIf(String::isNotBlank),
         )
     }
 

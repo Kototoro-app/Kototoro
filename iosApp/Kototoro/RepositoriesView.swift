@@ -201,7 +201,8 @@ struct RepositoriesView: View {
         }
         .fileImporter(isPresented: $importingFile,
                       allowedContentTypes: [UTType(filenameExtension: "apk") ?? .data,
-                                            UTType(filenameExtension: "jar") ?? .archive, .archive, .data]) { result in
+                                            UTType(filenameExtension: "jar") ?? .archive,
+                                            UTType(filenameExtension: "cs3") ?? .archive, .archive, .data]) { result in
             switch result {
             case .success(let url):
                 showResult()
@@ -924,6 +925,7 @@ private struct ExtensionIcon: View {
         case .mihon: .blue
         case .aniyomi: .purple
         case .tsundoku: .orange
+        case .cloudstream: .pink
         case .jar, nil: .teal
         }
     }

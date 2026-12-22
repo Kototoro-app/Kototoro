@@ -200,6 +200,9 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   平台能力/完整浏览器兼容/分发门槛仍待；桌面 UI 与本地 EXE/ZIP/MSI 已接入。见模块 README 与计划 §25–52。
 - `mihon-ios-compat/` - 可选 iOS（Zero JVM）平台 adapter（`-PwithMihonIosCompat`）：固定 Mobile API 编译，复用
   `mihon-desktop-compat` 的 Aniyomi ABI 源码，经 `SourceHostRuntimePlatform` 提供 parser-host 的 JAR 路由，见计划 §91–94。
+- `cloudstream-ios/` - 可选 iOS 嵌入式 JVM 的 Cloudstream3（`.cs3`）路由（`-PwithMihonIosCompat`）：用 Mobile API 编译
+  `cloudstream-desktop` 的同一份源码（共享构建脚本 `cloudstream-desktop/cloudstream-host.gradle`），`CloudstreamPluginHost`
+  由 `MihonIosPlatform` 装配；仓库解码是 `core-source` 的 `CloudstreamRepositoryIndex`，见 iOS 计划的 Cloudstream 一节。
 - `mihon-desktop-compat/` - 可选 JVM 平台 adapter（`-PwithMihonDesktopCompat`）：真实本地 AndroidCompat/
   Suwayomi API 为 compileOnly，五个关键产物验证 SHA-256；独立 Application 委托持久化偏好，
   装配真实 AppModule/NetworkHelper、兼容主 Looper、Koin/Injekt 与 CookieHandler。公开零参数

@@ -2,7 +2,7 @@ import Foundation
 import os
 
 enum ExtensionEcosystem: String, CaseIterable, Identifiable {
-    case mihon = "MIHON", aniyomi = "ANIYOMI", tsundoku = "TSUNDOKU", jar = "JAR"
+    case mihon = "MIHON", aniyomi = "ANIYOMI", tsundoku = "TSUNDOKU", jar = "JAR", cloudstream = "CLOUDSTREAM"
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -10,6 +10,7 @@ enum ExtensionEcosystem: String, CaseIterable, Identifiable {
         case .aniyomi: "Aniyomi"
         case .tsundoku: "Tsundoku"
         case .jar: String(localized: "解析器插件")
+        case .cloudstream: "Cloudstream"
         }
     }
     var symbol: String {
@@ -18,6 +19,7 @@ enum ExtensionEcosystem: String, CaseIterable, Identifiable {
         case .aniyomi: "play.rectangle"
         case .tsundoku: "text.book.closed"
         case .jar: "shippingbox"
+        case .cloudstream: "film.stack"
         }
     }
     var description: String {
@@ -26,6 +28,7 @@ enum ExtensionEcosystem: String, CaseIterable, Identifiable {
         case .aniyomi: String(localized: "动漫与视频来源")
         case .tsundoku: String(localized: "小说来源")
         case .jar: String(localized: "漫画、小说与视频解析器")
+        case .cloudstream: String(localized: "影视插件（.cs3）")
         }
     }
 }

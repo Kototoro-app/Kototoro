@@ -596,6 +596,14 @@ final class RepositoriesModel {
                         throw RepositoryDetectionError.ambiguous
                     }
                 }
+                // A Cloudstream repo.json names its plugin lists; each adds its plugins to the catalog.
+                for list in result.pluginLists {
+                    guard let target = URL(string: list, relativeTo: actual)?.absoluteURL else { throw URLError(.badURL) }
+                    let (data, listURL) = try await indexData(target)
+                    try Task.checkCancellation()
+                    result = try store.cloudstreamList(catalog: result, bytes: store.bytesOf(data: data),
+                                                       url: listURL.absoluteString)
+                }
                 if automatic && (result.kind == RepositoryLink.automatic || result.extensions.isEmpty) {
                     throw RepositoryDetectionError.ambiguous
                 }

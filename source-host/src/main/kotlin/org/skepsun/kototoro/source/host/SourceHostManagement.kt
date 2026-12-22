@@ -91,7 +91,8 @@ internal class SourceHostManagement(
             val sources = pluginSources()
             plugins.map {
                 val provided = sources[it.id].orEmpty()
-                HostInstalled(it.id, it.versionCode, it.sha256.orEmpty(), "JAR", it.id in seededPlugins,
+                val ecosystem = if (CloudstreamArtifacts.isCloudstream(it)) CloudstreamArtifacts.ECOSYSTEM else "JAR"
+                HostInstalled(it.id, it.versionCode, it.sha256.orEmpty(), ecosystem, it.id in seededPlugins,
                     languages = provided.map { source -> source.locale }.distinct(), sourceIds = provided.map { source -> source.name })
             }
         },
@@ -107,6 +108,21 @@ internal class SourceHostManagement(
         val artifacts = Files.createDirectories(directory.resolve("extensions"))
         val staging = Files.createTempFile(artifacts, "conversion-", ".jar")
         try {
+            // Cloudstream plugins stay as published; their platform converts and rewrites them when it loads them.
+            if (input.ecosystem == CloudstreamArtifacts.ECOSYSTEM ||
+                (input.ecosystem.isEmpty() && CloudstreamArtifacts.isArchive(archive))
+            ) {
+                require(CloudstreamArtifacts.isArchive(archive)) { "Not a Cloudstream plugin (.cs3)" }
+                require(input.packageName.matches(Regex("[A-Za-z0-9_.-]{1,200}")))
+                val target = artifacts.resolve("${input.sha256}.cs3")
+                Files.copy(archive, target, StandardCopyOption.REPLACE_EXISTING)
+                val plugin = SourceHostPlugin(relativizeToDirectory(directory, target), input.packageName, input.sha256,
+                    input.versionCode.coerceAtLeast(1L))
+                val next = state.copy(plugins = state.plugins.filterNot { it.id == plugin.id } + plugin)
+                installPlugins(mergedPlugins(next)) { persist(next) }
+                state = next
+                return
+            }
             val report = if (ApkExtensionConverter.isApk(archive)) ApkExtensionConverter.convert(archive, staging).report
             else if (ZipFile(archive.toFile()).use { zip -> zip.entries().asSequence().any { it.name.matches(Regex("classes[0-9]*\\.dex")) } }) {
                 DexJarConverter.convert(archive, staging)
@@ -146,7 +162,7 @@ internal class SourceHostManagement(
 
     private fun uninstall(input: HostManagementRequest) {
         // Bundled preview artifacts cannot be removed through the managed-installation API.
-        if (input.ecosystem == "JAR") {
+        if (input.ecosystem == "JAR" || input.ecosystem == CloudstreamArtifacts.ECOSYSTEM) {
             require(input.packageName !in seededPlugins) { "Bundled parser cannot be removed" }
             val next = state.copy(plugins = state.plugins.filterNot { it.id == input.packageName })
             installPlugins(mergedPlugins(next)) { persist(next) }; state = next
@@ -165,7 +181,9 @@ internal class SourceHostManagement(
         val referenced = (state.jars.map { it.path } + state.plugins.map { it.path } +
             initial.jars.map { it.path } + initial.plugins.map { it.path })
             .mapNotNull { resolveInstalledPath(directory, it).fileName?.toString() }.toSet()
-        removeArtifacts { name -> name.endsWith(".jar") && !name.startsWith("conversion-") && name !in referenced }
+        removeArtifacts { name ->
+            (name.endsWith(".jar") || name.endsWith(".cs3")) && !name.startsWith("conversion-") && name !in referenced
+        }
     }
 
     private fun removeArtifacts(stale: (String) -> Boolean) {

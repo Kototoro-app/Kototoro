@@ -114,6 +114,7 @@ enum CustomSpaceText {
     ]
     static let kinds: [(id: String, title: String)] = [
         ("MIHON", "Mihon"), ("ANIYOMI", "Aniyomi"), ("TSUNDOKU", "Tsundoku"), ("EXTERNAL", String(localized: "JAR 解析器")),
+        ("CLOUDSTREAM", "Cloudstream"),
         ("JSON_TVBOX", String(localized: "影视站点")), ("NATIVE", String(localized: "本地")),
     ]
 

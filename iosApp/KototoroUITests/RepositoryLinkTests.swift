@@ -7,6 +7,7 @@ final class RepositoryLinkTests: XCTestCase {
             "ANIYOMI": "https://raw.githubusercontent.com/aniyomiorg/aniyomi-extensions/repo/index.min.json",
             "TSUNDOKU": "https://github.com/NovelSourcery/extensions/raw/repo/index.pb",
             "JAR": "https://github.com/InvalidDavid/UMA",
+            "CLOUDSTREAM": "https://raw.githubusercontent.com/recloudstream/extensions/builds/repo.json",
             "TVBOX": "https://cj.rycjapi.com/api.php/provide/vod/at/xml/",
         ]
         for (kind, address) in addresses {
@@ -67,11 +68,19 @@ final class RepositoryLinkTests: XCTestCase {
         }
     }
 
+    /// Cloudstream repositories saved by folder are found again by `repo.json`, or by a lone `plugins.json` list.
+    func testCloudstreamFolderTriesItsPluginList() throws {
+        let link = try RepositoryLink.parse("https://example.org/builds", defaultKind: "CLOUDSTREAM")
+        XCTAssertEqual(link.indexCandidates.map { $0.lastPathComponent },
+                       ["index.pb", "repo.json", "index.json", "index.min.json", "plugins.json", "builds"])
+        let mihon = try RepositoryLink.parse("https://example.org/builds", defaultKind: "MIHON")
+        XCTAssertFalse(mihon.indexCandidates.contains { $0.lastPathComponent == "plugins.json" })
+    }
+
     func testMalformedAndUnsupportedLinksFailBeforeImport() {
         for link in [
             "kototoro://add-repo?url=https://example.org&kind=MIHON&kind=JAR",
             "kototoro://add-repo?url=https://example.org&url=https://other.org&kind=MIHON",
-            "kototoro://add-repo?url=https://example.org&kind=CLOUDSTREAM",
             "kototoro://add-repo?url=https://example.org&kind=AUTO",
             "kototoro://add-repo?url=https://example.org&kind",
             "kototoro://other?url=https://example.org&kind=MIHON",
