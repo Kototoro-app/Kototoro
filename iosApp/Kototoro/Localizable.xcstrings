@@ -39996,6 +39996,22 @@
           }
         }
       }
+    },
+    "找不到这个 Cloudstream 仓库短代码": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Cloudstream repository has this shortcode"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到這個 Cloudstream 倉庫短代碼"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -7,6 +7,7 @@ struct RepositoryLink {
     static let automatic = "AUTO"
     static let kinds = ["MIHON", "ANIYOMI", "TSUNDOKU", "JAR", "CLOUDSTREAM", "TVBOX"]
     static func parse(_ text: String, defaultKind: String) throws -> RepositoryLink {
+        if let address = cloudstreamAddress(text) { return try parse(address, defaultKind: "CLOUDSTREAM") }
         guard let input = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw URLError(.badURL) }
         var address = input.string ?? ""
         var kind = defaultKind
@@ -27,6 +28,25 @@ struct RepositoryLink {
         guard kind == automatic || kinds.contains(kind), let url = URL(string: address), ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
               url.host != nil, url.user == nil, url.password == nil else { throw URLError(.badURL) }
         return RepositoryLink(url: url, kind: kind)
+    }
+
+    /// The address in Cloudstream's own repository links (`cloudstreamrepo://host/repo.json`,
+    /// `https://cs.repo/?https://host/repo.json`), as the official app reads them; nil for any other text.
+    static func cloudstreamAddress(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefixes = ["cloudstreamrepo://", "https://cs.repo/?", "https://cs.repo/"]
+        guard let prefix = prefixes.first(where: { trimmed.lowercased().hasPrefix($0) }) else { return nil }
+        let rest = String(trimmed.dropFirst(prefix.count))
+        guard !rest.isEmpty else { return nil }
+        return rest.range(of: "^https?://", options: [.regularExpression, .caseInsensitive]) == nil ? "https://" + rest : rest
+    }
+
+    /// A Cloudstream repository shortcode (letters, digits, `!`), which the official app resolves through its link
+    /// shortener before reading the repository. Hyphenated words stay malformed addresses instead of waiting on the
+    /// two shorteners.
+    static func isCloudstreamShortcode(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.count <= 64 && trimmed.range(of: "^[A-Za-z0-9!]{2,}$", options: .regularExpression) != nil
     }
 
     /// A direct index may have a custom name. Folder imports retain the existing bounded discovery order.

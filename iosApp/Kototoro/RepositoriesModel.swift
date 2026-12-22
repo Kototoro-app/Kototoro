@@ -226,6 +226,11 @@ final class RepositoriesModel {
         busy = true; error = nil; status = nil
         defer { busy = false }
         do {
+            var text = text, kind = kind
+            if RepositoryLink.isCloudstreamShortcode(text), [RepositoryLink.automatic, "CLOUDSTREAM"].contains(kind) {
+                text = try await Self.resolveCloudstreamShortcode(text)
+                kind = "CLOUDSTREAM"
+            }
             let link = try RepositoryLink.parse(text, defaultKind: kind)
             if link.url.pathExtension.lowercased() == "jar", link.kind != "TVBOX" {
                 return .directJar(link.url)
@@ -617,6 +622,25 @@ final class RepositoriesModel {
         if sawAmbiguousIndex { throw RepositoryDetectionError.ambiguous }
         throw last
     }
+    /// The repository address behind a Cloudstream shortcode: the official app's shorteners answer with a redirect,
+    /// read here without following it (cutt.ly first, then Cloudstream's own).
+    nonisolated static func resolveCloudstreamShortcode(_ code: String) async throws -> String {
+        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let session = URLSession(configuration: .ephemeral, delegate: RedirectBlocker(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        for base in ["https://cutt.ly/", "https://l.cloudstream.cf/"] {
+            guard let url = URL(string: base + trimmed) else { continue }
+            var request = URLRequest(url: url); request.timeoutInterval = 20
+            guard let (_, response) = try? await session.data(for: request),
+                  let location = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location"),
+                  let target = URL(string: location), ["https", "http"].contains(target.scheme?.lowercased() ?? ""),
+                  !location.hasPrefix("https://cutt.ly/404"),
+                  location.trimmingCharacters(in: CharacterSet(charactersIn: "/")) != "https://cutt.ly" else { continue }
+            return RepositoryLink.cloudstreamAddress(location) ?? location
+        }
+        throw CloudstreamShortcodeError()
+    }
+
     private nonisolated static func indexData(_ url: URL) async throws -> (Data, URL) {
         guard ["https", "http"].contains(url.scheme ?? ""), url.user == nil, url.password == nil else { throw URLError(.badURL) }
         var request = URLRequest(url: url); request.timeoutInterval = 30
@@ -650,6 +674,16 @@ final class RepositoriesModel {
     }
 }
 private enum RepositoryDetectionError: Error { case ambiguous, video }
+
+private struct CloudstreamShortcodeError: LocalizedError {
+    var errorDescription: String? { String(localized: "找不到这个 Cloudstream 仓库短代码") }
+}
+
+/// Leaves redirects unanswered, so a shortener's `Location` can be read.
+private final class RedirectBlocker: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
+}
 
 private struct RepositoryHTTPError: LocalizedError {
     let status: Int

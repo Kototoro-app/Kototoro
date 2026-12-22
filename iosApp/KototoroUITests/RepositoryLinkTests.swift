@@ -77,6 +77,21 @@ final class RepositoryLinkTests: XCTestCase {
         XCTAssertFalse(mihon.indexCandidates.contains { $0.lastPathComponent == "plugins.json" })
     }
 
+    /// Cloudstream's own links name the repository without a kind, and shortcodes are told apart from addresses.
+    func testCloudstreamRepositoryLinks() throws {
+        let scheme = try RepositoryLink.parse("cloudstreamrepo://raw.githubusercontent.com/a/b/builds/repo.json",
+                                              defaultKind: "MIHON")
+        XCTAssertEqual(scheme.kind, "CLOUDSTREAM")
+        XCTAssertEqual(scheme.url.absoluteString, "https://raw.githubusercontent.com/a/b/builds/repo.json")
+        let share = try RepositoryLink.parse("https://cs.repo/?https://example.org/repo.json", defaultKind: "AUTO")
+        XCTAssertEqual(share.kind, "CLOUDSTREAM")
+        XCTAssertEqual(share.url.absoluteString, "https://example.org/repo.json")
+        XCTAssertTrue(RepositoryLink.isCloudstreamShortcode("megarepo"))
+        XCTAssertFalse(RepositoryLink.isCloudstreamShortcode("https://example.org"))
+        XCTAssertFalse(RepositoryLink.isCloudstreamShortcode("two words"))
+        XCTAssertFalse(RepositoryLink.isCloudstreamShortcode("not-a-repository"))
+    }
+
     func testMalformedAndUnsupportedLinksFailBeforeImport() {
         for link in [
             "kototoro://add-repo?url=https://example.org&kind=MIHON&kind=JAR",
