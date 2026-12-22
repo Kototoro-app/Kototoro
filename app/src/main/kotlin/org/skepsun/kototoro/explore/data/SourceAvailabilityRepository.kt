@@ -2,8 +2,6 @@ package org.skepsun.kototoro.explore.data
 
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import org.skepsun.kototoro.core.model.ContentSourceAvailability
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -27,16 +25,6 @@ fun classifyAvailability(error: Throwable): ContentSourceAvailability =
 class SourceAvailabilityRepository @Inject constructor(
     private val settings: AppSettings,
 ) {
-
-    // Stored EMPTY also represents probe failures and manual marks. Only a successful unfiltered
-    // first page may give Explore an "Empty" badge; evidence is intentionally session-local.
-    private val confirmedEmpty = MutableStateFlow<Set<String>>(emptySet())
-    val confirmedEmptySources = confirmedEmpty.asStateFlow()
-
-    @Synchronized
-    fun clearConfirmedEmpty(source: ContentSource) {
-        confirmedEmpty.value = confirmedEmpty.value - source.name
-    }
 
     fun observeAvailability(): Flow<Map<String, ContentSourceAvailability>> {
         return settings.observe(KEY_AVAILABLE_SOURCES, KEY_EMPTY_SOURCES, KEY_CLOUDFLARE_SOURCES)
@@ -76,10 +64,8 @@ class SourceAvailabilityRepository @Inject constructor(
         setAvailability(source.name, ContentSourceAvailability.AVAILABLE)
     }
 
-    @Synchronized
     fun markEmpty(source: ContentSource) {
         setAvailability(source.name, ContentSourceAvailability.EMPTY)
-        confirmedEmpty.value = confirmedEmpty.value + source.name
     }
 
     fun setAvailability(source: ContentSource, availability: ContentSourceAvailability) {
@@ -94,9 +80,6 @@ class SourceAvailabilityRepository @Inject constructor(
     @Synchronized
     fun setAvailabilities(updates: Map<String, ContentSourceAvailability>) {
         if (updates.isEmpty()) return
-        if (confirmedEmpty.value.isNotEmpty()) {
-            confirmedEmpty.value = confirmedEmpty.value - updates.keys
-        }
         val available = getSet(KEY_AVAILABLE_SOURCES).toMutableSet()
         val empty = getSet(KEY_EMPTY_SOURCES).toMutableSet()
         val cloudflare = getSet(KEY_CLOUDFLARE_SOURCES).toMutableSet()

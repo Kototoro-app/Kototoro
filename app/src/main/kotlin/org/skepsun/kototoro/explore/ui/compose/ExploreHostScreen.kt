@@ -239,7 +239,6 @@ fun KototoroExploreHostRoute(
     modifier: Modifier = Modifier,
 ) {
     val sourceItems by exploreViewModel.content.collectAsStateWithLifecycle()
-    val confirmedEmptySources by exploreViewModel.confirmedEmptySources.collectAsStateWithLifecycle()
     val tvBoxRepositorySelection by exploreViewModel.tvBoxRepositorySelection.collectAsStateWithLifecycle()
     val discoverItems by discoverViewModel.content.collectAsStateWithLifecycle()
     val isDiscoverLoading by discoverViewModel.isLoading.collectAsStateWithLifecycle()
@@ -657,7 +656,6 @@ fun KototoroExploreHostRoute(
                 isExpanded = isSourcesExpanded,
                 listMode = browseListMode,
                 gridScale = gridScale,
-                confirmedEmptySources = confirmedEmptySources,
                 collapsedLines = sourceCollapsedLines,
                 tileMetrics = sourceMetrics.takeUnless { useSourcePills },
             )
