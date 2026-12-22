@@ -37,9 +37,10 @@ import java.util.zip.ZipInputStream
  * The JVM side of the shared Legado script host, used by the desktop app and the iOS embedded JVM. Book sources are
  * documents from the network, so their scripts run in a Rhino context that only reaches the script API and a fixed
  * set of harmless JDK classes, and that is stopped after [LegadoSandboxRhino.timeoutMillis]. Font tables and Chinese
- * script conversion use the shared pure-JVM implementations Android also runs. Android capabilities without a
- * counterpart here (7z/rar, and WebView / the in-app browser unless the host supplies them) fail the script call
- * instead of pretending to work. [platformName] names the host in those failures ("the desktop", "iOS").
+ * script conversion use the shared pure-JVM implementations Android also runs. Capabilities the embedding host can
+ * supply (WebView, the in-app browser) come through [LegadoHostWebView] / [LegadoHostBrowser]; the rest (7z/rar, or
+ * those two on the desktop) fail the script call instead of pretending to work. [platformName] names the host in those
+ * failures ("the desktop", "iOS").
  */
 class LegadoHostScriptPlatform(
     private val client: OkHttpClient,
@@ -49,8 +50,10 @@ class LegadoHostScriptPlatform(
     private val userAgent: () -> String = { UserAgents.CHROME_DESKTOP },
     private val platformName: String = "the desktop",
     private val browserText: (LegadoBrowserMessage, String) -> String = ::defaultBrowserText,
+    private val webView: LegadoHostWebView? = null,
+    private val browser: LegadoHostBrowser? = null,
 ) : LegadoScriptPlatform {
-    private val transport = LegadoHostTransport(client, userAgent, platformName)
+    private val transport = LegadoHostTransport(client, userAgent, platformName, webView)
     override val defaultUserAgent: String get() = userAgent()
 
     override val http: LegadoScriptHttp = object : LegadoScriptHttp {
@@ -87,7 +90,8 @@ class LegadoHostScriptPlatform(
             delayMs: Long,
             webJs: String?,
             sourceRegex: String?,
-        ): LegadoHttpResponse = unsupported("WebView")
+        ): LegadoHttpResponse = webView?.getWithWebView(url, headers, delayMs, webJs, sourceRegex)
+            ?: unsupported("WebView")
 
         override suspend fun loadHtmlWithWebView(
             html: String,
@@ -95,7 +99,8 @@ class LegadoHostScriptPlatform(
             delayMs: Long,
             webJs: String?,
             userAgent: String?,
-        ): String? = unsupported("WebView")
+        ): String? = webView?.loadHtmlWithWebView(html, baseUrl, delayMs, webJs, userAgent)
+            ?: unsupported("WebView")
 
         override suspend fun getWebViewOverrideUrl(
             url: String,
@@ -103,7 +108,8 @@ class LegadoHostScriptPlatform(
             delayMs: Long,
             webJs: String?,
             overrideUrlRegex: String,
-        ): LegadoHttpResponse? = unsupported("WebView")
+        ): LegadoHttpResponse? = webView?.getWebViewOverrideUrl(url, headers, delayMs, webJs, overrideUrlRegex)
+            ?: unsupported("WebView")
     }
 
     override fun enterRhinoContext(): Context = LegadoSandboxRhino.enterContext()
@@ -208,10 +214,11 @@ class LegadoHostScriptPlatform(
         parserSourceName: String?,
         refetchAfterSuccess: Boolean,
         html: String?,
-    ): LegadoBrowserResult? = unsupported("browser verification")
+    ): LegadoBrowserResult? = browser?.startBrowserAwait(url, title, refetchAfterSuccess, html)
+        ?: unsupported("browser verification")
 
     override fun startBrowser(url: String, title: String, parserSourceName: String?, html: String?): Unit =
-        unsupported("the in-app browser")
+        browser?.startBrowser(url, title, html) ?: unsupported("the in-app browser")
 
     override fun openImportUrl(url: String): Boolean = false
 

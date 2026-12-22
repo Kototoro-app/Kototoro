@@ -32,11 +32,12 @@ fun legadoHostExecutor(
     variables: LegadoVariableStore?,
     userAgent: () -> String = { UserAgents.CHROME_DESKTOP },
     platformName: String = "the desktop",
+    webView: LegadoHostWebView? = null,
 ): LegadoHttpExecutor {
     val configHeaders = { LegadoPlanHttpExecutor.parseHeaderJson(source.header) }
     return LegadoPlanHttpExecutor(
         config = source,
-        httpClient = LegadoHostTransport(client, userAgent, platformName),
+        httpClient = LegadoHostTransport(client, userAgent, platformName, webView),
         rateLimiter = ConcurrentRateLimiter(source.bookSourceUrl, source.concurrentRate),
         configHeadersProvider = configHeaders,
         loginHeadersProvider = { LegadoPlanHttpExecutor.parseHeaderJson(variables?.getLoginHeader(source.bookSourceUrl)) },
@@ -56,6 +57,7 @@ class LegadoHostTransport(
     private val client: OkHttpClient,
     private val userAgent: () -> String = { UserAgents.CHROME_DESKTOP },
     private val platformName: String = "the desktop",
+    private val webView: LegadoHostWebView? = null,
 ) : LegadoPlanTransport {
     override suspend fun get(
         url: String,
@@ -85,7 +87,8 @@ class LegadoHostTransport(
         webJs: String?,
         sourceRegex: String?,
         overrideUrlRegex: String?,
-    ): LegadoHttpResponse = throw UnsupportedOperationException("Legado sources cannot load pages in a WebView on $platformName")
+    ): LegadoHttpResponse = webView?.getWithWebView(url, headers, delayMs, webJs, sourceRegex, overrideUrlRegex)
+        ?: throw UnsupportedOperationException("Legado sources cannot load pages in a WebView on $platformName")
 
     suspend fun send(
         request: Request.Builder,

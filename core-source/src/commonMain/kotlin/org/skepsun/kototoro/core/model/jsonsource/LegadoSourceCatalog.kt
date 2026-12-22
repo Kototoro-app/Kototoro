@@ -19,11 +19,12 @@ object LegadoSourceCatalog {
     }
 
     /**
-     * The novel sources (`bookSourceType` 0 with a web address) of a shared catalog: an array, or a single book source
-     * as a bare object. Null means the document is not a Legado catalog, so a caller may try its other JSON importers.
-     * Each entry's `config` is the source re-encoded in the storage format Android's `json_sources` table uses.
+     * The runnable sources (`bookSourceType` 0 with a web address; `bookSourceType` 2 image sources too when
+     * [includeManga] is set) of a shared catalog: an array, or a single book source as a bare object. Null means the
+     * document is not a Legado catalog, so a caller may try its other JSON importers. Each entry's `config` is the
+     * source re-encoded in the storage format Android's `json_sources` table uses.
      */
-    fun read(content: String): LegadoCatalogImport? {
+    fun read(content: String, includeManga: Boolean = false): LegadoCatalogImport? {
         val array = when (val root = runCatching { lenient.parseToJsonElement(content) }.getOrNull()) {
             is JsonArray -> root
             is JsonObject -> JsonArray(listOf(root))
@@ -33,7 +34,7 @@ object LegadoSourceCatalog {
         val sources = array.mapNotNull { item ->
             val config = runCatching { lenient.decodeFromJsonElement(LegadoBookSource.serializer(), item) }.getOrNull()
                 ?: return@mapNotNull null
-            if (config.bookSourceType != 0 || config.bookSourceName.isBlank() ||
+            if (config.bookSourceType !in supportedTypes(includeManga) || config.bookSourceName.isBlank() ||
                 !(config.bookSourceUrl.startsWith("http://") || config.bookSourceUrl.startsWith("https://"))
             ) {
                 return@mapNotNull null
@@ -47,10 +48,18 @@ object LegadoSourceCatalog {
         return LegadoCatalogImport(sources, array.size - sources.size)
     }
 
-    /** A stored novel source's rules; null for other source kinds or a document that no longer decodes. */
+    /** A stored novel or image source's rules; null for other source kinds or a document that no longer decodes. */
     fun config(stored: LegadoStoredSource): LegadoBookSource? =
         runCatching { lenient.decodeFromString(LegadoBookSource.serializer(), stored.config) }.getOrNull()
-            ?.takeIf { it.bookSourceType == 0 }
+            ?.takeIf { it.bookSourceType in RUNNABLE_TYPES }
+
+    /** Whether a stored source runs on the shared host: text (`0`) or image (`2`), matching Android. */
+    fun isRunnable(stored: LegadoStoredSource): Boolean = config(stored) != null
+
+    private fun supportedTypes(includeManga: Boolean): Set<Int> =
+        if (includeManga) RUNNABLE_TYPES else setOf(0)
+
+    private val RUNNABLE_TYPES = setOf(0, 2)
 
     /** The list one process hands another (iOS writes it for its embedded JVM). */
     fun encodeStored(sources: List<LegadoStoredSource>): String =

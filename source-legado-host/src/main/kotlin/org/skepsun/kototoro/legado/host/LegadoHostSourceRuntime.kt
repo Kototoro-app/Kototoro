@@ -26,12 +26,14 @@ import org.skepsun.kototoro.core.parser.legado.bridge.StandaloneLegadoRuleRuntim
 import org.skepsun.kototoro.parserhost.toParser
 import org.skepsun.kototoro.parserhost.toSourceChapter
 import org.skepsun.kototoro.parserhost.toSourceContent
+import org.skepsun.kototoro.parserhost.toSourcePage
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 
 /**
- * The shared Legado novel parsers as a [SourceRuntime] (only `bookSourceType` 0 sources). The embedding application
- * supplies the source list and the script, storage and HTTP services; the desktop app and the iOS embedded JVM run it.
+ * The shared Legado book-source parsers as a [SourceRuntime] (`bookSourceType` 0 novels and 2 image sources, as
+ * Android runs them). The embedding application supplies the source list and the script, storage and HTTP services;
+ * the desktop app and the iOS embedded JVM run it.
  */
 class LegadoHostSourceRuntime(
     private val sources: suspend () -> List<LegadoHostSource>,
@@ -52,7 +54,8 @@ class LegadoHostSourceRuntime(
         { url, agent -> SourceBrowserSession(url, agent) },
 ) : SourceRuntime {
 
-    override suspend fun getSources(): List<SourceRef> = sources().filter { it.config.bookSourceType == 0 }.map { it.ref }
+    override suspend fun getSources(): List<SourceRef> =
+        sources().filter { it.config.bookSourceType in RUNNABLE_TYPES }.map { it.ref }
 
     override suspend fun describe(sourceName: String): SourceDescriptor {
         val source = source(sourceName)
@@ -129,6 +132,13 @@ class LegadoHostSourceRuntime(
 
     override suspend fun getChapterContent(chapter: SourceChapter, nextChapterUrl: String?): SourceChapterContent? {
         val source = source(chapter.source.name)
+        if (source.isManga) {
+            val pages = getPages(chapter, nextChapterUrl).takeIf { it.isNotEmpty() } ?: return null
+            return SourceChapterContent(
+                html = pages.joinToString("") { page -> """<p><img src="${Entities.escape(page.url)}"></p>""" },
+                images = pages.map { SourceContentImage(it.url, it.headers.orEmpty()) },
+            )
+        }
         return withRuntime(source) { runtime, executor ->
             val context = runtime.createRuntimeContext()
             context.setChapter(
@@ -142,7 +152,7 @@ class LegadoHostSourceRuntime(
                 if (!visited.add(url)) continue
                 if (nextChapterUrl != null && url.substringBefore(',') == nextChapterUrl.substringBefore(',')) continue
                 require(visited.size <= MAX_PAGES) { "Legado content exceeds $MAX_PAGES pages" }
-                val response = fetch(source, executor, context, url, source.config.ruleContent?.webView == "true")
+                val response = fetchContent(source, executor, context, url)
                 val page = BookContent.parseNovelPageWithRuntimeContext(
                     response.body, response.url, source.parserSource, source.config, context, nextChapterUrl,
                 )
@@ -154,8 +164,32 @@ class LegadoHostSourceRuntime(
         }
     }
 
-    override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?): List<SourcePage> =
-        throw SourceOperationUnsupportedException()
+    override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?): List<SourcePage> {
+        val source = source(chapter.source.name)
+        return withRuntime(source) { runtime, executor ->
+            val context = runtime.createRuntimeContext()
+            context.setChapter(
+                org.skepsun.kototoro.core.javascript.ChapterInfo(chapter.url, chapter.title.orEmpty(), chapter.number.toInt()),
+            )
+            val queue = ArrayDeque<String>().apply { add(chapter.url) }
+            val visited = linkedSetOf<String>()
+            val pages = mutableListOf<SourcePage>()
+            while (queue.isNotEmpty()) {
+                val url = queue.removeFirst()
+                if (!visited.add(url)) continue
+                if (nextChapterUrl != null && url.substringBefore(',') == nextChapterUrl.substringBefore(',')) continue
+                require(visited.size <= MAX_PAGES) { "Legado content exceeds $MAX_PAGES pages" }
+                val response = fetchContent(source, executor, context, url)
+                val page = BookContent.parseWithRuntimeContext(
+                    response.body, response.url, source.parserSource, source.config, context, nextChapterUrl,
+                )
+                page.pages.forEach { pages.add(it.toSourcePage()) }
+                require(pages.size <= MAX_IMAGES) { "Legado chapter exceeds $MAX_IMAGES images" }
+                page.nextPageUrls.forEach { queue.add(LegadoUrlRules.resolveUrl(response.url, it)) }
+            }
+            pages
+        }
+    }
 
     override suspend fun getPageUrl(page: SourcePage): String = page.url
 
@@ -216,6 +250,40 @@ class LegadoHostSourceRuntime(
         return execute(executor, context, requestPlan(source, context, url, webView = webView))
     }
 
+    private suspend fun fetchContent(
+        source: LegadoHostSource,
+        executor: LegadoHttpExecutor,
+        context: StandaloneLegadoRuleRuntimeContext,
+        url: String,
+    ): LegadoHttpResponse {
+        val rule = source.config.ruleContent
+        val webView = isWebViewEnabled(rule?.webView, source, context)
+        return execute(executor, context, requestPlan(
+            source, context, url, webView = webView, webJs = rule?.webJs,
+            webViewDelay = rule?.webViewDelayTime ?: 0,
+        ))
+    }
+
+    /** Android's `isWebViewEnabled`: literal true/1, or a `<js>`/`@js:` expression that evaluates to true. */
+    private suspend fun isWebViewEnabled(
+        ruleValue: String?,
+        source: LegadoHostSource,
+        context: StandaloneLegadoRuleRuntimeContext,
+    ): Boolean {
+        val value = ruleValue?.trim().orEmpty()
+        if (value.isEmpty()) return false
+        if (value == "true" || value == "1") return true
+        if (value == "false" || value == "0") return false
+        val script = when {
+            value.startsWith("<js>", ignoreCase = true) -> value.removePrefix("<js>").substringBeforeLast("</js>")
+            value.startsWith("@js:", ignoreCase = true) -> value.removePrefix("@js:")
+            else -> return false
+        }
+        return runCatching {
+            context.evalJs(script, null, source.config.bookSourceUrl)?.toString() == "true"
+        }.getOrDefault(false)
+    }
+
     private fun requestPlan(
         source: LegadoHostSource,
         context: StandaloneLegadoRuleRuntimeContext,
@@ -223,6 +291,8 @@ class LegadoHostSourceRuntime(
         key: String? = null,
         page: Int = 1,
         webView: Boolean = false,
+        webJs: String? = null,
+        webViewDelay: Long = 0,
     ): LegadoRequestPlan = LegadoRequestPlanner(
             key = key,
             page = page,
@@ -230,8 +300,8 @@ class LegadoHostSourceRuntime(
             jsEvaluator = context.asJsEvaluator { source.config.bookSourceUrl },
             enabledCookieJarDefault = source.config.enabledCookieJar != false,
             useWebViewDefault = webView,
-            webJsDefault = null,
-            webViewDelayDefault = 0,
+            webJsDefault = webJs,
+            webViewDelayDefault = webViewDelay,
             defaultHeaders = emptyMap(),
         ).prepare(url).plan
 
@@ -247,7 +317,8 @@ class LegadoHostSourceRuntime(
     }
 
     private suspend fun source(name: String): LegadoHostSource =
-        sources().firstOrNull { it.id == name && it.config.bookSourceType == 0 } ?: throw SourceUnavailableException(name)
+        sources().firstOrNull { it.id == name && it.config.bookSourceType in RUNNABLE_TYPES }
+            ?: throw SourceUnavailableException(name)
 
     private suspend fun <T> withRuntime(
         source: LegadoHostSource,
@@ -267,7 +338,9 @@ class LegadoHostSourceRuntime(
 
     companion object {
         private const val MAX_PAGES = 100
+        private const val MAX_IMAGES = 500
         private const val CATEGORY_PREFIX = "category:"
+        private val RUNNABLE_TYPES = setOf(0, 2)
         fun owns(name: String): Boolean = name.startsWith("JSON_LEGADO_")
 
         /** A stored source this runtime can run; null for other Legado kinds or an unreadable document. */
@@ -280,10 +353,11 @@ class LegadoHostSourceRuntime(
 
 /** A stored novel book source: its `JSON_LEGADO_` identity and its rules. */
 data class LegadoHostSource(val id: String, val config: LegadoBookSource) {
-    val ref: SourceRef get() = SourceRef(id, "", "NOVEL")
+    val isManga: Boolean get() = config.bookSourceType == 2
+    val ref: SourceRef get() = SourceRef(id, "", if (isManga) "MANGA" else "NOVEL")
     val parserSource: ContentSource get() = object : ContentSource {
         override val name = id
         override val locale = ""
-        override val contentType = ContentType.NOVEL
+        override val contentType = if (isManga) ContentType.MANGA else ContentType.NOVEL
     }
 }

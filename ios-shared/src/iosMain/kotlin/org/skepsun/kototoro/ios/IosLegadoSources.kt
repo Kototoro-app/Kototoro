@@ -13,14 +13,15 @@ import org.skepsun.kototoro.tvbox.TvBoxHttp
 /** One imported Legado (阅读) book source: its wire name, its title and the site it reads. */
 data class IosLegadoSource(val id: String, val name: String, val url: String)
 
-/** [skipped] counts catalog entries that are not text book sources (audio, image or without a web address). */
+/** [skipped] counts catalog entries that are not runnable book sources (audio, or without a web address). */
 data class IosLegadoImportSummary(val imported: Int, val skipped: Int)
 
 /**
  * Legado book sources in the shared `json_sources` table (type LEGADO, Android's storage format), so backups and
- * other devices see the same rows. They run in the embedded JVM, which cannot open the database: [publish] writes the
- * runnable ones to [mirrorPath] (`legado/sources.json` in the host data directory), which the host re-reads when it
- * changes. Call it after every change and once before the source catalog is loaded.
+ * other devices see the same rows. Text (`bookSourceType` 0) and image (`2`) sources run in the embedded JVM, which
+ * cannot open the database: [publish] writes the runnable ones to [mirrorPath] (`legado/sources.json` in the host data
+ * directory), which the host re-reads when it changes. Call it after every change and once before the source catalog
+ * is loaded.
  */
 class IosLegadoSources internal constructor(
     private val library: IosLibrary,
@@ -49,10 +50,10 @@ class IosLegadoSources internal constructor(
     /** A pasted or opened catalog: a JSON array of book sources, or one book source object. */
     @Throws(Exception::class)
     suspend fun importText(text: String): IosLegadoImportSummary {
-        val imported = LegadoSourceCatalog.read(text.trim().removePrefix("\uFEFF"))
+        val imported = LegadoSourceCatalog.read(text.trim().removePrefix("\uFEFF"), includeManga = true)
             ?: throw IllegalArgumentException(localized("这不是阅读（Legado）书源 JSON"))
         if (imported.sources.isEmpty()) {
-            throw IllegalArgumentException(localized("没有可用的文字书源（跳过 %@ 个音频、图片或无网址的书源）", imported.skipped))
+            throw IllegalArgumentException(localized("没有可用的书源（跳过 %@ 个音频或无网址的书源）", imported.skipped))
         }
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         dao.insertAll(imported.sources.map { source ->
@@ -93,7 +94,7 @@ class IosLegadoSources internal constructor(
         files.atomicMove(temporary, target)
     }
 
-    /** Enabled text book sources; audio/image sources imported on Android stay in the table but are not served. */
+    /** Enabled runnable book sources; audio sources imported on Android stay in the table but are not served. */
     private suspend fun stored(): List<Pair<JsonSourceEntity, LegadoStoredSource>> =
         dao.findAll().filter { it.type == JsonSourceType.LEGADO && it.enabled }
             .map { it to LegadoStoredSource(it.id, it.name, it.config) }

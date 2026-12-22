@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.javascript.RhinoJavaScriptEngine
 import org.skepsun.kototoro.core.model.jsonsource.LegadoSourceCatalog
 import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
 import org.skepsun.kototoro.core.source.SourceFilter
+import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourcePreferenceEdit
 import org.skepsun.kototoro.core.source.SourcePreferenceListener
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
@@ -55,6 +56,9 @@ class LegadoHostSourceRuntimeTest {
             "/toc2" to """<li class="chapter"><a href="/chapter/2">第二章</a></li>""",
             "/chapter/1" to """<div class="content">第一段</div><a class="next" href="/chapter/1?page=2">下页</a>""",
             "/chapter/1?page=2" to """<div class="content">第二段</div><a class="next" href="/chapter/2">下一章</a>""",
+            "/manga/book/1" to """<div class="intro">漫画简介</div><a class="toc" href="/manga/toc">目录</a>""",
+            "/manga/toc" to """<li class="chapter"><a href="/manga/chapter/1">第一话</a></li>""",
+            "/manga/chapter/1" to """<div class="content"><img data-original="/img/1.jpg"><img src="/img/2.jpg"></div>""",
         )
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -152,6 +156,54 @@ class LegadoHostSourceRuntimeTest {
         } finally {
             engine.dispose()
         }
+    }
+
+    @Test
+    fun `image sources read chapters as manga pages`() = runBlocking {
+        val site = server.url("/").toString().removeSuffix("/")
+        val catalog = """[
+            {"bookSourceName":"本地漫画","bookSourceUrl":"$site/manga","bookSourceType":2,
+             "ruleBookInfo":{"intro":"class.intro@text","tocUrl":"class.toc@href"},
+             "ruleToc":{"chapterList":"class.chapter","chapterName":"tag.a@text","chapterUrl":"tag.a@href"},
+             "ruleContent":{"content":"class.content@html"}},
+            {"bookSourceName":"Audio","bookSourceUrl":"https://audio.test","bookSourceType":1}
+        ]"""
+        // Desktop keeps its text-only catalog; iOS enables image sources, as Android runs them.
+        assertEquals(2, requireNotNull(LegadoSourceCatalog.read(catalog)).skipped)
+        val imported = requireNotNull(LegadoSourceCatalog.read(catalog, includeManga = true))
+        assertEquals(1, imported.skipped)
+        val stored = imported.sources.single()
+        assertEquals(LegadoSourceCatalog.sourceId("$site/manga", 2), stored.id)
+        assertTrue(stored.id.startsWith("JSON_LEGADO_M_"))
+        val file = directory.resolve(LegadoSourceFile.RELATIVE_PATH)
+        LegadoSourceFile.write(file, imported.sources)
+
+        val client = OkHttpClient.Builder().cookieJar(jar).build()
+        val agent = "Kototoro-Test-Agent"
+        val platform = LegadoHostScriptPlatform(client, directory.resolve("legado"), MemoryPreferences.stores(),
+            userAgent = { agent }, platformName = "iOS")
+        val variables = LegadoHostVariableStore(platform.store("legado_source_store"))
+        val runtime = LegadoHostSourceRuntime(
+            sources = { LegadoSourceFile(file).sources() },
+            createEngine = { RhinoJavaScriptEngine(platform) },
+            createExecutor = { legadoHostExecutor(client, it.config, variables, { agent }, "iOS") },
+            variableStore = variables,
+            cookieJar = jar,
+            browserUserAgent = { agent },
+        )
+        val sources = runtime.getSources()
+        assertEquals(listOf("MANGA"), sources.map { it.contentType })
+        val work = SourceContent(
+            id = 1, title = "本地漫画", altTitles = emptySet(), url = "$site/manga/book/1", publicUrl = "",
+            rating = 0f, contentRating = null, coverUrl = null, tags = emptySet(), state = null,
+            authors = emptySet(), source = sources.single(), largeCoverUrl = null, description = null,
+        )
+        val details = runtime.getDetails(work, SourceDetailsFetchMode.FORCE_REFRESH)
+        assertEquals("漫画简介", details.description)
+        val chapter = details.chapters!!.single()
+        val pages = runtime.getPages(chapter, null)
+        assertEquals(listOf("$site/img/1.jpg", "$site/img/2.jpg"), pages.map { it.url })
+        assertTrue(runtime.getChapterContent(chapter, null)!!.html.contains("$site/img/1.jpg"))
     }
 }
 
