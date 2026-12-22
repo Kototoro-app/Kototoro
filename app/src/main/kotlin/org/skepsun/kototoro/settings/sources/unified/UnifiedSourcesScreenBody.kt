@@ -120,6 +120,7 @@ fun UnifiedSourcesScreen(
     onResetFilters: () -> Unit = {},
     pagerState: PagerState = rememberPagerState(pageCount = { UNIFIED_SOURCES_TAB_COUNT }),
     tabReselectTrigger: Pair<Int, Long>? = null,
+    sideloadSystemApkUpdatesEnabled: Boolean = false,
 ) {
     val readyState = state as? UnifiedSourcesUiState.Ready
     val sourceListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -284,6 +285,7 @@ fun UnifiedSourcesScreen(
                                     onPackageCancelInstall = onPackageCancelInstall,
                                     onImportLocalJar = onImportLocalJar,
                                     onAddRecommendedRepository = onAddRecommendedRepository,
+                                    sideloadSystemApkUpdatesEnabled = sideloadSystemApkUpdatesEnabled,
                                 )
                             }
                         }

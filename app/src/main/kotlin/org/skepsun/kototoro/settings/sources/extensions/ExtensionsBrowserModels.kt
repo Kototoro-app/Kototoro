@@ -3,6 +3,7 @@ package org.skepsun.kototoro.settings.sources.extensions
 import androidx.annotation.StringRes
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.extensions.install.ExtensionInstallDownloadState
+import org.skepsun.kototoro.extensions.install.ExtensionInstallMode
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
 import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
 import java.util.Locale
@@ -16,6 +17,7 @@ internal data class InstalledExtensionEntry(
     val lang: String,
     val isNsfw: Boolean,
     val sourceNames: List<String>,
+    val isManagedLocal: Boolean = false,
 )
 
 sealed interface ExtensionsBrowserListItem {
@@ -43,6 +45,7 @@ sealed interface ExtensionsBrowserListItem {
         val state: ExtensionsBrowserEntryState,
         val extension: RepoAvailableExtension,
         val installProgressPercent: Int?,
+        val installedIsManagedLocal: Boolean = false,
     ) : ExtensionsBrowserListItem
 }
 
@@ -110,6 +113,7 @@ internal fun buildExtensionsBrowserItems(
                     state = ExtensionsBrowserEntryState.UNTRUSTED,
                     extension = extension,
                     installProgressPercent = null,
+                    installedIsManagedLocal = installedEntry.isManagedLocal,
                 )
             }
 
@@ -127,6 +131,7 @@ internal fun buildExtensionsBrowserItems(
                     state = ExtensionsBrowserEntryState.INCOMPATIBLE,
                     extension = extension,
                     installProgressPercent = null,
+                    installedIsManagedLocal = installedEntry?.isManagedLocal == true,
                 )
             }
 
@@ -160,6 +165,7 @@ internal fun buildExtensionsBrowserItems(
                     state = if (isDownloading) ExtensionsBrowserEntryState.INSTALLING else ExtensionsBrowserEntryState.UPDATE_AVAILABLE,
                     extension = extension,
                     installProgressPercent = downloadState?.progressPercent,
+                    installedIsManagedLocal = installedEntry.isManagedLocal,
                 )
             }
         }
@@ -197,6 +203,7 @@ internal fun buildExtensionsBrowserItems(
                         isCompatible = true,
                 ),
                 installProgressPercent = null,
+                installedIsManagedLocal = entry.isManagedLocal,
             )
         }
 
@@ -436,4 +443,36 @@ private fun ExtensionsBrowserListItem.Entry.countWeight(selectedContentLanguages
     } else {
         1
     }
+}
+
+/**
+ * Decides how an APK extension install or update is delivered.
+ *
+ * Managed-local copies keep updating through the app-managed copy even when the setting is off.
+ * System-installed APKs switch to the managed copy only for updates while the setting is on;
+ * new installs and non-update operations keep the original rules.
+ */
+internal fun preferredExtensionInstallMode(
+    type: ExternalExtensionType,
+    isUpdateAvailable: Boolean,
+    isSystemInstalled: Boolean,
+    installedIsManagedLocal: Boolean,
+    sideloadSystemApkUpdatesEnabled: Boolean,
+): ExtensionInstallMode {
+    val isApkExtension = type == ExternalExtensionType.MIHON ||
+        type == ExternalExtensionType.ANIYOMI ||
+        type == ExternalExtensionType.IREADER ||
+        type == ExternalExtensionType.TSUNDOKU
+    if (isApkExtension && installedIsManagedLocal) {
+        return ExtensionInstallMode.LOCAL_APK
+    }
+    if (
+        isApkExtension &&
+        sideloadSystemApkUpdatesEnabled &&
+        isUpdateAvailable &&
+        isSystemInstalled
+    ) {
+        return ExtensionInstallMode.LOCAL_APK
+    }
+    return if (isSystemInstalled) ExtensionInstallMode.SYSTEM else ExtensionInstallMode.LOCAL_APK
 }

@@ -114,6 +114,26 @@ internal fun UnifiedSourcePackageItem.preferredInstallMode(): ExtensionInstallMo
     }
 }
 
+/**
+ * Install mode for updates initiated from the package UI. When
+ * [updateSideloadEnabled] is set, updates of system-installed sideloadable APK
+ * extensions use the app-managed local APK flow while keeping the system copy.
+ * New installs, already managed local packages, and non-APK kinds keep their rule.
+ */
+internal fun UnifiedSourcePackageItem.preferredInstallMode(
+    updateSideloadEnabled: Boolean,
+): ExtensionInstallMode {
+    if (
+        updateSideloadEnabled &&
+        state == UnifiedSourcePackageState.UPDATE_AVAILABLE &&
+        kind.isSideloadKind() &&
+        installLocation == UnifiedSourcePackageInstallLocation.SYSTEM
+    ) {
+        return ExtensionInstallMode.LOCAL_APK
+    }
+    return preferredInstallMode()
+}
+
 data class UnifiedJsonPackagePayload(
     val content: String,
     val sourceLocator: String,

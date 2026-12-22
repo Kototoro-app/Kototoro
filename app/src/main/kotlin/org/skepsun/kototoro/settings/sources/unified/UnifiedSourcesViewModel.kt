@@ -61,6 +61,7 @@ import org.skepsun.kototoro.core.model.ContentSourceAvailability
 import org.skepsun.kototoro.core.network.jsonsource.JsonSourceHttpClient
 import org.skepsun.kototoro.core.network.jsonsource.LegadoHttpClient
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.observeAsStateFlow
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
@@ -229,7 +230,12 @@ class UnifiedSourcesViewModel @Inject constructor(
     private val pendingUninstallIntents = ArrayDeque<Intent>()
 
     /** System uninstalls handed to the OS: package to its source names (gone once the package is removed). */
-    private data class PendingUninstall(val packageName: String, val sourceNames: List<String>, val type: ExternalExtensionType?)
+    private data class PendingUninstall(
+        val packageName: String,
+        val sourceNames: List<String>,
+        val type: ExternalExtensionType?,
+        val localApkEcosystem: String? = null,
+    )
     private val pendingUninstalls = java.util.concurrent.ConcurrentHashMap<String, PendingUninstall>()
     private val lnReaderPackageSnapshot = combine(
         availableLnReaderPlugins,
@@ -401,6 +407,12 @@ class UnifiedSourcesViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = UnifiedSourcesUiState.Loading,
+    )
+
+    val sideloadSystemApkUpdatesEnabled: StateFlow<Boolean> = settings.observeAsStateFlow(
+        scope = viewModelScope,
+        key = AppSettings.KEY_SIDELOAD_SYSTEM_APK_UPDATES,
+        valueProducer = { isSideloadSystemApkUpdatesEnabled },
     )
 
     fun setSearchQuery(query: String) {
@@ -605,7 +617,7 @@ class UnifiedSourcesViewModel @Inject constructor(
 
     fun installPackage(packageId: String) {
         val item = currentPackage(packageId) ?: return
-        installPackage(packageId, item.preferredInstallMode())
+        installPackage(packageId, item.preferredInstallMode(sideloadSystemApkUpdatesEnabled.value))
     }
 
     fun installPackage(packageId: String, mode: ExtensionInstallMode) {
@@ -1471,31 +1483,47 @@ class UnifiedSourcesViewModel @Inject constructor(
             return PackageRemovalResult(removedDirectly = true)
         }
 
-        // Loaders prefer a system install over a managed copy of the same package, so a system row can hide a
-        // local APK that would surface again after the uninstall. Remove the managed copy either way.
         val ecosystem = item.kind.toLocalApkEcosystem()
-        val deletedLocal = ecosystem != null && LocalApkExtensionSupport.deleteManagedLocalPackage(
-            context = appContext,
-            ecosystem = ecosystem,
-            packageName = packageName,
-        )
-        if (deletedLocal) {
-            ExtensionRemovalLog.record(appContext, checkNotNull(ecosystem), packageName)
+        val systemPackageName = if (item.kind == UnifiedSourceKind.IREADER && packageName.startsWith("ireader-")) {
+            packageName.toInstalledIReaderPackageName()
+        } else {
+            packageName
         }
-        if (item.installLocation == UnifiedSourcePackageInstallLocation.LOCAL_APK && deletedLocal) {
-            packageRemovalCleanup.afterPackageRemoved(packageName, packageSourceNames)
-            return PackageRemovalResult(
-                removedDirectly = true,
-                reloadExternalExtensionManagers = true,
-            )
+        val systemInstalled = isPackageInstalledOnDevice(systemPackageName)
+        if (!systemInstalled) {
+            val deletedLocal = ecosystem != null &&
+                (
+                LocalApkExtensionSupport.deleteManagedLocalPackage(
+                    context = appContext,
+                    ecosystem = ecosystem,
+                    packageName = packageName,
+                ) || LocalApkExtensionSupport.deleteManagedLocalPackage(
+                    context = appContext,
+                    ecosystem = ecosystem,
+                    packageName = systemPackageName,
+                )
+                    )
+            if (deletedLocal) {
+                ExtensionRemovalLog.record(appContext, checkNotNull(ecosystem), packageName)
+                packageRemovalCleanup.afterPackageRemoved(packageName, packageSourceNames)
+                return PackageRemovalResult(
+                    removedDirectly = true,
+                    reloadExternalExtensionManagers = true,
+                )
+            }
+            return PackageRemovalResult()
         }
 
         val uninstallIntent = buildUninstallIntent(item.kind, packageName)
         uninstallIntent.data?.schemeSpecificPart?.let { systemPkg ->
-            pendingUninstalls[systemPkg] = PendingUninstall(packageName, packageSourceNames, item.kind.toExternalExtensionType())
+            pendingUninstalls[systemPkg] = PendingUninstall(
+                packageName = packageName,
+                sourceNames = packageSourceNames,
+                type = item.kind.toExternalExtensionType(),
+                localApkEcosystem = ecosystem,
+            )
         }
         return PackageRemovalResult(
-            reloadExternalExtensionManagers = deletedLocal,
             uninstallIntent = uninstallIntent,
         )
     }
@@ -1515,6 +1543,21 @@ class UnifiedSourcesViewModel @Inject constructor(
         val types = HashSet<ExternalExtensionType?>()
         gone.forEach { (systemPkg, info) ->
             pendingUninstalls.remove(systemPkg)
+            val ecosystem = info.localApkEcosystem
+            if (ecosystem != null) {
+                val deleted = LocalApkExtensionSupport.deleteManagedLocalPackage(
+                    context = appContext,
+                    ecosystem = ecosystem,
+                    packageName = systemPkg,
+                ) || LocalApkExtensionSupport.deleteManagedLocalPackage(
+                    context = appContext,
+                    ecosystem = ecosystem,
+                    packageName = info.packageName,
+                )
+                if (deleted) {
+                    ExtensionRemovalLog.record(appContext, ecosystem, systemPkg)
+                }
+            }
             packageRemovalCleanup.afterPackageRemoved(info.packageName, info.sourceNames)
             types += info.type
         }
@@ -1766,7 +1809,7 @@ class UnifiedSourcesViewModel @Inject constructor(
                 requestInstall(
                     item = item,
                     fromBatch = true,
-                    mode = item.preferredInstallMode(),
+                    mode = item.preferredInstallMode(sideloadSystemApkUpdatesEnabled.value),
                 )
             }
         }

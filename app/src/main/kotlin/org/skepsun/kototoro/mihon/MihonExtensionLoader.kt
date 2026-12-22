@@ -88,7 +88,7 @@ class MihonExtensionLoader @Inject constructor(
             val extPkgs = ExternalApkCandidateResolver.resolve(
                 installed = installedPkgs.filter { isExtensionCandidateWithDebugLog(it) },
                 local = localPkgs.filter { isExtensionCandidateWithDebugLog(it) },
-                mode = ExternalApkCandidateSelection.SYSTEM_FIRST_KEEP_FIRST,
+                mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
             )
 
             if (extPkgs.isEmpty()) {
@@ -115,13 +115,19 @@ class MihonExtensionLoader @Inject constructor(
         injektBridge.get().initialize()
 
         val pkgManager = context.packageManager
-        val pkgInfo = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
-            ?: LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(context, pkgManager, ECOSYSTEM_DIR, packageName)
-            ?: return@withContext null
-
-        if (!isPackageAnExtension(pkgInfo)) {
-            return@withContext null
-        }
+        val installed = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
+            ?.takeIf { isPackageAnExtension(it) }
+        val local = LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(
+            context,
+            pkgManager,
+            ECOSYSTEM_DIR,
+            packageName,
+        )?.takeIf { isPackageAnExtension(it) }
+        val pkgInfo = ExternalApkCandidateResolver.resolve(
+            installed = listOfNotNull(installed),
+            local = listOfNotNull(local),
+            mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+        ).firstOrNull() ?: return@withContext null
 
         loadExtension(context, pkgInfo)
     }
@@ -137,7 +143,7 @@ class MihonExtensionLoader @Inject constructor(
         return ExternalApkCandidateResolver.resolve(
             installed = installedPkgs.filter { isPackageAnExtension(it) },
             local = localPkgs.filter { isPackageAnExtension(it) },
-            mode = ExternalApkCandidateSelection.SYSTEM_FIRST_KEEP_FIRST,
+            mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
         )
             .mapNotNull { extractExtensionInfo(it) }
     }

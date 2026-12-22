@@ -995,6 +995,7 @@ internal fun UnifiedPackageList(
     onPackageCancelInstall: (String) -> Unit,
     onImportLocalJar: () -> Unit,
     onAddRecommendedRepository: (UnifiedRecommendedRepository) -> Unit = {},
+    sideloadSystemApkUpdatesEnabled: Boolean = false,
 ) {
     var recommendedExpanded by rememberSaveable { mutableStateOf(false) }
     val updateAvailableCount = remember(packages) {
@@ -1026,6 +1027,7 @@ internal fun UnifiedPackageList(
                             onSystemInstall = { onPackageSystemInstall(recommended.item.id) },
                             onUninstall = { onPackageUninstall(recommended.item.id) },
                             onCancelInstall = { onPackageCancelInstall(recommended.item.id) },
+                            updateSideloadEnabled = sideloadSystemApkUpdatesEnabled,
                         )
                     }
                     if (missingSourcesWithoutMatch.isNotEmpty()) {
@@ -1139,6 +1141,7 @@ internal fun UnifiedPackageList(
                     onSystemInstall = { onPackageSystemInstall(item.id) },
                     onUninstall = { onPackageUninstall(item.id) },
                     onCancelInstall = { onPackageCancelInstall(item.id) },
+                    updateSideloadEnabled = sideloadSystemApkUpdatesEnabled,
                 )
             }
             if (packages.isEmpty() && recommendedPackages.isEmpty() && missingSourcesWithoutMatch.isEmpty()) {
@@ -1332,6 +1335,7 @@ private fun UnifiedPackageRow(
     onCancelInstall: () -> Unit,
     coverageLabel: String? = null,
     isHighlighted: Boolean = false,
+    updateSideloadEnabled: Boolean = false,
 ) {
     val context = LocalContext.current
     val canOpenWebsite = item.sourceWebsites.isNotEmpty() &&
@@ -1509,21 +1513,21 @@ private fun UnifiedPackageRow(
                         }
                         CompactActionChip(
                             onClick = onPrimaryAction,
-                            label = { Text(item.primaryActionLabel()) },
+                            label = { Text(item.primaryActionLabel(updateSideloadEnabled)) },
                         )
                     }
                     UnifiedSourcePackageState.UNTRUSTED,
                     UnifiedSourcePackageState.INCOMPATIBLE -> {
                         CompactActionChip(
                             onClick = onPrimaryAction,
-                            label = { Text(item.primaryActionLabel()) },
+                            label = { Text(item.primaryActionLabel(updateSideloadEnabled)) },
                         )
                     }
                         UnifiedSourcePackageState.INSTALLING -> {
                             val chipText = if (item.installProgressPercent != null) {
                                 stringResource(R.string.package_download_progress, item.installProgressPercent)
                             } else {
-                                item.primaryActionLabel().ifBlank { stringResource(R.string.loading_) }
+                                item.primaryActionLabel(updateSideloadEnabled).ifBlank { stringResource(R.string.loading_) }
                             }
                             CompactActionChip(
                                 onClick = onPrimaryAction,

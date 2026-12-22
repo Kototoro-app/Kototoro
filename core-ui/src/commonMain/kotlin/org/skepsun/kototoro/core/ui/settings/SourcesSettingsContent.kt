@@ -208,6 +208,9 @@ fun ExtensionSettingsGroup(
     enabled: Boolean = true,
     brokenIcon: Painter? = null,
     installIcon: Painter? = null,
+    /** Null hides the row: only hosts that implement managed-local APK updates consume this setting. */
+    isSideloadSystemApkUpdatesEnabled: Boolean? = null,
+    onSideloadSystemApkUpdatesChange: ((Boolean) -> Unit)? = null,
 ) {
     Column {
         SettingsSectionHeader(title)
@@ -224,6 +227,19 @@ fun ExtensionSettingsGroup(
             SettingsValueRow(uiString("extension_install_behavior"), installBehaviorSummary, null, enabled,
                 onInstallBehaviorClick, testTag = "source-setting-install-behavior", leadingIcon = installIcon,
                 modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            if (isSideloadSystemApkUpdatesEnabled != null && onSideloadSystemApkUpdatesChange != null) {
+                SettingsRowDivider()
+                SettingsSwitchRow(
+                    uiString("sideload_system_apk_updates"),
+                    uiString("sideload_system_apk_updates_summary"),
+                    isSideloadSystemApkUpdatesEnabled,
+                    enabled,
+                    onSideloadSystemApkUpdatesChange,
+                    testTag = "source-setting-sideload-system-updates",
+                    leadingIcon = installIcon,
+                    modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false),
+                )
+            }
         }
     }
 }
@@ -241,6 +257,8 @@ fun ExtensionSettingsContent(
     enabled: Boolean = true,
     brokenIcon: Painter? = null,
     installIcon: Painter? = null,
+    isSideloadSystemApkUpdatesEnabled: Boolean? = null,
+    onSideloadSystemApkUpdatesChange: ((Boolean) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     Column(
@@ -257,6 +275,8 @@ fun ExtensionSettingsContent(
             enabled = enabled,
             brokenIcon = brokenIcon,
             installIcon = installIcon,
+            isSideloadSystemApkUpdatesEnabled = isSideloadSystemApkUpdatesEnabled,
+            onSideloadSystemApkUpdatesChange = onSideloadSystemApkUpdatesChange,
         )
     }
 }

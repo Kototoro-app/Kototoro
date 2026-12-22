@@ -17,6 +17,8 @@ import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.extensions.runtime.ExternalExtensionLoaderSupport
 import org.skepsun.kototoro.extensions.runtime.ExternalExtensionMetadataSupport
 import org.skepsun.kototoro.extensions.runtime.LocalApkExtensionSupport
+import org.skepsun.kototoro.extensions.runtime.tachiyomi.ExternalApkCandidateResolver
+import org.skepsun.kototoro.extensions.runtime.tachiyomi.ExternalApkCandidateSelection
 import org.skepsun.kototoro.extensions.runtime.ExternalExtensionSourceLoaderSupport
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.aniyomi.compat.KotoAniyomiInjektBridge
@@ -70,10 +72,13 @@ class AniyomiExtensionLoader @Inject constructor(
             val localPkgs = LocalApkExtensionSupport.getLocalArchivePackages(context, pkgManager, ECOSYSTEM_DIR)
             android.util.Log.d(TAG, "Filtering ${installedPkgs.size} packages...")
 
-            // Filter to only extension packages
-            val extPkgs = (installedPkgs + localPkgs)
-                .filter { pkgInfo: PackageInfo -> isPackageAnExtension(pkgInfo) }
-                .distinctBy { it.packageName }
+            // Filter to only extension packages, then prefer the higher version when a
+            // system-installed and managed-local copy share a package name.
+            val extPkgs = ExternalApkCandidateResolver.resolve(
+                installed = installedPkgs.filter { isPackageAnExtension(it) },
+                local = localPkgs.filter { isPackageAnExtension(it) },
+                mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+            )
 
             if (extPkgs.isEmpty()) {
                 android.util.Log.d(TAG, "No Aniyomi extensions found")
@@ -99,13 +104,19 @@ class AniyomiExtensionLoader @Inject constructor(
         injektBridge.get().initialize()
 
         val pkgManager = context.packageManager
-        val pkgInfo = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
-            ?: LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(context, pkgManager, ECOSYSTEM_DIR, packageName)
-            ?: return@withContext null
-
-        if (!isPackageAnExtension(pkgInfo)) {
-            return@withContext null
-        }
+        val installed = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
+            ?.takeIf { isPackageAnExtension(it) }
+        val local = LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(
+            context,
+            pkgManager,
+            ECOSYSTEM_DIR,
+            packageName,
+        )?.takeIf { isPackageAnExtension(it) }
+        val pkgInfo = ExternalApkCandidateResolver.resolve(
+            installed = listOfNotNull(installed),
+            local = listOfNotNull(local),
+            mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+        ).firstOrNull() ?: return@withContext null
 
         loadExtension(context, pkgInfo)
     }
@@ -118,9 +129,11 @@ class AniyomiExtensionLoader @Inject constructor(
         val installedPkgs = ExternalExtensionLoaderSupport.getInstalledPackages(pkgManager)
         val localPkgs = LocalApkExtensionSupport.getLocalArchivePackages(context, pkgManager, ECOSYSTEM_DIR)
 
-        return (installedPkgs + localPkgs)
-            .filter { isPackageAnExtension(it) }
-            .distinctBy { it.packageName }
+        return ExternalApkCandidateResolver.resolve(
+            installed = installedPkgs.filter { isPackageAnExtension(it) },
+            local = localPkgs.filter { isPackageAnExtension(it) },
+            mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+        )
             .mapNotNull { extractExtensionInfo(it) }
     }
 
