@@ -66,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import kotlin.math.roundToInt
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.CachedGlassShape
+import org.skepsun.kototoro.core.ui.glass.dismissOnGlassCornerTap
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -243,6 +244,11 @@ internal fun RootGlassMenuOverlay(
                     measuredMenuWidthPx = it.size.width
                     measuredMenuHeightPx = it.size.height
                 }
+                .then(
+                    if (useBlur && request.shape is CachedGlassShape) {
+                        Modifier.dismissOnGlassCornerTap(request.shape, dismissClick)
+                    } else Modifier,
+                )
                 .then(
                     if (!useBlur) {
                         Modifier

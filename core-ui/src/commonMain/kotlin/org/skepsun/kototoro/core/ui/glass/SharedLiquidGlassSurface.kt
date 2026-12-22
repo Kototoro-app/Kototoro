@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.LocalContentColor
@@ -21,6 +22,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -309,5 +311,24 @@ fun SharedLiquidGlassSurface(
                 ),
             content = content,
         )
+    }
+}
+
+/** Cached masks clip drawing only. Intercept transparent corners before a child handles the down. */
+fun Modifier.dismissOnGlassCornerTap(
+    shape: CachedGlassShape,
+    onDismiss: () -> Unit,
+    visibleHeightPx: (() -> Float)? = null,
+): Modifier = pointerInput(shape, onDismiss, visibleHeightPx) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (!shape.contains(down.position, size.toSize(), this, visibleHeightPx?.invoke())) {
+            down.consume()
+            val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+            if (up != null) {
+                up.consume()
+                onDismiss()
+            }
+        }
     }
 }

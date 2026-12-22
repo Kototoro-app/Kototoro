@@ -20,6 +20,8 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -37,6 +39,16 @@ import org.skepsun.kototoro.main.ui.compose.FilterPanelGlassBlurRadius
 import org.skepsun.kototoro.main.ui.compose.FilterPanelGlassSurfaceAlpha
 
 class SearchOverlayPanelGlassPolicyTest {
+
+    @Test
+    fun `only fixed drawer and sheet radii share instances across panels`() {
+        for (radius in listOf(24.dp, 28.dp)) {
+            val shape = searchFilterGlassShape(radius)
+            assertSame(shape, searchFilterGlassShape(radius))
+            assertEquals(radius, shape.original.cornerRadius)
+        }
+        assertNotSame(searchFilterGlassShape(16.dp), searchFilterGlassShape(16.dp))
+    }
 
     private val defaultGlassPrefs = GlassPrefs(
         isGlassEffectEnabled = true,

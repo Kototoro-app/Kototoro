@@ -1,10 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -15,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,7 +21,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.CachedGlassShape
@@ -38,6 +33,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.ui.glass.dismissOnGlassCornerTap
 
 @OptIn(ExperimentalTestApi::class)
 class CachedGlassShapeRenderTest {
@@ -173,32 +169,34 @@ class CachedGlassShapeRenderTest {
             assertTrue(shape.contains(Offset(20f, 20f), smallSize, density), "$style small center inside")
         }
 
-        // Compose UI hit test verifying outside-corner taps route to dismissal while inside taps stay inside
+        val sheet = CachedGlassShape(RoundedRectangle(28.dp))
+        checkCornerRouting(sheet, sheet.clip())
+    }
+
+    @Test
+    fun `large menu dismisses transparent corners and passes inside taps to content`() {
+        val menu = CachedGlassShape(RoundedRectangle(20.dp))
+        val backdrop = emptyAutoBackdrop()
+        val plate = Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = { menu },
+            effects = {},
+            highlight = null,
+            shadow = null,
+        )
+        checkCornerRouting(menu, plate)
+    }
+
+    private fun checkCornerRouting(mask: CachedGlassShape, plate: Modifier) {
         runDesktopComposeUiTest(width = 250, height = 250) {
             var outsideDismisses = 0
             var insideTaps = 0
-            val mask = CachedGlassShape(RoundedRectangle(28.dp))
             setContent {
                 Box(
                     Modifier
                         .size(250.dp)
-                        .then(mask.clip())
-                        .pointerInput(mask) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(
-                                    requireUnconsumed = false,
-                                    pass = PointerEventPass.Initial,
-                                )
-                                if (!mask.contains(down.position, size.toSize(), this)) {
-                                    down.consume()
-                                    val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
-                                    if (up != null) {
-                                        up.consume()
-                                        outsideDismisses++
-                                    }
-                                }
-                            }
-                        }
+                        .dismissOnGlassCornerTap(mask, { outsideDismisses++ })
+                        .then(plate)
                         .pointerInput(Unit) { detectTapGestures { insideTaps++ } }
                         .background(Color.White),
                 )
