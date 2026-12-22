@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.model.ContentSourceAvailability
 import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
@@ -97,7 +98,6 @@ internal fun rememberSourceChipRows(
     isExpanded: Boolean,
     listMode: ListMode,
     gridScale: Float,
-    confirmedEmptySources: Set<String>,
     tileMetrics: SourceQuickAccessMetrics?,
     collapsedLines: Int = SOURCE_CHIPS_COLLAPSED_LINES,
 ): SourceChipSection {
@@ -108,7 +108,7 @@ internal fun rememberSourceChipRows(
     val emptyBadge = stringResource(R.string.source_empty_badge_short)
 
     return remember(
-        groups, availableWidth, isExpanded, listMode, gridScale, collapsedLines, confirmedEmptySources,
+        groups, availableWidth, isExpanded, listMode, gridScale, collapsedLines,
         tileMetrics, context, density, measurer, badgeStyle, emptyBadge,
     ) {
         if (groups.isEmpty() || availableWidth <= 0.dp) return@remember SourceChipSection(emptyList(), 0, false)
@@ -139,14 +139,15 @@ internal fun rememberSourceChipRows(
                     tileMetrics = tileMetrics,
                     heading = group.title.takeIf { row.start == 0 },
                     chips = group.sources.subList(row.start, row.end).map { source ->
-                        val confirmedEmpty = source.source.mangaSource.name in confirmedEmptySources
+                        // Same persisted verdict that "Hide empty sources" filters on (#1200).
+                        val isEmpty = source.source.availability == ContentSourceAvailability.EMPTY
                         val showPin = source.source.isPinned && baseWidth + pinWidth + nameSpace <= cellWidth
                         val used = baseWidth + if (showPin) pinWidth else 0
                         SourceChipEntry(
                             source = source,
                             title = source.source.mangaSource.getTitle(context),
                             width = cellWidth.toDp(),
-                            emptyMarker = emptySourceMarker(confirmedEmpty, cellWidth - used - nameSpace, badgeWidth),
+                            emptyMarker = emptySourceMarker(isEmpty, cellWidth - used - nameSpace, badgeWidth),
                             showPin = showPin,
                         )
                     },

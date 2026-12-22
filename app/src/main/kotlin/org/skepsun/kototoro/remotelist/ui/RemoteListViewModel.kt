@@ -330,7 +330,6 @@ open class RemoteListViewModel @Inject constructor(
             val pagingMode = if (direct != null) ContentRepository.ListPagingMode.PAGE_INDEX else repository.listPagingMode
             val updatesAvailability = jumpPage == null && previousPage == null && shouldUpdateSourceAvailability(append) &&
                 (direct == null || directPageWindow.requestedPage(append = false, jumpPage = null) == 1)
-            if (updatesAvailability) sourceAvailabilityRepository.clearConfirmedEmpty(source)
             var autoResolveAttempted = false
             while (true) {
                 try {
