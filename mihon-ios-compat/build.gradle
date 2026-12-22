@@ -38,6 +38,8 @@ dependencies {
     implementation project(':core-source')
     // kototoro / kotatsu / UMA parser JARs share the Mobile API's OkHttp client and cookie store.
     implementation project(':parser-host')
+    // IReader extensions (converted APKs) on the same client, with IReader's desktop source-api and Ktor's OkHttp engine.
+    implementation project(':source-ireader')
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
     implementation libs.kotlinx.serialization.json
     compileOnly apis

@@ -20,7 +20,7 @@ fun main(args: Array<String>) {
         val (report, identity) = if (isApk) {
             val converted = ApkExtensionConverter.convert(input, output)
             converted.report to """"kind":"apk","packageName":"${converted.manifest.packageName}",""" +
-                """"versionCode":${converted.manifest.versionCode}"""
+                """"versionCode":${converted.manifest.versionCode},"ireader":${converted.manifest.isIReaderExtension}"""
         } else {
             DexJarConverter.convert(input, output) to """"kind":"plugin""""
         }

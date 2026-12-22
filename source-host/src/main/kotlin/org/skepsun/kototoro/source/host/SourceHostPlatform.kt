@@ -50,3 +50,47 @@ class SourceHostRuntimes(
 ) : Closeable {
     override fun close() = owner.close()
 }
+
+/**
+ * Serves one plugin list with several runtimes, each owning the plugins its predicate accepts (parser plugins and
+ * IReader extensions, for example). Routes and metadata are merged in [parts] order. An update that changes the
+ * plugins of a single part goes to that part's [SourceHostRuntimes.update]; one that changes several asks the host
+ * for a full reopen. Closing closes every part, last first.
+ */
+fun combineSourceHostRuntimes(
+    plugins: List<SourceHostPlugin>,
+    parts: List<Pair<(SourceHostPlugin) -> Boolean, SourceHostRuntimes>>,
+): SourceHostRuntimes {
+    val applied = parts.map { (accepts, _) -> plugins.filter(accepts) }.toMutableList()
+    val lock = Any()
+    return SourceHostRuntimes(
+        routes = parts.flatMap { it.second.routes },
+        titles = { parts.fold(emptyMap()) { all, part -> all + part.second.titles() } },
+        sources = { parts.fold(emptyMap()) { all, part -> all + part.second.sources() } },
+        update = update@{ next, publish ->
+            synchronized(lock) {
+                val wanted = parts.map { (accepts, _) -> next.filter(accepts) }
+                val changed = wanted.indices.filter { wanted[it] != applied[it] }
+                when (changed.size) {
+                    0 -> { publish(); true }
+                    1 -> {
+                        val index = changed.single()
+                        val update = parts[index].second.update ?: return@update false
+                        update(wanted[index], publish).also { if (it) applied[index] = wanted[index] }
+                    }
+                    else -> false
+                }
+            }
+        },
+        activeSourceOwners = { parts.fold(emptyMap()) { all, part -> all + part.second.activeSourceOwners() } },
+        owner = java.io.Closeable {
+            var failure: Throwable? = null
+            for ((_, part) in parts.asReversed()) {
+                try { part.close() } catch (error: Throwable) {
+                    if (failure == null) failure = error else failure.addSuppressed(error)
+                }
+            }
+            failure?.let { throw it }
+        },
+    )
+}

@@ -22,6 +22,8 @@ import org.skepsun.kototoro.source.host.SourceHostPreferenceUiPlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimePlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimes
 import org.skepsun.kototoro.source.host.SourceImageStore
+import org.skepsun.kototoro.source.host.combineSourceHostRuntimes
+import org.skepsun.kototoro.source.ireader.IReaderHostRuntimes
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.KoinRegistrar
@@ -35,7 +37,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * iOS platform for the pinned Mobile API: Mihon / Tsundoku / Aniyomi extensions plus kototoro / kotatsu / UMA parser
- * JARs on one network client. Kototoro's native adapter supplies WebKit, ImageIO, CoreText and JavaScriptCore.
+ * JARs and IReader extensions on one network client. Kototoro's native adapter supplies WebKit, ImageIO, CoreText and JavaScriptCore.
  */
 class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatform {
     private var application: IosApplication? = null
@@ -124,13 +126,14 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         preferences: SourcePreferenceStore?,
     ): SourceHostRuntimes {
         check(!closed)
+        val parserPlugins = plugins.filterNot(IReaderHostRuntimes::accepts)
         val parsers = IosParserPlatform(
             requireNotNull(client) { "Initialize the platform before opening plugin runtimes" },
             requireNotNull(preferences) { "Parser plugins need persistent preferences" },
         )
         val registry = ParserPluginRegistry(parsers, catalogDirectory = parserCatalogs)
         try {
-            for (plugin in plugins) {
+            for (plugin in parserPlugins) {
                 val start = System.nanoTime()
                 registry.load(Path.of(plugin.path), plugin.id, plugin.sha256)
                 System.err.println("[source-host] plugin ${plugin.id}: ${(System.nanoTime() - start) / 1_000_000} ms")
@@ -141,7 +144,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         }
         val runtime = ParserSourceRuntime(registry, parsers, images,
             ebookAssets = (images as? org.skepsun.kototoro.source.host.FileSourceImageStore)?.directory)
-        return SourceHostRuntimes(
+        val parserRuntimes = SourceHostRuntimes(
             routes = listOf(RoutedSourceRuntime.Route(registry::owns, runtime)),
             titles = { registry.sources().associate { it.source.name to it.title } },
             sources = { registry.installed().associate { plugin -> plugin.id to plugin.sources.map { it.source } } },
@@ -149,6 +152,18 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
             update = { next, publish -> updatePlugins(registry, next, publish) },
             owner = registry,
         )
+        // IReader extensions share the client (cookies, Cloudflare, URLSession transport) with every other ecosystem.
+        val ireader = try {
+            IReaderHostRuntimes.open(plugins.filter(IReaderHostRuntimes::accepts), requireNotNull(client), preferences,
+                parserCatalogs?.resolveSibling("ireader-catalogs"))
+        } catch (failure: Throwable) {
+            try { parserRuntimes.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+            throw failure
+        }
+        return combineSourceHostRuntimes(plugins, listOf(
+            { plugin: SourceHostPlugin -> !IReaderHostRuntimes.accepts(plugin) } to parserRuntimes,
+            IReaderHostRuntimes::accepts to ireader,
+        ))
     }
 
     /**

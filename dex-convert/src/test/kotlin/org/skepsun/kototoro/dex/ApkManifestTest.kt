@@ -77,4 +77,13 @@ class ApkManifestTest {
         assertFalse(runCatching { ApkManifestReader.read(notAnApk) }.isSuccess)
         assertThrows<ApkManifestException> { ApkManifestReader.read(root.resolve("missing.apk")) }
     }
+
+    @Test
+    fun `IReader extensions are recognised by their uses-feature`() {
+        val ireader = ApkManifest("ireader.allnovelfull.en", 2, "1.2", null, setOf(IREADER_FEATURE),
+            mapOf("source.class" to ".AllNovelFull"))
+        assertTrue(ireader.isIReaderExtension)
+        assertTrue(ireader.toText().contains("""<uses-feature android:name="ireader"/>"""))
+        assertFalse(ApkManifestReader.read(apk()).isIReaderExtension)
+    }
 }

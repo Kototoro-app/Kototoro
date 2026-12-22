@@ -119,17 +119,27 @@ fun decodeLegacyExtensionIndex(bytes: ByteArray, repositoryName: String): Extens
         fun text(key: String) = row[key]?.jsonPrimitive?.contentOrNull.orEmpty()
         val packageName = text("pkg")
         val version = text("version")
+        val apk = text("apk")
+        // IReader indexes name icons after the APK file and describe their one source on the row itself.
+        val ireader = apk.startsWith("ireader-") && "sources" !in row
+        val name = text("name").replace(Regex("^(Aniyomi|Tachiyomi|Tsundoku|Mihon|IReader): "), "")
         ExtensionStoreIndex.Extension(
-            name = text("name").replace(Regex("^(Aniyomi|Tachiyomi|Tsundoku|Mihon): "), ""),
+            name = name,
             packageName = packageName,
-            resources = ExtensionStoreIndex.Resources(apkUrl = "apk/" + text("apk"), iconUrl = "icon/$packageName.png"),
+            resources = ExtensionStoreIndex.Resources(apkUrl = "apk/$apk",
+                iconUrl = if (ireader) "icon/" + apk.removeSuffix(".apk") + ".png" else "icon/$packageName.png"),
             extensionLib = version.substringBeforeLast('.', version),
             versionCode = text("code").toLongOrNull() ?: 0,
             versionName = version,
-            contentWarning = if (text("nsfw") == "1") ExtensionStoreIndex.ContentWarning.NSFW
+            contentWarning = if (text("nsfw") == "1" || text("nsfw") == "true") ExtensionStoreIndex.ContentWarning.NSFW
                 else ExtensionStoreIndex.ContentWarning.SAFE,
             artifactSha256 = text("sha256").takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) },
-            sources = row["sources"]?.jsonArray.orEmpty().map { source ->
+            sources = if (ireader) {
+                listOfNotNull(text("id").toLongOrNull()?.let { id ->
+                    ExtensionStoreIndex.Source(id = id, name = name, language = text("lang"), homeUrl = "",
+                        contentType = "NOVEL")
+                })
+            } else row["sources"]?.jsonArray.orEmpty().map { source ->
                 val fields = source.jsonObject
                 fun field(key: String) = fields[key]?.jsonPrimitive?.contentOrNull.orEmpty()
                 ExtensionStoreIndex.Source(
