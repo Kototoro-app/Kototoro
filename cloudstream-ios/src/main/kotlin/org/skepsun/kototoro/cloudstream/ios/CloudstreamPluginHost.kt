@@ -103,7 +103,11 @@ class CloudstreamPluginHost(
     private fun registry(): CloudstreamPluginRegistry = registry
         ?: CloudstreamPluginRegistry(cache, context, client, IosCloudstreamPlatform(challenges)).also { created ->
             // Behind Cloudstream's header scope, in front of the platform's Cloudflare interceptor.
-            app.baseClient = app.baseClient.newBuilder().apply { interceptors().add(1, challenges.interceptor) }.build()
+            // The event listener notes each call's source on the creating thread (NiceHttp enqueues its calls).
+            val base = app.baseClient
+            app.baseClient = base.newBuilder().apply { interceptors().add(1, challenges.interceptor) }
+                .eventListenerFactory(challenges.eventListenerFactory(base.eventListenerFactory))
+                .build()
             registry = created
             runtime = CloudstreamSourceRuntime(created, images, ::avPlayerPlays)
         }

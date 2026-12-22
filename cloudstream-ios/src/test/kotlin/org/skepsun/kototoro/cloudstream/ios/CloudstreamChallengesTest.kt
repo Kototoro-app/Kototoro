@@ -1,6 +1,11 @@
 package org.skepsun.kototoro.cloudstream.ios
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -18,6 +23,9 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.source.SourceChallengeException
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 class CloudstreamChallengesTest {
     /** A site behind Cloudflare: a managed challenge until the request carries the clearance cookie. */
@@ -114,5 +122,65 @@ class CloudstreamChallengesTest {
         // Source B saw no challenge of its own and returns an empty list: must not inherit source A's challenge.
         assertNull(challenges.since(markB, "CLOUDSTREAM_B"))
         assertEquals(server.url("/").toString().trimEnd('/'), challenges.since(markB, "CLOUDSTREAM_A")?.origin)
+    }
+
+    /** A client wired as Cloudstream's `app` client is on iOS; [threads] records where the interceptor ran. */
+    private fun appClient(challenges: CloudstreamChallenges, threads: MutableCollection<Thread>): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor { chain -> threads += Thread.currentThread(); chain.proceed(chain.request()) }
+            .addInterceptor(challenges.interceptor)
+            .eventListenerFactory(challenges.eventListenerFactory())
+            .build()
+
+    private suspend fun Call.await(): okhttp3.Response = suspendCancellableCoroutine { continuation ->
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
+            override fun onResponse(call: Call, response: okhttp3.Response) = continuation.resume(response)
+        })
+    }
+
+    @Test
+    fun `challenges of enqueued calls keep the source they were created for`() = runBlocking {
+        val challenges = CloudstreamChallenges()
+        val threads = ConcurrentLinkedQueue<Thread>()
+        val client = appClient(challenges, threads)
+        val mark = challenges.mark()
+        val caller = Thread.currentThread()
+        // Two sources at once: A meets the challenge on OkHttp's dispatcher thread, B only an ordinary page.
+        val a = async(challenges.sourceContext("CLOUDSTREAM_A")) {
+            client.newCall(Request.Builder().url(server.url("/series/a")).build()).await().close()
+        }
+        val b = async(challenges.sourceContext("CLOUDSTREAM_B")) {
+            client.newCall(Request.Builder().url(server.url("/series/b"))
+                .header("Cookie", "cf_clearance=cleared").build()).await().close()
+        }
+        a.await(); b.await()
+        assertEquals(true, threads.isNotEmpty() && threads.none { it === caller })
+        assertEquals(server.url("/").toString().trimEnd('/'), challenges.since(mark, "CLOUDSTREAM_A")?.origin)
+        assertNull(challenges.since(mark, "CLOUDSTREAM_B"))
+    }
+
+    @Test
+    fun `challenges of NiceHttp requests reach the source call that made them`() = runBlocking {
+        val challenges = CloudstreamChallenges()
+        val threads = ConcurrentLinkedQueue<Thread>()
+        val requests = com.lagradost.nicehttp.Requests(appClient(challenges, threads))
+        val mark = challenges.mark()
+        val code = withContext(challenges.sourceContext("CLOUDSTREAM_Nice")) {
+            requests.get(server.url("/series/nice").toString()).code
+        }
+        assertEquals(403, code)
+        assertEquals(true, threads.none { it === Thread.currentThread() })
+        assertEquals(server.url("/").toString().trimEnd('/'), challenges.since(mark, "CLOUDSTREAM_Nice")?.origin)
+        assertNull(challenges.since(mark, "CLOUDSTREAM_Other"))
+    }
+
+    @Test
+    fun `a challenge outside any source scope is still reported to a source call`() = runBlocking {
+        val challenges = CloudstreamChallenges()
+        val client = appClient(challenges, ConcurrentLinkedQueue())
+        val mark = challenges.mark()
+        client.newCall(Request.Builder().url(server.url("/series/unscoped")).build()).await().close()
+        assertEquals(server.url("/").toString().trimEnd('/'), challenges.since(mark, "CLOUDSTREAM_A")?.origin)
     }
 }

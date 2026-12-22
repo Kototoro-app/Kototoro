@@ -1,8 +1,10 @@
 package org.skepsun.kototoro.cloudstream.ios
 
 import kotlinx.coroutines.asContextElement
+import okhttp3.Call
 import okhttp3.Cookie
 import okhttp3.CookieJar
+import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -12,6 +14,8 @@ import org.skepsun.kototoro.cloudstream.runtime.CloudstreamPlatform
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamRequestScope
 import org.skepsun.kototoro.core.source.SourceChallengeException
 import java.io.IOException
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.atomic.AtomicLong
@@ -26,6 +30,11 @@ import kotlin.coroutines.CoroutineContext
  * nothing. [interceptor] sits in Cloudstream's `app` client in front of that interceptor and notes each challenge, and
  * also challenge responses no interceptor turned into failures (`cf-mitigated: challenge`, or a Cloudflare 403/503).
  * A call that then ends empty or failed reports the first challenge noted since it started ([since]).
+ *
+ * Each challenge carries the source whose plugin call made the request. NiceHttp (Cloudstream's `app`) sends with
+ * `Call.enqueue`, so [interceptor] runs on OkHttp's dispatcher threads where the coroutine's source scope is not set;
+ * [eventListenerFactory] notes the source when the call is created, on the caller's thread, and the interceptor reads
+ * it back from `chain.call()`.
  */
 class CloudstreamChallenges {
     private data class ChallengeEntry(val seq: Long, val url: String, val userAgent: String?, val sourceName: String?)
@@ -35,6 +44,8 @@ class CloudstreamChallenges {
     private val bySource = ConcurrentHashMap<String, String>()
     private val userAgents = ConcurrentHashMap<String, String>()
     private val activeSource = ThreadLocal<String?>()
+    /** The source each live call was created for; weak, so finished calls drop out with their `Call`. */
+    private val callSources = Collections.synchronizedMap(WeakHashMap<Call, String>())
 
     /** Coroutine context element tagging requests made on behalf of [sourceName] for challenge isolation. */
     fun sourceContext(sourceName: String?): CoroutineContext = activeSource.asContextElement(sourceName)
@@ -46,10 +57,27 @@ class CloudstreamChallenges {
      * The first challenge noted after [mark], or null. When [sourceName] is given, only challenges tagged with that
      * source match so concurrent searches across sources never contaminate one another.
      */
-    fun since(mark: Long, sourceName: String? = null): SourceChallengeException? =
-        seen.firstOrNull { entry ->
-            entry.seq > mark && (sourceName == null || entry.sourceName == sourceName)
-        }?.let { SourceChallengeException(it.url) }
+    fun since(mark: Long, sourceName: String? = null): SourceChallengeException? {
+        val after = seen.filter { it.seq > mark }
+        if (sourceName == null) return after.firstOrNull()?.let { SourceChallengeException(it.url) }
+        // The source's own challenge first; a request no source was bound to (made outside any plugin scope) is
+        // still reported rather than lost, but another source's challenge never is.
+        val entry = after.firstOrNull { it.sourceName == sourceName } ?: after.firstOrNull { it.sourceName == null }
+        return entry?.let { SourceChallengeException(it.url) }
+    }
+
+    /**
+     * Wraps [delegate] to note, when a call is created (on the thread that creates it, inside the plugin call's source
+     * scope), which source it is made for; install it on Cloudstream's `app` client with [interceptor].
+     */
+    fun eventListenerFactory(delegate: EventListener.Factory? = null): EventListener.Factory =
+        EventListener.Factory { call ->
+            currentSourceName()?.let { callSources[call] = it }
+            delegate?.create(call) ?: EventListener.NONE
+        }
+
+    /** The source [call] was created for, when it was created inside a source scope. */
+    internal fun sourceOf(call: Call): String? = callSources[call]
 
     /** Notes a challenge at [url], whose request carried [userAgent] (Cloudflare binds its clearance to it). */
     fun record(url: String, userAgent: String?, sourceName: String? = currentSourceName()) {
@@ -80,13 +108,17 @@ class CloudstreamChallenges {
 
     val interceptor = Interceptor { chain ->
         val request = chain.request()
+        // Async calls run here on a dispatcher thread: the source noted at creation, else the current scope's.
+        val sourceName = sourceOf(chain.call()) ?: currentSourceName()
         val response = try {
             chain.proceed(request)
         } catch (error: IOException) {
-            if (find(error) != null) record(request.url.toString(), request.header("User-Agent"))
+            if (find(error) != null) record(request.url.toString(), request.header("User-Agent"), sourceName)
             throw error
         }
-        if (isChallenge(response)) record(response.request.url.toString(), response.request.header("User-Agent"))
+        if (isChallenge(response)) {
+            record(response.request.url.toString(), response.request.header("User-Agent"), sourceName)
+        }
         response
     }
 
