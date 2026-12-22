@@ -106,6 +106,36 @@ class ReaderSettingsProducerDirectionTest {
     }
 
     @Test
+    fun `model and OCR quality update the open reader independently`() = runBlocking<Unit> {
+        val repository = mockk<ContentDataRepository> {
+            every { observeColorFilter(any()) } returns flowOf(null)
+        }
+        val producer = ReaderSettings.Producer(flowOf(1L), AppSettings(context), repository)
+        val keepAlive = launch { producer.collect {} }
+        try {
+            withTimeout(5.seconds) {
+                listenerRegistered.await()
+                isPagesNumbersPref = true
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_PAGES_NUMBERS)
+                producer.first { it.isPagesNumbersEnabled }
+
+                val modelKey = AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID
+                every { preferences.getString(modelKey, any()) } returns "nllb_rtranslator_2_0_0"
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, modelKey)
+                val selected = producer.first { it.translationOnnxModelId == "nllb_rtranslator_2_0_0" }
+
+                val qualityKey = AppSettings.KEY_READER_TRANSLATION_OCR_QUALITY
+                every { preferences.getString(qualityKey, any()) } returns "DETAILED"
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, qualityKey)
+                val detailed = producer.first { it.translationOcrDetectionMaxSide == 2048 }
+                (selected.translationContentSignature() == detailed.translationContentSignature()) shouldBe false
+            }
+        } finally {
+            keepAlive.cancel()
+        }
+    }
+
+    @Test
     fun `flipping the direction preference reaches reader settings while the reader is open`() = runBlocking {
         val repository = mockk<ContentDataRepository> {
             every { observeColorFilter(any()) } returns flowOf(null)

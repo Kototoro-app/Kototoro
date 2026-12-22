@@ -1,0 +1,19 @@
+<resources>
+    <string name="translation_lettering">譯文樣式</string>
+    <string name="translation_lettering_sample">一起出發吧！</string>
+    <string name="translation_lettering_bold">粗體</string>
+    <string name="translation_lettering_ink">文字顏色</string>
+    <string name="translation_lettering_align">對齊方式</string>
+    <string-array name="translation_lettering_inks">
+        <item>自動</item>
+        <item>藍色</item>
+        <item>紅色</item>
+        <item>綠色</item>
+    </string-array>
+    <string-array name="translation_lettering_alignments">
+        <item>自動</item>
+        <item>起始端</item>
+        <item>置中</item>
+        <item>末端</item>
+    </string-array>
+</resources>

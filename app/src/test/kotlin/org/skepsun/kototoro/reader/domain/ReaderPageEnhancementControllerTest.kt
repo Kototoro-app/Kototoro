@@ -92,7 +92,7 @@ class ReaderPageEnhancementControllerTest {
         afterSignature shouldNotBe beforeSignature
 
         controller.preparePage(page, sourceUri) { error("must not convert $it") }
-        controller.scheduleTranslation(page, sourceUri, this) {}
+        controller.scheduleTranslation(page, this, source = { sourceUri }) {}
         advanceUntilIdle()
         controller.retranslateBubble(page.id, 0, "orig", "corrected") shouldBe true
 
@@ -116,7 +116,7 @@ class ReaderPageEnhancementControllerTest {
         requests.size shouldBe 1
         requests.single().consentKey shouldBe "CUSTOM|translation.invalid"
 
-        controller.scheduleTranslation(page, sourceUri, this) {}
+        controller.scheduleTranslation(page, this, source = { sourceUri }) {}
         advanceUntilIdle()
         coVerify(exactly = 0) { translationProcessor.process(any(), any(), any(), any(), any()) }
         collectJob.cancel()
@@ -144,7 +144,7 @@ class ReaderPageEnhancementControllerTest {
         requests.single().normalizedHost shouldBe "new-host.example"
         requests.single().consentKey shouldBe "CUSTOM|new-host.example"
 
-        controller.scheduleTranslation(page, sourceUri, this) {}
+        controller.scheduleTranslation(page, this, source = { sourceUri }) {}
         advanceUntilIdle()
         coVerify(exactly = 0) { translationProcessor.process(any(), any(), any(), any(), any()) }
         collectJob.cancel()
@@ -164,11 +164,52 @@ class ReaderPageEnhancementControllerTest {
         prepared.shouldScheduleTranslation shouldBe true
         requests.size shouldBe 0
 
-        controller.scheduleTranslation(page, sourceUri, this) {}
+        controller.scheduleTranslation(page, this, source = { sourceUri }) {}
         advanceUntilIdle()
         coVerify(exactly = 1) { translationProcessor.process(page, sourceUri, any(), any(), any()) }
         requests.size shouldBe 0
         collectJob.cancel()
+    }
+
+    @Test
+    fun `explicit translation refresh reuses supplied source and requests new text`() = runTest {
+        val original = uri("file")
+        val rendered = uri("file")
+        every { translationProcessor.clearPageCaches(page.id) } returns Unit
+        coEvery { translationProcessor.process(page, original, any(), any(), any(), true) } returns rendered
+        var updates = 0
+        controller.scheduleTranslation(page, this, forceRefresh = true, source = { original }) { updates++ }?.join()
+        updates shouldBe 1
+        coVerify(exactly = 1) { translationProcessor.process(page, original, false, any(), null, true) }
+    }
+
+    @Test
+    fun `refresh does not fetch original before consent`() = runTest {
+        consentedEndpoints = emptySet()
+        var loaded = false
+        controller.scheduleTranslation(page, this, forceRefresh = true, source = {
+            loaded = true
+            uri("file")
+        }) {} shouldBe null
+        loaded shouldBe false
+    }
+
+    @Test
+    fun `replacing a running translation keeps the new job registered and only publishes its result`() = runTest {
+        val original = uri("file")
+        val rendered = uri("file")
+        every { translationProcessor.clearPageCaches(page.id) } returns Unit
+        coEvery { translationProcessor.process(page, original, false, any(), null, true) } returns rendered
+        var updates = 0
+        val first = controller.scheduleTranslation(page, this, source = { kotlinx.coroutines.awaitCancellation() }) {
+            updates++
+        }
+        advanceUntilIdle()
+        val replacement = controller.scheduleTranslation(page, this, true, { original }) { updates++ }
+        controller.scheduleTranslation(page, this, source = { original }) { updates++ } shouldBe replacement
+        advanceUntilIdle()
+        first?.isCancelled shouldBe true
+        updates shouldBe 1
     }
 
     private fun uri(scheme: String) = mockk<Uri> {

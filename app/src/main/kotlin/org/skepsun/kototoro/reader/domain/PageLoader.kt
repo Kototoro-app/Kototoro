@@ -118,6 +118,8 @@ class PageLoader @Inject constructor(
     )
 
     private val tasks = LongSparseArray<PageTaskRecord>()
+    // Display changes should not resolve a fresh signed URL while the original file is still available.
+    private val originalFiles = androidx.collection.LruCache<Long, Uri>(128)
     private val downloadPermits = PriorityPermitPool(settings.readerThreads)
     private val convertLock = Mutex()
     private val prefetchLock = Mutex()
@@ -324,6 +326,21 @@ class PageLoader @Inject constructor(
         }
     }
 
+    /** Process one page at a time, keeping its current image visible until the replacement is ready. */
+    suspend fun retranslate(page: ContentPage) = coroutineScope {
+        enhancementController.scheduleTranslation(
+            page = page,
+            scope = this,
+            forceRefresh = true,
+            source = {
+                val original = loadOriginalPage(page, force = false)
+                if (original.isZipUri() || original.isContentZipUri()) convertBimap(original) else original
+            },
+        ) {
+            synchronized(tasks) { tasks.remove(page.taskKey()) }
+        }?.join()
+    }
+
     /** Loads the cached source image without reader translation or super-resolution stages. */
     suspend fun loadOriginalPage(page: ContentPage, force: Boolean): Uri {
         return loadOriginalPageImpl(
@@ -445,6 +462,7 @@ class PageLoader @Inject constructor(
         prefetchLock.withLock { prefetchQueue.clear() }
         synchronized(tasks) {
             tasks.clear()
+            originalFiles.evictAll()
         }
         enhancementController.cancelAllTranslationTasks()
         // Cancel and join every in-flight load before releasing the engines: releasing under a running
@@ -615,7 +633,7 @@ class PageLoader @Inject constructor(
             Log.d("ReaderTranslate", "PageLoader debug: scheduling translation for page=${page.id} (show=${settings.isReaderTranslationShowTranslated})")
             enhancementController.scheduleTranslation(
                 page = page,
-                sourceUri = preparedPage.translationSourceUri,
+                source = { preparedPage.translationSourceUri },
                 scope = loaderScope,
             ) {
                 synchronized(tasks) {
@@ -634,6 +652,12 @@ class PageLoader @Inject constructor(
         pageUrlOverride: String?,
         ticket: PriorityPermitPool.Ticket,
     ): Uri {
+        val key = page.taskKey()
+        if (skipCache || pageUrlOverride != null) {
+            originalFiles.remove(key)
+        } else {
+            originalFiles[key]?.takeIf { it.isExistingNonEmptyTarget() }?.let { return it }
+        }
         if (isPrefetch) {
             downloadSlowdownDispatcher.delay(page.source)
         }
@@ -733,6 +757,7 @@ class PageLoader @Inject constructor(
                         }
                     }
                 }
+                if (sourceUri.isFileUri() && pageUrlOverride == null) originalFiles.put(key, sourceUri)
                 sourceUri
             }
         } finally {

@@ -4,6 +4,9 @@ import android.net.Uri
 import android.util.Log
 import androidx.collection.LongSparseArray
 import dagger.hilt.android.scopes.ActivityRetainedScoped
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +22,7 @@ import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDeci
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequest
 import org.skepsun.kototoro.reader.translate.domain.evaluateRemoteTranslationConsent
+import org.skepsun.kototoro.reader.translate.domain.readerRenderSignature
 import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderOcrLanguage
 import javax.inject.Inject
 
@@ -68,6 +72,8 @@ class ReaderPageEnhancementController @Inject constructor(
             append(settings.readerTranslationSourceLanguage)
             append('|')
             append(settings.readerTranslationTargetLanguage)
+            append('|')
+            append(settings.readerRenderSignature)
             append('|')
             append(settings.readerTranslationOcrEngine.name)
             append('|')
@@ -219,52 +225,60 @@ class ReaderPageEnhancementController @Inject constructor(
 
     fun scheduleTranslation(
         page: ContentPage,
-        sourceUri: Uri,
         scope: CoroutineScope,
+        forceRefresh: Boolean = false,
+        source: suspend () -> Uri,
         onRendered: () -> Unit,
-    ) {
+    ): Job? {
         val consentDecision = evaluateMangaConsent()
         if (consentDecision is RemoteTranslationConsentDecision.RequiresConsent) {
-            Log.d("ReaderTranslate", "schedule skip consent required page=${page.id}")
             emitState(page.id, TranslationLayerState.IDLE)
             remoteConsentRequiredUpdates.tryEmit(consentDecision.request)
-            return
+            return null
         }
-        synchronized(translationLock) {
+        val job = synchronized(translationLock) {
             val existing = translationJobs[page.id]
-            if (existing?.isActive == true) {
-                Log.d("ReaderTranslate", "schedule skip active job page=${page.id}")
-                return
-            }
-            emitState(page.id, TranslationLayerState.GENERATING)
-            translationJobs.put(page.id, scope.launch {
-                Log.d("ReaderTranslate", "translation job start page=${page.id}")
-                val translated = runCatching {
+            if (existing != null && !existing.isCompleted && !existing.isCancelled && !forceRefresh) return existing
+            existing?.cancel()
+            scope.launch(start = CoroutineStart.LAZY) {
+                emitState(page.id, TranslationLayerState.GENERATING)
+                val success = try {
+                    val uri = source()
+                    ensureActive()
+                    if (forceRefresh) translationProcessor.clearPageCaches(page.id)
                     translationProcessor.process(
                         page = page,
-                        sourceUri = sourceUri,
+                        sourceUri = uri,
+                        forceRefresh = forceRefresh,
                         autoRecognizerLanguage = resolveAutoRecognizerLanguage(),
                         bookKey = bookKey,
-                    )
-                }.onFailure {
-                    Log.d("ReaderTranslate", "translation job exception page=${page.id} err=${it.javaClass.simpleName}: ${it.message.orEmpty()}")
-                    it.printStackTraceDebug()
-                }.getOrDefault(sourceUri)
-                if (translated != sourceUri) {
-                    Log.d("ReaderTranslate", "translation job ready page=${page.id}")
-                    emitState(page.id, TranslationLayerState.READY, producedNewImage = true)
+                    ) != uri
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.printStackTraceDebug()
+                    false
+                }
+                ensureActive()
+                if (success) {
                     onRendered()
+                    emitState(page.id, TranslationLayerState.READY, producedNewImage = true)
                     translationUpdates.tryEmit(page.id)
                 } else {
-                    Log.d("ReaderTranslate", "translation job failed page=${page.id}")
                     emitState(page.id, TranslationLayerState.FAILED)
                 }
-                synchronized(translationLock) {
-                    translationJobs.remove(page.id)
-                    Log.d("ReaderTranslate", "translation job removed page=${page.id}")
-                }
-            })
+            }.also { translationJobs.put(page.id, it) }
         }
+        job.invokeOnCompletion { cause ->
+            synchronized(translationLock) {
+                if (translationJobs[page.id] === job) {
+                    translationJobs.remove(page.id)
+                    if (cause is CancellationException) emitState(page.id, TranslationLayerState.IDLE)
+                }
+            }
+        }
+        job.start()
+        return job
     }
 
     private fun evaluateMangaConsent(): RemoteTranslationConsentDecision = settings.evaluateRemoteTranslationConsent(
@@ -280,14 +294,6 @@ class ReaderPageEnhancementController @Inject constructor(
         )
     }
 
-    fun invalidateTranslationTask(pageId: Long) {
-        synchronized(translationLock) {
-            translationJobs[pageId]?.cancel()
-            translationJobs.remove(pageId)
-        }
-        emitState(pageId, TranslationLayerState.IDLE)
-    }
-
     fun cancelAllTranslationTasks() {
         synchronized(translationLock) {
             for (i in 0 until translationJobs.size()) {
@@ -295,10 +301,6 @@ class ReaderPageEnhancementController @Inject constructor(
             }
             translationJobs.clear()
         }
-    }
-
-    suspend fun invalidateTranslationCacheForPage(pageId: Long) {
-        translationProcessor.clearPageCaches(pageId)
     }
 
     suspend fun invalidateTranslationCaches() {

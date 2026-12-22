@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.translate.domain
 
+import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
@@ -109,6 +110,7 @@ internal class ReaderTranslationCoordinator(
         charBudgetPerBatch: Int = Int.MAX_VALUE,
         useCache: Boolean = true,
         promptOptions: OpenAiPromptOptions? = null,
+        forceRefresh: Boolean = false,
     ): Map<String, String> {
         if (texts.isEmpty()) return emptyMap()
         val uniqueTexts = texts.distinct()
@@ -129,7 +131,7 @@ internal class ReaderTranslationCoordinator(
 
         for (text in uniqueTexts) {
             val key = cacheKey(text)
-            val cached = if (useCache) textCache[key] else null
+            val cached = if (useCache && !forceRefresh) textCache[key] else null
             if (!cached.isNullOrBlank()) {
                 val sanitized = sanitizeTranslation(cached)
                 if (sanitized.isNotBlank()) {
@@ -164,7 +166,10 @@ internal class ReaderTranslationCoordinator(
         val mode = settings.readerTranslationMode
         val onnxModelId = settings.readerTranslationOnnxModelId.trim()
         android.util.Log.d("ReaderTranslationCoordinator", "translateBlocksCached: mode=$mode, onnxModelId='$onnxModelId', misses.size=${misses.size}")
-        if (mode != ReaderTranslationMode.API_ONLY && onnxModelId.isNotBlank()) {
+        val model = OfflineTranslationModel.find(onnxModelId)
+        if (mode != ReaderTranslationMode.API_ONLY && model != null &&
+            model.supports(resolvedSourceLang) && model.supports(targetLang)
+        ) {
             val needOnnx = misses.filter { translated[it].isNullOrBlank() }
             android.util.Log.d("ReaderTranslationCoordinator", "translateBlocksCached: calling ONNX for ${needOnnx.size} texts")
             if (needOnnx.isNotEmpty()) {

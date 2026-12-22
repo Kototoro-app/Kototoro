@@ -45,6 +45,7 @@ fun TranslationSettingsRoute(
     TranslationSettingsScreen(
         settings = settings,
         onOcrModeChange = ::selectOcrMode,
+        offlineModels = { OfflineTranslationModels(settings, onnxModelManager) },
         onOpenOcrModels = onOpenOcrModels,
         onOpenApiSettings = onOpenApiSettings,
     )

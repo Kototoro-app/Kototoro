@@ -475,79 +475,50 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    private var retranslationJob: Job? = null
+
     fun retranslateCurrent() {
-        launchJob(Dispatchers.Default) {
-            val page = getCurrentPage() ?: return@launchJob
-            pageLoader.invalidateTask(page)
-            enhancementController.invalidateTranslationTask(page.id)
-            enhancementController.invalidateTranslationCacheForPage(page.id)
-            markPageForReload(page.id)
-            rebuildPages()
-            onShowToast.call(R.string.reader_translation_retranslate_started)
-        }
+        val page = getCurrentPage() ?: return
+        retranslate(listOf(page), R.string.reader_translation_retranslate_started)
     }
 
     fun retranslateFailedInCurrentChapter() {
-        launchJob(Dispatchers.Default) {
-            val pages = getCurrentChapterPages().orEmpty()
-            if (pages.isEmpty()) return@launchJob
-            var retries = 0
-            pages.forEach { page ->
-                if (translationStateByPageId[page.id] == TranslationLayerState.FAILED) {
-                    pageLoader.invalidateTask(page)
-                    enhancementController.invalidateTranslationTask(page.id)
-                    enhancementController.invalidateTranslationCacheForPage(page.id)
-                    markPageForReload(page.id)
-                    retries++
-                }
-            }
-            if (retries == 0) {
-                onShowToast.call(R.string.reader_translation_retry_failed_none)
-                return@launchJob
-            }
-            rebuildPages()
-            onShowToast.call(R.string.reader_translation_retry_failed_started)
+        val failed = getCurrentChapterPages().orEmpty().filter {
+            translationStateByPageId[it.id] == TranslationLayerState.FAILED
         }
+        if (failed.isEmpty()) {
+            onShowToast.call(R.string.reader_translation_retry_failed_none)
+            return
+        }
+        retranslate(failed, R.string.reader_translation_retry_failed_started)
     }
 
     fun retranslateCurrentChapter() {
-        launchJob(Dispatchers.Default) {
-            val chapterPages = getCurrentChapterPages().orEmpty()
-            if (chapterPages.isEmpty()) return@launchJob
-            chapterPages.forEach { page ->
-                pageLoader.invalidateTask(page)
-                enhancementController.invalidateTranslationTask(page.id)
-                enhancementController.invalidateTranslationCacheForPage(page.id)
-                markPageForReload(page.id)
+        retranslate(getCurrentChapterPages().orEmpty(), R.string.reader_translation_retranslate_chapter_started)
+    }
+
+    private fun retranslate(pages: List<ContentPage>, message: Int) {
+        if (pages.isEmpty()) return
+        val previous = retranslationJob
+        retranslationJob = launchJob(Dispatchers.IO) {
+            previous?.cancelAndJoin()
+            onShowToast.call(message)
+            for (page in pages) {
+                ensureActive()
+                if (!settings.isReaderTranslationEnabled || !settings.isRemoteTranslationAllowed(isNovel = false)) break
+                pageLoader.retranslate(page)
             }
-            rebuildPages()
-            onShowToast.call(R.string.reader_translation_retranslate_chapter_started)
         }
     }
 
     fun cancelTranslationTasks() {
+        retranslationJob?.cancel()
         enhancementController.cancelAllTranslationTasks()
     }
 
     fun retryTranslationForPage(pageId: Long) {
-        launchJob(Dispatchers.Default) {
-            if (!settings.isRemoteTranslationAllowed(isNovel = false)) {
-                return@launchJob
-            }
-            val page = getCurrentChapterPages().orEmpty().firstOrNull { it.id == pageId }
-            if (page != null) {
-                pageLoader.invalidateTask(page)
-            } else {
-                pageLoader.invalidateTask(pageId)
-            }
-            enhancementController.invalidateTranslationTask(pageId)
-            enhancementController.invalidateTranslationCacheForPage(pageId)
-            markPageForReload(pageId)
-            val currentPageId = getCurrentPage()?.id
-            if (currentPageId == pageId) {
-                rebuildPages()
-            }
-        }
+        val page = getCurrentChapterPages().orEmpty().firstOrNull { it.id == pageId } ?: return
+        retranslate(listOf(page), R.string.reader_translation_retranslate_started)
     }
 
     internal suspend fun editableBubbleTexts(pageId: Long): List<String> = enhancementController.editableBubbleTexts(pageId)

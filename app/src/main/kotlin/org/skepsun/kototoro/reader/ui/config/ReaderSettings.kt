@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.core.parser.ContentDataRepository
+import org.skepsun.kototoro.reader.translate.domain.readerRenderSignature
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.prefs.ReaderMode
@@ -122,7 +123,7 @@ data class ReaderSettings(
         translationBubbleGroupingTuning = settings.readerTranslationBubbleGroupingTuning,
         isTranslationBubbleGroupingEnabled = settings.isReaderTranslationBubbleGroupingEnabled,
         translationOverlayCompactness = settings.readerTranslationOverlayCompactness,
-        translationRenderStyle = settings.readerTranslationRenderStyle,
+        translationRenderStyle = settings.readerRenderSignature,
         translationPaddleModelPath = settings.readerTranslationPaddleModelPath,
         translationPaddleOfficialModelId = settings.readerTranslationPaddleOfficialModelId,
         translationPaddleDetModelId = settings.readerTranslationPaddleDetModelId,
@@ -344,10 +345,15 @@ data class ReaderSettings(
             AppSettings.KEY_READER_CROP,
             AppSettings.KEY_READER_DOUBLE_COVER_PAGE,
             AppSettings.KEY_READER_TRANSLATION_ENABLED,
+            AppSettings.KEY_READER_TRANSLATION_RENDER_STYLE,
+            org.skepsun.kototoro.reader.translate.domain.ReaderLettering.KEY,
             AppSettings.KEY_READER_TRANSLATION_SHOW_TRANSLATED,
             AppSettings.KEY_READER_TRANSLATION_SOURCE_LANG,
             AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
             AppSettings.KEY_READER_TRANSLATION_OCR_ENGINE,
+            AppSettings.KEY_READER_TRANSLATION_OCR_MODE,
+            AppSettings.KEY_READER_TRANSLATION_OCR_QUALITY,
+            AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID,
             AppSettings.KEY_READER_TRANSLATION_MODE,
             AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET,
             AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT,

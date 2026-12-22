@@ -578,11 +578,11 @@ class ReaderActivity :
                         composeReaderController.updateOptions { copy(translationOcrMode = mode) }
                     },
                     onTranslationLanguageActions = ::showTranslationLanguageQuickActions,
-                    onRetranslatePage = { runWithRemoteTranslationConsent(viewModel::retranslateCurrent) },
+                    onRetranslatePage = { runRetranslation(viewModel::retranslateCurrent) },
                     onRetryFailedTranslations = {
-                        runWithRemoteTranslationConsent(viewModel::retranslateFailedInCurrentChapter)
+                        runRetranslation(viewModel::retranslateFailedInCurrentChapter)
                     },
-                    onRetranslateChapter = { runWithRemoteTranslationConsent(viewModel::retranslateCurrentChapter) },
+                    onRetranslateChapter = { runRetranslation(viewModel::retranslateCurrentChapter) },
                 ),
                 chapterPanel = ReaderChapterPanelCallbacks(
                     onTabSelected = { tabId -> composeReaderController.selectChaptersTab(tabId) },
@@ -868,6 +868,16 @@ class ReaderActivity :
         }
         viewModel.isZoomControlsEnabled.observe(this) {
             composeReaderController.setZoomVisible(it)
+        }
+        // Apply changes once on return from settings, without translating intermediate provider edits.
+        var previousRecipe: String? = null
+        viewModel.readerSettingsProducer.observe(this, Lifecycle.State.STARTED) { reader ->
+            val recipe = if (reader.isTranslationEnabled) reader.translationContentSignature() else null
+            if (previousRecipe != null && previousRecipe != recipe) {
+                viewModel.cancelTranslationTasks()
+                if (recipe != null) viewModel.refreshTranslationDisplay()
+            }
+            previousRecipe = recipe
         }
         settings.observeAsFlow(AppSettings.KEY_READER_TRANSLATION_ENABLED) {
             isReaderTranslationEnabled
@@ -1717,6 +1727,17 @@ class ReaderActivity :
         updateTranslationToggleButton()
         if (showLongPressHint) {
             composeReaderController.showMessage(getString(R.string.reader_translation_long_press_hint), 2500L)
+        }
+    }
+
+    private fun runRetranslation(action: () -> Unit) {
+        if (!viewModel.hasTranslationEngineConfigured() || viewModel.isTranslationBypassedForCurrentContent()) {
+            toggleTranslationLayer()
+            return
+        }
+        runWithRemoteTranslationConsent {
+            if (!settings.isReaderTranslationEnabled) enableTranslationLayerNow(showLongPressHint = false)
+            action()
         }
     }
 

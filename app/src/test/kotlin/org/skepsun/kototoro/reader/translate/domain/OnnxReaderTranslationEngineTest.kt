@@ -1,0 +1,36 @@
+package org.skepsun.kototoro.reader.translate.domain
+
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
+
+class OnnxReaderTranslationEngineTest {
+    @Test
+    fun `NLLB keeps Hugging Face ids and adds only source and end tokens`() {
+        val encoded = longArrayOf(4L, 299L, 256000L)
+        assertArrayEquals(
+            longArrayOf(256047L, 4L, 299L, 256000L, 2L),
+            OnnxReaderTranslationEngine.nllbInputIds(256047L, encoded),
+        )
+        val model = requireNotNull(OnnxOfficialModelCatalog.findById("nllb_rtranslator_2_0_0"))
+        assertEquals(listOf("tokenizer.json"), model.files.map { it.fileName }.filterNot { it.endsWith(".onnx") })
+    }
+
+    @Test
+    fun `NLLB maps regional tags to the requested script`() {
+        mapOf(
+            "ar-SA" to "arb_Arab",
+            "bn" to "ben_Beng",
+            "hi-IN" to "hin_Deva",
+            "id_ID" to "ind_Latn",
+            "th" to "tha_Thai",
+            "zh-Hant" to "zho_Hant",
+            "zh-CN" to "zho_Hans",
+        ).forEach { (tag, expected) ->
+            assertEquals(expected, OnnxReaderTranslationEngine.nllbLanguageCode(tag))
+        }
+        assertNull(OnnxReaderTranslationEngine.nllbLanguageCode("unknown"))
+    }
+}

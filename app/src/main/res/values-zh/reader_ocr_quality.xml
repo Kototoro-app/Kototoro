@@ -1,0 +1,6 @@
+<resources>
+    <string name="reader_ocr_quality">文字识别精度</string>
+    <string name="reader_ocr_fast">快速</string>
+    <string name="reader_ocr_balanced">均衡</string>
+    <string name="reader_ocr_detailed">小字优先</string>
+</resources>

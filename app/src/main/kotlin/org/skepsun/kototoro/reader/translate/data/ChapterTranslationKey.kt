@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.reader.translate.data
 
+import org.skepsun.kototoro.reader.translate.domain.readerRenderSignature
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import java.security.MessageDigest
 
 /**
@@ -150,14 +152,14 @@ fun AppSettings.toChapterTranslationRecipe(
     ocrRecognitionMaxWidth = readerTranslationOcrRecognitionMaxWidth,
     ocrRecognitionBatchSize = readerTranslationOcrRecognitionBatchSize,
     backendPreset = readerTranslationApiProviderPreset,
-    backendEndpoint = readerTranslationApiEndpoint,
+    backendEndpoint = if (readerTranslationMode == ReaderTranslationMode.API_ONLY) readerTranslationApiEndpoint else "",
     backendModel = readerTranslationApiModel,
-    backendOnnxModel = readerTranslationOnnxModelId,
+    backendOnnxModel = if (readerTranslationMode == ReaderTranslationMode.API_ONLY) "" else readerTranslationOnnxModelId,
     isBubbleDetectorEnabled = isReaderTranslationBubbleDetectorEnabled,
     isBubbleGroupingEnabled = isReaderTranslationBubbleGroupingEnabled,
     bubbleGroupingTuning = readerTranslationBubbleGroupingTuning,
     isQualityFilterEnabled = isReaderTranslationQualityFilterEnabled,
-    renderStyle = readerTranslationRenderStyle,
+    renderStyle = readerRenderSignature,
     overlayCompactness = readerTranslationOverlayCompactness,
     sourceLang = sourceLang,
     targetLang = targetLang,

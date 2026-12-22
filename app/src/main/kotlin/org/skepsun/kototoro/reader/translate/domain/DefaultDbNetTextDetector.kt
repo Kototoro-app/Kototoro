@@ -29,6 +29,7 @@ import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
 import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
@@ -106,7 +107,9 @@ class DefaultDbNetTextDetector @Inject constructor(
         val currentRuntime = ensureRuntime(model.id) ?: return emptyList()
         return inferenceLock.withLock {
             val startedAt = SystemClock.elapsedRealtime()
-            val detectSize = resolveAdaptiveDetectionSize(
+            val detectSize = if (settings.readerTranslationOcrQuality == ReaderOcrQuality.DETAILED) {
+                settings.readerTranslationOcrDetectionMaxSide
+            } else resolveAdaptiveDetectionSize(
                 width = bitmap.width,
                 height = bitmap.height,
                 requestedSize = settings.readerTranslationOcrDetectionMaxSide,
