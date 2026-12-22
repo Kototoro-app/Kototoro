@@ -36,4 +36,9 @@ data class SourcePreferenceScreen(val source: SourceRef, val revision: String, v
 enum class SourcePreferenceUpdateStatus { ACCEPTED, REJECTED, PERSISTENCE_FAILED }
 
 @Serializable
-data class SourcePreferenceUpdate(val status: SourcePreferenceUpdateStatus, val screen: SourcePreferenceScreen)
+data class SourcePreferenceUpdate(
+    val status: SourcePreferenceUpdateStatus,
+    val screen: SourcePreferenceScreen,
+    /** Optional feedback shown after an action succeeds (for example a Legado login script's result). */
+    val message: String? = null,
+)

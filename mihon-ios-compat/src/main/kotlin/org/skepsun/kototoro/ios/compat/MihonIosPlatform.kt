@@ -144,7 +144,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         val runtime = ParserSourceRuntime(registry, parsers, images,
             ebookAssets = (images as? org.skepsun.kototoro.source.host.FileSourceImageStore)?.directory)
         val books = legado ?: (preferences as? FileSourcePreferenceStore)?.let { store ->
-            IosLegadoSources(parsers.httpClient, store.directory.parent, store) { parsers.defaultUserAgent }
+            IosLegadoSources(parsers.httpClient, store.directory.parent, store, { parsers.defaultUserAgent }, application)
         }?.also { legado = it }
         return SourceHostRuntimes(
             routes = listOfNotNull(RoutedSourceRuntime.Route(registry::owns, runtime), books?.route),

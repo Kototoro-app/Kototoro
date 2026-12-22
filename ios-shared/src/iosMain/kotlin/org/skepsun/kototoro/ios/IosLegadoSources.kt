@@ -53,7 +53,7 @@ class IosLegadoSources internal constructor(
         val imported = LegadoSourceCatalog.read(text.trim().removePrefix("\uFEFF"), includeManga = true)
             ?: throw IllegalArgumentException(localized("这不是阅读（Legado）书源 JSON"))
         if (imported.sources.isEmpty()) {
-            throw IllegalArgumentException(localized("没有可用的书源（跳过 %@ 个音频或无网址的书源）", imported.skipped))
+            throw IllegalArgumentException(localized("没有可用的书源（跳过 %@ 个音频、文件或无网址的书源）", imported.skipped))
         }
         val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         dao.insertAll(imported.sources.map { source ->

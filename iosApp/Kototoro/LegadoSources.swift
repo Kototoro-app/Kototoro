@@ -27,6 +27,7 @@ struct LegadoImportView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var result: String?
+    @FocusState private var fieldFocused: Bool
 
     /// Catalogs of a few thousand sources stay well below this; anything larger is not a source list.
     private static let maximumFileBytes = 32 * 1024 * 1024
@@ -52,12 +53,14 @@ struct LegadoImportView: View {
                     case .link:
                         TextField("书源链接", text: $address, prompt: Text(verbatim: "https://…/sources.json"))
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .focused($fieldFocused)
                             .accessibilityIdentifier("legado.address")
                     case .text:
                         TextEditor(text: $text)
                             .font(.callout.monospaced())
                             .frame(minHeight: 160)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .focused($fieldFocused)
                             .accessibilityLabel("书源 JSON")
                             .accessibilityIdentifier("legado.text")
                     case .file:
@@ -75,7 +78,7 @@ struct LegadoImportView: View {
                 } header: {
                     Text("阅读（Legado）书源")
                 } footer: {
-                    Text("支持阅读 3.x 的书源 JSON：书源列表或单个书源。只导入文字书源，音频与图片书源会被跳过。需要网页视图（WebView）的规则在 iOS 上暂不可用。")
+                    Text("支持阅读 3.x 的书源 JSON：书源列表或单个书源。导入文字与图片书源，音频、文件与无网址书源会被跳过。")
                 }
                 .disabled(busy)
                 if let error {
@@ -140,6 +143,8 @@ struct LegadoImportView: View {
     }
 
     private func submit() async {
+        fieldFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         busy = true
         error = nil
         result = nil
@@ -192,7 +197,7 @@ struct LegadoSourcesSection: View {
         } header: {
             Text("阅读（Legado）书源 · \(books.count)")
         } footer: {
-            Text("文字书源在扩展运行时中运行；收藏与阅读记录在删除书源后保留，重新导入即可继续使用。")
+            Text("文字与图片书源在扩展运行时中运行；收藏与阅读记录在删除书源后保留，重新导入即可继续使用。")
         }
         .confirmationDialog("删除书源？", isPresented: Binding(get: { removing != nil },
                                                           set: { if !$0 { removing = nil } }),

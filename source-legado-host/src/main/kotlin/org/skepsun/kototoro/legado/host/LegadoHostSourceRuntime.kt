@@ -52,6 +52,9 @@ class LegadoHostSourceRuntime(
      */
     private val verificationSession: (url: String, userAgent: String?) -> SourceBrowserSession =
         { url, agent -> SourceBrowserSession(url, agent) },
+    /** Android's `legado_source_store` and `legado_book_store`, when the host exposes source variables and login UI. */
+    private val sourcePreferences: SourcePreferences? = null,
+    private val bookPreferences: SourcePreferences? = null,
 ) : SourceRuntime {
 
     override suspend fun getSources(): List<SourceRef> =
@@ -209,6 +212,45 @@ class LegadoHostSourceRuntime(
         val parsed = cookies.mapNotNull { Cookie.parse(target, it) }
         if (parsed.isNotEmpty()) jar.saveFromResponse(target, parsed)
         return parsed.size
+    }
+
+    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen {
+        val source = source(sourceName)
+        var engine: JavaScriptEngine? = null
+        return try {
+            LegadoSourcePreferences.screen(source, sourcePreferences, bookPreferences) { script ->
+                val active = engine ?: createEngine(source).also { engine = it }
+                val runtime = StandaloneLegadoListRuntime(active, source.config, source.id, variableStore, createExecutor(source))
+                val context = runtime.createRuntimeContext()
+                runtime.execute(script, context, baseUrl = source.config.bookSourceUrl)
+            }
+        } catch (timeout: LegadoScriptTimeout) {
+            throw IllegalStateException("Legado script timed out", timeout)
+        } finally {
+            engine?.dispose()
+        }
+    }
+
+    override suspend fun updatePreference(
+        sourceName: String,
+        revision: String,
+        nodeId: String,
+        value: SourcePreferenceValue,
+    ): SourcePreferenceUpdate {
+        val source = source(sourceName)
+        return withRuntime(source) { runtime, _ ->
+            val context = runtime.createRuntimeContext()
+            LegadoSourcePreferences.update(
+                source = source,
+                revision = revision,
+                nodeId = nodeId,
+                value = value,
+                sourcePreferences = sourcePreferences,
+                bookPreferences = bookPreferences,
+                runScript = { script -> runtime.execute(script, context, baseUrl = source.config.bookSourceUrl) },
+                evalExpression = { script -> runtime.eval(script, context, baseUrl = source.config.bookSourceUrl) },
+            )
+        }
     }
 
     private fun exploreKinds(source: LegadoHostSource, context: StandaloneLegadoRuleRuntimeContext) =

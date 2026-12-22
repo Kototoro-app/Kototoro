@@ -834,7 +834,7 @@ class IosSources(
             // Native preference listeners may change derived settings even when they reject an edit or throw.
             invalidateSourceSettings(screen.sourceName)
         }
-        return IosPreferenceResult(result.status.label(), IosPreferenceScreen(result.screen))
+        return IosPreferenceResult(result.status.label(), IosPreferenceScreen(result.screen), result.message)
     }
 
     private suspend fun invalidateSourceSettings(sourceName: String) {

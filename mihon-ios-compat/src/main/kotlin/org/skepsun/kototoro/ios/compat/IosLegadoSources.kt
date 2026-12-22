@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.ios.compat
 
+import android.content.Context
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.core.javascript.RhinoJavaScriptEngine
 import org.skepsun.kototoro.core.source.RoutedSourceRuntime
@@ -24,8 +25,11 @@ internal class IosLegadoSources(
     dataDirectory: Path,
     preferences: SourcePreferenceStore,
     userAgent: () -> String,
+    context: Context? = null,
 ) {
     private val file = LegadoSourceFile(dataDirectory.resolve(LegadoSourceFile.RELATIVE_PATH))
+    private val webView = context?.takeIf { IosWebKit.isAvailable }
+        ?.let { IosLegadoWebView(it, client.cookieJar, userAgent) }
     private val platform = LegadoHostScriptPlatform(
         client = client,
         root = dataDirectory.resolve("legado"),
@@ -33,13 +37,15 @@ internal class IosLegadoSources(
         stores = { name -> preferences.open("legado:$name") },
         userAgent = userAgent,
         platformName = "iOS",
+        webView = webView,
+        browser = webView,
     )
     private val variables = LegadoHostVariableStore(platform.store("legado_source_store"))
 
     val runtime = LegadoHostSourceRuntime(
         sources = { file.sources() },
         createEngine = { RhinoJavaScriptEngine(platform) },
-        createExecutor = { legadoHostExecutor(client, it.config, variables, userAgent, "iOS") },
+        createExecutor = { legadoHostExecutor(client, it.config, variables, userAgent, "iOS", webView) },
         variableStore = variables,
         cookieJar = client.cookieJar,
         categoryGroupTitle = { "" },
@@ -49,6 +55,8 @@ internal class IosLegadoSources(
             client.interceptors.filterIsInstance<CloudflareInterceptor>().firstOrNull()?.session(url)
                 ?: SourceBrowserSession(url, agent)
         },
+        sourcePreferences = preferences.open("legado:legado_source_store"),
+        bookPreferences = preferences.open("legado:legado_book_store"),
     )
 
     val route = RoutedSourceRuntime.Route(LegadoHostSourceRuntime::owns, runtime)

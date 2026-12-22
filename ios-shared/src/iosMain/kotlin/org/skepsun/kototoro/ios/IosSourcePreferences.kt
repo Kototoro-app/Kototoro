@@ -60,6 +60,8 @@ class IosPreferenceResult internal constructor(
     /** ACCEPTED, REJECTED or PERSISTENCE_FAILED. */
     val status: String,
     val screen: IosPreferenceScreen,
+    /** Optional status message from a source action (for example a Legado login script's result). */
+    val message: String? = null,
 )
 
 internal fun SourcePreferenceUpdateStatus.label() = name

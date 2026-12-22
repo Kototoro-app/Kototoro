@@ -409,38 +409,48 @@ final class SourcesModel {
         return catalogRevision > 0 ? runtime : nil
     }
 
+    @ObservationIgnored private var reloadPending = false
+
     func load() async {
-        guard let runtime, !isLoading else { return }
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
-        do {
-            // Book sources restored from a backup or synced in reach the JVM before it lists its sources.
-            try? await legadoSources?.publish()
-            let catalog = try await runtime.catalog()
-            var rows = try await library?.sourceSettings() ?? []
-            if let library {
-                let existing = Dictionary(rows.map { ($0.name, $0.enabled) }, uniquingKeysWith: { first, _ in first })
-                let ordered = Self.catalogOrder(catalog.sources)
-                let defaults = UserDefaults.standard
-                try await library.registerSourceCatalog(names: ordered.map(\.name),
-                    enabled: ordered.map { KotlinBoolean(value: existing[$0.name] ?? Self.defaultEnabled($0)) },
-                    appVersion: appVersion, baseline: defaults.integer(forKey: "sources.catalogVersion") == 0)
-                // A failed or empty startup must not mark a partial catalog as the initial baseline.
-                if catalog.extensionError == nil && !catalog.sources.isEmpty {
-                    defaults.set(Int(appVersion), forKey: "sources.catalogVersion")
-                }
-                rows = try await library.sourceSettings()
-                try await library.recovery.remember(sources: catalog.sources)
-            }
-            settings = Dictionary(rows.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-            sources = catalog.sources
-            catalogRevision += 1
-            library?.updateSources(sources: catalog.sources)
-            extensionError = catalog.extensionError
-        } catch {
-            self.error = error.localizedDescription
+        guard let runtime else { return }
+        if isLoading {
+            // An import or delete may finish while startup is still loading; run once more so its rows appear.
+            reloadPending = true
+            return
         }
+        isLoading = true
+        defer { isLoading = false }
+        repeat {
+            reloadPending = false
+            error = nil
+            do {
+                // Book sources restored from a backup or synced in reach the JVM before it lists its sources.
+                try? await legadoSources?.publish()
+                let catalog = try await runtime.catalog()
+                var rows = try await library?.sourceSettings() ?? []
+                if let library {
+                    let existing = Dictionary(rows.map { ($0.name, $0.enabled) }, uniquingKeysWith: { first, _ in first })
+                    let ordered = Self.catalogOrder(catalog.sources)
+                    let defaults = UserDefaults.standard
+                    try await library.registerSourceCatalog(names: ordered.map(\.name),
+                        enabled: ordered.map { KotlinBoolean(value: existing[$0.name] ?? Self.defaultEnabled($0)) },
+                        appVersion: appVersion, baseline: defaults.integer(forKey: "sources.catalogVersion") == 0)
+                    // A failed or empty startup must not mark a partial catalog as the initial baseline.
+                    if catalog.extensionError == nil && !catalog.sources.isEmpty {
+                        defaults.set(Int(appVersion), forKey: "sources.catalogVersion")
+                    }
+                    rows = try await library.sourceSettings()
+                    try await library.recovery.remember(sources: catalog.sources)
+                }
+                settings = Dictionary(rows.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+                sources = catalog.sources
+                catalogRevision += 1
+                library?.updateSources(sources: catalog.sources)
+                extensionError = catalog.extensionError
+            } catch {
+                self.error = error.localizedDescription
+            }
+        } while reloadPending
     }
 
     /// Returns a short summary for the import sheet, or throws with the reason nothing was imported.
@@ -467,7 +477,7 @@ final class SourcesModel {
         try await runtime.sourcesChanged()
         await load()
         var result = String(localized: "已导入 \(summary.imported) 个书源")
-        if summary.skipped > 0 { result += String(localized: "，跳过 \(summary.skipped) 个音频、图片或无网址的书源") }
+        if summary.skipped > 0 { result += String(localized: "，跳过 \(summary.skipped) 个音频、文件或无网址的书源") }
         return result
     }
 

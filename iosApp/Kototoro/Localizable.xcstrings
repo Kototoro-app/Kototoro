@@ -40314,6 +40314,230 @@
           }
         }
       }
+    },
+    "支持阅读 3.x 的书源 JSON：书源列表或单个书源。导入文字与图片书源，音频、文件与无网址书源会被跳过。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports Legado 3.x book-source JSON: a list or a single source. Text and image sources are imported; audio, file, and offline sources are skipped."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支援閱讀 3.x 的書源 JSON：書源列表或單一書源。匯入文字與圖片書源，音訊、檔案與無網址書源會被跳過。"
+          }
+        }
+      }
+    },
+    "文字与图片书源在扩展运行时中运行；收藏与阅读记录在删除书源后保留，重新导入即可继续使用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text and image sources run in the extension runtime. Library entries and history stay after deleting a source and resume if you import it again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字與圖片書源在擴充執行時期中執行；收藏與閱讀記錄在刪除書源後保留，重新匯入即可繼續使用。"
+          }
+        }
+      }
+    },
+    "，跳过 %d 个音频、文件或无网址的书源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", skipped %d audio, file, or offline sources"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，跳過 %d 個音訊、檔案或無網址的書源"
+          }
+        }
+      }
+    },
+    "源变量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source variables"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源變數"
+          }
+        }
+      }
+    },
+    "变量说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variable notes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變數說明"
+          }
+        }
+      }
+    },
+    "书籍变量（custom）默认值": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Book variable (custom) default"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書籍變數（custom）預設值"
+          }
+        }
+      }
+    },
+    "书源脚本通过 source.getVariable / setVariable 读写的值。留空表示不设置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value scripts read and write via source.getVariable / setVariable. Leave blank to unset."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書源腳本透過 source.getVariable / setVariable 讀寫的值。留空表示不設定。"
+          }
+        }
+      }
+    },
+    "用于限制章节加载上限（聚合源常用）。-1 表示不限制；留空表示不设置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caps how many chapters load (common on aggregate sources). -1 means unlimited; leave blank to unset."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用於限制章節載入上限（聚合來源常用）。-1 表示不限制；留空表示不設定。"
+          }
+        }
+      }
+    },
+    "浏览器登录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in in browser"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瀏覽器登入"
+          }
+        }
+      }
+    },
+    "检测登录状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check login state"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查登入狀態"
+          }
+        }
+      }
+    },
+    "清理登录信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear login information"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理登入資訊"
+          }
+        }
+      }
+    },
+    "清空该源的 sourceVariable、loginInfo、loginHeader 与登录表单缓存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clears this source’s sourceVariable, loginInfo, loginHeader, and login form cache"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空該來源的 sourceVariable、loginInfo、loginHeader 與登入表單快取"
+          }
+        }
+      }
+    },
+    "已清理": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleared"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清理"
+          }
+        }
+      }
+    },
+    "执行失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行失敗"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
