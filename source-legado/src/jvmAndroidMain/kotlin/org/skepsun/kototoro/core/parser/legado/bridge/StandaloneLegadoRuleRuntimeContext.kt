@@ -217,6 +217,8 @@ class StandaloneLegadoRuleRuntimeContext(
 
     private fun syncJavaScriptContextBack(jsContext: JavaScriptContext) {
         jsContext.getMutableVariables().forEach { (name, value) ->
+            // Do not leak runtime bindings or JS functions into persisted source variables.
+            if (name == "sourceName" || value is org.mozilla.javascript.Callable) return@forEach
             state.putVariable(name, value)
         }
         state.setBook(jsContext.book)

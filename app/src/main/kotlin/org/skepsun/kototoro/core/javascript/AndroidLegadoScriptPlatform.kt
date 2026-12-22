@@ -186,7 +186,7 @@ class AndroidLegadoScriptPlatform(
 
     override fun archiveEntry(input: InputStream, path: String): ByteArray? = LibArchiveUtils.getByteArrayContent(input, path)
 
-    override fun queryTtf(font: ByteArray): LegadoQueryTtf = QueryTTF(font)
+    override fun queryTtf(font: ByteArray): LegadoQueryTtf = LegadoTtf(font)
 
     override fun themeMode(): String {
         return when (AppSettings(context).theme) {

@@ -1,4 +1,4 @@
-package org.skepsun.kototoro.desktop.app
+package org.skepsun.kototoro.legado.host
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,6 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import org.skepsun.kototoro.core.model.jsonsource.LegadoBookSource
+import org.skepsun.kototoro.core.source.SourceChallengeException
 import org.skepsun.kototoro.core.parser.legado.ConcurrentRateLimiter
 import org.skepsun.kototoro.core.parser.legado.runtime.LegadoHttpExecutor
 import org.skepsun.kototoro.core.parser.legado.runtime.LegadoHttpResponse
@@ -23,33 +24,41 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Android's request rules (header and cookie merging, retries, the source's rate limit, charset detection) over the
- * desktop's HTTP client; the source's own headers, its stored login header and its agent are supplied here.
+ * host's HTTP client; the source's own headers, its stored login header and its agent are supplied here.
  */
-internal fun desktopLegadoExecutor(
+fun legadoHostExecutor(
     client: OkHttpClient,
     source: LegadoBookSource,
     variables: LegadoVariableStore?,
+    userAgent: () -> String = { UserAgents.CHROME_DESKTOP },
+    platformName: String = "the desktop",
+    webView: LegadoHostWebView? = null,
 ): LegadoHttpExecutor {
     val configHeaders = { LegadoPlanHttpExecutor.parseHeaderJson(source.header) }
     return LegadoPlanHttpExecutor(
         config = source,
-        httpClient = DesktopLegadoTransport(client),
+        httpClient = LegadoHostTransport(client, userAgent, platformName, webView),
         rateLimiter = ConcurrentRateLimiter(source.bookSourceUrl, source.concurrentRate),
         configHeadersProvider = configHeaders,
         loginHeadersProvider = { LegadoPlanHttpExecutor.parseHeaderJson(variables?.getLoginHeader(source.bookSourceUrl)) },
         sourceUserAgentProvider = {
             configHeaders().entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-                ?: UserAgents.CHROME_DESKTOP
+                ?: userAgent()
         },
     )
 }
 
 /**
- * The desktop's shared client under the Legado request rules. Web challenges are that client's own business (its
- * interceptors solve them and retry), so nothing is checked here; WebView loading and per-request proxy/DNS have no
- * desktop counterpart and fail the request.
+ * The host's shared client under the Legado request rules. Web challenges are that client's own business (its
+ * interceptors solve them and retry: the desktop session's verification, the iOS Cloudflare interceptor), so nothing
+ * is checked here; WebView loading and per-request proxy/DNS have no counterpart and fail the request.
  */
-internal class DesktopLegadoTransport(private val client: OkHttpClient) : LegadoPlanTransport {
+class LegadoHostTransport(
+    private val client: OkHttpClient,
+    private val userAgent: () -> String = { UserAgents.CHROME_DESKTOP },
+    private val platformName: String = "the desktop",
+    private val webView: LegadoHostWebView? = null,
+) : LegadoPlanTransport {
     override suspend fun get(
         url: String,
         headers: Map<String, String>,
@@ -78,7 +87,8 @@ internal class DesktopLegadoTransport(private val client: OkHttpClient) : Legado
         webJs: String?,
         sourceRegex: String?,
         overrideUrlRegex: String?,
-    ): LegadoHttpResponse = throw UnsupportedOperationException("Legado sources cannot load pages in a WebView on the desktop")
+    ): LegadoHttpResponse = webView?.getWithWebView(url, headers, delayMs, webJs, sourceRegex, overrideUrlRegex)
+        ?: throw UnsupportedOperationException("Legado sources cannot load pages in a WebView on $platformName")
 
     suspend fun send(
         request: Request.Builder,
@@ -90,11 +100,11 @@ internal class DesktopLegadoTransport(private val client: OkHttpClient) : Legado
         callTimeoutMs: Long? = null,
     ): Response = withContext(Dispatchers.IO) {
         if (proxy != null || dnsIp != null) {
-            throw UnsupportedOperationException("Legado sources cannot choose a proxy or DNS per request on the desktop")
+            throw UnsupportedOperationException("Legado sources cannot choose a proxy or DNS per request on $platformName")
         }
         headers.forEach { (name, value) -> request.header(name, value) }
         if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
-            request.header("User-Agent", UserAgents.CHROME_DESKTOP)
+            request.header("User-Agent", userAgent())
         }
         val ownCookies = headers.keys.any { it.equals("Cookie", ignoreCase = true) }
         val active = if (!enableCookieJar || ownCookies || readTimeoutMs != null || callTimeoutMs != null) {
@@ -121,7 +131,12 @@ internal class DesktopLegadoTransport(private val client: OkHttpClient) : Legado
         throw HttpStatusException(response.code)
     }
 
-    override fun isProtectionError(error: Exception): Boolean = error is HttpStatusException
+    /**
+     * Error statuses, and a challenge the client's interceptor gave up on: retrying would only show the site the same
+     * request again (and run another hidden-browser attempt), so the challenge goes straight to the app's verification.
+     */
+    override fun isProtectionError(error: Exception): Boolean =
+        error is HttpStatusException || generateSequence<Throwable>(error) { it.cause }.take(8).any { it is SourceChallengeException }
 
     private class HttpStatusException(code: Int) : java.io.IOException("HTTP $code")
 

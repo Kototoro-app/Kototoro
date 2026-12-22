@@ -3,7 +3,10 @@ package org.skepsun.kototoro.core.parser.legado.runtime
 import kotlinx.coroutines.runBlocking
 import org.skepsun.kototoro.core.parser.legado.LegadoRequestPlanner
 
-/** Default AJAX bridge for hosts that provide an HTTP executor and a script context. */
+/**
+ * Default AJAX bridge for hosts that provide an HTTP executor and a script context. Like Android's AnalyzeUrl bridge it
+ * is a plain request; only the URL's own `webView` option loads it in a browser.
+ */
 internal object LegadoRuleAjax {
     fun execute(context: LegadoRuleRuntimeContext, url: String, baseUrl: String): String? {
         val executor = context.getHttpExecutor() ?: return ""
@@ -25,7 +28,7 @@ internal object LegadoRuleAjax {
                 webJsDefault = null,
                 webViewDelayDefault = 0,
                 defaultHeaders = emptyMap(),
-            ).prepare(url).plan.copy(useWebView = true)
+            ).prepare(url).plan
             val response = runBlocking { executor.execute(plan) }
             plan.bodyJs?.takeIf(String::isNotBlank)?.let { evaluator.evaluate(it, response.body).toString() }
                 ?: response.body

@@ -103,7 +103,7 @@ struct SourceSettingsView: View {
                     .disabled(updatingNodeId != nil || loading || openingBrowser)
             }
             ForEach(groups, id: \.id) { group in
-                Section(group.title) { ForEach(flatten(group.children), id: \.id) { row($0) } }
+                Section(displayTitle(group)) { ForEach(flatten(group.children), id: \.id) { row($0) } }
                     .disabled(!group.enabled || updatingNodeId != nil || loading || openingBrowser)
             }
             if rows.isEmpty && groups.isEmpty {
@@ -201,7 +201,7 @@ struct SourceSettingsView: View {
     }
 
     private func editText(_ node: IosPreferenceNode) {
-        editing = TextEdit(id: node.id, title: node.title, summary: node.summary, value: node.text,
+        editing = TextEdit(id: node.id, title: displayTitle(node), summary: displaySummary(node), value: node.text,
                            placeholder: node.defaultText, isUserAgent: node.isUserAgent, isSecret: node.isSecret)
     }
 
@@ -215,10 +215,44 @@ struct SourceSettingsView: View {
 
     private func titled(_ node: IosPreferenceNode) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(node.title)
-            if !node.summary.isEmpty && node.kind != "TEXT" {
-                Text(node.summary).font(.caption).foregroundStyle(.secondary)
+            Text(displayTitle(node))
+            let detail = displaySummary(node)
+            if !detail.isEmpty && node.kind != "TEXT" {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func displayTitle(_ node: IosPreferenceNode) -> String {
+        switch node.id {
+        case "legado:vars": return String(localized: "源变量")
+        case "legado:variableComment": return String(localized: "变量说明")
+        case "legado:sourceVariable": return String(localized: "源变量")
+        case "legado:bookDefaultCustom": return String(localized: "书籍变量（custom）默认值")
+        case "legado:login": return String(localized: "登录")
+        case "legado:loginBrowser": return String(localized: "浏览器登录")
+        case "legado:loginRun": return String(localized: "登录")
+        case "legado:loginCheck": return String(localized: "检测登录状态")
+        case "legado:loginClear": return String(localized: "清理登录信息")
+        default: return node.title
+        }
+    }
+
+    private func localizedActionMessage(_ message: String) -> String {
+        switch message {
+        case "完成": return String(localized: "完成")
+        case "已清理": return String(localized: "已清理")
+        case "执行失败": return String(localized: "执行失败")
+        default: return message
+        }
+    }
+
+    private func displaySummary(_ node: IosPreferenceNode) -> String {
+        switch node.id {
+        case "legado:sourceVariable": return String(localized: "书源脚本通过 source.getVariable / setVariable 读写的值。留空表示不设置。")
+        case "legado:bookDefaultCustom": return String(localized: "用于限制章节加载上限（聚合源常用）。-1 表示不限制；留空表示不设置。")
+        case "legado:loginClear": return String(localized: "清空该源的 sourceVariable、loginInfo、loginHeader 与登录表单缓存")
+        default: return node.summary
         }
     }
 
@@ -226,7 +260,9 @@ struct SourceSettingsView: View {
         if node.isSecret {
             return node.text.isEmpty ? String(localized: "未设置") : "••••••••"
         }
-        if node.id == "auth:username" { return node.text.isEmpty ? String(localized: "未设置") : node.text }
+        if node.id == "auth:username" || node.id.hasPrefix("legado:") {
+            return node.text.isEmpty ? String(localized: "未设置") : node.text
+        }
         // Parser keys store their default as a value (a full User-Agent), extensions as an empty string.
         if node.text.isEmpty || node.text == node.defaultText { return String(localized: "默认") }
         return node.isUserAgent ? (UserAgentPresets.title(for: node.text) ?? String(localized: "自定义")) : node.text
@@ -325,7 +361,11 @@ struct SourceSettingsView: View {
             self.screen = result.screen
             homepage = try? await runtime.homepage(sourceName: source.name)
             switch result.status {
-            case "ACCEPTED": return true
+            case "ACCEPTED":
+                if let message = result.message, !message.isEmpty {
+                    notice = localizedActionMessage(message)
+                }
+                return true
             case "PERSISTENCE_FAILED": notice = String(localized: "设置未能保存，请重试。")
             default: notice = String(localized: "“\(node.title)”的值不被此来源接受。")
             }

@@ -38,11 +38,19 @@ dependencies {
     implementation project(':core-source')
     // kototoro / kotatsu / UMA parser JARs share the Mobile API's OkHttp client and cookie store.
     implementation project(':parser-host')
+    // Legado (阅读) book sources: the runtime the desktop app also runs, on the same client and preference store.
+    implementation(project(':source-legado-host')) {
+        // json-smart's accessors-smart pulls ASM 9.3, which would shadow the newer ASM the DEX converter's d2j-external
+        // bundles (it sorts first on the staged classpath); that copy also serves accessors-smart.
+        exclude group: 'org.ow2.asm', module: 'asm'
+    }
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
     implementation libs.kotlinx.serialization.json
     compileOnly apis
     testImplementation apis
     testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+    // Same OkHttp release as the Mobile API (5.4.0), for the Legado challenge round trip.
+    testImplementation libs.okhttp.mockwebserver
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
 }
 

@@ -1,0 +1,31 @@
+// JVM host of Legado (阅读) book sources over the core-source protocol: the runtime, the sandboxed Rhino script
+// platform and the HTTP transport that the desktop app and the iOS embedded JVM both run. Platform services (the
+// HTTP client, preference stores, user agent, the source list) are supplied by the embedding application.
+plugins {
+	id 'org.jetbrains.kotlin.jvm'
+}
+
+kotlin {
+	compilerOptions {
+		jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+		freeCompilerArgs.add('-opt-in=org.skepsun.kototoro.parsers.InternalParsersApi')
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_11
+	targetCompatibility = JavaVersion.VERSION_11
+}
+
+dependencies {
+	api project(':source-legado')
+	api project(':core-source')
+	implementation project(':parser-host')
+	api libs.okhttp
+	implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+	testImplementation libs.okhttp.mockwebserver
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
+}
+
+tasks.withType(Test).configureEach { useJUnitPlatform() }
