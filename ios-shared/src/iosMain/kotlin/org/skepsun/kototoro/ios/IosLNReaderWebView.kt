@@ -1,0 +1,50 @@
+package org.skepsun.kototoro.ios
+
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.skepsun.kototoro.lnreader.LNReaderWebView
+import org.skepsun.kototoro.lnreader.SystemLNReaderCookieJar
+import kotlin.coroutines.resume
+
+/**
+ * The app's hidden WKWebView, for an LNReader plugin's `fetchViaWebview` (`@libs/fetch`). Implemented in Swift: the
+ * view is created on the main thread with [userAgent], the same cookies the plugin's HTTP requests carry (as
+ * `Set-Cookie` lines), and the page's own cookies are handed back for the shared runtime to persist.
+ */
+interface IosLNReaderWebRenderer {
+    /**
+     * Loads [url], waits for [waitForSelector] (when given) up to [timeoutMillis], then [settleMillis] before reading
+     * the page's HTML. [completion] gets the HTML (null when the page did not load) and the page's `Set-Cookie` lines.
+     * Called from a background thread; [completion] may be called on any thread.
+     */
+    fun render(
+        url: String,
+        waitForSelector: String?,
+        timeoutMillis: Long,
+        settleMillis: Long,
+        userAgent: String?,
+        cookies: List<String>,
+        completion: (String?, List<String>) -> Unit,
+    )
+}
+
+class IosLNReaderWebView(
+    private val renderer: IosLNReaderWebRenderer,
+    private val cookies: SystemLNReaderCookieJar,
+) : LNReaderWebView {
+    override suspend fun render(
+        url: String,
+        waitForSelector: String?,
+        timeoutMillis: Long,
+        settleMillis: Long,
+        userAgent: String?,
+    ): String? = suspendCancellableCoroutine { continuation ->
+        try {
+            renderer.render(url, waitForSelector, timeoutMillis, settleMillis, userAgent, cookies.export(url)) { html, lines ->
+                if (lines.isNotEmpty()) cookies.import(url, lines)
+                if (continuation.isActive) continuation.resume(html)
+            }
+        } catch (_: Exception) {
+            if (continuation.isActive) continuation.resume(null)
+        }
+    }
+}

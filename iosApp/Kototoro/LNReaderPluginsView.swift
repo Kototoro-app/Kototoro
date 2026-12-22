@@ -145,7 +145,11 @@ struct LNReaderPluginsView: View {
     var body: some View {
         List {
             if let status = model.status {
-                Section { Label(status, systemImage: "checkmark.circle").foregroundStyle(.secondary) }
+                Section {
+                    Label(status, systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("lnreader.status")
+                }
             }
             if let error = model.error {
                 Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
@@ -165,8 +169,11 @@ struct LNReaderPluginsView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("添加", systemImage: "plus") {
                     Button("添加插件仓库…", systemImage: "link.badge.plus") { link = ""; addingRepository = true }
+                        .accessibilityIdentifier("lnreader.addRepository")
                     Button("从链接安装插件…", systemImage: "doc.badge.plus") { link = ""; installingLink = true }
+                        .accessibilityIdentifier("lnreader.installLink")
                     Button("管理仓库", systemImage: "list.bullet") { managingRepositories = true }
+                        .accessibilityIdentifier("lnreader.manageRepositories")
                 }
                 .accessibilityIdentifier("lnreader.add")
             }
@@ -266,10 +273,12 @@ struct LNReaderPluginsView: View {
                     } else if plugin.isInstalled {
                         Text("已安装").font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Button("安装") { Task { await model.install(plugin) } }.buttonStyle(.bordered)
+                        Button("安装") { Task { await model.install(plugin) } }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("lnreader.install.\(plugin.id)")
                     }
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
             }
         } header: {
             Text("可安装")

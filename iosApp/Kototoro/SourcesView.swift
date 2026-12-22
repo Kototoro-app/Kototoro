@@ -388,7 +388,7 @@ final class SourcesModel {
         self.library = library
         let store = IosVideoSources(library: library)
         videoSources = store
-        let plugins = IosLNReaderPlugins(library: library)
+        let plugins = IosLNReaderPlugins(library: library, webRenderer: LNReaderWebRenderer.shared)
         lnReaderPlugins = plugins
         // Imported files live next to the reader's picture store, so local pages use the same `<sha256>.img` files.
         let data = try? NativeSourceTransport.dataDirectory

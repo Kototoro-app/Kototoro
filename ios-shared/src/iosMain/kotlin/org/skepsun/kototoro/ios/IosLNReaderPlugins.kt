@@ -26,8 +26,11 @@ import org.skepsun.kototoro.lnreader.LNReaderPluginInfo
 import org.skepsun.kototoro.lnreader.LNReaderPluginMetadata
 import org.skepsun.kototoro.lnreader.LNReaderRepositoryIndex
 import org.skepsun.kototoro.lnreader.LNReaderSourceRuntime
+import org.skepsun.kototoro.lnreader.SystemLNReaderCookieJar
 import org.skepsun.kototoro.lnreader.UserDefaultsLNReaderStorage
+import platform.UIKit.UIDevice
 import org.skepsun.kototoro.lnreader.decodeWithFoundation
+import platform.Foundation.HTTPShouldHandleCookies
 import platform.Foundation.NSUserDefaults
 
 /** An installed LNReader plugin; [id] is its `JSON_LNREADER_` source name. */
@@ -67,15 +70,21 @@ class IosLNReaderPlugins internal constructor(
     private val library: IosLibrary,
     internal val http: LNReaderHttp,
     private val defaults: NSUserDefaults,
+    private val webRenderer: IosLNReaderWebRenderer? = null,
 ) {
-    constructor(library: IosLibrary) : this(library, IosLNReaderHttp, NSUserDefaults.standardUserDefaults)
+    constructor(library: IosLibrary) : this(library, IosLNReaderHttp, NSUserDefaults.standardUserDefaults, null)
+    constructor(library: IosLibrary, webRenderer: IosLNReaderWebRenderer?) :
+        this(library, IosLNReaderHttp, NSUserDefaults.standardUserDefaults, webRenderer)
 
     private val dao get() = library.database.getJsonSourceDao()
     internal val storage = UserDefaultsLNReaderStorage(defaults)
+    internal val cookies = SystemLNReaderCookieJar()
 
     /** The runtime serving the installed, enabled plugins. */
     internal val runtime: LNReaderSourceRuntime by lazy {
-        LNReaderSourceRuntime(::JavaScriptCoreEngine, http, storage, ::stored, CommonCryptoLNReaderCrypto)
+        LNReaderSourceRuntime(::JavaScriptCoreEngine, http, storage, ::stored, CommonCryptoLNReaderCrypto,
+            cookies = cookies,
+            web = webRenderer?.let { IosLNReaderWebView(it, cookies) })
     }
 
     @Throws(Exception::class)
@@ -185,14 +194,32 @@ class IosLNReaderPlugins internal constructor(
     }
 }
 
-/** Plugin requests on Apple's URL loading system (system cookie store, proxy and TLS policy). */
+/**
+ * Plugin requests on Apple's URL loading system (proxy and TLS policy as WebKit's, so a Cloudflare clearance from the
+ * in-app browser holds here too). Cookies come from [SystemLNReaderCookieJar], so URL Loading's own handling is off.
+ */
 internal object IosLNReaderHttp : LNReaderHttp {
-    private const val DEFAULT_USER_AGENT =
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+    /** The shared fetch follows redirects itself, keeping the cookie jar and the final URL up to date on every hop. */
+    override val followsRedirects: Boolean get() = false
+
+    /** Safari's User-Agent for this device and system version; the verification browser uses the same one. */
+    override val userAgent: String by lazy {
+        val version = UIDevice.currentDevice.systemVersion.replace('.', '_')
+        val device = if (UIDevice.currentDevice.model.contains("iPad")) "iPad; CPU OS $version" else "iPhone; CPU iPhone OS $version"
+        "Mozilla/5.0 ($device like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
+            "Version/${UIDevice.currentDevice.systemVersion.substringBefore('.')}.0 Mobile/15E148 Safari/604.1"
+    }
 
     val client by lazy {
         HttpClient(Darwin) {
             expectSuccess = false
+            followRedirects = false
+            engine {
+                configureSession {
+                    HTTPShouldSetCookies = false
+                }
+                configureRequest { HTTPShouldHandleCookies = false }
+            }
             install(HttpTimeout) {
                 connectTimeoutMillis = 15_000
                 requestTimeoutMillis = 30_000
@@ -212,7 +239,7 @@ internal object IosLNReaderHttp : LNReaderHttp {
                     else -> header(name, value)
                 }
             }
-            if (request.headers.none { it.first.equals("User-Agent", ignoreCase = true) }) header("User-Agent", DEFAULT_USER_AGENT)
+            if (request.headers.none { it.first.equals("User-Agent", ignoreCase = true) }) header("User-Agent", userAgent)
             request.body?.let { bytes ->
                 val type = contentType?.let { runCatching { ContentType.parse(it) }.getOrNull() } ?: ContentType.Application.OctetStream
                 setBody(ByteArrayContent(bytes, type))

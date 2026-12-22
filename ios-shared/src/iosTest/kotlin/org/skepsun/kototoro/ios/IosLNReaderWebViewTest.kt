@@ -1,0 +1,100 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package org.skepsun.kototoro.ios
+
+import kotlinx.coroutines.runBlocking
+import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
+import org.skepsun.kototoro.core.db.entity.JsonSourceType
+import org.skepsun.kototoro.lnreader.LNReaderHttp
+import org.skepsun.kototoro.lnreader.LNReaderHttpRequest
+import org.skepsun.kototoro.lnreader.LNReaderHttpResponse
+import org.skepsun.kototoro.lnreader.LNReaderPluginMetadata
+import org.skepsun.kototoro.lnreader.SystemLNReaderCookieJar
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSUUID
+import platform.Foundation.NSUserDefaults
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** `fetchViaWebview` on the iOS bridge: the renderer gets the plugin's User-Agent and cookies, and hands cookies back. */
+class IosLNReaderWebViewTest {
+    private val site = "https://webview.test/"
+    private val plugin = """
+        "use strict";
+        Object.defineProperty(exports, "__esModule", { value: true });
+        var fetch_1 = require("@libs/fetch");
+        class WebviewPlugin {
+            constructor() { this.id = "webview"; this.name = "Webview"; this.site = "$site"; this.version = "1.0.0"; }
+            async popularNovels() {
+                const res = await fetch_1.fetchViaWebview(this.site + "rendered", {
+                    waitForSelector: ".ready", timeoutMs: 5000, settleMs: 10,
+                });
+                return [{ name: res.ok + ":" + res.html, path: "novel/rendered" }];
+            }
+            async searchNovels() { return []; }
+            async parseNovel(path) { return { path, name: path, chapters: [] }; }
+            async parseChapter() { return ""; }
+        }
+        exports.default = new WebviewPlugin();
+    """.trimIndent()
+
+    private class FakeRenderer : IosLNReaderWebRenderer {
+        var cookies: List<String> = emptyList()
+        var userAgent: String? = null
+        override fun render(
+            url: String,
+            waitForSelector: String?,
+            timeoutMillis: Long,
+            settleMillis: Long,
+            userAgent: String?,
+            cookies: List<String>,
+            completion: (String?, List<String>) -> Unit,
+        ) {
+            this.cookies = cookies
+            this.userAgent = userAgent
+            completion(
+                "<html><body class=\"ready\">Rendered</body></html>",
+                listOf("fromweb=1; Domain=.webview.test; Path=/"),
+            )
+        }
+    }
+
+    @Test
+    fun rendererSharesCookiesAndUserAgentAndReturnsSetCookies() = runBlocking {
+        val directory = NSTemporaryDirectory() + NSUUID().UUIDString
+        val files = NSFileManager.defaultManager
+        check(files.createDirectoryAtPath(directory, true, null, null))
+        val suite = "lnreader.webview.test." + NSUUID().UUIDString
+        val library = IosLibrary("$directory/library.db")
+        val jar = SystemLNReaderCookieJar()
+        val http = object : LNReaderHttp {
+            override val userAgent = IosLNReaderHttp.userAgent
+            override suspend fun execute(request: LNReaderHttpRequest): LNReaderHttpResponse = error("no HTTP expected")
+            override fun decode(bytes: ByteArray, charset: String): String? = null
+        }
+        try {
+            val metadata = LNReaderPluginMetadata.extractFromCode(plugin, "webview")!!
+            library.database.getJsonSourceDao().insertAll(listOf(JsonSourceEntity(
+                id = metadata.sourceId, name = metadata.name, type = JsonSourceType.LNREADER, config = plugin,
+                enabled = true, createdAt = 0, updatedAt = 0, lastUsedAt = 0, isPinned = false, iconUrl = null,
+            )))
+            jar.import(site, listOf("seed=1; Domain=.webview.test; Path=/"))
+            val renderer = FakeRenderer()
+            val plugins = IosLNReaderPlugins(library, http, NSUserDefaults(suiteName = suite), renderer)
+            val sources = IosSources(null, null, null, null, plugins)
+            val items = sources.list(metadata.sourceId, 0)
+            assertEquals(1, items.size)
+            assertTrue(items.single().title.startsWith("true:"), items.single().title)
+            assertTrue(renderer.cookies.any { "seed=1" in it }, renderer.cookies.toString())
+            assertEquals(IosLNReaderHttp.userAgent, renderer.userAgent)
+            assertTrue(jar.cookieHeader(site)!!.contains("fromweb=1"), jar.cookieHeader(site))
+        } finally {
+            jar.clear(site)
+            library.close()
+            NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)
+            files.removeItemAtPath(directory, null)
+        }
+    }
+}
