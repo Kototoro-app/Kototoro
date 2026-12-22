@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.extensions.install
 
 import android.content.Context
+import androidx.core.content.pm.PackageInfoCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
@@ -24,9 +25,12 @@ import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.GitHubMirrorCatalog
 import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
+import org.skepsun.kototoro.extensions.repo.InstalledExtensionSignatureValidator
 import org.skepsun.kototoro.extensions.repo.gitHubArchiveCandidates
+import org.skepsun.kototoro.extensions.repo.signingFingerprints
 import org.skepsun.kototoro.extensions.repo.toInstalledPackageName
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
+import org.skepsun.kototoro.extensions.runtime.ExternalExtensionLoaderSupport
 import org.skepsun.kototoro.extensions.runtime.LocalApkExtensionSupport
 import java.io.File
 import java.io.IOException
@@ -43,6 +47,8 @@ class ExtensionInstallService @Inject constructor(
     private val cloudstreamRuntimeManager: org.skepsun.kototoro.cloudstream.runtime.CloudstreamRuntimeManager,
     private val systemPackageInstaller: SystemPackageInstaller,
     private val sourceOriginsDao: org.skepsun.kototoro.core.db.dao.SourceOriginsDao,
+    private val signatureValidator: InstalledExtensionSignatureValidator =
+        InstalledExtensionSignatureValidator(context),
 ) {
     private val githubHttpClient by lazy {
         httpClient.newBuilder()
@@ -205,18 +211,42 @@ class ExtensionInstallService @Inject constructor(
         }
 
         val ecosystem = extension.type.toLocalApkEcosystem()
-        if (ecosystem != null) {
-            recordPackageOrigin(extension)
-            if (mode == ExtensionInstallMode.LOCAL_APK) {
+        if (ecosystem != null && mode == ExtensionInstallMode.LOCAL_APK) {
+            val installedName = extension.type.toInstalledPackageName(extension.pkgName)
+            try {
+                val archiveInfo = ExternalExtensionLoaderSupport.getPackageArchiveInfoOrNull(
+                    context.packageManager,
+                    outputFile,
+                ) ?: error("Downloaded file is not a valid APK for ${extension.pkgName}")
+                val identity = ExtensionApkIdentity(
+                    packageName = archiveInfo.packageName.orEmpty(),
+                    versionCode = PackageInfoCompat.getLongVersionCode(archiveInfo),
+                    signingFingerprints = archiveInfo.signingFingerprints(),
+                )
+                validateExtensionApkIdentity(
+                    expectedPackageName = installedName,
+                    expectedVersionCode = extension.versionCode,
+                    expectedSignatureHash = extension.signatureHash,
+                    actual = identity,
+                    anchorSigningFingerprints = signatureValidator.getInstalledSigningFingerprints(installedName),
+                )
                 LocalApkExtensionSupport.storeManagedApk(
                     context = context,
                     ecosystem = ecosystem,
                     packageName = extension.pkgName,
                     sourceFile = outputFile,
                 )
+                LocalApkExtensionSupport.invalidateLoadCache(context, ecosystem, installedName)
+                signatureValidator.invalidate(extension.pkgName)
+                signatureValidator.invalidate(installedName)
+            } finally {
                 outputFile.delete()
-                return ExtensionInstallResult.Completed
             }
+            recordPackageOrigin(extension)
+            return ExtensionInstallResult.Completed
+        }
+        if (ecosystem != null) {
+            recordPackageOrigin(extension)
         }
 
         val installSession = systemPackageInstaller.createSession(

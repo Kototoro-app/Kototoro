@@ -188,6 +188,7 @@ fun UnifiedSourcesRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val updateAllInProgress by viewModel.updateAllInProgress.collectAsStateWithLifecycle()
+    val sideloadSystemApkUpdatesEnabled by viewModel.sideloadSystemApkUpdatesEnabled.collectAsStateWithLifecycle()
     var activeDialog by remember { mutableStateOf<UnifiedSourcesDialogState?>(null) }
     var initialRepositoryHandled by rememberSaveable { mutableStateOf(false) }
     var selectedSourceIdList by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -304,6 +305,7 @@ fun UnifiedSourcesRoute(
         state = state,
         isLoading = isLoading,
         updateAllInProgress = updateAllInProgress,
+        sideloadSystemApkUpdatesEnabled = sideloadSystemApkUpdatesEnabled,
         searchActive = searchActive,
         pagerState = pagerState,
         tabReselectTrigger = tabReselectTrigger,

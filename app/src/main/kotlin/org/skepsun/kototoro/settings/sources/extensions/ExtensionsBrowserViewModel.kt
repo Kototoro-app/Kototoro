@@ -32,6 +32,7 @@ import org.skepsun.kototoro.extensions.install.ExtensionInstallResult
 import org.skepsun.kototoro.extensions.install.ExtensionInstallService
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionRepoRepository
 import org.skepsun.kototoro.extensions.runtime.ExternalExtensionReloadGate
+import org.skepsun.kototoro.sync.google.domain.ExtensionRemovalLog
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
 import org.skepsun.kototoro.extensions.repo.InstalledExtensionSignatureValidator
 import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
@@ -82,6 +83,15 @@ class ExtensionsBrowserViewModel @Inject constructor(
         AppSettings.KEY_STRICT_EXTENSION_LANGUAGE_FILTER,
     ) { isStrictExtensionLanguageFilter }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), settings.isStrictExtensionLanguageFilter)
+
+    private val sideloadSystemApkUpdatesEnabled: StateFlow<Boolean> = settings.observeAsFlow(
+        AppSettings.KEY_SIDELOAD_SYSTEM_APK_UPDATES,
+    ) { isSideloadSystemApkUpdatesEnabled }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            settings.isSideloadSystemApkUpdatesEnabled,
+        )
 
     val repoCount: StateFlow<Int> = repoRepository.observeByType(type)
         .map { it.size }
@@ -280,12 +290,62 @@ class ExtensionsBrowserViewModel @Inject constructor(
                 item.pkgName,
                 item.extension.type.normalizePackageNameForMatching(item.pkgName),
             )
-            pendingUninstalls[uninstallPkg] = PendingUninstall(item.pkgName, sourceNames)
+            val ecosystem = item.extension.type.toApkEcosystemOrNull()
+            if (!isPackageInstalledOnDevice(uninstallPkg)) {
+                val deleted = ecosystem != null && deleteManagedPackage(
+                    ecosystem = ecosystem,
+                    packageNames = listOf(item.pkgName, uninstallPkg),
+                )
+                if (deleted) {
+                    ExtensionRemovalLog.record(appContext, ecosystem, item.pkgName)
+                    packageRemovalCleanup.afterPackageRemoved(item.pkgName, sourceNames)
+                    reloadInstalledManager(item.extension.type)
+                }
+                return@launchJob
+            }
+            pendingUninstalls[uninstallPkg] = PendingUninstall(item.pkgName, sourceNames, ecosystem)
             onUninstallIntent.call(Intent(action, Uri.fromParts("package", uninstallPkg, null)))
         }
     }
 
-    private class PendingUninstall(val packageName: String, val sourceNames: List<String>)
+    private class PendingUninstall(
+        val packageName: String,
+        val sourceNames: List<String>,
+        val ecosystem: String?,
+    )
+
+    private fun isPackageInstalledOnDevice(packageName: String): Boolean = try {
+        @Suppress("DEPRECATION")
+        appContext.packageManager.getPackageInfo(packageName, 0)
+        true
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        false
+    }
+
+    private fun deleteManagedPackage(ecosystem: String, packageNames: Collection<String>): Boolean {
+        var deleted = false
+        packageNames.filter { it.isNotBlank() }.distinct().forEach { packageName ->
+            if (
+                org.skepsun.kototoro.extensions.runtime.LocalApkExtensionSupport.deleteManagedLocalPackage(
+                    context = appContext,
+                    ecosystem = ecosystem,
+                    packageName = packageName,
+                )
+            ) {
+                deleted = true
+            }
+        }
+        return deleted
+    }
+
+    private fun ExternalExtensionType.toApkEcosystemOrNull(): String? = when (this) {
+        ExternalExtensionType.MIHON -> "mihon"
+        ExternalExtensionType.ANIYOMI -> "aniyomi"
+        ExternalExtensionType.IREADER -> "ireader"
+        ExternalExtensionType.TSUNDOKU -> "tsundoku"
+        ExternalExtensionType.JAR,
+        ExternalExtensionType.CLOUDSTREAM -> null
+    }
 
     private val pendingUninstalls = java.util.concurrent.ConcurrentHashMap<String, PendingUninstall>()
 
@@ -305,6 +365,13 @@ class ExtensionsBrowserViewModel @Inject constructor(
             if (gone.isEmpty()) return@launchJob
             gone.forEach { (pkg, info) ->
                 pendingUninstalls.remove(pkg)
+                val deleted = info.ecosystem != null && deleteManagedPackage(
+                    ecosystem = info.ecosystem,
+                    packageNames = listOf(pkg, info.packageName),
+                )
+                if (deleted) {
+                    ExtensionRemovalLog.record(appContext, info.ecosystem, info.packageName)
+                }
                 packageRemovalCleanup.afterPackageRemoved(info.packageName, info.sourceNames)
             }
             mihonExtensionManager.loadExtensions()
@@ -408,7 +475,7 @@ class ExtensionsBrowserViewModel @Inject constructor(
         }
         launchLoadingJob(Dispatchers.IO) {
             try {
-                when (val result = installService.install(item.extension, preferredInstallMode(item.extension))) {
+                when (val result = installService.install(item.extension, preferredInstallMode(item))) {
                     is ExtensionInstallResult.RequiresInstaller -> {
                         val userAction = result.session.awaitUserAction()
                         if (userAction != null) {
@@ -463,19 +530,22 @@ class ExtensionsBrowserViewModel @Inject constructor(
     }
 
     /**
-     * Same rule as the unified screen: a package that the system installed is updated through the system installer
-     * (no second managed copy); everything else is a managed LOCAL_APK install.
+     * Same rule as the unified screen, including managed-local updates of system-installed APK extensions when the
+     * opt-in setting is enabled. Only updates switch delivery; new installs keep their original rules.
      */
-    private fun preferredInstallMode(extension: RepoAvailableExtension): ExtensionInstallMode {
+    private fun preferredInstallMode(item: ExtensionsBrowserListItem.Entry): ExtensionInstallMode {
+        val extension = item.extension
         val installedName = extension.type.normalizePackageNameForMatching(extension.pkgName)
-        val isSystemInstalled = try {
-            @Suppress("DEPRECATION")
-            appContext.packageManager.getPackageInfo(installedName, 0)
-            true
-        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-            false
+        val installed = browserInputs.value.installed.firstOrNull { entry ->
+            extension.type.normalizePackageNameForMatching(entry.pkgName) == installedName
         }
-        return if (isSystemInstalled) ExtensionInstallMode.SYSTEM else ExtensionInstallMode.LOCAL_APK
+        return preferredExtensionInstallMode(
+            type = extension.type,
+            isUpdateAvailable = item.state == ExtensionsBrowserEntryState.UPDATE_AVAILABLE,
+            isSystemInstalled = isPackageInstalledOnDevice(installedName),
+            installedIsManagedLocal = item.installedIsManagedLocal || installed?.isManagedLocal == true,
+            sideloadSystemApkUpdatesEnabled = sideloadSystemApkUpdatesEnabled.value,
+        )
     }
 
     private suspend fun clearInstalledAvailability(extension: RepoAvailableExtension) {

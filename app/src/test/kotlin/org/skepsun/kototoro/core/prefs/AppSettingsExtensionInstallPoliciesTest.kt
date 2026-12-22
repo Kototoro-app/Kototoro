@@ -31,7 +31,10 @@ class AppSettingsExtensionInstallPoliciesTest {
             every { getStringArray(any()) } returns emptyArray()
         }
         every { preferences.contains(any()) } returns false
-        every { preferences.getBoolean(any(), any()) } answers { secondArg() }
+        every { preferences.getBoolean(any(), any()) } answers {
+            val key = firstArg<String>()
+            (storedPreferences[key] as? Boolean) ?: secondArg()
+        }
         every { preferences.getInt(any(), any()) } answers { secondArg() }
         every { preferences.getLong(any(), any()) } answers { secondArg() }
         every { preferences.getFloat(any(), any()) } answers { secondArg() }
@@ -51,6 +54,10 @@ class AppSettingsExtensionInstallPoliciesTest {
             } else {
                 storedPreferences.remove(key)
             }
+            editor
+        }
+        every { editor.putBoolean(any(), any()) } answers {
+            storedPreferences[firstArg<String>()] = secondArg<Boolean>()
             editor
         }
     }
@@ -97,5 +104,24 @@ class AppSettingsExtensionInstallPoliciesTest {
         types.forEach { type ->
             settings.getExtensionInstallPolicy(type) shouldBe ExtensionInstallPolicy.ASK_EVERY_TIME
         }
+    }
+
+    @Test
+    fun `sideload system APK updates setting is off by default`() {
+        val settings = AppSettings(context)
+        settings.isSideloadSystemApkUpdatesEnabled shouldBe false
+    }
+
+    @Test
+    fun `sideload system APK updates setting persists independently`() {
+        val settings = AppSettings(context)
+        settings.isSideloadSystemApkUpdatesEnabled = true
+
+        settings.isSideloadSystemApkUpdatesEnabled shouldBe true
+        AppSettings(context).isSideloadSystemApkUpdatesEnabled shouldBe true
+        AppSettings.KEY_SIDELOAD_SYSTEM_APK_UPDATES shouldBe "sideload_system_apk_updates"
+
+        settings.isSideloadSystemApkUpdatesEnabled = false
+        AppSettings(context).isSideloadSystemApkUpdatesEnabled shouldBe false
     }
 }

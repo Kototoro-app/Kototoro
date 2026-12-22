@@ -23,6 +23,12 @@ internal class LocalArchivePackageIndex {
     private val lock = Any()
     private val entriesByKey = HashMap<String, Entry>()
 
+    fun invalidate(key: String) {
+        synchronized(lock) {
+            entriesByKey.remove(key)
+        }
+    }
+
     fun entries(
         key: String,
         apkFiles: List<File>,

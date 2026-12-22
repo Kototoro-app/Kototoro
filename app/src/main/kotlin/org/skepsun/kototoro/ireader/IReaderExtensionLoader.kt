@@ -12,6 +12,8 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.extensions.runtime.ExternalExtensionLoaderSupport
 import org.skepsun.kototoro.extensions.runtime.ExternalExtensionMetadataSupport
 import org.skepsun.kototoro.extensions.runtime.LocalApkExtensionSupport
+import org.skepsun.kototoro.extensions.runtime.tachiyomi.ExternalApkCandidateResolver
+import org.skepsun.kototoro.extensions.runtime.tachiyomi.ExternalApkCandidateSelection
 import org.skepsun.kototoro.ireader.model.IReaderExtensionInfo
 import org.skepsun.kototoro.ireader.model.IReaderLoadResult
 import org.skepsun.kototoro.ireader.model.IReaderMangaSource
@@ -50,9 +52,11 @@ class IReaderExtensionLoader @Inject constructor(
             val installedPkgs = ExternalExtensionLoaderSupport.getInstalledPackages(pkgManager)
             val localPkgs = LocalApkExtensionSupport.getLocalArchivePackages(context, pkgManager, ECOSYSTEM_DIR)
 
-            val extPkgs = (installedPkgs + localPkgs)
-                .filter { isPackageAnExtension(it) }
-                .distinctBy { it.packageName }
+            val extPkgs = ExternalApkCandidateResolver.resolve(
+                installed = installedPkgs.filter { isPackageAnExtension(it) },
+                local = localPkgs.filter { isPackageAnExtension(it) },
+                mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+            )
 
             if (extPkgs.isEmpty()) {
                 return@withContext emptyList()
@@ -69,13 +73,19 @@ class IReaderExtensionLoader @Inject constructor(
 
     suspend fun loadExtension(context: Context, packageName: String): IReaderLoadResult? = withContext(Dispatchers.IO) {
         val pkgManager = context.packageManager
-        val pkgInfo = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
-            ?: LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(context, pkgManager, ECOSYSTEM_DIR, packageName)
-            ?: return@withContext null
-
-        if (!isPackageAnExtension(pkgInfo)) {
-            return@withContext null
-        }
+        val installed = ExternalExtensionLoaderSupport.getPackageInfoOrNull(pkgManager, packageName)
+            ?.takeIf { isPackageAnExtension(it) }
+        val local = LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(
+            context,
+            pkgManager,
+            ECOSYSTEM_DIR,
+            packageName,
+        )?.takeIf { isPackageAnExtension(it) }
+        val pkgInfo = ExternalApkCandidateResolver.resolve(
+            installed = listOfNotNull(installed),
+            local = listOfNotNull(local),
+            mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+        ).firstOrNull() ?: return@withContext null
 
         loadExtension(context, pkgInfo)
     }
@@ -85,9 +95,11 @@ class IReaderExtensionLoader @Inject constructor(
         val installedPkgs = ExternalExtensionLoaderSupport.getInstalledPackages(pkgManager)
         val localPkgs = LocalApkExtensionSupport.getLocalArchivePackages(context, pkgManager, ECOSYSTEM_DIR)
 
-        return (installedPkgs + localPkgs)
-            .filter { isPackageAnExtension(it) }
-            .distinctBy { it.packageName }
+        return ExternalApkCandidateResolver.resolve(
+            installed = installedPkgs.filter { isPackageAnExtension(it) },
+            local = localPkgs.filter { isPackageAnExtension(it) },
+            mode = ExternalApkCandidateSelection.VERSION_HIGHER_FIRST_TIE_SYSTEM,
+        )
             .mapNotNull { extractExtensionInfo(it) }
     }
 

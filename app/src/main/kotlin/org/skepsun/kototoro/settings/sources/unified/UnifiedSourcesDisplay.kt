@@ -141,9 +141,14 @@ internal val UnifiedSourcePackageState.isWarning: Boolean
     get() = this == UnifiedSourcePackageState.UNTRUSTED || this == UnifiedSourcePackageState.INCOMPATIBLE
 
 @Composable
-internal fun UnifiedSourcePackageItem.primaryActionLabel(): String {
+internal fun UnifiedSourcePackageItem.primaryActionLabel(
+    updateSideloadEnabled: Boolean = false,
+): String {
     val isLocalApkAction = kind.isSideloadKind() &&
-        installLocation != UnifiedSourcePackageInstallLocation.SYSTEM
+        (
+            installLocation != UnifiedSourcePackageInstallLocation.SYSTEM ||
+                (updateSideloadEnabled && state == UnifiedSourcePackageState.UPDATE_AVAILABLE)
+            )
     return when (state) {
         UnifiedSourcePackageState.AVAILABLE -> stringResource(
             if (isLocalApkAction) R.string.sideload_extension else R.string.install_extension,

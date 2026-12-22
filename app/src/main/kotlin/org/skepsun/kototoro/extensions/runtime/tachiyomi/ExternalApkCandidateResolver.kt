@@ -10,7 +10,8 @@ import android.content.pm.PackageInfo
  *   always wins for a package name, regardless of version. This is what `MihonExtensionLoader`
  *   does today and is pinned by characterization tests.
  * - [VERSION_HIGHER_FIRST_TIE_SYSTEM] selects the highest `versionCode` first and breaks ties
- *   in favour of the system package. Per the plan this rule is applied only to Tsundoku.
+ *   in favour of the system package. APK extension loaders use this when a system copy and a
+ *   managed-local copy share a package name.
  */
 enum class ExternalApkCandidateSelection {
     SYSTEM_FIRST_KEEP_FIRST,

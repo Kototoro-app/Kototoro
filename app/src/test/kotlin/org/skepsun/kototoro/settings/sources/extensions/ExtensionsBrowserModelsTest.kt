@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.skepsun.kototoro.extensions.install.ExtensionInstallDownloadState
+import org.skepsun.kototoro.extensions.install.ExtensionInstallMode
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
 import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
 
@@ -242,6 +243,123 @@ class ExtensionsBrowserModelsTest : FunSpec({
 
 		strictItems.map { it.pkgName } shouldBe listOf("ext.zh")
 	}
+
+	test("preferredExtensionInstallMode sideloads system APK updates only when enabled") {
+		val apkTypes = listOf(
+			ExternalExtensionType.MIHON,
+			ExternalExtensionType.ANIYOMI,
+			ExternalExtensionType.IREADER,
+			ExternalExtensionType.TSUNDOKU,
+		)
+		apkTypes.forEach { type ->
+			preferredExtensionInstallMode(
+				type = type,
+				isUpdateAvailable = true,
+				isSystemInstalled = true,
+				installedIsManagedLocal = false,
+				sideloadSystemApkUpdatesEnabled = true,
+			) shouldBe ExtensionInstallMode.LOCAL_APK
+			preferredExtensionInstallMode(
+				type = type,
+				isUpdateAvailable = true,
+				isSystemInstalled = true,
+				installedIsManagedLocal = false,
+				sideloadSystemApkUpdatesEnabled = false,
+			) shouldBe ExtensionInstallMode.SYSTEM
+		}
+	}
+
+	test("preferredExtensionInstallMode leaves new installs and non-update actions unchanged") {
+		preferredExtensionInstallMode(
+			type = ExternalExtensionType.MIHON,
+			isUpdateAvailable = false,
+			isSystemInstalled = true,
+			installedIsManagedLocal = false,
+			sideloadSystemApkUpdatesEnabled = true,
+		) shouldBe ExtensionInstallMode.SYSTEM
+		preferredExtensionInstallMode(
+			type = ExternalExtensionType.MIHON,
+			isUpdateAvailable = true,
+			isSystemInstalled = false,
+			installedIsManagedLocal = false,
+			sideloadSystemApkUpdatesEnabled = true,
+		) shouldBe ExtensionInstallMode.LOCAL_APK
+	}
+
+	test("preferredExtensionInstallMode keeps managed-local updates local regardless of the setting") {
+		val apkTypes = listOf(
+			ExternalExtensionType.MIHON,
+			ExternalExtensionType.ANIYOMI,
+			ExternalExtensionType.IREADER,
+			ExternalExtensionType.TSUNDOKU,
+		)
+		apkTypes.forEach { type ->
+			preferredExtensionInstallMode(
+				type = type,
+				isUpdateAvailable = true,
+				isSystemInstalled = true,
+				installedIsManagedLocal = true,
+				sideloadSystemApkUpdatesEnabled = false,
+			) shouldBe ExtensionInstallMode.LOCAL_APK
+			preferredExtensionInstallMode(
+				type = type,
+				isUpdateAvailable = false,
+				isSystemInstalled = true,
+				installedIsManagedLocal = true,
+				sideloadSystemApkUpdatesEnabled = false,
+			) shouldBe ExtensionInstallMode.LOCAL_APK
+		}
+	}
+
+	test("preferredExtensionInstallMode does not change non-APK delivery") {
+		listOf(ExternalExtensionType.JAR, ExternalExtensionType.CLOUDSTREAM).forEach { type ->
+			preferredExtensionInstallMode(
+				type = type,
+				isUpdateAvailable = true,
+				isSystemInstalled = true,
+				installedIsManagedLocal = true,
+				sideloadSystemApkUpdatesEnabled = true,
+			) shouldBe ExtensionInstallMode.SYSTEM
+			preferredExtensionInstallMode(
+				type = type,
+				isUpdateAvailable = true,
+				isSystemInstalled = false,
+				installedIsManagedLocal = false,
+				sideloadSystemApkUpdatesEnabled = true,
+			) shouldBe ExtensionInstallMode.LOCAL_APK
+		}
+	}
+
+	test("managed-local flag is carried to every installed card state") {
+		val items = buildExtensionsBrowserItems(
+			type = ExternalExtensionType.MIHON,
+			installed = listOf(
+				installedEntry("pkg.update", isManagedLocal = true),
+				installedEntry("pkg.untrusted", isManagedLocal = true),
+				installedEntry("pkg.incompatible", isManagedLocal = true),
+				installedEntry("pkg.installed", isManagedLocal = true),
+			),
+			available = listOf(
+				availableExtension("pkg.update", "Update", versionCode = 2L),
+				availableExtension("pkg.untrusted", "Untrusted", versionCode = 2L),
+				availableExtension("pkg.incompatible", "Incompatible", isCompatible = false),
+			),
+			downloadStates = emptyMap(),
+			selectedExtensionLanguages = setOf("en"),
+			collapsedLanguageGroups = emptySet(),
+			query = "",
+			isTrustedPackage = { packageName, _ -> packageName != "pkg.untrusted" },
+		)
+
+		val entries = items.filterIsInstance<ExtensionsBrowserListItem.Entry>()
+		entries.map { it.state } shouldContainExactly listOf(
+			ExtensionsBrowserEntryState.UPDATE_AVAILABLE,
+			ExtensionsBrowserEntryState.UNTRUSTED,
+			ExtensionsBrowserEntryState.INCOMPATIBLE,
+			ExtensionsBrowserEntryState.INSTALLED,
+		)
+		entries.all { it.installedIsManagedLocal } shouldBe true
+	}
 })
 
 private fun installedEntry(
@@ -250,6 +368,7 @@ private fun installedEntry(
 	lang: String = "en",
 	sourceNames: List<String> = listOf("Source $packageName"),
 	libVersion: Double = 1.2,
+	isManagedLocal: Boolean = false,
 ): InstalledExtensionEntry {
 	return InstalledExtensionEntry(
 		pkgName = packageName,
@@ -260,6 +379,7 @@ private fun installedEntry(
 		lang = lang,
 		isNsfw = false,
 		sourceNames = sourceNames,
+		isManagedLocal = isManagedLocal,
 	)
 }
 
