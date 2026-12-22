@@ -9670,6 +9670,47 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   宿主日志没有沙箱拒绝类或类加载错误。
 - 未验证：iOS 模拟器 / 真机上的 Zero 解释执行（速度与 60 s 超时是否够用）、App 内导入表单与阅读器的 UI 回归、真实挑战页的浏览器验证闭环。
 
-**边界**：只支持文字书源（`bookSourceType` 0）；需要 WebView（`webView: true`、`java.webView`、`startBrowserAwait`）、字体表、
-7z/rar、繁简转换的规则在 iOS 上明确失败；书源登录界面（`loginUi`）与书源变量编辑尚无界面；书源启用状态沿用 iOS 通用的来源开关
-（`json_sources.enabled` 为 false 的行不发布）。
+**后续补齐（2026-12-22）**
+
+- **字体表与繁简转换（`98507140e`）**：将 Android `QueryTTF.java` 移植为纯 JVM 的 `LegadoTtf`（`source-legado`），
+  将共享 `ChineseScript` 表移至 `parser-api`；桌面与 iOS 嵌入式 JVM 均支持 `java.queryTTF`/`queryBase64TTF`/`replaceFont`
+  和 `java.t2s`/`s2t`。
+- **非文本书源（`99a982274`）**：`LegadoSourceCatalog.read` 支持 `includeManga = true`（iOS 开启，桌面默认保持纯文字），
+  `LegadoHostSourceRuntime` 按 Android 行为将 `bookSourceType` 2（图片/漫画）输出为 `MANGA` 分页内容。
+  Android `LegadoRepository` 本身仅实现类型 0 与 2，音频（1）与文件（3）在两端均不支持；同步更新导入表单与跳过提示文案。
+- **WebView 规则桥**：`IosLegadoWebView` 经 `IosWebViewProvider`（隐藏 WKWebView 加载与 JS 执行，支持 `webView: true`、
+  `webJs`、`sourceRegex`/`overrideUrlRegex` 嗅探与 Cookie 双向同步）和 `ExtensionWebKit.swift` 的
+  `browser.present`/`browser.await`（可见页内浏览器，支持 `java.startBrowser`/`startBrowserAwait`，本地化「关闭 / 完成」并共享
+  WebKit Cookie 与书源 UA）接入 iOS。
+- **7z/rar 评估**：Android 端 `LibArchiveUtils` 依赖原生 JNI 库 `me.zhanghai.android.libarchive:library:1.1.6`，无法在 iOS
+  嵌入式 JVM 运行；对 935 个书源的 `12月精校书源.json` 统计显示 `un7zFile`/`unrarFile`/`get7z`/`getRar` 出现次数均为 **0**。
+  纯 Java 备选 `commons-compress:1.28.0` + `org.tukaani:xz` 在 Zero 解释模式下解压 LZMA 较慢且增加包体；`junrar` 不支持
+  RAR5 且受 UnRAR 许可限制。因此 iOS 仅保留 `java.util.zip`（含 `ArchiveEntrySizeGuard`），7z/rar 维持明确失败。
+- **登录界面与源变量**：新增 `LegadoSourcePreferences` 并复用 `SourcePreferenceScreen` / `SourceSettingsView`
+  （`SourcePreferenceUpdate.message` 与 `IosPreferenceResult.message` 为向后兼容可选字段），在来源设置中提供原生 SwiftUI 表单：
+  `variableComment`、`sourceVariable`、书籍默认 `custom` 变量（与 Android 共用 `legado_source_store` / `legado_book_store`
+  的 `sourceVariable_*`、`userInfo_*`、`loginHeader_*`、`v_<sourceKey>_*`、`bookVar_default_<hash>_custom` 键）、
+  `loginUrl`（HTTP 跳转内置浏览器或作为 `loginUi` 动作脚本前置加载）、`loginUi`（含无引号 JS 对象键回退、`password`
+  `SecureField`、按钮反馈弹窗）、`loginCheckJs` 与清理登录信息；新增 14 条 `en` / `zh-Hant` 本地化文案。
+  修复 `StandaloneLegadoRuleRuntimeContext.syncJavaScriptContextBack` 将 `sourceName` 与 Rhino 函数对象写回并覆盖纯文本
+  `source.setVariable(...)` 的问题，并修复 `StandaloneLegadoRuntimeState.persistVariable` 误覆写非 JSON 字符串源变量的问题。
+- **导入与刷新修复**：`SourcesModel.load()` 在 `isLoading == true` 时改为置 `reloadPending` 并在当前加载结束后补刷一次，
+  避免启动加载未结束时导入书源不显示；`LegadoImportView.submit()` 补充 `resignFirstResponder` 自动收起键盘。
+
+**补充验证与 Zero 耗时（iOS 模拟器 `Kototoro iPhone QA`）**
+
+- JVM/KMP：`:source-legado:jvmTest --tests org.skepsun.kototoro.core.parser.legado.SharedLegadoScriptContextTest` 通过；
+  `:source-legado-host:test`（8/8，含 `LegadoSourcePreferencesTest`、`LegadoHostSourceRuntimeTest`、`LegadoTtfTest`、
+  `LegadoSourceCatalogImportTest`）通过；`:mihon-ios-compat:compileKotlin`、`:ios-shared:compileKotlinIosSimulatorArm64` 通过。
+  注：`:core-source:jvmTest` 中的 `SourceProtocolTest.kt:287` 存在与本分支无关的既有 `SourceEndpoint` 构造函数重载歧义。
+- 模拟器 UI 测试（`LegadoBookSourceTests`，Debug + 嵌入式 Zero JVM，`-collect-test-diagnostics never`）：
+  `** TEST SUCCEEDED **`（1 通过，1 跳过，0 失败）。
+  - `testLegadoSettingsVariablesAndLoginForm`：通过（104.82s）—— 实时粘贴导入（`阅读（Legado）书源 · 23`）、打开原生「来源设置」
+    验证 `variableComment`、`loginUi` 文本保存、`password` `SecureField`、`loginUrl` JS 按钮返回「登录成功:alice」、
+    `loginCheckJs` 返回 `ok` 及「清理登录信息」弹窗。
+  - `testLegadoRealCatalogBrowseAndRead`：从 GitHub 实时导入 XIU2/Yuedu 22 个书源耗时 **13.35–15.49s**；打开「和图书」加载真实
+    作品列表（《位面穿越之帝王之路》· 王不过霸）耗时 **2.66–5.08s**；详情/目录（`details+toc`）在 Zero 解释器下超过 **151.84s**
+    仍处于「正在读取详情…」（跳过，未报错），说明多章节规则在 Zero 上仍存在明显性能瓶颈，需后续优化或真机评估。
+
+**边界**：支持文字（`0`）与图片（`2`）书源；音频（`1`）与文件（`3`）与 Android 一致暂不支持；7z/rar 维持明确失败；书源启用状态
+沿用 iOS 通用的来源开关（`json_sources.enabled` 为 false 的行不发布）。

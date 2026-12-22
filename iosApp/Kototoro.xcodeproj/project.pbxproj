@@ -86,6 +86,7 @@
 		D00000000000000000000004 /* VideoSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000014 /* VideoSourceTests.swift */; };
 		E00000000000000000000001 /* NovelReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000011 /* NovelReaderView.swift */; };
 		E00000000000000000000004 /* ExtensionEcosystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000014 /* ExtensionEcosystemTests.swift */; };
+		1E6AD0000000000000000004 /* LegadoBookSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E6AD0000000000000000014 /* LegadoBookSourceTests.swift */; };
 		F00000000000000000000001 /* LibraryRecordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000001 /* LibraryRecordsView.swift */; };
 		F00000000000000000000002 /* ReaderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ReaderSettings.swift */; };
 		F00000000000000000000003 /* ReaderDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* ReaderDownloads.swift */; };
@@ -290,6 +291,7 @@
 		D00000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E00000000000000000000011 /* NovelReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelReaderView.swift; sourceTree = "<group>"; };
 		E00000000000000000000014 /* ExtensionEcosystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionEcosystemTests.swift; sourceTree = "<group>"; };
+		1E6AD0000000000000000014 /* LegadoBookSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegadoBookSourceTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000001 /* LibraryRecordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryRecordsView.swift; sourceTree = "<group>"; };
 		F10000000000000000000002 /* ReaderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderSettings.swift; sourceTree = "<group>"; };
 		F10000000000000000000003 /* ReaderDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderDownloads.swift; sourceTree = "<group>"; };
@@ -581,6 +583,7 @@
 				C7B000000000000000000005 /* WidgetSnapshotStoreTests.swift */,
 				D00000000000000000000014 /* VideoSourceTests.swift */,
 				E00000000000000000000014 /* ExtensionEcosystemTests.swift */,
+				1E6AD0000000000000000014 /* LegadoBookSourceTests.swift */,
 			);
 			path = KototoroUITests;
 			sourceTree = "<group>";
@@ -950,6 +953,7 @@
 				C7B000000000000000000003 /* WidgetSnapshotStoreTests.swift in Sources */,
 				D00000000000000000000004 /* VideoSourceTests.swift in Sources */,
 				E00000000000000000000004 /* ExtensionEcosystemTests.swift in Sources */,
+				1E6AD0000000000000000004 /* LegadoBookSourceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
