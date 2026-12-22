@@ -1,160 +1,15 @@
-package org.skepsun.kototoro.core.lnreader
-
-import android.content.Context
-import android.util.Log
-import com.dokar.quickjs.QuickJs
-import com.dokar.quickjs.binding.FunctionBinding
-import com.dokar.quickjs.binding.AsyncFunctionBinding
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
+package org.skepsun.kototoro.lnreader
 
 /**
- * QuickJS-based JavaScript engine for executing LNReader plugins.
- * Mirrors IReader's JSEngine — manages a QuickJS context with injected native bridges.
- *
- * Uses `com.dokar.quickjs` (dokar3/quickjs-kt) — same library already used by
- * JsContentRepository and TVBoxQuickJsSpiderRuntime in this project.
+ * The JavaScript environment LNReader plugins expect, shared by every engine: the same polyfills, `require` modules,
+ * cheerio front end and fetch wrapper Android's `LNReaderEngine`/`LNReaderFetchBridge` inject, copied verbatim.
+ * Differences from Android: the native fetch is promise-based on every engine (`__nativeFetch` below, settled by the
+ * host) and `fetchProto` uses it instead of a blocking call.
  */
-class LNReaderEngine(
-    private val context: Context? = null,
-    private val fetchBridge: LNReaderFetchBridge
-) {
-    companion object {
-        private const val TAG = "LNReaderEngine"
-        private const val MAX_STACK_SIZE = 1L shl 20   // 1MB
-        private const val MEMORY_LIMIT = 64L shl 20    // 64MB
-    }
+@Suppress("LargeClass")
+internal object LNReaderScripts {
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
-    private val pluginStorage: LNReaderPluginStorage? = context?.let(::LNReaderPluginStorage)
-
-    /**
-     * Load a LNReader plugin and set up its execution environment.
-     * Returns a configured QuickJs instance ready to call plugin methods.
-     *
-     * The caller should use the returned QuickJs in a coroutine scope via `qjs.use { ... }`.
-     *
-     * @param jsCode The compiled JS plugin bundle
-     * @param pluginId Plugin identifier (used for global variable naming)
-     */
-    suspend fun createPluginContext(jsCode: String, pluginId: String): QuickJs {
-        val qjs = QuickJs.create(jobDispatcher = Dispatchers.Default)
-        qjs.maxStackSize = MAX_STACK_SIZE
-        qjs.memoryLimit = MEMORY_LIMIT
-
-        try {
-            // 1. Register native fetch bridge
-            registerFetchBridge(qjs)
-
-            // 2. Register console polyfill
-            registerConsole(qjs)
-
-            // 3. Register global polyfills (URL, URLSearchParams, atob, btoa, etc.)
-            registerGlobalPolyfills(qjs)
-
-            // 4. Register synchronous cheerio bridge
-            registerCheerioBridge(qjs)
-
-            // 5. Register native crypto helpers
-            registerCryptoBridge(qjs)
-
-            // 5b. Persistent @libs/storage backing
-            registerStorageBridge(qjs, pluginId)
-
-            // 6. Setup module system for plugins
-            setupModuleSystem(qjs)
-
-            // 5. Load the plugin code
-            qjs.evaluate<Any?>(jsCode, "<lnreader-plugin>")
-
-            // 5. Store plugin instance in global scope
-            val sanitizedId = pluginId.replace(Regex("[^a-zA-Z0-9_]"), "_")
-            qjs.evaluate<Any?>(
-                """
-				(function() {
-					var plugin = (typeof exports !== 'undefined' && exports.default) || 
-					             (typeof exports !== 'undefined' && exports) ||
-					             (typeof module !== 'undefined' && module.exports && module.exports.default) ||
-					             (typeof module !== 'undefined' && module.exports);
-					if (plugin && typeof plugin === 'function') {
-						plugin = new plugin();
-					}
-					globalThis.__plugin_${sanitizedId} = plugin;
-					var methods = [];
-					for (var p = plugin; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) {
-						methods = methods.concat(Object.getOwnPropertyNames(p));
-					}
-					console.log('Plugin ' + '$pluginId' + ' exports: ' + methods.join(', '));
-				})();
-                """.trimIndent(),
-                "<plugin-init>"
-            )
-
-            Log.d(TAG, "Plugin $pluginId loaded successfully")
-            return qjs
-        } catch (e: Exception) {
-            qjs.close()
-            Log.e(TAG, "Failed to load plugin $pluginId", e)
-            throw LNReaderJSException("Failed to load plugin $pluginId: ${e.message}", e)
-        }
-    }
-
-    /**
-     * Register the native fetch function bridge.
-     * JS code calls fetchApi(url, init) which delegates to OkHttp.
-     */
-    private suspend fun registerFetchBridge(qjs: QuickJs) {
-        // Async binding keeps Promise.all requests concurrent instead of blocking the JS thread.
-        qjs.defineBinding("__nativeFetch", AsyncFunctionBinding<String?> { args ->
-            val url = args.getOrNull(0) as? String ?: return@AsyncFunctionBinding null
-            val init = args.getOrNull(1) as? String
-            withContext(Dispatchers.IO) { fetchBridge.fetch(url, init) }
-        })
-        qjs.defineBinding("__nativeFetchProto", FunctionBinding<String?> { args ->
-            val url = args.getOrNull(0) as? String ?: return@FunctionBinding null
-            val init = args.getOrNull(1) as? String
-            val bodyBase64 = args.getOrNull(2) as? String ?: return@FunctionBinding null
-            fetchBridge.fetchBinary(url, init, bodyBase64)
-        })
-
-        qjs.evaluate<Any?>(
-            """
-			var __fetchBridgeResults = {};
-			var __fetchBridgeNextId = 0;
-            """.trimIndent(),
-            "<fetch-init>"
-        )
-
-        // Inject the Promise-based fetch API wrapper.
-        val fetchScript = fetchBridge.toJavaScriptFunction()
-        qjs.evaluate<Any?>(fetchScript, "<fetch-bridge>")
-    }
-
-    /**
-     * Register console.log/warn/error polyfill.
-     */
-    private suspend fun registerConsole(qjs: QuickJs) {
-        qjs.defineBinding("__nativeConsole", FunctionBinding<Any?> { args ->
-            val level = args.getOrNull(0) as? String ?: "log"
-            val msg = args.drop(1).joinToString(" ") { it.toString() }
-            when (level) {
-                "error" -> Log.e(TAG, "[JS] $msg")
-                "warn" -> Log.w(TAG, "[JS] $msg")
-                else -> Log.d(TAG, "[JS] $msg")
-            }
-        })
-
-        qjs.evaluate<Any?>(
-            """
+    fun consoleScript(): String = """
 			var console = {
 				log: function(...args) { __nativeConsole('log', ...args); },
 				warn: function(...args) { __nativeConsole('warn', ...args); },
@@ -201,18 +56,9 @@ class LNReaderEngine(
 					return mapped.flat(1);
 				};
 			}
-            """.trimIndent(),
-            "<console>"
-        )
-    }
+    """.trimIndent()
 
-    /**
-     * Register global polyfills for missing QuickJs properties like URL, URLSearchParams, atob, btoa
-     */
-    private suspend fun registerGlobalPolyfills(qjs: QuickJs) {
-        qjs.evaluate<Any?>(LNREADER_URL_POLYFILL, "<url-polyfill>")
-        qjs.evaluate<Any?>(
-            """
+    fun polyfillScript(): String = """
 			if (typeof globalThis.atob === 'undefined') {
 				globalThis.atob = function(str) {
 					const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
@@ -398,15 +244,9 @@ class LNReaderEngine(
 				location: globalThis.location, URL: 'about:blank', domain: 'blank', referrer: '',
 				title: '', cookie: '', documentURI: 'about:blank', baseURI: 'about:blank'
 			};
-            """.trimIndent(),
-            "<polyfills>"
-        )
-    }
+    """.trimIndent()
 
-    /**
-     * Port of LNReader's `@libs/pluginError` so plugins can classify blocked / missing responses.
-     */
-    private fun getPluginErrorLibrary(): String = """
+    fun getPluginErrorLibrary(): String = """
 (function() {
 	var PluginError = {
 		Captcha: 'Captcha error, please open in webview',
@@ -483,38 +323,7 @@ class LNReaderEngine(
 })()
     """.trimIndent()
 
-    /**
-     * Native side of `@libs/storage`: raw JSON items keyed per plugin, persisted in [LNReaderPluginStorage].
-     * Expiry and (de)serialisation stay in JS, which is where LNReader implements them.
-     */
-    private fun registerStorageBridge(qjs: QuickJs, pluginId: String) {
-        val store = pluginStorage
-        qjs.defineBinding("__lnStorageGet", FunctionBinding<String?> { args ->
-            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
-            store?.getRaw(pluginId, key)
-        })
-        qjs.defineBinding("__lnStorageSet", FunctionBinding<String?> { args ->
-            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
-            val item = args.getOrNull(1) as? String ?: return@FunctionBinding null
-            store?.setRaw(pluginId, key, item)
-            null
-        })
-        qjs.defineBinding("__lnStorageDelete", FunctionBinding<String?> { args ->
-            val key = args.getOrNull(0) as? String ?: return@FunctionBinding null
-            store?.delete(pluginId, key)
-            null
-        })
-        qjs.defineBinding("__lnStorageKeys", FunctionBinding<String?> { _ ->
-            org.json.JSONArray(store?.keys(pluginId).orEmpty()).toString()
-        })
-    }
-
-    /**
-     * Setup module stubs for common LNReader require imports.
-     */
-    private suspend fun setupModuleSystem(qjs: QuickJs) {
-        qjs.evaluate<Any?>(
-            """
+    fun moduleStubs(): String = """
 			globalThis.__cheerioIdCounter = 0;
 			globalThis.__cheerioQueue = [];
 			globalThis.__cheerioResults = {};
@@ -604,9 +413,9 @@ class LNReaderEngine(
 							}).catch(function() { return ''; });
 						},
 						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, options); },
-						fetchViaWebview: function() {
-							return Promise.reject(new Error('fetchViaWebview is not supported in Kototoro. Open the source in the in-app browser instead.'));
-						},
+						// The page rendered in a hidden web view, where the platform has one; otherwise absent, so plugins
+						// take the fallback they keep for apps without it (`typeof fetchViaWebview !== 'function'`).
+						fetchViaWebview: typeof globalThis.__lnWebviewFetch === 'function' ? globalThis.__lnWebviewFetch : undefined,
 						fetchFile: function(url) { return globalThis.fetch(url).then(function(res) { return res.text(); }); }
 					};
 					if (name === '@libs/novelStatus') return globalThis.__libs_novelStatus;
@@ -678,355 +487,9 @@ class LNReaderEngine(
 				globalThis.setInterval = function(fn) { fn(); return 1; };
 				globalThis.clearInterval = function() {};
 			}
-            """.trimIndent(),
-            "<module-stubs>"
-        )
-    }
+    """.trimIndent()
 
-    /**
-     * Register the native cheerio bridge.
-     * Gives QuickJs access to Jsoup synchronously.
-     */
-    private fun registerCheerioBridge(qjs: QuickJs) {
-        val parsedElements = mutableMapOf<Int, org.jsoup.nodes.Element>()
-        val contentNodes = mutableMapOf<Int, org.jsoup.nodes.Node>()
-        var cheerioIdCounter = 0
-
-        fun parseNodes(htmlOrText: String): List<org.jsoup.nodes.Node> {
-            if (htmlOrText.isEmpty()) return emptyList()
-            return if (htmlOrText.contains("<") && htmlOrText.contains(">")) {
-                Jsoup.parseBodyFragment(htmlOrText).body().childNodesCopy()
-            } else {
-                listOf(org.jsoup.nodes.TextNode(htmlOrText))
-            }
-        }
-
-        qjs.defineBinding("__nativeCheerio", FunctionBinding<String> { args ->
-            val type = args.getOrNull(0) as? String ?: return@FunctionBinding "{}"
-
-            if (type == "outerHtml") {
-                val id = args.getOrNull(1)?.toString()?.toIntOrNull()
-                return@FunctionBinding (contentNodes[id] ?: parsedElements[id])?.outerHtml().orEmpty()
-            } else if (type == "contents") {
-                val id = args.getOrNull(1)?.toString()?.toIntOrNull()
-                val items = org.json.JSONArray()
-                for (node in parsedElements[id]?.childNodes().orEmpty()) {
-                    val nodeId = cheerioIdCounter++
-                    contentNodes[nodeId] = node
-                    val element = node as? org.jsoup.nodes.Element
-                    if (element != null) parsedElements[nodeId] = element
-                    val attrs = org.json.JSONObject()
-                    element?.attributes()?.forEach { attrs.put(it.key, it.value) }
-                    val nodeType = when (node) {
-                        is org.jsoup.nodes.TextNode -> "text"
-                        is org.jsoup.nodes.Comment -> "comment"
-                        is org.jsoup.nodes.DataNode -> "text"
-                        else -> "tag"
-                    }
-                    val data = when (node) {
-                        is org.jsoup.nodes.TextNode -> node.wholeText
-                        is org.jsoup.nodes.Comment -> node.data
-                        is org.jsoup.nodes.DataNode -> node.wholeData
-                        else -> ""
-                    }
-                    items.put(
-                        org.json.JSONObject().apply {
-                            put("id", nodeId.toString())
-                            put("type", nodeType)
-                            put("data", data)
-                            put("name", element?.normalName().orEmpty())
-                            put("tagName", element?.tagName().orEmpty())
-                            put("text", element?.text() ?: data)
-                            put("html", element?.html().orEmpty())
-                            put("attrs", attrs)
-                            put("attribs", attrs)
-                        },
-                    )
-                }
-                return@FunctionBinding org.json.JSONObject().put("items", items).toString()
-            } else if (type == "parse") {
-                val html = args.getOrNull(1) as? String ?: ""
-                val docId = cheerioIdCounter++
-                try {
-                    parsedElements[docId] = Jsoup.parse(html)
-                    return@FunctionBinding docId.toString()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Cheerio parse error: ${e.message}")
-                    return@FunctionBinding "-1"
-                }
-            } else if (type == "mutate") {
-                val targetIdStr = args.getOrNull(1)?.toString() ?: "-1"
-                val targetId = targetIdStr.toIntOrNull() ?: -1
-                val action = args.getOrNull(2) as? String ?: ""
-                val value = args.getOrNull(3) as? String ?: ""
-                val extra = args.getOrNull(4) as? String
-
-                val element = parsedElements[targetId] ?: return@FunctionBinding "false"
-
-                try {
-                    when (action) {
-                        "replaceWith" -> {
-                            if (element.parent() == null) return@FunctionBinding "false"
-                            val nodes = parseNodes(value)
-                            if (nodes.isEmpty()) {
-                                element.remove()
-                            } else {
-                                for (node in nodes) {
-                                    element.before(node)
-                                }
-                                element.remove()
-                            }
-                        }
-                        "before" -> {
-                            if (element.parent() == null) return@FunctionBinding "false"
-                            val nodes = parseNodes(value)
-                            for (node in nodes) {
-                                element.before(node)
-                            }
-                        }
-                        "after" -> {
-                            if (element.parent() == null) return@FunctionBinding "false"
-                            val nodes = parseNodes(value)
-                            for (node in nodes.asReversed()) {
-                                element.after(node)
-                            }
-                        }
-                        "append" -> {
-                            val nodes = parseNodes(value)
-                            for (node in nodes) {
-                                element.appendChild(node)
-                            }
-                        }
-                        "prepend" -> {
-                            val nodes = parseNodes(value)
-                            for (node in nodes.asReversed()) {
-                                element.prependChild(node)
-                            }
-                        }
-                        "empty" -> {
-                            element.empty()
-                        }
-                        "remove" -> {
-                            element.remove()
-                        }
-                        "removeAttr" -> {
-                            element.removeAttr(value)
-                        }
-                        "addClass" -> {
-                            element.addClass(value)
-                        }
-                        "removeClass" -> {
-                            element.removeClass(value)
-                        }
-                        "toggleClass" -> {
-                            element.toggleClass(value)
-                        }
-                        "wrap" -> {
-                            if (value.isNotEmpty()) {
-                                element.wrap(value)
-                            }
-                        }
-                        "unwrap" -> {
-                            element.unwrap()
-                        }
-                        "setText" -> {
-                            element.text(value)
-                        }
-                        "setHtml" -> {
-                            element.html(value)
-                        }
-                        "setAttr" -> {
-                            element.attr(value, extra ?: "")
-                        }
-                        else -> return@FunctionBinding "false"
-                    }
-                    return@FunctionBinding "true"
-                } catch (e: Exception) {
-                    Log.e(TAG, "Cheerio mutate error: ${e.message}")
-                    return@FunctionBinding "false"
-                }
-            } else if (type == "query") {
-                val parentIdStr = args.getOrNull(1)?.toString() ?: "-1"
-                val parentId = parentIdStr.toIntOrNull() ?: -1
-                val selector = args.getOrNull(2) as? String ?: ""
-
-                val parent = parsedElements[parentId] ?: return@FunctionBinding "{}"
-
-                try {
-                    if (selector.startsWith("__is__:")) {
-                        val sel = selector.substringAfter("__is__:")
-                        return@FunctionBinding if (parent.`is`(sel)) "true" else "false"
-                    }
-                    if (selector == "__root_text__" || selector == "__text__") {
-                        val wt = parent.wholeText()
-                        return@FunctionBinding if (wt.contains("\n")) wt else parent.text()
-                    }
-                    if (selector == "__root_html__" || selector == "__html__") {
-                        return@FunctionBinding parent.html()
-                    }
-                    if (selector == "__remove__") {
-                        parent.remove()
-                        return@FunctionBinding "true"
-                    }
-
-                    val selection = when {
-                        selector.startsWith("__parent__") -> {
-                            val subSel = selector.substringAfter("__parent__").removePrefix(":")
-                            val p = parent.parent()
-                            if (p == null) org.jsoup.select.Elements()
-                            else if (subSel.isNotEmpty() && !p.`is`(subSel)) org.jsoup.select.Elements()
-                            else org.jsoup.select.Elements(p)
-                        }
-                        selector.startsWith("__parents__") -> {
-                            val subSel = selector.substringAfter("__parents__").removePrefix(":")
-                            val parents = parent.parents()
-                            if (subSel.isNotEmpty()) parents.select(subSel) else parents
-                        }
-                        selector.startsWith("__next__") -> {
-                            val subSel = selector.substringAfter("__next__").removePrefix(":")
-                            val next = parent.nextElementSibling()
-                            if (next == null) org.jsoup.select.Elements()
-                            else if (subSel.isNotEmpty() && !next.`is`(subSel)) org.jsoup.select.Elements()
-                            else org.jsoup.select.Elements(next)
-                        }
-                        selector.startsWith("__prev__") -> {
-                            val subSel = selector.substringAfter("__prev__").removePrefix(":")
-                            val prev = parent.previousElementSibling()
-                            if (prev == null) org.jsoup.select.Elements()
-                            else if (subSel.isNotEmpty() && !prev.`is`(subSel)) org.jsoup.select.Elements()
-                            else org.jsoup.select.Elements(prev)
-                        }
-                        selector.startsWith("__nextUntil__") || selector.startsWith("__prevUntil__") -> {
-                            // cheerio nextUntil/prevUntil: following/preceding siblings up to (not including)
-                            // the first one matching the selector, or all of them when nothing matches.
-                            val forward = selector.startsWith("__nextUntil__")
-                            val stopSel = selector.substringAfter("__", "").substringAfter("__").removePrefix(":")
-                            val result = org.jsoup.select.Elements()
-                            var sib = if (forward) parent.nextElementSibling() else parent.previousElementSibling()
-                            while (sib != null && (stopSel.isEmpty() || !sib.`is`(stopSel))) {
-                                result.add(sib)
-                                sib = if (forward) sib.nextElementSibling() else sib.previousElementSibling()
-                            }
-                            result
-                        }
-                        selector.startsWith("__nextAll__") -> {
-                            val subSel = selector.substringAfter("__nextAll__").removePrefix(":")
-                            val allSibs = parent.parent()?.children() ?: org.jsoup.select.Elements()
-                            val idx = parent.elementSiblingIndex()
-                            val nextAll = org.jsoup.select.Elements(allSibs.filter { it.elementSiblingIndex() > idx })
-                            if (subSel.isNotEmpty()) nextAll.select(subSel) else nextAll
-                        }
-                        selector.startsWith("__prevAll__") -> {
-                            val subSel = selector.substringAfter("__prevAll__").removePrefix(":")
-                            val allSibs = parent.parent()?.children() ?: org.jsoup.select.Elements()
-                            val idx = parent.elementSiblingIndex()
-                            val prevAll = org.jsoup.select.Elements(allSibs.filter { it.elementSiblingIndex() < idx }.reversed())
-                            if (subSel.isNotEmpty()) prevAll.select(subSel) else prevAll
-                        }
-                        selector.startsWith("__siblings__") -> {
-                            val subSel = selector.substringAfter("__siblings__").removePrefix(":")
-                            val sibs = parent.siblingElements()
-                            if (subSel.isNotEmpty()) sibs.select(subSel) else sibs
-                        }
-                        selector.startsWith("__closest__:") -> parent.closest(selector.substringAfter("__closest__:"))
-                            ?.let { org.jsoup.select.Elements(it) }
-                            ?: org.jsoup.select.Elements()
-                        selector.startsWith("__children__") -> {
-                            val subSel = selector.substringAfter("__children__").removePrefix(":")
-                            val children = parent.children()
-                            if (subSel.isNotEmpty()) children.select(subSel) else children
-                        }
-                        selector.isNotEmpty() -> parent.select(selector)
-                        else -> org.jsoup.select.Elements()
-                    }
-                    val resultItems = mutableListOf<String>()
-                    for (element in selection) {
-                        val elId = cheerioIdCounter++
-                        parsedElements[elId] = element
-                        val attrs = buildMap {
-                            element.attributes().forEach { attr ->
-                                put(attr.key, attr.value)
-                            }
-                        }
-
-                        val elText = if (element.wholeText().contains("\n")) {
-                            element.wholeText()
-                        } else {
-                            element.text()
-                        }
-
-                        val itemData = mapOf(
-                            "id" to elId.toString(),
-                            "text" to elText,
-                            "html" to element.html(),
-                            "tagName" to element.tagName(),
-                            "name" to element.tagName().lowercase(),
-                            "attrs" to attrs,
-                            "attribs" to attrs
-                        )
-                        // Convert map to Json string manually
-                        resultItems.add(json.encodeToString(
-                            JsonObject.serializer(),
-                            JsonObject(itemData.mapValues { (k, v) ->
-                                if (v is String) JsonPrimitive(v)
-                                else JsonObject((v as Map<String, String>).mapValues { JsonPrimitive(it.value) })
-                            })
-                        ))
-                    }
-
-                    val selText = if (selection.size == 1) {
-                        val el = selection.first()!!
-                        val wt = el.wholeText()
-                        if (wt.contains("\n")) wt else el.text()
-                    } else {
-                        val wt = selection.joinToString("") { it.wholeText() }
-                        if (wt.contains("\n")) wt else selection.text()
-                    }
-
-                    // cheerio's attr() reads any attribute of the first match.
-                    val firstAttrs = JsonObject(
-                        selection.firstOrNull()?.attributes()?.associate { it.key to JsonPrimitive(it.value) }.orEmpty()
-                    )
-
-                    val resultJson = """
-						{
-							"text": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selText))},
-							"html": ${json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(selection.html()))},
-							"attrs": ${json.encodeToString(JsonObject.serializer(), firstAttrs)},
-							"items":[${resultItems.joinToString(",")}]
-						}
-                    """.trimIndent()
-
-                    return@FunctionBinding resultJson
-                } catch (e: Exception) {
-                    Log.e(TAG, "Cheerio query error: ${e.message}")
-                }
-            }
-            "{}"
-        })
-    }
-
-    private fun registerCryptoBridge(qjs: QuickJs) {
-        qjs.defineBinding("__nativeAesGcmDecrypt", FunctionBinding<String?> { args ->
-            val keyBase64 = args.getOrNull(0) as? String ?: return@FunctionBinding null
-            val ivBase64 = args.getOrNull(1) as? String ?: return@FunctionBinding null
-            val dataBase64 = args.getOrNull(2) as? String ?: return@FunctionBinding null
-            runCatching {
-                val key = Base64.getDecoder().decode(keyBase64)
-                val iv = Base64.getDecoder().decode(ivBase64)
-                val data = Base64.getDecoder().decode(dataBase64)
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
-                Base64.getEncoder().encodeToString(cipher.doFinal(data))
-            }.getOrElse { error ->
-                Log.e(TAG, "AES-GCM decrypt failed: ${error.message}")
-                null
-            }
-        })
-    }
-
-    private fun getNativeCheerioBridge(): String {
-        return """
+    fun getNativeCheerioBridge(): String = """
 			{
 				load: function(html) {
 					const docIdStr = globalThis.__nativeCheerio('parse', html);
@@ -1560,11 +1023,9 @@ class LNReaderEngine(
 					return ${'$'};
 				}
 			}
-        """.trimIndent()
-    }
+    """.trimIndent()
 
-    private fun getHtmlParser2Library(): String {
-        return """
+    fun getHtmlParser2Library(): String = """
 			(function() {
 				const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 				return {
@@ -1615,11 +1076,9 @@ class LNReaderEngine(
 					}
 				};
 			})()
-        """.trimIndent()
-    }
+    """.trimIndent()
 
-    private fun getNovelStatusLibrary(): String {
-        return """
+    fun getNovelStatusLibrary(): String = """
 			(function() {
 				return {
 					NovelStatus: {
@@ -1633,11 +1092,9 @@ class LNReaderEngine(
 					}
 				};
 			})()
-        """.trimIndent()
-    }
+    """.trimIndent()
 
-    private fun getFilterInputsLibrary(): String {
-        return """
+    fun getFilterInputsLibrary(): String = """
 			(function() {
 				return {
 					FilterTypes: {
@@ -1655,11 +1112,9 @@ class LNReaderEngine(
 					}
 				};
 			})()
-        """.trimIndent()
-    }
+    """.trimIndent()
 
-    private fun getAesLibrary(): String {
-        return """
+    fun getAesLibrary(): String = """
 			(function() {
 				function bytesToBase64(bytes) {
 					var binary = '';
@@ -1688,11 +1143,9 @@ class LNReaderEngine(
 					}
 				};
 			})()
-        """.trimIndent()
-    }
+    """.trimIndent()
 
-    private fun getDayjsLibrary(): String {
-        return """
+    fun getDayjsLibrary(): String = """
 			(function() {
 				function createDay(value) {
 					var date = value === undefined || value === null || value === '' ? new Date() : new Date(value);
@@ -1727,15 +1180,424 @@ class LNReaderEngine(
 				createDay.__esModule = true;
 				return createDay;
 			})()
-        """.trimIndent()
-    }
+    """.trimIndent()
+
+    fun fetchScript(): String = """
+			class Headers {
+				constructor(init) {
+					this.map = {};
+					if (init) {
+						if (typeof init.forEach === 'function') {
+							init.forEach((value, key) => this.append(key, value));
+						} else {
+							for (const key in init) {
+								this.append(key, init[key]);
+							}
+						}
+					}
+				}
+				append(key, value) {
+					const k = key.toLowerCase();
+					if (this.map[k]) {
+						this.map[k] += ', ' + value;
+					} else {
+						this.map[k] = value;
+					}
+				}
+				set(key, value) {
+					this.map[key.toLowerCase()] = value;
+				}
+				get(key) {
+					return this.map[key.toLowerCase()] || null;
+				}
+				has(key) {
+					return this.map.hasOwnProperty(key.toLowerCase());
+				}
+				delete(key) {
+					delete this.map[key.toLowerCase()];
+				}
+				forEach(callback) {
+					for (const key in this.map) {
+						callback(this.map[key], key, this);
+					}
+				}
+				toJSON() {
+					return this.map;
+				}
+			}
+			globalThis.Headers = Headers;
+			
+			globalThis.fetchApi = async function(url, init) {
+				if (init && init.body && typeof init.body === 'object') {
+					var b = init.body;
+					var pairs = null;
+					if (typeof b.entries === 'function' && b.data && typeof b.append === 'function') {
+						// FormData polyfill: JSON.stringify would emit its internal {data:{...}} map.
+						pairs = b.entries();
+					} else if (typeof b.toString === 'function' && typeof b.append === 'function') {
+						// URLSearchParams
+						pairs = null;
+						init = Object.assign({}, init, { body: b.toString() });
+					}
+					if (pairs) {
+						var encoded = pairs.map(function(kv) {
+							return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(String(kv[1]));
+						}).join('&');
+						var h = Object.assign({}, init.headers && typeof init.headers.toJSON === 'function' ? init.headers.toJSON() : (init.headers || {}));
+						var hasCt = Object.keys(h).some(function(k) { return k.toLowerCase() === 'content-type'; });
+						if (!hasCt) h['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8';
+						init = Object.assign({}, init, { body: encoded, headers: h });
+					}
+				}
+				var initStr = init ? JSON.stringify(init) : "{}";
+				var responseStr = await __nativeFetch(url, initStr);
+				var response = responseStr ? JSON.parse(responseStr) : {};
+				
+				if (response.error) {
+					return Promise.reject(new Error(response.error));
+				}
+				
+				return Promise.resolve(globalThis.__makeResponse(response));
+			};
+
+			globalThis.__makeResponse = function(response) {
+				var resObj = {
+					ok: response.ok,
+					status: response.status,
+					statusText: response.statusText,
+					url: response.url,
+					redirected: !!response.redirected,
+					headers: new Headers(response.headers || {}),
+					bodyUsed: false
+				};
+				function bytes() {
+					if (response.bodyBase64) {
+						var bin = atob(response.bodyBase64);
+						var arr = new Uint8Array(bin.length);
+						for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i) & 255;
+						return arr;
+					}
+					return new TextEncoder().encode(response.text || '');
+				}
+				resObj.text = function() { return Promise.resolve(response.text || ''); };
+				resObj.json = function() {
+					try {
+						return Promise.resolve(JSON.parse(response.text || '{}'));
+					} catch(e) {
+						return Promise.reject(e);
+					}
+				};
+				resObj.arrayBuffer = function() {
+					var u8 = bytes();
+					return Promise.resolve(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength));
+				};
+				resObj.blob = function() {
+					var u8 = bytes();
+					return Promise.resolve({
+						size: u8.length,
+						type: (response.headers && (response.headers['content-type'] || response.headers['Content-Type'])) || '',
+						arrayBuffer: function() { return Promise.resolve(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength)); },
+						text: function() { return Promise.resolve(response.text || ''); }
+					});
+				};
+				resObj.clone = function() { return globalThis.__makeResponse(response); };
+				return resObj;
+			};
+
+			globalThis.fetch = function(url, init) {
+				return globalThis.fetchApi(url, init);
+			};
+
+			${getProtoFetchScript()}
+    """.trimIndent()
+
+    fun getProtoFetchScript(): String = """
+			(function() {
+				function bytesToBase64(bytes) {
+					var binary = '';
+					for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+					return btoa(binary);
+				}
+
+				function base64ToBytes(base64) {
+					var binary = atob(base64 || '');
+					var bytes = new Uint8Array(binary.length);
+					for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i) & 255;
+					return bytes;
+				}
+
+				function copyBytes(bytes, start, end) {
+					start = Math.max(0, start || 0);
+					end = Math.min(bytes.length, end === undefined ? bytes.length : end);
+					var result = new Uint8Array(Math.max(0, end - start));
+					for (var i = start; i < end; i++) result[i - start] = bytes[i];
+					return result;
+				}
+
+				function parseProtoSchema(proto) {
+					var messages = {};
+					var cleaned = String(proto || '').replace(/\/\/.*$/gm, '');
+					function stripNestedTypeBlocks(body) {
+						var result = '';
+						var pos = 0;
+						var blockRegex = /\b(message|enum)\s+\w+\s*\{/g;
+						var match;
+						while ((match = blockRegex.exec(body)) !== null) {
+							result += body.substring(pos, match.index);
+							var depth = 1;
+							var end = blockRegex.lastIndex;
+							while (end < body.length && depth > 0) {
+								var ch = body.charAt(end++);
+								if (ch === '{') depth++;
+								else if (ch === '}') depth--;
+							}
+							pos = end;
+							blockRegex.lastIndex = end;
+						}
+						result += body.substring(pos);
+						return result;
+					}
+					function collectMessages(source) {
+						var messageRegex = /message\s+(\w+)\s*\{/g;
+						var match;
+						while ((match = messageRegex.exec(source)) !== null) {
+							var name = match[1];
+							var bodyStart = messageRegex.lastIndex;
+							var depth = 1;
+							var pos = bodyStart;
+							while (pos < source.length && depth > 0) {
+								var ch = source.charAt(pos++);
+								if (ch === '{') depth++;
+								else if (ch === '}') depth--;
+							}
+							var body = source.substring(bodyStart, pos - 1);
+							parseMessage(name, body);
+							collectMessages(body);
+							messageRegex.lastIndex = pos;
+						}
+					}
+					function parseMessage(name, body) {
+						var fields = {};
+						var ownBody = stripNestedTypeBlocks(body);
+						var fieldRegex = /^\s*(optional|repeated)?\s*([.\w]+)\s+(\w+)\s*=\s*(\d+)/gm;
+						var field;
+						while ((field = fieldRegex.exec(ownBody)) !== null) {
+							fields[Number(field[4])] = {
+								rule: field[1] || '',
+								type: field[2].split('.').pop(),
+								name: field[3]
+							};
+						}
+						messages[name] = fields;
+					}
+					collectMessages(cleaned);
+					return messages;
+				}
+
+				function writeVarint(value, out) {
+					var n = Number(value || 0);
+					if (n < 0) n = 0xffffffff + n + 1;
+					while (n > 127) {
+						out.push((n & 127) | 128);
+						n = Math.floor(n / 128);
+					}
+					out.push(n & 127);
+				}
+
+				function readVarint(bytes, state) {
+					var shift = 0;
+					var result = 0;
+					while (state.pos < bytes.length) {
+						var b = bytes[state.pos++];
+						result += (b & 127) * Math.pow(2, shift);
+						if ((b & 128) === 0) break;
+						shift += 7;
+					}
+					return result;
+				}
+
+				function writeLengthDelimited(payload, out) {
+					writeVarint(payload.length, out);
+					for (var i = 0; i < payload.length; i++) out.push(payload[i]);
+				}
+
+				function utf8Encode(str) {
+					var encoded = unescape(encodeURIComponent(String(str)));
+					var bytes = [];
+					for (var i = 0; i < encoded.length; i++) bytes.push(encoded.charCodeAt(i));
+					return bytes;
+				}
+
+				function utf8Decode(bytes) {
+					var str = '';
+					for (var i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i]);
+					try {
+						return decodeURIComponent(escape(str));
+					} catch (e) {
+						return str;
+					}
+				}
+
+				function isMessageType(schema, type) {
+					return !!schema[type];
+				}
+
+				function scalarWireType(type) {
+					if (type === 'string' || type === 'bytes') return 2;
+					if (type === 'sfixed32' || type === 'fixed32' || type === 'float') return 5;
+					if (type === 'sfixed64' || type === 'fixed64' || type === 'double') return 1;
+					return 0;
+				}
+
+				function encodeScalar(type, value, out) {
+					if (type === 'string') {
+						writeLengthDelimited(utf8Encode(value == null ? '' : value), out);
+					} else if (type === 'bool') {
+						writeVarint(value ? 1 : 0, out);
+					} else if (type === 'sfixed32' || type === 'fixed32' || type === 'float') {
+						var n = Number(value || 0);
+						for (var i = 0; i < 4; i++) out.push((n >> (8 * i)) & 255);
+					} else {
+						writeVarint(value || 0, out);
+					}
+				}
+
+				function encodeMessage(schema, typeName, data) {
+					var fields = schema[typeName] || {};
+					var out = [];
+					Object.keys(fields).forEach(function(fieldNoStr) {
+						var fieldNo = Number(fieldNoStr);
+						var field = fields[fieldNo];
+						var value = data ? data[field.name] : undefined;
+						if (value === undefined || value === null) return;
+						var values = field.rule === 'repeated' && Array.isArray(value) ? value : [value];
+						values.forEach(function(item) {
+							var wireType = isMessageType(schema, field.type) ? 2 : scalarWireType(field.type);
+							writeVarint(fieldNo * 8 + wireType, out);
+							if (isMessageType(schema, field.type)) {
+								writeLengthDelimited(encodeMessage(schema, field.type, item || {}), out);
+							} else {
+								encodeScalar(field.type, item, out);
+							}
+						});
+					});
+					return out;
+				}
+
+				function readFixed32(bytes, state) {
+					var value = 0;
+					for (var i = 0; i < 4 && state.pos < bytes.length; i++) {
+						value += bytes[state.pos++] << (8 * i);
+					}
+					return value;
+				}
+
+				function skipField(bytes, state, wireType) {
+					if (wireType === 0) readVarint(bytes, state);
+					else if (wireType === 1) state.pos += 8;
+					else if (wireType === 2) {
+						var len = readVarint(bytes, state);
+						state.pos += len;
+					}
+					else if (wireType === 5) state.pos += 4;
+					else state.pos = bytes.length;
+				}
+
+				function decodeScalar(type, wireType, bytes, state) {
+					if (wireType === 2) {
+						var len = readVarint(bytes, state);
+						var end = state.pos + len;
+						var slice = copyBytes(bytes, state.pos, end);
+						state.pos = end;
+						if (type === 'string') return utf8Decode(slice);
+						return slice;
+					}
+					if (wireType === 5) return readFixed32(bytes, state);
+					if (wireType === 1) {
+						state.pos += 8;
+						return 0;
+					}
+					var value = readVarint(bytes, state);
+					if (type === 'bool') return value !== 0;
+					return value;
+				}
+
+				function decodeMessage(schema, typeName, bytes) {
+					var fields = schema[typeName] || {};
+					var state = { pos: 0 };
+					var obj = {};
+					Object.keys(fields).forEach(function(fieldNo) {
+						var field = fields[fieldNo];
+						if (field.rule === 'repeated') obj[field.name] = [];
+					});
+					while (state.pos < bytes.length) {
+						var tag = readVarint(bytes, state);
+						var fieldNo = Math.floor(tag / 8);
+						var wireType = tag & 7;
+						var field = fields[fieldNo];
+						if (!field) {
+							skipField(bytes, state, wireType);
+							continue;
+						}
+						var value;
+						if (wireType === 2 && isMessageType(schema, field.type)) {
+							var len = readVarint(bytes, state);
+							var end = state.pos + len;
+							value = decodeMessage(schema, field.type, copyBytes(bytes, state.pos, end));
+							state.pos = end;
+						} else {
+							value = decodeScalar(field.type, wireType, bytes, state);
+						}
+						if (field.rule === 'repeated') {
+							if (!obj[field.name]) obj[field.name] = [];
+							obj[field.name].push(value);
+						} else {
+							obj[field.name] = value;
+						}
+					}
+					return obj;
+				}
+
+				function makeGrpcWebFrame(payload) {
+					var frame = new Uint8Array(payload.length + 5);
+					frame[0] = 0;
+					var len = payload.length;
+					frame[1] = (len >>> 24) & 255;
+					frame[2] = (len >>> 16) & 255;
+					frame[3] = (len >>> 8) & 255;
+					frame[4] = len & 255;
+					for (var i = 0; i < payload.length; i++) frame[i + 5] = payload[i];
+					return frame;
+				}
+
+				function unwrapGrpcWebFrame(payload) {
+					if (!payload || payload.length < 5) return new Uint8Array(0);
+					var len = payload[1] * 16777216 + payload[2] * 65536 + payload[3] * 256 + payload[4];
+					return copyBytes(payload, 5, 5 + len);
+				}
+
+				globalThis.fetchProto = function(protoInit, url, init) {
+					try {
+						var schema = parseProtoSchema(protoInit.proto || '');
+						var requestPayload = new Uint8Array(encodeMessage(
+							schema,
+							protoInit.requestType,
+							protoInit.requestData || {}
+						));
+						var framedRequest = makeGrpcWebFrame(requestPayload);
+						var initStr = init ? JSON.stringify(init) : "{}";
+						// Asynchronous here (Android blocks its JS thread on this request instead).
+						return __nativeFetch(url, initStr, bytesToBase64(framedRequest)).then(function(responseStr) {
+							var response = responseStr ? JSON.parse(responseStr) : {};
+							if (response.error) throw new Error(response.error);
+							var responsePayload = unwrapGrpcWebFrame(base64ToBytes(response.bodyBase64 || ''));
+							return decodeMessage(schema, protoInit.responseType, responsePayload);
+						});
+					} catch (e) {
+						return Promise.reject(e);
+					}
+				};
+			})();
+    """.trimIndent()
 
 }
-
-/**
- * Exception thrown by LNReader JS engine operations.
- */
-class LNReaderJSException(
-    message: String,
-    cause: Throwable? = null
-) : Exception(message, cause)

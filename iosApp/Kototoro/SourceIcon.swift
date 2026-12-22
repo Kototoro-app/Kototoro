@@ -157,11 +157,11 @@ final class SourceIconStore {
                 if let artifact {
                     image = await Self.artwork(group, artifact: artifact, file: targetFile)
                 } else {
-                    // Parser plugins answer from their class files; only native sites (Apple CMS) ask the runtime,
+                    // Parser plugins answer from their class files; only native sites (Apple CMS, LNReader) ask the runtime,
                     // which never reaches the embedded JVM for them.
                     let homepage: String? = switch ecosystem {
                     case "JAR": group.isEmpty ? nil : await ParserSiteIndex.shared.homepage(plugin: group, source: name)
-                    case "CMS": try? await runtime.homepage(sourceName: name)
+                    case "CMS", "LNREADER": try? await runtime.homepage(sourceName: name)
                     default: nil
                     }
                     guard let homepage, let base = URL(string: homepage), base.host() != nil else { return nil }

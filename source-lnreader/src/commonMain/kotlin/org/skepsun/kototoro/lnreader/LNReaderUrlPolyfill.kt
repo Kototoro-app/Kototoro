@@ -1,4 +1,4 @@
-package org.skepsun.kototoro.core.lnreader
+package org.skepsun.kototoro.lnreader
 
 /**
  * `URL` and `URLSearchParams` for the LNReader QuickJS context, which has neither.

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.ios
 
+import org.skepsun.kototoro.core.source.SourceChallengeException
 import org.skepsun.kototoro.core.source.SourceErrorCode
 import org.skepsun.kototoro.core.source.SourceProtocolException
 import org.skepsun.kototoro.core.source.SourceRemoteException
@@ -18,10 +19,13 @@ object IosSourceErrors {
     fun challenge(error: Throwable): IosChallenge? = remote(error)
         ?.takeIf { it.error.code == SourceErrorCode.CHALLENGE_REQUIRED }
         ?.let { IosChallenge(it.error.url) }
+        // Native runtimes (LNReader plugins) run in-process, so their challenge arrives as the exception itself.
+        ?: local(error)?.let { IosChallenge(it.origin) }
 
     /** Readable Chinese text for a source failure, or null when it is not a source protocol error. */
     fun message(error: Throwable): String? {
         if (error is SourceProtocolException) return localized("来源运行时返回了无法识别的结果")
+        if (local(error) != null) return localized("该站点需要通过 Cloudflare 等浏览器验证")
         val remote = remote(error) ?: return null
         return when (remote.error.code) {
             SourceErrorCode.CHALLENGE_REQUIRED -> localized("该站点需要通过 Cloudflare 等浏览器验证")
@@ -32,6 +36,16 @@ object IosSourceErrors {
             SourceErrorCode.INVALID_REQUEST, SourceErrorCode.UNSUPPORTED_VERSION -> localized("来源运行时版本不匹配")
             SourceErrorCode.RUNTIME_FAILURE -> localized("来源请求失败，可能是网络问题或站点已变更")
         }
+    }
+
+    private fun local(error: Throwable): SourceChallengeException? {
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth++ < 8) {
+            if (current is SourceChallengeException) return current
+            current = current.cause
+        }
+        return null
     }
 
     private fun remote(error: Throwable): SourceRemoteException? {

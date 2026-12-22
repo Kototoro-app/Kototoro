@@ -52,6 +52,7 @@ struct RepositoriesView: View {
     @AppStorage("extensions.filter.scope") private var scope = ExtensionScope.all
     @AppStorage("sources.showAdult") private var showAdult = false
     @State private var removingSite: IosSource?
+    @State private var showingLNReader = false
     let incoming: String?
     /// Opens the add sheet with this repository kind preselected (the browse tab's "add site" entry uses TVBOX).
     let addKind: String?
@@ -114,6 +115,7 @@ struct RepositoriesView: View {
             } message: { repository in
                 Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
             }
+            .navigationDestination(isPresented: $showingLNReader) { LNReaderPluginsView(sources: sources) }
             .confirmationDialog("删除站点？", isPresented: Binding(get: { removingSite != nil },
                                                               set: { if !$0 { removingSite = nil } }),
                                 titleVisibility: .visible, presenting: removingSite) { site in
@@ -303,6 +305,8 @@ struct RepositoriesView: View {
                 Button("导入阅读（Legado）书源…", systemImage: "books.vertical") { importingLegado = true }
                     .accessibilityIdentifier("repository.importLegado")
             }
+            Button("LNReader 小说插件…", systemImage: "books.vertical") { showingLNReader = true }
+                .accessibilityIdentifier("repository.lnreader")
             Link(destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!) {
                 Label("在 Repo Hub 查找仓库", systemImage: "safari")
             }
@@ -570,7 +574,9 @@ struct RepositoriesView: View {
             let first = all[0]
             let title = key == "TVBOX" ? sites : row?.title ?? (first.group.isEmpty
                 ? (first.ecosystem == "LEGADO" ? books
-                    : ExtensionEcosystem(rawValue: first.ecosystem)?.title ?? first.ecosystem) : first.group)
+                    : ExtensionEcosystem(rawValue: first.ecosystem)?.title
+                        ?? SourcesModel.ecosystems.first { $0.id == first.ecosystem }?.title ?? first.ecosystem)
+                : first.group)
             // A search naming the extension shows all of its sources.
             let named = names(title, row)
             let members = all.filter { source in

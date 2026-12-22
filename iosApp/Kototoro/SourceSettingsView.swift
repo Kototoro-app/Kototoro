@@ -154,6 +154,7 @@ struct SourceSettingsView: View {
                 LabeledContent { Text("\(node.selected.count) 项") } label: { titled(node) }
             }
             .disabled(!node.enabled)
+            .accessibilityIdentifier("sourceSettings.node.\(node.id)")
         case "ACTION":
             Button {
                 if let address = node.actionUrl, let url = webURL(address) {

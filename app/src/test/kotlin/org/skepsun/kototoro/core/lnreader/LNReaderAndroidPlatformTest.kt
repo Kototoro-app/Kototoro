@@ -1,0 +1,160 @@
+package org.skepsun.kototoro.core.lnreader
+
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
+import org.skepsun.kototoro.core.model.ContentSource
+import org.skepsun.kototoro.lnreader.InMemoryLNReaderStorage
+import org.skepsun.kototoro.lnreader.LNReaderHttpRequest
+import org.skepsun.kototoro.lnreader.LNReaderHttpResponse
+import org.skepsun.kototoro.lnreader.LNReaderPluginContext
+import org.skepsun.kototoro.parsers.model.ContentSource as ParserContentSource
+
+/** Android's side of the shared LNReader runtime: OkHttp tagging, cancellation, and Cloudflare failures. */
+class LNReaderAndroidPlatformTest {
+    private lateinit var server: MockWebServer
+
+    @BeforeEach
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+    }
+
+    @AfterEach
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun `requests carry the authoritative source tag`() = runBlocking {
+        server.enqueue(MockResponse().setBody("ok"))
+        val source = ContentSource("LNREADER_TEST")
+        var capturedSource: ParserContentSource? = null
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                capturedSource = chain.request().tag(ParserContentSource::class.java)
+                chain.proceed(chain.request())
+            }
+            .build()
+        val response = OkHttpLNReaderHttp(client, source).execute(
+            LNReaderHttpRequest(server.url("chapter").toString(), "GET", emptyList(), null),
+        )
+        assertEquals(200, response.status)
+        assertEquals("ok", response.body.decodeToString())
+        assertSame(source, capturedSource)
+    }
+
+    @Test
+    fun `cancelled requests propagate cancellation`() {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val http = OkHttpLNReaderHttp(OkHttpClient(), ContentSource("LNREADER_TEST"))
+        assertThrows(TimeoutCancellationException::class.java) {
+            runBlocking {
+                withTimeout(500) {
+                    http.execute(LNReaderHttpRequest(server.url("slow").toString(), "GET", emptyList(), null))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `cloudflare 403 becomes a browser verification exception`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(403).setHeader("cf-ray", "abc-FRA").setBody("Forbidden"))
+        val source = ContentSource("LNREADER_TEST")
+        val http = OkHttpLNReaderHttp(OkHttpClient(), source)
+        val request = LNReaderHttpRequest(server.url("ajax").toString(), "POST", emptyList(), "a=1".encodeToByteArray())
+        val response = http.execute(request)
+        assertEquals(403, response.status)
+        val challenge = http.challengeFor(request, response)
+        assertTrue(challenge is CloudFlareProtectedException)
+        assertEquals(request.url, (challenge as CloudFlareProtectedException).originalUrl)
+        assertEquals("POST", challenge.method)
+        assertEquals("a=1", challenge.body)
+        val plain = LNReaderHttpResponse(403, "Forbidden", request.url, emptyList(), ByteArray(0))
+        assertEquals(null, http.challengeFor(request, plain))
+    }
+
+    @Test
+    fun `a fatal interceptor exception ends the plugin call even when caught`() {
+        val protectedException = CloudFlareProtectedException(
+            url = server.url("challenge").toString(),
+            source = ContentSource("LNREADER_TEST"),
+            headers = okhttp3.Headers.Builder().build(),
+        )
+        val client = OkHttpClient.Builder()
+            .addInterceptor { throw protectedException }
+            .build()
+        val plugin = """
+            "use strict";
+            Object.defineProperty(exports, "__esModule", { value: true });
+            var fetch_1 = require("@libs/fetch");
+            class Guarded {
+                constructor() { this.id = "guarded"; this.name = "Guarded"; this.site = "https://guarded.example/"; this.version = "1.0.0"; }
+                async popularNovels() {
+                    try { await (0, fetch_1.fetchText)("https://guarded.example/list"); } catch (e) {}
+                    return [{ name: "Swallowed", path: "x" }];
+                }
+                async searchNovels() { return []; }
+                async parseNovel(path) { return { path, name: path, chapters: [] }; }
+                async parseChapter() { return ""; }
+            }
+            exports.default = new Guarded();
+        """.trimIndent()
+        val http = OkHttpLNReaderHttp(client, ContentSource("LNREADER_TEST"))
+        val wrapped = RuntimeException("wrapper", protectedException)
+        assertSame(protectedException, http.fatalOf(protectedException))
+        assertSame(protectedException, http.fatalOf(wrapped))
+
+        // Drive LNReaderPluginContext with a minimal engine stub: quickjs-kt's Android AAR has no host JVM binary,
+        // while the full JS engine path is covered by :source-lnreader:jvmTest on quickjs-kt-jvm.
+        val engine = object : org.skepsun.kototoro.lnreader.LNReaderJsEngine {
+            private val functions = HashMap<String, (List<String?>) -> String?>()
+            private var settled = false
+            override fun defineFunction(name: String, body: (List<String?>) -> String?) {
+                functions[name] = body
+            }
+            override suspend fun evaluate(script: String, fileName: String): String? = when (fileName) {
+                "<popularNovels>" -> {
+                    functions["__nativeFetchStart"]?.invoke(listOf("0", "https://guarded.example/list", null, null))
+                    null
+                }
+                "<check>" -> if (settled) """{"success":true,"data":[{"name":"Swallowed","path":"x"}]}""" else null
+                "<fetch-settle>" -> {
+                    // Simulate the plugin catching the failed fetch and ignoring it.
+                    functions["__nativeFetchTake"]?.invoke(listOf("0"))
+                    settled = true
+                    null
+                }
+                else -> null
+            }
+            override fun close() = Unit
+        }
+        val error = assertThrows(CloudFlareProtectedException::class.java) {
+            runBlocking {
+                val context = LNReaderPluginContext.load(
+                    engine, "", "TEST_PLUGIN", http, InMemoryLNReaderStorage(),
+                )
+                try {
+                    context.popularNovels(1)
+                } finally {
+                    context.close()
+                }
+            }
+        }
+        assertSame(protectedException, error)
+        assertFalse(server.requestCount > 0)
+    }
+}

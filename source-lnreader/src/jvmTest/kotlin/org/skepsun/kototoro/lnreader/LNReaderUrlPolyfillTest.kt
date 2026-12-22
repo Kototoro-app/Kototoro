@@ -1,4 +1,4 @@
-package org.skepsun.kototoro.core.lnreader
+package org.skepsun.kototoro.lnreader
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assumptions.assumeTrue

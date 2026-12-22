@@ -1,0 +1,60 @@
+// LNReader JS plugins as a shared SourceRuntime. The plugin protocol (bootstrap scripts, cheerio over Ksoup, fetch
+// mapping, Android's ID rules) is common Kotlin; the platform injects the JavaScript engine and HTTP. iOS runs the
+// plugins on JavaScriptCore (iosMain), so they need no embedded JVM.
+plugins {
+	id 'org.jetbrains.kotlin.multiplatform'
+	id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+kotlin {
+	jvm {
+		compilerOptions {
+			jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+		}
+	}
+	iosArm64()
+	iosSimulatorArm64()
+
+	sourceSets {
+		getByName('commonMain') {
+			dependencies {
+				api project(':core-source')
+				implementation libs.ksoup.cloudstream
+				implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
+				implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
+			}
+		}
+		getByName('commonTest') {
+			dependencies {
+				implementation kotlin('test')
+				implementation libs.kotlinx.coroutines.test
+			}
+		}
+		getByName('jvmTest') {
+			dependencies {
+				implementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+				runtimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
+				// The engine Android runs these plugins on; JVM tests drive the shared protocol through it.
+				implementation "io.github.dokar3:quickjs-kt-jvm:${libs.versions.quickjsKt.get()}"
+			}
+		}
+	}
+}
+
+tasks.withType(Test).configureEach {
+	useJUnitPlatform()
+	// Opt-in probe of real plugins from the official repository; off by default so CI never depends on sites.
+	def online = providers.gradleProperty('lnreaderOnline')
+	if (online.isPresent()) {
+		systemProperty 'lnreaderOnline', online.get()
+		providers.gradleProperty('lnreaderRecord').orNull?.with { systemProperty 'lnreaderRecord', file(it).absolutePath }
+		outputs.upToDateWhen { false }
+		providers.gradleProperty('lnreaderProxy').orNull?.split(':')?.with { proxy ->
+			['http', 'https'].each { scheme ->
+				systemProperty "${scheme}.proxyHost", proxy[0]
+				systemProperty "${scheme}.proxyPort", proxy[1]
+			}
+		}
+		testLogging { showStandardStreams = true }
+	}
+}
