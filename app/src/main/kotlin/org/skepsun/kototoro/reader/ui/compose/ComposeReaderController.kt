@@ -2,7 +2,14 @@ package org.skepsun.kototoro.reader.ui.compose
 
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -12,8 +19,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
 import org.skepsun.kototoro.reader.ui.ReaderErrorHost
@@ -274,10 +290,45 @@ internal class ComposeReaderController(
                     onGridTap = chromeCallbacks.onGridTap,
                     onGridLongTap = chromeCallbacks.onGridLongTap,
                 )
+                SuperResolutionIndicator()
             }
             selectionDialog?.let { state ->
                 ComposeReaderSelectionDialog(state = state, onDismiss = ::hideSelectionDialog)
             }
+        }
+    }
+
+    @Composable
+    private fun SuperResolutionIndicator() {
+        val settings by viewModel.readerSettingsProducer.collectAsStateWithLifecycle()
+        if (!settings.isSuperResolutionEnabled) return
+        val pages = viewModel.content.collectAsStateWithLifecycle().value.pages
+        val primary = resolveActivePageKey(pages) ?: return
+        val pageKeys = remember(pages) { pages.mapTo(HashSet()) { it.readerKey } }
+        if (primary !in pageKeys) return
+        val companion = if (isDoublePage) {
+            val widePages by viewModel.widePageIdsFlow.collectAsStateWithLifecycle()
+            remember(primary, pages, widePages, settings.isReaderDoubleCoverPage) {
+                resolveSpreadCompanionPageKey(primary, pages)
+            }
+        } else null
+        val revision by imagePipeline.cacheRevision.collectAsStateWithLifecycle()
+        val enhanced = remember(primary, companion, revision) {
+            imagePipeline.isSpreadEnhanced(primary, companion)
+        }
+        if (!enhanced) return
+
+        val description = stringResource(R.string.reader_super_resolution)
+        Box(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 34.dp),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Box(
+                Modifier.size(11.dp)
+                    .background(Color(0xFF16D875), CircleShape)
+                    .border(1.dp, Color(0xFF16482E), CircleShape)
+                    .semantics { contentDescription = description },
+            )
         }
     }
 

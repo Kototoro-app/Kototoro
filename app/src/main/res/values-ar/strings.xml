@@ -4396,6 +4396,8 @@
     <string name="reader_settings_scope_summary">هذه الصفوف تمثل التجربة الافتراضية لجلسات القراءة الجديدة. تُحفظ التعديلات المُجراة داخل القارئ هنا، باستثناء الأجزاء المحفوظة لكل عنوان.</string>
     <string name="reader_super_resolution_skip_sharp">تخطي الصفحات الواضحة</string>
     <string name="reader_super_resolution_skip_sharp_summary">الصفحات الواسعة بعرض الشاشة مسبقاً لا يتم رفع دقتها أثناء القراءة. الفصول المُجهزة مسبقاً تظل تستخدم صفحاتها ذات الدقة المرتفعة</string>
+    <string name="reader_super_resolution_output_quality">جودة الإخراج</string>
+    <string name="reader_super_resolution_output_quality_summary">جودة إعادة الترميز للصفحات المكبّرة المخزّنة مؤقتاً (JPEG / WebP). القيم الأقل توفر مساحة التخزين؛ والقيم الأعلى تحفظ تفاصيل أكثر</string>
     <string name="reader_translation_bubble_failed">تعذر إعادة ترجمة هذه الفقاعة.</string>
     <string name="reader_translation_bubble_unavailable">تتطلب فقاعة التعديل نصوصاً من خط معالجة الـ OCR. أعد محاولة هذه الصفحة إذا تمت ترجمتها قبل توفر ميزة تعديل الفقاعات.</string>
     <string name="reader_translation_edit_bubble">تعديل نص الفقاعة التعرف عليه</string>
