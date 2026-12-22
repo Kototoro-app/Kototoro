@@ -203,6 +203,69 @@ final class ExtensionEcosystemTests: XCTestCase {
         attach("Tsundoku novel reader")
     }
 
+    /// An installed IReader extension over the embedded JVM: browse, details, chapter text, with the Zero timings.
+    @MainActor
+    func testIReaderNovelBrowseDetailsAndChapter() throws {
+        // IReader extensions are novels; switch out of the default manga space so FreeWebNovel is listed.
+        let spaceMenu = app.buttons["space.menu"]
+        if spaceMenu.waitForExistence(timeout: 5) && !spaceMenu.label.contains("小说") && !spaceMenu.label.contains("全部") {
+            spaceMenu.tap()
+            let novelSpace = app.buttons["space.select.NOVEL"]
+            XCTAssertTrue(novelSpace.waitForExistence(timeout: 5), app.debugDescription)
+            novelSpace.tap()
+            XCTAssertTrue(app.buttons["space.close"].waitForNonExistence(timeout: 5))
+        }
+        let sourceName = "IREADER_3970612267773145070"
+        let field = searchField()
+        field.tap()
+        field.typeText("FreeWebNovel")
+        let entry = app.buttons["source.\(sourceName)"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 30), "IReader source missing: \(app.debugDescription)")
+        let browseStart = Date()
+        entry.tap()
+        let first = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.content.")).firstMatch
+        let solving = element("source.solving")
+        let verify = app.buttons["source.verify"]
+        let error = element("sources.error")
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            first.exists || solving.exists || verify.exists || error.exists
+        }, object: nil)], timeout: 120)
+        var sawChallenge = solving.exists || verify.exists
+        if solving.exists {
+            print("IREADER_CF auto-solving started: \(error.exists ? error.label : "-")")
+            attach("IReader Cloudflare auto-solving")
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                first.exists || (verify.exists && !solving.exists) || (error.exists && !solving.exists && !verify.exists)
+            }, object: nil)], timeout: 120)
+            sawChallenge = sawChallenge || verify.exists
+        }
+        let browse = Date().timeIntervalSince(browseStart)
+        if !first.exists && verify.exists {
+            attach("IReader Cloudflare needs manual verification")
+            verify.tap()
+            XCTAssertTrue(app.buttons["browser.done"].waitForExistence(timeout: 15),
+                          "Verify in browser sheet did not open: \(app.debugDescription)")
+            app.buttons["browser.close"].tap()
+            throw XCTSkip("FreeWebNovel presented an interactive Cloudflare challenge after auto-solve (verify sheet verified)")
+        }
+        XCTAssertTrue(first.exists, "IReader browse failed: \(app.debugDescription)")
+        let detailsStart = Date()
+        first.tap()
+        XCTAssertTrue(app.staticTexts["details.title"].waitForExistence(timeout: 90),
+                      "IReader details failed: \(app.debugDescription)")
+        let details = Date().timeIntervalSince(detailsStart)
+        let chapterStart = Date()
+        openFirstChapter(timeout: 120)
+        let paragraph = element("novel.firstParagraph")
+        waitForEither(paragraph, element("novel.error"), timeout: 120)
+        let chapter = Date().timeIntervalSince(chapterStart)
+        XCTAssertTrue(paragraph.exists, "IReader novel text failed: \(app.debugDescription)")
+        print(String(format: "IREADER_LATENCY browse=%.2fs details=%.2fs chapter=%.2fs cf=%@",
+                     browse, details, chapter, sawChallenge ? "yes" : "no"))
+        attach("IReader novel reader")
+    }
+
     /// Novel chapters download through the shared queue and then read from the download.
     @MainActor
     func testTsundokuNovelChapterDownloadsAndReadsOffline() throws {
