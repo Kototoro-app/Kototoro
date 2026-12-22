@@ -9,6 +9,8 @@ import SwiftUI
 final class LNReaderPluginsModel {
     private(set) var installed: [IosLNReaderInstalled] = []
     private(set) var available: [IosLNReaderPlugin] = []
+    /// The repository [available] was read from; it lags [repository] while another repository's catalog loads.
+    private(set) var availableRepository = ""
     private(set) var repositories: [String] = []
     private(set) var loading = false
     private(set) var busyIDs: Set<String> = []
@@ -36,10 +38,15 @@ final class LNReaderPluginsModel {
         await catalogTask?.value
     }
 
-    /// Starts loading the current repository's catalog, cancelling a load still running for another one.
-    private func reloadCatalog() {
+    /// The list on screen belongs to a repository the user has switched away from: its buttons are off until the
+    /// current repository's catalog replaces it.
+    var catalogIsStale: Bool { availableRepository != repository }
+
+    /// Starts loading the current repository's catalog, cancelling a load still running for another one. A refresh
+    /// ([keepOnFailure]) keeps the list it has when the request fails.
+    private func reloadCatalog(keepOnFailure: Bool = false) {
         catalogTask?.cancel()
-        catalogTask = Task { await loadCatalog() }
+        catalogTask = Task { await loadCatalog(keepOnFailure: keepOnFailure) }
     }
 
     func reloadInstalled() async {
@@ -47,9 +54,10 @@ final class LNReaderPluginsModel {
         do { installed = try await plugins.installed() } catch { self.error = error.localizedDescription }
     }
 
-    func loadCatalog() async {
+    func loadCatalog(keepOnFailure: Bool = false) async {
         guard let plugins, !repository.isEmpty else {
             available = []
+            availableRepository = repository
             loading = false
             return
         }
@@ -61,21 +69,25 @@ final class LNReaderPluginsModel {
             // A response for a repository the user has since left must not replace the current one's list.
             guard !Task.isCancelled, repository == requested else { return }
             available = list
+            availableRepository = requested
             error = nil
         } catch {
             guard !Task.isCancelled, repository == requested else { return }
+            if keepOnFailure && availableRepository == requested { return }
             available = []
+            availableRepository = requested
             self.error = error.localizedDescription
         }
     }
 
     /// The catalog entry offering a newer version of an installed plugin, if any.
     func update(for plugin: IosLNReaderInstalled) -> IosLNReaderPlugin? {
-        available.first { $0.id == plugin.id && $0.hasUpdate }
+        guard !catalogIsStale else { return nil }
+        return available.first { $0.id == plugin.id && $0.hasUpdate }
     }
 
     func install(_ plugin: IosLNReaderPlugin) async {
-        guard let plugins, !busyIDs.contains(plugin.id) else { return }
+        guard let plugins, !busyIDs.contains(plugin.id), !catalogIsStale else { return }
         busyIDs.insert(plugin.id)
         defer { busyIDs.remove(plugin.id) }
         do {
@@ -148,10 +160,10 @@ final class LNReaderPluginsModel {
 
     private func changed() async {
         await reloadInstalled()
-        // Marks installed versions on the catalog without fetching it again.
-        if let plugins, !repository.isEmpty {
-            available = (try? await plugins.catalog(repositoryUrl: repository, mirrorId: GitHubMirror.selected)) ?? available
-        }
+        // Marks installed versions on the catalog through the same task as a repository switch, so a switch made
+        // meanwhile cancels this refresh instead of having the old repository's list land on the new one.
+        reloadCatalog(keepOnFailure: true)
+        await catalogTask?.value
         await sources?.pluginsChanged()
     }
 }
@@ -292,7 +304,7 @@ struct LNReaderPluginsView: View {
                     }
                 }
             }
-            if model.loading && model.available.isEmpty {
+            if model.loading && (model.available.isEmpty || model.catalogIsStale) {
                 HStack { Spacer(); ProgressView(); Spacer() }
             } else if model.available.isEmpty {
                 Text(model.repositories.isEmpty ? "还没有插件仓库，可从右上角添加。" : "这个仓库没有可安装的插件。")
@@ -312,12 +324,15 @@ struct LNReaderPluginsView: View {
                     if model.busyIDs.contains(plugin.id) {
                         ProgressView()
                     } else if plugin.hasUpdate {
-                        Button("更新") { Task { await model.install(plugin) } }.buttonStyle(.bordered)
+                        Button("更新") { Task { await model.install(plugin) } }
+                            .buttonStyle(.bordered)
+                            .disabled(model.catalogIsStale)
                     } else if plugin.isInstalled {
                         Text("已安装").font(.caption).foregroundStyle(.secondary)
                     } else {
                         Button("安装") { Task { await model.install(plugin) } }
                             .buttonStyle(.bordered)
+                            .disabled(model.catalogIsStale)
                             .accessibilityIdentifier("lnreader.install.\(plugin.id)")
                     }
                 }
