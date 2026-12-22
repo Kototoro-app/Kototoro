@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.reader.ui.compose.design
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -85,6 +87,10 @@ import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
+private val ReaderPillCapsuleShape = Capsule()
+private val ReaderChapterTitleChipShape = RoundedRectangle(24.dp)
+private val ReaderFloatingLabelShape = RoundedRectangle(22.dp)
+
 /**
  * The surfaces of the reader's floating chrome (top capsules, title chip, floating buttons, progress dock). Android
  * draws them in liquid glass; a host without one gets translucent Material surfaces.
@@ -98,6 +104,17 @@ interface ReaderChromeSurfaces {
 }
 
 val LocalReaderChromeSurfaces = staticCompositionLocalOf<ReaderChromeSurfaces?> { null }
+
+/**
+ * Optional host press-indication resolver for interactive [ReaderTopControlSurface] buttons.
+ *
+ * Hosts that render liquid-glass pills (e.g. Android in iOS style) can return `null` on live glass
+ * so the glass surface's own press reaction runs without a double wash, a lightweight glass press
+ * tint on iOS fallback, or [LocalIndication.current] on Material / E-Ink styles. When not provided,
+ * controls keep [LocalIndication.current].
+ */
+val LocalReaderChromeControlIndication =
+    staticCompositionLocalOf<(@Composable (Color) -> Indication?)?> { null }
 
 /** White on dark themes, the scheme's on-surface otherwise. */
 @Composable
@@ -162,7 +179,7 @@ fun ReaderChromeTopBar(
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
         ReaderTopControlSurface(
-            shape = Capsule(),
+            shape = ReaderPillCapsuleShape,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .size(48.dp),
@@ -171,7 +188,7 @@ fun ReaderChromeTopBar(
                 onClick = onNavigateBack,
                 modifier = Modifier
                     .then(backFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                    .tvFocusable(shape = Capsule(), addFocusTarget = false)
+                    .tvFocusable(shape = ReaderPillCapsuleShape, addFocusTarget = false)
                     .testTag("reader-back"),
             ) {
                 Icon(
@@ -193,7 +210,7 @@ fun ReaderChromeTopBar(
         }
         if (showSecondaryControls) {
             ReaderTopControlSurface(
-                shape = Capsule(),
+                shape = ReaderPillCapsuleShape,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .size(48.dp),
@@ -202,7 +219,7 @@ fun ReaderChromeTopBar(
                     onClick = onOptions,
                     modifier = Modifier
                         .then(optionsFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                        .tvFocusable(shape = Capsule(), addFocusTarget = false)
+                        .tvFocusable(shape = ReaderPillCapsuleShape, addFocusTarget = false)
                         .testTag("reader-options"),
                 ) {
                     Icon(
@@ -230,17 +247,28 @@ fun ReaderChapterTitleChip(
     height: Dp = 48.dp,
     contentColor: Color = readerChromeTextColor(),
 ) {
-    val chapterControlShape = RoundedRectangle(24.dp)
+    val chapterControlShape = ReaderChapterTitleChipShape
+    val hasChromeSurface = LocalReaderChromeSurfaces.current != null
+    val indicationProvider = LocalReaderChromeControlIndication.current
+    val clickIndication = if (indicationProvider != null) {
+        indicationProvider(contentColor)
+    } else {
+        LocalIndication.current
+    }
     ReaderTopControlSurface(
         shape = chapterControlShape,
         modifier = modifier
             .widthIn(min = 148.dp, max = 176.dp)
             .height(height),
         contentModifier = Modifier
-            .clip(chapterControlShape)
+            .then(if (hasChromeSurface) Modifier else Modifier.clip(chapterControlShape))
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .tvFocusable(shape = chapterControlShape, borderWidth = 2.dp, addFocusTarget = false)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = clickIndication,
+                onClick = onClick,
+            )
             .testTag("reader-chapters"),
     ) {
         Column(
@@ -288,19 +316,28 @@ fun ReaderFloatingControlButton(
     onLongClick: (() -> Unit)? = null,
     contentColor: Color? = null,
 ) {
-    val shape = if (showLabel) RoundedRectangle(22.dp) else Capsule()
+    val shape = if (showLabel) ReaderFloatingLabelShape else ReaderPillCapsuleShape
     val sizeModifier = if (showLabel) {
         Modifier.fillMaxWidth().height(44.dp)
     } else {
         Modifier.size(44.dp)
     }
     val controlColor = contentColor ?: if (active) MaterialTheme.colorScheme.primary else readerControlContentColor()
+    val hasChromeSurface = LocalReaderChromeSurfaces.current != null
+    val indicationProvider = LocalReaderChromeControlIndication.current
+    val clickIndication = if (indicationProvider != null) {
+        indicationProvider(controlColor)
+    } else {
+        LocalIndication.current
+    }
     ReaderTopControlSurface(
         shape = shape,
         modifier = modifier.then(sizeModifier),
         contentModifier = Modifier
-            .clip(shape)
+            .then(if (hasChromeSurface) Modifier else Modifier.clip(shape))
             .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = clickIndication,
                 role = Role.Button,
                 onClickLabel = contentDescription,
                 onLongClickLabel = if (onLongClick != null) contentDescription else null,

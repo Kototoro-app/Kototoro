@@ -171,6 +171,12 @@ fun KototoroTheme(
             org.skepsun.kototoro.reader.ui.compose.panel.AndroidReaderPanelGlass,
         org.skepsun.kototoro.reader.ui.compose.design.LocalReaderChromeSurfaces provides
             org.skepsun.kototoro.reader.ui.compose.panel.AndroidReaderChromeSurfaces,
+        org.skepsun.kototoro.reader.ui.compose.design.LocalReaderChromeControlIndication provides { contentColor ->
+            org.skepsun.kototoro.core.ui.glass.rememberGlassControlPressIndication(
+                componentRole = org.skepsun.kototoro.core.ui.glass.GlassComponentRole.PillControl,
+                color = contentColor,
+            )
+        },
     ) {
         ContentSourceResolutionProvider {
             // Phase D: Material renders through the official MaterialExpressiveTheme when the

@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
 import org.skepsun.kototoro.list.ui.compose.GlassSelectionMotion
 import org.skepsun.kototoro.list.ui.compose.GlassSelectionToolbar
 import androidx.compose.ui.AbsoluteAlignment
@@ -41,6 +44,7 @@ import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.glass.rememberGlassControlPressIndication
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.material3.Icon
@@ -67,6 +71,9 @@ internal fun ContinueReadingFab(
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val hasCover = coverModel != null
     if (isIosStyle) {
+        val pressIndication = rememberGlassControlPressIndication(
+            componentRole = GlassComponentRole.Surface,
+        )
         GlassSurface(
             modifier = modifier.size(size),
             shape = CircleShape,
@@ -76,7 +83,12 @@ internal fun ContinueReadingFab(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable(onClick = onClick),
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = pressIndication,
+                        role = Role.Button,
+                        onClick = onClick,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 ResumeActionArtwork(

@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.core.ui.glass
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -437,6 +439,37 @@ fun rememberGlassSurfaceColors(
 }
 
 @Composable
+internal fun rememberGlassControlPressIndication(
+    componentRole: GlassComponentRole,
+    pressFeedbackEnabled: Boolean = true,
+    backdropOverride: Backdrop? = null,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    shape: Shape? = null,
+): Indication? {
+    val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+    val effectiveBackdrop = backdropOverride ?: LocalLiquidGlassBackdrop.current
+    val route = currentGlassSurfaceRoute(effectiveBackdrop, componentRole)
+    return when (
+        resolveGlassControlIndicationMode(
+            isIosStyle = isIosStyle,
+            isLiveGlass = route == GlassSurfaceRoute.Live,
+            componentRole = componentRole,
+            pressFeedbackEnabled = pressFeedbackEnabled,
+        )
+    ) {
+        GlassControlIndicationMode.PlatformDefault -> LocalIndication.current
+        GlassControlIndicationMode.DeferToLiveGlass -> null
+        GlassControlIndicationMode.GlassPressTint -> rememberGlassPressIndication(
+            color = color,
+            shape = shape,
+        )
+    }
+}
+
+private val GlassTopBarContainerShape = RoundedRectangle(30.dp)
+private val GlassBottomBarContainerShape = RoundedRectangle(32.dp)
+
+@Composable
 fun GlassTopBarContainer(
     modifier: Modifier = Modifier,
     style: GlassStyle = GlassDefaults.topBarChromeStyle(),
@@ -445,7 +478,7 @@ fun GlassTopBarContainer(
     GlassSurface(
         modifier = modifier,
         style = style,
-        shape = RoundedRectangle(30.dp),
+        shape = GlassTopBarContainerShape,
         componentRole = GlassComponentRole.TopBar,
         content = content,
     )
@@ -461,7 +494,7 @@ fun GlassBottomBarContainer(
     GlassSurface(
         modifier = modifier,
         style = style,
-        shape = RoundedRectangle(32.dp),
+        shape = GlassBottomBarContainerShape,
         componentRole = GlassComponentRole.BottomBar,
         pressFeedbackEnabled = pressFeedbackEnabled,
         content = content,

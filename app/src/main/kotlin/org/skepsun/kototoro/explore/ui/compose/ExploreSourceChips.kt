@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import org.skepsun.kototoro.core.ui.compose.LocalArtworkBackdrop
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.glass.rememberGlassControlPressIndication
 import org.skepsun.kototoro.core.ui.source.TabletSourceTile
 import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabled
 import org.skepsun.kototoro.explore.ui.model.ContentSourceItem
@@ -295,11 +297,8 @@ private fun SourceChip(
     }
 
     val shape = if (expressive && isSelected) RoundedCornerShape(14.dp) else CircleShape
-    val action = Modifier.width(entry.width)
+    val baseModifier = Modifier.width(entry.width)
         .tvFocusable(shape = shape, borderWidth = 2.dp, addFocusTarget = false)
-        .clip(shape)
-        .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
-        .then(semantics)
     // Draw above either glass or solid surfaces without taking space from the title or pin.
     val marker = if (entry.emptyMarker == EmptySourceMarker.TINT) {
         Modifier.border(1.dp, colors.error, shape)
@@ -345,16 +344,37 @@ private fun SourceChip(
     }
     if (isSelected || expressive) {
         val fill = if (isSelected) colors.secondaryContainer else colors.surfaceContainerHigh
-        Box(action.background(fill)) { content() }
+        val solidAction = baseModifier
+            .clip(shape)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+            .then(semantics)
+        Box(solidAction.background(fill)) { content() }
     } else {
+        val artworkBackdrop = LocalArtworkBackdrop.current
+        val pressIndication = rememberGlassControlPressIndication(
+            componentRole = GlassComponentRole.PillControl,
+            backdropOverride = artworkBackdrop,
+        )
         GlassSurface(
-            modifier = action,
+            modifier = Modifier.width(entry.width),
             shape = shape,
             style = GlassDefaults.subtleStyle(),
             componentRole = GlassComponentRole.PillControl,
-            backdropOverride = LocalArtworkBackdrop.current,
+            backdropOverride = artworkBackdrop,
         ) {
-            content()
+            Box(
+                modifier = baseModifier
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = pressIndication,
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                    .then(semantics),
+            ) {
+                content()
+            }
         }
     }
 }

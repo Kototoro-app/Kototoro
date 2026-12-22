@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -51,6 +52,7 @@ import org.skepsun.kototoro.core.ui.continuebar.resolveContinueBarFlingState
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
+import org.skepsun.kototoro.core.ui.glass.rememberGlassControlPressIndication
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
@@ -60,6 +62,8 @@ import org.skepsun.kototoro.history.data.ResumeHistoryMetadata
 import org.skepsun.kototoro.history.domain.historyChapterLabel
 import org.skepsun.kototoro.parsers.model.Content
 import kotlin.math.abs
+
+private val ContinueBarCapsuleShape = Capsule()
 
 // Deliberate scroll thresholds so small accidental scrolls or wobbles never trigger a morph.
 private val ContinueBarCollapseThresholdDp = 72.dp
@@ -389,12 +393,18 @@ internal fun IosFloatingContinueBar(
         borderAlpha = 0.10f,
     )
 
+    val pressFeedbackEnabled = !data.reducedMotion
+    val pressIndication = rememberGlassControlPressIndication(
+        componentRole = GlassComponentRole.BottomBar,
+        pressFeedbackEnabled = pressFeedbackEnabled,
+    )
+
     GlassSurface(
         modifier = modifier,
-        shape = Capsule(),
+        shape = ContinueBarCapsuleShape,
         style = glassStyle,
         componentRole = GlassComponentRole.BottomBar,
-        pressFeedbackEnabled = !data.reducedMotion,
+        pressFeedbackEnabled = pressFeedbackEnabled,
     ) {
         // Keep click action, role, and full accessibility description on one single node so
         // TalkBack always sees exactly one labeled button in both expanded and collapsed states.
@@ -402,6 +412,8 @@ internal fun IosFloatingContinueBar(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = pressIndication,
                     role = Role.Button,
                     onClickLabel = actionLabel,
                     onClick = data.onClick,

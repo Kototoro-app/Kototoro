@@ -8,6 +8,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -109,6 +110,8 @@ import org.skepsun.kototoro.core.prefs.FavoritesTabsPosition
 import org.skepsun.kototoro.core.prefs.TopBarStyle
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.glass.rememberGlassControlPressIndication
+import org.skepsun.kototoro.core.ui.glass.rememberGlassPressIndication
 import kotlinx.coroutines.delay
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.ListMode
@@ -818,27 +821,16 @@ fun KototoroTopBar(
                             .size(topBarControlHeight)
                             .then(searchTriggerAnchorModifier),
                     ) {
-                        IconButton(
+                        TopBarSearchTriggerButton(
                             onClick = onSearchClick,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .tvFocusable(shape = Capsule(), addFocusTarget = false)
-                                .tvDownFocusLink(contentDownFocus),
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = if (query.isNotBlank()) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            ),
-                        ) {
-                            Icon(
-                                Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.search),
-                                modifier = Modifier.size(topBarIconSize),
-                            )
-                        }
+                            tint = if (query.isNotBlank()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            iconSize = topBarIconSize,
+                            contentDownFocus = contentDownFocus,
+                        )
                     }
                 },
                 centerContent = {
@@ -878,27 +870,16 @@ fun KototoroTopBar(
                             .size(topBarControlHeight)
                             .then(searchTriggerAnchorModifier),
                     ) {
-                        IconButton(
+                        TopBarSearchTriggerButton(
                             onClick = onSearchClick,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .tvFocusable(shape = Capsule(), addFocusTarget = false)
-                                .tvDownFocusLink(contentDownFocus),
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = if (query.isNotBlank()) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            ),
-                        ) {
-                            Icon(
-                                Icons.Filled.Search,
-                                contentDescription = stringResource(R.string.search),
-                                modifier = Modifier.size(topBarIconSize),
-                            )
-                        }
+                            tint = if (query.isNotBlank()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            iconSize = topBarIconSize,
+                            contentDownFocus = contentDownFocus,
+                        )
                     }
                 }
                 if (!topBarTitle.isNullOrBlank() && !hidePrimaryControlsForTabs) {
@@ -927,23 +908,12 @@ fun KototoroTopBar(
                         .size(topBarControlHeight)
                         .then(searchTriggerAnchorModifier),
                 ) {
-                    IconButton(
+                    TopBarSearchTriggerButton(
                         onClick = onSearchClick,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .tvFocusable(shape = Capsule(), addFocusTarget = false)
-                            .tvDownFocusLink(contentDownFocus),
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    ) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.search),
-                            modifier = Modifier.size(topBarIconSize),
-                        )
-                    }
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconSize = topBarIconSize,
+                        contentDownFocus = contentDownFocus,
+                    )
                 }
                 if (!topBarTitle.isNullOrBlank()) {
                     if (compactTabsState != null && favoritesTabsPosition == FavoritesTabsPosition.TITLE_DROPDOWN) {
@@ -1114,6 +1084,63 @@ class VerticalBarActionsHost(val isBarOnLeft: Boolean = false) {
     var content: (@Composable () -> Unit)? by mutableStateOf(null)
 }
 
+private val TopBarControlCapsuleShape = Capsule()
+private val InlineTopBarTabShape = RoundedCornerShape(8.dp)
+
+@Composable
+private fun TopBarSearchTriggerButton(
+    onClick: () -> Unit,
+    tint: Color,
+    iconSize: Dp,
+    contentDownFocus: FocusRequester?,
+) {
+    val searchLabel = stringResource(R.string.search)
+    if (LocalInterfaceStyle.current == InterfaceStyle.IOS) {
+        val pressIndication = rememberGlassControlPressIndication(
+            componentRole = GlassComponentRole.PillControl,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .tvFocusable(shape = TopBarControlCapsuleShape, addFocusTarget = false)
+                .tvDownFocusLink(contentDownFocus)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = pressIndication,
+                    role = Role.Button,
+                    onClickLabel = searchLabel,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = searchLabel,
+                tint = tint,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    } else {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxSize()
+                .tvFocusable(shape = TopBarControlCapsuleShape, addFocusTarget = false)
+                .tvDownFocusLink(contentDownFocus),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = tint,
+            ),
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = searchLabel,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
 @Composable
 internal fun TopBarControlSurface(
     allowBackdrop: Boolean = true,
@@ -1127,7 +1154,7 @@ internal fun TopBarControlSurface(
     val expressive = LocalMaterialExpressiveComponentsEnabled.current
     // iOS top bar controls are fully pill-shaped (the upstream LiquidBottomTabs
     // track is a Capsule); capsule corners look correct for the 40–48.dp buttons.
-    val shape = Capsule()
+    val shape = TopBarControlCapsuleShape
     val style = if (expressive) {
             GlassDefaults.topBarChromeStyle().copy(
                 containerAlpha = 0.90f,
@@ -1339,6 +1366,12 @@ private fun InlineCompactTopBarTabsRail(
                 .height(tokens.topBarButtonSize)
                 .align(Alignment.Center),
         ) {}
+        val isIosTabStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
+        val tabPressIndication = if (isIosTabStyle) {
+            rememberGlassPressIndication(shape = InlineTopBarTabShape)
+        } else {
+            LocalIndication.current
+        }
         LazyRow(
             state = listState,
             modifier = Modifier
@@ -1361,9 +1394,12 @@ private fun InlineCompactTopBarTabsRail(
                         // A remote stops on the click below anyway, and the only feedback was the state
                         // layer Material draws for it, which from a sofa is no change at all. Same
                         // treatment as the shared TopBarTabsRail: ring on this node, before the click.
-                        .tvFocusable(shape = RoundedCornerShape(8.dp), addFocusTarget = false)
+                        .tvFocusable(shape = InlineTopBarTabShape, addFocusTarget = false)
                         .tvDownFocusLink(state.downFocusRequester)
-                        .clickable {
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = tabPressIndication,
+                        ) {
                             restoreRequest += 1
                             state.onItemSelected(item.id)
                         }

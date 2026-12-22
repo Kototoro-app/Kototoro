@@ -449,7 +449,7 @@ fun AppSearchContentListRoute(
 
     var searchMode by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf(filterSnapshot.listFilter.query.orEmpty()) }
-    var collapseOffsetPx by rememberSaveable { mutableStateOf(0f) }
+    var collapseOffsetPx by rememberSaveable { mutableFloatStateOf(0f) }
     // Tablet panels live in the view model so they survive a trip to details; the phone's filter
     // sheet is local.
     val panels by viewModel.panels.state.collectAsStateWithLifecycle()
