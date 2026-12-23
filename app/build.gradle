@@ -1,3 +1,6 @@
+import com.android.tools.profgen.ArtProfileKt
+import com.android.tools.profgen.ArtProfileSerializer
+import com.android.tools.profgen.MetadataVersion
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
@@ -314,6 +317,16 @@ android {
 				)
 			}
 			variant.sources.kotlin.addGeneratedSourceDirectory(genUiStrings) { it.outputDir }
+
+			// AGP compiles a profile only for variants that are not debuggable.
+			if (!variant.debuggable) {
+				def compileProfile = provider { tasks.named("compile${capName}ArtProfile").get() }
+				def installProfile = tasks.register("generate${capName}InstallProfile", GenerateInstallProfileTask) {
+					profile.set(compileProfile.flatMap { it.binaryArtProfile })
+					profileMetadata.set(compileProfile.flatMap { it.binaryArtProfileMetadata })
+				}
+				variant.sources.assets.addGeneratedSourceDirectory(installProfile) { it.outputDir }
+			}
 		})
 		onVariants(selector().withName('nightly'), { variant ->
 			def now = LocalDateTime.now()
@@ -787,6 +800,38 @@ tasks.register('printVersionCode') {
 	}
 }
 
+/**
+ * Lets Android 15+ compile the app while installing it, instead of leaving a new version uncompiled until the device
+ * is next idle and charging.
+ *
+ * AGP packages the Baseline Profile only as assets/dexopt/baseline.prof, which needs a store or ProfileInstaller to
+ * pick it up. The system itself reads assets/art-profile/baseline.prof, in the Android 12+ format. This writes the same
+ * profile there; older versions ignore it.
+ */
+@CacheableTask
+abstract class GenerateInstallProfileTask extends DefaultTask {
+	@InputFile
+	@PathSensitive(PathSensitivity.NONE)
+	abstract RegularFileProperty getProfile()
+
+	/** Holds what the older format of the packaged profile lacks and the Android 12 format needs. */
+	@InputFile
+	@PathSensitive(PathSensitivity.NONE)
+	abstract RegularFileProperty getProfileMetadata()
+
+	@OutputDirectory
+	abstract DirectoryProperty getOutputDir()
+
+	@TaskAction
+	void generate() {
+		def metadata = ArtProfileKt.ArtProfile(profileMetadata.get().asFile)
+		def installProfile = ArtProfileKt.ArtProfile(profile.get().asFile).addMetadata(metadata, MetadataVersion.V_002)
+		def output = outputDir.file('art-profile/baseline.prof').get().asFile
+		output.parentFile.mkdirs()
+		// By name: Groovy would resolve a V0_1_5_S reference to the constant's nested class.
+		ArtProfileKt.save(installProfile, output, ArtProfileSerializer.valueOf('V0_1_5_S'))
+	}
+}
 
 @CacheableTask
 abstract class GenerateAndroidUiStringIdsTask extends DefaultTask {
