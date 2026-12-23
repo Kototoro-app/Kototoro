@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.details.ui
 
 
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
+import org.skepsun.kototoro.tracking.domain.decodeTrackerTitles
 import org.skepsun.kototoro.tracking.discovery.domain.supportsBinding
 import org.skepsun.kototoro.tracking.discovery.domain.matchesBindingType
 import android.content.Context
@@ -703,9 +705,6 @@ class DetailsViewModel @Inject constructor(
     private val cachedTrackingDetails = ConcurrentHashMap<String, org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails>()
     private val cachedEntityTrackingDetails = ConcurrentHashMap<String, org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails>()
 
-    /** Tracker display label → the site's canonical title, so a title-language preference never changes search input. */
-    private val trackerCanonicalTitles = ConcurrentHashMap<String, String>()
-
     private data class TranslateVisibilityRequest(
         val targetLanguage: String,
         val metadataLanguage: String?,
@@ -783,26 +782,17 @@ class DetailsViewModel @Inject constructor(
         return selection.service == service && selection.remoteId == origin.remoteId
     }
 
-    private fun currentDetailsTitle(): String {
-        return cleanSourceSearchQuery(currentDetailsContent()?.searchTitle().orEmpty())
-    }
+    private fun currentDetailsTitle(): String = cleanSourceSearchQuery(currentReadingSearchTitle())
 
-    private fun currentReadingSearchTitle(): String {
-        return currentDetailsContent()?.readingSearchTitle().orEmpty()
-    }
+    private fun currentReadingSearchTitle(): String =
+        (mangaDetails.safeValueOrNull()?.searchTitle ?: baseLoadedDetails?.searchTitle ?: originContent?.title)
+            .orEmpty().trim()
 
     private fun currentDetailsContent(): Content? {
         return mangaDetails.safeValueOrNull()?.toContent()
             ?: baseLoadedDetails?.toContent()
             ?: originContent
     }
-
-    private fun Content.readingSearchTitle(): String {
-        return searchTitle().trim()
-    }
-
-    /** The title used for source search and matching: the tracker's canonical title, not its display label. */
-    private fun Content.searchTitle(): String = trackerCanonicalTitles[title] ?: title
 
     private fun cleanSourceSearchQuery(value: String): String {
         return value.trim()
@@ -1033,6 +1023,9 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    private fun syntheticDetails(details: TrackingSiteItemDetails): ContentDetails =
+        ContentDetails(trackingDetailsToSyntheticContent(details)).copy(trackerCanonicalTitle = details.title)
+
     private fun trackingDetailsToSyntheticContent(details: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails): Content {
         val contentType = details.contentType ?: ContentType.MANGA
         val language = resolveTrackingLanguage(details.infoboxProperties)
@@ -1041,8 +1034,7 @@ class DetailsViewModel @Inject constructor(
         val chapters = trackingDetailsToSyntheticChapters(details, source).ifEmpty { null }
         val normalizedCoverUrl = details.coverUrl.normalizedImageUrl()
         val description = details.description.toDisplayDescription()
-        val displayTitle = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.display(details.title, details.titleVariants)
-        if (displayTitle != details.title) trackerCanonicalTitles[displayTitle] = details.title
+        val displayTitle = AndroidTrackerTitles.display(details.title, details.titleVariants)
         return Content(
             id = details.remoteId,
             title = displayTitle,
@@ -1250,9 +1242,8 @@ class DetailsViewModel @Inject constructor(
 
         launchJob(Dispatchers.Default) {
             mangaDetails.filterNotNull().collect { details ->
-                val content = details.toContent()
-                val title = cleanSourceSearchQuery(content.searchTitle())
-                val readingTitle = content.readingSearchTitle()
+                val title = cleanSourceSearchQuery(details.searchTitle)
+                val readingTitle = details.searchTitle.trim()
                 if (title.isNotBlank()) {
                     if (metadataSearchQuery.value.isBlank()) {
                         metadataSearchQuery.value = title
@@ -1340,10 +1331,8 @@ class DetailsViewModel @Inject constructor(
                     remoteId = activeExternalOrigin.remoteId,
                 )
                 if (mangaDetails.value == null) {
-                    baseLoadedDetails = ContentDetails(
-                        cached?.let(::trackingDetailsToSyntheticContent)
-                            ?: trackingEntityOriginToSyntheticContent(activeExternalOrigin, service),
-                    )
+                    baseLoadedDetails = cached?.let(::syntheticDetails)
+                        ?: ContentDetails(trackingEntityOriginToSyntheticContent(activeExternalOrigin, service))
                     syncDisplayedState()
                 }
                 val remoteDetails = runCatching {
@@ -1356,7 +1345,7 @@ class DetailsViewModel @Inject constructor(
                 }.getOrNull()
                 if (remoteDetails != null) {
                     cacheEntityTrackingDetails(entityType, remoteDetails)
-                    baseLoadedDetails = ContentDetails(trackingDetailsToSyntheticContent(remoteDetails))
+                    baseLoadedDetails = syntheticDetails(remoteDetails)
                     syncDisplayedState()
                 }
             }
@@ -1376,14 +1365,14 @@ class DetailsViewModel @Inject constructor(
 
                 if (mangaDetails.value == null && cached != null) {
                     cacheTrackingDetails(cached)
-                    baseLoadedDetails = ContentDetails(trackingDetailsToSyntheticContent(cached))
+                    baseLoadedDetails = syntheticDetails(cached)
                     syncDisplayedState()
                 }
 
                 val remoteDetails = try { trackingSiteDiscoveryService.getDetails(service, activeExternalOrigin.remoteId, activeExternalOrigin.url) } catch (e: Exception) { null }
                 if (remoteDetails != null) {
                     cacheTrackingDetails(remoteDetails)
-                    baseLoadedDetails = ContentDetails(trackingDetailsToSyntheticContent(remoteDetails))
+                    baseLoadedDetails = syntheticDetails(remoteDetails)
                     syncDisplayedState()
                 }
 
@@ -1701,6 +1690,7 @@ class DetailsViewModel @Inject constructor(
         if (baseContent == null) {
             return ContentDetails(
                 manga = trackingContent,
+                trackerCanonicalTitle = trackingDetails.title,
                 localContent = null,
                 override = null,
                 description = trackingDetails.description.toDisplayDescription() ?: trackingContent.description,
@@ -1725,6 +1715,7 @@ class DetailsViewModel @Inject constructor(
         )
         return ContentDetails(
             manga = mergedManga,
+            trackerCanonicalTitle = trackingDetails.title,
             localContent = base.local,
             // The user's own cover/title edit still wins over the tracking metadata (#632).
             override = base.override,
@@ -1950,7 +1941,8 @@ class DetailsViewModel @Inject constructor(
                             trackingService = candidate.service,
                             remoteId = candidate.remoteId,
                             url = candidate.url,
-                            title = cached?.title ?: contentTitleFallback(candidate.service),
+                            title = cached?.let { AndroidTrackerTitles.display(it.title, it.titleVariants) }
+                                ?: contentTitleFallback(candidate.service),
                             subtitle = contentTitleFallback(candidate.service),
                             coverUrl = cached?.coverUrl.normalizedImageUrl(),
                             isSelected = selection is MetadataSourceSelection.Tracking &&
@@ -2220,7 +2212,7 @@ class DetailsViewModel @Inject constructor(
                             items = works.map { work ->
                                 EntityRelationItem(
                                     stableKey = "tracking:${details.service.id}:${work.id}",
-                                    name = work.title,
+                                    name = AndroidTrackerTitles.display(work.title, work.titleVariants),
                                     coverUrl = work.coverUrl.normalizedImageUrl(),
                                     trackingService = details.service,
                                     remoteId = work.id,
@@ -2240,7 +2232,7 @@ class DetailsViewModel @Inject constructor(
                             items = works.map { work ->
                                 EntityRelationItem(
                                     stableKey = "tracking:${details.service.id}:${work.id}",
-                                    name = work.title,
+                                    name = AndroidTrackerTitles.display(work.title, work.titleVariants),
                                     coverUrl = work.coverUrl.normalizedImageUrl(),
                                     trackingService = details.service,
                                     remoteId = work.id,
@@ -2261,7 +2253,7 @@ class DetailsViewModel @Inject constructor(
                         items = section.items.map { work ->
                             EntityRelationItem(
                                 stableKey = "tracking:${details.service.id}:${work.id}",
-                                name = work.title,
+                                name = AndroidTrackerTitles.display(work.title, work.titleVariants),
                                 coverUrl = work.coverUrl.normalizedImageUrl(),
                                 trackingService = details.service,
                                 remoteId = work.id,
@@ -2622,6 +2614,8 @@ class DetailsViewModel @Inject constructor(
                                 comment = entity.comment,
                                 rating = entity.rating,
                                 title = cached?.title ?: entity.remoteTitle ?: contentTitleFallback(selection.service),
+                                titleVariants = decodeTrackerTitles(entity.remoteTitleVariantsJson) +
+                                    cached?.titleVariants.orEmpty(),
                                 coverUrl = cached?.coverUrl ?: entity.remoteCoverUrl.orEmpty(),
                                 description = cached?.description,
                                 externalUrl = cached?.url ?: entity.remoteUrl.orEmpty(),
@@ -2663,7 +2657,8 @@ class DetailsViewModel @Inject constructor(
     val linkedTrackingItems: StateFlow<List<LinkedTrackingItemUiModel>> = combine(
         observedTrackingLinks,
         scrobblingInfo,
-    ) { links, scrobblingItems ->
+        AndroidTrackerTitles.changes,
+    ) { links, scrobblingItems, _ ->
         val targets = (links.map { it.service to it.remoteId } +
             scrobblingItems.map { it.scrobbler.id to it.targetId }).distinct()
         targets.mapNotNull { (serviceId, remoteId) ->
@@ -2677,7 +2672,10 @@ class DetailsViewModel @Inject constructor(
             LinkedTrackingItemUiModel(
                 service = service,
                 remoteId = remoteId,
-                title = cached?.title ?: scrobbling?.title ?: contentTitleFallback(service),
+                title = AndroidTrackerTitles.display(
+                    cached?.title ?: scrobbling?.title ?: contentTitleFallback(service),
+                    scrobbling?.titleVariants.orEmpty() + cached?.titleVariants.orEmpty(),
+                ),
                 coverUrl = cached?.coverUrl.normalizedImageUrl() ?: scrobbling?.coverUrl.normalizedImageUrl(),
                 summary = cached?.description ?: scrobbling?.description?.toString(),
                 url = cached?.url ?: scrobbling?.externalUrl,
@@ -2948,7 +2946,7 @@ class DetailsViewModel @Inject constructor(
                             items = works.map { work ->
                                 EntityRelationItem(
                                     stableKey = "tracking:${details.service.id}:work:${work.id}",
-                                    name = work.title,
+                                    name = AndroidTrackerTitles.display(work.title, work.titleVariants),
                                     type = EntityType.WORK,
                                     coverUrl = work.coverUrl.normalizedImageUrl(),
                                     subtitle = work.relationship,
@@ -2968,7 +2966,7 @@ class DetailsViewModel @Inject constructor(
                             items = section.items.mapIndexed { index, item ->
                                 EntityRelationItem(
                                     stableKey = "tracking:${details.service.id}:extra:${item.id}:$index",
-                                    name = item.title,
+                                    name = AndroidTrackerTitles.display(item.title, item.titleVariants),
                                     coverUrl = item.coverUrl.normalizedImageUrl(),
                                     type = EntityType.WORK,
                                     trackingService = details.service.takeIf { item.id > 0L },
@@ -3481,7 +3479,7 @@ class DetailsViewModel @Inject constructor(
             return this
         }
         val normalizedQuery = query.trim()
-        val currentTitle = currentContent.searchTitle()
+        val currentTitle = currentContent.title
         val matchesQuery = normalizedQuery.isBlank() ||
             currentTitle.contains(normalizedQuery, ignoreCase = true) ||
             normalizedQuery.contains(currentTitle, ignoreCase = true)

@@ -338,7 +338,9 @@ struct OnlineSubtitleSearchView: View {
     init(player: VideoPlayerModel, contextID: UUID) {
         self.player = player
         self.contextID = contextID
-        _query = State(initialValue: OnlineSubtitleQuery(title: player.content.title, chapterNumber: player.chapter.number))
+        _query = State(initialValue: OnlineSubtitleQuery(
+            title: player.content.canonicalTitle, chapterNumber: player.chapter.number
+        ))
     }
 
     var body: some View {

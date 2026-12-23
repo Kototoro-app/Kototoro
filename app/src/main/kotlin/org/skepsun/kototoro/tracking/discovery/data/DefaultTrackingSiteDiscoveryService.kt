@@ -1748,6 +1748,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             relatedWorks = relatedWorks.map { rw ->
                 TrackingSiteItemDetails.RelatedWork(
                     id = rw.id,
+                    titleVariants = rw.titleVariants,
                     title = rw.title,
                     coverUrl = rw.coverUrl,
                     relationship = rw.relationship,
@@ -1757,6 +1758,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             recommendations = recommendations.map { rec ->
                 TrackingSiteItemDetails.RelatedWork(
                     id = rec.id,
+                    titleVariants = rec.titleVariants,
                     title = rec.title,
                     coverUrl = rec.coverUrl,
                     url = rec.url,
@@ -1768,6 +1770,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     items = section.items.map { item ->
                         TrackingSiteItemDetails.RelatedWork(
                             id = item.id,
+                            titleVariants = item.titleVariants,
                             title = item.title,
                             coverUrl = item.coverUrl,
                             relationship = item.relationship,

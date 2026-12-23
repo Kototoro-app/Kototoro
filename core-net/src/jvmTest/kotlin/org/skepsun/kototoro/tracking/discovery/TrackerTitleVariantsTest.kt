@@ -9,6 +9,17 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class TrackerTitleVariantsTest {
+    @Test fun matchingKeepsCanonicalTitleFirstRegardlessOfVariants() {
+        val item = TrackingMetadata(
+            service = 2, remoteId = 1, title = "Shingeki no Kyojin",
+            alternateTitles = listOf("進撃の巨人", "Attack on Titan", "Shingeki no Kyojin"),
+            titleVariants = mapOf("en" to "Attack on Titan"), url = "", mediaKind = "VIDEO",
+        )
+        assertEquals("Attack on Titan", item.titleVariants["en"])
+        assertEquals(listOf("Shingeki no Kyojin", "進撃の巨人"), item.matchingTitles.take(2))
+        assertEquals(item.copy(titleVariants = emptyMap()).matchingTitles, item.matchingTitles)
+    }
+
     private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
     private fun variants(site: Int, s: String) = trackerTitleVariants(site, json(s))
 

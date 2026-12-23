@@ -5075,6 +5075,7 @@
     <string name="video_subtitle_online_save_failed">无法保存字幕</string>
     <string name="video_subtitle_online_no_media">当前视频尚未准备好</string>
     <string name="tracker_title_language">追踪网站标题语言</string>
+    <string name="tracker_title_desktop_summary">仅用于追踪站点绑定预览。没有对应译名时显示站点默认标题。</string>
     <string name="tracker_title_fallback">没有对应译名时显示站点默认标题。</string>
     <string name="tracker_title_default">站点默认</string>
     <string name="tracker_title_system">跟随应用语言</string>

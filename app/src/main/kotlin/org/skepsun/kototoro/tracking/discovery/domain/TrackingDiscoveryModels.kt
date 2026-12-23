@@ -211,6 +211,7 @@ data class TrackingSiteItemDetails(
         val coverUrl: String,
         val relationship: String? = null,
         val url: String,
+        val titleVariants: Map<String, String> = emptyMap(),
     )
 
     data class RelatedSection(

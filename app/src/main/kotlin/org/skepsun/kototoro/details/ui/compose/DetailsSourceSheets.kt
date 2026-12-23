@@ -77,6 +77,7 @@ import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
+import org.skepsun.kototoro.tracking.discovery.domain.displayTitle
 
 @Composable
 fun MetadataSourceSheet(
@@ -727,7 +728,7 @@ internal fun ConfirmTrackingLink(item: TrackingSiteItem, onDismiss: () -> Unit, 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tracking_suggestion_confirm, stringResource(item.service.titleResId))) },
-        text = { Text(item.title) },
+        text = { Text(item.displayTitle()) },
         confirmButton = { TvTextButton(onClick = onConfirm) { Text(stringResource(R.string.details_tracking_link)) } },
         dismissButton = { TvTextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )

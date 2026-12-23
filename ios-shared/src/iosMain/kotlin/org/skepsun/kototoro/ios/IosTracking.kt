@@ -252,6 +252,8 @@ class IosTrackingItem internal constructor(
     val remoteId: String get() = value.remoteId.toString()
     val siteTitle: String get() = trackingSiteTitle(service)
     val title: String get() = iosDisplayTrackerTitle(value.title, value.titleVariants)
+    val canonicalTitle: String get() = value.title
+    val matchingTitles: List<String> get() = value.matchingTitles
     val alternateTitles: List<String> get() = value.alternateTitles.filter { it != title }.distinct()
     val coverUrl: String? get() = value.coverUrl
     val summary: String? get() = value.description

@@ -102,7 +102,10 @@ data class TrackingMetadata(
     /** Optional title logo / wordmark artwork URL (e.g. TMDB `images.logos`). */
     val logoUrl: String? = null,
     val titleVariants: Map<String, String> = emptyMap(),
-)
+) {
+    /** Source queries and match ranking must remain independent of the display preference. */
+    val matchingTitles: List<String> get() = (listOf(title) + alternateTitles).distinct()
+}
 
 /**
  * One page of a catalog. [hasMore] comes from the size of the site's own page, before entries of another media kind

@@ -489,6 +489,10 @@ class IosSourceContent internal constructor(
     val contentType: String get() = value.source.contentType
     val mediaKind: String get() = mediaKindOf(value.source.contentType)
     val isLocal: Boolean get() = LocalSourceRuntime.owns(sourceName)
+    val canonicalTitle: String get() = display.title
+    val matchingTitles: List<String> get() = listOf(canonicalTitle) + display.altTitles.filter {
+        it.isNotBlank() && it != display.title
+    }
     val title: String get() = if (!metadata?.title.isNullOrBlank())
         iosDisplayTrackerTitle(display.title, trackerTitles) else display.title
     val url: String get() = value.url

@@ -5181,6 +5181,7 @@
     <string name="video_subtitle_online_save_failed">Could not save subtitle</string>
     <string name="video_subtitle_online_no_media">No video is ready for subtitle loading</string>
     <string name="tracker_title_language">Tracker title language</string>
+    <string name="tracker_title_desktop_summary">Applies only to tracker link previews. Missing translations use the site default.</string>
     <string name="tracker_title_fallback">Uses the site default if a translation is unavailable.</string>
     <string name="tracker_title_default">Site default</string>
     <string name="tracker_title_system">App language</string>

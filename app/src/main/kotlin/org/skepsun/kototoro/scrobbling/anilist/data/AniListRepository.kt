@@ -1110,6 +1110,7 @@ class AniListRepository @Inject constructor(
                     relatedWorks.add(ScrobblerContentInfo.RelatedWork(
                         id = relId,
                         title = node.optJSONObject("title")?.optString("userPreferred") ?: "Unknown",
+                        titleVariants = node.workTitleVariants(2),
                         coverUrl = node.optJSONObject("coverImage")?.optAniListCoverUrl().orEmpty(),
                         relationship = edge.optString("relationType")?.takeIf { it.isNotBlank() },
                         url = node.optString("siteUrl") ?: "https://anilist.co/anime/$relId",
@@ -1128,6 +1129,7 @@ class AniListRepository @Inject constructor(
                     recommendations.add(ScrobblerContentInfo.RelatedWork(
                         id = recId,
                         title = rec.optJSONObject("title")?.optString("userPreferred") ?: "Unknown",
+                        titleVariants = rec.workTitleVariants(2),
                         coverUrl = rec.optJSONObject("coverImage")?.optAniListCoverUrl().orEmpty(),
                         url = rec.optString("siteUrl") ?: "https://anilist.co/anime/$recId",
                     ))

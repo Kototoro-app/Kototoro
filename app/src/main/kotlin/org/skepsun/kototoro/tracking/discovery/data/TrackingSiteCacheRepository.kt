@@ -583,6 +583,7 @@ class TrackingSiteCacheRepository @Inject constructor(
                     put("title", item.title)
                     put("coverUrl", item.coverUrl)
                     put("relationship", item.relationship)
+                    put("titleVariants", encodeTrackerTitles(item.titleVariants))
                     put("url", item.url)
                 },
             )
@@ -734,6 +735,7 @@ class TrackingSiteCacheRepository @Inject constructor(
             add(
                 TrackingSiteItemDetails.RelatedWork(
                     id = id,
+                    titleVariants = decodeTrackerTitles(item.optString("titleVariants")),
                     title = title,
                     coverUrl = item.optString("coverUrl"),
                     relationship = item.optString("relationship").nullIfBlank(),
