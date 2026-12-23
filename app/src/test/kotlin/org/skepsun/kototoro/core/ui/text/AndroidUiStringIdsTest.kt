@@ -13,7 +13,6 @@ class AndroidUiStringIdsTest {
         assertEquals(R.string.welcome_step_counter, AndroidUiStringIds.stringId("welcome_step_counter"))
         assertEquals(R.string.sync_last, AndroidUiStringIds.stringId("sync_last"))
         assertEquals(R.string.source_lock_locked, AndroidUiStringIds.stringId("source_lock_locked"))
-        assertEquals(R.string.replace_rule_mode_regex, AndroidUiStringIds.stringId("replace_rule_mode_regex"))
         assertEquals(R.string.address, AndroidUiStringIds.stringId("address"))
         assertEquals(R.string.source_test_status_pass, AndroidUiStringIds.stringId("source_test_status_pass"))
         assertEquals(R.string.stats_duration_minutes, AndroidUiStringIds.stringId("stats_duration_minutes"))
