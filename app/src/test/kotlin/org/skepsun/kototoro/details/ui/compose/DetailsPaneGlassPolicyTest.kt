@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Density
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.BottomClippedBackdrop
+import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.glass.GlassSurfaceRoute
 import org.skepsun.kototoro.details.ui.compose.state.CompactDetailsPaneAnchor
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -148,5 +149,24 @@ class DetailsPaneGlassPolicyTest {
         assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Collapsed, expansionProgress = 0.5f))
         assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Hovered, expansionProgress = 0f))
         assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Full, expansionProgress = 0f))
+    }
+
+    @Test
+    fun `side pane plays its chapter entrance once per page`() {
+        assertFalse(chapterEntranceIsOver(panelVisible = true, isSidePane = true, sidePaneEntered = false))
+        assertTrue(chapterEntranceIsOver(panelVisible = true, isSidePane = true, sidePaneEntered = true))
+        // The sheet has no such memory: it is over when restored open, and starts again on every opening.
+        assertTrue(chapterEntranceIsOver(panelVisible = true, isSidePane = false, sidePaneEntered = false))
+        assertFalse(chapterEntranceIsOver(panelVisible = false, isSidePane = false, sidePaneEntered = true))
+    }
+
+    @Test
+    fun `side pane chapters wait until the pane can be seen`() {
+        assertFalse(sidePaneIsArriving(0f))
+        assertFalse(sidePaneIsArriving(RevealGroup.Dock.start.toFloat()))
+        assertTrue(sidePaneIsArriving(RevealGroup.Dock.end.toFloat()))
+        assertTrue(sidePaneIsArriving(GlassDetailsMotion.OpenMillis.toFloat()))
+        // A page that opens without a reveal shows its pane at once.
+        assertTrue(sidePaneIsArriving(null))
     }
 }
