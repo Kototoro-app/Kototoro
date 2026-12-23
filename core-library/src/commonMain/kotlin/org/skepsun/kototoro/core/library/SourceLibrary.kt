@@ -31,6 +31,8 @@ import org.skepsun.kototoro.migration.domain.MigrationContentInput
 import org.skepsun.kototoro.migration.domain.MigrationDataFlag
 import org.skepsun.kototoro.migration.domain.MigrationMode
 import org.skepsun.kototoro.migration.domain.MigrationPlanRules
+import org.skepsun.kototoro.migration.domain.requireMappedReferences
+import org.skepsun.kototoro.migration.domain.requireTransferableData
 import org.skepsun.kototoro.migration.domain.MigrationSnapshot
 import org.skepsun.kototoro.stats.domain.ReadingStatsPeriod
 import org.skepsun.kototoro.migration.domain.DuplicateGroupingRules
@@ -533,9 +535,26 @@ class SourceLibrary(
             prefs.find(old.id), links.findLinksByManga(old.id), tracks.find(old.id),
             dao.findNotes(old.id), dao.findSessions(old.id), dao.findJumpPoints(old.id))
         val previousTargetHistory = history.find(target.id)
+        val snapshotResult = saveInTransaction(target)
+        val effectiveTarget = if (!keepTargetTrack) {
+            require(snapshotResult !is ChapterSnapshotResult.Incomplete) { "The target chapter list was incomplete" }
+            val persistedChapters = database.getChaptersDao().findAll(target.id)
+            val requestedIds = target.chapters.orEmpty().map { it.id }
+            require(requestedIds.isNotEmpty() && requestedIds.distinct().size == requestedIds.size &&
+                persistedChapters.all { it.source == target.source.name } &&
+                persistedChapters.mapTo(HashSet()) { it.chapterId } == requestedIds.toSet()) {
+                "The target chapter list could not be saved completely"
+            }
+            requireNotNull(find(target.id))
+        } else {
+            target
+        }
         val plan = MigrationPlanRules.plan(original.migrationInput(snapshot.history?.chapterId),
-            target.migrationInput(null), snapshot, mode, flags, kotlin.time.Clock.System.now().toEpochMilliseconds())
-        saveInTransaction(target)
+            effectiveTarget.migrationInput(null), snapshot, mode, flags, kotlin.time.Clock.System.now().toEpochMilliseconds())
+        if (!keepTargetTrack) {
+            plan.requireTransferableData(plan.moveStats && database.getStatsDao().findAll(old.id).isNotEmpty())
+            plan.requireMappedReferences(effectiveTarget.chapters.orEmpty().mapTo(HashSet()) { it.id })
+        }
         if (plan.deleteOldFavourites) favourites.delete(old.id)
         for (entry in plan.favouritesToUpsert) {
             // Existing target memberships keep their own pin and sorting preference.

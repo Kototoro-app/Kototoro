@@ -63,7 +63,9 @@ class DuplicateFavouriteViewModel @Inject constructor(
     fun switchSource(old: LibraryRow, current: Content) {
         launchLoadingJob(Dispatchers.Default) {
             val oldContent = checkNotNull(contentDataRepository.findContentById(old.id, withChapters = true))
-            migrateUseCase(oldContent, current, MigrationMode.REPLACE, settings.dataFlags)
+            migrateUseCase(oldContent, current, MigrationMode.REPLACE, settings.dataFlags, onPostCommitError = {
+                errorEvent.call(IllegalStateException("Migration completed locally, but the follow-up update failed", it))
+            })
             onSwitched.call(Unit)
         }
     }

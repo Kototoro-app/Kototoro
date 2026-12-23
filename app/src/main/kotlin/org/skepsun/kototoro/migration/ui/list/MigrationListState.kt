@@ -38,7 +38,7 @@ data class MigrationItemState(
 sealed interface MigrationDialog {
     data class Confirm(val mode: MigrationMode, val readyCount: Int, val skippedCount: Int) : MigrationDialog
     data class Progress(val done: Int, val total: Int, val canCancel: Boolean = true) : MigrationDialog
-    data class Result(val succeeded: Int, val failed: Int) : MigrationDialog
+    data class Result(val succeeded: Int, val failed: Int, val followUpWarnings: Int = 0) : MigrationDialog
     data object Exit : MigrationDialog
 }
 

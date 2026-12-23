@@ -3818,9 +3818,12 @@ class DetailsViewModel @Inject constructor(
         val selection = selectedMetadataSource.value as? MetadataSourceSelection.Tracking
         launchLoadingJob(Dispatchers.IO) {
             val currentContent = resolveCurrentLocalContent()
-            val targetContent = dataRepository.storeContentAndReturn(content, replaceExisting = false)
-            if (currentContent != null && currentContent.id != targetContent.id) {
-                migrateUseCase(currentContent, targetContent)
+            val targetContent = if (currentContent != null && (currentContent.id != content.id || currentContent.source.name != content.source.name)) {
+                migrateUseCase(currentContent, content, onPostCommitError = {
+                    errorEvent.call(IllegalStateException("Migration completed locally, but the follow-up update failed", it))
+                })
+            } else {
+                dataRepository.storeContentAndReturn(content, replaceExisting = false)
             }
             activeMangaIdFlow.value = targetContent.id
             currentLoadIntentOverride = ContentIntent.of(targetContent.id)

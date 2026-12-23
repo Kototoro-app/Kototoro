@@ -2,6 +2,9 @@ package org.skepsun.kototoro.alternatives.domain
 
 import androidx.room.withTransaction
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
+import org.skepsun.kototoro.migration.domain.requireTransferableData
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.details.domain.ProgressUpdateUseCase
@@ -41,30 +44,58 @@ class MigrateUseCase @Inject constructor(
          */
         targetInLibrary: Boolean = false,
         onLocalCommit: (suspend () -> Unit)? = null,
-        onPostCommitError: ((Throwable) -> Unit)? = null,
-    ) {
-        val oldDetails = if (oldContent.chapters.isNullOrEmpty()) {
-            mangaDataRepository.findContentById(oldContent.id, withChapters = true)
-                ?.takeUnless { it.chapters.isNullOrEmpty() }
+        onPostCommitError: (suspend (Throwable) -> Unit)? = null,
+    ): Content {
+        require(oldContent.id != newContent.id || !targetInLibrary) { "Select a different work" }
+        if (!targetInLibrary) MigrationTargetValidation.requireSelection(oldContent, newContent)
+        // A stale/failed origin parser must not replace the identity of the local row being moved.
+        val oldStored = requireNotNull(mangaDataRepository.findContentById(oldContent.id, withChapters = true)) {
+            "The original work is no longer in the library"
+        }
+        MigrationTargetValidation.requireSameWork(oldContent, oldStored)
+        val oldDetails = if (oldStored.chapters.isNullOrEmpty()) {
+            oldContent.takeIf { !it.chapters.isNullOrEmpty() }
                 ?: runCatchingCancellable {
-                    mangaRepositoryFactory.create(oldContent.source).getDetails(oldContent)
-                }.getOrDefault(oldContent)
+                    mangaRepositoryFactory.create(oldStored.source).getDetails(oldStored)
+                }.getOrNull()?.takeIf {
+                    MigrationTargetValidation.isSameWork(oldStored, it, allowCanonicalId = true)
+                }?.copy(id = oldStored.id)
+                ?: oldStored
         } else {
-            oldContent
+            oldStored
         }
         val targetDetails = if (targetInLibrary || !newContent.chapters.isNullOrEmpty()) {
             newContent
         } else {
             mangaRepositoryFactory.create(newContent.source).getDetails(newContent)
         }
+        if (!targetInLibrary) {
+            MigrationTargetValidation.requireSameWork(newContent, targetDetails, allowCanonicalId = true)
+            MigrationTargetValidation.requireTarget(targetDetails)
+        }
         val migrationDao = database.getMigrationDao()
-        val oldId = oldDetails.id
+        val oldId = oldContent.id
         val (stored, plan) = database.withTransaction {
-            val stored = if (targetInLibrary) {
-                targetDetails
-            } else {
-                mangaDataRepository.storeContentAndReturn(targetDetails, replaceExisting = true)
+            val currentOrigin = requireNotNull(mangaDataRepository.findContentById(oldId, withChapters = false)) {
+                "The original work is no longer in the library"
             }
+            MigrationTargetValidation.requireSameWork(oldStored, currentOrigin)
+            val stored = if (targetInLibrary) {
+                requireNotNull(mangaDataRepository.findContentById(targetDetails.id, withChapters = true)).also {
+                    MigrationTargetValidation.requireSameWork(targetDetails, it)
+                }
+            } else {
+                val resolved = mangaDataRepository.storeContentAndReturn(targetDetails, replaceExisting = true)
+                val persisted = requireNotNull(mangaDataRepository.findContentById(resolved.id, withChapters = true))
+                MigrationTargetValidation.requireSameWork(targetDetails, persisted, allowCanonicalId = true)
+                MigrationTargetValidation.requirePersistedTarget(targetDetails, persisted)
+                require(database.getChaptersDao().findAll(persisted.id).all { it.source == persisted.source.name }) {
+                    "The stored target contains chapters from another source"
+                }
+                persisted
+            }
+            require(oldId != stored.id) { "Select a different work" }
+            if (!targetInLibrary) MigrationTargetValidation.requireSelection(currentOrigin, stored)
             val snapshot = MigrationSnapshot(
                 favourites = database.getFavouritesDao().findActiveByMangaId(oldId),
                 history = database.getHistoryDao().find(oldId),
@@ -76,16 +107,36 @@ class MigrateUseCase @Inject constructor(
                 jumpPoints = migrationDao.findJumpPoints(oldId),
             )
             val plan = MigrationPlanner.plan(oldDetails, stored, snapshot, mode, flags, System.currentTimeMillis())
+            if (!targetInLibrary) {
+                plan.requireTransferableData(
+                    hasStats = plan.moveStats && database.getStatsDao().findAll(oldId).isNotEmpty(),
+                )
+                // Note/jump-point references must actually belong to the persisted target.
+                MigrationTargetValidation.requireMappedReferences(plan, stored)
+            }
 
             val favouritesDao = database.getFavouritesDao()
             if (plan.deleteOldFavourites) favouritesDao.delete(oldId)
-            plan.favouritesToUpsert.forEach { favouritesDao.upsert(it) }
+            plan.favouritesToUpsert.forEach {
+                if (targetInLibrary || favouritesDao.find(stored.id, it.categoryId)?.deletedAt != 0L) {
+                    favouritesDao.upsert(it)
+                }
+            }
 
             val historyDao = database.getHistoryDao()
+            val targetHistory = historyDao.find(stored.id)
+            val carriedHistory = plan.historyToUpsert?.takeIf {
+                targetInLibrary || targetHistory == null || targetHistory.deletedAt != 0L ||
+                    targetHistory.updatedAt < it.updatedAt
+            }
             if (plan.deleteOldHistory) historyDao.delete(oldId)
-            plan.historyToUpsert?.let { historyDao.upsert(it) }
+            carriedHistory?.let { historyDao.upsert(it) }
 
-            plan.prefsToUpsert?.let { database.getPreferencesDao().upsert(it) }
+            plan.prefsToUpsert?.let {
+                if (targetInLibrary || database.getPreferencesDao().find(stored.id) == null) {
+                    database.getPreferencesDao().upsert(it)
+                }
+            }
 
             val trackingSiteDao = database.getTrackingSiteDao()
             plan.trackingLinksToDelete.forEach { trackingSiteDao.deleteLink(it.service, it.remoteId, it.mangaId) }
@@ -101,13 +152,15 @@ class MigrateUseCase @Inject constructor(
             if (plan.sessionsToUpdate.isNotEmpty()) migrationDao.updateSessions(plan.sessionsToUpdate)
             if (plan.jumpPointsToUpdate.isNotEmpty()) migrationDao.updateJumpPoints(plan.jumpPointsToUpdate)
             onLocalCommit?.invoke()
-            stored to plan
+            stored to plan.copy(historyToUpsert = carriedHistory)
         }
-        runCatchingCancellable { updateAfterCommit(oldId, stored, mode, flags, plan) }
-            .onFailure { error ->
-                if (onPostCommitError == null) throw error
-                onPostCommitError(error)
-            }
+        // The database and checkpoint have committed. A follow-up failure is not a failed migration.
+        val followUp = runCatchingCancellable { updateAfterCommit(oldId, stored, mode, flags, plan) }
+        followUp.exceptionOrNull()?.let { error ->
+            error.printStackTraceDebug()
+            onPostCommitError?.invoke(error)
+        }
+        return stored
     }
 
     private suspend fun updateAfterCommit(

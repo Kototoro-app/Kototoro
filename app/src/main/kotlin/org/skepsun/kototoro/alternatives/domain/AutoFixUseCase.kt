@@ -16,6 +16,7 @@ import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.util.ext.concat
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import java.util.concurrent.TimeUnit
@@ -47,8 +48,8 @@ class AutoFixUseCase @Inject constructor(
                     best
                 }
             }.selectLastWithTimeout(4, 40, TimeUnit.SECONDS)
-        migrateUseCase(seed, replacement ?: throw NoAlternativesException(ParcelableContent(seed)))
-        return seed to replacement
+        val stored = migrateUseCase(seed, replacement ?: throw NoAlternativesException(ParcelableContent(seed)))
+        return seed to stored
     }
 
     private suspend fun Content.isHealthy(): Boolean = runCatchingCancellable {
@@ -61,7 +62,9 @@ class AutoFixUseCase @Inject constructor(
 
     private suspend fun Content.getDetailsSafe() = runCatchingCancellable {
         mangaRepositoryFactory.create(source).getDetails(this)
-    }.getOrDefault(this)
+    }.getOrNull()?.takeIf {
+        MigrationTargetValidation.isSameWork(this, it, allowCanonicalId = true)
+    }?.copy(id = id) ?: this
 
     private operator fun Content.compareTo(other: Content) = chaptersCount().compareTo(other.chaptersCount())
 

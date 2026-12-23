@@ -31,6 +31,7 @@ import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.migration.domain.MatchCandidate
 import org.skepsun.kototoro.migration.domain.MigrationMode
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.migration.domain.MigrationSettings
 import org.skepsun.kototoro.migration.domain.SmartMatchEngine
 import org.skepsun.kototoro.migration.domain.assignFamilies
@@ -238,6 +239,10 @@ class MigrationListViewModel @Inject constructor(
         migrateJob = launchJob {
             val id = try {
                 withContext(Dispatchers.Default) {
+                    val pairs = ready.map { item ->
+                        item.origin to contentDataRepository.resolveStoredContent(requireNotNull(item.target))
+                    }
+                    MigrationTargetValidation.requireDistinctBatch(pairs)
                     val items = ready.map { item ->
                         MigrationBatchItem.Migrate(item.origin.id, MigrationTarget(requireNotNull(item.target)))
                     }
@@ -304,7 +309,10 @@ class MigrationListViewModel @Inject constructor(
             state.copy(
                 items = remaining,
                 dialog = if (finished?.state == WorkInfo.State.CANCELLED) null else {
-                    MigrationDialog.Result(succeeded.size, unfinished.size)
+                    MigrationDialog.Result(
+                        succeeded.size, unfinished.size,
+                        outcomes.count { it.done.toInt() == ITEM_FINISHED && it.error != null },
+                    )
                 },
             )
         }
@@ -327,11 +335,18 @@ class MigrationListViewModel @Inject constructor(
         val item = _state.value.items.firstOrNull { it.origin.id == originId } ?: return
         val target = item.target ?: return
         _state.update { s -> s.updateItem(originId) { it.copy(status = MigrationItemStatus.MIGRATING) } }
+        var followUpFailed = false
         runCatchingCancellable {
-            migrateUseCase(item.origin, target, mode, settings.dataFlags)
+            migrateUseCase(item.origin, target, mode, settings.dataFlags, onPostCommitError = {
+                followUpFailed = true
+            })
         }.onSuccess {
-            _state.update { it.removeItem(originId) }
-            finishIfEmpty()
+            _state.update {
+                it.removeItem(originId).let { state ->
+                    if (followUpFailed) state.copy(dialog = MigrationDialog.Result(1, 0, 1)) else state
+                }
+            }
+            if (!followUpFailed) finishIfEmpty()
         }.onFailure { e ->
             _state.update { s ->
                 s.updateItem(originId) {

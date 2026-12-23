@@ -57,6 +57,59 @@ class SourceRecoveryRecordsTest {
         } finally { db.close() }
     }
 
+    @Test
+    fun invalidTargetAndNoOwnedDataNeverCommitMigration() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val library = SourceLibrary(db) { null }
+            val old = work(1, "OLD")
+            val target = work(2, "NEW")
+            library.addFavourite(old)
+            val history = db.getHistoryDao()
+            history.upsert(HistoryEntity(old.id, 1, 2, old.chapters!!.single().id, 1, 0f, 0.5f, 0, 1))
+            for (invalid in listOf(
+                target.copy(chapters = emptyList()),
+                target.copy(chapters = listOf(target.chapters!!.single().copy(source = old.source))),
+                target.copy(chapters = target.chapters!! + target.chapters!!),
+            )) {
+                assertFailsWith<IllegalArgumentException> { library.migrate(old, invalid, false) }
+                assertTrue(library.isFavourite(old.id))
+                assertEquals(old.chapters!!.single().id, history.find(old.id)?.chapterId)
+                assertNull(library.find(target.id))
+            }
+            val noRecords = work(3, "OLD")
+            library.save(noRecords)
+            assertFailsWith<IllegalArgumentException> { library.migrate(noRecords, target, false) }
+            assertNull(library.find(target.id))
+            library.migrate(old, target, false)
+            assertFalse(library.isFavourite(old.id))
+            assertTrue(library.isFavourite(target.id))
+            assertEquals(target.chapters!!.single().id, history.find(target.id)?.chapterId)
+        } finally { db.close() }
+    }
+
+    @Test
+    fun existingTargetResumeIsNotRegressedByMigration() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val library = SourceLibrary(db) { null }
+            val old = work(1, "OLD")
+            val target = work(2, "NEW")
+            library.addFavourite(old)
+            library.addFavourite(target)
+            val history = db.getHistoryDao()
+            history.upsert(HistoryEntity(old.id, 1, 2, old.chapters!!.single().id, 1, 0f, 0.5f, 0, 1))
+            val newer = HistoryEntity(target.id, 1, 50, target.chapters!!.single().id, 8, 0f, 0.9f, 0, 1)
+            history.upsert(newer)
+            library.migrate(old, target, false)
+            assertEquals(newer, history.find(target.id))
+            assertNull(history.find(old.id))
+            assertTrue(library.isFavourite(target.id))
+        } finally { db.close() }
+    }
+
     private fun work(id: Long, key: String): SourceContent {
         val source = SourceRef(key, "zh", "NOVEL")
         return SourceContent(id, "Work $id", emptySet(), "/$id", "https://fixture.invalid/$id",

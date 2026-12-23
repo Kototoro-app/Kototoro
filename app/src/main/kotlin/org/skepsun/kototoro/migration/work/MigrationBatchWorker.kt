@@ -27,6 +27,7 @@ import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.migration.domain.MergeDuplicatesUseCase
 import org.skepsun.kototoro.migration.domain.MigrationDataFlag
 import org.skepsun.kototoro.migration.domain.MigrationMode
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.ITEM_FINISHED
 import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_DONE
 import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_FAILED
@@ -53,8 +54,30 @@ class MigrationBatchWorker @AssistedInject constructor(
             val items = batches.outcomes(id)
             if (items.isEmpty()) return@withLock Result.failure()
 
+            if (inputData.getString(KEY_KIND) == MigrationBatchKind.MIGRATION.name) {
+                val pending = items.filter { it.done.toInt() != ITEM_FINISHED && it.error == null }
+                val preflight = runCatchingCancellable {
+                    // Include already committed targets too, on resume, so a later item cannot overwrite one.
+                    val pairs = items.map { entry ->
+                        val item = batches.loadItem(entry.id) as MigrationBatchItem.Migrate
+                        val origin = checkNotNull(contentRepository.findContentById(item.originId, false))
+                        origin to contentRepository.resolveStoredContent(item.target.toContent())
+                    }
+                    MigrationTargetValidation.requireDistinctBatch(pairs)
+                }
+                if (preflight.isFailure) {
+                    val message = preflight.exceptionOrNull()?.message ?: "Invalid migration batch"
+                    pending.forEach { batches.checkpoint(it.id, error = message) }
+                    return@withLock Result.success(workDataOf(
+                        KEY_DONE to items.count { it.done.toInt() == ITEM_FINISHED },
+                        KEY_FAILED to items.count { it.done.toInt() != ITEM_FINISHED },
+                        KEY_TOTAL to items.size,
+                    ))
+                }
+            }
+
             var done = items.count { it.done.toInt() == ITEM_FINISHED }
-            var failed = items.count { it.error != null }
+            var failed = items.count { it.done.toInt() != ITEM_FINISHED && it.error != null }
             val notificationManager = NotificationManagerCompat.from(applicationContext)
             val inForeground = runCatchingCancellable {
                 setForeground(foregroundInfo(done + failed, items.size))
@@ -74,7 +97,11 @@ class MigrationBatchWorker @AssistedInject constructor(
                                 mode,
                                 flags,
                                 onLocalCommit = { batches.checkpoint(entry.id, ITEM_FINISHED) },
-                                onPostCommitError = { it.printStackTraceDebug() },
+                                onPostCommitError = {
+                                    // ITEM_FINISHED was written in the same transaction as the migration.
+                                    // Retain that status, even when the optional remote follow-up failed.
+                                    batches.checkpoint(entry.id, ITEM_FINISHED, "Follow-up update failed")
+                                },
                             )
                         }
 
@@ -93,8 +120,9 @@ class MigrationBatchWorker @AssistedInject constructor(
                     done++
                 }.onFailure { error ->
                     error.printStackTraceDebug()
+                    val committed = batches.outcomes(id).any { it.id == entry.id && it.done.toInt() == ITEM_FINISHED }
                     batches.checkpoint(entry.id, error = error.localizedMessage ?: error.javaClass.simpleName)
-                    failed++
+                    if (committed) done++ else failed++
                 }
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastUpdate >= PROGRESS_INTERVAL_MS) {

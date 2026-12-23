@@ -412,6 +412,9 @@ private fun MigrationDialogs(
         is MigrationDialog.Result -> AlertDialog(
             onDismissRequest = onDismissDialog,
             title = { Text(stringResource(R.string.migration_result, dialog.succeeded, dialog.failed)) },
+            text = if (dialog.followUpWarnings > 0) {
+                { Text(stringResource(R.string.migration_follow_up_warning, dialog.followUpWarnings)) }
+            } else null,
             confirmButton = { TvTextButton(onClick = onDismissDialog) { Text(stringResource(android.R.string.ok)) } },
         )
         MigrationDialog.Exit -> AlertDialog(

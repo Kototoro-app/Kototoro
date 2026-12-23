@@ -140,8 +140,10 @@ class AlternativesViewModel @Inject constructor(
             return
         }
         migrationJob = launchLoadingJob(Dispatchers.Default) {
-            migrateUseCase(manga, target)
-            onMigrated.call(target)
+            val stored = migrateUseCase(manga, target, onPostCommitError = {
+                errorEvent.call(IllegalStateException("Migration completed locally, but the follow-up update failed", it))
+            })
+            onMigrated.call(stored)
         }
     }
     fun setPinnedOnly(pinnedOnly: Boolean) {

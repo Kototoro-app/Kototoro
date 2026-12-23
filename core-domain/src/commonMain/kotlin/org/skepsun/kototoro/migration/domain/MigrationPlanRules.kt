@@ -166,3 +166,19 @@ object MigrationPlanRules {
     private fun List<MigrationChapter>.findByNumber(volume: Int, number: Float): MigrationChapter? =
         if (number <= 0f) null else firstOrNull { it.volume == volume && it.number == number }
 }
+
+/** A normal source migration must move requested user data, not merely store a search candidate. */
+fun MigrationPlan.requireTransferableData(hasStats: Boolean) {
+    require(favouritesToUpsert.isNotEmpty() || historyToUpsert != null || prefsToUpsert != null ||
+        trackingLinksToUpsert.isNotEmpty() || trackToUpsert != null || notesToInsert.isNotEmpty() ||
+        notesToUpdate.isNotEmpty() || sessionsToUpdate.isNotEmpty() || jumpPointsToUpdate.isNotEmpty() ||
+        hasStats) { "There is no selected user data to migrate" }
+}
+
+/** Do not reassign chapter-bound annotations/navigation to IDs absent from the target. */
+fun MigrationPlan.requireMappedReferences(targetChapterIds: Set<Long>) {
+    require((notesToInsert + notesToUpdate).all { it.chapterId in targetChapterIds } &&
+        jumpPointsToUpdate.all { it.fromChapterId in targetChapterIds && it.toChapterId in targetChapterIds }) {
+        "Some notes or reading jump points cannot be mapped to the target. No data was moved."
+    }
+}
