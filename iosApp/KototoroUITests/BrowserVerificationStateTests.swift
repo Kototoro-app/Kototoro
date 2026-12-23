@@ -35,5 +35,13 @@ final class BrowserVerificationStateTests: XCTestCase {
                                                                    isolatedSource: "JSON_LNREADER_A"))
         XCTAssertEqual(shared, BrowserVerificationScope.solverKey(host: "novels.example", userAgent: agent, isolatedSource: nil))
         XCTAssertNotEqual(shared, BrowserVerificationScope.solverKey(host: "novels.example", userAgent: "other", isolatedSource: nil))
+        // A reinstalled plugin (a new cookie partition generation) never joins the old install's run.
+        let installed = BrowserVerificationScope.solverKey(host: "novels.example", userAgent: agent,
+                                                           isolatedSource: "JSON_LNREADER_A", generation: 3)
+        let reinstalled = BrowserVerificationScope.solverKey(host: "novels.example", userAgent: agent,
+                                                             isolatedSource: "JSON_LNREADER_A", generation: 4)
+        XCTAssertNotEqual(installed, reinstalled)
+        XCTAssertEqual(installed, BrowserVerificationScope.solverKey(host: "novels.example", userAgent: agent,
+                                                                     isolatedSource: "JSON_LNREADER_A", generation: 3))
     }
 }

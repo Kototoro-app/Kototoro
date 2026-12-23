@@ -272,6 +272,13 @@ interface LNReaderCookieJar {
     fun forPlugin(pluginId: String): LNReaderCookieJar
 
     /**
+     * The partition generation this jar was taken in. A platform store advances it when the plugin's cookies are
+     * cleared (an uninstall), and a jar from an earlier generation then neither reads nor writes; 0 where the store
+     * has no generations.
+     */
+    val generation: Long get() = 0L
+
+    /**
      * The cookies a request to [url] would send, as `Set-Cookie` lines, for a WebView (whose cookie store is its own)
      * to load the page with. Empty where the platform has no WebView.
      */

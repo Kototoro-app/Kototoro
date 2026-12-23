@@ -39,7 +39,7 @@ class SystemLNReaderCookieJar internal constructor(
     /** When this process started: session cookies saved before it belong to an earlier run. */
     private val sessionStart: Double,
     /** The partition's generation this jar was taken in. */
-    private val generation: Long,
+    override val generation: Long,
 ) : LNReaderCookieJar {
     constructor(defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults) :
         this(defaults, "", processStart, lock.locked { generationOf(defaults, "") })
@@ -68,14 +68,15 @@ class SystemLNReaderCookieJar internal constructor(
                 .filter { it.name.isNotEmpty() && it.hostMatches(host) }
         }
         if (taken.isEmpty()) return 0
-        update { cookies ->
+        val written = update { cookies ->
             for (cookie in taken) {
                 cookies.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
                 // An expired cookie is how a server deletes one.
                 if (cookie.expires == null || cookie.expires > now) cookies += cookie
             }
         }
-        return taken.size
+        // The generation is checked again under the lock that writes: an uninstall in between keeps nothing.
+        return if (written) taken.size else 0
     }
 
     override fun cookieHeader(url: String): String? =
@@ -120,9 +121,10 @@ class SystemLNReaderCookieJar internal constructor(
             .sortedByDescending { it.path.length }
     }
 
-    private fun update(change: (MutableList<StoredCookie>) -> Unit) = lock.locked {
+    /** False when the write was dropped because the partition moved to a new generation. */
+    private fun update(change: (MutableList<StoredCookie>) -> Unit): Boolean = lock.locked {
         // A late write through a jar from before an uninstall is dropped.
-        if (!current()) return@locked
+        if (!current()) return@locked false
         val now = nowSeconds()
         val cookies = load().filterTo(mutableListOf()) { it.isLive(now) }
         change(cookies)
@@ -132,6 +134,7 @@ class SystemLNReaderCookieJar internal constructor(
         } else {
             defaults.setObject(buildJsonArray { kept.forEach { add(it.toJson()) } }.toString(), key)
         }
+        true
     }
 
     private fun load(): List<StoredCookie> {

@@ -813,18 +813,36 @@ class IosSources(
 
     /**
      * True for sources whose browser verification must not use the app's shared web data (LNReader plugins, which keep
-     * cookies per plugin): the browser then runs in a fresh non-persistent store seeded with [isolatedBrowserCookies].
+     * cookies per plugin): the browser then runs in a fresh non-persistent store seeded with
+     * [isolatedBrowserVerification]'s cookies.
      */
     fun isolatesBrowser(sourceName: String): Boolean = LNReaderSourceRuntime.owns(sourceName)
 
-    /** The source's own cookies for [url] (`Set-Cookie` lines) to seed its isolated browser with; empty when unknown. */
+    /**
+     * Starts an isolated browser verification of [sourceName] at [url]: its own cookies (`Set-Cookie` lines) to seed
+     * the browser with and the cookie partition generation they belong to. The browser's cookies go back through
+     * [importVerifiedCookies] with it, so an uninstall (or reinstall) meanwhile discards them. Null when the source's
+     * plugin runtime is unavailable.
+     */
     @Throws(Exception::class)
-    suspend fun isolatedBrowserCookies(sourceName: String, url: String): List<String> = try {
-        lnReaderPlugins?.runtime?.exportCookies(sourceName, url).orEmpty()
+    suspend fun isolatedBrowserVerification(sourceName: String, url: String): IosBrowserVerification? = try {
+        lnReaderPlugins?.runtime?.beginBrowserVerification(sourceName, url)?.let(::IosBrowserVerification)
     } catch (error: kotlinx.coroutines.CancellationException) {
         throw error
     } catch (_: Exception) {
-        emptyList()
+        null
+    }
+
+    /**
+     * Cookies from an isolated browser verification for its source's own requests; returns how many were kept, 0 when
+     * the plugin's cookies were cleared (uninstalled) after [verification] started.
+     */
+    @Throws(Exception::class)
+    suspend fun importVerifiedCookies(verification: IosBrowserVerification, url: String, cookies: List<String>): Int {
+        val runtime = lnReaderPlugins?.runtime ?: return 0
+        val imported = runtime.importCookies(verification.verification, url, cookies)
+        if (imported > 0) invalidateSourceSettings(verification.sourceName)
+        return imported
     }
 
     /** Cookies from the in-app browser (`Set-Cookie` lines) for the source's own requests; returns how many were kept. */

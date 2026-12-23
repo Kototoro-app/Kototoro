@@ -9,14 +9,29 @@ struct BrowserTarget: Identifiable {
     /// For a source verified in isolation (an LNReader plugin): its own cookies for [url], the only ones the browser's
     /// fresh non-persistent web data starts with. Nil: the app's shared web data.
     var isolatedCookies: [String]? = nil
+    /// For an isolated target: the verification those cookies came from, bound to the plugin's cookie partition
+    /// generation, so what the browser collects never reaches the plugin once it was uninstalled (or reinstalled).
+    var verification: IosBrowserVerification? = nil
     var id: String { url.absoluteString }
 
     /// This target as [sourceName] needs it: isolated, with the source's own cookies, when the runtime says so.
     func scoped(to sourceName: String, runtime: IosSources) async -> BrowserTarget {
         guard runtime.isolatesBrowser(sourceName: sourceName) else { return self }
         var copy = self
-        copy.isolatedCookies = (try? await runtime.isolatedBrowserCookies(sourceName: sourceName, url: url.absoluteString)) ?? []
+        let verification = try? await runtime.isolatedBrowserVerification(sourceName: sourceName, url: url.absoluteString)
+        copy.verification = verification
+        copy.isolatedCookies = verification?.cookies ?? []
         return copy
+    }
+
+    /// Hands the browser's [cookies] to [sourceName]'s runtime; an isolated target only into the partition generation
+    /// it started in. Returns how many were kept.
+    func importCookies(_ cookies: [String], sourceName: String, runtime: IosSources) async throws -> Int {
+        guard isolatedCookies != nil else {
+            return try await runtime.importCookies(sourceName: sourceName, url: url.absoluteString, cookies: cookies).intValue
+        }
+        guard let verification else { return 0 }
+        return try await runtime.importVerifiedCookies(verification: verification, url: url.absoluteString, cookies: cookies).intValue
     }
 
     static func verification(origin: String?, session: IosBrowserSession?) -> BrowserTarget? {
@@ -94,8 +109,8 @@ struct SourceWebBrowser: View {
         let cookies = await page.cookies(for: target.url)
         guard !cookies.isEmpty else { onFinish(0); dismiss(); return }
         do {
-            let kept = try await runtime.importCookies(sourceName: sourceName, url: target.url.absoluteString, cookies: cookies)
-            onFinish(Int(kept))
+            let kept = try await target.importCookies(cookies, sourceName: sourceName, runtime: runtime)
+            onFinish(kept)
             dismiss()
         } catch {
             self.error = SourceErrorText.describe(error)
@@ -293,10 +308,12 @@ final class ChallengeSolver {
         let session = try? await runtime.browserSession(sourceName: sourceName)
         guard let verification = BrowserTarget.verification(origin: challenge.origin, session: session) else { return false }
         let target = await verification.scoped(to: sourceName, runtime: runtime)
-        // An isolated source's run (and the cookies it collects) is its own: never joined by another source.
+        // An isolated source's run (and the cookies it collects) is its own: never joined by another source, nor by
+        // the same plugin reinstalled (a new cookie partition generation) while it was running.
         let key = BrowserVerificationScope.solverKey(host: target.url.host() ?? target.url.absoluteString,
                                                      userAgent: target.userAgent,
-                                                     isolatedSource: target.isolatedCookies == nil ? nil : sourceName)
+                                                     isolatedSource: target.isolatedCookies == nil ? nil : sourceName,
+                                                     generation: target.verification?.generation)
         let task: Task<[String]?, Never>
         if let pending = active[key] {
             task = pending
@@ -310,8 +327,8 @@ final class ChallengeSolver {
         let cookies = await task.value
         active[key] = nil
         guard !Task.isCancelled, let cookies else { return false }
-        let kept = try? await runtime.importCookies(sourceName: sourceName, url: target.url.absoluteString, cookies: cookies)
-        return (kept?.intValue ?? 0) > 0
+        let kept = try? await target.importCookies(cookies, sourceName: sourceName, runtime: runtime)
+        return (kept ?? 0) > 0
     }
 
     private func obtainClearance(target: BrowserTarget) async -> [String]? {

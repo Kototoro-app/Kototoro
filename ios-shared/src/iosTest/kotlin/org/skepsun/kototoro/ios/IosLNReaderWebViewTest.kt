@@ -107,7 +107,7 @@ class IosLNReaderWebViewTest {
             // The in-app browser verifies this plugin in isolation, seeded with its own cookies only.
             assertTrue(sources.isolatesBrowser(metadata.sourceId))
             assertFalse(sources.isolatesBrowser("MIHON_1"))
-            val seeded = sources.isolatedBrowserCookies(metadata.sourceId, site)
+            val seeded = sources.isolatedBrowserVerification(metadata.sourceId, site)!!.cookies
             assertTrue(seeded.any { it.startsWith("seed=1") } && seeded.none { "foreign" in it }, seeded.toString())
         } finally {
             library.close()
@@ -159,6 +159,56 @@ class IosLNReaderWebViewTest {
             completion("<html><body class=\"ready\">Late</body></html>", listOf("late=1; Domain=.webview.test; Path=/"))
             call.await()
             assertEquals("fresh=1", store.forPlugin(metadata.sourceId).cookieHeader(site))
+        } finally {
+            library.close()
+            NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)
+            files.removeItemAtPath(directory, null)
+        }
+    }
+
+    @Test
+    fun aBrowserVerificationFinishingAfterAReinstallLeavesTheNewPartitionAlone() = runBlocking {
+        val directory = NSTemporaryDirectory() + NSUUID().UUIDString
+        val files = NSFileManager.defaultManager
+        check(files.createDirectoryAtPath(directory, true, null, null))
+        val suite = "lnreader.webview.verify." + NSUUID().UUIDString
+        val library = IosLibrary("$directory/library.db")
+        val http = object : LNReaderHttp {
+            override val userAgent = IosLNReaderHttp.userAgent
+            override suspend fun execute(request: LNReaderHttpRequest): LNReaderHttpResponse = error("no HTTP expected")
+            override fun decode(bytes: ByteArray, charset: String): String? = null
+        }
+        try {
+            val metadata = LNReaderPluginMetadata.extractFromCode(plugin, "webview")!!
+            val entity = JsonSourceEntity(
+                id = metadata.sourceId, name = metadata.name, type = JsonSourceType.LNREADER, config = plugin,
+                enabled = true, createdAt = 0, updatedAt = 0, lastUsedAt = 0, isPinned = false, iconUrl = null,
+            )
+            val dao = library.database.getJsonSourceDao()
+            dao.insertAll(listOf(entity))
+            val plugins = IosLNReaderPlugins(library, http, NSUserDefaults(suiteName = suite), FakeRenderer())
+            val sources = IosSources(null, null, null, null, plugins)
+            val store = SystemLNReaderCookieJar(NSUserDefaults(suiteName = suite))
+            store.forPlugin(metadata.sourceId).import(site, listOf("old=1; Domain=.webview.test; Path=/"))
+            // The browser opens for the installed plugin, seeded with its cookies.
+            val stale = sources.isolatedBrowserVerification(metadata.sourceId, site)!!
+            assertTrue(stale.cookies.any { it.startsWith("old=1") }, stale.cookies.toString())
+            // Uninstalled and installed again while that browser was still open.
+            plugins.delete(metadata.sourceId)
+            dao.insertAll(listOf(entity))
+            plugins.runtime.invalidate()
+            store.forPlugin(metadata.sourceId).import(site, listOf("fresh=1; Domain=.webview.test; Path=/"))
+            val current = sources.isolatedBrowserVerification(metadata.sourceId, site)!!
+            // A new generation: automatic verifications of the two installs never share a run.
+            assertTrue(current.generation != stale.generation, "${stale.generation} -> ${current.generation}")
+            assertTrue(current.cookies.none { "old=1" in it }, current.cookies.toString())
+            // The old browser's cookies are discarded, not written into the reinstalled plugin's partition.
+            assertEquals(0, sources.importVerifiedCookies(stale, site, listOf("cf_clearance=stale; Path=/")))
+            assertEquals("fresh=1", store.forPlugin(metadata.sourceId).cookieHeader(site))
+            // The current install's verification still lands.
+            assertEquals(1, sources.importVerifiedCookies(current, site, listOf("cf_clearance=ok; Path=/")))
+            val header = store.forPlugin(metadata.sourceId).cookieHeader(site)!!
+            assertTrue("cf_clearance=ok" in header && "stale" !in header && "fresh=1" in header, header)
         } finally {
             library.close()
             NSUserDefaults.standardUserDefaults.removePersistentDomainForName(suite)

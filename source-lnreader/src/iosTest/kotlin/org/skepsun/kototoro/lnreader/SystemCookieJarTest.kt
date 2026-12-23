@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.lnreader
 
+import kotlinx.coroutines.runBlocking
 import platform.Foundation.NSDate
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDefaults
@@ -107,5 +108,34 @@ class SystemCookieJarTest {
         assertEquals("fresh=1", reinstalled.cookieHeader("https://late.example/"))
         // A new root over the same store (a relaunch) sees the current generation.
         assertEquals("fresh=1", SystemLNReaderCookieJar(defaults).forPlugin("JSON_LNREADER_a").cookieHeader("https://late.example/"))
+    }
+
+    @Test
+    fun aBrowserVerificationFromBeforeAReinstallIsDiscarded() = runBlocking {
+        val runtime = LNReaderSourceRuntime(
+            engines = { error("no plugin code runs") },
+            http = object : LNReaderHttp {
+                override val userAgent = "UA"
+                override suspend fun execute(request: LNReaderHttpRequest): LNReaderHttpResponse = error("no HTTP expected")
+                override fun decode(bytes: ByteArray, charset: String): String? = null
+            },
+            storage = InMemoryLNReaderStorage(),
+            plugins = { emptyList() },
+            cookies = root,
+        )
+        val site = "https://verify.example/"
+        jar.import(site, listOf("old=1; Path=/; Expires=Wed, 01 Jan 2031 00:00:00 GMT"))
+        val stale = runtime.beginBrowserVerification("JSON_LNREADER_a", site)
+        assertEquals(listOf("old=1"), stale.cookies.map { it.substringBefore(';') })
+        // Uninstalled and reinstalled while the browser was open.
+        root.forPlugin("JSON_LNREADER_a").clearAll()
+        val current = runtime.beginBrowserVerification("JSON_LNREADER_a", site)
+        assertEquals(stale.generation + 1, current.generation)
+        assertTrue(current.cookies.isEmpty(), current.cookies.toString())
+        // The old browser's clearance never reaches the reinstalled plugin.
+        assertEquals(0, runtime.importCookies(stale, site, listOf("cf_clearance=stale; Path=/")))
+        assertNull(root.forPlugin("JSON_LNREADER_a").cookieHeader(site))
+        assertEquals(1, runtime.importCookies(current, site, listOf("cf_clearance=ok; Path=/")))
+        assertEquals("cf_clearance=ok", root.forPlugin("JSON_LNREADER_a").cookieHeader(site))
     }
 }

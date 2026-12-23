@@ -4,12 +4,23 @@ import org.skepsun.kototoro.core.source.SourceChallengeException
 import org.skepsun.kototoro.core.source.SourceErrorCode
 import org.skepsun.kototoro.core.source.SourceProtocolException
 import org.skepsun.kototoro.core.source.SourceRemoteException
+import org.skepsun.kototoro.lnreader.LNReaderBrowserVerification
 
 /** A site that answered with a browser challenge; [origin] is null when the host could not tell which site. */
 data class IosChallenge(val origin: String?)
 
 /** Where to verify a source in the in-app browser, and the User-Agent its requests carry (null: keep Safari's). */
 data class IosBrowserSession(val url: String, val userAgent: String?)
+
+/**
+ * An isolated browser verification of an LNReader plugin: the cookies its browser starts with and the plugin's cookie
+ * partition generation, which automatic verifications key on and its result is only written into.
+ */
+class IosBrowserVerification internal constructor(internal val verification: LNReaderBrowserVerification) {
+    val sourceName: String get() = verification.sourceName
+    val generation: Long get() = verification.generation
+    val cookies: List<String> get() = verification.cookies
+}
 
 /**
  * Source failures as Swift shows them. The wire protocol deliberately carries codes, not library messages, so the

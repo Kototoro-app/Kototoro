@@ -310,6 +310,24 @@ class LNReaderSourceRuntime(
     suspend fun exportCookies(sourceName: String, url: String): List<String> =
         cacheMutex.withLock { cookies.forPlugin(sourceName).export(url) }
 
+    /**
+     * Starts an isolated browser verification of [sourceName] at [url]: the plugin's own cookies to seed the browser
+     * with, and the partition generation they came from. Its result goes back through [importCookies] with this
+     * verification, so a plugin uninstalled (and maybe reinstalled) while the browser was open never receives it.
+     */
+    suspend fun beginBrowserVerification(sourceName: String, url: String): LNReaderBrowserVerification =
+        cacheMutex.withLock {
+            val jar = cookies.forPlugin(sourceName)
+            LNReaderBrowserVerification(sourceName, jar.generation, jar.export(url), jar)
+        }
+
+    /**
+     * Stores the cookies of [verification]'s browser for [url] in the partition generation it started in; once that
+     * plugin's cookies were cleared since, nothing is kept and 0 comes back.
+     */
+    suspend fun importCookies(verification: LNReaderBrowserVerification, url: String, cookies: List<String>): Int =
+        cacheMutex.withLock { verification.jar.import(url, cookies) }
+
     /** Stores browser cookies for [url] with that plugin's own; its later requests to that site send them. */
     override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int =
         cacheMutex.withLock { this.cookies.forPlugin(sourceName).import(url, cookies) }
@@ -424,3 +442,14 @@ class LNReaderSourceRuntime(
         }
     }
 }
+
+/**
+ * One isolated browser verification of an LNReader plugin ([LNReaderSourceRuntime.beginBrowserVerification]): the
+ * cookies it starts with and the cookie partition generation it belongs to, whose jar its result is written through.
+ */
+class LNReaderBrowserVerification internal constructor(
+    val sourceName: String,
+    val generation: Long,
+    val cookies: List<String>,
+    internal val jar: LNReaderCookieJar,
+)
