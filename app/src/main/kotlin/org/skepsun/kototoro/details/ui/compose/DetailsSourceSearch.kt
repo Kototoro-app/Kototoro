@@ -86,6 +86,8 @@ import org.skepsun.kototoro.core.util.ext.mangaSourceExtra
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
+import org.skepsun.kototoro.tracking.discovery.domain.displayTitle
+import org.skepsun.kototoro.tracking.discovery.domain.displaySecondaryTitle
 import kotlin.math.roundToInt
 
 @Composable
@@ -537,7 +539,7 @@ private fun TrackingSearchResultRow(
         ) {
             TrackingCoverImage(
                 coverUrl = item.coverUrl,
-                contentDescription = item.title,
+                contentDescription = item.displayTitle(),
                 modifier = Modifier
                     .width(42.dp)
                     .height(58.dp)
@@ -548,13 +550,13 @@ private fun TrackingSearchResultRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = item.title,
+                    text = item.displayTitle(),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                item.altTitle?.takeIf { it.isNotBlank() }?.let {
+                item.displaySecondaryTitle()?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
@@ -643,21 +645,21 @@ private fun TrackingSearchResultCard(
         ) {
             TrackingCoverImage(
                 coverUrl = item.coverUrl,
-                contentDescription = item.title,
+                contentDescription = item.displayTitle(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (isTvPresentation) 48.dp else 142.dp)
                     .clip(RoundedCornerShape(14.dp)),
             )
             Text(
-                text = item.title,
+                text = item.displayTitle(),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = if (isTvPresentation) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!isTvPresentation) {
-                item.altTitle?.takeIf { it.isNotBlank() }?.let { altTitle ->
+                item.displaySecondaryTitle()?.let { altTitle ->
                     Text(
                         text = altTitle,
                         style = MaterialTheme.typography.labelSmall,

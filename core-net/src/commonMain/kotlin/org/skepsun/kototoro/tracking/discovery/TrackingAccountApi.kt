@@ -44,7 +44,7 @@ data class TrackingAccountPage(val items: List<TrackingCollectionItem>, val hasM
 
 /** Account protocol, isolated from Keychain, UI and local source identities. */
 class TrackingAccountApi(private val client: HttpClient, private val configs: Map<Int, TrackingClientConfig>,
-    mangaBakaClientId: String? = null, mangaBakaRedirect: String? = null) {
+    mangaBakaClientId: String? = null, mangaBakaRedirect: String? = null, private val titleLanguage: () -> String? = { null }) {
     private val mangaBakaConfig = if (mangaBakaClientId != null && mangaBakaRedirect != null)
         MangaBakaOAuthConfig(mangaBakaClientId, mangaBakaRedirect) else null
     private val mangaBaka by lazy { MangaBakaAccountProtocol(client, requireNotNull(mangaBakaConfig)) }
@@ -62,7 +62,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     suspend fun rateMangaBaka(session: TrackingSession, seriesId: Long, score: Float): TrackingEntry? =
         mangaBaka.edit(session, seriesId, score = score)
 
-    private val catalog = PublicTrackingApi(client, configs.mapValues { it.value.clientId })
+    private val catalog = PublicTrackingApi(client, configs.mapValues { it.value.clientId }, titleLanguage = titleLanguage)
     private val resolvedBangumiHandles = mutableMapOf<String, String>()
     fun wireStatus(service: Int, status: String, kind: String): String = status(service, status, kind)
     /**
@@ -623,10 +623,10 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             2 -> graphql("""query { Page(page: $page, perPage: 20) { mediaList(userId: ${session.userId},
                 type: ${if (kind == "VIDEO") "ANIME" else "MANGA"}, status: $wire, sort: UPDATED_TIME_DESC) {
                 id status progress score(format: POINT_10) notes
-                media { id type format title { userPreferred native } coverImage { large } siteUrl } } } }""", session)
+                media { id type format title { userPreferred native english romaji } coverImage { large } siteUrl } } } }""", session)
                 .obj("Page").arr("mediaList").map { it.jsonObject }.map { mapped(it.obj("media"), it) }
             3 -> request("https://api.myanimelist.net/v2/users/@me/${type}list", params = mapOf("limit" to "20", "offset" to "$offset",
-                "status" to wire, "fields" to "list_status,media_type"), session = session).jsonObject.arr("data")
+                "status" to wire, "fields" to "list_status,media_type,alternative_titles"), session = session).jsonObject.arr("data")
                 .map { it.jsonObject }.map { mapped(it.obj("node"), it.obj("list_status")) }
             4 -> {
                 val data = request("https://kitsu.app/api/edge/library-entries", params = mapOf("filter[userId]" to session.userId,
@@ -827,7 +827,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             2 -> {
                 val data = graphql("""query { Page(page: $page, perPage: 25) { pageInfo { hasNextPage }
                     recommendations(onList: true, sort: RATING_DESC) { mediaRecommendation { id type format
-                    title { userPreferred native } coverImage { large } averageScore meanScore genres startDate { year }
+                    title { userPreferred native english romaji } coverImage { large } averageScore meanScore genres startDate { year }
                     episodes chapters siteUrl mediaListEntry { id } } } } }""", session).obj("Page")
                 val items = data.arr("recommendations").mapNotNull { it.jsonObject["mediaRecommendation"] as? JsonObject }
                     .filter { it["mediaListEntry"].let { entry -> entry == null || entry is JsonNull } }
@@ -1013,7 +1013,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         val batches = seeds.map { seed ->
             async {
                 val (tmdbId, isTv) = tmdbDecode(seed.remoteId)
-                tmdb(session, "/${tmdbPath(isTv)}/$tmdbId/recommendations").arr("results")
+                tmdbReadTitlePage(session, "/${tmdbPath(isTv)}/$tmdbId/recommendations", emptyMap()).arr("results")
                     .mapNotNull { (it as? JsonObject)?.let { row -> catalog.tmdbItem(row, isTv) } }
             }
         }.awaitAll()
@@ -1024,11 +1024,16 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
 
     /** One page of an account list, with the user's rating (0 on the watchlist). */
     private suspend fun tmdbList(session: TrackingSession, list: String, isTv: Boolean, page: Int): List<Pair<TrackingMetadata, Float>> =
-        tmdb(session, "/account/${session.userId}/$list/${if (isTv) "tv" else "movies"}", params = mapOf("page" to "$page",
+        tmdbReadTitlePage(session, "/account/${session.userId}/$list/${if (isTv) "tv" else "movies"}", params = mapOf("page" to "$page",
             "sort_by" to "created_at.desc")).arr("results").mapNotNull { raw ->
             val row = raw as? JsonObject ?: return@mapNotNull null
             catalog.tmdbItem(row, isTv)?.let { it to (row.decimal("rating") ?: 0f) }
         }
+
+    private suspend fun tmdbReadTitlePage(session: TrackingSession, path: String, params: Map<String, String>): JsonObject {
+        val language = titleLanguage() ?: return tmdb(session, path, params = params)
+        return tmdbTitlePage("en-US", language) { tag -> tmdb(session, path, params = params + ("language" to tag)) }
+    }
 
     private fun tmdbScopes(kind: String) = when (kind) { "VIDEO_MOVIE" -> listOf(false); "VIDEO_TV" -> listOf(true); else -> listOf(false, true) }
     private fun tmdbDecode(id: Long): Pair<Long, Boolean> = (id shr 1) to (id and 1L == 1L)
@@ -1277,7 +1282,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         const val TMDB_API = "https://api.themoviedb.org/3"
         const val TMDB_WEB = "https://www.themoviedb.org"
         const val TMDB_AVATAR = "https://image.tmdb.org/t/p/w185"
-        const val MAL_SUGGESTION_FIELDS = "id,title,main_picture,mean,start_date,genres,num_episodes,media_type"
+        const val MAL_SUGGESTION_FIELDS = "id,title,alternative_titles,main_picture,mean,start_date,genres,num_episodes,media_type"
     }
 }
 

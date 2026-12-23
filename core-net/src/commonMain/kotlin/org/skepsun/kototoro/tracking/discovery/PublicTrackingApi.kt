@@ -101,7 +101,11 @@ data class TrackingMetadata(
     val seriesId: Long? = null,
     /** Optional title logo / wordmark artwork URL (e.g. TMDB `images.logos`). */
     val logoUrl: String? = null,
-)
+    val titleVariants: Map<String, String> = emptyMap(),
+) {
+    /** Source queries and match ranking must remain independent of the display preference. */
+    val matchingTitles: List<String> get() = (listOf(title) + alternateTitles).distinct()
+}
 
 /**
  * One page of a catalog. [hasMore] comes from the size of the site's own page, before entries of another media kind
@@ -116,6 +120,7 @@ class PublicTrackingApi(
     private val client: HttpClient,
     clientIds: Map<Int, String> = emptyMap(),
     private val bangumiBaseUrl: String = BangumiDiscoveryApi.BASE_URL,
+    titleLanguage: () -> String? = { null },
 ) {
     private val bangumi = BangumiDiscoveryApi(client)
     private val additional = AdditionalTrackingApi(client, clientIds)
@@ -132,7 +137,7 @@ class PublicTrackingApi(
     private val simklSections = SimklSections(additional.http, additional::simkl) { type, page ->
         additional.videos("", type, page)
     }
-    private val tmdbSections = TmdbSections(client, clientIds)
+    private val tmdbSections = TmdbSections(client, clientIds, titleLanguage)
     private val doubanSections = DoubanSections(client)
     private val mangaBaka = MangaBakaCatalog(client)
     private val community = TrackingCommunityApi(client, ::catalogItem) { kind, page ->
@@ -525,7 +530,7 @@ class PublicTrackingApi(
             tags = json.array("tags").mapNotNull { it.jsonObject.text("name") }, authors = info.distinct(),
             year = json.text("date")?.take(4)?.toIntOrNull(), totalChapters = json.int("eps")?.takeIf { it > 0 },
             url = "https://bgm.tv/subject/$id", mediaKind = if (json.int("type") == 2) "VIDEO" else kind,
-            releaseDate = json.text("date")?.takeIf(::isCalendarDate))
+            releaseDate = json.text("date")?.takeIf(::isCalendarDate), titleVariants = trackerTitleVariants(5, json))
     }
 
     private fun anilistItem(json: JsonObject, kind: String, fullCover: Boolean = true): TrackingMetadata {
@@ -551,7 +556,7 @@ class PublicTrackingApi(
                 json.text("format") == "NOVEL" -> "NOVEL"
                 else -> "MANGA"
             },
-            releaseDate = releaseDate)
+            releaseDate = releaseDate, titleVariants = trackerTitleVariants(2, json))
     }
 
     private fun formatFuzzyDate(year: Int?, month: Int?, day: Int?): String? {
@@ -571,6 +576,7 @@ class PublicTrackingApi(
                 ?: cover.text("large") ?: cover.text("medium"), cleanTrackingDescription(attrs.text("synopsis")),
             attrs.float("averageRating"), 100f, year = attrs.text("startDate")?.take(4)?.toIntOrNull(),
             totalChapters = attrs.int(if (type == "anime") "episodeCount" else "chapterCount"),
+            titleVariants = trackerTitleVariants(4, json),
             url = "https://kitsu.io/$type/${attrs.text("slug") ?: id}",
             mediaKind = when {
                 type == "anime" -> "VIDEO"

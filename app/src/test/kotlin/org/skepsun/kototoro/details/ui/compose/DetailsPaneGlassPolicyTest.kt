@@ -8,6 +8,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.BottomClippedBackdrop
 import org.skepsun.kototoro.core.ui.glass.GlassSurfaceRoute
+import org.skepsun.kototoro.details.ui.compose.state.CompactDetailsPaneAnchor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -120,5 +121,32 @@ class DetailsPaneGlassPolicyTest {
             assertFalse(shouldCacheWideSummary(hasContentBackdrop = false, showSummaryCards = true, glassRoute = route))
             assertFalse(shouldCacheWideSummary(hasContentBackdrop = true, showSummaryCards = false, glassRoute = route))
         }
+    }
+
+    @Test
+    fun `chapter motion yields to reduced effects e-ink television and disabled animations`() {
+        fun enabled(reduced: Boolean = false, eInk: Boolean = false, scale: Float = 1f, tv: Boolean = false) =
+            chapterPanelMotionEnabled(reducedEffects = reduced, eInk = eInk, animatorScale = scale, isTv = tv)
+
+        assertTrue(enabled())
+        assertTrue(enabled(scale = 0.5f))
+        assertFalse(enabled(reduced = true))
+        assertFalse(enabled(eInk = true))
+        assertFalse(enabled(scale = 0f))
+        assertFalse(enabled(tv = true))
+    }
+
+    @Test
+    fun `chapter entrance tracks expandable sheets without replaying always-open panels`() {
+        // Always-open side pane never resets regardless of expansion progress.
+        for (anchor in CompactDetailsPaneAnchor.entries) {
+            assertTrue(chapterPanelMotionOpen(showCollapsedHandle = false, anchor = anchor, expansionProgress = 0f))
+            assertTrue(chapterPanelMotionOpen(showCollapsedHandle = false, anchor = anchor, expansionProgress = 1f))
+        }
+        // Expandable compact sheet stays closed while collapsed, opens once revealed, and stays open when restored.
+        assertFalse(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Collapsed, expansionProgress = 0f))
+        assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Collapsed, expansionProgress = 0.5f))
+        assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Hovered, expansionProgress = 0f))
+        assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Full, expansionProgress = 0f))
     }
 }

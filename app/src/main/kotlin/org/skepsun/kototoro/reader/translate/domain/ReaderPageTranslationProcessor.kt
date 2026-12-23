@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
-import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
@@ -37,6 +36,7 @@ import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
+import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.ext.isFileUri
@@ -49,6 +49,7 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
+import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -241,10 +242,21 @@ class ReaderPageTranslationProcessor @Inject constructor(
         color = Color.argb(240, 255, 80, 80)
         textSize = dp(10f).toFloat()
     }
-    private val textPaintTemplate = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.LEFT
+    @Volatile private var lastLettering = "" to ReaderLettering.DEFAULT
+    private val lettering: ReaderLettering
+        get() {
+            val encoded = settings.readerLettering
+            val cached = lastLettering
+            if (cached.first == encoded) return cached.second
+            return ReaderLettering.decode(encoded).also { lastLettering = encoded to it }
+        }
+
+    private fun letteringPaint() = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val style = lettering
+        typeface = style.typeface()
+        color = style.ink.color(readerTranslationRenderStyle() == ReaderTranslationRenderStyle.COMPACT_OVERLAY)
     }
+
     private val bubbleRenderCoordinator by lazy(LazyThreadSafetyMode.NONE) {
         ReaderBubbleRenderCoordinator(
             isLikelyGarbledText = ::isLikelyGarbledText,
@@ -373,6 +385,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         forceEnabled: Boolean = false,
         autoRecognizerLanguage: String? = null,
         bookKey: String? = null,
+        forceRefresh: Boolean = false,
     ): Uri {
         val enabled = forceEnabled || settings.isReaderTranslationEnabled
         val showTranslated = settings.isReaderTranslationShowTranslated
@@ -405,7 +418,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             glossaryDigest = glossaryDigest,
         )
         val renderCacheKey = keys.writeKey
-        findRendered(keys, page.id)?.let {
+        if (!forceRefresh) findRendered(keys, page.id)?.let {
             Log.d(LOG_TAG, "process debug: render cache hit before start page=${page.id}")
             return it.toUri().also { rendered ->
                 rememberRenderedSource(rendered, localUri)
@@ -438,7 +451,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             permitSemaphore.withPermit {
                 Log.d(LOG_TAG, "process debug: permit acquired page=${page.id}")
                 appendPageLog(page.id, processStartLog)
-                findRendered(keys, page.id)?.let {
+                if (!forceRefresh) findRendered(keys, page.id)?.let {
                     appendPageLog(page.id, "metric.render_cache.hit=1")
                     Log.d(LOG_TAG, "process debug: render cache hit after permit page=${page.id}")
                     return@withPermit it.toUri().also { rendered ->
@@ -446,8 +459,11 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     }
                 }
                 runCatching {
-                    processImpl(page.id, localUri, renderCacheKey, sourceLang, targetLang, glossary, bookKey)
+                    processImpl(
+                        page.id, localUri, renderCacheKey, sourceLang, targetLang, glossary, bookKey, forceRefresh,
+                    )
                 }.onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
                     Log.d(LOG_TAG, "process debug: pipeline failed page=${page.id} err=${it.javaClass.simpleName}: ${it.message.orEmpty()}")
                     it.printStackTraceDebug()
                     appendPageLog(page.id, "process failed: ${it.javaClass.simpleName}: ${it.message.orEmpty()}")
@@ -567,6 +583,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     page = item.page,
                     sourceUri = item.sourceUri,
                     forceEnabled = true,
+                    forceRefresh = forceRefresh,
                     autoRecognizerLanguage = normalizedAutoRecognizerLanguage,
                     bookKey = bookKey,
                 )
@@ -677,6 +694,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                         sourceLang = sourceLang,
                         targetLang = targetLang,
                         glossary = glossary,
+                        forceRefresh = forceRefresh,
                         batchLimit = CHAPTER_TRANSLATION_BATCH_LIMIT,
                         charBudgetPerBatch = CHAPTER_TRANSLATION_CHAR_BUDGET,
                     )
@@ -760,37 +778,22 @@ class ReaderPageTranslationProcessor @Inject constructor(
         sourceLang: String,
         targetLang: String,
     ): List<BubbleInput> {
-        val sourceBitmap = runInterruptible(Dispatchers.IO) {
-            BitmapDecoderCompat.decode(localUri.toFile())
-        }
-        val bitmap = runCatching { sourceBitmap.copy(Bitmap.Config.ARGB_8888, true) }
-            .onFailure { sourceBitmap.recycle() }
-            .getOrNull()
-            ?: return emptyList()
-        if (bitmap !== sourceBitmap) {
-            sourceBitmap.recycle()
-        }
-        return try {
-            val ocrStartMs = SystemClock.elapsedRealtime()
-            val ocrPipeline = ocrPipelineCoordinator.execute(
-                sourceUri = localUri,
-                sourceLang = sourceLang,
-                pageId = pageId,
-                bitmap = bitmap,
-            )
-            appendPageLog(pageId, "metric.ocr.total_ms=${SystemClock.elapsedRealtime() - ocrStartMs}")
-            appendPageLog(pageId, "metric.ocr.blocks=${ocrPipeline.pageTextBlocks.size}")
-            ocrPipeline.failCode?.let { appendPageLog(pageId, "fail_code=$it") }
-            val bubbleInputs = buildBubbleInputsFromFragments(
-                fragments = ocrPipeline.textFragments,
-                sourceLang = sourceLang,
-                targetLang = targetLang,
-            )
-            appendPageLog(pageId, "metric.translation.bubbles=${bubbleInputs.size}")
-            bubbleInputs
-        } finally {
-            bitmap.recycle()
-        }
+        val ocrStartMs = SystemClock.elapsedRealtime()
+        val ocrPipeline = ocrPipelineCoordinator.execute(
+            sourceUri = localUri,
+            sourceLang = sourceLang,
+            pageId = pageId,
+        )
+        appendPageLog(pageId, "metric.ocr.total_ms=${SystemClock.elapsedRealtime() - ocrStartMs}")
+        appendPageLog(pageId, "metric.ocr.blocks=${ocrPipeline.pageTextBlocks.size}")
+        ocrPipeline.failCode?.let { appendPageLog(pageId, "fail_code=$it") }
+        val bubbleInputs = buildBubbleInputsFromFragments(
+            fragments = ocrPipeline.textFragments,
+            sourceLang = sourceLang,
+            targetLang = targetLang,
+        )
+        appendPageLog(pageId, "metric.translation.bubbles=${bubbleInputs.size}")
+        return bubbleInputs
     }
 
     private suspend fun renderChapterPage(
@@ -867,6 +870,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         targetLang: String,
         glossary: List<DictPair> = emptyList(),
         bookKey: String? = null,
+        forceRefresh: Boolean,
     ): Uri {
         val totalStartMs = SystemClock.elapsedRealtime()
         var ocrCacheHit = false
@@ -879,17 +883,22 @@ class ReaderPageTranslationProcessor @Inject constructor(
         var processResult = "source"
         appendPageLog(pageId, "metric.render_cache.hit=0")
 
-        // OCR result caching: skip re-OCR if we already processed this image
-        try {
-            val sourceBitmap = runInterruptible(Dispatchers.IO) {
+        // Only allocate the full-size canvas once OCR and network translation no longer need memory.
+        var renderedBitmap: Bitmap? = null
+        suspend fun renderBitmap(): Bitmap {
+            val source = runInterruptible(Dispatchers.IO) {
                 BitmapDecoderCompat.decode(sourceUri.toFile())
             }
-            val bitmap = sourceBitmap.copy(Bitmap.Config.ARGB_8888, true)
-            if (bitmap !== sourceBitmap) {
-                sourceBitmap.recycle()
+            return try {
+                checkNotNull(source.copy(Bitmap.Config.ARGB_8888, true)).also { renderedBitmap = it }
+            } finally {
+                source.recycle()
             }
-            val canvas = Canvas(bitmap)
+        }
+        try {
             if (settings.readerTranslationPipelineMode == ReaderTranslationPipelineMode.END_TO_END_API) {
+                val bitmap = renderBitmap()
+                val canvas = Canvas(bitmap)
                 val bubblePairs = endToEndTranslator.processImage(bitmap, sourceLang, targetLang)
                 val inputs = bubblePairs.map { it.first }
                 val map = bubblePairs.associate { it.first.sourceText to it.second }
@@ -925,14 +934,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     }
                     renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
                     log { "fail_code=$failCode" }
-                    bitmap.recycle()
                     return sourceUri
                 }
                 val output = cache.setRendered(renderCacheKey, bitmap).toUri()
                 rememberRenderedSource(output, sourceUri)
                 renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
                 processResult = "rendered_e2e"
-                bitmap.recycle()
                 return output
             }
 
@@ -940,7 +947,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 sourceUri = sourceUri,
                 sourceLang = sourceLang,
                 pageId = pageId,
-                bitmap = bitmap,
             )
             ocrCacheHit = ocrPipeline.pageOcr?.cacheHit ?: false
             ocrDurationMs = ocrPipeline.pageOcr?.durationMs ?: 0L
@@ -948,7 +954,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             log { "metric.ocr.fragments=${ocrPipeline.textFragments.size}" }
             if (ocrPipeline.textFragments.isEmpty()) {
                 log { "fail_code=${ocrPipeline.failCode}" }
-                bitmap.recycle()
                 return sourceUri
             }
             val bubbleInputs = buildBubbleInputsFromFragments(
@@ -958,13 +963,16 @@ class ReaderPageTranslationProcessor @Inject constructor(
             )
             bubbleCount = bubbleInputs.size
             val translateStartMs = SystemClock.elapsedRealtime()
-            val translatedMap = translateBlocksCached(
+            val translatedMap = translationCoordinator.translateBlocksCached(
+                forceRefresh = forceRefresh,
                 texts = bubbleInputs.map { it.sourceText },
                 sourceLang = sourceLang,
                 targetLang = targetLang,
                 glossary = glossary,
             )
             translateDurationMs = SystemClock.elapsedRealtime() - translateStartMs
+            val bitmap = renderBitmap()
+            val canvas = Canvas(bitmap)
             val renderStartMs = SystemClock.elapsedRealtime()
             val renderPreparation = bubbleRenderCoordinator.prepareBubbles(
                 bubbleInputs = bubbleInputs,
@@ -996,7 +1004,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 }
                 renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
                 log { "fail_code=$failCode" }
-                bitmap.recycle()
                 return sourceUri
             }
             val output = cache.setRendered(renderCacheKey, bitmap).toUri()
@@ -1015,9 +1022,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     bookKey = bookKey,
                 ),
             )
-            bitmap.recycle()
             return output
         } finally {
+            renderedBitmap?.recycle()
             log { "metric.ocr.cache_hit=${if (ocrCacheHit) 1 else 0}" }
             if (ocrDurationMs >= 0L) log { "metric.ocr.total_ms=$ocrDurationMs" }
             log { "metric.ocr.pipeline.strategy=$lastResolvedOcrPipelineStrategy" }
@@ -1481,20 +1488,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
         }.getOrDefault(emptyList())
     }
 
-    private suspend fun translateBlocksCached(
-        texts: List<String>,
-        sourceLang: String,
-        targetLang: String,
-        glossary: List<DictPair> = emptyList(),
-    ): Map<String, String> {
-        return translationCoordinator.translateBlocksCached(
-            texts = texts,
-            sourceLang = sourceLang,
-            targetLang = targetLang,
-            glossary = glossary,
-        )
-    }
-
     private suspend fun ensureLocalFileUri(sourceUri: Uri): Uri? {
         if (sourceUri.isFileUri()) return sourceUri
         return runCatching {
@@ -1553,7 +1546,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             }
             .toList()
         if (fragments.isNotEmpty() && fragments.all { it.detectorId.startsWith(BUBBLE_DETECTOR_ID_PREFIX) }) {
-            return fragments
+            return fragments.inPageOrder(sourceLang)
         }
         return textMergeCoordinator.merge(
             fragments = fragments,
@@ -1573,6 +1566,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
             }
             BubbleInput(
                 rect = Rect(fragment.rect),
+                classId = if (fragment.detectorId.startsWith(BUBBLE_DETECTOR_ID_PREFIX)) {
+                    fragment.detectorId.substringAfterLast(':').toIntOrNull() ?: 0
+                } else 0,
                 sourceText = sourceText,
                 verticalPreferred = false,
                 sourceContentRect = Rect(fragment.rect),
@@ -1742,7 +1738,11 @@ class ReaderPageTranslationProcessor @Inject constructor(
         if (group.isEmpty()) return ""
         val isJapanese = isJapaneseSourceLanguage(sourceLang)
         val sorted = sortFragmentsForReadingOrder(group, sourceLang)
-        val separator = if (isJapanese && isLikelyColumnLayout(group)) "\n" else ""
+        val separator = when {
+            isJapanese && isLikelyColumnLayout(group) -> "\n"
+            isJapanese || sourceLang.startsWith("zh") -> ""
+            else -> " "
+        }
         return sorted.joinToString(separator) { it.text.trim() }.trim()
     }
 
@@ -1761,13 +1761,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
         sourceLang: String,
     ): List<TextFragment> {
         if (group.isEmpty()) return emptyList()
-        return if (isJapaneseSourceLanguage(sourceLang)) {
+        return if (isJapaneseSourceLanguage(sourceLang) && isLikelyColumnLayout(group)) {
             group.sortedWith(
                 compareByDescending<TextFragment> { it.rect.centerX() }
                     .thenBy { it.rect.centerY() }
             )
         } else {
-            group.sortedWith(compareBy<TextFragment> { it.rect.centerY() }.thenBy { it.rect.centerX() })
+            group.inPageOrder(sourceLang)
         }
     }
 
@@ -1831,7 +1831,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun compactOverlayMinimumHeight(padding: Int): Int {
-        val measurePaint = TextPaint(textPaintTemplate).apply {
+        val measurePaint = letteringPaint().apply {
             textSize = dp(MIN_RENDER_TEXT_SIZE_DP).toFloat()
         }
         val metrics = measurePaint.fontMetricsInt
@@ -2019,7 +2019,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun resolveVerticalCellSize(glyphs: List<String>, textSize: Float): Int {
-        val measurePaint = TextPaint(textPaintTemplate).apply {
+        val measurePaint = letteringPaint().apply {
             this.textSize = textSize
         }
         var maxGlyphWidth = textSize
@@ -2256,13 +2256,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
         return ReaderTranslationRenderStyle.fromPreference(settings.readerTranslationRenderStyle)
     }
 
-    private fun renderTextColor(): Int {
-        return when (readerTranslationRenderStyle()) {
-            ReaderTranslationRenderStyle.REPLACE -> Color.BLACK
-            ReaderTranslationRenderStyle.COMPACT_OVERLAY -> Color.WHITE
-        }
-    }
-
     private fun drawBubbleBackground(canvas: Canvas, bubble: PreparedBubble) {
         val roundRadius = dp(6f).toFloat()
         val paint = when (readerTranslationRenderStyle()) {
@@ -2428,7 +2421,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
         contentHeight: Int,
     ) {
         val bounds = computeLayoutBounds(layout)
-        val dx = ((contentWidth - bounds.width) / 2f - bounds.left).coerceAtLeast(-bounds.left)
+        val freeWidth = (contentWidth - bounds.width).coerceAtLeast(0).toFloat()
+        val rtl = layout.lineCount > 0 && layout.getParagraphDirection(0) < 0
+        val dx = lettering.offset(freeWidth, rtl) - bounds.left
         val dy = ((contentHeight - layout.height) / 2f).coerceAtLeast(0f)
         canvas.save()
         canvas.clipRect(
@@ -2450,8 +2445,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         contentWidth: Int,
         contentHeight: Int,
     ) {
-        val drawPaint = TextPaint(textPaintTemplate).apply {
-            color = renderTextColor()
+        val drawPaint = letteringPaint().apply {
             textSize = plan.textSize
             textAlign = Paint.Align.CENTER
         }
@@ -2460,7 +2454,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val cell = plan.cellSize.toFloat()
         val usedWidth = computeVerticalUsedWidth(plan).toFloat()
         val usedHeight = computeVerticalUsedHeight(plan).toFloat()
-        val offsetX = ((contentWidth - usedWidth) / 2f).coerceAtLeast(0f)
+        val freeWidth = (contentWidth - usedWidth).coerceAtLeast(0f)
+        val offsetX = lettering.offset(freeWidth, rtl = true)
         val offsetY = ((contentHeight - usedHeight) / 2f).coerceAtLeast(0f)
         canvas.save()
         canvas.clipRect(
@@ -2534,8 +2529,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val glyphs = textToGlyphs(text)
         if (glyphs.isEmpty()) return null
         val minSize = dp(MIN_RENDER_TEXT_SIZE_DP).toFloat()
-        val maxSize = resolveVerticalMaxTextSize(width, height)
-        var textSize = initialTextSize.coerceIn(minSize, maxSize)
+        val maxSize = lettering.scale(resolveVerticalMaxTextSize(width, height)).coerceAtLeast(minSize)
+        var textSize = lettering.scale(initialTextSize).coerceIn(minSize, maxSize)
         while (textSize >= minSize) {
             val fit = buildVerticalFitAtSize(
                 glyphs = glyphs,
@@ -2632,13 +2627,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
         maxLines: Int = Int.MAX_VALUE,
         ellipsize: TextUtils.TruncateAt? = null,
     ): StaticLayout {
-        val layoutPaint = TextPaint(textPaintTemplate).apply {
-            color = renderTextColor()
+        val layoutPaint = letteringPaint().apply {
             this.textSize = textSize
             textAlign = Paint.Align.LEFT
         }
         return StaticLayout.Builder.obtain(text, 0, text.length, layoutPaint, max(1, width))
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setAlignment(lettering.alignment())
             .setIncludePad(true)
             .setLineSpacing(0f, 1.05f)
             .setMaxLines(maxLines)
@@ -2656,12 +2650,19 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val safeWidth = max(1, width)
         val safeHeight = max(1, height)
         val minTextSize = dp(MIN_RENDER_TEXT_SIZE_DP).toFloat()
+        val style = lettering
         val maxTextSize = resolveHorizontalMaxTextSize(safeWidth, safeHeight)
-        var textSize = initialTextSize.coerceIn(minTextSize, maxTextSize)
+        val requested = initialTextSize.coerceIn(minTextSize, maxTextSize)
+        var textSize = max(requested, style.scale(requested))
         var layout = buildTextLayout(text, safeWidth, textSize)
         var bounds = computeLayoutBounds(layout)
         while ((layout.height > safeHeight || hasHorizontalClipOverflow(bounds, safeWidth)) && textSize > minTextSize) {
             textSize = max(minTextSize, textSize - 1f)
+            layout = buildTextLayout(text, safeWidth, textSize)
+            bounds = computeLayoutBounds(layout)
+        }
+        if (style.percent < 100 && textSize > minTextSize) {
+            textSize = style.scale(textSize).coerceAtLeast(minTextSize)
             layout = buildTextLayout(text, safeWidth, textSize)
             bounds = computeLayoutBounds(layout)
         }
@@ -2800,6 +2801,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         bitmapWidth: Int,
         bitmapHeight: Int,
     ): PreparedBubble? {
+        // Joining scripts must stay in a shaped run, even when the horizontal fit fails.
+        if (text.any { it.directionality == CharDirectionality.RIGHT_TO_LEFT_ARABIC }) return null
         val glyphs = textToGlyphs(text)
         if (glyphs.isEmpty()) return null
         for (rect in buildVisibleScaledRects(anchorRect, bitmapWidth, bitmapHeight)) {
@@ -3604,7 +3607,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         initialTextSize: Float,
     ): SegmentedBubbleFit? {
         val minTextSize = dp(MIN_RENDER_TEXT_SIZE_DP).toFloat()
-        var textSize = initialTextSize.coerceAtLeast(minTextSize)
+        var textSize = lettering.scale(initialTextSize).coerceAtLeast(minTextSize)
         while (true) {
             val fit = buildHorizontalFlowSegments(
                 text = text,
@@ -3709,7 +3712,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         initialTextSize: Float,
     ): SegmentedBubbleFit? {
         val minTextSize = dp(MIN_RENDER_TEXT_SIZE_DP).toFloat()
-        var textSize = initialTextSize.coerceAtLeast(minTextSize)
+        var textSize = lettering.scale(initialTextSize).coerceAtLeast(minTextSize)
         while (true) {
             val fit = buildVerticalFlowSegments(
                 text = text,
@@ -4122,35 +4125,16 @@ class ReaderPageTranslationProcessor @Inject constructor(
         pageEpoch: Int,
         autoRecognizerLanguage: String?,
         glossaryDigest: String? = null,
-    ): String {
-        val raw = buildList {
-            add(TRANSLATION_PIPELINE_VERSION)
-            add("src:$sourceFingerprint")
-            add(sourceLang)
-            add(targetLang)
-            add(renderCacheEpoch.toString())
-            add(pageEpoch.toString())
-            add(settings.readerTranslationMode.name)
-            add(settings.readerTranslationOnnxModelId)
-            add(settings.readerTranslationApiProviderPreset)
-            add(settings.readerTranslationApiEndpoint)
-            add(settings.readerTranslationApiModel)
-            add(settings.readerTranslationOcrEngine.name)
-            add(settings.readerTranslationPipelineMode.name)
-            add(OCR_STRATEGY_PAGE_DET_REC)
-            add(settings.isReaderTranslationQualityFilterEnabled.toString())
-            add(settings.readerTranslationPaddleOfficialModelId)
-            add(autoRecognizerLanguage.orEmpty())
-            add(settings.readerTranslationPaddleDetModelId)
-            add(settings.readerTranslationPaddleRecModelUrl)
-            add(settings.readerTranslationPaddleRecModelVersion)
-            add(settings.readerTranslationPaddleRecModelSha256)
-            if (glossaryDigest != null) {
-                add("dict:$glossaryDigest")
-            }
-        }.joinToString("|")
-        return "${RENDER_CACHE_PREFIX_V2}${raw.sha256()}"
-    }
+    ): String = buildReaderContentAddressedRenderedCacheKey(
+        settings = settings,
+        sourceFingerprint = sourceFingerprint,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        renderCacheEpoch = renderCacheEpoch,
+        pageEpoch = pageEpoch,
+        autoRecognizerLanguage = autoRecognizerLanguage,
+        glossaryDigest = glossaryDigest,
+    )
 
     private fun buildRenderedCacheKey(
         pageUrl: String,
@@ -4160,52 +4144,28 @@ class ReaderPageTranslationProcessor @Inject constructor(
         pageEpoch: Int,
         autoRecognizerLanguage: String?,
         glossaryDigest: String? = null,
-    ): String {
-        val raw = buildList {
-            add(TRANSLATION_PIPELINE_VERSION)
-            add(pageUrl)
-            add(sourceUri)
-            add(sourceLang)
-            add(targetLang)
-            add(renderCacheEpoch.toString())
-            add(pageEpoch.toString())
-            add(settings.readerTranslationMode.name)
-            add(settings.readerTranslationOnnxModelId)
-            add(settings.readerTranslationApiProviderPreset)
-            add(settings.readerTranslationApiEndpoint)
-            add(settings.readerTranslationApiModel)
-            add(settings.readerTranslationOcrEngine.name)
-            add(settings.readerTranslationPipelineMode.name)
-            add(OCR_STRATEGY_PAGE_DET_REC)
-            add(settings.isReaderTranslationQualityFilterEnabled.toString())
-            add(settings.readerTranslationPaddleOfficialModelId)
-            add(autoRecognizerLanguage.orEmpty())
-            add(settings.readerTranslationPaddleDetModelId)
-            add(settings.readerTranslationPaddleRecModelUrl)
-            add(settings.readerTranslationPaddleRecModelVersion)
-            add(settings.readerTranslationPaddleRecModelSha256)
-            if (glossaryDigest != null) {
-                add("dict:$glossaryDigest")
-            }
-        }.joinToString("|")
-        return "${RENDER_CACHE_PREFIX}${raw.sha256()}"
-    }
+    ): String = buildReaderRenderedCacheKey(
+        settings = settings,
+        pageUrl = pageUrl,
+        sourceUri = sourceUri,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        renderCacheEpoch = renderCacheEpoch,
+        pageEpoch = pageEpoch,
+        autoRecognizerLanguage = autoRecognizerLanguage,
+        glossaryDigest = glossaryDigest,
+    )
 
     internal fun buildTextCacheKey(
         text: String,
         sourceLang: String,
         targetLang: String,
         glossary: List<DictPair> = emptyList(),
-    ): String = buildReaderTranslationTextCacheKey(
+    ): String = buildReaderTextCacheKeyForSettings(
+        settings = settings,
         text = text,
         sourceLang = sourceLang,
         targetLang = targetLang,
-        translationModeName = settings.readerTranslationMode.name,
-        onnxModelId = settings.readerTranslationOnnxModelId,
-        apiProviderPreset = settings.readerTranslationApiProviderPreset,
-        apiEndpoint = settings.readerTranslationApiEndpoint,
-        apiModel = settings.readerTranslationApiModel,
-        qualityFilterEnabled = settings.isReaderTranslationQualityFilterEnabled,
         glossary = glossary,
     )
 
@@ -4217,6 +4177,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             sourceUri,
             sourceLang,
             settings.readerTranslationOcrEngine.name,
+            settings.readerTranslationOcrQuality.name,
             settings.readerTranslationPipelineMode.name,
             OCR_STRATEGY_PAGE_DET_REC,
             settings.readerTranslationPaddleOfficialModelId,
@@ -4365,8 +4326,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val DETECTOR_ANCHORED_EXPAND_SCALES = floatArrayOf(1f, 1.18f, 1.34f, 1.52f)
         val VISIBLE_OVERLAY_EXPAND_SCALES = floatArrayOf(1f)
         const val TEXT_CACHE_PREFIX = READER_TRANSLATION_TEXT_CACHE_PREFIX
-        const val RENDER_CACHE_PREFIX = "reader_translate_render_"
-        const val RENDER_CACHE_PREFIX_V2 = "reader_translate_render2_"
+        const val RENDER_CACHE_PREFIX = READER_RENDER_CACHE_PREFIX
+        const val RENDER_CACHE_PREFIX_V2 = READER_RENDER_CACHE_PREFIX_V2
         const val OCR_CACHE_PREFIX = "reader_translate_ocr_"
         const val LOG_TAG = "ReaderTranslate"
         const val MAX_PAGE_LOG_LINES = 500
@@ -4421,7 +4382,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             val hadEngineError: Boolean,
         )
 
-        const val OCR_STRATEGY_PAGE_DET_REC = "page_det_rec"
+        const val OCR_STRATEGY_PAGE_DET_REC = READER_OCR_STRATEGY_PAGE_DET_REC
 
             private fun sanitizeTranslation(text: String): String {
             if (text.isBlank()) return ""
@@ -4590,6 +4551,116 @@ internal fun computeGlossaryDigest(glossary: List<DictPair>): String? {
         }
     }
     return sha256Hex(canonical)
+}
+
+internal const val READER_RENDER_CACHE_PREFIX = "reader_translate_render_"
+internal const val READER_RENDER_CACHE_PREFIX_V2 = "reader_translate_render2_"
+internal const val READER_OCR_STRATEGY_PAGE_DET_REC = "page_det_rec"
+
+internal fun buildReaderTranslationPipelineCacheParts(
+    settings: AppSettings,
+    autoRecognizerLanguage: String?,
+): List<String> {
+    val backend = settings.resolveEffectiveTranslationBackend()
+    val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
+    return buildList {
+        add(backend.modeName)
+        add(backend.onnxModelId)
+        add(backend.apiProviderPreset)
+        add(backend.apiEndpoint)
+        add(backend.apiModel)
+        add(if (usesOcr) settings.readerTranslationOcrEngine.name else "")
+        if (usesOcr) {
+            settings.readerTranslationOcrQuality.takeUnless { it == ReaderOcrQuality.BALANCED }?.let {
+                add("ocr:${it.name}")
+            }
+        }
+        add(backend.pipelineMode.name)
+        add(if (usesOcr) READER_OCR_STRATEGY_PAGE_DET_REC else "")
+        add(settings.isReaderTranslationQualityFilterEnabled.toString())
+        add(if (usesOcr) settings.readerTranslationPaddleOfficialModelId else "")
+        add(if (usesOcr) autoRecognizerLanguage.orEmpty() else "")
+        add(if (usesOcr) settings.readerTranslationPaddleDetModelId else "")
+        add(if (usesOcr) settings.readerTranslationPaddleRecModelUrl else "")
+        add(if (usesOcr) settings.readerTranslationPaddleRecModelVersion else "")
+        add(if (usesOcr) settings.readerTranslationPaddleRecModelSha256 else "")
+    }
+}
+
+internal fun buildReaderContentAddressedRenderedCacheKey(
+    settings: AppSettings,
+    sourceFingerprint: String,
+    sourceLang: String,
+    targetLang: String,
+    renderCacheEpoch: Int,
+    pageEpoch: Int,
+    autoRecognizerLanguage: String?,
+    glossaryDigest: String? = null,
+): String {
+    val raw = buildList {
+        add(READER_TRANSLATION_PIPELINE_VERSION)
+        add("src:$sourceFingerprint")
+        add(sourceLang)
+        add(targetLang)
+        settings.readerRenderSignature.takeUnless { it == "COMPACT_OVERLAY" }?.let { add("style:$it") }
+        add(renderCacheEpoch.toString())
+        add(pageEpoch.toString())
+        addAll(buildReaderTranslationPipelineCacheParts(settings, autoRecognizerLanguage))
+        if (glossaryDigest != null) {
+            add("dict:$glossaryDigest")
+        }
+    }.joinToString("|")
+    return "${READER_RENDER_CACHE_PREFIX_V2}${sha256Hex(raw)}"
+}
+
+internal fun buildReaderRenderedCacheKey(
+    settings: AppSettings,
+    pageUrl: String,
+    sourceUri: String,
+    sourceLang: String,
+    targetLang: String,
+    renderCacheEpoch: Int,
+    pageEpoch: Int,
+    autoRecognizerLanguage: String?,
+    glossaryDigest: String? = null,
+): String {
+    val raw = buildList {
+        add(READER_TRANSLATION_PIPELINE_VERSION)
+        add(pageUrl)
+        add(sourceUri)
+        add(sourceLang)
+        add(targetLang)
+        settings.readerRenderSignature.takeUnless { it == "COMPACT_OVERLAY" }?.let { add("style:$it") }
+        add(renderCacheEpoch.toString())
+        add(pageEpoch.toString())
+        addAll(buildReaderTranslationPipelineCacheParts(settings, autoRecognizerLanguage))
+        if (glossaryDigest != null) {
+            add("dict:$glossaryDigest")
+        }
+    }.joinToString("|")
+    return "${READER_RENDER_CACHE_PREFIX}${sha256Hex(raw)}"
+}
+
+internal fun buildReaderTextCacheKeyForSettings(
+    settings: AppSettings,
+    text: String,
+    sourceLang: String,
+    targetLang: String,
+    glossary: List<DictPair> = emptyList(),
+): String {
+    val backend = settings.resolveEffectiveTranslationBackend()
+    return buildReaderTranslationTextCacheKey(
+        text = text,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        translationModeName = backend.modeName,
+        onnxModelId = backend.onnxModelId,
+        apiProviderPreset = backend.apiProviderPreset,
+        apiEndpoint = backend.apiEndpoint,
+        apiModel = backend.apiModel,
+        qualityFilterEnabled = settings.isReaderTranslationQualityFilterEnabled,
+        glossary = glossary,
+    )
 }
 
 internal fun buildReaderTranslationTextCacheKey(

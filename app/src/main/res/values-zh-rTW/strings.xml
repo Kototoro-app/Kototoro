@@ -2585,6 +2585,11 @@
     <string name="video_download_size_unknown">大小未知</string>
     <string name="video_download_size_estimated">預估大小：%1$s</string>
     <string name="video_download_external_subtitles">下載外掛字幕</string>
+    <string name="external_download">外部應用程式</string>
+    <string name="external_download_note">外部應用程式：只分享影片連結、標題和檔案名稱，不會傳出 Cookie 或登入資訊；字幕和下載進度不在此處管理。</string>
+    <string name="external_download_fallback">沒有應用程式能安全接收此影片串流，已改用內建下載器。</string>
+    <string name="external_download_preferred">首選外部下載器</string>
+    <string name="external_download_preferred_summary">下載單集時點「外部應用程式」會開啟它；預設仍使用內建下載器。</string>
     <string name="video_quality_line">線路%1$d</string>
     <string name="video_reload">重載</string>
     <string name="video_renderer_auto">自動（GPU）</string>
@@ -4079,6 +4084,8 @@
     <string name="migration_migrating">正在換源…</string>
     <string name="migration_run_in_background">在背景繼續</string>
     <string name="migration_result">完成：成功 %1$d，失敗 %2$d</string>
+    <string name="migration_follow_up_warning">%1$d 項本地遷移已完成，但追蹤服務或更新重新整理失敗。無需重新遷移。</string>
+    <string name="migration_follow_up_failed">遷移已完成，但追蹤服務或更新重新整理失敗，無需重新遷移。</string>
     <string name="migration_exit_title">放棄這次換源？</string>
     <string name="migration_exit_message">匹配結果將會丟失。</string>
     <string name="migration_abandon">放棄</string>
@@ -4848,4 +4855,13 @@
         <item quantity="one">已清除 %1$d 項更新</item>
         <item quantity="other">已清除 %1$d 項更新</item>
     </plurals>
+    <string name="tracker_title_language">追蹤網站標題語言</string>
+    <string name="tracker_title_desktop_summary">僅用於追蹤網站綁定預覽。沒有對應譯名時顯示網站預設標題。</string>
+    <string name="tracker_title_fallback">沒有對應譯名時顯示站點預設標題。</string>
+    <string name="tracker_title_default">網站預設</string>
+    <string name="tracker_title_system">跟隨應用程式語言</string>
+    <string name="tracker_title_en">英文</string>
+    <string name="tracker_title_native">原文</string>
+    <string name="tracker_title_romaji">羅馬字</string>
+    <string name="tracker_title_zh">中文</string>
 </resources>

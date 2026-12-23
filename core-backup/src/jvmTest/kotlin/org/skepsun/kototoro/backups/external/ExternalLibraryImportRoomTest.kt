@@ -6,11 +6,13 @@ import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.MangaEntity
+import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
 import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.parsers.model.ContentType
 
@@ -24,6 +26,139 @@ class ExternalLibraryImportRoomTest {
 
     @Test
     fun `newer backup advances existing progress`() = checkImport(1_699_999_900_000L)
+
+    @Test
+    fun `Aniyomi anime use their own category orders`() = withDatabase { database ->
+        // Same orders, different categories; ids collide with the other categories' orders on purpose.
+        val payload = decode(
+            AniyomiBackup(
+                backupManga = listOf(
+                    AniyomiBackupManga(source = 1, url = "/m", title = "Manga", categories = listOf(0, 1)),
+                ),
+                backupCategories = listOf(
+                    MihonBackupCategory(name = "Manga A", order = 0, id = 1),
+                    MihonBackupCategory(name = "Shared", order = 1, id = 2),
+                ),
+                backupAnime = listOf(
+                    AniyomiBackupAnime(source = 2, url = "/one", title = "One", categories = listOf(0)),
+                    AniyomiBackupAnime(source = 2, url = "/many", title = "Many", categories = listOf(1, 2)),
+                    AniyomiBackupAnime(source = 2, url = "/none", title = "None"),
+                    AniyomiBackupAnime(source = 2, url = "/missing", title = "Missing", categories = listOf(99)),
+                ),
+                backupAnimeCategories = listOf(
+                    MihonBackupCategory(name = "Shared", order = 0, id = 2),
+                    MihonBackupCategory(name = "Watching", order = 1, id = 3),
+                    MihonBackupCategory(name = "Finished", order = 2, id = 1),
+                ),
+            ),
+        )
+
+        repeat(2) { importer(database).import(payload) }
+
+        assertEquals(
+            mapOf(
+                "Manga" to setOf("Manga A", "Shared"),
+                "One" to setOf("Shared"),
+                "Many" to setOf("Watching", "Finished"),
+                "None" to setOf("Favourites"),
+                "Missing" to setOf("Favourites"),
+            ),
+            database.categoriesByWork(payload),
+        )
+        assertEquals(
+            listOf("Favourites", "Finished", "Manga A", "Shared", "Watching"),
+            database.getFavouriteCategoriesDao().findAll().map { it.title }.sorted(),
+        )
+    }
+
+    @Test
+    fun `anime without a category table of their own use the shared one`() = withDatabase { database ->
+        val payload = decode(
+            AniyomiBackup(
+                backupCategories = listOf(MihonBackupCategory(name = "Shared", order = 4, id = 9)),
+                backupAnime = listOf(
+                    AniyomiBackupAnime(source = 2, url = "/a", title = "Anime", categories = listOf(4)),
+                ),
+            ),
+        )
+
+        importer(database).import(payload)
+
+        assertEquals(mapOf("Anime" to setOf("Shared")), database.categoriesByWork(payload))
+    }
+
+    @Test
+    fun `import keeps existing favourites untouched`() = withDatabase { database ->
+        val payload = decode(
+            AniyomiBackup(
+                backupAnime = listOf(
+                    AniyomiBackupAnime(source = 2, url = "/a", title = "Anime", categories = listOf(0)),
+                ),
+                backupAnimeCategories = listOf(MihonBackupCategory(name = "Watching", order = 0, id = 1)),
+            ),
+        )
+        val categoriesDao = database.getFavouriteCategoriesDao()
+        val ownCategoryId = categoriesDao.insert(
+            FavouriteCategoryEntity(
+                categoryId = 0,
+                createdAt = 1L,
+                sortKey = 1,
+                title = "Own",
+                order = "NEWEST",
+                track = false,
+                isVisibleInLibrary = true,
+                deletedAt = 0L,
+            ),
+        )
+        importer(database).import(payload)
+        val favouritesDao = database.getFavouritesDao()
+        val mangaId = ExternalLibraryImport.generateContentId(payload.records.single())
+        val arranged = favouritesDao.findActiveByMangaId(mangaId).single()
+            .copy(sortKey = 5, isPinned = true, folder = "Folder")
+        val own = arranged.copy(categoryId = ownCategoryId, folder = null)
+        favouritesDao.upsert(listOf(arranged, own))
+
+        importer(database).import(payload)
+
+        assertEquals(setOf(arranged, own), favouritesDao.findActiveByMangaId(mangaId).toSet())
+    }
+
+    private fun decode(backup: AniyomiBackup): ExternalBackupPayload = requireNotNull(
+        decodeMihonOrAniyomiBackup(
+            ProtoBuf.encodeToByteArray(AniyomiBackup.serializer(), backup),
+            ExternalBackupApp.ANIYOMI,
+        ),
+    )
+
+    private fun importer(database: MangaDatabase) = ExternalLibraryImport(
+        database = database,
+        catalog = { emptyList() },
+        transaction = object : ExternalImportTransaction {
+            override suspend fun <R> run(block: suspend () -> R): R =
+                database.useWriterConnection { it.immediateTransaction { block() } }
+        },
+        defaultCategoryTitle = "Favourites",
+    )
+
+    private suspend fun MangaDatabase.categoriesByWork(payload: ExternalBackupPayload): Map<String, Set<String>> {
+        val titles = getFavouriteCategoriesDao().findAll().associate { it.categoryId.toLong() to it.title }
+        return payload.records.associate { record ->
+            val favourites = getFavouritesDao().findActiveByMangaId(ExternalLibraryImport.generateContentId(record))
+            record.title to favourites.map { titles.getValue(it.categoryId) }.toSet()
+        }
+    }
+
+    private fun withDatabase(block: suspend (MangaDatabase) -> Unit) = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder<MangaDatabase>()
+            .setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+        try {
+            block(database)
+        } finally {
+            database.close()
+        }
+    }
 
     private fun checkImport(storedTimestamp: Long?) = runBlocking {
         val database = Room.inMemoryDatabaseBuilder<MangaDatabase>()

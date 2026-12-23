@@ -96,6 +96,7 @@ class MangaBakaApi(
             ScrobblerContentInfo.ExternalAction(name, url)
         }
         return ScrobblerContentInfo(
+            titleVariants = content.titleVariants,
             id = content.id, name = content.name, cover = content.cover.orEmpty(), url = content.url,
             descriptionHtml = series.text("description").orEmpty(),
             contentType = if (content.mediaType == "novel") ContentType.NOVEL else ContentType.MANGA,
@@ -175,6 +176,7 @@ internal fun parseMangaBakaSeries(series: JsonObject): ScrobblerContent {
         ?: titles.firstOrNull()?.text("title")
         ?: throw IOException("Missing MangaBaka title")
     return ScrobblerContent(
+        titleVariants = org.skepsun.kototoro.tracking.discovery.trackerTitleVariants(8, series),
         id = id, name = title,
         altName = series.text("native_title")?.takeIf { it != title },
         cover = series.obj("cover")?.obj("x350")?.text("x1")

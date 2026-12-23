@@ -365,7 +365,7 @@ private fun ScrobblerContentItem(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = item.name,
+                        text = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.display(item.name, item.titleVariants),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

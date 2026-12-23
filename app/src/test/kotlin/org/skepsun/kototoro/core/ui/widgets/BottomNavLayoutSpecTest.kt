@@ -203,6 +203,15 @@ class BottomNavLayoutSpecTest {
 	}
 
 	@Test
+	fun `RTL tab bounds stay in physical coordinates during drag and release`() {
+		// In Arabic the first item sits at the right edge, the last at the left.
+		for (left in listOf(288, 216, 144, 72, 0)) {
+			resolveBottomNavDragIndicatorX(left + 36f, 72, 360, 288) shouldBe left
+			resolveBottomNavDragIndicatorX(null, 72, 360, left) shouldBe left
+		}
+	}
+
+	@Test
 	fun `released indicator interpolates from finger to selected tab center`() {
 		interpolateBottomNavSettleX(startX = 80f, targetX = 160f, progress = 0.5f) shouldBe 120f
 	}

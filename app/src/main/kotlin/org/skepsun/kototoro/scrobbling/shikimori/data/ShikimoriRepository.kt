@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.shikimori.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -973,6 +974,7 @@ class ShikimoriRepository @Inject constructor(
         val cover = coverOverride ?: parseShikimoriImage(json.optJSONObject("image")).orEmpty()
 
         return ScrobblerContentInfo(
+            titleVariants = json.workTitleVariants(1),
             id = json.getLong("id"),
             name = json.getString("name"),
             cover = cover,
@@ -1144,6 +1146,7 @@ class ShikimoriRepository @Inject constructor(
             json.optInt("chapters", 0).takeIf { it > 0 }?.let { "CH $it" }
         }
         return ScrobblerContent(
+            titleVariants = json.workTitleVariants(1),
             id = json.getLong("id"),
             name = primaryTitle,
             altName = secondaryTitle,

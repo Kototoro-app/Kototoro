@@ -36,12 +36,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sun.jna.Native
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.skepsun.kototoro.core.net.subtitle.SubtitleAsset
+import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderException
+import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderFailure
+import org.skepsun.kototoro.core.net.subtitle.shiftSubtitleAsset
+import org.skepsun.kototoro.core.ui.text.LocalUiStrings
+import org.skepsun.kototoro.video.ui.compose.OnlineSubtitleEncodingPanel
+import org.skepsun.kototoro.video.ui.compose.OnlineSubtitleTimingPanel
+import org.skepsun.kototoro.video.ui.compose.subtitleProviderDisplayName
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
@@ -263,7 +276,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
         val start = resumeAt ?: video.startSeconds
         resumeAt = null
         withContext(Dispatchers.IO) {
-            runCatching { current.load(video.stream.toMpvStream(start, title)) }
+            runCatching { current.load(video.stream.toMpvStream(start, title), token = video.generation) }
                 .onFailure { failure = desktopText("video.openFailed", it.message ?: it.javaClass.simpleName) }
         }
     }
@@ -410,7 +423,116 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
     // Android's player chrome (core-ui VideoPlayerTopControls/VideoPlayerBottomControls) in the two windows over the
     // picture; the desktop adds its cast button, ten-second jumps, enhancement and volume through the slots.
     val enabled = !closing && player != null
-    var menu by remember { mutableStateOf<Pair<PlayerMenu, Rect>?>(null) }
+    var menu by remember(player, video.generation, state.content?.id) { mutableStateOf<Pair<PlayerMenu, Rect>?>(null) }
+    val subtitleCache = remember(player) { DesktopSubtitleCache(controller.session.storage.paths.root) }
+    DisposableEffect(subtitleCache) { onDispose { subtitleCache.close() } }
+    val subtitleTimingStore = remember { DesktopSubtitleTimingStore(controller.session.storage.paths.root) }
+    val timedSubtitles = remember(player, video.generation) { mutableStateMapOf<Int, DesktopTimedSubtitle>() }
+    val subtitleLoadGate = remember(player, video.generation) { Mutex() }
+    var pendingSubtitleEncoding by remember(player, video.generation) { mutableStateOf<SubtitleAsset?>(null) }
+    var subtitleEncodingMessage by remember(player, video.generation) { mutableStateOf<String?>(null) }
+    var subtitleEncodingBusy by remember(player, video.generation) { mutableStateOf(false) }
+    var subtitleImportJob by remember(player, video.generation) { mutableStateOf<Job?>(null) }
+    DisposableEffect(player, video.generation) {
+        onDispose { subtitleImportJob?.cancel() }
+    }
+    LaunchedEffect(menu?.first) {
+        if (menu?.first != PlayerMenu.SUBTITLE_ENCODING && pendingSubtitleEncoding != null) {
+            pendingSubtitleEncoding = null
+            subtitleImportJob?.cancel()
+        }
+    }
+    var subtitleTimingBusy by remember(player, video.generation) { mutableStateOf(false) }
+    val latestClosing by rememberUpdatedState(closing)
+    fun isCurrentSubtitleMedia(): Boolean {
+        val now = controller.state.value
+        return !latestClosing && player != null && windowResource?.value === player &&
+            now.screen == DesktopScreen.VIDEO && now.content?.id == state.content?.id &&
+            now.content?.source?.name == state.content?.source?.name &&
+            now.video?.generation == video.generation && now.video?.chapter?.id == video.chapter.id
+    }
+    suspend fun loadLocalSubtitle(asset: DesktopValidatedSubtitle, label: String, language: String?): Boolean =
+        subtitleLoadGate.withLock {
+            if (!isCurrentSubtitleMedia()) return@withLock false
+            // Normalized playback and exact original are both retained only for the loaded generation.
+            if (timedSubtitles.values.sumOf { it.asset.retainedBytes } + asset.retainedBytes > 64L * 1024 * 1024) {
+                return@withLock false
+            }
+            val key = desktopSubtitleOffsetKey(state.content?.id, state.content?.source?.name, video.chapter.id,
+                video.chapter.source.name, video.stream.id, video.stream.source.name, video.selected, video.stream.url,
+                asset, state.savesProgress && controller.state.value.savesProgress)
+            val (file, offset) = withContext(Dispatchers.IO) {
+                val savedOffset = subtitleTimingStore.read(key.takeIf { controller.state.value.savesProgress })
+                subtitleCache.fileFor(asset.normalized) to asset.checkedRestoreOffset(savedOffset)
+            }
+            kotlin.coroutines.coroutineContext.ensureActive()
+            if (!isCurrentSubtitleMedia()) return@withLock false
+            val trackId = withContext(Dispatchers.IO) {
+                ensureActive()
+                if (!isCurrentSubtitleMedia()) return@withContext null
+                player?.addLocalSubtitleTrack(file, video.generation, label, language,
+                    if (controller.state.value.savesProgress) offset else 0L)
+            } ?: return@withLock false
+            if (!isCurrentSubtitleMedia()) return@withLock false
+            timedSubtitles[trackId] = DesktopTimedSubtitle(asset, key)
+            true
+        }
+    var subtitleNotice by remember(player, video.generation) { mutableStateOf<String?>(null) }
+
+    fun adjustSubtitleTiming(trackId: Int, track: DesktopTimedSubtitle, delta: Long?) {
+        if (subtitleTimingBusy || !isCurrentSubtitleMedia()) return
+        subtitleTimingBusy = true
+        scope.launch {
+            try {
+                val actual = withContext(Dispatchers.IO) {
+                    val newValue = player?.adjustSubtitleDelay(video.generation, trackId, delta, track.asset::validateOffset)
+                    if (newValue != null && controller.state.value.savesProgress && state.savesProgress &&
+                        isCurrentSubtitleMedia()
+                    ) subtitleTimingStore.save(track.offsetKey, newValue)
+                    newValue
+                }
+                if (actual == null && isCurrentSubtitleMedia()) subtitleNotice = AndroidStrings["video_subtitle_timing_failed"]
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (isCurrentSubtitleMedia()) subtitleNotice = AndroidStrings["video_subtitle_timing_failed"]
+            } finally { subtitleTimingBusy = false }
+        }
+    }
+    fun saveTimedSubtitle(track: DesktopTimedSubtitle, adjusted: Boolean, offsetMillis: Long) {
+        if (subtitleTimingBusy || !isCurrentSubtitleMedia()) return
+        subtitleTimingBusy = true
+        scope.launch {
+            try {
+                val shifted = if (adjusted) withContext(Dispatchers.IO) {
+                    shiftSubtitleAsset(track.asset.normalized, offsetMillis)
+                } else null
+                if (!isCurrentSubtitleMedia()) return@launch
+                val suggested = if (adjusted) desktopAdjustedSubtitleName(track.asset.normalized, offsetMillis)
+                    else track.asset.originalName
+                val title = AndroidStrings[if (adjusted) "video_subtitle_save_adjusted" else "video_subtitle_save_original"]
+                val file = DesktopFileDialogs.saveFile(title, suggested,
+                    track.asset.originalName.substringAfterLast('.')) ?: return@launch
+                ensureActive()
+                if (!isCurrentSubtitleMedia()) return@launch
+                withContext(Dispatchers.IO) {
+                    if (shifted != null) exportDesktopSubtitle(shifted, file.toPath())
+                    else track.asset.exportOriginal(file.toPath())
+                }
+                if (isCurrentSubtitleMedia()) subtitleNotice = AndroidStrings["video_subtitle_online_saved"]
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (isCurrentSubtitleMedia()) subtitleNotice = AndroidStrings["video_subtitle_online_save_failed"]
+            } finally { subtitleTimingBusy = false }
+        }
+    }
+    LaunchedEffect(subtitleNotice) {
+        if (subtitleNotice != null) {
+            delay(4500)
+            subtitleNotice = null
+        }
+    }
     val menuToggle = remember { PlayerMenuToggle() }
     val controlState = VideoPlayerControlState(
         title = state.content?.title.orEmpty(),
@@ -441,7 +563,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                 VideoPlayerAction.PreviousChapter -> controller.changeVideoEpisode(false)
                 VideoPlayerAction.NextChapter -> controller.changeVideoEpisode(true)
                 is VideoPlayerAction.OpenChapterSelection -> episodesOpen = !episodesOpen
-                is VideoPlayerAction.OpenSubtitles -> if (mpv.subtitles.isNotEmpty()) open(PlayerMenu.SUBTITLES, action.anchorBounds)
+                is VideoPlayerAction.OpenSubtitles -> if (enabled) open(PlayerMenu.SUBTITLES, action.anchorBounds)
                 is VideoPlayerAction.OpenAudioTracks -> if (mpv.audio.size > 1) open(PlayerMenu.AUDIO, action.anchorBounds)
                 is VideoPlayerAction.OpenPlaybackSpeed -> open(PlayerMenu.SPEED, action.anchorBounds)
                 is VideoPlayerAction.OpenQuality -> open(PlayerMenu.QUALITY, action.anchorBounds)
@@ -466,7 +588,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
         if (active != null) {
             CastControls(active, onEnd = { controller.endCast() })
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-            val status = failure ?: enhancementError ?: mpv.error ?: when {
+            val status = failure ?: enhancementError ?: mpv.error ?: subtitleNotice ?: when {
                 mpv.loading -> desktopText("video.loading")
                 mpv.buffering -> desktopText("video.buffering")
                 else -> null
@@ -536,7 +658,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                                     DesktopPlayerMoreItem.AUDIO ->
                                         if (mpv.audio.size > 1) menu = PlayerMenu.AUDIO to anchor
                                     DesktopPlayerMoreItem.SUBTITLES ->
-                                        if (mpv.subtitles.isNotEmpty()) menu = PlayerMenu.SUBTITLES to anchor
+                                        if (enabled) menu = PlayerMenu.SUBTITLES to anchor
                                     DesktopPlayerMoreItem.PLAYBACK_INFO -> {
                                         // Show the rows straight away with dashes, then fill them from mpv: the window
                                         // is a menu and would otherwise appear empty for a frame.
@@ -565,12 +687,147 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                     }
                 }
             }
+            PlayerMenu.SUBTITLES -> {
+                PlayerMenuWindow(canvas, anchor, 300.dp,
+                    ((mpv.subtitles.size + 4) * PlayerMenuRowHeight.value + 12).coerceAtMost(420f).dp, close) {
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        item {
+                            PlayerMenuRow(AndroidStrings["video_subtitle_online_search"], false, "video-subtitle-online-search") {
+                                close()
+                                menu = PlayerMenu.ONLINE_SUBTITLES to anchor
+                            }
+                        }
+                        item {
+                            PlayerMenuRow(AndroidStrings["video_subtitle_pick_local"], false, "video-subtitle-import-local") {
+                                close()
+                                subtitleImportJob?.cancel()
+                                subtitleImportJob = scope.launch(start = CoroutineStart.LAZY) {
+                                    try {
+                                        val file = DesktopFileDialogs.openFile(AndroidStrings["video_subtitle_pick_local"],
+                                            "srt", "vtt", "ass", "ssa") ?: return@launch
+                                        if (!isCurrentSubtitleMedia()) return@launch
+                                        val raw = withContext(Dispatchers.IO) { readDesktopLocalSubtitleRaw(file.toPath()) }
+                                        if (!isCurrentSubtitleMedia()) return@launch
+                                        val asset = try {
+                                            withContext(Dispatchers.IO) { DesktopValidatedSubtitle.decode(raw) }
+                                        } catch (error: SubtitleProviderException) {
+                                            if (error.reason != SubtitleProviderFailure.ENCODING_REQUIRED) throw error
+                                            if (isCurrentSubtitleMedia()) {
+                                                pendingSubtitleEncoding = raw
+                                                subtitleEncodingMessage = null
+                                                menu = PlayerMenu.SUBTITLE_ENCODING to anchor
+                                            }
+                                            return@launch
+                                        }
+                                        if (!loadLocalSubtitle(asset, asset.originalName, null) && isCurrentSubtitleMedia()) {
+                                            subtitleNotice = AndroidStrings["video_subtitle_load_failed"]
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        if (isCurrentSubtitleMedia()) subtitleNotice = AndroidStrings["video_subtitle_load_failed"]
+                                    }
+                                }
+                                subtitleImportJob?.start()
+                            }
+                        }
+                        item {
+                            PlayerMenuRow(AndroidStrings["video_subtitle_timing"], false, "video-subtitle-timing") {
+                                close()
+                                menu = PlayerMenu.SUBTITLE_TIMING to anchor
+                            }
+                        }
+                        item {
+                            PlayerMenuRow(AndroidStrings["video_subtitle_off"], mpv.subtitles.none { it.selected },
+                                "video-subtitles:0") { close(); control { it.selectSubtitle(null, video.generation) } }
+                        }
+                        itemsIndexed(mpv.subtitles) { index, track ->
+                            PlayerMenuRow(track.label, track.selected, "video-subtitles:" + (index + 1)) {
+                                close()
+                                control { it.selectSubtitle(track.id, video.generation) }
+                            }
+                        }
+                    }
+                }
+            }
+            PlayerMenu.SUBTITLE_ENCODING -> {
+                val raw = pendingSubtitleEncoding
+                val dismiss = {
+                    pendingSubtitleEncoding = null
+                    subtitleEncodingMessage = null
+                    subtitleImportJob?.cancel()
+                    close()
+                }
+                if (raw != null) PlayerMenuWindow(canvas, anchor, 360.dp, 420.dp, dismiss, dismissOnFocusLoss = false) {
+                    CompositionLocalProvider(LocalUiStrings provides DesktopUiStrings) {
+                        OnlineSubtitleEncodingPanel(
+                            onChoose = { encoding ->
+                                if (!subtitleEncodingBusy && isCurrentSubtitleMedia()) {
+                                    subtitleEncodingBusy = true
+                                    subtitleEncodingMessage = null
+                                    subtitleImportJob?.cancel()
+                                    subtitleImportJob = scope.launch(start = CoroutineStart.LAZY) {
+                                        try {
+                                            val asset = withContext(Dispatchers.IO) { DesktopValidatedSubtitle.decode(raw, encoding) }
+                                            ensureActive()
+                                            if (pendingSubtitleEncoding !== raw || !isCurrentSubtitleMedia()) return@launch
+                                            if (loadLocalSubtitle(asset, asset.originalName, null)) {
+                                                pendingSubtitleEncoding = null
+                                                subtitleEncodingMessage = null
+                                                close()
+                                            } else subtitleEncodingMessage = AndroidStrings["video_subtitle_load_failed"]
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            if (pendingSubtitleEncoding === raw) subtitleEncodingMessage =
+                                                AndroidStrings["video_subtitle_load_failed"]
+                                        } finally { subtitleEncodingBusy = false }
+                                    }
+                                    subtitleImportJob?.start()
+                                }
+                            },
+                            onCancel = dismiss,
+                            modifier = Modifier.fillMaxSize(),
+                            busy = subtitleEncodingBusy,
+                            message = subtitleEncodingMessage,
+                        )
+                    }
+                }
+            }
+            PlayerMenu.SUBTITLE_TIMING -> {
+                val selectedId = mpv.subtitles.firstOrNull { it.selected }?.id
+                val track = selectedId?.let(timedSubtitles::get)
+                PlayerMenuWindow(canvas, anchor, 360.dp, if (track == null) 140.dp else 410.dp, close,
+                    dismissOnFocusLoss = false) {
+                    CompositionLocalProvider(LocalUiStrings provides DesktopUiStrings) {
+                        OnlineSubtitleTimingPanel(
+                            offsetMillis = mpv.subtitleDelayMillis.takeIf { track != null },
+                            busy = subtitleTimingBusy,
+                            onAdjust = { delta ->
+                                if (track != null && selectedId != null) adjustSubtitleTiming(selectedId, track, delta)
+                            },
+                            onSaveOriginal = { if (track != null) saveTimedSubtitle(track, false, 0L) },
+                            onSaveAdjusted = {
+                                if (track != null) saveTimedSubtitle(track, true, mpv.subtitleDelayMillis)
+                            },
+                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                        )
+                    }
+                }
+            }
+            PlayerMenu.ONLINE_SUBTITLES -> {
+                PlayerMenuWindow(canvas, anchor, 520.dp, 640.dp, close, dismissOnFocusLoss = false) {
+                    DesktopOnlineSubtitleMenu(controller, state.content, video.chapter,
+                        onLoad = { asset, candidate ->
+                            loadLocalSubtitle(asset, subtitleProviderDisplayName(candidate.provider) + " · " + asset.originalName,
+                                candidate.language)
+                        }, isCurrent = ::isCurrentSubtitleMedia, onDismiss = close)
+                }
+            }
             else -> {
                 val entries = when (kind) {
                     PlayerMenu.QUALITY -> video.streams.indices.map { video.label(it) to (it == video.selected) }
                     PlayerMenu.SPEED -> Speeds.map { "${trimSpeed(it)}x" to (it == mpv.speed) }
-                    PlayerMenu.SUBTITLES -> listOf(desktopText("common.close") to mpv.subtitles.none { it.selected }) +
-                        mpv.subtitles.map { it.label to it.selected }
                     else -> mpv.audio.map { it.label to it.selected }
                 }
                 PlayerMenuWindow(canvas, anchor, 240.dp,
@@ -582,9 +839,6 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                                 when (kind) {
                                     PlayerMenu.QUALITY -> controller.selectVideoStream(index)
                                     PlayerMenu.SPEED -> control { it.setSpeed(Speeds[index]) }
-                                    PlayerMenu.SUBTITLES -> control {
-                                        it.selectSubtitle(if (index == 0) null else mpv.subtitles[index - 1].id)
-                                    }
                                     else -> control { it.selectAudio(mpv.audio[index].id) }
                                 }
                             }
@@ -624,7 +878,8 @@ private fun EpisodeList(controller: DesktopController, state: DesktopAppState, v
 
 /** The player's menus, each opened from its button at an anchor on screen. */
 private enum class PlayerMenu(val tag: String) {
-    QUALITY("video-quality"), SPEED("video-speed"), SUBTITLES("video-subtitles"), AUDIO("video-audio"),
+    QUALITY("video-quality"), SPEED("video-speed"), SUBTITLES("video-subtitles"), ONLINE_SUBTITLES("video-online-subtitles"),
+    SUBTITLE_ENCODING("video-subtitle-encoding"), SUBTITLE_TIMING("video-subtitle-timing"), AUDIO("video-audio"),
     ENHANCEMENT("video-enhancement"), MORE("video-more"), DIAGNOSTICS("video-diagnostics"),
 }
 
@@ -773,7 +1028,7 @@ private fun Modifier.screenAnchor(host: java.awt.Component, onAnchor: (Rect) -> 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun PlayerMenuWindow(host: java.awt.Component, anchor: Rect, width: Dp, height: Dp, onDismiss: () -> Unit,
-    content: @Composable () -> Unit) {
+    dismissOnFocusLoss: Boolean = true, content: @Composable () -> Unit) {
     val dismiss by rememberUpdatedState(onDismiss)
     val body by rememberUpdatedState(content)
     DisposableEffect(host) {
@@ -783,9 +1038,9 @@ private fun PlayerMenuWindow(host: java.awt.Component, anchor: Rect, width: Dp, 
             return@DisposableEffect onDispose { }
         }
         openPlayerMenus.value++
-        val w = width.value.roundToInt()
-        val h = height.value.roundToInt()
         val screen = owner.graphicsConfiguration.bounds
+        val w = width.value.roundToInt().coerceIn(1, screen.width.coerceAtLeast(1))
+        val h = height.value.roundToInt().coerceIn(1, screen.height.coerceAtLeast(1))
         // Right-aligned with its button; above it (the bar sits under the picture), below when there is no room.
         val x = (anchor.right - w).roundToInt()
         val above = anchor.top - h - 6
@@ -802,7 +1057,7 @@ private fun PlayerMenuWindow(host: java.awt.Component, anchor: Rect, width: Dp, 
                     .padding(vertical = 6.dp)) { body() }
             }
         }
-        dialog.addWindowFocusListener(object : java.awt.event.WindowAdapter() {
+        if (dismissOnFocusLoss) dialog.addWindowFocusListener(object : java.awt.event.WindowAdapter() {
             override fun windowLostFocus(event: java.awt.event.WindowEvent) = dismiss()
         })
         dialog.isVisible = true

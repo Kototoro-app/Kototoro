@@ -2865,6 +2865,11 @@
     <string name="video_download_size_unknown">大小未知</string>
     <string name="video_download_size_estimated">预计大小：%1$s</string>
     <string name="video_download_external_subtitles">下载外置字幕</string>
+    <string name="external_download">外部应用</string>
+    <string name="external_download_note">外部应用：只分享视频链接、标题和文件名，不会传出 Cookie 或登录信息；字幕和下载进度不在此处管理。</string>
+    <string name="external_download_fallback">没有应用能安全接收此视频流，已改用内置下载器。</string>
+    <string name="external_download_preferred">首选外部下载器</string>
+    <string name="external_download_preferred_summary">下载单集时点「外部应用」会打开它；默认仍使用内置下载器。</string>
     <string name="video_quality_line">线路%1$d</string>
     <string name="video_reload">重载</string>
     <string name="video_renderer_auto">自动（GPU）</string>
@@ -4090,6 +4095,8 @@
     <string name="migration_migrating">迁移中…</string>
     <string name="migration_run_in_background">在后台继续</string>
     <string name="migration_result">完成：成功 %1$d 个，失败 %2$d 个</string>
+    <string name="migration_follow_up_warning">%1$d 项本地迁移已完成，但追踪服务或更新刷新失败。无需重新迁移。</string>
+    <string name="migration_follow_up_failed">迁移已完成，但追踪服务或更新刷新失败，无需重新迁移。</string>
     <string name="migration_exit_title">放弃此次迁移？</string>
     <string name="migration_exit_message">匹配结果将会丢失。</string>
     <string name="migration_abandon">放弃</string>

@@ -52,6 +52,7 @@ data class HistoryCardRow(
     @ColumnInfo(name = "read_chapter_name") val readChapterName: String? = null,
     @ColumnInfo(name = "read_chapter_number") val readChapterNumber: Float? = null,
     @ColumnInfo(name = "read_chapter_volume") val readChapterVolume: Int? = null,
+    @ColumnInfo(name = "metadata_tracking_title_variants") val metadataTrackingTitleVariants: String? = null,
 )
 
 /** Tag facet of a history manga — the Tag quick filter's key (title + key). */

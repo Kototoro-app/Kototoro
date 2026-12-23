@@ -1,0 +1,6 @@
+<resources>
+    <string name="reader_ocr_quality">دقة التعرّف على النص</string>
+    <string name="reader_ocr_fast">سريع</string>
+    <string name="reader_ocr_balanced">متوازن</string>
+    <string name="reader_ocr_detailed">نص صغير</string>
+</resources>

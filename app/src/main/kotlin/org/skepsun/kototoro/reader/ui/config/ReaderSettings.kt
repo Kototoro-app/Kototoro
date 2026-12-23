@@ -19,11 +19,14 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.core.parser.ContentDataRepository
+import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
+import org.skepsun.kototoro.reader.translate.domain.readerRenderSignature
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
+import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.MediatorStateFlow
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
 import org.skepsun.kototoro.reader.domain.ReaderColorFilter
@@ -80,6 +83,10 @@ data class ReaderSettings(
     val translationPaddleClsModelVersion: String,
     val translationPaddleClsModelSha256: String,
     val translationOnnxModelId: String,
+    val translationPipelineMode: ReaderTranslationPipelineMode = ReaderTranslationPipelineMode.TWO_STAGE,
+    val translationE2eApiProviderPreset: String = "GEMINI",
+    val translationE2eApiEndpoint: String = "",
+    val translationE2eApiModel: String = "gemini-2.0-flash",
     val isSuperResolutionEnabled: Boolean,
     val superResolutionEngine: String,
     val superResolutionAnime4kMode: String,
@@ -122,7 +129,7 @@ data class ReaderSettings(
         translationBubbleGroupingTuning = settings.readerTranslationBubbleGroupingTuning,
         isTranslationBubbleGroupingEnabled = settings.isReaderTranslationBubbleGroupingEnabled,
         translationOverlayCompactness = settings.readerTranslationOverlayCompactness,
-        translationRenderStyle = settings.readerTranslationRenderStyle,
+        translationRenderStyle = settings.readerRenderSignature,
         translationPaddleModelPath = settings.readerTranslationPaddleModelPath,
         translationPaddleOfficialModelId = settings.readerTranslationPaddleOfficialModelId,
         translationPaddleDetModelId = settings.readerTranslationPaddleDetModelId,
@@ -145,6 +152,10 @@ data class ReaderSettings(
         translationPaddleClsModelVersion = settings.readerTranslationPaddleClsModelVersion,
         translationPaddleClsModelSha256 = settings.readerTranslationPaddleClsModelSha256,
         translationOnnxModelId = settings.readerTranslationOnnxModelId,
+        translationPipelineMode = settings.readerTranslationPipelineMode,
+        translationE2eApiProviderPreset = settings.readerE2eApiProviderPreset,
+        translationE2eApiEndpoint = settings.readerE2eApiEndpoint,
+        translationE2eApiModel = settings.readerE2eApiModel,
         isSuperResolutionEnabled = settings.isReaderSuperResolutionEnabled,
         superResolutionEngine = settings.readerSuperResolutionEngine,
         superResolutionAnime4kMode = settings.readerSuperResolutionAnime4kMode,
@@ -246,74 +257,90 @@ data class ReaderSettings(
         append(isTranslationShowTranslated)
     }
 
-    fun translationContentSignature(): String = buildString {
-        append(isTranslationEnabled)
-        append('|')
-        append(translationSourceLanguage)
-        append('|')
-        append(translationTargetLanguage)
-        append('|')
-        append(translationOcrEngine.name)
-        append('|')
-        append(translationMode.name)
-        append('|')
-        append(translationApiProviderPreset)
-        append('|')
-        append(translationApiEndpoint)
-        append('|')
-        append(translationApiModel)
-        append('|')
-        append(translationBubbleGroupingTuning)
-        append('|')
-        append(isTranslationBubbleGroupingEnabled)
-        append('|')
-        append(translationOverlayCompactness)
-        append('|')
-        append(translationRenderStyle)
-        append('|')
-        append(translationPaddleModelPath)
-        append('|')
-        append(translationPaddleOfficialModelId)
-        append('|')
-        append(translationPaddleDetModelId)
-        append('|')
-        append(translationOcrDetectionMaxSide)
-        append('|')
-        append(translationOcrDetectionThreshold)
-        append('|')
-        append(translationOcrMinBoxSize)
-        append('|')
-        append(translationOcrRecognitionThreshold)
-        append('|')
-        append(translationOcrRecognitionMaxWidth)
-        append('|')
-        append(translationOcrRecognitionBatchSize)
-        append('|')
-        append(translationPaddleModelUrl)
-        append('|')
-        append(translationPaddleModelVersion)
-        append('|')
-        append(translationPaddleModelSha256)
-        append('|')
-        append(translationPaddleDetModelUrl)
-        append('|')
-        append(translationPaddleDetModelVersion)
-        append('|')
-        append(translationPaddleDetModelSha256)
-        append('|')
-        append(translationPaddleRecModelUrl)
-        append('|')
-        append(translationPaddleRecModelVersion)
-        append('|')
-        append(translationPaddleRecModelSha256)
-        append('|')
-        append(translationPaddleClsModelUrl)
-        append('|')
-        append(translationPaddleClsModelVersion)
-        append('|')
-        append(translationPaddleClsModelSha256)
-        append('|')
-        append(translationOnnxModelId)
+    fun translationContentSignature(): String {
+        val backend = resolveEffectiveTranslationBackend(
+            pipelineMode = translationPipelineMode,
+            mode = translationMode,
+            onnxModelId = translationOnnxModelId,
+            apiProviderPreset = translationApiProviderPreset,
+            apiEndpoint = translationApiEndpoint,
+            apiModel = translationApiModel,
+            e2eApiProviderPreset = translationE2eApiProviderPreset,
+            e2eApiEndpoint = translationE2eApiEndpoint,
+            e2eApiModel = translationE2eApiModel,
+        )
+        val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
+        return buildString {
+            append(isTranslationEnabled)
+            append('|')
+            append(translationSourceLanguage)
+            append('|')
+            append(translationTargetLanguage)
+            append('|')
+            append(backend.pipelineMode.name)
+            append('|')
+            append(if (usesOcr) translationOcrEngine.name else "")
+            append('|')
+            append(backend.modeName)
+            append('|')
+            append(backend.apiProviderPreset)
+            append('|')
+            append(backend.apiEndpoint)
+            append('|')
+            append(backend.apiModel)
+            append('|')
+            append(if (usesOcr) translationBubbleGroupingTuning else "")
+            append('|')
+            append(if (usesOcr) isTranslationBubbleGroupingEnabled else false)
+            append('|')
+            append(translationOverlayCompactness)
+            append('|')
+            append(translationRenderStyle)
+            append('|')
+            append(if (usesOcr) translationPaddleModelPath else "")
+            append('|')
+            append(if (usesOcr) translationPaddleOfficialModelId else "")
+            append('|')
+            append(if (usesOcr) translationPaddleDetModelId else "")
+            append('|')
+            append(if (usesOcr) translationOcrDetectionMaxSide else 0)
+            append('|')
+            append(if (usesOcr) translationOcrDetectionThreshold else 0f)
+            append('|')
+            append(if (usesOcr) translationOcrMinBoxSize else 0)
+            append('|')
+            append(if (usesOcr) translationOcrRecognitionThreshold else 0f)
+            append('|')
+            append(if (usesOcr) translationOcrRecognitionMaxWidth else 0)
+            append('|')
+            append(if (usesOcr) translationOcrRecognitionBatchSize else 0)
+            append('|')
+            append(if (usesOcr) translationPaddleModelUrl else "")
+            append('|')
+            append(if (usesOcr) translationPaddleModelVersion else "")
+            append('|')
+            append(if (usesOcr) translationPaddleModelSha256 else "")
+            append('|')
+            append(if (usesOcr) translationPaddleDetModelUrl else "")
+            append('|')
+            append(if (usesOcr) translationPaddleDetModelVersion else "")
+            append('|')
+            append(if (usesOcr) translationPaddleDetModelSha256 else "")
+            append('|')
+            append(if (usesOcr) translationPaddleRecModelUrl else "")
+            append('|')
+            append(if (usesOcr) translationPaddleRecModelVersion else "")
+            append('|')
+            append(if (usesOcr) translationPaddleRecModelSha256 else "")
+            append('|')
+            append(if (usesOcr) translationPaddleClsModelUrl else "")
+            append('|')
+            append(if (usesOcr) translationPaddleClsModelVersion else "")
+            append('|')
+            append(if (usesOcr) translationPaddleClsModelSha256 else "")
+            append('|')
+            append(backend.onnxModelId)
+        }
     }
 
     class Producer @AssistedInject constructor(
@@ -344,15 +371,24 @@ data class ReaderSettings(
             AppSettings.KEY_READER_CROP,
             AppSettings.KEY_READER_DOUBLE_COVER_PAGE,
             AppSettings.KEY_READER_TRANSLATION_ENABLED,
+            AppSettings.KEY_READER_TRANSLATION_RENDER_STYLE,
+            org.skepsun.kototoro.reader.translate.domain.ReaderLettering.KEY,
             AppSettings.KEY_READER_TRANSLATION_SHOW_TRANSLATED,
             AppSettings.KEY_READER_TRANSLATION_SOURCE_LANG,
             AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
             AppSettings.KEY_READER_TRANSLATION_OCR_ENGINE,
+            AppSettings.KEY_READER_TRANSLATION_OCR_MODE,
+            AppSettings.KEY_READER_TRANSLATION_OCR_QUALITY,
+            AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID,
             AppSettings.KEY_READER_TRANSLATION_MODE,
+            AppSettings.KEY_READER_TRANSLATION_PIPELINE_MODE,
             AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET,
             AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT,
-            AppSettings.KEY_READER_TRANSLATION_API_KEY,
             AppSettings.KEY_READER_TRANSLATION_API_MODEL,
+            AppSettings.KEY_READER_E2E_API_PROVIDER_PRESET,
+            AppSettings.KEY_READER_E2E_API_ENDPOINT,
+            AppSettings.KEY_READER_E2E_API_MODEL,
+            AppSettings.KEY_READER_TRANSLATION_BUBBLE_GROUPING_ENABLED,
             AppSettings.KEY_READER_TRANSLATION_BUBBLE_GROUPING_TUNING,
             AppSettings.KEY_READER_TRANSLATION_OVERLAY_COMPACTNESS,
             AppSettings.KEY_READER_TRANSLATION_PADDLE_MODEL_PATH,

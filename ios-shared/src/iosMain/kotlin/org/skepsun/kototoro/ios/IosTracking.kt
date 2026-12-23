@@ -65,7 +65,8 @@ class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate, val 
     val siteTitle = trackingSiteTitle(candidate.item.service)
     val title = candidate.work.title
     val source = candidate.work.source
-    val remoteTitle = candidate.item.title
+    val remoteTitle = iosDisplayTrackerTitle(candidate.item.title,
+        org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(candidate.item.titleVariantsJson))
     val remoteId = candidate.item.remoteId.toString()
 }
 
@@ -232,6 +233,16 @@ object IosTrackingDiscovery {
             }
 }
 
+internal fun iosTrackerAppLanguage(): String = platform.Foundation.NSBundle.mainBundle.preferredLocalizations.firstOrNull() as? String ?: ""
+
+internal fun iosTrackerRequestLanguage(): String? = org.skepsun.kototoro.tracking.domain.trackerRequestLanguage(
+    NSUserDefaults.standardUserDefaults.stringForKey("tracker_title_language"), iosTrackerAppLanguage())
+
+internal fun iosDisplayTrackerTitle(title: String, variants: Map<String, String>): String =
+    org.skepsun.kototoro.tracking.domain.trackingDisplayTitle(title, variants,
+        platform.Foundation.NSUserDefaults.standardUserDefaults.stringForKey("tracker_title_language"),
+        iosTrackerAppLanguage())
+
 class IosTrackingItem internal constructor(
     internal val value: TrackingMetadata,
     internal val detailed: Boolean = false,
@@ -240,7 +251,9 @@ class IosTrackingItem internal constructor(
     val service: Int get() = value.service
     val remoteId: String get() = value.remoteId.toString()
     val siteTitle: String get() = trackingSiteTitle(service)
-    val title: String get() = value.title
+    val title: String get() = iosDisplayTrackerTitle(value.title, value.titleVariants)
+    val canonicalTitle: String get() = value.title
+    val matchingTitles: List<String> get() = value.matchingTitles
     val alternateTitles: List<String> get() = value.alternateTitles.filter { it != title }.distinct()
     val coverUrl: String? get() = value.coverUrl
     val summary: String? get() = value.description
@@ -288,6 +301,7 @@ private data class CachedTrackingItem(
     val seriesId: Long? = null,
     val logoUrl: String? = null,
     val detailed: Boolean = false,
+    val titleVariants: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -323,6 +337,7 @@ private fun IosTrackingItem.toCached() = CachedTrackingItem(
     seriesId = value.seriesId,
     logoUrl = value.logoUrl,
     detailed = detailed,
+    titleVariants = value.titleVariants,
 )
 
 private fun CachedTrackingItem.toIosItem() = IosTrackingItem(
@@ -345,6 +360,7 @@ private fun CachedTrackingItem.toIosItem() = IosTrackingItem(
         releaseDate = releaseDate,
         seriesId = seriesId,
         logoUrl = logoUrl,
+        titleVariants = titleVariants,
     ),
     detailed = detailed,
 )
@@ -843,6 +859,7 @@ class IosTracking internal constructor(
                 client,
                 ids,
                 NSUserDefaults.standardUserDefaults.stringForKey("tracking.bangumi.apiBase") ?: "https://api.bgm.tv",
+                titleLanguage = ::iosTrackerRequestLanguage,
             )
         }
     }
@@ -855,6 +872,7 @@ internal fun TrackingMetadata.toEntity(): TrackingSiteItemEntity {
         remoteId = remoteId,
         title = title,
         altTitles = encodeTrackingStrings(alternateTitles),
+        titleVariantsJson = org.skepsun.kototoro.tracking.domain.encodeTrackerTitles(titleVariants),
         primaryTitle = null,
         secondaryTitle = null,
         rating = score,
@@ -887,4 +905,4 @@ private fun TrackingSiteItemEntity.toMetadata(kind: String) = TrackingMetadata(s
         9 -> if (remoteId and 1L == 1L) "tv" else "movie"
         10 -> if (kind != "VIDEO" || siteUrl?.contains("book.douban.com") == true) "book" else "movie"
         else -> null
-    })
+    }, titleVariants = org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(titleVariantsJson))

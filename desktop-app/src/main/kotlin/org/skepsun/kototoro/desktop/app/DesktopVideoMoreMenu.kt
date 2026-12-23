@@ -11,7 +11,7 @@ import org.skepsun.kototoro.video.ui.compose.orderVideoPlayerMoreItems
  */
 internal enum class DesktopPlayerMoreItem { ENHANCEMENT, QUALITY, SPEED, AUDIO, SUBTITLES, PLAYBACK_INFO }
 
-/** What the playing video can actually do; the menu shows an entry only for a capability that exists. */
+/** Native track choices plus viewer-owned actions available even if the source supplies no subtitle tracks. */
 internal data class DesktopPlayerMoreCapabilities(
     val streamCount: Int = 1,
     val audioTrackCount: Int = 1,
@@ -19,7 +19,6 @@ internal data class DesktopPlayerMoreCapabilities(
 ) {
     val hasQualityChoice: Boolean get() = streamCount > 1
     val hasAudioChoice: Boolean get() = audioTrackCount > 1
-    val hasSubtitleChoice: Boolean get() = subtitleTrackCount > 0
 }
 
 /**
@@ -38,7 +37,7 @@ internal fun desktopPlayerMoreItems(capabilities: DesktopPlayerMoreCapabilities)
             if (capabilities.hasQualityChoice) add(DesktopPlayerMoreItem.QUALITY)
             add(DesktopPlayerMoreItem.SPEED)
             if (capabilities.hasAudioChoice) add(DesktopPlayerMoreItem.AUDIO)
-            if (capabilities.hasSubtitleChoice) add(DesktopPlayerMoreItem.SUBTITLES)
+            add(DesktopPlayerMoreItem.SUBTITLES)
         },
         ::desktopPlayerMoreSection,
     )

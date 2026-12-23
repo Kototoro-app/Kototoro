@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.mal.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import android.util.Base64
 import androidx.room.withTransaction
@@ -341,7 +343,7 @@ class MALRepository @Inject constructor(
         val url = BASE_API_URL.toHttpUrl().newBuilder()
             .addPathSegment(ANIME_ENDPOINT)
             .addPathSegment(id.toString())
-            .addQueryParameter("fields", "synopsis,genres,mean,num_episodes,rank,start_season,status,media_type")
+            .addQueryParameter("fields", "alternative_titles,synopsis,genres,mean,num_episodes,rank,start_season,status,media_type")
             .build()
         val request = Request.Builder().url(url)
             .header("X-MAL-CLIENT-ID", clientId)
@@ -593,7 +595,7 @@ class MALRepository @Inject constructor(
             .addPathSegment("users")
             .addPathSegment("@me")
             .addPathSegment("${endpoint}list")
-            .addQueryParameter("fields", "main_picture,list_status{status,score,${readProgressField(endpoint)},comments}")
+            .addQueryParameter("fields", "main_picture,alternative_titles,list_status{status,score,${readProgressField(endpoint)},comments}")
             .addQueryParameter("limit", "1000")
             .addQueryParameter("nsfw", "true")
             .build()
@@ -632,6 +634,7 @@ class MALRepository @Inject constructor(
                         comment = listStatus.optString("comments", ""),
                         rating = (listStatus.optDouble("score", 0.0).toFloat() / 10f).coerceIn(0f, 1f),
                         mediaType = endpoint,
+                        remoteTitleVariantsJson = node.accountTitleVariants(3),
                         remoteTitle = node.getStringOrNull("title"),
                         remoteCoverUrl = node.optJSONObject("main_picture")?.let {
                             it.getStringOrNull("large") ?: it.getStringOrNull("medium")
@@ -758,9 +761,9 @@ class MALRepository @Inject constructor(
 
     private fun detailFields(endpoint: String): String {
         return if (endpoint == ANIME_ENDPOINT) {
-            "synopsis,genres,mean,num_episodes,rank,start_season,status,media_type"
+            "alternative_titles,synopsis,genres,mean,num_episodes,rank,start_season,status,media_type"
         } else {
-            "synopsis,genres,mean,num_chapters,rank,start_date,status,media_type,authors"
+            "alternative_titles,synopsis,genres,mean,num_chapters,rank,start_date,status,media_type,authors"
         }
     }
 
@@ -1306,6 +1309,7 @@ class MALRepository @Inject constructor(
         ).joinToString(" · ").ifBlank { null }
         val score = node.optDouble("mean").takeIf { !it.isNaN() && it > 0.0 }?.toFloat()
         return ScrobblerContent(
+            titleVariants = node.workTitleVariants(3),
             id = id,
             name = title,
             altName = originalTitle,
@@ -1425,6 +1429,7 @@ class MALRepository @Inject constructor(
             }
         }
         return ScrobblerContentInfo(
+            titleVariants = json.workTitleVariants(3),
             id = json.getLong("id"),
             name = json.getString("title"),
             cover = json.optJSONObject("main_picture")?.getStringOrNull("large") ?: "",
@@ -1452,6 +1457,7 @@ class MALRepository @Inject constructor(
         supplemental: MalSupplementalContent,
     ): ScrobblerContentInfo {
         return ScrobblerContentInfo(
+            titleVariants = titleVariants,
             id = id,
             name = name,
             cover = cover,

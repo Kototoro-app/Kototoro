@@ -58,11 +58,12 @@ struct TrackingSectionRequest: Hashable {
     let format: String?
     /// Where the site is reached (the custom Bangumi endpoint), so a changed endpoint does not reuse old pages.
     let endpoint: String
+    let titleLocale: String
 
     /// The request of [section] for [day] (dated sections) or today, the [season] of a season section (its initial one
     /// when nil) and the chosen [option] of a genre, status or format section.
     init(section: IosTrackingDiscoverySection, mediaKind: String, day: Date, today: Date, season: String?,
-         option: String?, endpoint: String) {
+         option: String?, endpoint: String, titleLocale: String = "") {
         service = Int(section.service)
         self.mediaKind = mediaKind
         sectionId = section.id
@@ -83,6 +84,7 @@ struct TrackingSectionRequest: Hashable {
         status = section.parameter == "STATUS" ? option : nil
         format = section.parameter == "FORMAT" ? option : nil
         self.endpoint = endpoint
+        self.titleLocale = section.service == 9 ? titleLocale : ""
     }
 
     func query(page: Int) -> IosTrackingQuery {
@@ -92,7 +94,7 @@ struct TrackingSectionRequest: Hashable {
 
     var requestKey: String {
         [String(service), mediaKind, sectionId, date, "\(dayStart)-\(dayEnd)", String(weekday), season ?? "",
-         genre ?? "", status ?? "", format ?? "", endpoint].joined(separator: "|")
+         genre ?? "", status ?? "", format ?? "", endpoint].joined(separator: "|") + (titleLocale.isEmpty ? "" : "|" + titleLocale)
     }
 
     func cacheKey(page: Int) -> String {
@@ -444,6 +446,7 @@ struct TrackingDiscoveryView: View {
     private let initialOption: String?
 
     @Environment(LibraryModel.self) private var library
+    @AppStorage("tracker_title_language") private var trackerTitleLanguage = "default"
     @AppStorage("tracking.bangumi.apiBase") private var bangumiApiBase = "https://api.bgm.tv"
     @AppStorage("browse.home.tmdbAnime") private var tmdbAnime = false
     // The display mode of the former website charts page, kept so the reader's choice carries over.
@@ -583,7 +586,9 @@ struct TrackingDiscoveryView: View {
         let day = section.isSchedule ? selectedDay : min(selectedDay, today)
         return TrackingSectionRequest(section: section, mediaKind: mediaKind, day: day, today: today,
                                       season: section.parameter == "SEASON" ? season(of: section) : nil,
-                                      option: option(of: section), endpoint: bangumiApiBase)
+                                      option: option(of: section), endpoint: bangumiApiBase,
+                                      titleLocale: ["system", "en", "zh"].contains(trackerTitleLanguage)
+                                        ? trackerTitleLanguage + ":" + (Bundle.main.preferredLocalizations.first ?? "") : "")
     }
 
     // MARK: Body

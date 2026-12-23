@@ -2,8 +2,10 @@ package org.skepsun.kototoro.desktop.player
 
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -50,6 +52,127 @@ class MpvPlayerTest {
             .put("data".toByteArray()).putInt(samples * 2)
         repeat(samples) { buffer.putShort((Math.sin(2 * Math.PI * 440 * it / rate) * 8000).toInt().toShort()) }
         return Files.write(directory.resolve("clip.wav"), buffer.array())
+    }
+
+    @Test
+    fun localSubtitlePreservesPlaybackAndRejectsStaleToken() {
+        val clip = audioClip(30)
+        val subtitle = Files.writeString(directory.resolve("local.srt"),
+            "1\n00:00:01,000 --> 00:00:29,000\nTest subtitle\n")
+        MpvPlayer(library()).use { player ->
+            player.load(MpvStream(clip.toString()), token = 123L)
+            waitFor(message = { "not loaded" }) { player.state.value.loaded && !player.state.value.loading }
+            player.setSpeed(1.5)
+            waitFor(message = { "speed ignored" }) { player.state.value.speed == 1.5 }
+            player.setPaused(true)
+            waitFor(message = { "pause ignored" }) { player.state.value.paused }
+            player.seek(5.0)
+            waitFor(message = { "seek ignored: " + player.state.value }) {
+                player.state.value.position in 4.0..6.0
+            }
+            // Seeking and changing speed can reposition the audio device clock by one buffer.
+            // Let it settle before measuring subtitle attachment itself.
+            Thread.sleep(600)
+            val before = player.state.value.position
+            val entry = player.property("playlist/0/id")
+            assertTrue(player.addLocalSubtitle(subtitle, 123L, "Online EN", "en"))
+            waitFor(message = { "subtitle absent: " + player.state.value }) {
+                player.state.value.subtitles.any { it.label.contains("Online EN") }
+            }
+            assertTrue(player.state.value.paused)
+            assertEquals(before, player.state.value.position, .25)
+            assertEquals(entry, player.property("playlist/0/id"))
+            assertEquals(1.5, player.state.value.speed)
+            player.load(MpvStream(clip.toString()), token = 124L)
+            assertFalse(player.addLocalSubtitle(subtitle, 123L, "Stale"))
+            waitFor(message = { "replacement not loaded" }) { player.state.value.loaded && !player.state.value.loading }
+            assertFalse(player.addLocalSubtitle(subtitle, 123L, "Stale"))
+            assertFalse(player.state.value.subtitles.any { it.label.contains("Stale") })
+        }
+    }
+
+    @Test
+    fun subtitleTimingUpdatesActualCueTimeAndIsIsolatedByTrackAndMedia() {
+        // A seekable synthetic Y4M video provides an actual subtitle clock without ffmpeg or a display.
+        val clip = directory.resolve("timing.y4m")
+        Files.newOutputStream(clip).use { output ->
+            output.write("YUV4MPEG2 W96 H64 F10:1 Ip A1:1 C420jpeg\n".toByteArray())
+            val frame = ByteArray(96 * 64 + 96 * 64 / 2) { 128.toByte() }
+            repeat(100) { output.write("FRAME\n".toByteArray()); output.write(frame) }
+        }
+        val first = Files.writeString(directory.resolve("first.srt"),
+            "1\n00:00:01,000 --> 00:00:02,000\nTimed cue\n")
+        val second = Files.writeString(directory.resolve("second.ass"), """
+            [Script Info]
+            ScriptType: v4.00+
+            PlayResX: 96
+            PlayResY: 64
+            [V4+ Styles]
+            Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+            Style: Default,Arial,12,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,ASS cue
+        """.trimIndent())
+        MpvPlayer(library(), options = mapOf("pause" to "yes", "keep-open" to "yes")).use { player ->
+            player.load(MpvStream(clip.toString()), token = 51L)
+            waitFor(message = { "initial load failed: " + player.state.value }) { player.state.value.loaded && !player.state.value.loading }
+            player.setSpeed(1.5)
+            player.setPaused(true)
+            waitFor(message = { "pause/speed not set" }) { player.state.value.paused && player.state.value.speed == 1.5 }
+            val firstId = requireNotNull(player.addLocalSubtitleTrack(first, 51L, "First"))
+            fun seekCue(time: Double, expected: String?) {
+                player.command("seek", time.toString(), "absolute+exact")
+                waitFor(message = { "seek failed " + player.state.value }) { kotlin.math.abs(player.state.value.position - time) <= .15 }
+                waitFor(4_000, message = { "cue at $time: " + player.property("sub-text") }) {
+                    val actual = player.property("sub-text").orEmpty()
+                    if (expected == null) actual.isBlank() else expected in actual
+                }
+            }
+            seekCue(1.5, "Timed cue")
+            val entry = player.property("playlist/0/id")
+            val held = player.state.value.position
+            assertEquals(500L, player.adjustSubtitleDelay(51L, firstId, 500L))
+            assertEquals(1000L, player.adjustSubtitleDelay(51L, firstId, 500L))
+            assertEquals(1.0, player.property("sub-delay")!!.toDouble(), .01)
+            assertEquals(entry, player.property("playlist/0/id"))
+            assertTrue(player.state.value.paused)
+            assertEquals(held, player.state.value.position, .15)
+            assertEquals(1.5, player.state.value.speed)
+            seekCue(1.5, null)
+            seekCue(2.5, "Timed cue")
+            assertEquals(0L, player.adjustSubtitleDelay(51L, firstId, null))
+            assertEquals(-500L, player.adjustSubtitleDelay(51L, firstId, -500L))
+            // The app validates the shifted timeline under the native lock. Rejection changes nothing.
+            assertThrows(IllegalArgumentException::class.java) {
+                player.adjustSubtitleDelay(51L, firstId, -2000L) { target ->
+                    assertEquals(-2500L, target)
+                    throw IllegalArgumentException("all cues removed")
+                }
+            }
+            assertEquals(-.5, player.property("sub-delay")!!.toDouble(), .01)
+            assertEquals(entry, player.property("playlist/0/id"))
+            seekCue(.7, "Timed cue")
+            seekCue(1.7, null)
+            val secondId = requireNotNull(player.addLocalSubtitleTrack(second, 51L, "Second"))
+            assertTrue(secondId != firstId)
+            assertEquals(0.0, player.property("sub-delay")!!.toDouble(), .01)
+            seekCue(1.5, "ASS cue")
+            assertEquals(100L, player.adjustSubtitleDelay(51L, secondId, 100L))
+            assertTrue(player.selectSubtitle(firstId, 51L))
+            assertEquals(-.5, player.property("sub-delay")!!.toDouble(), .01)
+            assertEquals(null, player.adjustSubtitleDelay(51L, secondId, 500L))
+            assertTrue(player.selectSubtitle(null, 51L))
+            assertEquals(0.0, player.property("sub-delay")!!.toDouble(), .01)
+            assertTrue(player.selectSubtitle(secondId, 51L))
+            assertEquals(.1, player.property("sub-delay")!!.toDouble(), .01)
+            player.load(MpvStream(clip.toString()), token = 52L)
+            assertEquals(null, player.adjustSubtitleDelay(51L, secondId, 500L))
+            waitFor(message = { "replacement load failed" }) { player.state.value.loaded && !player.state.value.loading }
+            assertEquals(0.0, player.property("sub-delay")!!.toDouble(), .01)
+            assertFalse(player.selectSubtitle(secondId, 51L))
+            assertEquals(null, player.adjustSubtitleDelay(52L, secondId, 500L))
+        }
     }
 
     @Test

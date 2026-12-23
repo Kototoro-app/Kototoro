@@ -319,6 +319,7 @@ internal class DoubanSections(private val client: HttpClient) {
         }
         return TrackingMetadata(
             service = PublicTrackingSite.DOUBAN.id,
+            titleVariants = trackerTitleVariants(10, json),
             remoteId = id,
             title = title,
             alternateTitles = altTitles,

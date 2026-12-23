@@ -20,6 +20,13 @@ struct RepositoriesView: View {
             case .repositories: "仓库"
             }
         }
+        var name: String {
+            switch self {
+            case .sources: String(localized: "来源")
+            case .extensions: String(localized: "扩展")
+            case .repositories: String(localized: "仓库")
+            }
+        }
         var symbol: String {
             switch self {
             case .sources: "square.stack.3d.up"
@@ -49,7 +56,8 @@ struct RepositoriesView: View {
     @State private var removingRepository: IosRepository?
     @AppStorage("extensions.filter.languages") private var storedLanguages = Data()
     @AppStorage("extensions.filter.ecosystem") private var ecosystem = ""
-    @AppStorage("extensions.filter.scope") private var scope = ExtensionScope.all
+    /// Stored as chosen; read through [scope], since a page left on the former 更新 segment shows 全部.
+    @AppStorage("extensions.filter.scope") private var storedScope = ExtensionScope.all
     @AppStorage("sources.showAdult") private var showAdult = false
     @State private var removingSite: IosSource?
     @State private var showingLNReader = false
@@ -71,6 +79,8 @@ struct RepositoriesView: View {
     @AppStorage("sources.layout") private var sourceLayout = SourceListLayout.list
     /// The list's width, measured once at the list and not by its rows; picks the grouped sources' columns.
     @State private var listWidth: CGFloat = 0
+    /// The page's width, for whether the tabs' names fit in the bar.
+    @State private var pageWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     init(incoming: String? = nil, addKind: String? = nil, startTab: Int = 0) {
         self.incoming = incoming; self.addKind = addKind
@@ -140,8 +150,11 @@ struct RepositoriesView: View {
             }
         }
         .gesture(HorizontalSwipeGesture(edgeInset: 24, canMove: canSwipe, onEnded: swipe))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .navigationTitle("内容源")
         .navigationBarTitleDisplayMode(.inline)
+        // On every tab alike, so a subtitle (incognito) does not move the tabs when another tab opens.
+        .incognitoNavigationSubtitle()
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic),
                     prompt: tab == .sources ? "搜索源" : tab == .extensions ? "搜索扩展、来源或语言" : "搜索仓库")
         // The tabs stay in the bar while searching, so a query can be carried to another tab.
@@ -149,12 +162,12 @@ struct RepositoriesView: View {
         .sensoryFeedback(.selection, trigger: tab)
         .sensoryFeedback(.selection, trigger: scope)
         .sensoryFeedback(.selection, trigger: sourceScope)
-        // 已开启 and 已关闭 narrow installed sources, which 可安装 and 更新 do not list: choosing one clears the other.
+        // 已开启 and 已关闭 narrow installed sources, which 可安装 does not list: choosing one clears the other.
         .onChange(of: scope) { _, value in
-            if value == .available || value == .updates { sourceScope = 0 }
+            if value == .available { sourceScope = 0 }
         }
         .onChange(of: sourceScope) { _, value in
-            if value != 0 && (scope == .available || scope == .updates) { scope = .all }
+            if value != 0 && scope == .available { scope = .all }
         }
         .task(id: query) {
             // Clearing applies at once; typing waits for a pause.
@@ -168,10 +181,24 @@ struct RepositoriesView: View {
             // The tabs sit in the navigation bar itself (as Phone's Recents does). A bar below it was laid out
             // against the safe area that the search drawer changes while it tucks away, so a short scroll that
             // folded the drawer moved the tabs back and forth with it.
-            ToolbarItem(placement: .principal) { tabPicker }
+            // Leading, after back: in the bar's middle they centered only where the trailing buttons left room, so
+            // they stood elsewhere on 仓库 than on 来源 and 扩展.
+            ToolbarItem(placement: .topBarLeading) { tabPicker }
+                .sharedBackgroundVisibility(.hidden)
+            // The tabs name the page; the title stays the bar's name (VoiceOver, the back menu) without taking the
+            // room the tabs' names need.
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) { addMenu }
+            // Every tab has add and one tab button on the trailing side (来源 keeps its display menu), so the tabs keep
+            // their names.
             if tab == .extensions {
                 ToolbarItem(placement: .topBarTrailing) { extensionFilterMenu }
+            } else if tab == .repositories {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("检查更新", systemImage: "arrow.clockwise") { Task { await model.checkForUpdates() } }
+                        .disabled(library.library == nil || model.busy || model.isRefreshing)
+                        .accessibilityIdentifier("repository.refreshAll")
+                }
             }
         }
         .sheet(isPresented: $addingRepository, onDismiss: {
@@ -243,7 +270,7 @@ struct RepositoriesView: View {
         appliedQuery = ""
         ecosystem = ""
         setLanguages([])
-        if scope == .updates || scope == .available { scope = .all }
+        if scope == .available { scope = .all }
         sourceScope = 2
         withAnimation(.snappy) { tab = .extensions }
     }
@@ -252,10 +279,18 @@ struct RepositoriesView: View {
     private var managementList: some View {
         List {
             if tab == .extensions { extensionFilterSection }
-            if !library.missingSources.isEmpty {
+            // Once, on 扩展, where the missing sources get installed; worded as the library's notice says it.
+            if tab == .extensions && !library.missingSources.isEmpty {
                 Section {
                     NavigationLink { MissingSourcesView() } label: {
-                        Label("补齐缺失来源（\(library.missingSources.count)）", systemImage: "shippingbox.and.arrow.backward")
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(library.missingSources.count) 个来源缺失")
+                                Text("补齐来源或批量换源，继续阅读").font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "shippingbox.and.arrow.backward")
+                        }
                     }.accessibilityIdentifier("repository.recovery")
                 }
             }
@@ -275,13 +310,29 @@ struct RepositoriesView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
     }
 
-    /// The page's tabs: named where the bar's middle has room for them (beside back, filter and add), else as
-    /// symbols that keep the names for VoiceOver, as with a larger text size or a longer language.
-    private var tabPicker: some View {
-        ViewThatFits(in: .horizontal) {
+    /// The page's tabs: named where the bar has room for them (beside back and the two trailing buttons that
+    /// every tab has), else as symbols that keep the names for VoiceOver, as with a larger text size or a longer
+    /// language.
+    @ViewBuilder private var tabPicker: some View {
+        if tabNamesFit {
             tabSegments { Text($0.title) }
+        } else {
             tabSegments { page in Image(systemName: page.symbol).accessibilityLabel(Text(page.title)) }
         }
+    }
+
+    /// A leading bar item is offered less than the bar's free width, so `ViewThatFits` would always pick the symbols;
+    /// the names are measured against the page's width instead. Segments share the widest name's width.
+    private var tabNamesFit: Bool {
+        guard pageWidth > 0 else { return dynamicTypeSize <= .xLarge }
+        let size = UIFont.preferredFont(forTextStyle: .subheadline).pointSize
+        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
+        let widest = Page.allCases.map { page in
+            ceil((page.name as NSString).size(withAttributes: [.font: font]).width)
+        }.max() ?? 0
+        // Back, the trailing add and tab buttons, the bar's margins and the gaps between them.
+        let room = pageWidth - 212
+        return CGFloat(Page.allCases.count) * (widest + 20) <= room
     }
 
     private func tabSegments<Segment: View>(@ViewBuilder _ label: @escaping (Page) -> Segment) -> some View {
@@ -334,13 +385,14 @@ struct RepositoriesView: View {
     }
 
     /// Kept on the list: the status switch. Type, languages, source state and adult entries sit in the bar's
-    /// filter menu; while any of them narrows the list, a line here names them with a way back to everything.
+    /// filter menu; while any of them narrows the list, a chip here names them and removes them with one tap.
+    /// Updates have no segment of their own: 全部 lists them in their own section first.
     private var extensionFilterSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 // 可安装 lists what is not installed yet, ahead of the installed groups that 全部 shows first.
-                Picker("扩展状态", selection: $scope) {
-                    ForEach([ExtensionScope.all, .available, .installed, .updates]) { item in
+                Picker("扩展状态", selection: Binding(get: { scope }, set: { scope = $0 })) {
+                    ForEach([ExtensionScope.all, .available, .installed]) { item in
                         Text(item.title).tag(item)
                     }
                 }
@@ -348,23 +400,33 @@ struct RepositoriesView: View {
                 .accessibilityIdentifier("extension.scope")
                 let active = activeFilterTitles
                 if !active.isEmpty {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Label(active.joined(separator: " · "), systemImage: "line.3.horizontal.decrease.circle.fill")
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                        Button("清除筛选") { clearExtensionFilters() }
-                            .font(.footnote)
-                            .accessibilityIdentifier("extension.filters.clear")
+                    Button(action: clearExtensionFilters) {
+                        HStack(spacing: 4) {
+                            Text(verbatim: active.joined(separator: " · ")).lineLimit(1)
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .font(.footnote)
+                        .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 5)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    // A transparent inset-grouped row still clips its bottom corners.
-                    .padding(.horizontal, 10)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "筛选：\(ListFormatter.localizedString(byJoining: active))"))
+                    .accessibilityHint("清除筛选")
+                    .accessibilityIdentifier("extension.filters.clear")
                 }
             }
             .padding(.bottom, 2)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             .listRowBackground(Color.clear)
         }
+    }
+
+    /// The status the lists use. 更新 was a segment before; a page left on it shows 全部, whose first section is the
+    /// updates, from the first frame on.
+    private var scope: ExtensionScope {
+        get { storedScope == .updates ? .all : storedScope }
+        nonmutating set { storedScope = newValue }
     }
 
     /// The narrowing filters in effect, named as the menu names them.
@@ -375,6 +437,11 @@ struct RepositoriesView: View {
         if sourceScope == 1 { titles.append(String(localized: "已开启")) }
         if sourceScope == 2 { titles.append(String(localized: "已关闭")) }
         return titles
+    }
+
+    private var selectedLanguagesSpoken: String {
+        selectedLanguageTitles.isEmpty ? String(localized: "全部语言")
+            : ListFormatter.localizedString(byJoining: selectedLanguageTitles)
     }
 
     private func clearExtensionFilters() {
@@ -410,8 +477,7 @@ struct RepositoriesView: View {
                 Label(languageSelectionTitle, systemImage: "globe")
             }
             .menuActionDismissBehavior(.disabled)
-            .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
-                ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
+            .accessibilityLabel(String(localized: "筛选语言，当前\(selectedLanguagesSpoken)"))
             .accessibilityIdentifier("extension.language")
             Picker("来源状态", systemImage: "switch.2", selection: $sourceScope) {
                 Text("全部").tag(0); Text("已开启").tag(1); Text("已关闭").tag(2)
@@ -424,7 +490,7 @@ struct RepositoriesView: View {
                   ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .menuActionDismissBehavior(.disabled)
-        .accessibilityValue(activeFilterTitles.joined(separator: "、"))
+        .accessibilityValue(ListFormatter.localizedString(byJoining: activeFilterTitles))
         .accessibilityIdentifier("extension.filters")
     }
 
@@ -637,7 +703,7 @@ struct RepositoriesView: View {
         // Narrowed to switched-on or switched-off sources, the list holds installed packages only.
         let availableLanguages = sourceScope == 0 ? partitioned.availableLanguages : []
         let text = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let groups = scope == .updates || scope == .available ? [] : Self.providerGroups(
+        let groups = scope == .available ? [] : Self.providerGroups(
             catalog: sources.catalog, rows: model.rows, text: text, ecosystem: ecosystem, languages: languages,
             showAdult: showAdult, sourceScope: sourceScope, isEnabled: sources.isEnabled
         )
@@ -688,34 +754,38 @@ struct RepositoriesView: View {
                             .controlSize(.small)
                     }
                     ProgressView(value: Double(progress.completed), total: Double(progress.total))
-                        .tint(.orange)
                 }
                 .padding(.vertical, 4)
             }
         }
         if !updates.isEmpty {
+            // Updates the search, type or language filter hides that 全部更新 would install with the filters cleared:
+            // said here, so the button's reach is clear. Neither adult entries nor blocked packages count.
+            let hiddenUpdates = hiddenUpdateCount(shown: updates, filtering: !text.isEmpty || !ecosystem.isEmpty
+                                                  || !languages.isEmpty)
             Section {
                 ForEach(updates) { row in
                     extensionRow(row, source: flatUpdateSources[row.id]?.source)
                 }
             } header: {
                 HStack {
-                    Label("可更新 · \(updates.count)", systemImage: "arrow.triangle.2.circlepath")
-                        .foregroundStyle(.orange)
+                    Text("可更新 · \(updates.count)")
                     Spacer()
                     if model.batchProgress == nil {
-                        Button {
-                            Task { await model.updateAll() }
-                        } label: {
-                            Label("全部更新", systemImage: "arrow.triangle.2.circlepath.circle.fill")
-                                .font(.caption.bold())
+                        // Updates the rows listed here, not the ones a language or type filter hides.
+                        Button("全部更新") {
+                            Task { await model.updateAll(Set(updates.map(\.id))) }
                         }
+                        .font(.caption.bold())
                         .buttonStyle(.glassProminent)
-                        .tint(.orange)
                         .controlSize(.small)
                         .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
                         .accessibilityIdentifier("extension.updateAll")
                     }
+                }
+            } footer: {
+                if hiddenUpdates > 0 {
+                    Text("另有 \(hiddenUpdates) 个更新被当前筛选隐藏")
                 }
             }
         }
@@ -727,6 +797,16 @@ struct RepositoriesView: View {
             Section("\(ExtensionLanguage.title(language)) · \(group.count) 个可安装") {
                 ForEach(group) { extensionRow($0) }
             }
+        }
+    }
+
+    private func hiddenUpdateCount(shown: [ExtensionSummary], filtering: Bool) -> Int {
+        guard filtering else { return 0 }
+        let shownIDs = Set(shown.map(\.id))
+        let unfiltered = ExtensionFilter(showAdult: showAdult)
+        return model.rows.reduce(0) { count, row in
+            row.state == .update && row.permitsInstallation && !shownIDs.contains(row.id) && unfiltered.matches(row)
+                ? count + 1 : count
         }
     }
 
@@ -888,12 +968,15 @@ struct RepositoriesView: View {
                 NavigationLink {
                     RepositoryDetailsView(model: model, repository: repository)
                 } label: {
+                    let title = RepositoryDisplay.title(repository.title, url: repository.url)
+                    let location = RepositoryDisplay.location(repository.url)
                     HStack(spacing: 12) {
-                        ExtensionIcon(ecosystem: repository.kind, title: repository.title)
+                        // The type's symbol, not the name's first letter, which the title beside it already shows.
+                        ExtensionIcon(ecosystem: repository.kind)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(repository.title).font(.headline).foregroundStyle(.primary)
-                            Text([ExtensionEcosystem(rawValue: repository.kind)?.title ?? repository.kind,
-                                  URL(string: repository.url)?.host ?? repository.url].joined(separator: " · "))
+                            Text(title).font(.headline).foregroundStyle(.primary)
+                            Text(([ExtensionEcosystem(rawValue: repository.kind)?.title ?? repository.kind] +
+                                  (location == title ? [] : [location])).joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             if model.repositoryErrors[RepositoriesModel.key(repository)] != nil {
                                 Label("刷新失败", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
@@ -901,6 +984,7 @@ struct RepositoriesView: View {
                                 Text("\(count) 个扩展").font(.caption).foregroundStyle(.secondary)
                             }
                         }
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     }.padding(.vertical, 4)
                 }.accessibilityIdentifier("repository.row.\(repository.kind).\(repository.url)")
                     .swipeActions {
@@ -952,6 +1036,44 @@ private extension IosRepository {
     var identity: String { kind + ":" + url }
 }
 
+/// How a repository row names a repository. Its address's host alone (“raw.githubusercontent.com”) names none of
+/// them, and some indexes call themselves by a commit hash.
+enum RepositoryDisplay {
+    /// owner/repo for a repository on GitHub (github.com, its raw files, GitHub Pages or jsDelivr's GitHub mirror),
+    /// else the host, with its port when it has one (a local or intranet server).
+    static func location(_ url: String) -> String {
+        guard let parts = URLComponents(string: url), let host = parts.host?.lowercased(), !host.isEmpty else {
+            return url
+        }
+        let segments = parts.path.split(separator: "/").map(String.init)
+        switch host {
+        case "github.com", "raw.githubusercontent.com":
+            if segments.count >= 2 { return segments[0] + "/" + segments[1] }
+        case "cdn.jsdelivr.net":
+            // /gh/owner/repo@ref/path
+            if segments.count >= 3, segments[0] == "gh" {
+                let repository = segments[2].split(separator: "@", maxSplits: 1).first.map(String.init) ?? segments[2]
+                return segments[1] + "/" + repository
+            }
+        default:
+            // owner.github.io/repo/…; a file at the site's root (owner.github.io/index.min.json) is the owner's own
+            // site, which the host names.
+            if host.hasSuffix(".github.io"), let first = segments.first, segments.count >= 2 || !first.contains(".") {
+                return String(host.dropLast(".github.io".count)) + "/" + first
+            }
+        }
+        if let port = parts.port { return "\(host):\(port)" }
+        return host
+    }
+
+    /// The index's own name, or its location when that name is a bare commit hash.
+    static func title(_ title: String, url: String) -> String {
+        let name = title.trimmingCharacters(in: .whitespaces)
+        let isHash = (7...40).contains(name.count) && name.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+        return name.isEmpty || isHash ? location(url) : name
+    }
+}
+
 private struct ExtensionIcon: View {
     let ecosystem: String
     var title: String = ""
@@ -959,6 +1081,7 @@ private struct ExtensionIcon: View {
     var size: CGFloat = 44
     var declaredURL: URL? = nil
     var cachedSource: IosSource? = nil
+    @Environment(\.colorScheme) private var colorScheme
     @State private var image: UIImage?
     private struct ArtworkID: Equatable {
         let package: URL?
@@ -985,7 +1108,9 @@ private struct ExtensionIcon: View {
                 Image(systemName: ExtensionEcosystem(rawValue: ecosystem)?.symbol ?? "shippingbox")
                     .font(.system(size: size * 0.43, weight: .medium)).foregroundStyle(color)
             }
-        }.frame(width: size, height: size).background(color.opacity(0.1), in: .rect(cornerRadius: size * 0.25))
+        }.frame(width: size, height: size)
+            // 0.1 all but vanished on the dark grouped background, where the type colours could not be told apart.
+            .background(color.opacity(colorScheme == .dark ? 0.22 : 0.12), in: .rect(cornerRadius: size * 0.25))
             .accessibilityHidden(true)
             .task(id: ArtworkID(package: url, declared: declaredURL, source: cachedSource?.name)) {
                 // A row scrolled back into view shows its icon from memory at once instead of blanking first.
@@ -1138,6 +1263,19 @@ private enum ExtensionIconLoader {
     }
 }
 
+/// Marks adult content as a rating, like the App Store's age label: a neutral outline rather than the accent orange
+/// that the page keeps for actions and new versions.
+private struct AdultBadge: View {
+    var body: some View {
+        Text(verbatim: "18+")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4).padding(.vertical, 1)
+            .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(.secondary, lineWidth: 1) }
+            .accessibilityLabel("成人内容")
+    }
+}
+
 /// Built from values, not the model: observing `RepositoriesModel` redrew every visible row on each status line,
 /// progress step or install of another package. `Equatable` over what the row draws lets SwiftUI skip the rest.
 private struct ExtensionRow: View, Equatable {
@@ -1167,25 +1305,33 @@ private struct ExtensionRow: View, Equatable {
             a.iconURL == b.iconURL
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(spacing: 12) {
+        // At accessibility text sizes the action goes under the text instead of squeezing it into a narrow column.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Button(action: details) {
                 HStack(spacing: 12) {
                     ExtensionIcon(ecosystem: row.ecosystem, title: row.title, url: row.iconURL)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(row.title).font(.headline).foregroundStyle(.primary)
-                            if row.isAdult { Text("18+").font(.caption2.bold()).foregroundStyle(.orange) }
+                            if row.isAdult { AdultBadge() }
                         }
                         Text([row.ecosystemTitle, row.installedVersion ?? row.version,
-                              row.languageDescription].filter { !$0.isEmpty }.joined(separator: " · "))
+                              row.languageSummary].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         if row.state == .update, let available = row.available {
-                            Text("新版本 \(available.version)").font(.caption).foregroundStyle(.orange)
+                            Text("新版本 \(available.version)").font(.caption).foregroundStyle(.tint)
                         } else if row.sourceNames.count > 1 {
                             Text("包含 \(row.sourceNames.count) 个来源").font(.caption).foregroundStyle(.secondary)
                         }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Every row's separator starts under its text, whatever the row's first view is.
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityIdentifier("extension.details.\(row.id)")
             if row.state == .installing {

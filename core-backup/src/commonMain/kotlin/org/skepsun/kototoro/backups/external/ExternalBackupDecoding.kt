@@ -28,6 +28,7 @@ private const val FIELD_BACKUP_CATEGORIES = 2
 private const val FIELD_BACKUP_SOURCES = 101
 private const val FIELD_BACKUP_ANIME_SOURCES = 103
 private const val FIELD_BACKUP_ANIME = 501
+private const val FIELD_BACKUP_ANIME_CATEGORIES = 502
 
 private const val MAX_GROUP_DEPTH = 32
 
@@ -205,6 +206,7 @@ private fun decodeMihonOrAniyomiProtobuf(
     val mangaRecords = ArrayList<PendingContentRecord>()
     val animeRecords = ArrayList<PendingContentRecord>()
     val categories = ArrayList<MihonBackupCategory>()
+    val animeCategories = ArrayList<MihonBackupCategory>()
     val mangaSourceNames = HashMap<Long, String>()
     val animeSourceNames = HashMap<Long, String>()
     var hasAniyomiFields = false
@@ -297,6 +299,18 @@ private fun decodeMihonOrAniyomiProtobuf(
                     source.skipField(wireType, fieldNumber, depth = 0)
                 }
 
+                FIELD_BACKUP_ANIME_CATEGORIES -> if (acceptAnimeFields) {
+                    val recordBytes = source.readKnownRecordBytes(fieldNumber, wireType, maxRecordBytes)
+                    hasAniyomiFields = true
+                    animeCategories.add(
+                        decodeRecord {
+                            ProtoBuf.decodeFromByteArray(MihonBackupCategory.serializer(), recordBytes)
+                        },
+                    )
+                } else {
+                    source.skipField(wireType, fieldNumber, depth = 0)
+                }
+
                 else -> source.skipField(wireType, fieldNumber, depth = 0)
             }
         }
@@ -350,7 +364,8 @@ private fun decodeMihonOrAniyomiProtobuf(
         app = resolvedApp,
         payload = ExternalBackupPayload(
             records = records,
-            favoriteCategories = categories.toFavoriteCategoryRecords(),
+            favoriteCategories = categories.toFavoriteCategoryRecords(isAnime = false) +
+                animeCategories.toFavoriteCategoryRecords(isAnime = true),
         ),
     )
 }
@@ -686,9 +701,19 @@ private fun List<MihonBackupChapter>.furthestReadChapter(): MihonBackupChapter? 
     }
 }
 
-private fun List<MihonBackupCategory>.toFavoriteCategoryRecords(): List<ExternalBackupFavoriteCategoryRecord> {
+private fun List<MihonBackupCategory>.toFavoriteCategoryRecords(
+    isAnime: Boolean,
+): List<ExternalBackupFavoriteCategoryRecord> {
     return filter { it.name.isNotBlank() }
         .distinctBy { it.name }
         .sortedBy { it.order }
-        .map { ExternalBackupFavoriteCategoryRecord(name = it.name, order = it.order, id = it.id, flags = it.flags) }
+        .map {
+            ExternalBackupFavoriteCategoryRecord(
+                name = it.name,
+                order = it.order,
+                id = it.id,
+                flags = it.flags,
+                isAnime = isAnime,
+            )
+        }
 }

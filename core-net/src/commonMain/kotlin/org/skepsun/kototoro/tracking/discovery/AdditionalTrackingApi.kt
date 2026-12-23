@@ -8,7 +8,7 @@ import io.ktor.http.*
 import kotlinx.serialization.json.*
 import kotlin.time.Instant
 
-internal const val MAL_LIST_FIELDS = "id,title,main_picture,mean,media_type"
+internal const val MAL_LIST_FIELDS = "id,title,alternative_titles,main_picture,mean,media_type"
 private const val MAL_RANKING_DEPTH = 500
 
 /** Catalog protocols used by the native clients. No proxy or third-party catalog is required. */
@@ -173,6 +173,7 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
             tags = j.arr("genres").mapNotNull { it.jsonObject.str("name") },
             year = j.str("aired_on")?.take(4)?.toIntOrNull(),
             totalChapters = j.integer(if (kind == "VIDEO") "episodes" else "chapters"),
+            titleVariants = trackerTitleVariants(1, j),
             url = "https://shikimori.io/${if (kind == "VIDEO") "animes" else "mangas"}/$id",
             mediaKind = when {
                 kind == "VIDEO" -> "VIDEO"
@@ -194,6 +195,7 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
                 .map { listOfNotNull(it.str("first_name"), it.str("last_name")).joinToString(" ") }.filter(String::isNotBlank),
             year = j.str("start_date")?.take(4)?.toIntOrNull(),
             totalChapters = j.integer(if (kind == "VIDEO") "num_episodes" else "num_chapters"),
+            titleVariants = trackerTitleVariants(3, j),
             url = "https://myanimelist.net/${if (kind == "VIDEO") "anime" else "manga"}/$id",
             mediaKind = when {
                 kind == "VIDEO" -> "VIDEO"
@@ -227,6 +229,7 @@ internal class AdditionalTrackingApi(private val client: HttpClient, private val
             cleanTrackingDescription(j.str("overview")), j.obj("ratings").obj("simkl").decimal("rating"),
             tags = j.arr("genres").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
             year = j.integer("year"), totalChapters = j.integer("total_episodes"),
+            titleVariants = trackerTitleVariants(7, j),
             url = "https://simkl.com/$remoteType/$id", mediaKind = "VIDEO", remoteType = remoteType)
     }
 }

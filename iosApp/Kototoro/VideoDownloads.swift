@@ -354,10 +354,16 @@ enum VideoDownloads {
             for (index, track) in stream.subtitles.prefix(maximumSubtitleTracks).enumerated() {
                 if Task.isCancelled { break }
                 do {
-                    let text = try await SubtitleFile.download(SubtitleTrack(track), streamHeaders: stream.headers)
-                    guard !text.isEmpty, text.utf8.count <= maximumSubtitleBytes else { continue }
-                    let file = "subtitle-\(index)" + subtitleExtension(track.url)
-                    try Data(text.utf8).write(to: directory.appendingPathComponent(file), options: .atomic)
+                    let raw = try await SubtitleFile.downloadRaw(SubtitleTrack(track), streamHeaders: stream.headers)
+                    guard let cached = IosSubtitleFiles.companion.offlineCopy(raw: raw, languageHint: track.lang) else { continue }
+                    let data = cached.bytes as Data
+                    let ext = (cached.fileName as NSString).pathExtension.lowercased()
+                    guard !data.isEmpty, data.count <= maximumSubtitleBytes,
+                          ["srt", "vtt", "ass", "ssa"].contains(ext) else { continue }
+                    let file = "subtitle-\(index)." + ext
+                    // Retain validated source bytes even if two legacy decodings are plausible. The
+                    // player still asks the viewer to choose encoding before attaching these cues.
+                    try data.write(to: directory.appendingPathComponent(file), options: .atomic)
                     result.append(Subtitle(lang: track.lang, file: file,
                                            url: stream.playbackLeaseId == nil ? track.url : ""))
                 } catch {
@@ -365,12 +371,6 @@ enum VideoDownloads {
                 }
             }
             return result
-        }
-
-        private static func subtitleExtension(_ url: String) -> String {
-            let known = ["vtt", "srt", "ass", "ssa"]
-            let ext = URL(string: url)?.pathExtension.lowercased() ?? ""
-            return known.contains(ext) ? "." + ext : ".vtt"
         }
     }
 

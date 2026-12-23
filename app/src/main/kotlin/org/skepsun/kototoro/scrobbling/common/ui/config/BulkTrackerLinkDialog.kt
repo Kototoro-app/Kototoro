@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.common.ui.config
 
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 import androidx.compose.runtime.produceState
 import org.skepsun.kototoro.scrobbling.common.ui.catalogLabel
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
@@ -143,7 +144,7 @@ private fun BulkTrackerLinkDialogContent(
                             }) {
                                 Text(stringResource(site.titleResId))
                                 Text(
-                                    "${match.item.title} (#${match.item.remoteId})",
+                                    "${AndroidTrackerTitles.displayCached(match.item.title, match.item.titleVariantsJson)} (#${match.item.remoteId})",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -266,7 +267,7 @@ private fun BulkTrackerLinkDialogContent(
                                     Text(pair.localTitle)
                                     Text(
                                         text = stringResource(
-                                            R.string.bulk_tracker_pair_detail, pair.source, pair.remoteTitle, pair.target.targetId,
+                                            R.string.bulk_tracker_pair_detail, pair.source, AndroidTrackerTitles.displayCached(pair.remoteTitle, pair.remoteTitleVariantsJson) ?: pair.remoteTitle, pair.target.targetId,
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
                                     )

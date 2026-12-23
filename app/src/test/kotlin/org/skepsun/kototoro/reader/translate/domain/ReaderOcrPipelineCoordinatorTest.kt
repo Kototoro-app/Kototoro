@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.reader.translate.domain
 
-import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
 import io.mockk.mockk
@@ -30,7 +29,6 @@ class ReaderOcrPipelineCoordinatorTest {
             sourceUri = testUri,
             sourceLang = "ja",
             pageId = 1L,
-            bitmap = mockk<Bitmap>(relaxed = true),
         )
 
         assertEquals(emptyList<OcrTextBlock>(), result.pageTextBlocks)
@@ -60,7 +58,6 @@ class ReaderOcrPipelineCoordinatorTest {
             sourceUri = testUri,
             sourceLang = "ja",
             pageId = 2L,
-            bitmap = mockk<Bitmap>(relaxed = true),
         )
 
         assertEquals(listOf(block), result.pageTextBlocks)
@@ -86,7 +83,6 @@ class ReaderOcrPipelineCoordinatorTest {
             sourceUri = testUri,
             sourceLang = "ja",
             pageId = 3L,
-            bitmap = mockk<Bitmap>(relaxed = true),
         )
 
         assertEquals(ReaderTranslationFailCode.OCR_EMPTY, result.failCode)
@@ -110,7 +106,6 @@ class ReaderOcrPipelineCoordinatorTest {
             sourceUri = testUri,
             sourceLang = "ja",
             pageId = 4L,
-            bitmap = mockk<Bitmap>(relaxed = true),
         )
 
         assertEquals(ReaderTranslationFailCode.OCR_ENGINE_FAILED, result.failCode)
@@ -138,7 +133,6 @@ class ReaderOcrPipelineCoordinatorTest {
             sourceUri = testUri,
             sourceLang = "ja",
             pageId = 5L,
-            bitmap = mockk<Bitmap>(relaxed = true),
         )
 
         assertNotNull(result.pageOcr)

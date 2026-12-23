@@ -22,6 +22,7 @@ private val supportedTranslationLanguages = setOf(
     "fr",
     "hi",
     "hr",
+    "id",
     "it",
     "ja",
     "ko",

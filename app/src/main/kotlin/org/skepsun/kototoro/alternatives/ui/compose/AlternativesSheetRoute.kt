@@ -53,10 +53,14 @@ fun AlternativesSheetRoute(
 
     LaunchedEffect(viewModel.onMigrated) {
         viewModel.onMigrated.collect { event ->
-            event?.consume { migrated ->
-                Toast.makeText(context, R.string.migration_completed, Toast.LENGTH_SHORT).show()
+            event?.consume { outcome ->
+                Toast.makeText(
+                    context,
+                    if (outcome.followUpFailed) R.string.migration_follow_up_failed else R.string.migration_completed,
+                    Toast.LENGTH_SHORT,
+                ).show()
                 onDismissRequest()
-                onOpenDetails(migrated)
+                onOpenDetails(outcome.content)
             }
         }
     }

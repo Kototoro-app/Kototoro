@@ -8,7 +8,8 @@ import java.io.IOException
  * the same ones), and only what needs the JVM's exception types stays here.
  */
 internal object DownloadPolicy {
-    const val HLS_SEGMENT_CONCURRENCY = 3
+    /** Three segments at a time; a slow one lets the others run at most three segments or 16 MiB ahead of it. */
+    val HLS_WINDOW = DownloadWindowLimits(concurrency = 3, maxPending = 6, readAheadBytes = 16L * 1024 * 1024)
     const val MAX_WORK_RETRIES = 2
 
     /** Spacing between requests to a slowdown-enabled source; 0 turns the spacing off. */

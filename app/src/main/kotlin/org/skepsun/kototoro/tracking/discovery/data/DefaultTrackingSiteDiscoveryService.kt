@@ -1625,6 +1625,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             service = service,
             remoteId = id,
             title = name,
+            titleVariants = titleVariants,
             altTitle = altName,
             primaryTitle = primaryTitle ?: fallbackTitlePair.first,
             secondaryTitle = secondaryTitle ?: fallbackTitlePair.second,
@@ -1647,6 +1648,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             service = service,
             remoteId = remoteId,
             title = title,
+            titleVariants = titleVariants,
             altTitle = altTitle,
             primaryTitle = title,
             secondaryTitle = altTitle,
@@ -1663,6 +1665,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             service = service,
             remoteId = id,
             title = name,
+            titleVariants = titleVariants,
             coverUrl = cover,
             contentType = contentType ?: this.contentType,
             description = descriptionHtml,
@@ -1745,6 +1748,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             relatedWorks = relatedWorks.map { rw ->
                 TrackingSiteItemDetails.RelatedWork(
                     id = rw.id,
+                    titleVariants = rw.titleVariants,
                     title = rw.title,
                     coverUrl = rw.coverUrl,
                     relationship = rw.relationship,
@@ -1754,6 +1758,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             recommendations = recommendations.map { rec ->
                 TrackingSiteItemDetails.RelatedWork(
                     id = rec.id,
+                    titleVariants = rec.titleVariants,
                     title = rec.title,
                     coverUrl = rec.coverUrl,
                     url = rec.url,
@@ -1765,6 +1770,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     items = section.items.map { item ->
                         TrackingSiteItemDetails.RelatedWork(
                             id = item.id,
+                            titleVariants = item.titleVariants,
                             title = item.title,
                             coverUrl = item.coverUrl,
                             relationship = item.relationship,

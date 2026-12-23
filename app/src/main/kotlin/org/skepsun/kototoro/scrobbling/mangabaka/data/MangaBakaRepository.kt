@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.mangabaka.data
 
+import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
 import androidx.room.withTransaction
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -142,6 +143,7 @@ class MangaBakaRepository(
                 ?: throw IOException("MangaBaka library entry disappeared")
             db.upsertScrobblingForManga(confirmed.toEntity(mangaId).copy(
                 mediaType = entity.mediaType, remoteTitle = entity.remoteTitle,
+                remoteTitleVariantsJson = entity.remoteTitleVariantsJson,
                 remoteCoverUrl = entity.remoteCoverUrl, remoteUrl = entity.remoteUrl,
             ))
         }
@@ -174,6 +176,7 @@ class MangaBakaRepository(
         scrobbler = service.id, id = id, mangaId = mangaId, targetId = seriesId,
         status = state, chapter = chapter, rating = rating, comment = note,
         mediaType = content?.mediaType.orEmpty(), remoteTitle = content?.name,
+        remoteTitleVariantsJson = encodeTrackerTitles(content?.titleVariants.orEmpty()),
         remoteCoverUrl = content?.cover, remoteUrl = content?.url,
     )
 

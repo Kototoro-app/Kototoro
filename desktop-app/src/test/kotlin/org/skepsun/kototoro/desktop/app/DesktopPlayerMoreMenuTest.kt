@@ -17,7 +17,8 @@ class DesktopPlayerMoreMenuTest {
         val items = desktopPlayerMoreItems(DesktopPlayerMoreCapabilities())
         // The speed is offered even for a single-stream file: the control row gives its label up at the narrow tier.
         assertEquals(
-            listOf(DesktopPlayerMoreItem.ENHANCEMENT, DesktopPlayerMoreItem.SPEED, DesktopPlayerMoreItem.PLAYBACK_INFO),
+            listOf(DesktopPlayerMoreItem.ENHANCEMENT, DesktopPlayerMoreItem.SPEED, DesktopPlayerMoreItem.SUBTITLES,
+                DesktopPlayerMoreItem.PLAYBACK_INFO),
             items,
         )
     }
@@ -71,13 +72,13 @@ class DesktopPlayerMoreMenuTest {
     }
 
     @Test
-    fun `a single stream, a single audio track and no subtitles add no entries`() {
+    fun `subtitle search remains reachable with no embedded tracks`() {
         val items = desktopPlayerMoreItems(
             DesktopPlayerMoreCapabilities(streamCount = 1, audioTrackCount = 1, subtitleTrackCount = 0),
         )
         assertFalse(DesktopPlayerMoreItem.QUALITY in items)
         assertFalse(DesktopPlayerMoreItem.AUDIO in items)
-        assertFalse(DesktopPlayerMoreItem.SUBTITLES in items)
+        assertTrue(DesktopPlayerMoreItem.SUBTITLES in items)
     }
 
     @Test

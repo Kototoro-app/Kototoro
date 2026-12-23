@@ -564,6 +564,7 @@ class PaddleReaderOcrEngine @Inject constructor(
                     angleHintDegrees = region.angleHintDegrees,
                     isAxisAligned = region.isAxisAligned,
                     quadPoints = region.quadPoints,
+                    detectorId = region.detectorId,
                 )
             }
         } finally {
@@ -1093,6 +1094,7 @@ class PaddleReaderOcrEngine @Inject constructor(
                     angleHintDegrees = region.angleHintDegrees,
                     isAxisAligned = region.isAxisAligned,
                     quadPoints = region.quadPoints,
+                    detectorId = region.detectorId,
                 )
             }
             return blocks

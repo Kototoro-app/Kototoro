@@ -18,6 +18,7 @@ import org.skepsun.kototoro.tracking.discovery.TrackingSectionIds as Ids
 internal class TmdbSections(
     private val client: HttpClient,
     private val clientIds: Map<Int, String>,
+    private val titleLanguage: () -> String? = { null },
 ) {
     private data class QuerySpec(
         val path: String,
@@ -108,26 +109,26 @@ internal class TmdbSections(
             else -> error("Unsupported TMDB section: ${query.sectionId}")
         }
         if (!spec.excludeAnimation) {
-            val data = get(spec.path, spec.extra + ("page" to "$page"))
+            val data = getPage(spec.path, spec.extra + ("page" to "$page"))
             return toPage(data, page, spec.defaultIsTv, false, spec.airDate)
         }
         // Dropping animation leaves a live-action page well short of a screenful, so one page here is two TMDB pages.
         val firstRaw = page * 2 - 1
-        val first = toPage(get(spec.path, spec.extra + ("page" to "$firstRaw")), firstRaw, spec.defaultIsTv, true, spec.airDate)
+        val first = toPage(getPage(spec.path, spec.extra + ("page" to "$firstRaw")), firstRaw, spec.defaultIsTv, true, spec.airDate)
         if (!first.hasMore) return first
         val second = toPage(
-            get(spec.path, spec.extra + ("page" to "${firstRaw + 1}")), firstRaw + 1, spec.defaultIsTv, true, spec.airDate,
+            getPage(spec.path, spec.extra + ("page" to "${firstRaw + 1}")), firstRaw + 1, spec.defaultIsTv, true, spec.airDate,
         )
         return TrackingPage((first.items + second.items).distinctBy { it.remoteId }, second.hasMore)
     }
 
     suspend fun browse(popular: Boolean, page: Int): TrackingPage {
         val path = if (popular) "/movie/popular" else "/movie/top_rated"
-        return toPage(get(path, mapOf("page" to "$page")), page, defaultIsTv = false)
+        return toPage(getPage(path, mapOf("page" to "$page")), page, defaultIsTv = false)
     }
 
     suspend fun search(query: String, page: Int): TrackingPage {
-        val data = get(
+        val data = getPage(
             "/search/multi",
             mapOf("query" to query, "page" to "$page", "include_adult" to "false"),
         )
@@ -138,7 +139,7 @@ internal class TmdbSections(
         val (tmdbId, isTv) = decodeId(id)
         val data = get(
             "/${mediaPath(isTv)}/$tmdbId",
-            mapOf("append_to_response" to "credits,images", "include_image_language" to "zh,en,ja,null"),
+            mapOf("append_to_response" to "credits,images,translations", "include_image_language" to "zh,en,ja,null"),
         )
         return toMetadata(data, defaultIsTv = isTv, fullDetails = true)
             ?: error("追踪网站返回了无效的作品详情")
@@ -337,6 +338,7 @@ internal class TmdbSections(
             remoteType = mediaPath(isTv),
             releaseDate = date?.takeIf(TrackingDates::isDate),
             logoUrl = bestLogoUrl(json.obj("images")),
+            titleVariants = trackerTitleVariants(9, json),
         )
     }
 
@@ -354,12 +356,15 @@ internal class TmdbSections(
         return chosen.str("file_path")?.let { IMAGE_URL + it }
     }
 
-    private suspend fun get(path: String, params: Map<String, String> = emptyMap()): JsonObject {
+    private suspend fun getPage(path: String, params: Map<String, String>): JsonObject =
+        tmdbTitlePage(LANGUAGE, titleLanguage()) { get(path, params, it) }
+
+    private suspend fun get(path: String, params: Map<String, String> = emptyMap(), language: String = LANGUAGE): JsonObject {
         val apiKey = clientIds[PublicTrackingSite.TMDB.id]?.takeIf { it.isNotBlank() }
             ?: error("此网站缺少应用配置")
         val response = client.get("$BASE_API_URL$path") {
             parameter("api_key", apiKey)
-            parameter("language", LANGUAGE)
+            parameter("language", language)
             params.forEach { (key, value) -> parameter(key, value) }
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.history.domain.library
 
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -44,6 +45,7 @@ class HistoryLibrarySnapshotStore @Inject constructor(
             dao.observeHistoryCategoryFacets().distinctUntilChanged(),
             dao.observeHistoryOverrides().distinctUntilChanged(),
             dao.observeHistoryDownloadedRows().distinctUntilChanged(),
+            AndroidTrackerTitles.changes, // Rebuild the displayed labels even if the database did not change.
         ) { values: Array<*> ->
             @Suppress("UNCHECKED_CAST")
             buildSnapshot(
@@ -160,7 +162,7 @@ class HistoryLibrarySnapshotStore @Inject constructor(
                 overrideTitle = override?.titleOverride?.takeIf { it.isNotBlank() },
                 overrideCoverUrl = override?.coverOverride?.takeIf { it.isNotBlank() },
                 metadataTrackingService = base.metadataTrackingService,
-                metadataTrackingTitle = base.metadataTrackingTitle?.takeIf { it.isNotBlank() },
+                metadataTrackingTitle = AndroidTrackerTitles.displayCached(base.metadataTrackingTitle, base.metadataTrackingTitleVariants)?.takeIf { it.isNotBlank() },
                 metadataTrackingCoverUrl = base.metadataTrackingCoverUrl?.takeIf { it.isNotBlank() },
                 sourceGroupFlags = contentGroupFlag(base.displaySource, base.displayNsfw == true),
                 sourceOriginFlags = originGroupFlag(base.displaySource),

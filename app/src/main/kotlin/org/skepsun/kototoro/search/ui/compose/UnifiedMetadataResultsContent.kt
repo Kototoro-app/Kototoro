@@ -820,10 +820,9 @@ private fun TopHitSpotlightCard(
             .crossfade(true)
             .build()
     }
-    val title = remember(item.title, item.primaryTitle) { item.displayTitle() }
-    val secondaryTitle = remember(item.secondaryTitle, item.altTitle, item.primaryTitle, item.title) {
-        item.displaySecondaryTitle()
-    }
+    val title = item.displayTitle()
+    // The secondary line hides whatever the main line shows, so it follows the title-language preference too.
+    val secondaryTitle = remember(item, title) { item.displaySecondaryTitle() }
     val supportingText = remember(item.status, item.startYear, item.subtitle) {
         item.displayCardMetaText()
     }
@@ -1556,7 +1555,7 @@ internal fun AppleMetadataWorkCard(
     val badgeContentType = remember(item.mediaType, item.subtitle, item.url, fallbackContentType) {
         item.resolveCardContentType() ?: fallbackContentType
     }
-    val title = remember(item.title, item.primaryTitle) { item.displayTitle() }
+    val title = item.displayTitle()
 
     // Clip ONLY the poster box with coverShape — never clip the outer Column, so bottom-left
     // characters are never shaved off by the poster's corner radius.

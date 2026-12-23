@@ -72,6 +72,8 @@ import org.skepsun.kototoro.reader.ui.ReaderActivity
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.reader.ui.ReaderViewModel
 import org.skepsun.kototoro.video.domain.VideoCandidate
+import org.skepsun.kototoro.video.data.ExternalVideoDownload
+import org.skepsun.kototoro.video.data.toExternalDownload
 import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.ui.VideoPlayerActivity
@@ -108,11 +110,16 @@ abstract class ChaptersPagesViewModel(
         val episodeTitle: String? = null,
         val selectedEpisodes: List<ContentChapter> = emptyList(),
         val measureBatchSample: (suspend (String?) -> Unit)? = null,
+        /** Single episode only: what to hand to another app per quality; a `null` value must stay in the app. */
+        val externalByQuality: Map<String?, ExternalVideoDownload?>? = null,
     )
     val onShowVideoQualityDialog = MutableEventFlow<QualityProbeResult>()
 
-    /** Sizes of the quality options of the open quality dialog, keyed by option title; filled in as they are measured. */
-    val videoQualitySizes = MutableStateFlow<Map<String, MeasuredVideoSize>>(emptyMap())
+    /**
+     * Sizes of the quality options of the open quality dialog, keyed by option title; filled in as they are
+     * measured. `null` marks a size that turned out to be unknown.
+     */
+    val videoQualitySizes = MutableStateFlow<Map<String, MeasuredVideoSize?>>(emptyMap())
     private var videoQualitySizeJob: Job? = null
 
     val onActionDone = MutableEventFlow<ReversibleAction>()
@@ -598,10 +605,11 @@ abstract class ChaptersPagesViewModel(
             val preview = videoDownloadPreview(
                 resolvedSnapshot, chapter.title, candidates, settings.preferredDownloadVideoQuality,
                 selectedEpisodes = selected,
+                contentTitle = manga.title,
             ) { candidate ->
                 if (candidate.title.trim() !in videoQualitySizes.value) {
                     withContext(Dispatchers.IO) {
-                        videoQualitySizeProber.measureEach(listOf(candidate)) { title, size ->
+                        videoQualitySizeProber.measureEach(listOf(candidate), manga.source) { title, size ->
                             videoQualitySizes.update { it + (title to size) }
                         }
                     }
@@ -614,12 +622,18 @@ abstract class ChaptersPagesViewModel(
                 .distinctBy { it.title.trim() }
             if (measuredCandidates.isNotEmpty()) {
                 videoQualitySizeJob = viewModelScope.launch(Dispatchers.IO) {
-                    videoQualitySizeProber.measureEach(measuredCandidates) { title, size ->
+                    videoQualitySizeProber.measureEach(measuredCandidates, manga.source) { title, size ->
                         videoQualitySizes.update { it + (title to size) }
                     }
                 }
             }
         }
+    }
+
+    /** The quality dialog has closed, so sizes still being measured are no longer needed. */
+    fun cancelVideoQualityMeasurement() {
+        videoQualitySizeJob?.cancel()
+        videoQualitySizeJob = null
     }
 
     fun download(
@@ -849,6 +863,7 @@ internal fun videoDownloadPreview(
     candidates: List<VideoCandidate>,
     globalPreferences: String,
     selectedEpisodes: List<ContentChapter> = emptyList(),
+    contentTitle: String? = null,
     measureSample: suspend (VideoCandidate) -> Unit,
 ): ChaptersPagesViewModel.QualityProbeResult {
     val qualities = candidates.map { it.title.trim() }.filter(String::isNotBlank).distinct()
@@ -863,6 +878,12 @@ internal fun videoDownloadPreview(
         selectedEpisodes = selectedEpisodes.filter { it.id in snapshot }.distinctBy(ContentChapter::id),
         measureBatchSample = if (snapshot.size > 1) {
             { quality -> streams[quality]?.let { measureSample(it) } }
+        } else {
+            null
+        },
+        externalByQuality = if (snapshot.size == 1) {
+            val title = listOfNotNull(contentTitle, episodeTitle).filter(String::isNotBlank).joinToString(" - ")
+            streams.mapValues { (_, stream) -> stream?.toExternalDownload(title) }
         } else {
             null
         },

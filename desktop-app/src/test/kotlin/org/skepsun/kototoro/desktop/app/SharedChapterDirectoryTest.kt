@@ -2,6 +2,7 @@ package org.skepsun.kototoro.desktop.app
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -170,6 +172,116 @@ class SharedChapterDirectoryTest {
             waitForIdle()
             assertEquals(disabled, position(), .001f)
             assertEquals(0, clicks)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `the entrance waits for chapters and not for the loading indicator`() {
+        for (grid in listOf(false, true)) runDesktopComposeUiTest(width = 340, height = 480) {
+            var chapters by mutableStateOf(emptyList<Int>())
+            val motion = ChapterDirectoryMotion()
+            setContent {
+                DesktopTheme(DesktopAppearance.DARK) {
+                    CompositionLocalProvider(LocalChapterDirectoryMotion provides motion) {
+                        ChapterDirectoryLayout(chapters, { it.toString() }, { false }, grid, 1f,
+                            isLoading = chapters.isEmpty()) { _, number, _ ->
+                            Box(Modifier.testTag("card:$number").fillMaxWidth().height(80.dp))
+                        }
+                    }
+                }
+            }
+            mainClock.autoAdvance = false
+            mainClock.advanceTimeBy(500)
+            assertFalse(motion.hasChapters)
+            runOnIdle { chapters = (0..19).toList() }
+            mainClock.advanceTimeBy(100)
+            assertTrue(motion.hasChapters)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `conveyor belt keeps its full width bends only at the edges and leaves the ends flat`() {
+        val directory = "conveyor"
+        for (grid in listOf(false, true)) runDesktopComposeUiTest(width = 340, height = 480) {
+            var entrance by mutableFloatStateOf(0f)
+            val clicks = mutableListOf<Int>()
+            setContent {
+                DesktopTheme(DesktopAppearance.DARK) {
+                    val motion = remember { ChapterDirectoryMotion(entranceMillis = { entrance }) }
+                    CompositionLocalProvider(LocalChapterDirectoryMotion provides motion) {
+                        Box(Modifier.testTag(directory).background(Color.White)) {
+                            ChapterDirectoryLayout((0..199).toList(), { it.toString() }, { false }, grid, 1f) { _, number, _ ->
+                                // Thin stripes, so that the height of a stripe measures how far the belt has turned.
+                                Column(Modifier.testTag("card:$number").fillMaxWidth().clickable { clicks += number }) {
+                                    repeat(5) {
+                                        Box(Modifier.fillMaxWidth().height(8.dp).background(Color.Green))
+                                        Box(Modifier.fillMaxWidth().height(8.dp).background(Color.Blue))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val list = if (grid) "chapter-directory-grid" else "chapter-directory-list"
+            fun bounds(number: Int) = onNodeWithTag("card:$number").fetchSemanticsNode().boundsInRoot
+            fun green(color: Color) = color.green > color.blue
+            /** Heights of the green stripes from the top edge down, read from the rendered pixels of one column. */
+            fun stripes(x: Int): List<Int> {
+                val pixels = onNodeWithTag(directory).captureToImage().toPixelMap()
+                val heights = mutableListOf<Int>()
+                var start = 0
+                for (y in 1 until pixels.height) if (green(pixels[x, y]) != green(pixels[x, y - 1])) {
+                    if (green(pixels[x, y - 1])) heights += y - start
+                    start = y
+                }
+                return heights
+            }
+            assertTrue(bounds(0).top > 60f, "Chapters start below their place and fly up")
+            assertEquals(bounds(0).width, bounds(1).width, .01f)
+            runOnIdle { entrance = CHAPTER_ENTRANCE_TOTAL_MILLIS.toFloat() }
+            waitForIdle()
+            assertEquals(16f, bounds(0).top, .5f)
+            assertEquals(8, stripes(x = 60).first(), "Nothing is above the first chapter, so it lies flat")
+
+            onNodeWithTag(list).performScrollToIndex(100)
+            waitForIdle()
+            val image = onNodeWithTag(directory).captureToImage().toPixelMap()
+            val left = bounds(100).left.toInt()
+            // The outermost pixels are left out: Skiko crops the belt beyond the clip, which Android does not.
+            for (y in listOf(32, 60, 240, 420, 448)) {
+                val side = image[left + 7, y]
+                val centre = image[60, y]
+                val difference = maxOf(kotlin.math.abs(side.green - centre.green), kotlin.math.abs(side.blue - centre.blue))
+                assertTrue(difference < .08f, "Rows stay level and full width at $y: $side, $centre")
+            }
+            // Three flat stripes are 24 pixels high.
+            val scrolled = stripes(x = 60)
+            assertTrue(scrolled.take(3).sum() <= 22, "Stripes near the top edge are shorter: $scrolled")
+            assertTrue(scrolled.takeLast(3).sum() <= 22, "Stripes near the bottom edge are shorter: $scrolled")
+            val flat = scrolled.drop(scrolled.size * 3 / 8).take(scrolled.size / 4)
+            assertTrue(flat.size >= 5 && flat.all { it == 8 }, "The middle is flat: $scrolled")
+
+            val middle = (60..199).first { number ->
+                onAllNodesWithTag("card:$number").fetchSemanticsNodes().any { it.boundsInRoot.top > 180f }
+            }
+            onNodeWithTag("card:$middle").performClick()
+            assertEquals(listOf(middle), clicks)
+            // The curve shows the previous row here while the flat list has this one, so neither may open.
+            onNodeWithTag(directory).performTouchInput { click(Offset(60f, 21f)) }
+            assertEquals(1, clicks.size, "A tap must not open a chapter other than the one it shows")
+            onNodeWithTag(directory).performTouchInput { click(Offset(60f, 60f)) }
+            assertEquals(2, clicks.size, "Curved chapters still open where the finger shows them")
+            onNodeWithTag(directory).performTouchInput { swipe(Offset(60f, 21f), Offset(60f, 221f)) }
+            assertEquals(2, clicks.size)
+            assertTrue(bounds(100).top > 100f, "Scrolling can start on the curve")
+
+            onNodeWithTag(list).performScrollToIndex(199)
+            waitForIdle()
+            assertEquals(480f - 16f, bounds(199).bottom, .5f)
+            assertTrue(stripes(x = 60).takeLast(3).all { it == 8 }, "Nothing is below the last chapter")
         }
     }
 

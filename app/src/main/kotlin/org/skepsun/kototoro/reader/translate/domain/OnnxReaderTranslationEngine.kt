@@ -11,13 +11,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
+import org.skepsun.kototoro.core.util.ext.processLifecycleScope
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import java.io.File
 import java.nio.FloatBuffer
@@ -29,6 +35,7 @@ import javax.inject.Singleton
 @Singleton
 class OnnxReaderTranslationEngine @Inject constructor(
     private val onnxModelManager: OnnxModelManager,
+    private val settings: AppSettings,
 ) {
 
     private sealed interface RuntimeHolder {
@@ -54,8 +61,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
     private data class NllbRuntime(
         override val modelId: String,
         val backend: String,
-        val modelFamily: ModelFamily,
-        val tokenizer: SpTokenizer,
+        val tokenizer: HuggingFaceTokenizer? = null,
+        val madladTokenizer: SpTokenizer? = null,
         val encoderSession: OrtSession,
         val decoderSession: OrtSession,
         val cacheInitSession: OrtSession,
@@ -70,7 +77,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
             runCatching { decoderSession.close() }
             runCatching { cacheInitSession.close() }
             runCatching { embedLmSession.close() }
-            runCatching { tokenizer.close() }
+            runCatching { tokenizer?.close() }
+            runCatching { madladTokenizer?.close() }
         }
     }
 
@@ -119,13 +127,27 @@ class OnnxReaderTranslationEngine @Inject constructor(
 
     private val lock = Mutex()
     private val tokenizerLock = Mutex()
-    @Volatile
     private var runtime: RuntimeHolder? = null
 
-    private enum class ModelFamily {
-        NLLB,
-        MADLAD_LIKE,
+    init {
+        // A switch to ML Kit or an online engine will not trigger another ONNX batch.
+        processLifecycleScope.launch(Dispatchers.IO) {
+            settings.observe(
+                AppSettings.KEY_READER_TRANSLATION_MODE,
+                AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID,
+            ).collect {
+                lock.withLock {
+                    if (runtime?.modelId != selectedModelId()) {
+                        runtime?.close()
+                        runtime = null
+                    }
+                }
+            }
+        }
     }
+
+    private fun selectedModelId(): String? = settings.readerTranslationOnnxModelId
+        .takeIf { settings.readerTranslationMode != ReaderTranslationMode.API_ONLY && it.isNotEmpty() }
 
     private enum class PromptTemplateFamily {
         GENERIC_TRANSLATE_ONLY,
@@ -143,8 +165,9 @@ class OnnxReaderTranslationEngine @Inject constructor(
         sourceLang: String,
         targetLang: String,
         modelId: String,
-    ): Map<String, String> {
-        if (texts.isEmpty()) return emptyMap()
+    ): Map<String, String> = lock.withLock {
+        // Hold ownership through all child jobs so another batch cannot close a live native session.
+        if (texts.isEmpty() || modelId != selectedModelId()) return emptyMap()
         android.util.Log.d(LOG_TAG, "translateBatch: modelId=$modelId, texts.size=${texts.size}")
         val rt = ensureRuntime(modelId)
         if (rt == null) {
@@ -152,7 +175,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
             return texts.associateWith { "" }
         }
         android.util.Log.d(LOG_TAG, "translateBatch: runtime loaded successfully, type=${rt.javaClass.simpleName}")
-        val parallelism = minOf(MAX_PARALLEL_TRANSLATIONS, texts.size)
+        val parallelism = if (rt is TranslateGemmaRuntime) 1 else minOf(MAX_PARALLEL_TRANSLATIONS, texts.size)
         Log.d(
             LOG_TAG,
             "ONNX translate batch start size=${texts.size} parallel=$parallelism model=${rt.modelId} backend=${runtimeBackend(rt)}"
@@ -161,6 +184,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
             val batchMap = runCatching {
                 translateBatchQwen35(rt, texts, sourceLang, targetLang)
             }.onFailure {
+                if (it is CancellationException) throw it
                 Log.w(LOG_TAG, "Qwen batch translate failed: ${it.message}", it)
             }.getOrDefault(emptyMap())
             val merged = LinkedHashMap<String, String>(texts.size)
@@ -215,6 +239,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
                         var translated = runCatching {
                             translateWithRuntime(runtime, text, sourceLang, targetLang)
                         }.onFailure {
+                            if (it is CancellationException) throw it
                             it.printStackTrace()
                         }.getOrDefault("")
                         if (translated.isBlank() && text.isNotBlank() && allowForceReload) {
@@ -223,6 +248,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
                                 translated = runCatching {
                                     translateWithRuntime(refreshed, text, sourceLang, targetLang)
                                 }.onFailure {
+                                    if (it is CancellationException) throw it
                                     it.printStackTrace()
                                 }.getOrDefault("")
                             }
@@ -264,16 +290,12 @@ class OnnxReaderTranslationEngine @Inject constructor(
         if (!forceReload && current != null && current.modelId == modelId) {
             return current
         }
-        return lock.withLock {
-            val again = runtime
-            if (!forceReload && again != null && again.modelId == modelId) return@withLock again
-            runtime?.close()
-            runtime = null
-            val modelDir = onnxModelManager.getModelDir(modelId)
-            runtime = createRuntimeWithFallback(modelId, modelDir)
-            runtime
-            }
-        }
+        runtime?.close()
+        runtime = null
+        val modelDir = onnxModelManager.getModelDir(modelId)
+        runtime = createRuntimeWithFallback(modelId, modelDir)
+        return runtime
+    }
 
     private fun createRuntimeWithFallback(modelId: String, modelDir: File): RuntimeHolder? {
         val modelType = modelId.lowercase()
@@ -336,29 +358,32 @@ class OnnxReaderTranslationEngine @Inject constructor(
         val decoder = modelDir.walkTopDown().firstOrNull { it.isFile && it.name.equals("NLLB_decoder.onnx", ignoreCase = true) }
         val cacheInit = modelDir.walkTopDown().firstOrNull { it.isFile && it.name.equals("NLLB_cache_initializer.onnx", ignoreCase = true) }
         val embedLm = modelDir.walkTopDown().firstOrNull { it.isFile && it.name.equals("NLLB_embed_and_lm_head.onnx", ignoreCase = true) }
-        val spModel = modelDir.walkTopDown().firstOrNull { it.isFile && it.name.equals("sentencepiece_bpe.model", ignoreCase = true) }
-        if (encoder == null || decoder == null || cacheInit == null || embedLm == null || spModel == null) {
+        val tokenizerDir = findTokenizerPath(modelDir) ?: return null
+        if (encoder == null || decoder == null || cacheInit == null || embedLm == null) {
             return null
         }
         val options = createSessionOptions(useGpu)
+        val opened = mutableListOf<AutoCloseable>()
         return try {
             val env = OrtEnvironment.getEnvironment()
-            val decoderSession = env.createSession(decoder.absolutePath, options)
+            fun open(file: File) = env.createSession(file.absolutePath, options).also { opened += it }
+            val decoderSession = open(decoder)
             NllbRuntime(
                 modelId = modelId,
                 backend = backend,
-                modelFamily = ModelFamily.NLLB,
-                tokenizer = SpTokenizer(spModel.toPath()),
-                encoderSession = env.createSession(encoder.absolutePath, options),
+                tokenizer = HuggingFaceTokenizer.newInstance(tokenizerDir.toPath()).also { opened += it },
+                encoderSession = open(encoder),
                 decoderSession = decoderSession,
-                cacheInitSession = env.createSession(cacheInit.absolutePath, options),
-                embedLmSession = env.createSession(embedLm.absolutePath, options),
+                cacheInitSession = open(cacheInit),
+                embedLmSession = open(embedLm),
                 decoderInputNames = decoderSession.inputNames,
                 decoderOutputNames = decoderSession.outputNames,
                 layers = 12,
                 hiddenSize = 64,
             )
         } catch (e: Throwable) {
+            opened.asReversed().forEach { runCatching { it.close() } }
+            if (e is CancellationException) throw e
             e.printStackTrace()
             null
         } finally {
@@ -389,8 +414,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
             NllbRuntime(
                 modelId = modelId,
                 backend = backend,
-                modelFamily = ModelFamily.MADLAD_LIKE,
-                tokenizer = SpTokenizer(spModel.toPath()),
+                madladTokenizer = SpTokenizer(spModel.toPath()),
                 encoderSession = env.createSession(encoder.absolutePath, options),
                 decoderSession = decoderSession,
                 cacheInitSession = env.createSession(cacheInit.absolutePath, options),
@@ -563,6 +587,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         val ids = encoded.toMutableList()
         val generated = ArrayList<Long>(MAX_NEW_TOKENS)
         repeat(MAX_NEW_TOKENS) {
+            currentCoroutineContext().ensureActive()
             val next = runGenericDecoderStep(runtime, ids.toLongArray()) ?: return@repeat
             if (next in STOP_TOKEN_IDS) return@repeat
             generated += next
@@ -691,6 +716,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         var step = 0
         try {
             while (step < maxNewTokens) {
+                currentCoroutineContext().ensureActive()
                 val result = runQwen35Step(runtime, nextInputIds, pastSequenceLength, prevRun) ?: break
                 runCatching { prevRun?.close() }
                 prevRun = result.decoderRun
@@ -753,6 +779,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
 
         try {
             while (step < MAX_NEW_TOKENS) {
+                currentCoroutineContext().ensureActive()
                 val result = runTranslateGemmaStep(runtime, nextInputIds, pastSequenceLength, prevRun) ?: break
                 runCatching { prevRun?.close() }
                 prevRun = result.decoderRun
@@ -1250,60 +1277,39 @@ class OnnxReaderTranslationEngine @Inject constructor(
     private suspend fun translateOneNllb(runtime: NllbRuntime, text: String, sourceLang: String, targetLang: String): String {
         val input = text.trim()
         if (input.isEmpty()) return ""
-        val sp = runtime.tokenizer.getProcessor()
-        val eos = sp.getId("</s>")
-        val srcNllb = toNllbCode(sourceLang)
-        val tgtNllb = toNllbCode(targetLang)
-        val tgtLangId = tgtNllb?.let(::languageId)
-        val encoded = tokenizerLock.withLock {
-            when (runtime.modelFamily) {
-                ModelFamily.NLLB -> sp.encode(input)
-                ModelFamily.MADLAD_LIKE -> sp.encode("<2${targetLang.trim().lowercase().substringBefore('-')}> $input")
+        val hf = runtime.tokenizer
+        val sp = runtime.madladTokenizer?.getProcessor()
+        val eos = sp?.getId("</s>") ?: NLLB_DECODER_START_TOKEN
+        val (inputIds, targetId) = tokenizerLock.withLock {
+            if (hf != null) {
+                // The HF tokenizer already uses the model's vocabulary including language and special IDs.
+                fun languageId(lang: String): Long? = nllbLanguageCode(lang)?.let {
+                    hf.encode(it, false, false).ids.singleOrNull()?.takeIf { id -> id > NLLB_DICTIONARY_LENGTH }
+                }
+                val source = languageId(sourceLang) ?: return ""
+                val target = languageId(targetLang) ?: return ""
+                val encoded = hf.encode(input, false, false).ids
+                nllbInputIds(source, encoded) to target.toInt()
+            } else {
+                requireNotNull(sp)
+                val encoded = sp.encode("<2${targetLang.trim().lowercase().substringBefore('-')}> $input")
+                LongArray(encoded.size + 1) { encoded.getOrElse(it) { eos }.toLong() } to null
             }
         }
-        val inputIds = when (runtime.modelFamily) {
-            ModelFamily.NLLB -> {
-                val srcLangId = srcNllb?.let(::languageId) ?: return ""
-                val ids = IntArray(encoded.size + 2)
-                ids[0] = srcLangId
-                for (i in encoded.indices) {
-                    ids[i + 1] = spToNllbToken(encoded[i])
-                }
-                ids[ids.lastIndex] = eos
-                ids
-            }
-            ModelFamily.MADLAD_LIKE -> {
-                val ids = IntArray(encoded.size + 1)
-                for (i in encoded.indices) {
-                    ids[i] = encoded[i]
-                }
-                ids[ids.lastIndex] = eos
-                ids
-            }
-        }
-        val attentionMask = IntArray(inputIds.size) { 1 }
-
+        val mask = createInt64Tensor(LongArray(inputIds.size) { 1L })
         var encoderRun: OrtSession.Result? = null
         var cacheInitRun: OrtSession.Result? = null
-            var prevDecoderRun: OrtSession.Result? = null
-            var emptyPast: OnnxTensor? = null
-            try {
-                val encoderInput = mutableMapOf<String, OnnxTensor>()
-                val encoderCreated = mutableListOf<OnnxTensor>()
-                var encoderEmbedResult: OrtSession.Result? = null
-                val inputIdsTensor = createInt64Tensor(inputIds.map { it.toLong() }.toLongArray()).also { encoderCreated += it }
-                val attTensor = createInt64Tensor(attentionMask.map { it.toLong() }.toLongArray()).also { encoderCreated += it }
-                if ("input_ids" in runtime.encoderSession.inputNames) encoderInput["input_ids"] = inputIdsTensor
-                if ("attention_mask" in runtime.encoderSession.inputNames) encoderInput["attention_mask"] = attTensor
-                if ("embed_matrix" in runtime.encoderSession.inputNames) {
-                    val embed = runNllbEmbed(runtime, inputIdsTensor, false, null) ?: return ""
-                    encoderInput["embed_matrix"] = embed.first
-                    encoderEmbedResult = embed.second
-                }
-                encoderRun = runtime.encoderSession.run(encoderInput)
-                runCatching { encoderEmbedResult?.close() }
-                encoderCreated.forEach { runCatching { it.close() } }
-                val encoderHidden = encoderRun.get("last_hidden_state").orElse(null) as? OnnxTensor ?: return ""
+        var prevDecoderRun: OrtSession.Result? = null
+        var emptyPast: OnnxTensor? = null
+        try {
+            encoderRun = createInt64Tensor(inputIds).use { ids ->
+                val inputs = mutableMapOf<String, OnnxTensor>()
+                val names = runtime.encoderSession.inputNames
+                if ("input_ids" in names) inputs["input_ids"] = ids
+                if ("attention_mask" in names) inputs["attention_mask"] = mask
+                runWithEmbeddings(runtime, runtime.encoderSession, inputs, ids)
+            }
+            val encoderHidden = encoderRun.get("last_hidden_state").orElse(null) as? OnnxTensor ?: return ""
 
             val cacheInput = mutableMapOf<String, OnnxTensor>()
             cacheInput["encoder_hidden_states"] = encoderHidden
@@ -1312,20 +1318,12 @@ class OnnxReaderTranslationEngine @Inject constructor(
 
             val outputTokens = mutableListOf<Int>()
             var step = 0
-            var nextInputId = if (runtime.modelFamily == ModelFamily.NLLB) NLLB_DECODER_START_TOKEN else MADLAD_DECODER_START_TOKEN
+            var nextInputId = if (hf != null) NLLB_DECODER_START_TOKEN else MADLAD_DECODER_START_TOKEN
             while (step < MAX_NEW_TOKENS) {
+                currentCoroutineContext().ensureActive()
                 val decInputTensors = mutableMapOf<String, OnnxTensor>()
-                val created = mutableListOf<OnnxTensor>()
-                val inIds = createInt64Tensor(longArrayOf(nextInputId.toLong())).also { created += it }
-                val encMask = createInt64Tensor(attentionMask.map { it.toLong() }.toLongArray()).also { created += it }
-                if ("input_ids" in runtime.decoderInputNames) decInputTensors["input_ids"] = inIds
-                if ("encoder_attention_mask" in runtime.decoderInputNames) decInputTensors["encoder_attention_mask"] = encMask
+                if ("encoder_attention_mask" in runtime.decoderInputNames) decInputTensors["encoder_attention_mask"] = mask
                 if ("encoder_hidden_states" in runtime.decoderInputNames) decInputTensors["encoder_hidden_states"] = encoderHidden
-                if ("embed_matrix" in runtime.decoderInputNames) {
-                    val embed = runNllbEmbed(runtime, inIds, false, null) ?: return ""
-                    decInputTensors["embed_matrix"] = embed.first
-                    runCatching { embed.second.close() }
-                }
                 for (i in 0 until runtime.layers) {
                     val dKeyName = "past_key_values.$i.decoder.key"
                     val dValName = "past_key_values.$i.decoder.value"
@@ -1344,37 +1342,52 @@ class OnnxReaderTranslationEngine @Inject constructor(
                         decInputTensors[eValName] = cacheInitRun?.get("present.$i.encoder.value")?.orElse(null) as? OnnxTensor ?: return ""
                     }
                 }
-                val decoderRun = runtime.decoderSession.run(decInputTensors)
-                created.forEach { runCatching { it.close() } }
-                val token = selectNllbNextToken(runtime, decoderRun) ?: run {
-                    decoderRun.close()
-                    return ""
+                val decoderRun = createInt64Tensor(longArrayOf(nextInputId.toLong())).use { ids ->
+                    if ("input_ids" in runtime.decoderInputNames) decInputTensors["input_ids"] = ids
+                    runWithEmbeddings(runtime, runtime.decoderSession, decInputTensors, ids)
                 }
-                prevDecoderRun?.close()
+                val previous = prevDecoderRun
                 prevDecoderRun = decoderRun
-                if (token == eos) {
-                    break
+                previous?.close()
+                // NLLB forces a language token at the first step. Do not decode or append the unforced prediction.
+                if (step++ == 0 && targetId != null) {
+                    nextInputId = targetId
+                    continue
                 }
+                val token = selectNllbNextToken(runtime, decoderRun) ?: return ""
+                if (token == eos) break
                 outputTokens += token
-                nextInputId = if (runtime.modelFamily == ModelFamily.NLLB && step == 0) {
-                    tgtLangId ?: return ""
-                } else {
-                    token
-                }
-                step++
+                nextInputId = token
             }
             if (outputTokens.isEmpty()) return ""
-            val spIds = when (runtime.modelFamily) {
-                ModelFamily.NLLB -> outputTokens.mapNotNull { nllbToSpToken(it) }.toIntArray()
-                ModelFamily.MADLAD_LIKE -> outputTokens.filter { it in 4 until NLLB_DICTIONARY_LENGTH }.toIntArray()
+            return tokenizerLock.withLock {
+                if (hf != null) {
+                    hf.decode(LongArray(outputTokens.size) { outputTokens[it].toLong() }, true).trim()
+                } else {
+                    val ids = outputTokens.filter { it in 4 until NLLB_DICTIONARY_LENGTH }.toIntArray()
+                    if (ids.isEmpty()) "" else requireNotNull(sp).decode(ids).replace('▁', ' ').trim()
+                }
             }
-            if (spIds.isEmpty()) return ""
-            return tokenizerLock.withLock { sp.decode(spIds).replace('▁', ' ').trim() }
         } finally {
+            runCatching { mask.close() }
             runCatching { prevDecoderRun?.close() }
             runCatching { cacheInitRun?.close() }
             runCatching { encoderRun?.close() }
             runCatching { emptyPast?.close() }
+        }
+    }
+
+    private fun runWithEmbeddings(
+        runtime: NllbRuntime,
+        session: OrtSession,
+        inputs: MutableMap<String, OnnxTensor>,
+        ids: OnnxTensor,
+    ): OrtSession.Result {
+        if ("embed_matrix" !in session.inputNames) return session.run(inputs)
+        val (matrix, owner) = requireNotNull(runNllbEmbed(runtime, ids, false, null))
+        return owner.use {
+            inputs["embed_matrix"] = matrix
+            session.run(inputs)
         }
     }
 
@@ -1384,14 +1397,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         } else {
             val preLogits = decoderRun.get("pre_logits").orElse(null) as? OnnxTensor ?: return null
             val lm = runNllbEmbed(runtime, null, true, preLogits) ?: return null
-            val result = lm.second
-            val logits = result.get("logits").orElse(null) as? OnnxTensor ?: run {
-                result.close()
-                return null
-            }
-            val token = argmaxLastToken(logits.value)?.toInt()
-            result.close()
-            return token
+            return lm.second.use { argmaxLastToken(lm.first.value)?.toInt() }
         }
         val raw = logitsTensor?.value ?: return null
         return argmaxLastToken(raw)?.toInt()
@@ -1418,7 +1424,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
                 if (preLogits != null) {
                     inputs["pre_logits"] = preLogits
                 } else {
-                    createFloatTensor(longArrayOf(0L, 1L, 1024L)).also {
+                    createFloatTensor(longArrayOf(1L, 1L, 1024L)).also {
                         created += it
                         inputs["pre_logits"] = it
                     }
@@ -1430,8 +1436,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
                     inputs["use_lm_head"] = it
                 }
             }
-            val result = runtime.embedLmSession.run(inputs)
             val outputName = if (useLmHead) "logits" else "embed_matrix"
+            val result = runtime.embedLmSession.run(inputs, setOf(outputName))
             val tensor = result.get(outputName).orElse(null) as? OnnxTensor ?: run {
                 result.close()
                 return null
@@ -1603,34 +1609,16 @@ class OnnxReaderTranslationEngine @Inject constructor(
         }.getOrDefault(defaults)
     }
 
-    private fun toNllbCode(lang: String): String? {
-        val raw = lang.trim().lowercase()
-        val key = raw.substringBefore('-')
-        return BCP47_TO_NLLB[key]
-    }
-
-    private fun languageId(nllbCode: String): Int? {
-        val index = NLLB_LANGUAGE_LIST.indexOf(nllbCode)
-        if (index < 0) return null
-        return NLLB_DICTIONARY_LENGTH + index + 1
-    }
-
-    private fun spToNllbToken(spId: Int): Int {
-        val shifted = spId + 1
-        return when (shifted) {
-            1 -> 3
-            2 -> 0
-            3 -> 2
-            else -> shifted
-        }
-    }
-
-    private fun nllbToSpToken(nllbId: Int): Int? {
-        if (nllbId >= NLLB_DICTIONARY_LENGTH || nllbId <= 3) return null
-        return nllbId - 1
-    }
-
     companion object {
+        internal fun nllbLanguageCode(language: String): String? {
+            val tag = language.trim().lowercase().replace('_', '-')
+            if (tag.startsWith("zh-hant") || tag == "zh-tw" || tag == "zh-hk") return "zho_Hant"
+            return BCP47_TO_NLLB[tag.substringBefore('-')]
+        }
+
+        internal fun nllbInputIds(source: Long, tokens: LongArray): LongArray =
+            longArrayOf(source) + tokens + NLLB_DECODER_START_TOKEN.toLong()
+
         private const val LOG_TAG = "ReaderTranslate"
         private const val MAX_NEW_TOKENS = 200
         private const val MAX_QWEN_NEW_TOKENS = 48
@@ -1665,11 +1653,9 @@ class OnnxReaderTranslationEngine @Inject constructor(
             "ko" to "kor_Hang", "mk" to "mkd_Cyrl", "nl" to "nld_Latn", "pl" to "pol_Latn",
             "pt" to "por_Latn", "ro" to "ron_Latn", "ru" to "rus_Cyrl", "sk" to "slk_Latn",
             "sv" to "swe_Latn", "tl" to "tgl_Latn", "tr" to "tur_Latn", "uk" to "ukr_Cyrl",
-            "vi" to "vie_Latn",
+            "vi" to "vie_Latn", "bn" to "ben_Beng", "hi" to "hin_Deva", "id" to "ind_Latn",
+            "th" to "tha_Thai",
         )
 
-        private val NLLB_LANGUAGE_LIST = listOf(
-            "ace_Arab", "ace_Latn", "acm_Arab", "acq_Arab", "aeb_Arab", "afr_Latn", "ajp_Arab", "aka_Latn", "amh_Ethi", "apc_Arab", "arb_Arab", "ars_Arab", "ary_Arab", "arz_Arab", "asm_Beng", "ast_Latn", "awa_Deva", "ayr_Latn", "azb_Arab", "azj_Latn", "bak_Cyrl", "bam_Latn", "ban_Latn", "bel_Cyrl", "bem_Latn", "ben_Beng", "bho_Deva", "bjn_Arab", "bjn_Latn", "bod_Tibt", "bos_Latn", "bug_Latn", "bul_Cyrl", "cat_Latn", "ceb_Latn", "ces_Latn", "cjk_Latn", "ckb_Arab", "crh_Latn", "cym_Latn", "dan_Latn", "deu_Latn", "dik_Latn", "dyu_Latn", "dzo_Tibt", "ell_Grek", "eng_Latn", "epo_Latn", "est_Latn", "eus_Latn", "ewe_Latn", "fao_Latn", "pes_Arab", "fij_Latn", "fin_Latn", "fon_Latn", "fra_Latn", "fur_Latn", "fuv_Latn", "gla_Latn", "gle_Latn", "glg_Latn", "grn_Latn", "guj_Gujr", "hat_Latn", "hau_Latn", "heb_Hebr", "hin_Deva", "hne_Deva", "hrv_Latn", "hun_Latn", "hye_Armn", "ibo_Latn", "ilo_Latn", "ind_Latn", "isl_Latn", "ita_Latn", "jav_Latn", "jpn_Jpan", "kab_Latn", "kac_Latn", "kam_Latn", "kan_Knda", "kas_Arab", "kas_Deva", "kat_Geor", "knc_Arab", "knc_Latn", "kaz_Cyrl", "kbp_Latn", "kea_Latn", "khm_Khmr", "kik_Latn", "kin_Latn", "kir_Cyrl", "kmb_Latn", "kon_Latn", "kor_Hang", "kmr_Latn", "lao_Laoo", "lvs_Latn", "lij_Latn", "lim_Latn", "lin_Latn", "lit_Latn", "lmo_Latn", "ltg_Latn", "ltz_Latn", "lua_Latn", "lug_Latn", "luo_Latn", "lus_Latn", "mag_Deva", "mai_Deva", "mal_Mlym", "mar_Deva", "min_Latn", "mkd_Cyrl", "plt_Latn", "mlt_Latn", "mni_Beng", "khk_Cyrl", "mos_Latn", "mri_Latn", "zsm_Latn", "mya_Mymr", "nld_Latn", "nno_Latn", "nob_Latn", "npi_Deva", "nso_Latn", "nus_Latn", "nya_Latn", "oci_Latn", "gaz_Latn", "ory_Orya", "pag_Latn", "pan_Guru", "pap_Latn", "pol_Latn", "por_Latn", "prs_Arab", "pbt_Arab", "quy_Latn", "ron_Latn", "run_Latn", "rus_Cyrl", "sag_Latn", "san_Deva", "sat_Beng", "scn_Latn", "shn_Mymr", "sin_Sinh", "slk_Latn", "slv_Latn", "smo_Latn", "sna_Latn", "snd_Arab", "som_Latn", "sot_Latn", "spa_Latn", "als_Latn", "srd_Latn", "srp_Cyrl", "ssw_Latn", "sun_Latn", "swe_Latn", "swh_Latn", "szl_Latn", "tam_Taml", "tat_Cyrl", "tel_Telu", "tgk_Cyrl", "tgl_Latn", "tha_Thai", "tir_Ethi", "taq_Latn", "taq_Tfng", "tpi_Latn", "tsn_Latn", "tso_Latn", "tuk_Latn", "tum_Latn", "tur_Latn", "twi_Latn", "tzm_Tfng", "uig_Arab", "ukr_Cyrl", "umb_Latn", "urd_Arab", "uzn_Latn", "vec_Latn", "vie_Latn", "war_Latn", "wol_Latn", "xho_Latn", "ydd_Hebr", "yor_Latn", "yue_Hant", "zho_Hans", "zho_Hant", "zul_Latn"
-        )
     }
 }

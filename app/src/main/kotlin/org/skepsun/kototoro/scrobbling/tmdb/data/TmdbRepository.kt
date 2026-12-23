@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.scrobbling.tmdb.data
 
+import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
+import kotlinx.serialization.json.jsonObject
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -114,7 +117,7 @@ class TmdbRepository @Inject constructor(
 
     override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> {
         val page = offset / PAGE_SIZE + 1
-        val response = get(
+        val response = getPage(
             "/search/multi",
             "query" to query,
             "page" to page.toString(),
@@ -135,6 +138,7 @@ class TmdbRepository @Inject constructor(
         val date = optString(if (isTv) "first_air_date" else "release_date")
         val id = getLong("id")
         return ScrobblerContent(
+            titleVariants = this.workTitleVariants(9),
             id = encodeId(id, isTv),
             name = title,
             altName = original.takeIf { it.isNotBlank() && it != title },
@@ -151,7 +155,7 @@ class TmdbRepository @Inject constructor(
     suspend fun getDiscoveryItems(categoryId: String, page: Int): List<ScrobblerContent> {
         val category = DISCOVERY_CATEGORIES[categoryId] ?: return emptyList()
         val query = category.query + category.dated(java.time.LocalDate.now()) + ("page" to (page + 1).toString())
-        val response = get(category.path, *query.toTypedArray())
+        val response = getPage(category.path, *query.toTypedArray())
         return response.optJSONArray("results")?.mapJSONNotNull { it.toContent(defaultIsTv = category.isTv) }.orEmpty()
     }
 
@@ -184,7 +188,7 @@ class TmdbRepository @Inject constructor(
         val (tmdbId, isTv) = decodeId(id)
         val details = get(
             "/${path(isTv)}/$tmdbId",
-            "append_to_response" to "credits,recommendations,external_ids",
+            "append_to_response" to "credits,recommendations,external_ids,translations",
         )
         val title = details.optString(if (isTv) "name" else "title")
         val genres = details.optJSONArray("genres")?.mapJSONNotNull { it.optString("name").takeIf(String::isNotBlank) }
@@ -240,6 +244,7 @@ class TmdbRepository @Inject constructor(
                 ?.let { add("IMDb" to it) }
         }
         return ScrobblerContentInfo(
+            titleVariants = details.workTitleVariants(9),
             id = id,
             name = title,
             cover = details.optString("poster_path").takeIf { it.isNotBlank() }?.let { IMAGE_URL + it }.orEmpty(),
@@ -339,6 +344,7 @@ class TmdbRepository @Inject constructor(
         rating = rating.coerceIn(0f, 1f),
         mediaType = mediaType.orEmpty(),
         remoteTitle = name,
+        remoteTitleVariantsJson = encodeTrackerTitles(titleVariants) ?: existing?.remoteTitleVariantsJson,
         remoteCoverUrl = cover,
         remoteUrl = url,
     )
@@ -347,7 +353,7 @@ class TmdbRepository @Inject constructor(
         val result = ArrayList<JSONObject>()
         var page = 1
         while (page <= MAX_SYNC_PAGES) {
-            val response = get(path, "page" to page.toString())
+            val response = getPage(path, "page" to page.toString())
             response.optJSONArray("results")?.mapJSONNotNull { it }?.let(result::addAll)
             if (page >= response.optInt("total_pages", 1)) break
             page++
@@ -389,11 +395,23 @@ class TmdbRepository @Inject constructor(
                 rating = rating.coerceIn(0f, 1f),
                 mediaType = preview?.mediaType ?: existing?.mediaType ?: mediaTypeOf(decodeId(targetId).second),
                 remoteTitle = preview?.name ?: existing?.remoteTitle,
+                remoteTitleVariantsJson = encodeTrackerTitles(preview?.titleVariants.orEmpty()) ?: existing?.remoteTitleVariantsJson,
                 remoteCoverUrl = preview?.cover ?: existing?.remoteCoverUrl,
                 remoteUrl = preview?.url ?: existing?.remoteUrl,
             ),
             mangaId = mangaId,
         )
+    }
+
+    private suspend fun getPage(path: String, vararg query: Pair<String, String>): JSONObject {
+        val defaultLanguage = tmdbLanguage()
+        val requested = org.skepsun.kototoro.tracking.domain.trackerRequestLanguage(
+            org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.mode.key, defaultLanguage)
+        if (requested == null) return get(path, *query)
+        val page = org.skepsun.kototoro.tracking.discovery.tmdbTitlePage(defaultLanguage, requested) { tag ->
+            kotlinx.serialization.json.Json.parseToJsonElement(get(path, *query, "language" to tag).toString()).jsonObject
+        }
+        return JSONObject(page.toString())
     }
 
     private suspend fun get(path: String, vararg query: Pair<String, String>): JSONObject {

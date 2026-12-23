@@ -11,15 +11,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import org.skepsun.kototoro.core.ui.gestures.mouseDragScroll
 import kotlin.math.roundToInt
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
@@ -50,13 +53,30 @@ fun <T> ChapterDirectoryLayout(
 ) {
     val positionKeys = remember(items, itemKey) { items.map(itemKey) }
     val leadingCount = if (leadingContent == null) 0 else 1
-    LaunchedEffect(initialItemIndex, positionKeys, isGridView, locateRequest, leadingCount) {
+    val motion = LocalChapterDirectoryMotion.current
+    val beltBend = remember { ChapterBeltBend() }
+    val beltExtent = remember(isGridView, listState, gridState) {
+        { if (isGridView) gridState.beltExtent() else listState.beltExtent() }
+    }
+    val overscan = if (motion == null) 0.dp else ChapterBeltOverscan
+    val density = LocalDensity.current
+    val overscanPx = with(density) { overscan.roundToPx() }
+    LaunchedEffect(initialItemIndex, positionKeys, isGridView, locateRequest, leadingCount, motion != null) {
         val index = initialItemIndex?.takeIf { it in items.indices } ?: return@LaunchedEffect
         val target = index + leadingCount
         val currentIndex = if (isGridView) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
         val currentOffset = if (isGridView) gridState.firstVisibleItemScrollOffset else listState.firstVisibleItemScrollOffset
-        if (currentIndex == target && currentOffset == 0) return@LaunchedEffect
-        if (isGridView) gridState.scrollToItem(target) else listState.scrollToItem(target)
+        if (motion == null && currentIndex == target && currentOffset == 0) return@LaunchedEffect
+        // On a belt the located chapter rests below the curved edge, where it is flat and fully legible.
+        val offset = if (motion == null || target == 0) 0 else -with(density) { ChapterLocateInset.roundToPx() }
+        if (isGridView) gridState.scrollToItem(target, offset) else listState.scrollToItem(target, offset)
+    }
+    // A loading indicator is laid out as well, but the entrance waits for chapters.
+    if (motion != null && items.isNotEmpty()) LaunchedEffect(motion, listState, gridState) {
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.isNotEmpty() || gridState.layoutInfo.visibleItemsInfo.isNotEmpty()
+        }.first { it }
+        motion.hasChapters = true
     }
     val gridCells = remember(gridScale) { ChapterGridCells(gridScale) }
     val measureHeightFractionProvider = LocalChapterDirectoryMeasureHeightFractionProvider.current
@@ -83,6 +103,9 @@ fun <T> ChapterDirectoryLayout(
             }
         }
     }
+    val viewportModifier = if (motion == null) stagedMeasureModifier else {
+        stagedMeasureModifier.chapterBelt(motion, beltBend, beltExtent)
+    }
     Column(modifier.fillMaxSize().testTag("chapter-directory-content")) {
         filters()
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -93,11 +116,14 @@ fun <T> ChapterDirectoryLayout(
                     LazyVerticalGrid(
                         state = gridState,
                         columns = gridCells,
-                        contentPadding = PaddingValues(ChapterDirectoryGridPadding),
+                        contentPadding = PaddingValues(
+                            horizontal = ChapterDirectoryGridPadding,
+                            vertical = ChapterDirectoryGridPadding + overscan,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         userScrollEnabled = isScrollEnabled,
-                        modifier = Modifier.fillMaxSize().then(stagedMeasureModifier).then(scrollableModifier)
+                        modifier = Modifier.fillMaxSize().then(viewportModifier).then(scrollableModifier)
                             .mouseDragScroll(gridState, Orientation.Vertical, enabled = isScrollEnabled)
                             .testTag("chapter-directory-grid"),
                     ) {
@@ -118,7 +144,13 @@ fun <T> ChapterDirectoryLayout(
                             contentType = { index ->
                                 if (isSectionHeader(items[index])) "chapter-directory-header" else "chapter-directory-item"
                             },
-                        ) { index -> itemContent(index, items[index], true) }
+                        ) { index ->
+                            ChapterMotionItem(
+                                motion?.let {
+                                    Modifier.chapterEntrance(it) { gridState.entranceRow(index + leadingCount, overscanPx) }
+                                },
+                            ) { itemContent(index, items[index], true) }
+                        }
                         if (items.isEmpty() && (isLoading || emptyMessage != null)) {
                             item(
                                 key = "chapter-directory-empty",
@@ -135,9 +167,9 @@ fun <T> ChapterDirectoryLayout(
                 else -> {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(vertical = 16.dp),
+                        contentPadding = PaddingValues(vertical = 16.dp + overscan),
                         userScrollEnabled = isScrollEnabled,
-                        modifier = Modifier.fillMaxSize().then(stagedMeasureModifier).then(scrollableModifier).then(contentModifier)
+                        modifier = Modifier.fillMaxSize().then(viewportModifier).then(scrollableModifier).then(contentModifier)
                             .mouseDragScroll(listState, Orientation.Vertical, enabled = isScrollEnabled)
                             .testTag("chapter-directory-list"),
                     ) {
@@ -153,7 +185,11 @@ fun <T> ChapterDirectoryLayout(
                                 if (isSectionHeader(items[index])) "chapter-directory-header" else "chapter-directory-item"
                             },
                         ) { index ->
-                            itemContent(index, items[index], false)
+                            ChapterMotionItem(
+                                motion?.let {
+                                    Modifier.chapterEntrance(it) { listState.entranceRow(index + leadingCount, overscanPx) }
+                                },
+                            ) { itemContent(index, items[index], false) }
                         }
                         if (items.isEmpty() && (isLoading || emptyMessage != null)) {
                             item(key = "chapter-directory-empty", contentType = "chapter-directory-empty") {
@@ -167,6 +203,11 @@ fun <T> ChapterDirectoryLayout(
             }
         }
     }
+}
+
+@Composable
+private fun ChapterMotionItem(motionModifier: Modifier?, content: @Composable () -> Unit) {
+    if (motionModifier == null) content() else Box(motionModifier, propagateMinConstraints = true) { content() }
 }
 
 /** Empty results keep a stacked details header reachable instead of replacing the entire page. */

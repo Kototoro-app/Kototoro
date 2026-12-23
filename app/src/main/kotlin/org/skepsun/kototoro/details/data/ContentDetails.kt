@@ -22,7 +22,10 @@ data class ContentDetails(
     val override: ContentOverride?,
     val description: CharSequence?,
     val isLoaded: Boolean,
+    private val trackerCanonicalTitle: String? = null,
 ) {
+    internal val searchTitle: String
+        get() = override?.title.ifNullOrEmpty { trackerCanonicalTitle.ifNullOrEmpty { manga.title } }
 
     constructor(manga: Content) : this(
         manga = manga,

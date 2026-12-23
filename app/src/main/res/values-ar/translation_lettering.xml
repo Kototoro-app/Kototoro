@@ -1,0 +1,19 @@
+<resources>
+    <string name="translation_lettering">تنسيق النص المترجم</string>
+    <string name="translation_lettering_sample">لننطلق معًا!</string>
+    <string name="translation_lettering_bold">خط عريض</string>
+    <string name="translation_lettering_ink">لون النص</string>
+    <string name="translation_lettering_align">المحاذاة</string>
+    <string-array name="translation_lettering_inks">
+        <item>تلقائي</item>
+        <item>أزرق</item>
+        <item>أحمر</item>
+        <item>أخضر</item>
+    </string-array>
+    <string-array name="translation_lettering_alignments">
+        <item>تلقائي</item>
+        <item>البداية</item>
+        <item>الوسط</item>
+        <item>النهاية</item>
+    </string-array>
+</resources>

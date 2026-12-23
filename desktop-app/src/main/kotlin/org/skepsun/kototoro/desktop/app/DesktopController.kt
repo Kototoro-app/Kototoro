@@ -3236,6 +3236,9 @@ class DesktopController(
         val migration = requireNotNull(state.value.migration) { desktopText("error.workNotFound") }
         val content = requireNotNull(session.library.find(migration.contentId)) { desktopText("error.workNotFound") }
         val details = session.sources.getDetails(target, SourceDetailsFetchMode.FORCE_REFRESH)
+        require(details.id == target.id && details.source.name == target.source.name) {
+            "The source returned a different work"
+        }
         session.library.migrate(content, details, keepOriginal = migration.keepOriginal)
         val label = migration.sourceLabel.ifEmpty { target.source.name }
         mutableState.update { it.copy(migration = null, message = desktopText("library.migrated", label)) }

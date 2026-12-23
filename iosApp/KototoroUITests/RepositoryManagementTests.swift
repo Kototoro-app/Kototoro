@@ -24,10 +24,11 @@ final class RepositoryManagementTests: XCTestCase {
             tabs.buttons[title].tap()
             XCTAssertTrue(tabs.buttons[title].isSelected, "\(title): \(app.debugDescription)")
             if title == "扩展" {
-                // 全部 / 可安装 / 已安装 / 更新 stay on the list; the other filters are in the bar's 筛选 menu.
+                // 全部 / 可安装 / 已安装 stay on the list (全部 lists updates first); the other filters are in the bar's
+                // 筛选 menu.
                 let scope = app.segmentedControls["extension.scope"]
                 XCTAssertTrue(scope.waitForExistence(timeout: 10), app.debugDescription)
-                XCTAssertEqual(scope.buttons.allElementsBoundByIndex.map(\.label), ["全部", "可安装", "已安装", "更新"])
+                XCTAssertEqual(scope.buttons.allElementsBoundByIndex.map(\.label), ["全部", "可安装", "已安装"])
                 XCTAssertTrue(app.buttons["extension.filters"].exists, app.debugDescription)
             } else {
                 XCTAssertFalse(app.segmentedControls["extension.scope"].exists, "\(title): \(app.debugDescription)")
@@ -245,6 +246,13 @@ final class RepositoryManagementTests: XCTestCase {
 
         guard shown.count == 2 else { return }
         let first = app.switches[shown[0]], second = app.switches[shown[1]]
+        // Clear of the floating continue-reading bar and tab bar at the bottom, which would take the taps.
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<6 where max(first.frame.maxY, second.frame.maxY) > window.midY {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.windows.firstMatch
+                    .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+        }
         // The knob, at the trailing end: the label does not switch, in one column or two.
         func flip(_ toggle: XCUIElement) { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
         flip(first)
@@ -268,8 +276,8 @@ final class RepositoryManagementTests: XCTestCase {
     }
 
     /// The status switch: 可安装 lists what is not installed yet with its install button and no installed groups,
-    /// 已安装 the installed groups only. 已开启 / 已关闭 narrow installed sources, so picking 可安装 or 更新 clears
-    /// them, and picking one of them leaves 可安装 for 全部.
+    /// 已安装 the installed groups only. 已开启 / 已关闭 narrow installed sources, so picking 可安装 clears them, and
+    /// picking one of them leaves 可安装 for 全部.
     @MainActor
     func testExtensionStatusListsInstallableAndClearsSourceState() throws {
         let app = XCUIApplication.isolated()
@@ -348,7 +356,9 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(app.segmentedControls["extension.scope"].buttons["全部"].isSelected, app.debugDescription)
         let clear = app.buttons["extension.filters.clear"]
         XCTAssertTrue(clear.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "已关闭")).firstMatch.exists)
+        // The chip names the filters in its own label, read as one element.
+        XCTAssertTrue(clear.label.contains("已关闭"), clear.label)
+        // Hidden when only one-source packages (flat rows) are left.
         let expandAll = app.buttons["source.expandAll"]
         if expandAll.exists && expandAll.isEnabled { expandAll.tap() }
         let switches = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle."))

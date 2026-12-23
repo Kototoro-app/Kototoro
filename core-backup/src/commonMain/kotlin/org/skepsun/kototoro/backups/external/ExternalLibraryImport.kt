@@ -63,8 +63,11 @@ class ExternalLibraryImport(
         if (payload.records.isEmpty()) return ExternalBackupImportSummary(0, 0)
         return transaction.run {
             val sourceMatcher = SourceMatcher(catalog)
-            val externalCategories = ensureImportedCategories(payload.favoriteCategories)
-            val defaultCategoryId = ensureDefaultCategoryId(externalCategories.values)
+            val (animeCategoryRecords, categoryRecords) = payload.favoriteCategories.partition { it.isAnime }
+            val externalCategories = ensureImportedCategories(categoryRecords)
+            // Backups without anime categories of their own (e.g. Kototoro's Aniyomi export) share the common table.
+            val animeCategories = ensureImportedCategories(animeCategoryRecords).ifEmpty { externalCategories }
+            val defaultCategoryId = ensureDefaultCategoryId(externalCategories.values + animeCategories.values)
             val now = now()
             val storedWorks = StoredWorkIndex(storedWorksBySource)
 
@@ -143,8 +146,10 @@ class ExternalLibraryImport(
                 val resolved = entry.record
                 if (resolved.isFavorite) {
                     val favoriteTimestamp = resolved.favoriteTimestamp ?: now
+                    val categoryIdsByKey =
+                        if (resolved.contentType == ContentType.VIDEO) animeCategories else externalCategories
                     val targetCategoryIds = resolved.favoriteCategoryOrders
-                        .mapNotNull(externalCategories::get)
+                        .mapNotNull(categoryIdsByKey::get)
                         .ifEmpty { listOf(defaultCategoryId.toLong()) }
                     targetCategoryIds.distinct().forEach { categoryId ->
                         favourites += FavouriteEntity(
@@ -179,7 +184,14 @@ class ExternalLibraryImport(
                     )
                 }
             }
-            database.getFavouritesDao().upsert(favourites)
+            // A favourite that is already there keeps its pin, manual position and folder.
+            val newFavourites = favourites.chunked(500).flatMap { batch ->
+                val existing = database.getFavouritesDao()
+                    .findAllActiveByMangaIds(batch.mapTo(LinkedHashSet()) { it.mangaId })
+                    .mapTo(HashSet()) { it.mangaId to it.categoryId }
+                batch.filter { (it.mangaId to it.categoryId) !in existing }
+            }
+            database.getFavouritesDao().upsert(newFavourites)
             val newerHistories = histories.chunked(500).flatMap { batch ->
                 val existing = historyDao.findAllByMangaIdsIncludingDeleted(batch.map { it.mangaId })
                     .associateBy { it.mangaId }

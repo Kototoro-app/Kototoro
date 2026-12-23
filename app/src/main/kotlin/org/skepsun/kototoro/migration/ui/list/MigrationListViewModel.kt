@@ -31,6 +31,7 @@ import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.migration.domain.MatchCandidate
 import org.skepsun.kototoro.migration.domain.MigrationMode
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.migration.domain.MigrationSettings
 import org.skepsun.kototoro.migration.domain.SmartMatchEngine
 import org.skepsun.kototoro.migration.domain.assignFamilies
@@ -73,7 +74,7 @@ class MigrationListViewModel @Inject constructor(
     val onFinished = MutableEventFlow<Unit>()
 
     private val itemJobs = ConcurrentHashMap<Long, Job>()
-    private val candidateDetailsJobs = ConcurrentHashMap<Long, Job>()
+    private val candidateDetailsJobs = ConcurrentHashMap<Pair<String, Long>, Job>()
     private val families = ConcurrentHashMap<Long, ContentTypeFamily>()
     private val sourcePermits = ConcurrentHashMap<String, Semaphore>()
     private val itemPermits = Semaphore(MAX_PARALLEL_ITEMS)
@@ -85,7 +86,7 @@ class MigrationListViewModel @Inject constructor(
         search = { source, query ->
             searchHelperFactory.create(source)(query, SearchKind.TITLE)?.manga.orEmpty()
         },
-        fetchDetails = { content -> repositoryFactory.create(content.source).getDetails(content) },
+        fetchDetails = { content -> loadMatchingDetails(content).also(MigrationTargetValidation::requireTarget) },
         withSourcePermit = { source, block ->
             sourcePermits.getOrPut(source.name) { Semaphore(MAX_PER_SOURCE) }.withPermit { block() }
         },
@@ -119,6 +120,11 @@ class MigrationListViewModel @Inject constructor(
         }
     }
 
+    private suspend fun loadMatchingDetails(content: Content): Content =
+        repositoryFactory.create(content.source).getDetails(content).also {
+            MigrationTargetValidation.requireSameWork(content, it, allowCanonicalId = true)
+        }.copy(id = content.id)
+
     fun setFilter(filter: MigrationFilter) = _state.update { it.copy(filter = filter) }
 
     fun skip(originId: Long) {
@@ -137,15 +143,22 @@ class MigrationListViewModel @Inject constructor(
                 val item = _state.value.items.firstOrNull { it.origin.id == originId }
                 val current = item?.candidates?.firstOrNull { it.content.id == candidate.content.id } ?: candidate
                 val content = item?.candidateWithDetails(current)?.content ?: current.content
-                if (content.chapters == null) repositoryFactory.create(content.source).getDetails(content) else content
+                if (content.chapters == null) loadMatchingDetails(content) else content
             }.getOrNull()
             _state.update { s ->
                 s.updateItem(originId) {
                     if (details == null) {
                         it.copy(status = MigrationItemStatus.NOT_FOUND, target = null, targetChapters = null)
                     } else {
-                        it.copy(status = MigrationItemStatus.MATCHED, target = details, targetChapters = details.chaptersCount())
-                            .withCandidateDetails(details)
+                        val invalid = runCatchingCancellable {
+                            MigrationTargetValidation.requireTarget(details)
+                        }.exceptionOrNull()
+                        it.copy(
+                            status = if (invalid == null) MigrationItemStatus.MATCHED else MigrationItemStatus.FAILED,
+                            target = details,
+                            targetChapters = details.chaptersCount(),
+                            failure = invalid?.message,
+                        ).withCandidateDetails(details)
                     }
                 }
             }
@@ -157,13 +170,14 @@ class MigrationListViewModel @Inject constructor(
         val item = _state.value.items.firstOrNull { it.origin.id == originId } ?: return
         val candidate = item.candidates.firstOrNull { it.content.id == candidateId } ?: return
         val content = item.candidateWithDetails(candidate).content
-        if (content.chapters != null || candidateDetailsJobs.containsKey(candidateId)) return
+        val identity = content.source.name to candidateId
+        if (content.chapters != null || candidateDetailsJobs.containsKey(identity)) return
         val job = launchJob(Dispatchers.Default, start = CoroutineStart.LAZY) {
             try {
                 val details = runCatchingCancellable {
                     itemPermits.withPermit {
                         sourcePermits.getOrPut(content.source.name) { Semaphore(MAX_PER_SOURCE) }.withPermit {
-                            repositoryFactory.create(content.source).getDetails(content)
+                            loadMatchingDetails(content)
                         }
                     }
                 }.getOrNull() ?: return@launchJob
@@ -171,10 +185,10 @@ class MigrationListViewModel @Inject constructor(
                     state.copy(items = state.items.map { it.withCandidateDetails(details) })
                 }
             } finally {
-                candidateDetailsJobs.remove(candidateId)
+                candidateDetailsJobs.remove(identity)
             }
         }
-        if (candidateDetailsJobs.putIfAbsent(candidateId, job) == null) job.start() else job.cancel()
+        if (candidateDetailsJobs.putIfAbsent(identity, job) == null) job.start() else job.cancel()
     }
 
     /** Manual search across the target sources; replaces the item's candidate list. */
@@ -238,8 +252,15 @@ class MigrationListViewModel @Inject constructor(
         migrateJob = launchJob {
             val id = try {
                 withContext(Dispatchers.Default) {
+                    val pairs = ready.map { item ->
+                        item.origin to contentDataRepository.resolveStoredContent(requireNotNull(item.target))
+                    }
+                    MigrationTargetValidation.requireDistinctBatch(pairs)
                     val items = ready.map { item ->
-                        MigrationBatchItem.Migrate(item.origin.id, MigrationTarget(requireNotNull(item.target)))
+                        MigrationBatchItem.Migrate(
+                            item.origin.id, MigrationTarget(requireNotNull(item.target)),
+                            item.origin.source.name, item.origin.url, item.origin.publicUrl,
+                        )
                     }
                     batches.enqueue(MigrationBatchKind.MIGRATION, items, mode, flags)
                 }
@@ -304,7 +325,10 @@ class MigrationListViewModel @Inject constructor(
             state.copy(
                 items = remaining,
                 dialog = if (finished?.state == WorkInfo.State.CANCELLED) null else {
-                    MigrationDialog.Result(succeeded.size, unfinished.size)
+                    MigrationDialog.Result(
+                        succeeded.size, unfinished.size,
+                        outcomes.count { it.done.toInt() == ITEM_FINISHED && it.error != null },
+                    )
                 },
             )
         }
@@ -327,11 +351,18 @@ class MigrationListViewModel @Inject constructor(
         val item = _state.value.items.firstOrNull { it.origin.id == originId } ?: return
         val target = item.target ?: return
         _state.update { s -> s.updateItem(originId) { it.copy(status = MigrationItemStatus.MIGRATING) } }
+        var followUpFailed = false
         runCatchingCancellable {
-            migrateUseCase(item.origin, target, mode, settings.dataFlags)
+            migrateUseCase(item.origin, target, mode, settings.dataFlags, onPostCommitError = {
+                followUpFailed = true
+            })
         }.onSuccess {
-            _state.update { it.removeItem(originId) }
-            finishIfEmpty()
+            _state.update {
+                it.removeItem(originId).let { state ->
+                    if (followUpFailed) state.copy(dialog = MigrationDialog.Result(1, 0, 1)) else state
+                }
+            }
+            if (!followUpFailed) finishIfEmpty()
         }.onFailure { e ->
             _state.update { s ->
                 s.updateItem(originId) {

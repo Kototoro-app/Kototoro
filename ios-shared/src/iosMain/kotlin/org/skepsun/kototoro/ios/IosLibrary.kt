@@ -332,16 +332,23 @@ class IosLibrary {
 
     /** Moves Android-compatible library records after Swift has fetched and confirmed the target's details. */
     @Throws(Exception::class)
-    suspend fun changeSource(content: IosSourceContent, target: IosSourceContent, keepOriginal: Boolean) {
-        records.migrate(content.value, target.value, keepOriginal)
-        // The account entries follow as in Android's MigrateUseCase, or progress would stop syncing for the target.
-        val entries = database.getScrobblingDao()
-        for (site in org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.entries) {
-            val entry = entries.findByLocalManga(site.id, content.value.id) ?: continue
-            if (entries.findByLocalManga(site.id, target.value.id) == null) {
-                entries.upsert(entry.copy(mangaId = target.value.id))
+    suspend fun changeSource(
+        content: IosSourceContent,
+        target: IosSourceContent,
+        keepOriginal: Boolean,
+        allowEmptySource: Boolean = false,
+    ) {
+        records.migrate(content.value, target.value, keepOriginal, allowEmptySource = allowEmptySource) { targetId ->
+            // The same database's writer transaction includes these account entries. A failed DAO
+            // operation rolls back the source change rather than leaving the original half migrated.
+            val entries = database.getScrobblingDao()
+            for (site in org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.entries) {
+                val entry = entries.findByLocalManga(site.id, content.value.id) ?: continue
+                if (entries.findByLocalManga(site.id, targetId) == null) {
+                    entries.upsert(entry.copy(mangaId = targetId))
+                }
+                if (!keepOriginal) entries.deleteByLocalManga(site.id, content.value.id)
             }
-            if (!keepOriginal) entries.deleteByLocalManga(site.id, content.value.id)
         }
     }
 

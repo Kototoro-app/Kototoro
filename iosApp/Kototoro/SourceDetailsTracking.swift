@@ -170,7 +170,7 @@ final class TrackingSourceMatcher: ObservableObject {
     }
 
     nonisolated private static func titles(_ content: IosSourceContent) -> [String] {
-        ([content.title] + content.altTitles).map(normalized).filter { !$0.isEmpty }
+        content.matchingTitles.map(normalized).filter { !$0.isEmpty }
     }
 
     /// A source work matches when one of its titles equals, contains or is contained in a query (two characters or
@@ -260,7 +260,7 @@ final class SourceDetailsEntry: ObservableObject {
     func startMatching(_ sources: SourcesModel, showAdult: Bool, force: Bool) {
         guard let item = trackingItem, let shown = displayed, checkedBinding,
               let runtime = sources.runtime, !sources.isLoading else { return }
-        matcher.start(item: item, titles: [shown.title] + shown.alternateTitles,
+        matcher.start(item: item, titles: shown.matchingTitles,
                       sources: matchSources(sources, showAdult: showAdult), titleOf: { $0.title },
                       runtime: runtime, force: force)
     }
@@ -281,11 +281,11 @@ final class SourceDetailsEntry: ObservableObject {
             clearTrackingSuggestions()
             return
         }
-        let key = "\(content.contentKey)|\(content.title)|\(preferredService)"
+        let key = "\(content.contentKey)|\(content.canonicalTitle)|\(preferredService)"
         guard trackingSearchKey != key else { return }
         clearTrackingSuggestions()
         trackingSearchKey = key
-        let rawTitles = ([content.title] + content.altTitles)
+        let rawTitles = content.matchingTitles
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard !rawTitles.isEmpty else { return }
@@ -321,8 +321,8 @@ final class SourceDetailsEntry: ObservableObject {
             var seen = Set<String>()
             let unique = found.filter { seen.insert($0.key).inserted }
             let sorted = unique.sorted { lhs, rhs in
-                let lhsTitles = ([lhs.title] + lhs.alternateTitles).map(TrackingSourceMatcher.normalized)
-                let rhsTitles = ([rhs.title] + rhs.alternateTitles).map(TrackingSourceMatcher.normalized)
+                let lhsTitles = lhs.matchingTitles.map(TrackingSourceMatcher.normalized)
+                let rhsTitles = rhs.matchingTitles.map(TrackingSourceMatcher.normalized)
                 let lhsExact = lhsTitles.contains { wanted.contains($0) }
                 let rhsExact = rhsTitles.contains { wanted.contains($0) }
                 if lhsExact != rhsExact { return lhsExact }

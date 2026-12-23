@@ -53,8 +53,9 @@ object OnnxOfficialModelCatalog {
                     downloadUrl = "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_encoder.onnx",
                 ),
                 OnnxModelFile(
-                    fileName = "sentencepiece_bpe.model",
-                    downloadUrl = "https://raw.githubusercontent.com/niedev/RTranslator/v2.00/app/src/main/assets/sentencepiece_bpe.model",
+                    fileName = "tokenizer.json",
+                    downloadUrl = "https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/f8d333a098d19b4fd9a8b18f94170487ad3f821d/tokenizer.json",
+                    sha256 = "e316b82de11d0f951f370943b3c438311629547285129b0b81dadabd01bca665",
                 ),
             ),
             description = "RTranslator-compatible NLLB cache architecture (encoder + decoder + cache init + embed/lm).",

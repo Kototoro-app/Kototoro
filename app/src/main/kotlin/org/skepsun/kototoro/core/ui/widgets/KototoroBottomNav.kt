@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -61,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
@@ -703,9 +703,7 @@ private fun rememberBottomNavShellBackdrop(
             // Use the catalog's 8dp height difference to set a uniform scale around the lens.
             val inset = 8.dp.toPx() * latestPressProgress().coerceIn(0f, 1f)
             val shellScale = 1f - (inset / size.height.coerceAtLeast(1f)).coerceAtMost(1f)
-            val center = indicatorCenter
-            val pivot = if (layoutDirection == LayoutDirection.Rtl) center.copy(x = size.width - center.x) else center
-            scale(scaleX = shellScale, scaleY = shellScale, pivot = pivot) { this@capture.drawContent() }
+            scale(scaleX = shellScale, scaleY = shellScale, pivot = indicatorCenter) { this@capture.drawContent() }
         }
     }
     return rememberLayerBackdrop(onDraw = drawShell)
@@ -1137,8 +1135,9 @@ private fun FloatingBottomNavRow(
         if (useSharedLiquidGlassPill && targetIndicatorSize != IntSize.Zero) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset { indicatorOffset }
+                    // positionInRoot and pointer input are both relative to the physical left edge.
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset { indicatorOffset }
                     .size(
                         width = with(density) { indicatorSize.width.toDp() },
                         height = with(density) { indicatorSize.height.toDp() },
@@ -1576,8 +1575,9 @@ private fun FullWidthFloatingBottomNavRow(
         if (capsuleEnabled && targetIndicatorSize != IntSize.Zero) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset { indicatorOffset }
+                    // positionInRoot and pointer input are both relative to the physical left edge.
+                    .align(AbsoluteAlignment.TopLeft)
+                    .absoluteOffset { indicatorOffset }
                     .size(
                         width = with(density) { indicatorSize.width.toDp() },
                         height = with(density) { indicatorSize.height.toDp() },

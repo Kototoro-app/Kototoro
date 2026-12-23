@@ -59,6 +59,7 @@ data class MpvState(
     val subtitles: List<MpvTrack> = emptyList(),
     val audio: List<MpvTrack> = emptyList(),
     val error: String? = null,
+    val subtitleDelayMillis: Long = 0L,
 )
 
 class MpvException(message: String) : Exception(message)
@@ -87,6 +88,13 @@ class MpvPlayer(
     val input: SharedFlow<MpvInput> = mutableInput.asSharedFlow()
     @Volatile private var closed = false
     @Volatile private var pending: MpvStream? = null
+    private var mediaToken: Long? = null
+    private var requestedEntryId: Long? = null
+    // Native sub-delay is global; keep independent offsets for each validated local track.
+    private val localSubtitleDelays = mutableMapOf<Int, Long>()
+    // FILE_LOADED has no payload; START_FILE supplies the ID of the corresponding native playlist entry.
+    @Volatile private var startedEntryId: Long? = null
+    @Volatile private var loadedEntryId: Long? = null
     private val json = Json { ignoreUnknownKeys = true }
     private val events: Thread
     private val sampler: Thread
@@ -138,8 +146,14 @@ class MpvPlayer(
     }
 
     /** Replaces whatever plays. Headers apply to the stream and to its side tracks. */
-    fun load(stream: MpvStream) {
+    @Synchronized
+    fun load(stream: MpvStream, token: Long? = null) {
         requireOpen()
+        mediaToken = null
+        requestedEntryId = null
+        loadedEntryId = null
+        localSubtitleDelays.clear()
+        setSubtitleDelayNative(0)
         val headers = stream.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
         command("change-list", "http-header-fields", "clr", "")
         for ((name, value) in headers) command("change-list", "http-header-fields", "append", "$name: $value")
@@ -159,6 +173,82 @@ class MpvPlayer(
             command("loadfile", stream.url, "replace")
         }
         stream.title?.let { setProperty("force-media-title", it) }
+        requestedEntryId = property("playlist/0/id")?.toLongOrNull()
+        mediaToken = token
+    }
+
+    /**
+     * Attach the caller's already validated local file without reloading playback or making a network request.
+     * The token belongs to the media load, not the lifetime of this native player (which is reused across streams).
+     * Serialize with [load] so a late download cannot attach to a replacement stream.
+     */
+    @Synchronized
+    fun addLocalSubtitle(file: Path, token: Long, title: String, language: String? = null): Boolean =
+        addLocalSubtitleTrack(file, token, title, language) != null
+
+    @Synchronized
+    fun addLocalSubtitleTrack(
+        file: Path,
+        token: Long,
+        title: String,
+        language: String? = null,
+        offsetMillis: Long = 0,
+    ): Int? {
+        if (!isCurrentSubtitleMedia(token)) return null
+        val local = file.toAbsolutePath().normalize()
+        require(java.nio.file.Files.isRegularFile(local, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        val before = property("sid")?.toIntOrNull()
+        // Reset before selection to prevent even a short-lived delay from another track.
+        setSubtitleDelayNative(0)
+        try {
+            command("sub-add", local.toString(), "select", title, language.orEmpty())
+            val id = property("sid")?.toIntOrNull()
+            // sub-add on an already registered filename may select that existing track.
+            if (id == null || tracks(property("track-list").orEmpty()).none { it.type == "sub" && it.id == id && it.external }) {
+                setSubtitleDelayNative(before?.let(localSubtitleDelays::get) ?: 0)
+                return null
+            }
+            val offset = offsetMillis.coerceIn(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS)
+            setSubtitleDelayNative(offset)
+            localSubtitleDelays[id] = offset
+            return id
+        } catch (error: Exception) {
+            runCatching { setSubtitleDelayNative(property("sid")?.toIntOrNull()?.let(localSubtitleDelays::get) ?: 0) }
+            throw error
+        }
+    }
+
+    /** Apply a relative cue shift to the currently selected imported track only. */
+    @Synchronized
+    fun adjustSubtitleDelay(
+        token: Long,
+        trackId: Int,
+        deltaMillis: Long?,
+        validateOffset: (Long) -> Unit = {},
+    ): Long? {
+        if (!isCurrentSubtitleMedia(token) || property("sid")?.toIntOrNull() != trackId) return null
+        val previous = localSubtitleDelays[trackId] ?: return null
+        val next = if (deltaMillis == null) 0L else
+            (previous + deltaMillis.coerceIn(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS))
+                .coerceIn(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS)
+        // Validate the actual target under the same media/track lock as native mutation.
+        // A rejected shift (e.g. all cues removed) must leave old playback and offsets intact.
+        validateOffset(next)
+        setSubtitleDelayNative(next)
+        localSubtitleDelays[trackId] = next
+        return next
+    }
+
+    private fun isCurrentSubtitleMedia(token: Long): Boolean {
+        if (closed || mediaToken != token || !state.value.loaded || state.value.loading) return false
+        val expectedEntry = requestedEntryId ?: return false
+        return loadedEntryId == expectedEntry && property("playlist/0/id")?.toLongOrNull() == expectedEntry
+    }
+
+    private fun setSubtitleDelayNative(offsetMillis: Long) {
+        // mpv sub-delay > 0 delays cues, < 0 moves them earlier; it does not seek or reload media.
+        setProperty("sub-delay", "%.3f".format(java.util.Locale.ROOT, offsetMillis / 1000.0))
+        mutableState.update { it.copy(subtitleDelayMillis = offsetMillis) }
     }
 
     fun setPaused(paused: Boolean) = setProperty("pause", if (paused) "yes" else "no")
@@ -169,7 +259,17 @@ class MpvPlayer(
     fun setMuted(muted: Boolean) = setProperty("mute", if (muted) "yes" else "no")
     fun setSpeed(speed: Double) = setProperty("speed", "%.2f".format(java.util.Locale.ROOT, speed.coerceIn(0.25, 4.0)))
     /** null turns subtitles off. */
-    fun selectSubtitle(id: Int?) = setProperty("sid", id?.toString() ?: "no")
+    @Synchronized
+    fun selectSubtitle(id: Int?, token: Long): Boolean {
+        if (!isCurrentSubtitleMedia(token)) return false
+        setSubtitleDelayNative(0)
+        try {
+            setProperty("sid", id?.toString() ?: "no")
+        } finally {
+            setSubtitleDelayNative(property("sid")?.toIntOrNull()?.let(localSubtitleDelays::get) ?: 0)
+        }
+        return true
+    }
     fun selectAudio(id: Int) = setProperty("aid", id.toString())
     fun stop() = command("stop")
 
@@ -234,8 +334,15 @@ class MpvPlayer(
             when (event.getInt(0)) {
                 MpvNative.EVENT_CLIENT_MESSAGE -> onClientMessage(event.getPointer(16))
                 MpvNative.EVENT_SHUTDOWN -> return
-                MpvNative.EVENT_START_FILE -> mutableState.update { it.copy(loading = true, ended = false, error = null) }
-                MpvNative.EVENT_FILE_LOADED -> onLoaded()
+                MpvNative.EVENT_START_FILE -> {
+                    startedEntryId = event.getPointer(16)?.getLong(0)
+                    loadedEntryId = null
+                    mutableState.update { it.copy(loading = true, ended = false, error = null) }
+                }
+                MpvNative.EVENT_FILE_LOADED -> {
+                    loadedEntryId = startedEntryId
+                    onLoaded()
+                }
                 MpvNative.EVENT_PLAYBACK_RESTART -> mutableState.update { it.copy(loading = false) }
                 MpvNative.EVENT_END_FILE -> {
                     val data = event.getPointer(16)
@@ -338,6 +445,8 @@ class MpvPlayer(
         native.mpv_terminate_destroy(handle)
     }
 }
+
+const val MAX_SUBTITLE_DELAY_MS = 600_000L
 
 private const val INPUT_SECTION = "kototoro-pointer"
 private const val INPUT_MESSAGE = "kototoro-input"

@@ -52,6 +52,17 @@ class SharedMigrationTest {
             db.getPreferencesDao().upsert(prefs.copy(isChaptersReversed = true))
             assertTrue(db.getPreferencesDao().find(MANGA_ID)!!.isChaptersReversed)
 
+            // v95: old cache rows have no typed titles; new account previews retain the canonical title and progress.
+            val account = org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity(
+                2, 42, 0L, 42L, "CURRENT", 12, null, 0f, "manga", remoteTitle = "canonical",
+            )
+            val accountDao = db.getScrobblingDao()
+            accountDao.upsert(account)
+            assertEquals(null, accountDao.findAllByTargetId(2, 42L).single().remoteTitleVariantsJson)
+            val bilingual = account.copy(remoteTitleVariantsJson = """{"en":"English title"}""")
+            accountDao.upsert(bilingual)
+            assertEquals(bilingual, accountDao.findAllByTargetId(2, 42L).single())
+
             // v93: an explicit unlink has durable state without changing any of the old library rows.
             val tracking = db.getTrackingSiteDao()
             assertTrue(tracking.findUnlinks().isEmpty())

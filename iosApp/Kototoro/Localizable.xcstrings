@@ -1,6 +1,781 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "原文" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original title"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "原文"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原文"}}}},
+    "没有对应译名时显示站点默认标题。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Uses the site default if a translation is unavailable."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "没有对应译名时显示站点默认标题。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "沒有對應譯名時顯示站點預設標題。"}}}},
+    "站点默认" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Site default"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "站点默认"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "網站預設"}}}},
+    "罗马字" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Romaji"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "罗马字"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "羅馬字"}}}},
+    "英文" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "English"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "英文"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "英文"}}}},
+    "跟随应用语言" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "App language"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "跟随应用语言"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "跟隨應用程式語言"}}}},
+    "追踪网站标题语言" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tracker title language"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "追踪网站标题语言"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "追蹤網站標題語言"}}}},
+    "未知语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown language"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知語言"
+          }
+        }
+      }
+    },
+    "全部字幕语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All subtitle languages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有字幕語言"
+          }
+        }
+      }
+    },
+    "简体中文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simplified Chinese"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簡體中文"
+          }
+        }
+      }
+    },
+    "繁体中文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traditional Chinese"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繁體中文"
+          }
+        }
+      }
+    },
+    "中英双语": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese–English bilingual"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中英雙語"
+          }
+        }
+      }
+    },
+    "字幕搜索失败，请检查网络和搜索条件。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle search failed. Check the network and search criteria."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕搜尋失敗，請檢查網路與搜尋條件。"
+          }
+        }
+      }
+    },
+    "无法使用此字幕文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to use this subtitle file"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法使用此字幕檔案"
+          }
+        }
+      }
+    },
+    "凭据无效，请检查此服务的 API 密钥。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid credentials. Check this service’s API key."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "憑證無效，請檢查此服務的 API 金鑰。"
+          }
+        }
+      }
+    },
+    "请求受限，请在 %lld 秒后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rate limited. Try again in %lld seconds."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請求受限，請在 %lld 秒後重試。"
+          }
+        }
+      }
+    },
+    "请求受限，请稍后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rate limited. Try again later."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請求受限，請稍後重試。"
+          }
+        }
+      }
+    },
+    "字幕格式或编码暂不支持。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This subtitle format or encoding is not supported yet."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕格式或編碼暫不支援。"
+          }
+        }
+      }
+    },
+    "字幕已不可用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This subtitle is no longer available."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已無法使用。"
+          }
+        }
+      }
+    },
+    "字幕文件过大。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The subtitle file is too large."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕檔案過大。"
+          }
+        }
+      }
+    },
+    "字幕服务返回了无效数据。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The subtitle service returned invalid data."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕服務傳回了無效資料。"
+          }
+        }
+      }
+    },
+    "字幕服务不可用，请稍后重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The subtitle service is unavailable. Try again later."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕服務無法使用，請稍後重試。"
+          }
+        }
+      }
+    },
+    "作品名称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品名稱"
+          }
+        }
+      }
+    },
+    "季号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Season"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "季號"
+          }
+        }
+      }
+    },
+    "集数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Episode"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "集數"
+          }
+        }
+      }
+    },
+    "字幕语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle language"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕語言"
+          }
+        }
+      }
+    },
+    "字幕服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle provider"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕服務"
+          }
+        }
+      }
+    },
+    "全部已配置服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All configured providers"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有已設定服務"
+          }
+        }
+      }
+    },
+    "匹配信息（可选）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching details (optional)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比對資訊（選填）"
+          }
+        }
+      }
+    },
+    "发行年份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release year"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發行年份"
+          }
+        }
+      }
+    },
+    "IMDb ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb ID"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IMDb ID"
+          }
+        }
+      }
+    },
+    "TMDB ID": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB ID"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB ID"
+          }
+        }
+      }
+    },
+    "搜索字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search subtitles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋字幕"
+          }
+        }
+      }
+    },
+    "请核对季号、集数和版本。字幕搜索会将上述作品信息发送给所选字幕服务。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify the season, episode, and release. Subtitle search sends the media details above to the selected providers."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請核對季號、集數與版本。字幕搜尋會將上述作品資訊傳送給所選字幕服務。"
+          }
+        }
+      }
+    },
+    "OpenSubtitles API 密钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles API key"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles API 金鑰"
+          }
+        }
+      }
+    },
+    "OpenSubtitles 访问令牌（可选）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles access token (optional)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles 存取權杖（選填）"
+          }
+        }
+      }
+    },
+    "ASSRT API 令牌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASSRT API token"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASSRT API 權杖"
+          }
+        }
+      }
+    },
+    "ASSRT（射手网）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASSRT"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASSRT（射手網）"
+          }
+        }
+      }
+    },
+    "SubDL API 密钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SubDL API key"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SubDL API 金鑰"
+          }
+        }
+      }
+    },
+    "保存凭据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save credentials"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存憑證"
+          }
+        }
+      }
+    },
+    "字幕服务设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle provider settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕服務設定"
+          }
+        }
+      }
+    },
+    "API 密钥仅保存在此设备的钥匙串中，不随备份同步。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API keys are stored only in this device’s Keychain and are excluded from backups."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 金鑰只儲存在此裝置的鑰匙圈中，不隨備份同步。"
+          }
+        }
+      }
+    },
+    "隐藏听障字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide SDH subtitles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏聽障字幕"
+          }
+        }
+      }
+    },
+    "隐藏机器翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide machine translations"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏機器翻譯"
+          }
+        }
+      }
+    },
+    "未找到匹配字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching subtitles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到符合的字幕"
+          }
+        }
+      }
+    },
+    "搜索在线字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search online subtitles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋線上字幕"
+          }
+        }
+      }
+    },
+    "字幕已保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle saved"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已儲存"
+          }
+        }
+      }
+    },
+    "无法保存字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to save subtitle"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存字幕"
+          }
+        }
+      }
+    },
+    "无法访问安全存储": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to access secure storage"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法存取安全儲存"
+          }
+        }
+      }
+    },
+    "无法保存安全凭据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to save secure credentials"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法儲存安全憑證"
+          }
+        }
+      }
+    },
+    "字幕已加载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle loaded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已載入"
+          }
+        }
+      }
+    },
+    "保存字幕文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save subtitle file"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存字幕檔案"
+          }
+        }
+      }
+    },
+    "听障字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDH"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽障字幕"
+          }
+        }
+      }
+    },
+    "机器翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machine translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "機器翻譯"
+          }
+        }
+      }
+    },
+    "部分标记未知": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some flags unknown"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分標記未知"
+          }
+        }
+      }
+    },
     "本页 %lld 部，其他范围已选 %lld 部": {
       "localizations": {
         "en": {
@@ -21829,22 +22604,6 @@
         }
       }
     },
-    "构建 %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Build %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "構建 %lld"
-          }
-        }
-      }
-    },
     "构建渠道": {
       "localizations": {
         "en": {
@@ -26976,22 +27735,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "篩選源（%lld）"
-          }
-        }
-      }
-    },
-    "筛选语言，当前": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter languages, currently"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "篩選語言，當前"
           }
         }
       }
@@ -41097,6 +41840,382 @@
           "stringUnit": {
             "state": "translated",
             "value": "IReader 小說"
+          }
+        }
+      }
+    },
+    "请选择字幕编码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the subtitle encoding."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇字幕編碼。"
+          }
+        }
+      }
+    },
+    "字幕时间偏移与文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle timing and files"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕時間偏移與檔案"
+          }
+        }
+      }
+    },
+    "从文件加载字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load subtitles from file"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從檔案載入字幕"
+          }
+        }
+      }
+    },
+    "支持 SRT、VTT、ASS 和 SSA。ASS/SSA 在 iOS 上以纯文本显示，原始排版文件仍可保存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports SRT, VTT, ASS and SSA. On iOS, ASS/SSA are displayed as plain text; the original styled file can still be saved."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支援 SRT、VTT、ASS 和 SSA。ASS/SSA 在 iOS 上以純文字顯示，原始排版檔案仍可儲存。"
+          }
+        }
+      }
+    },
+    "字幕时间偏移": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle timing"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕時間偏移"
+          }
+        }
+      }
+    },
+    "时间偏移仅适用于已加载的外挂字幕。内嵌字幕不支持此操作。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timing adjustments apply to loaded external subtitles only. Embedded subtitles are not supported."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間偏移僅適用於已載入的外掛字幕。內嵌字幕不支援此操作。"
+          }
+        }
+      }
+    },
+    "正值延后字幕，负值提前字幕。仅影响当前视频和字幕轨道。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Positive values delay subtitles; negative values make them earlier. Applies only to the current video and subtitle track."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正值延後字幕，負值提前字幕。僅影響目前影片和字幕軌道。"
+          }
+        }
+      }
+    },
+    "保存原始字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save original subtitle"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存原始字幕"
+          }
+        }
+      }
+    },
+    "保存调整后的字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save adjusted subtitle"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存調整後的字幕"
+          }
+        }
+      }
+    },
+    "无法生成调整后的字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create adjusted subtitles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法產生調整後的字幕"
+          }
+        }
+      }
+    },
+    "原始字幕不会被覆盖；调整后的文件使用独立文件名。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original subtitle is not overwritten; the adjusted file has a separate name."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原始字幕不會被覆蓋；調整後的檔案使用獨立檔名。"
+          }
+        }
+      }
+    },
+    "此偏移将移除全部字幕，未应用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This timing adjustment would remove every cue and was not applied."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此偏移將移除全部字幕，未套用。"
+          }
+        }
+      }
+    },
+    "另有 %lld 个更新被当前筛选隐藏": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more update is hidden by the current filters"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more updates are hidden by the current filters"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另有 %lld 個更新被當前篩選隱藏"
+          }
+        }
+      }
+    },
+    "%lld 个来源缺失": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld source missing"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sources missing"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個來源缺失"
+          }
+        }
+      }
+    },
+    "构建 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構建 %@"
+          }
+        }
+      }
+    },
+    "%lld 种语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld languages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 種語言"
+          }
+        }
+      }
+    },
+    "切换内容空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch content space"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換內容空間"
+          }
+        }
+      }
+    },
+    "筛选：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選：%@"
+          }
+        }
+      }
+    },
+    "筛选语言，当前%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter languages, currently %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選語言，當前%@"
+          }
+        }
+      }
+    },
+    "已检查 %lld 个仓库，%lld 个无法刷新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositories checked: %1$lld · could not refresh: %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查 %1$lld 個倉庫，%2$lld 個無法重新整理"
+          }
+        }
+      }
+    },
+    "已检查 %lld 个仓库，%lld 个扩展可更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositories checked: %1$lld · updates available: %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查 %1$lld 個倉庫，%2$lld 個擴充套件可更新"
+          }
+        }
+      }
+    },
+    "已检查 %lld 个仓库，扩展均为最新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositories checked: %lld · all extensions are up to date"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查 %lld 個倉庫，擴充套件均為最新"
           }
         }
       }
