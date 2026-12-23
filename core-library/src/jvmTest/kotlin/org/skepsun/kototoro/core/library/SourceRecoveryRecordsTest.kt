@@ -9,6 +9,8 @@ import org.skepsun.kototoro.core.source.SourceChapter
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.notes.data.MediaNoteEntity
+import org.skepsun.kototoro.readingrecord.data.ReadingJumpPointEntity
 import org.skepsun.kototoro.tracker.data.TrackEntity
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -195,10 +197,66 @@ class SourceRecoveryRecordsTest {
         } finally { db.close() }
     }
 
+    @Test
+    fun unmappableStrictNoteRollsBackWholeMigrationWithoutChangingSourceRecords() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val library = SourceLibrary(db) { null }
+            val old = workWithChapters(1, "OLD", 100)
+            val target = workWithChapters(2, "NEW", 10)
+            library.addFavourite(old)
+            val oldChapter80 = old.chapters!![79]
+            val oldChapter90 = old.chapters!![89]
+            val history = db.getHistoryDao()
+            val oldHistory = HistoryEntity(
+                old.id, 1, 2, oldChapter80.id, 1, 0f, 0.8f, 0, old.chapters!!.size,
+            )
+            history.upsert(oldHistory)
+            val noteId = db.getMediaNoteDao().insert(MediaNoteEntity(
+                mangaId = old.id, chapterId = oldChapter80.id, chapterIndex = 79,
+                mediaType = MediaNoteEntity.MEDIA_TYPE_MANGA_CROP, note = "keep", createdAt = 1, updatedAt = 1,
+            ))
+            val oldNote = MediaNoteEntity(
+                id = noteId, mangaId = old.id, chapterId = oldChapter80.id, chapterIndex = 79,
+                mediaType = MediaNoteEntity.MEDIA_TYPE_MANGA_CROP, note = "keep", createdAt = 1, updatedAt = 1,
+            )
+            val jumpId = db.getReadingRecordDao().insertJumpPoint(ReadingJumpPointEntity(
+                mangaId = old.id, createdAt = 1,
+                fromChapterId = oldChapter80.id, fromPage = 1, fromScroll = 2, fromPercent = 0.5f,
+                toChapterId = oldChapter90.id, toPage = 3, toScroll = 4, toPercent = 0.6f, source = "OLD",
+            ))
+            val oldJump = ReadingJumpPointEntity(
+                id = jumpId, mangaId = old.id, createdAt = 1,
+                fromChapterId = oldChapter80.id, fromPage = 1, fromScroll = 2, fromPercent = 0.5f,
+                toChapterId = oldChapter90.id, toPage = 3, toScroll = 4, toPercent = 0.6f, source = "OLD",
+            )
+            assertFailsWith<IllegalArgumentException> { library.migrate(old, target, keepOriginal = false) }
+            assertTrue(library.isFavourite(old.id))
+            assertFalse(library.isFavourite(target.id))
+            assertNull(library.find(target.id))
+            assertEquals(oldHistory, history.find(old.id))
+            assertNull(history.find(target.id))
+            assertEquals(listOf(oldNote), db.getMigrationDao().findNotes(old.id))
+            assertTrue(db.getMigrationDao().findNotes(target.id).isEmpty())
+            assertEquals(listOf(oldJump), db.getMigrationDao().findJumpPoints(old.id))
+            assertTrue(db.getMigrationDao().findJumpPoints(target.id).isEmpty())
+        } finally { db.close() }
+    }
+
     private fun work(id: Long, key: String): SourceContent {
         val source = SourceRef(key, "zh", "NOVEL")
         return SourceContent(id, "Work $id", emptySet(), "/$id", "https://fixture.invalid/$id",
             0f, null, null, emptySet(), null, emptySet(), source, chapters = listOf(
                 SourceChapter(id * 10, "Chapter 1", 1f, 1, "/$id/1", null, 0, null, source)))
+    }
+
+    private fun workWithChapters(id: Long, key: String, count: Int): SourceContent {
+        val source = SourceRef(key, "zh", "NOVEL")
+        return SourceContent(id, "Work $id", emptySet(), "/$id", "https://fixture.invalid/$id",
+            0f, null, null, emptySet(), null, emptySet(), source, chapters = (1..count).map { number ->
+                SourceChapter(id * 1000 + number, "Chapter $number", number.toFloat(), 1,
+                    "/$id/$number", null, 0, null, source)
+            })
     }
 }

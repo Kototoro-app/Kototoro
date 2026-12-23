@@ -55,6 +55,11 @@ object MigrationPlanRules {
         val oldChapters = old.chapters.orEmpty()
         val newChapters = new.chapters.orEmpty()
         val chapterMap = MigrationChapterMapper.map(oldChapters, newChapters)
+        val strictChapterMap = if (strictChapterOwnership) {
+            MigrationChapterMapper.map(oldChapters, newChapters, strict = true)
+        } else {
+            null
+        }
         fun remap(chapterId: Long) = chapterMap[chapterId] ?: chapterId
 
         val progress = MigrationDataFlag.PROGRESS in flags
@@ -78,11 +83,26 @@ object MigrationPlanRules {
                 makeNewHistory(old, new, sourceHistory)
             }
 
+        var notesUnmapped = false
         val movedNotes = if (notes) {
             snapshot.notes.map { note ->
-                val chapterId = chapterMap[note.chapterId]
-                    ?: MigrationChapterMapper.idAtIndex(newChapters, note.chapterIndex)
-                    ?: note.chapterId
+                val chapterId = if (strictChapterOwnership) {
+                    val sourceChapter = oldChapters.firstOrNull { it.id == note.chapterId }
+                        ?: if (note.mediaType == MediaNoteEntity.MEDIA_TYPE_MANGA_CROP) {
+                            // Manga crop notes store an index into the full source chapter list, not a branch-filtered one.
+                            oldChapters.getOrNull(note.chapterIndex)
+                        } else {
+                            // Video notes store the index in whatever chapter list the player displayed at the time.
+                            null
+                        }
+                    val mapped = sourceChapter?.let { strictChapterMap?.get(it.id) }
+                    if (mapped == null) notesUnmapped = true
+                    mapped ?: note.chapterId
+                } else {
+                    chapterMap[note.chapterId]
+                        ?: MigrationChapterMapper.idAtIndex(newChapters, note.chapterIndex)
+                        ?: note.chapterId
+                }
                 note.copy(mangaId = new.id, chapterId = chapterId, updatedAt = now)
             }
         } else {
@@ -90,6 +110,28 @@ object MigrationPlanRules {
         }
 
         val lastNewChapter = newChapters.lastOrNull()
+        var jumpPointsUnmapped = false
+        val movedJumpPoints = if (stats) {
+            snapshot.jumpPoints.map { point ->
+                val fromChapterId = if (strictChapterOwnership) {
+                    val mapped = strictChapterMap?.get(point.fromChapterId)
+                    if (mapped == null) jumpPointsUnmapped = true
+                    mapped ?: point.fromChapterId
+                } else {
+                    chapterMap[point.fromChapterId] ?: point.fromChapterId
+                }
+                val toChapterId = if (strictChapterOwnership) {
+                    val mapped = strictChapterMap?.get(point.toChapterId)
+                    if (mapped == null) jumpPointsUnmapped = true
+                    mapped ?: point.toChapterId
+                } else {
+                    chapterMap[point.toChapterId] ?: point.toChapterId
+                }
+                point.copy(mangaId = new.id, fromChapterId = fromChapterId, toChapterId = toChapterId)
+            }
+        } else {
+            emptyList()
+        }
         return MigrationPlan(
             favouritesToUpsert = snapshot.favourites.map { it.copy(mangaId = new.id, updatedAt = now) },
             deleteOldFavourites = replace && snapshot.favourites.isNotEmpty(),
@@ -124,17 +166,8 @@ object MigrationPlanRules {
             } else {
                 emptyList()
             },
-            jumpPointsToUpdate = if (stats) {
-                snapshot.jumpPoints.map {
-                    it.copy(mangaId = new.id, fromChapterId = remap(it.fromChapterId), toChapterId = remap(it.toChapterId))
-                }
-            } else {
-                emptyList()
-            },
-            unmappedChapterReferences = strictChapterOwnership && (
-                (notes && snapshot.notes.any { it.chapterId !in chapterMap && it.chapterIndex < 0 }) ||
-                    (stats && snapshot.jumpPoints.any { it.fromChapterId !in chapterMap || it.toChapterId !in chapterMap })
-                ),
+            jumpPointsToUpdate = movedJumpPoints,
+            unmappedChapterReferences = strictChapterOwnership && (notesUnmapped || jumpPointsUnmapped),
         )
     }
 

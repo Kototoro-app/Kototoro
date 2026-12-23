@@ -17,6 +17,7 @@ import org.skepsun.kototoro.migration.domain.MigrationContentInput
 import org.skepsun.kototoro.migration.domain.MigrationChapter
 import org.skepsun.kototoro.migration.domain.MigrationSnapshot
 import org.skepsun.kototoro.notes.data.MediaNoteEntity
+import org.skepsun.kototoro.readingrecord.data.ReadingJumpPointEntity
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordEntity
 import org.skepsun.kototoro.tracker.data.TrackEntity
 
@@ -53,6 +54,10 @@ class MigrationPlannerTest {
         createdAt = 1, updatedAt = 1,
     )
     private val track = TrackEntity(1, 103, 0, 0, 0, TrackEntity.RESULT_FAILED, "boom")
+    private val jumpPoint = ReadingJumpPointEntity(
+        mangaId = 1, createdAt = 1, fromChapterId = 101, fromPage = 0, fromScroll = 0, fromPercent = 0f,
+        toChapterId = 102, toPage = 0, toScroll = 0, toPercent = 0f, source = "TEST",
+    )
 
     private val snapshot = MigrationSnapshot(
         favourites = listOf(favourite), history = history, prefs = null, trackingLinks = listOf(link),
@@ -221,6 +226,152 @@ class MigrationPlannerTest {
         assertThrows(IllegalArgumentException::class.java) {
             plan.requireMappedReferences(new.chapters.mapTo(HashSet()) { it.id })
         }
+    }
+
+    private fun chapters(id: Long, count: Int, idBase: Long) = MigrationContentInput(
+        id = id,
+        sourceName = "TEST",
+        chapters = (1..count).map { index ->
+            MigrationChapter(idBase + index, volume = 0, number = index.toFloat(), branch = null, uploadDate = 0)
+        },
+        preferredBranch = null,
+    )
+
+    @Test
+    fun strictOwnershipRejectsNoteBeyondTargetChapterRange() {
+        val old100 = chapters(1, 100, 1000)
+        val new10 = chapters(2, 10, 2000)
+        val longNote = note.copy(chapterId = old100.chapters[79].id, chapterIndex = 79)
+        val plan = MigrationPlanRules.plan(
+            old100, new10, snapshot.copy(notes = listOf(longNote), jumpPoints = emptyList()),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertTrue(plan.unmappedChapterReferences)
+        assertThrows(IllegalArgumentException::class.java) {
+            plan.requireMappedReferences(new10.chapters.mapTo(HashSet()) { it.id })
+        }
+    }
+
+    @Test
+    fun strictOwnershipRejectsJumpPointBeyondTargetChapterRange() {
+        val old100 = chapters(1, 100, 1000)
+        val new10 = chapters(2, 10, 2000)
+        val longJump = jumpPoint.copy(
+            fromChapterId = old100.chapters[79].id,
+            toChapterId = old100.chapters[89].id,
+        )
+        val plan = MigrationPlanRules.plan(
+            old100, new10, snapshot.copy(notes = emptyList(), jumpPoints = listOf(longJump)),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertTrue(plan.unmappedChapterReferences)
+        assertThrows(IllegalArgumentException::class.java) {
+            plan.requireMappedReferences(new10.chapters.mapTo(HashSet()) { it.id })
+        }
+    }
+
+    @Test
+    fun progressAndSessionsKeepLooseFallbackUnderStrictOwnership() {
+        val old100 = chapters(1, 100, 1000)
+        val new10 = chapters(2, 10, 2000)
+        val plan = MigrationPlanRules.plan(
+            old100, new10,
+            snapshot.copy(
+                notes = emptyList(),
+                jumpPoints = emptyList(),
+                history = history.copy(chapterId = old100.chapters[79].id, chaptersCount = 100),
+                sessions = listOf(session.copy(
+                    startChapterId = old100.chapters[79].id,
+                    endChapterId = old100.chapters[89].id,
+                )),
+            ),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertEquals(new10.chapters.last().id, plan.historyToUpsert?.chapterId)
+        assertEquals(new10.chapters.last().id, plan.sessionsToUpdate.single().startChapterId)
+        assertFalse(plan.unmappedChapterReferences)
+    }
+
+    @Test
+    fun strictOwnershipMapsUniqueNumberAcrossVolumesForNotesAndJumpPoints() {
+        val source = old.copy(chapters = listOf(
+            MigrationChapter(101, 1, 5f, null, 0), MigrationChapter(102, 1, 6f, null, 0),
+        ))
+        val target = new.copy(chapters = listOf(
+            MigrationChapter(201, 4, 4f, null, 0),
+            MigrationChapter(202, 4, 5f, null, 0),
+            MigrationChapter(203, 4, 6f, null, 0),
+        ))
+        val plan = MigrationPlanRules.plan(
+            source, target,
+            snapshot.copy(
+                notes = listOf(note.copy(chapterId = 101, chapterIndex = 0)),
+                jumpPoints = listOf(jumpPoint.copy(fromChapterId = 101, toChapterId = 102)),
+            ),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertEquals(202L, plan.notesToUpdate.single().chapterId)
+        assertEquals(202L, plan.jumpPointsToUpdate.single().fromChapterId)
+        assertEquals(203L, plan.jumpPointsToUpdate.single().toChapterId)
+        assertFalse(plan.unmappedChapterReferences)
+        plan.requireMappedReferences(target.chapters.mapTo(HashSet()) { it.id })
+    }
+
+    @Test
+    fun strictOwnershipRejectsUnnumberedChaptersWhenBranchSizesDiffer() {
+        val source = old.copy(chapters = listOf(MigrationChapter(101, 0, 0f, null, 0)))
+        val target = new.copy(chapters = listOf(
+            MigrationChapter(201, 0, 0f, null, 0), MigrationChapter(202, 0, 0f, null, 0),
+        ))
+        val plan = MigrationPlanRules.plan(
+            source, target, snapshot.copy(notes = listOf(note.copy(chapterId = 101, chapterIndex = 0))),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertTrue(plan.unmappedChapterReferences)
+        assertThrows(IllegalArgumentException::class.java) {
+            plan.requireMappedReferences(target.chapters.mapTo(HashSet()) { it.id })
+        }
+    }
+
+    @Test
+    fun nonStrictMigrationKeepsLegacyNoteFallback() {
+        val old100 = chapters(1, 100, 1000)
+        val new10 = chapters(2, 10, 2000)
+        val longNote = note.copy(chapterId = old100.chapters[79].id, chapterIndex = 79)
+        val plan = MigrationPlanRules.plan(
+            old100, new10, snapshot.copy(notes = listOf(longNote), jumpPoints = emptyList()),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100,
+        )
+        assertEquals(new10.chapters.last().id, plan.notesToUpdate.single().chapterId)
+        assertFalse(plan.unmappedChapterReferences)
+    }
+
+    @Test
+    fun strictOwnershipLocatesDetachedMangaNoteByFullListIndex() {
+        val oldShort = content(1, 101, 102, 103, 104, 105)
+        val newShort = content(2, 201, 202, 203, 204, 205)
+        val detached = note.copy(chapterId = 9999, chapterIndex = 3)
+        val plan = MigrationPlanRules.plan(
+            oldShort, newShort, snapshot.copy(notes = listOf(detached), jumpPoints = emptyList()),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertEquals(204L, plan.notesToUpdate.single().chapterId)
+        assertFalse(plan.unmappedChapterReferences)
+        plan.requireMappedReferences(newShort.chapters.mapTo(HashSet()) { it.id })
+
+        val missing = detached.copy(chapterIndex = 99)
+        val failed = MigrationPlanRules.plan(
+            oldShort, newShort, snapshot.copy(notes = listOf(missing), jumpPoints = emptyList()),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertTrue(failed.unmappedChapterReferences)
+
+        val video = detached.copy(mediaType = MediaNoteEntity.MEDIA_TYPE_VIDEO_TIMESTAMP)
+        val failedVideo = MigrationPlanRules.plan(
+            oldShort, newShort, snapshot.copy(notes = listOf(video), jumpPoints = emptyList()),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        )
+        assertTrue(failedVideo.unmappedChapterReferences)
     }
 
 }
