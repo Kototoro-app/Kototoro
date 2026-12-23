@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.core.net.subtitle
 
-import kotlin.test.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
@@ -77,4 +79,14 @@ class OnlineSubtitleServiceTest {
             validateOnlineSubtitleAsset(SubtitleAsset("test", utf16(srt) + byteArrayOf(0,-40)))
         }.reason)
     }
+}
+
+private inline fun <reified T : Throwable> assertFailsWith(message: String = "", block: () -> Unit): T {
+    try {
+        block()
+    } catch (error: Throwable) {
+        if (error is T) return error
+        throw AssertionError(message, error)
+    }
+    throw AssertionError("Expected " + T::class.simpleName + ": " + message)
 }

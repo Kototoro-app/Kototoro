@@ -1225,7 +1225,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                 properties = DialogProperties(usePlatformDefaultWidth = false),
                             ) {
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 640.dp),
+                                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(0.94f),
                                     shape = MaterialTheme.shapes.extraLarge,
                                 ) {
                                     OnlineSubtitlePanel(
@@ -3899,7 +3899,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         // Do not derive a query from a stream URL (which could contain private media tokens).
         onlineSubtitleQuery = SubtitleSearchQuery(
             title = content?.title.orEmpty().ifBlank { intent.getStringExtra(AppRouter.KEY_TITLE).orEmpty() },
-            kind = if (playerChapterList().size > 1) SubtitleMediaKind.SERIES else SubtitleMediaKind.MOVIE,
+            kind = SubtitleMediaKind.SERIES,
             languages = listOfNotNull(normalizeSubtitleLanguage(java.util.Locale.getDefault().toLanguageTag())),
         )
         subtitleSettingsDialogVisible = false
@@ -3935,7 +3935,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private fun changeOnlineSubtitleKey(provider: SubtitleProviderId, key: String?) {
         val media = onlineSubtitleMedia ?: return
+        if (onlineSubtitleSearching || onlineSubtitleDownloading) return
         cancelOnlineSubtitleRequests()
+        onlineSubtitleSearching = true
         lifecycleScope.launch {
             try {
                 val configured = withContext(Dispatchers.IO) {
@@ -3950,13 +3952,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 if (isOnlineSubtitleMediaCurrent(media)) {
                     onlineSubtitleMessage = getString(R.string.video_subtitle_online_failure_authentication)
                 }
+            } finally {
+                if (isOnlineSubtitleMediaCurrent(media)) onlineSubtitleSearching = false
             }
         }
     }
 
     private fun searchOnlineSubtitles(query: SubtitleSearchQuery) {
         val media = onlineSubtitleMedia ?: return
-        if (!isOnlineSubtitleMediaCurrent(media)) return
+        if (!isOnlineSubtitleMediaCurrent(media) || onlineSubtitleSearching || onlineSubtitleDownloading) return
         cancelOnlineSubtitleRequests()
         onlineSubtitleSearching = true
         onlineSubtitleSearchJob = lifecycleScope.launch {

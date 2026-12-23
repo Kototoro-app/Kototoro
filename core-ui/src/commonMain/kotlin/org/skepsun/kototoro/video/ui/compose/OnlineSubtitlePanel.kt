@@ -70,8 +70,18 @@ fun OnlineSubtitlePanel(
     var filterProvider by remember { mutableStateOf<SubtitleProviderId?>(null) }
     var hideSdh by remember { mutableStateOf(false) }
     var hideMachine by remember { mutableStateOf(false) }
+    var submitted by remember(initialQuery) { mutableStateOf<SubtitleSearchQuery?>(null) }
     val languageList = languageCodes.split(',').mapNotNull(::normalizeSubtitleLanguage).distinct()
-    val canSearch = !searching && !downloading && configuredProviders.isNotEmpty() && title.isNotBlank() &&
+    val validLanguages = languageCodes.isBlank() || languageCodes.split(',').all { normalizeSubtitleLanguage(it) != null }
+    val query = SubtitleSearchQuery(
+        title = title.trim(), kind = kind, year = year.toIntOrNull(),
+        imdbId = imdbId.trim().takeIf(String::isNotBlank), tmdbId = tmdbId.toLongOrNull(),
+        season = season.toIntOrNull().takeIf { kind == SubtitleMediaKind.SERIES },
+        episode = episode.toIntOrNull().takeIf { kind == SubtitleMediaKind.SERIES },
+        languages = languageList,
+    )
+    val visibleResults = results.takeIf { query == submitted && validLanguages }.orEmpty()
+    val canSearch = validLanguages && !searching && !downloading && configuredProviders.isNotEmpty() && title.isNotBlank() &&
         (kind == SubtitleMediaKind.MOVIE || season.toIntOrNull()?.let { it >= 0 } == true &&
             episode.toIntOrNull()?.let { it >= 0 } == true) &&
         (year.isBlank() || year.toIntOrNull()?.let { it in 1870..2200 } == true) &&
@@ -105,11 +115,11 @@ fun OnlineSubtitlePanel(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
-                            TextButton(onClick = { editingProvider = provider }) {
+                            TextButton(enabled = !searching && !downloading, onClick = { editingProvider = provider }) {
                                 Text(uiString("video_subtitle_online_set_key"))
                             }
                             if (configured) {
-                                TextButton(onClick = { onRemoveProvider(provider) }) {
+                                TextButton(enabled = !searching && !downloading, onClick = { onRemoveProvider(provider) }) {
                                     Text(uiString("remove"))
                                 }
                             }
@@ -128,7 +138,7 @@ fun OnlineSubtitlePanel(
                                     Text(uiString("cancel"))
                                 }
                                 Button(
-                                    enabled = keyInput.isNotBlank(),
+                                    enabled = keyInput.isNotBlank() && !searching && !downloading,
                                     onClick = {
                                         onConfigureProvider(provider, keyInput.trim())
                                         keyInput = ""
@@ -195,7 +205,7 @@ fun OnlineSubtitlePanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilterChip(
-                    selected = languageList.isEmpty(), onClick = { languageCodes = "" },
+                    selected = languageCodes.isBlank(), onClick = { languageCodes = "" },
                     label = { Text(uiString("video_subtitle_online_all_languages")) },
                 )
                 listOf("zh-Hans", "zh-Hant", "zh+en", "en", "ja", "ar").forEach { tag ->
@@ -214,22 +224,15 @@ fun OnlineSubtitlePanel(
             }
             OutlinedTextField(
                 languageCodes, { languageCodes = it.take(100) },
-                label = { Text(uiString("video_subtitle_online_language_codes")) },
+                label = { Text(uiString("video_subtitle_online_language_codes")) }, isError = !validLanguages,
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             Button(
                 enabled = canSearch,
                 onClick = {
                     filterProvider = null
-                    onSearch(
-                        SubtitleSearchQuery(
-                            title = title.trim(), kind = kind, year = year.toIntOrNull(),
-                            imdbId = imdbId.trim().takeIf(String::isNotBlank), tmdbId = tmdbId.toLongOrNull(),
-                            season = season.toIntOrNull().takeIf { kind == SubtitleMediaKind.SERIES },
-                            episode = episode.toIntOrNull().takeIf { kind == SubtitleMediaKind.SERIES },
-                            languages = languageList,
-                        ),
-                    )
+                    submitted = query
+                    onSearch(query)
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text(uiString("search")) }
@@ -238,7 +241,7 @@ fun OnlineSubtitlePanel(
         message?.takeIf(String::isNotBlank)?.let { msg ->
             item { Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
-        if (results.isNotEmpty()) {
+        if (visibleResults.isNotEmpty()) {
             item {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -248,7 +251,7 @@ fun OnlineSubtitlePanel(
                         selected = filterProvider == null, onClick = { filterProvider = null },
                         label = { Text(uiString("video_subtitle_online_all_providers")) },
                     )
-                    results.map { it.provider }.distinct().forEach { provider ->
+                    visibleResults.map { it.provider }.distinct().forEach { provider ->
                         FilterChip(
                             selected = filterProvider == provider, onClick = { filterProvider = provider },
                             label = { Text(subtitleProviderDisplayName(provider)) },
@@ -259,12 +262,13 @@ fun OnlineSubtitlePanel(
                     FilterChip(hideSdh, { hideSdh = !hideSdh }, { Text(uiString("video_subtitle_online_hide_sdh")) })
                     FilterChip(hideMachine, { hideMachine = !hideMachine }, { Text(uiString("video_subtitle_online_hide_machine")) })
                 }
-                results.filter { filterProvider == null || it.provider == filterProvider }.forEach { result ->
+                visibleResults.filter { filterProvider == null || it.provider == filterProvider }.forEach { result ->
                     val failure = result.failure
                     if (failure != null) {
                         Text(
                             subtitleProviderDisplayName(result.provider) + ": " +
-                                uiString("video_subtitle_online_failure_" + failure.name.lowercase()),
+                                uiString("video_subtitle_online_failure_" + failure.name.lowercase()) +
+                                (result.retryAfterSeconds?.let { " (" + it + " s)" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -272,13 +276,18 @@ fun OnlineSubtitlePanel(
                 }
             }
         }
-        val filtered = results.asSequence()
+        if (visibleResults.any { it.provider == SubtitleProviderId.ASSRT }) {
+            item { TextButton(onClick = { uriHandler.openUri("https://assrt.net") }) {
+                Text(uiString("video_subtitle_online_assrt_attribution"))
+            } }
+        }
+        val filtered = visibleResults.asSequence()
             .filter { filterProvider == null || it.provider == filterProvider }
             .flatMap { it.candidates.asSequence() }
             .filterNot { hideSdh && it.hearingImpaired == true || hideMachine && it.machineTranslated == true }
             .sortedWith(compareBy<SubtitleCandidate> { it.machineTranslated == true }.thenByDescending { it.downloadCount ?: 0 })
             .toList()
-        if (!searching && results.isNotEmpty() && filtered.isEmpty()) {
+        if (!searching && visibleResults.any { it.failure == null } && filtered.isEmpty()) {
             item { Text(uiString("video_subtitle_online_no_results"), style = MaterialTheme.typography.bodyMedium) }
         }
         items(filtered, key = { it.provider.name + ":" + it.id }) { candidate ->
@@ -292,6 +301,12 @@ fun OnlineSubtitlePanel(
                     )
                     candidate.release?.takeIf(String::isNotBlank)?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (kind == SubtitleMediaKind.SERIES) {
+                        Text(
+                            "S" + (candidate.season?.toString() ?: "?") + " E" + (candidate.episode?.toString() ?: "?"),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                     }
                     if (candidate.hearingImpaired == true) Text("SDH", style = MaterialTheme.typography.labelSmall)
                     if (candidate.machineTranslated == true) {
