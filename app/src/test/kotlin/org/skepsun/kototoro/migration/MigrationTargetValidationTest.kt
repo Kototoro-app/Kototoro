@@ -15,7 +15,6 @@ import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
-import kotlin.test.assertFailsWith
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -85,7 +84,7 @@ class MigrationTargetValidationTest {
     }
 
     @Test
-    fun actualUseCaseRejectsEmptyFetchedTargetBeforeAnyDatabaseMutation() = runBlocking {
+    fun actualUseCaseRejectsEmptyFetchedTargetBeforeAnyDatabaseMutation() {
         val factory = mockk<ContentRepository.Factory>()
         val storage = mockk<ContentDataRepository>()
         val database = mockk<MangaDatabase>()
@@ -96,8 +95,8 @@ class MigrationTargetValidationTest {
         coEvery { repo.getDetails(selection) } returns target.copy(chapters = emptyList())
         val migrate = MigrateUseCase(factory, storage, database, mockk(), emptySet())
         var committed = false
-        assertFailsWith<IllegalArgumentException> {
-            migrate(old, selection, onLocalCommit = { committed = true })
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { migrate(old, selection, onLocalCommit = { committed = true }) }
         }
         assertFalse(committed)
         verify(exactly = 0) { database.getMigrationDao() }
