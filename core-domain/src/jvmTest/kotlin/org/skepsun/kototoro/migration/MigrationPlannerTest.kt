@@ -347,31 +347,29 @@ class MigrationPlannerTest {
     }
 
     @Test
-    fun strictOwnershipLocatesDetachedMangaNoteByFullListIndex() {
+    fun strictOwnershipRejectsDetachedNotesEvenWithValidChapterIndex() {
         val oldShort = content(1, 101, 102, 103, 104, 105)
         val newShort = content(2, 201, 202, 203, 204, 205)
-        val detached = note.copy(chapterId = 9999, chapterIndex = 3)
-        val plan = MigrationPlanRules.plan(
-            oldShort, newShort, snapshot.copy(notes = listOf(detached), jumpPoints = emptyList()),
-            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
-        )
-        assertEquals(204L, plan.notesToUpdate.single().chapterId)
-        assertFalse(plan.unmappedChapterReferences)
-        plan.requireMappedReferences(newShort.chapters.mapTo(HashSet()) { it.id })
-
-        val missing = detached.copy(chapterIndex = 99)
-        val failed = MigrationPlanRules.plan(
-            oldShort, newShort, snapshot.copy(notes = listOf(missing), jumpPoints = emptyList()),
-            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
-        )
-        assertTrue(failed.unmappedChapterReferences)
-
-        val video = detached.copy(mediaType = MediaNoteEntity.MEDIA_TYPE_VIDEO_TIMESTAMP)
-        val failedVideo = MigrationPlanRules.plan(
-            oldShort, newShort, snapshot.copy(notes = listOf(video), jumpPoints = emptyList()),
-            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
-        )
-        assertTrue(failedVideo.unmappedChapterReferences)
+        for (mediaType in listOf(
+            MediaNoteEntity.MEDIA_TYPE_MANGA_CROP,
+            MediaNoteEntity.MEDIA_TYPE_VIDEO_TIMESTAMP,
+        )) {
+            for (chapterIndex in listOf(3, 99)) {
+                val detached = note.copy(
+                    chapterId = 9999,
+                    chapterIndex = chapterIndex,
+                    mediaType = mediaType,
+                )
+                val plan = MigrationPlanRules.plan(
+                    oldShort, newShort, snapshot.copy(notes = listOf(detached), jumpPoints = emptyList()),
+                    MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+                )
+                assertTrue(plan.unmappedChapterReferences)
+                assertThrows(IllegalArgumentException::class.java) {
+                    plan.requireMappedReferences(newShort.chapters.mapTo(HashSet()) { it.id })
+                }
+            }
+        }
     }
 
 }

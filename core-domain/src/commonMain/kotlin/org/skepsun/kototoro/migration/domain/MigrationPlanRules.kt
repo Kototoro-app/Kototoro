@@ -88,13 +88,6 @@ object MigrationPlanRules {
             snapshot.notes.map { note ->
                 val chapterId = if (strictChapterOwnership) {
                     val sourceChapter = oldChapters.firstOrNull { it.id == note.chapterId }
-                        ?: if (note.mediaType == MediaNoteEntity.MEDIA_TYPE_MANGA_CROP) {
-                            // Manga crop notes store an index into the full source chapter list, not a branch-filtered one.
-                            oldChapters.getOrNull(note.chapterIndex)
-                        } else {
-                            // Video notes store the index in whatever chapter list the player displayed at the time.
-                            null
-                        }
                     val mapped = sourceChapter?.let { strictChapterMap?.get(it.id) }
                     if (mapped == null) notesUnmapped = true
                     mapped ?: note.chapterId
