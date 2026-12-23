@@ -32,6 +32,7 @@ public enum class SubtitleProviderFailure {
     NETWORK,
     INVALID_RESPONSE,
     OVERSIZE,
+    ENCODING_REQUIRED,
 }
 
 /** Intentionally omits the upstream request, response, and exception cause (which may contain secrets). */
@@ -219,11 +220,13 @@ internal fun subtitleFileName(raw: String?): String? = raw
     ?.takeIf { it.isNotEmpty() && it != "." && it != ".." && it.length <= 255 }
 
 internal fun subtitleExtension(raw: String?): String? =
-    raw?.substringAfterLast('.', "")?.lowercase()?.takeIf { it == "srt" || it == "vtt" }
+    raw?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in setOf("srt", "vtt", "ass", "ssa") }
 
 internal fun subtitleFormat(raw: String?): String? = when (raw?.lowercase()) {
     "srt", "subrip(srt)" -> "srt"
     "webvtt", "vtt" -> "vtt"
+    "ass", "advanced substation alpha", "advanced substation alpha (ass)", "substation alpha v4+" -> "ass"
+    "ssa", "substation alpha", "substation alpha (ssa)" -> "ssa"
     else -> subtitleExtension(raw)
 }
 
