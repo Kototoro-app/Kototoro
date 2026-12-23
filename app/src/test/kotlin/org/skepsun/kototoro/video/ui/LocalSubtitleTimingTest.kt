@@ -28,16 +28,18 @@ class LocalSubtitleTimingTest {
 
     @Test
     fun exactKeyVariesByWorkEpisodeStreamAndSubtitleAndNoRawIdentityIsStored() {
-        val key = localSubtitleTimingKey(3, 4, "https://example.invalid/stream?secret=123", original)
+        val key = localSubtitleTimingKey("source-a", 3, 4, "https://example.invalid/stream?secret=123", original)
         assertEquals(64, key?.length)
-        assertEquals(key, localSubtitleTimingKey(3, 4, "https://example.invalid/stream?secret=123", original))
-        assertNotEquals(key, localSubtitleTimingKey(3, 5, "https://example.invalid/stream?secret=123", original))
-        assertNotEquals(key, localSubtitleTimingKey(3, 4, "https://example.invalid/other", original))
-        assertNotEquals(key, localSubtitleTimingKey(9, 4, "https://example.invalid/stream?secret=123", original))
-        assertNotEquals(key, localSubtitleTimingKey(3, 4, "https://example.invalid/stream?secret=123", original.copy(bytes = byteArrayOf(1))))
-        assertNull(localSubtitleTimingKey(null, 4, "https://example.invalid/stream", original))
-        assertNull(localSubtitleTimingKey(3, null, "https://example.invalid/stream", original))
-        assertNull(localSubtitleTimingKey(3, 4, null, original))
+        assertNotEquals(key, localSubtitleTimingKey("source-b", 3, 4, "https://example.invalid/stream?secret=123", original))
+        assertNull(localSubtitleTimingKey(null, 3, 4, "https://example.invalid/stream?secret=123", original))
+        assertEquals(key, localSubtitleTimingKey("source-a", 3, 4, "https://example.invalid/stream?secret=123", original))
+        assertNotEquals(key, localSubtitleTimingKey("source-a", 3, 5, "https://example.invalid/stream?secret=123", original))
+        assertNotEquals(key, localSubtitleTimingKey("source-a", 3, 4, "https://example.invalid/other", original))
+        assertNotEquals(key, localSubtitleTimingKey("source-a", 9, 4, "https://example.invalid/stream?secret=123", original))
+        assertNotEquals(key, localSubtitleTimingKey("source-a", 3, 4, "https://example.invalid/stream?secret=123", original.copy(bytes = byteArrayOf(1))))
+        assertNull(localSubtitleTimingKey("source-a", null, 4, "https://example.invalid/stream", original))
+        assertNull(localSubtitleTimingKey("source-a", 3, null, "https://example.invalid/stream", original))
+        assertNull(localSubtitleTimingKey("source-a", 3, 4, null, original))
     }
 
     @Test

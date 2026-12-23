@@ -4296,7 +4296,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val content = currentMangaContent()
         val privateViewing = intent.getBooleanExtra(ReaderIntent.EXTRA_INCOGNITO, false) ||
             appSettings.isIncognitoModeEnabled(content?.isNsfw() == true)
-        val key = if (privateViewing) null else localSubtitleTimingKey(content?.id, chapterId, mediaUrl, asset)
+        val key = if (privateViewing) null else localSubtitleTimingKey(content?.source?.name ?: currentVideoSource?.name, content?.id, chapterId, mediaUrl, asset)
         val baseline = LocalSubtitleTiming(asset, originalExport = asset.copy(bytes = raw.bytes), persistenceKey = key)
         if (key == null) return baseline
         val offset = withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.timingOffset(key) }
@@ -4567,7 +4567,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (selectionResult is SubtitleSelectionResult.Selected && track.id !in failedExternalSubtitleIds) {
             // While this transaction owns the selection, persist only the verified offset.
             // Do not expose a new idle operation until the older write has completed.
-            timing?.persistenceKey?.let { key ->
+            val privateViewing = intent.getBooleanExtra(ReaderIntent.EXTRA_INCOGNITO, false) ||
+                appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true)
+            if (!privateViewing) timing?.persistenceKey?.let { key ->
                 withContext(Dispatchers.IO) {
                     runCatching { onlineSubtitleStoreLazy.value.writeTimingOffset(key, timing.offsetMillis) }
                 }

@@ -34,13 +34,14 @@ internal data class LocalSubtitleTiming(
 
 /** Exact-match hashed identity only. A missing work/episode/stream is deliberately session-only. */
 internal fun localSubtitleTimingKey(
+    sourceName: String?,
     contentId: Long?,
     chapterId: Long?,
     streamUrl: String?,
     asset: SubtitleAsset,
 ): String? {
-    if (contentId == null || chapterId == null || streamUrl.isNullOrBlank()) return null
-    val identity = contentId.toString() + "\u0000" + chapterId + "\u0000" + streamUrl + "\u0000" +
+    if (sourceName.isNullOrBlank() || contentId == null || chapterId == null || streamUrl.isNullOrBlank()) return null
+    val identity = sourceName + "\u0000" + contentId.toString() + "\u0000" + chapterId + "\u0000" + streamUrl + "\u0000" +
         asset.fileName.substringAfterLast('.') + "\u0000" + timingSha256(asset.bytes)
     return timingSha256(identity.encodeToByteArray())
 }
