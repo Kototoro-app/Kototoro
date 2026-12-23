@@ -91,6 +91,81 @@ class MpvPlayerTest {
     }
 
     @Test
+    fun subtitleTimingUpdatesActualCueTimeAndIsIsolatedByTrackAndMedia() {
+        // A seekable synthetic Y4M video provides an actual subtitle clock without ffmpeg or a display.
+        val clip = directory.resolve("timing.y4m")
+        Files.newOutputStream(clip).use { output ->
+            output.write("YUV4MPEG2 W96 H64 F10:1 Ip A1:1 C420jpeg\n".toByteArray())
+            val frame = ByteArray(96 * 64 + 96 * 64 / 2) { 128.toByte() }
+            repeat(100) { output.write("FRAME\n".toByteArray()); output.write(frame) }
+        }
+        val first = Files.writeString(directory.resolve("first.srt"),
+            "1\n00:00:01,000 --> 00:00:02,000\nTimed cue\n")
+        val second = Files.writeString(directory.resolve("second.ass"), """
+            [Script Info]
+            ScriptType: v4.00+
+            PlayResX: 96
+            PlayResY: 64
+            [V4+ Styles]
+            Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+            Style: Default,Arial,12,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1
+            [Events]
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+            Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,ASS cue
+        """.trimIndent())
+        MpvPlayer(library(), options = mapOf("pause" to "yes", "keep-open" to "yes")).use { player ->
+            player.load(MpvStream(clip.toString()), token = 51L)
+            waitFor(message = { "initial load failed: " + player.state.value }) { player.state.value.loaded && !player.state.value.loading }
+            player.setSpeed(1.5)
+            player.setPaused(true)
+            waitFor(message = { "pause/speed not set" }) { player.state.value.paused && player.state.value.speed == 1.5 }
+            val firstId = requireNotNull(player.addLocalSubtitleTrack(first, 51L, "First"))
+            fun seekCue(time: Double, expected: String?) {
+                player.command("seek", time.toString(), "absolute+exact")
+                waitFor(message = { "seek failed " + player.state.value }) { kotlin.math.abs(player.state.value.position - time) <= .15 }
+                waitFor(4_000, message = { "cue at $time: " + player.property("sub-text") }) {
+                    val actual = player.property("sub-text").orEmpty()
+                    if (expected == null) actual.isBlank() else expected in actual
+                }
+            }
+            seekCue(1.5, "Timed cue")
+            val entry = player.property("playlist/0/id")
+            val held = player.state.value.position
+            assertEquals(500L, player.adjustSubtitleDelay(51L, firstId, 500L))
+            assertEquals(1000L, player.adjustSubtitleDelay(51L, firstId, 500L))
+            assertEquals(1.0, player.property("sub-delay")!!.toDouble(), .01)
+            assertEquals(entry, player.property("playlist/0/id"))
+            assertTrue(player.state.value.paused)
+            assertEquals(held, player.state.value.position, .15)
+            assertEquals(1.5, player.state.value.speed)
+            seekCue(1.5, null)
+            seekCue(2.5, "Timed cue")
+            assertEquals(0L, player.adjustSubtitleDelay(51L, firstId, null))
+            assertEquals(-500L, player.adjustSubtitleDelay(51L, firstId, -500L))
+            seekCue(.7, "Timed cue")
+            seekCue(1.7, null)
+            val secondId = requireNotNull(player.addLocalSubtitleTrack(second, 51L, "Second"))
+            assertTrue(secondId != firstId)
+            assertEquals(0.0, player.property("sub-delay")!!.toDouble(), .01)
+            seekCue(1.5, "ASS cue")
+            assertEquals(100L, player.adjustSubtitleDelay(51L, secondId, 100L))
+            assertTrue(player.selectSubtitle(firstId, 51L))
+            assertEquals(-.5, player.property("sub-delay")!!.toDouble(), .01)
+            assertEquals(null, player.adjustSubtitleDelay(51L, secondId, 500L))
+            assertTrue(player.selectSubtitle(null, 51L))
+            assertEquals(0.0, player.property("sub-delay")!!.toDouble(), .01)
+            assertTrue(player.selectSubtitle(secondId, 51L))
+            assertEquals(.1, player.property("sub-delay")!!.toDouble(), .01)
+            player.load(MpvStream(clip.toString()), token = 52L)
+            assertEquals(null, player.adjustSubtitleDelay(51L, secondId, 500L))
+            waitFor(message = { "replacement load failed" }) { player.state.value.loaded && !player.state.value.loading }
+            assertEquals(0.0, player.property("sub-delay")!!.toDouble(), .01)
+            assertFalse(player.selectSubtitle(secondId, 51L))
+            assertEquals(null, player.adjustSubtitleDelay(52L, secondId, 500L))
+        }
+    }
+
+    @Test
     fun `a generated stream loads plays pauses and seeks`() {
         val library = library()
         // Played from a file, not a live lavfi source: that is not seekable, and libmpv 0.37 answers a seek on it by

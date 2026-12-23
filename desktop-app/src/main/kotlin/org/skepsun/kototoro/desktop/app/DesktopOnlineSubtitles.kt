@@ -10,6 +10,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.java.Java
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -178,6 +180,7 @@ internal fun DesktopOnlineSubtitleMenu(
     var message by remember { mutableStateOf<String?>(null) }
     data class EncodingRequest(val raw: SubtitleAsset, val candidate: SubtitleCandidate, val save: Boolean)
     var encodingRequest by remember { mutableStateOf<EncodingRequest?>(null) }
+    var encodingJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(session) {
         // Only an explicit unique manual link is reliable; do not infer a TMDB ID from a site slug.
@@ -277,7 +280,8 @@ internal fun DesktopOnlineSubtitleMenu(
         if (downloading || encodingRequest !== request || !isCurrent()) return
         downloading = true
         message = null
-        scope.launch {
+        // Register before start, so cancellation also covers a synchronous native decode.
+        encodingJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val asset = withContext(Dispatchers.IO) { normalizeSubtitleAsset(request.raw, encoding, request.candidate.language) }
                 ensureActive()
@@ -295,6 +299,7 @@ internal fun DesktopOnlineSubtitleMenu(
                 downloading = false
             }
         }
+        encodingJob?.start()
     }
 
     val initial = query
@@ -305,7 +310,11 @@ internal fun DesktopOnlineSubtitleMenu(
         if (request != null) {
             OnlineSubtitleEncodingPanel(
                 onChoose = { chooseEncoding(request, it) },
-                onCancel = { encodingRequest = null; message = null },
+                onCancel = {
+                    encodingRequest = null
+                    encodingJob?.cancel()
+                    message = null
+                },
                 modifier = Modifier.fillMaxSize(),
                 busy = downloading,
                 message = message,
