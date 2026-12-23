@@ -736,9 +736,8 @@ struct SourceCatalogContent: View {
 
     var body: some View {
         sourcePage
-            // The space switch is in the display menu, so the bar has room for the tabs' names; the subtitle keeps
-            // a narrowed space in view.
-            .incognitoNavigationSubtitle(spacesEnabled && !space.isEmpty ? ContentSpace.title(space) : "")
+            // The bar keeps the tabs' names and no subtitle of this tab's own, so the tabs stand where the other
+            // tabs have them; the space switch heads the list instead.
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
@@ -760,6 +759,7 @@ struct SourceCatalogContent: View {
 
     private func list(_ display: DisplaySources) -> some View {
         List {
+            if spacesEnabled { Section { spaceRow } }
             if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                 Section { ContentKindPicker(selection: $pageKind, available: availableKinds) }
                     .listRowBackground(Color.clear)
@@ -815,6 +815,13 @@ struct SourceCatalogContent: View {
     private func grid(_ display: DisplaySources) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if spacesEnabled {
+                    spaceRow
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .padding(.horizontal, 16)
+                }
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal, 16)
                 }
@@ -888,6 +895,26 @@ struct SourceCatalogContent: View {
     }
 
     // MARK: Parts
+
+    /// The content space the page lists, and its switch: a row of the page, not a menu item, so the space stays in
+    /// view and the switch is one tap (and found by its identifier, which items in a menu lose).
+    private var spaceRow: some View {
+        Button(action: openSpaceSwitcher) {
+            LabeledContent {
+                HStack(spacing: 4) {
+                    Text(ContentSpace.title(space))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(.secondary)
+            } label: {
+                Label("内容空间", systemImage: ContentSpace.icon(space)).foregroundStyle(.primary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("当前：\(ContentSpace.title(space))，切换内容空间")
+        .accessibilityIdentifier("space.menu")
+    }
 
     @ViewBuilder
     private var statusSections: some View {
@@ -984,15 +1011,6 @@ struct SourceCatalogContent: View {
                     hiddenEcosystems = ""; newOnly = false
                 }
             }
-            if spacesEnabled {
-                Section("内容空间") {
-                    Button(ContentSpace.title(space), systemImage: ContentSpace.icon(space), action: openSpaceSwitcher)
-                        // The rest of the menu stays open while toggling; this one opens a sheet, so it closes it.
-                        .menuActionDismissBehavior(.enabled)
-                        .accessibilityHint("切换内容空间")
-                        .accessibilityIdentifier("space.menu")
-                }
-            }
             Section("外观") {
                 Picker("布局", selection: $layout) {
                     Label("列表", systemImage: "list.bullet").tag(SourceListLayout.list)
@@ -1024,8 +1042,8 @@ struct SourceCatalogContent: View {
                 Toggle("仅本版本新增", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
             }
         } label: {
-            Label("显示", systemImage: filtersActive || (spacesEnabled && !space.isEmpty)
-                  ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+            // Filled while the menu's own filters hide sources; the space has its own row on the page.
+            Label("显示", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
         }
         .menuActionDismissBehavior(.disabled)
         .accessibilityIdentifier("sources.filter")
