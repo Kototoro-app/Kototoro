@@ -5072,4 +5072,16 @@
     <string name="video_subtitle_online_saved">字幕已保存</string>
     <string name="video_subtitle_online_save_failed">无法保存字幕</string>
     <string name="video_subtitle_online_no_media">当前视频尚未准备好</string>
+    <string name="video_subtitle_encoding_title">字幕编码</string>
+    <string name="video_subtitle_encoding_hint">无法自动确定字幕编码。请选择原始编码重试，无需重新下载。</string>
+    <string name="video_subtitle_timing">字幕时间偏移</string>
+    <string name="video_subtitle_timing_hint">正值延后字幕，负值提前字幕。</string>
+    <string name="video_subtitle_timing_external_only">适用于已导入或下载的字幕文件。</string>
+    <string name="video_subtitle_timing_earlier">提前</string>
+    <string name="video_subtitle_timing_later">延后</string>
+    <string name="video_subtitle_timing_reset">重置</string>
+    <string name="video_subtitle_save_original">保存原始字幕</string>
+    <string name="video_subtitle_save_adjusted">保存调整后的字幕</string>
+    <string name="video_subtitle_online_failure_encoding_required">无法确定字幕编码</string>
+    <string name="video_subtitle_timing_failed">无法调整字幕时间</string>
 </resources>
