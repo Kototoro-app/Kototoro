@@ -276,7 +276,7 @@ final class BatchMigrationModel: ObservableObject {
                 }
                 // Stop before writing if the user stopped while waiting for the source.
                 if stopRequested || Task.isCancelled { break }
-                try await database.changeSource(content: rows[index].original, target: details, keepOriginal: keepOriginal)
+                try await database.changeSource(content: rows[index].original, target: details, keepOriginal: keepOriginal, allowEmptySource: false)
                 rows[index].completed = true
                 usedTargets.insert(key)
                 rows[index].message = String(localized: "迁移成功")

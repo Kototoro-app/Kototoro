@@ -15,6 +15,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 
 class SourceRecoveryRecordsTest {
     @Test
@@ -107,6 +108,50 @@ class SourceRecoveryRecordsTest {
             assertEquals(newer, history.find(target.id))
             assertNull(history.find(old.id))
             assertTrue(library.isFavourite(target.id))
+        } finally { db.close() }
+    }
+
+    @Test
+    fun additionalLocalScrobblingWritesParticipateInSourceMigrationRollback() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val library = SourceLibrary(db) { null }
+            val old = work(61, "OLD")
+            val target = work(62, "NEW")
+            library.addFavourite(old)
+            val history = db.getHistoryDao()
+            history.upsert(HistoryEntity(old.id, 1, 2, old.chapters!!.single().id, 1, 0f, 0.5f, 0, 1))
+            val entries = db.getScrobblingDao()
+            val original = ScrobblingEntity(
+                scrobbler = 2, id = 61, mangaId = old.id, targetId = 100, status = "CURRENT",
+                chapter = 1, comment = null, rating = 0f, mediaType = "NOVEL",
+            )
+            entries.upsert(original)
+            assertFailsWith<IllegalStateException> {
+                library.migrate(old, target, keepOriginal = false) { committedId ->
+                    assertEquals(target.id, committedId)
+                    entries.upsert(original.copy(mangaId = committedId))
+                    entries.deleteByLocalManga(original.scrobbler, old.id)
+                    error("injected failure after account rows")
+                }
+            }
+            assertTrue(library.isFavourite(old.id))
+            assertFalse(library.isFavourite(target.id))
+            assertEquals(old.chapters!!.single().id, history.find(old.id)?.chapterId)
+            assertNull(history.find(target.id))
+            assertEquals(original, entries.findByLocalManga(original.scrobbler, old.id))
+            assertNull(entries.findByLocalManga(original.scrobbler, target.id))
+            library.migrate(old, target, keepOriginal = false) { committedId ->
+                entries.upsert(original.copy(mangaId = committedId))
+                entries.deleteByLocalManga(original.scrobbler, old.id)
+            }
+            assertFalse(library.isFavourite(old.id))
+            assertTrue(library.isFavourite(target.id))
+            assertNull(history.find(old.id))
+            assertEquals(target.chapters!!.single().id, history.find(target.id)?.chapterId)
+            assertNull(entries.findByLocalManga(original.scrobbler, old.id))
+            assertEquals(original.copy(mangaId = target.id), entries.findByLocalManga(original.scrobbler, target.id))
         } finally { db.close() }
     }
 

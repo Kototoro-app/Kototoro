@@ -445,8 +445,15 @@ class SourceLibrary(
     }
 
     /** Android's migration plan, committed with target details in one transaction; files and bookmarks stay owned
-     * by the original work. The target's other categories and newer reading position are retained when merging. */
-    suspend fun migrate(old: SourceContent, target: SourceContent, keepOriginal: Boolean) {
+     * by the original work. The target's other categories and newer reading position are retained when merging.
+     * [localChanges] is restricted to local DAOs of this same database; no external work belongs in the writer. */
+    suspend fun migrate(
+        old: SourceContent,
+        target: SourceContent,
+        keepOriginal: Boolean,
+        allowEmptySource: Boolean = false,
+        localChanges: suspend (targetId: Long) -> Unit = {},
+    ) {
         require(old.id != target.id && old.source.name != target.source.name) { "请选择其他来源的作品" }
         require(old.source.contentType.removePrefix("HENTAI_") == target.source.contentType.removePrefix("HENTAI_")) {
             "只能换到同类型作品"
@@ -459,7 +466,11 @@ class SourceLibrary(
             connection.immediateTransaction {
                 currentCoroutineContext().ensureActive()
                 migrateInTransaction(old, target, if (keepOriginal) MigrationMode.COPY else MigrationMode.REPLACE,
-                    MigrationDataFlag.ALL, forceHistory = false, keepTargetTrack = false)
+                    MigrationDataFlag.ALL, forceHistory = false, keepTargetTrack = false,
+                    allowEmptySource = allowEmptySource)
+                // Additional local rows must share this writer/transaction; any failure rolls back
+                // the migrated library rows, never report a failed migration after committing them.
+                localChanges(target.id)
                 currentCoroutineContext().ensureActive()
             }
         }

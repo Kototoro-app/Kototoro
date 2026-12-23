@@ -397,7 +397,7 @@ private struct SourceChangeConfirmView: View {
         defer { isSaving = false }
         error = nil
         do {
-            try await database.changeSource(content: original, target: target, keepOriginal: keepOriginal)
+            try await database.changeSource(content: original, target: target, keepOriginal: keepOriginal, allowEmptySource: true)
             await library.refresh()
             onChanged(target)
         } catch { self.error = error.localizedDescription }
