@@ -41,11 +41,11 @@ fun OnlineSubtitleTimingPanel(
         }
         Text(uiString("video_subtitle_timing_hint"), style = MaterialTheme.typography.bodySmall)
         listOf(
-            "video_subtitle_timing_earlier" to listOf(-500L, -100L),
-            "video_subtitle_timing_later" to listOf(100L, 500L),
+            uiString("video_subtitle_timing_earlier") to listOf(-500L, -100L),
+            uiString("video_subtitle_timing_later") to listOf(100L, 500L),
         ).forEach { (title, deltas) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(uiString(title), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 deltas.forEach { delta -> action(formatSubtitleOffset(delta), !busy, Modifier.weight(1f)) { onAdjust(delta) } }
             }
         }
