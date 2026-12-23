@@ -27,6 +27,44 @@ internal class AndroidOnlineSubtitleStore(context: Context) {
     private val context = context.applicationContext
     private val keyDirectory = File(this.context.noBackupFilesDir, "online-subtitle-credentials")
     private var sessionDirectory: File? = null
+    private val timingFile = AtomicFile(File(this.context.noBackupFilesDir, "subtitle-timing-offsets"))
+    private val timingKeyPattern = Regex("[0-9a-f]{64}")
+
+    @Synchronized
+    fun timingOffset(key: String): Long = synchronized(TIMING_LOCK) { readTimingOffsets()[key] ?: 0L }
+
+    /** Only opaque SHA-256 keys and bounded nonzero offsets; no media URL, subtitle name or sync data. */
+    @Synchronized
+    fun writeTimingOffset(key: String, offset: Long) = synchronized(TIMING_LOCK) {
+        require(timingKeyPattern.matches(key) && offset in -600_000L..600_000L)
+        val offsets = readTimingOffsets()
+        offsets.remove(key)
+        if (offset != 0L) offsets[key] = offset
+        while (offsets.size > 128) offsets.remove(offsets.keys.first())
+        val output = timingFile.startWrite()
+        try {
+            output.write(offsets.entries.joinToString("\n") { it.key + "\t" + it.value }.toByteArray(Charsets.US_ASCII))
+            timingFile.finishWrite(output)
+        } catch (error: Exception) {
+            timingFile.failWrite(output)
+            throw error
+        }
+    }
+
+    private fun readTimingOffsets(): LinkedHashMap<String, Long> = runCatching {
+        if (timingFile.baseFile.length() > 16_384) return linkedMapOf()
+        val result = linkedMapOf<String, Long>()
+        timingFile.openRead().bufferedReader(Charsets.US_ASCII).useLines { lines ->
+            lines.take(128).forEach { line ->
+                val key = line.substringBefore('\t')
+                val value = line.substringAfter('\t', "").toLongOrNull()
+                if (timingKeyPattern.matches(key) && value != null && value != 0L && value in -600_000L..600_000L) {
+                    result[key] = value
+                }
+            }
+        }
+        result
+    }.getOrDefault(linkedMapOf())
 
     @Synchronized
     fun configuredProviders(): Set<SubtitleProviderId> =
@@ -133,6 +171,7 @@ internal class AndroidOnlineSubtitleStore(context: Context) {
     }
 
     companion object {
+        private val TIMING_LOCK = Any()
         private const val KEY_ALIAS = "kototoro_online_subtitle_credentials"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12

@@ -3,6 +3,7 @@ package org.skepsun.kototoro.video.ui
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.net.subtitle.SubtitleAsset
@@ -23,6 +24,29 @@ class LocalSubtitleTimingTest {
         assertEquals(0L, LocalSubtitleTiming.target(300, second, null))
         assertEquals(600_000L, LocalSubtitleTiming.target(599_900, null, 500))
         assertEquals(-600_000L, LocalSubtitleTiming.target(-599_900, null, -500))
+    }
+
+    @Test
+    fun exactKeyVariesByWorkEpisodeStreamAndSubtitleAndNoRawIdentityIsStored() {
+        val key = localSubtitleTimingKey(3, 4, "https://example.invalid/stream?secret=123", original)
+        assertEquals(64, key?.length)
+        assertEquals(key, localSubtitleTimingKey(3, 4, "https://example.invalid/stream?secret=123", original))
+        assertNotEquals(key, localSubtitleTimingKey(3, 5, "https://example.invalid/stream?secret=123", original))
+        assertNotEquals(key, localSubtitleTimingKey(3, 4, "https://example.invalid/other", original))
+        assertNotEquals(key, localSubtitleTimingKey(9, 4, "https://example.invalid/stream?secret=123", original))
+        assertNotEquals(key, localSubtitleTimingKey(3, 4, "https://example.invalid/stream?secret=123", original.copy(bytes = byteArrayOf(1))))
+        assertNull(localSubtitleTimingKey(null, 4, "https://example.invalid/stream", original))
+        assertNull(localSubtitleTimingKey(3, null, "https://example.invalid/stream", original))
+        assertNull(localSubtitleTimingKey(3, 4, null, original))
+    }
+
+    @Test
+    fun originalExportRetainsValidatedSourceBytesWithoutChangingPlaybackBaseline() {
+        val raw = original.copy(bytes = "legacy source bytes".encodeToByteArray())
+        val timing = LocalSubtitleTiming(original, originalExport = raw).at(500)
+        assertArrayEquals(raw.bytes, timing.exportAsset(adjusted = false).bytes)
+        assertArrayEquals(original.bytes, timing.at(0).playbackAsset().bytes)
+        assertNotEquals(raw.bytes.decodeToString(), timing.exportAsset(adjusted = true).bytes.decodeToString())
     }
 
     @Test
