@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.scrobbling.common.ui.config
 
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

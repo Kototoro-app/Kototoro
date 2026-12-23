@@ -112,13 +112,11 @@ fun UsersSettingsScreen(
             item(key = "browse_defaults") {
                 SettingsPreferenceGroup(title = stringResource(R.string.discover)) {
                     item {
-                        val labels = listOf(R.string.tracker_title_default, R.string.tracker_title_system,
-                            R.string.tracker_title_en, R.string.tracker_title_native, R.string.tracker_title_romaji, R.string.tracker_title_zh)
                         SettingsChoicePreference(
                             title = stringResource(R.string.tracker_title_language),
                             summary = stringResource(R.string.tracker_title_fallback), iconRes = R.drawable.ic_star_small,
                             value = AndroidTrackerTitles.mode,
-                            options = TrackingTitleLanguage.entries.mapIndexed { i, mode -> SettingsChoiceOption(mode, stringResource(labels[i])) },
+                            options = TrackingTitleLanguage.entries.map { mode -> SettingsChoiceOption(mode, stringResource(mode.labelRes())) },
                             onValueChange = AndroidTrackerTitles::chooseMode,
                         )
                     }
@@ -326,4 +324,14 @@ private fun UserTrackingAccountAvatar(
             )
         }
     }
+}
+
+/** Keyed by the persisted key, so adding or reordering a language never mislabels an option. */
+private fun TrackingTitleLanguage.labelRes(): Int = when (this) {
+    TrackingTitleLanguage.DEFAULT -> R.string.tracker_title_default
+    TrackingTitleLanguage.SYSTEM -> R.string.tracker_title_system
+    TrackingTitleLanguage.ENGLISH -> R.string.tracker_title_en
+    TrackingTitleLanguage.NATIVE -> R.string.tracker_title_native
+    TrackingTitleLanguage.ROMAJI -> R.string.tracker_title_romaji
+    TrackingTitleLanguage.CHINESE -> R.string.tracker_title_zh
 }

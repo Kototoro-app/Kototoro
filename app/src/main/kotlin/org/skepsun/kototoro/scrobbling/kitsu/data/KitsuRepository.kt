@@ -1,7 +1,6 @@
 package org.skepsun.kototoro.scrobbling.kitsu.data
 
 import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
-
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.annotation.StringRes

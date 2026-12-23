@@ -821,9 +821,8 @@ private fun TopHitSpotlightCard(
             .build()
     }
     val title = item.displayTitle()
-    val secondaryTitle = remember(item.secondaryTitle, item.altTitle, item.primaryTitle, item.title) {
-        item.displaySecondaryTitle()
-    }
+    // The secondary line hides whatever the main line shows, so it follows the title-language preference too.
+    val secondaryTitle = remember(item, title) { item.displaySecondaryTitle() }
     val supportingText = remember(item.status, item.startYear, item.subtitle) {
         item.displayCardMetaText()
     }

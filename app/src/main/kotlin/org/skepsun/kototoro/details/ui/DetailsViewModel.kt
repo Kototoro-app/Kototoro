@@ -703,6 +703,9 @@ class DetailsViewModel @Inject constructor(
     private val cachedTrackingDetails = ConcurrentHashMap<String, org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails>()
     private val cachedEntityTrackingDetails = ConcurrentHashMap<String, org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails>()
 
+    /** Tracker display label → the site's canonical title, so a title-language preference never changes search input. */
+    private val trackerCanonicalTitles = ConcurrentHashMap<String, String>()
+
     private data class TranslateVisibilityRequest(
         val targetLanguage: String,
         val metadataLanguage: String?,
@@ -781,7 +784,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun currentDetailsTitle(): String {
-        return cleanSourceSearchQuery(currentDetailsContent()?.title.orEmpty())
+        return cleanSourceSearchQuery(currentDetailsContent()?.searchTitle().orEmpty())
     }
 
     private fun currentReadingSearchTitle(): String {
@@ -795,8 +798,11 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun Content.readingSearchTitle(): String {
-        return title.trim()
+        return searchTitle().trim()
     }
+
+    /** The title used for source search and matching: the tracker's canonical title, not its display label. */
+    private fun Content.searchTitle(): String = trackerCanonicalTitles[title] ?: title
 
     private fun cleanSourceSearchQuery(value: String): String {
         return value.trim()
@@ -1035,9 +1041,11 @@ class DetailsViewModel @Inject constructor(
         val chapters = trackingDetailsToSyntheticChapters(details, source).ifEmpty { null }
         val normalizedCoverUrl = details.coverUrl.normalizedImageUrl()
         val description = details.description.toDisplayDescription()
+        val displayTitle = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.display(details.title, details.titleVariants)
+        if (displayTitle != details.title) trackerCanonicalTitles[displayTitle] = details.title
         return Content(
             id = details.remoteId,
-            title = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.display(details.title, details.titleVariants),
+            title = displayTitle,
             altTitles = setOfNotNull(details.altTitle?.takeIf { it.isNotBlank() }),
             url = details.url.orEmpty(),
             publicUrl = details.url.orEmpty(),
@@ -1243,7 +1251,7 @@ class DetailsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             mangaDetails.filterNotNull().collect { details ->
                 val content = details.toContent()
-                val title = cleanSourceSearchQuery(content.title)
+                val title = cleanSourceSearchQuery(content.searchTitle())
                 val readingTitle = content.readingSearchTitle()
                 if (title.isNotBlank()) {
                     if (metadataSearchQuery.value.isBlank()) {
@@ -3473,9 +3481,10 @@ class DetailsViewModel @Inject constructor(
             return this
         }
         val normalizedQuery = query.trim()
+        val currentTitle = currentContent.searchTitle()
         val matchesQuery = normalizedQuery.isBlank() ||
-            currentContent.title.contains(normalizedQuery, ignoreCase = true) ||
-            normalizedQuery.contains(currentContent.title, ignoreCase = true)
+            currentTitle.contains(normalizedQuery, ignoreCase = true) ||
+            normalizedQuery.contains(currentTitle, ignoreCase = true)
         if (!matchesQuery || any { it.id == currentContent.id || it.url == currentContent.url }) {
             return this
         }

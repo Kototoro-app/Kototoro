@@ -1,7 +1,6 @@
 package org.skepsun.kototoro.scrobbling.common.ui.config
 
 import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
-
 import androidx.compose.runtime.produceState
 import org.skepsun.kototoro.scrobbling.common.ui.catalogLabel
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable

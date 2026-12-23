@@ -1,7 +1,6 @@
 package org.skepsun.kototoro.scrobbling.mal.data
 
 import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
-
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import android.util.Base64
@@ -344,7 +343,7 @@ class MALRepository @Inject constructor(
         val url = BASE_API_URL.toHttpUrl().newBuilder()
             .addPathSegment(ANIME_ENDPOINT)
             .addPathSegment(id.toString())
-            .addQueryParameter("fields", "synopsis,genres,mean,num_episodes,rank,start_season,status,media_type")
+            .addQueryParameter("fields", "alternative_titles,synopsis,genres,mean,num_episodes,rank,start_season,status,media_type")
             .build()
         val request = Request.Builder().url(url)
             .header("X-MAL-CLIENT-ID", clientId)
@@ -762,9 +761,9 @@ class MALRepository @Inject constructor(
 
     private fun detailFields(endpoint: String): String {
         return if (endpoint == ANIME_ENDPOINT) {
-            "synopsis,genres,mean,num_episodes,rank,start_season,status,media_type"
+            "alternative_titles,synopsis,genres,mean,num_episodes,rank,start_season,status,media_type"
         } else {
-            "synopsis,genres,mean,num_chapters,rank,start_date,status,media_type,authors"
+            "alternative_titles,synopsis,genres,mean,num_chapters,rank,start_date,status,media_type,authors"
         }
     }
 

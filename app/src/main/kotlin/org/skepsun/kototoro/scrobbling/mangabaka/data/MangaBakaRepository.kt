@@ -1,7 +1,6 @@
 package org.skepsun.kototoro.scrobbling.mangabaka.data
 
 import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
-
 import androidx.room.withTransaction
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

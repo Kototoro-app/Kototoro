@@ -35,7 +35,7 @@ fun trackerTitleVariants(service: Int, row: JsonObject): Map<String, String> = b
             }
         }
         5 -> { putTitle("native", row.str("name")); putTitle("zh", row.str("name_cn")) }
-        // MangaUpdates' associated[] records carry a title but no verified language or role.
+        // 6 (MangaUpdates): associated[] records carry a title but no verified language or role, so none is used.
         7 -> {
             putTitle("en", row.str("en_title") ?: row.str("title_en"))
             putTitle("romaji", row.str("title_romaji"))
