@@ -74,7 +74,7 @@ class MigrationListViewModel @Inject constructor(
     val onFinished = MutableEventFlow<Unit>()
 
     private val itemJobs = ConcurrentHashMap<Long, Job>()
-    private val candidateDetailsJobs = ConcurrentHashMap<Long, Job>()
+    private val candidateDetailsJobs = ConcurrentHashMap<Pair<String, Long>, Job>()
     private val families = ConcurrentHashMap<Long, ContentTypeFamily>()
     private val sourcePermits = ConcurrentHashMap<String, Semaphore>()
     private val itemPermits = Semaphore(MAX_PARALLEL_ITEMS)
@@ -86,7 +86,7 @@ class MigrationListViewModel @Inject constructor(
         search = { source, query ->
             searchHelperFactory.create(source)(query, SearchKind.TITLE)?.manga.orEmpty()
         },
-        fetchDetails = { content -> loadMatchingDetails(content) },
+        fetchDetails = { content -> loadMatchingDetails(content).also(MigrationTargetValidation::requireTarget) },
         withSourcePermit = { source, block ->
             sourcePermits.getOrPut(source.name) { Semaphore(MAX_PER_SOURCE) }.withPermit { block() }
         },
@@ -123,7 +123,6 @@ class MigrationListViewModel @Inject constructor(
     private suspend fun loadMatchingDetails(content: Content): Content =
         repositoryFactory.create(content.source).getDetails(content).also {
             MigrationTargetValidation.requireSameWork(content, it, allowCanonicalId = true)
-            MigrationTargetValidation.requireTarget(it)
         }.copy(id = content.id)
 
     fun setFilter(filter: MigrationFilter) = _state.update { it.copy(filter = filter) }
@@ -151,8 +150,15 @@ class MigrationListViewModel @Inject constructor(
                     if (details == null) {
                         it.copy(status = MigrationItemStatus.NOT_FOUND, target = null, targetChapters = null)
                     } else {
-                        it.copy(status = MigrationItemStatus.MATCHED, target = details, targetChapters = details.chaptersCount())
-                            .withCandidateDetails(details)
+                        val invalid = runCatchingCancellable {
+                            MigrationTargetValidation.requireTarget(details)
+                        }.exceptionOrNull()
+                        it.copy(
+                            status = if (invalid == null) MigrationItemStatus.MATCHED else MigrationItemStatus.FAILED,
+                            target = details,
+                            targetChapters = details.chaptersCount(),
+                            failure = invalid?.message,
+                        ).withCandidateDetails(details)
                     }
                 }
             }
@@ -164,7 +170,8 @@ class MigrationListViewModel @Inject constructor(
         val item = _state.value.items.firstOrNull { it.origin.id == originId } ?: return
         val candidate = item.candidates.firstOrNull { it.content.id == candidateId } ?: return
         val content = item.candidateWithDetails(candidate).content
-        if (content.chapters != null || candidateDetailsJobs.containsKey(candidateId)) return
+        val identity = content.source.name to candidateId
+        if (content.chapters != null || candidateDetailsJobs.containsKey(identity)) return
         val job = launchJob(Dispatchers.Default, start = CoroutineStart.LAZY) {
             try {
                 val details = runCatchingCancellable {
@@ -175,13 +182,13 @@ class MigrationListViewModel @Inject constructor(
                     }
                 }.getOrNull() ?: return@launchJob
                 _state.update { state ->
-                    state.updateItem(originId) { it.withCandidateDetails(details) }
+                    state.copy(items = state.items.map { it.withCandidateDetails(details) })
                 }
             } finally {
-                candidateDetailsJobs.remove(candidateId)
+                candidateDetailsJobs.remove(identity)
             }
         }
-        if (candidateDetailsJobs.putIfAbsent(candidateId, job) == null) job.start() else job.cancel()
+        if (candidateDetailsJobs.putIfAbsent(identity, job) == null) job.start() else job.cancel()
     }
 
     /** Manual search across the target sources; replaces the item's candidate list. */
