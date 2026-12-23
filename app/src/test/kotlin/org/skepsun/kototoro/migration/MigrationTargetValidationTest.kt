@@ -1,10 +1,21 @@
 package org.skepsun.kototoro.migration
 
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.alternatives.domain.MigrateUseCase
+import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.parser.ContentDataRepository
+import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
+import kotlin.test.assertFailsWith
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -71,6 +82,26 @@ class MigrationTargetValidationTest {
             MigrationTargetValidation.requirePersistedTarget(target, different)
         }
         MigrationTargetValidation.requirePersistedTarget(target, target.copy(id = -99))
+    }
+
+    @Test
+    fun actualUseCaseRejectsEmptyFetchedTargetBeforeAnyDatabaseMutation() = runBlocking {
+        val factory = mockk<ContentRepository.Factory>()
+        val storage = mockk<ContentDataRepository>()
+        val database = mockk<MangaDatabase>()
+        val repo = mockk<ContentRepository>()
+        val selection = target.copy(chapters = null)
+        coEvery { storage.findContentById(old.id, true) } returns old
+        every { factory.create(target.source) } returns repo
+        coEvery { repo.getDetails(selection) } returns target.copy(chapters = emptyList())
+        val migrate = MigrateUseCase(factory, storage, database, mockk(), emptySet())
+        var committed = false
+        assertFailsWith<IllegalArgumentException> {
+            migrate(old, selection, onLocalCommit = { committed = true })
+        }
+        assertFalse(committed)
+        verify { database wasNot Called }
+        coVerify(exactly = 0) { storage.storeContentAndReturn(any(), any()) }
     }
 
     @Test
