@@ -11,13 +11,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.shapes.RoundedRectangle
 import org.jetbrains.skia.Image
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -277,5 +280,126 @@ class SharedTabletComponentsTest {
                 assertTrue(color.red > .05f && color.blue > .05f, "Glass must sample the backdrop colours")
             }
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `glass follows a shape that changes while its size stays the same`() {
+        runDesktopComposeUiTest(width = 400, height = 300) {
+            var radius by mutableStateOf(0.dp)
+            setContent {
+                DesktopTheme(DesktopAppearance.LIGHT) {
+                    val backdrop = rememberLayerBackdrop()
+                    Box(Modifier.fillMaxSize()) {
+                        Canvas(Modifier.fillMaxSize().layerBackdrop(backdrop)) { drawRect(Color.Red) }
+                        SharedLiquidGlassSurface(backdrop, emptyGlassTuningState(),
+                            GlassStyle(.82f, .24f, 0.dp, 0.dp), RoundedCornerShape(radius),
+                            GlassComponentRole.PillControl,
+                            modifier = Modifier.align(Alignment.Center).size(100.dp)) {}
+                    }
+                }
+            }
+            // Just inside the corner of the surface, which starts at 150, 100.
+            fun corner() = onRoot().captureToImage().toPixelMap()[155, 105]
+            assertTrue(corner().green > .2f, "Glass must cover the square corner")
+            runOnIdle { radius = 50.dp }
+            waitForIdle()
+            assertTrue(corner().green < .1f, "Glass must leave the corner that the round shape gave up")
+        }
+    }
+
+    /** Liquid pills have a lens and rim light of their own. Once they have run together they must look like any pill. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `joined liquid pills render the same glass as a plain pill`() {
+        val joined = LiquidPillsShape(
+            width = 200f,
+            pills = listOf(LiquidPill(0f, 52f, 15f), LiquidPill(0f, 200f, 15f), LiquidPill(148f, 200f)),
+        )
+        val tuning = GlassTuningState(GlassTuningScope.entries.associateWith {
+            GlassScopeConfig(GlassTuning.refractionPresetValues + mapOf(
+                GlassTuningParam.CHROMATIC_ABERRATION.key to 1f,
+                GlassTuningParam.RIM_ENABLED.key to 1f,
+            ), initialized = true)
+        })
+        fun render(shape: Shape, lens: Boolean): PixelMap {
+            lateinit var pixels: PixelMap
+            runDesktopComposeUiTest(width = 260, height = 100) {
+                setContent {
+                    DesktopTheme(DesktopAppearance.LIGHT) {
+                        val backdrop = rememberLayerBackdrop()
+                        Box(Modifier.fillMaxSize()) {
+                            Canvas(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                                drawRect(Color.White)
+                                repeat(13) { drawRect(Color.Red, Offset(it * 20f, 0f), Size(10f, 100f)) }
+                                repeat(5) { drawRect(Color.Blue, Offset(0f, it * 20f), Size(260f, 7f)) }
+                            }
+                            SharedLiquidGlassSurface(backdrop, tuning, GlassStyle(.82f, .24f, 0.dp, 0.dp), shape,
+                                GlassComponentRole.PillControl, lensEnabled = lens,
+                                modifier = Modifier.align(Alignment.Center).size(200.dp, 52.dp)) {}
+                        }
+                    }
+                }
+                pixels = onRoot().captureToImage().toPixelMap()
+            }
+            return pixels
+        }
+        fun PixelMap.difference(other: PixelMap): Float {
+            var sum = 0f
+            for (y in 20 until 80) for (x in 20 until 240) {
+                val a = this[x, y]
+                val b = other[x, y]
+                sum += (kotlin.math.abs(a.red - b.red) + kotlin.math.abs(a.green - b.green) + kotlin.math.abs(a.blue - b.blue)) / 3f
+            }
+            return sum / (60 * 220)
+        }
+        val plain = render(RoundedRectangle(32.dp), lens = true)
+        val liquid = render(joined, lens = true)
+        assertTrue(liquid.difference(render(joined, lens = false)) > .02f, "The lens must be visible")
+        assertTrue(plain.difference(liquid) < .001f, "The same glass, but it differs by ${plain.difference(liquid)}")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `liquid pills are mirrored in right to left layouts`() {
+        val torn = LiquidPillsShape(
+            width = 200f,
+            pills = listOf(LiquidPill(0f, 52f, 12f), LiquidPill(66f, 130f, 3f), LiquidPill(148f, 200f)),
+        )
+        val tuning = GlassTuningState(GlassTuningScope.entries.associateWith {
+            GlassScopeConfig(GlassTuning.refractionPresetValues + (GlassTuningParam.SHADOW_ENABLED.key to 0f), initialized = true)
+        })
+        fun render(direction: LayoutDirection): PixelMap {
+            lateinit var pixels: PixelMap
+            runDesktopComposeUiTest(width = 260, height = 100) {
+                setContent {
+                    DesktopTheme(DesktopAppearance.LIGHT) {
+                        val backdrop = rememberLayerBackdrop()
+                        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                            Box(Modifier.fillMaxSize()) {
+                                Canvas(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                                    drawRect(Color.White)
+                                    repeat(13) { drawRect(Color.Red, Offset(it * 20f + 5f, 0f), Size(10f, 100f)) }
+                                }
+                                SharedLiquidGlassSurface(backdrop, tuning, GlassStyle(.82f, .24f, 0.dp, 0.dp), torn,
+                                    GlassComponentRole.PillControl,
+                                    modifier = Modifier.align(Alignment.Center).size(200.dp, 52.dp)) {}
+                            }
+                        }
+                    }
+                }
+                pixels = onRoot().captureToImage().toPixelMap()
+            }
+            return pixels
+        }
+        val ltr = render(LayoutDirection.Ltr)
+        val rtl = render(LayoutDirection.Rtl)
+        var mirrored = 0f
+        var same = 0f
+        for (y in 20 until 80) for (x in 20 until 240) {
+            mirrored += kotlin.math.abs(ltr[x, y].green - rtl[259 - x, y].green)
+            same += kotlin.math.abs(ltr[x, y].green - rtl[x, y].green)
+        }
+        assertTrue(mirrored < same / 10f, "Mirrored: $mirrored, unmirrored: $same")
     }
 }

@@ -136,6 +136,9 @@ internal fun DetailsPaneActionsRow(
     chapterGridSizeValue: Float,
     pageThumbnailAspectRatio: Float,
     isPageThumbnailsFitPreview: Boolean,
+    chapterQuery: String,
+    isChapterSearchAnimated: Boolean,
+    onChapterQueryChange: (String) -> Unit,
     onChapterSearchToggle: () -> Unit,
     onToggleChaptersReversed: () -> Unit,
     onToggleChaptersGrid: () -> Unit,
@@ -419,10 +422,60 @@ internal fun DetailsPaneActionsRow(
                     )
                 }
 
+                val isTv = LocalUiPresentationConfig.current.isTv
+                val isChapterTools = topBarMode == DetailsPaneTopBarMode.ExpandedChapterTools
+                // A TV keeps the search field below the tabs, where the D-pad reaches the chapters from it.
+                val searchMotion = rememberChapterSearchMotion(
+                    open = isChapterSearchVisible && !isTv,
+                    isShown = isChapterTools,
+                    dockWidth = maxWidth.value,
+                    size = if (isModernDockEnabled) ChapterSearchSize.Pill else ChapterSearchSize.Bare,
+                    animate = isChapterSearchAnimated,
+                )
+                // The side pane keeps its read button between the tabs and the tools.
+                val searchPushEnd = {
+                    if (isDualPaneChapterTools) {
+                        (maxWidth - ModernDetailsDockToolsWidth - DualPaneDetailsDockGap).value
+                    } else {
+                        tabsDockTargetWidth.value
+                    }
+                }
+                if (showCollapsedHandle && isChapterSearchVisible) {
+                    // Pulling the panel down puts the search away on the way, not after the panel has landed.
+                    // The grid size controls take over the top bar too, but the search is still there after them.
+                    LaunchedEffect(detailsPaneState.isPaneSurfaceDragEnabled) {
+                        // The screen may have closed it in this very frame, and toggling would open it again.
+                        if (detailsPaneState.isPaneSurfaceDragEnabled && detailsPaneState.isChapterSearchVisible) {
+                            onChapterSearchToggle()
+                        }
+                    }
+                }
+                val chapterOptions: @Composable () -> Unit = {
+                    ChapterOptionsButton(
+                        isChaptersReversed = isChaptersReversed,
+                        isChaptersInGridView = isChaptersInGridView,
+                        isHideReadChapters = isHideReadChapters,
+                        isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
+                        isVideo = isVideo,
+                        isMergeRepeatedChapters = isMergeRepeatedChapters,
+                        showMergeRepeatedChapters = showMergeRepeatedChapters,
+                        isDownloadedOnly = isDownloadedOnly,
+                        isDownloadedFilterVisible = isDownloadedFilterVisible,
+                        onToggleChaptersReversed = onToggleChaptersReversed,
+                        onToggleChaptersGrid = onToggleChaptersGrid,
+                        onToggleHideReadChapters = onToggleHideReadChapters,
+                        onToggleKeepReadChaptersDimmed = onToggleKeepReadChaptersDimmed,
+                        onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,
+                        onToggleDownloadedOnly = onToggleDownloadedOnly,
+                        onShowGridSizeControls = detailsPaneState::showGridSizeControls,
+                    )
+                }
+
                 DetailsDockContainer(
                     modernStyle = isModernDockEnabled,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
+                        .pushedByChapterSearch(searchMotion, searchPushEnd)
                         .then(modernDockDragModifier)
                         .width(tabsDockWidth),
                 ) {
@@ -502,32 +555,18 @@ internal fun DetailsPaneActionsRow(
                             DetailsPaneTopBarMode.ExpandedChapterTools -> {
                                 if (showCollapsedHandle) {
                                     ExpandedPaneUtilityDock(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).replacedByChapterSearch(searchMotion),
                                         modernStyle = isModernDockEnabled,
-                                        sheetExpansionProgress = paneOpacityProgress,
                                         isSearchEnabled = isChapterSearchAvailable,
                                         isSearchActive = isChapterSearchVisible,
-                                        isChaptersReversed = isChaptersReversed,
-                                        isChaptersInGridView = isChaptersInGridView,
-                                        isHideReadChapters = isHideReadChapters,
-                                        isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
-                                        isVideo = isVideo,
-                                        isMergeRepeatedChapters = isMergeRepeatedChapters,
-                                        showMergeRepeatedChapters = showMergeRepeatedChapters,
-                                        isDownloadedOnly = isDownloadedOnly,
-                                        isDownloadedFilterVisible = isDownloadedFilterVisible,
                                         onSearchClick = onChapterSearchToggle,
-                                        onToggleChaptersReversed = onToggleChaptersReversed,
-                                        onToggleChaptersGrid = onToggleChaptersGrid,
-                                        onToggleHideReadChapters = onToggleHideReadChapters,
-                                        onToggleKeepReadChaptersDimmed = onToggleKeepReadChaptersDimmed,
-                                        onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,
-                                        onToggleDownloadedOnly = onToggleDownloadedOnly,
-                                        onShowGridSizeControls = detailsPaneState::showGridSizeControls,
+                                        options = chapterOptions,
                                     )
                                 } else {
                                     ReadDock(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .pushedByChapterSearch(searchMotion, searchPushEnd),
                                         modernStyle = isModernDockEnabled,
                                         compact = compactModernDock,
                                         readLabel = resolveReadActionLabel(
@@ -551,28 +590,12 @@ internal fun DetailsPaneActionsRow(
                                     )
                                     Spacer(modifier = Modifier.width(DualPaneDetailsDockGap))
                                     ExpandedPaneUtilityDock(
-                                        modifier = Modifier.width(ModernDetailsDockToolsWidth),
+                                        modifier = Modifier.width(ModernDetailsDockToolsWidth).replacedByChapterSearch(searchMotion),
                                         modernStyle = isModernDockEnabled,
-                                        sheetExpansionProgress = paneOpacityProgress,
                                         isSearchEnabled = isChapterSearchAvailable,
                                         isSearchActive = isChapterSearchVisible,
-                                        isChaptersReversed = isChaptersReversed,
-                                        isChaptersInGridView = isChaptersInGridView,
-                                        isHideReadChapters = isHideReadChapters,
-                                        isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
-                                        isVideo = isVideo,
-                                        isMergeRepeatedChapters = isMergeRepeatedChapters,
-                                        showMergeRepeatedChapters = showMergeRepeatedChapters,
-                                        isDownloadedOnly = isDownloadedOnly,
-                                        isDownloadedFilterVisible = isDownloadedFilterVisible,
                                         onSearchClick = onChapterSearchToggle,
-                                        onToggleChaptersReversed = onToggleChaptersReversed,
-                                        onToggleChaptersGrid = onToggleChaptersGrid,
-                                        onToggleHideReadChapters = onToggleHideReadChapters,
-                                        onToggleKeepReadChaptersDimmed = onToggleKeepReadChaptersDimmed,
-                                        onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,
-                                        onToggleDownloadedOnly = onToggleDownloadedOnly,
-                                        onShowGridSizeControls = detailsPaneState::showGridSizeControls,
+                                        options = chapterOptions,
                                     )
                                 }
                             }
@@ -678,6 +701,19 @@ internal fun DetailsPaneActionsRow(
                             }
                         }
                     }
+                }
+                if (isChapterTools) {
+                    ChapterSearchDock(
+                        motion = searchMotion,
+                        isOpen = isChapterSearchVisible,
+                        query = chapterQuery,
+                        // The compact panel already closes the search from the screen's back handler.
+                        handlesBack = !showCollapsedHandle && !isTv,
+                        onQueryChange = onChapterQueryChange,
+                        onClose = onChapterSearchToggle,
+                        modifier = Modifier.align(Alignment.Center).then(modernDockDragModifier),
+                        options = chapterOptions,
+                    )
                 }
             }
         }
@@ -980,29 +1016,11 @@ private fun LabeledGridSlider(
 private fun ExpandedPaneUtilityDock(
     modifier: Modifier = Modifier,
     modernStyle: Boolean,
-    sheetExpansionProgress: Float,
     isSearchEnabled: Boolean,
     isSearchActive: Boolean,
-    isChaptersReversed: Boolean,
-    isChaptersInGridView: Boolean,
-    isHideReadChapters: Boolean,
-    isKeepReadChaptersDimmed: Boolean,
-    isVideo: Boolean,
-    isMergeRepeatedChapters: Boolean,
-    showMergeRepeatedChapters: Boolean,
-    isDownloadedOnly: Boolean,
-    isDownloadedFilterVisible: Boolean,
     onSearchClick: () -> Unit,
-    onToggleChaptersReversed: () -> Unit,
-    onToggleChaptersGrid: () -> Unit,
-    onToggleHideReadChapters: () -> Unit,
-    onToggleKeepReadChaptersDimmed: () -> Unit,
-    onToggleMergeRepeatedChapters: () -> Unit,
-    onToggleDownloadedOnly: () -> Unit,
-    onShowGridSizeControls: () -> Unit,
+    options: @Composable () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
     DetailsDockContainer(
         modernStyle = modernStyle,
         modifier = modifier,
@@ -1032,165 +1050,189 @@ private fun ExpandedPaneUtilityDock(
                     },
                 )
             }
-            Box {
-                IconButton(
-                    onClick = { expanded = true },
-                    modifier = Modifier
-                        .width(42.dp)
-                        .height(42.dp).tvIconButtonRing(RoundedCornerShape(12.dp)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.options),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                GlassDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 4.dp),
-                ) {
-                    CompactDropdownMenuItem(
-                        text = { Text(stringResource(R.string.reverse)) },
-                        leadingIcon = {
-                            DetailsMenuIcon(R.drawable.ic_sort_desc)
-                        },
-                        trailingIcon = {
-                            MenuSelectionIndicator(selected = isChaptersReversed)
-                        },
-                        onClick = {
-                            expanded = false
-                            onToggleChaptersReversed()
-                        },
-                    )
-                    CompactDropdownMenuItem(
-                        text = { Text(stringResource(R.string.chapters_grid_view)) },
-                        leadingIcon = {
-                            DetailsMenuIcon(R.drawable.ic_grid)
-                        },
-                        trailingIcon = {
-                            MenuSelectionIndicator(selected = isChaptersInGridView)
-                        },
-                        onClick = {
-                            expanded = false
-                            onToggleChaptersGrid()
-                        },
-                    )
-                    CompactDropdownMenuItem(
-                        text = { Text(stringResource(R.string.hide_read_chapters)) },
-                        leadingIcon = {
-                            DetailsMenuIcon(R.drawable.ic_eye_off)
-                        },
-                        trailingIcon = {
-                            MenuSelectionIndicator(selected = isHideReadChapters)
-                        },
-                        onClick = {
-                            expanded = false
-                            onToggleHideReadChapters()
-                        },
-                    )
-                    val keepDimmedLabel = if (isVideo) {
-                        R.string.keep_watched_episodes_dimmed
-                    } else {
-                        R.string.keep_read_chapters_dimmed
-                    }
-                    CompactDropdownMenuItem(
-                        text = { Text(stringResource(keepDimmedLabel)) },
-                        modifier = Modifier.semantics {
-                            role = Role.Checkbox
-                            toggleableState = ToggleableState(isKeepReadChaptersDimmed)
-                        },
-                        leadingIcon = { DetailsMenuIcon(R.drawable.ic_history) },
-                        trailingIcon = { MenuSelectionIndicator(selected = isKeepReadChaptersDimmed) },
-                        onClick = {
-                            expanded = false
-                            onToggleKeepReadChaptersDimmed()
-                        },
-                    )
-                    if (showMergeRepeatedChapters) {
-                        CompactDropdownMenuItem(
-                            text = { Text(stringResource(R.string.merge_branch_chapters)) },
-                            leadingIcon = {
-                                DetailsMenuIcon(R.drawable.ic_list_group)
-                            },
-                            trailingIcon = {
-                                MenuSelectionIndicator(selected = isMergeRepeatedChapters)
-                            },
-                            onClick = {
-                                expanded = false
-                                onToggleMergeRepeatedChapters()
-                            },
-                        )
-                    }
-                    if (isChaptersInGridView) {
-                        CompactDropdownMenuItem(
-                            text = { Text(stringResource(R.string.display_options)) },
-                            leadingIcon = {
-                                DetailsMenuIcon(R.drawable.ic_settings)
-                            },
-                            onClick = {
-                                expanded = false
-                                onShowGridSizeControls()
-                            },
-                        )
-                    }
-                    if (isDownloadedFilterVisible) {
-                        CompactDropdownMenuItem(
-                            text = { Text(stringResource(R.string.downloaded)) },
-                            leadingIcon = {
-                                DetailsMenuIcon(R.drawable.ic_download)
-                            },
-                            trailingIcon = {
-                                MenuSelectionIndicator(selected = isDownloadedOnly)
-                            },
-                            onClick = {
-                                expanded = false
-                                onToggleDownloadedOnly()
-                            },
-                        )
-                    }
-                    val rowActions = rememberChapterRowActionPrefs()
-                    CompactDropdownMenuItem(
-                        text = { Text(stringResource(R.string.chapter_show_download_button)) },
-                        leadingIcon = {
-                            DetailsMenuIcon(R.drawable.ic_download)
-                        },
-                        trailingIcon = {
-                            MenuSelectionIndicator(selected = rowActions.showDownload)
-                        },
-                        onClick = {
-                            expanded = false
-                            rowActions.setShowDownload(!rowActions.showDownload)
-                        },
-                    )
-                    CompactDropdownMenuItem(
-                        text = { Text(stringResource(R.string.chapter_show_translate_button)) },
-                        leadingIcon = {
-                            DetailsMenuIcon(R.drawable.ic_translate)
-                        },
-                        trailingIcon = {
-                            MenuSelectionIndicator(selected = rowActions.showTranslate)
-                        },
-                        onClick = {
-                            expanded = false
-                            rowActions.setShowTranslate(!rowActions.showTranslate)
-                        },
-                    )
-                    CompactDropdownMenuItem(
-                        text = { Text(stringResource(R.string.chapter_show_thumbnails)) },
-                        leadingIcon = {
-                            DetailsMenuIcon(R.drawable.ic_images)
-                        },
-                        trailingIcon = {
-                            MenuSelectionIndicator(selected = rowActions.showThumbnails)
-                        },
-                        onClick = {
-                            expanded = false
-                            rowActions.setShowThumbnails(!rowActions.showThumbnails)
-                        },
-                    )
-                }
+            options()
+        }
+    }
+}
+
+@Composable
+private fun ChapterOptionsButton(
+    isChaptersReversed: Boolean,
+    isChaptersInGridView: Boolean,
+    isHideReadChapters: Boolean,
+    isKeepReadChaptersDimmed: Boolean,
+    isVideo: Boolean,
+    isMergeRepeatedChapters: Boolean,
+    showMergeRepeatedChapters: Boolean,
+    isDownloadedOnly: Boolean,
+    isDownloadedFilterVisible: Boolean,
+    onToggleChaptersReversed: () -> Unit,
+    onToggleChaptersGrid: () -> Unit,
+    onToggleHideReadChapters: () -> Unit,
+    onToggleKeepReadChaptersDimmed: () -> Unit,
+    onToggleMergeRepeatedChapters: () -> Unit,
+    onToggleDownloadedOnly: () -> Unit,
+    onShowGridSizeControls: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .width(42.dp)
+                .height(42.dp).tvIconButtonRing(RoundedCornerShape(12.dp)),
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = stringResource(R.string.options),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        GlassDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 4.dp),
+        ) {
+            CompactDropdownMenuItem(
+                text = { Text(stringResource(R.string.reverse)) },
+                leadingIcon = {
+                    DetailsMenuIcon(R.drawable.ic_sort_desc)
+                },
+                trailingIcon = {
+                    MenuSelectionIndicator(selected = isChaptersReversed)
+                },
+                onClick = {
+                    expanded = false
+                    onToggleChaptersReversed()
+                },
+            )
+            CompactDropdownMenuItem(
+                text = { Text(stringResource(R.string.chapters_grid_view)) },
+                leadingIcon = {
+                    DetailsMenuIcon(R.drawable.ic_grid)
+                },
+                trailingIcon = {
+                    MenuSelectionIndicator(selected = isChaptersInGridView)
+                },
+                onClick = {
+                    expanded = false
+                    onToggleChaptersGrid()
+                },
+            )
+            CompactDropdownMenuItem(
+                text = { Text(stringResource(R.string.hide_read_chapters)) },
+                leadingIcon = {
+                    DetailsMenuIcon(R.drawable.ic_eye_off)
+                },
+                trailingIcon = {
+                    MenuSelectionIndicator(selected = isHideReadChapters)
+                },
+                onClick = {
+                    expanded = false
+                    onToggleHideReadChapters()
+                },
+            )
+            val keepDimmedLabel = if (isVideo) {
+                R.string.keep_watched_episodes_dimmed
+            } else {
+                R.string.keep_read_chapters_dimmed
             }
+            CompactDropdownMenuItem(
+                text = { Text(stringResource(keepDimmedLabel)) },
+                modifier = Modifier.semantics {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(isKeepReadChaptersDimmed)
+                },
+                leadingIcon = { DetailsMenuIcon(R.drawable.ic_history) },
+                trailingIcon = { MenuSelectionIndicator(selected = isKeepReadChaptersDimmed) },
+                onClick = {
+                    expanded = false
+                    onToggleKeepReadChaptersDimmed()
+                },
+            )
+            if (showMergeRepeatedChapters) {
+                CompactDropdownMenuItem(
+                    text = { Text(stringResource(R.string.merge_branch_chapters)) },
+                    leadingIcon = {
+                        DetailsMenuIcon(R.drawable.ic_list_group)
+                    },
+                    trailingIcon = {
+                        MenuSelectionIndicator(selected = isMergeRepeatedChapters)
+                    },
+                    onClick = {
+                        expanded = false
+                        onToggleMergeRepeatedChapters()
+                    },
+                )
+            }
+            if (isChaptersInGridView) {
+                CompactDropdownMenuItem(
+                    text = { Text(stringResource(R.string.display_options)) },
+                    leadingIcon = {
+                        DetailsMenuIcon(R.drawable.ic_settings)
+                    },
+                    onClick = {
+                        expanded = false
+                        onShowGridSizeControls()
+                    },
+                )
+            }
+            if (isDownloadedFilterVisible) {
+                CompactDropdownMenuItem(
+                    text = { Text(stringResource(R.string.downloaded)) },
+                    leadingIcon = {
+                        DetailsMenuIcon(R.drawable.ic_download)
+                    },
+                    trailingIcon = {
+                        MenuSelectionIndicator(selected = isDownloadedOnly)
+                    },
+                    onClick = {
+                        expanded = false
+                        onToggleDownloadedOnly()
+                    },
+                )
+            }
+            val rowActions = rememberChapterRowActionPrefs()
+            CompactDropdownMenuItem(
+                text = { Text(stringResource(R.string.chapter_show_download_button)) },
+                leadingIcon = {
+                    DetailsMenuIcon(R.drawable.ic_download)
+                },
+                trailingIcon = {
+                    MenuSelectionIndicator(selected = rowActions.showDownload)
+                },
+                onClick = {
+                    expanded = false
+                    rowActions.setShowDownload(!rowActions.showDownload)
+                },
+            )
+            CompactDropdownMenuItem(
+                text = { Text(stringResource(R.string.chapter_show_translate_button)) },
+                leadingIcon = {
+                    DetailsMenuIcon(R.drawable.ic_translate)
+                },
+                trailingIcon = {
+                    MenuSelectionIndicator(selected = rowActions.showTranslate)
+                },
+                onClick = {
+                    expanded = false
+                    rowActions.setShowTranslate(!rowActions.showTranslate)
+                },
+            )
+            CompactDropdownMenuItem(
+                text = { Text(stringResource(R.string.chapter_show_thumbnails)) },
+                leadingIcon = {
+                    DetailsMenuIcon(R.drawable.ic_images)
+                },
+                trailingIcon = {
+                    MenuSelectionIndicator(selected = rowActions.showThumbnails)
+                },
+                onClick = {
+                    expanded = false
+                    rowActions.setShowThumbnails(!rowActions.showThumbnails)
+                },
+            )
         }
     }
 }
