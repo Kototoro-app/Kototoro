@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.simkl.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
+
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
@@ -1153,6 +1155,7 @@ class SimklRepository @Inject constructor(
                 comment = item.optJSONObject("memo")?.optString("text").normalizeBlank(),
                 rating = ((item.optIntOrNull("user_rating") ?: 0) / 10f).coerceIn(0f, 1f),
                 mediaType = endpoint.detailPath,
+                remoteTitleVariantsJson = media.accountTitleVariants(7),
                 remoteTitle = media.optString("title").normalizeBlank(),
                 remoteCoverUrl = media.optString("poster").normalizeBlank()?.let(::buildPosterUrl),
                 remoteUrl = endpoint.buildWebUrl(targetId, media.optJSONObject("ids")?.optString("slug").normalizeBlank()),
@@ -1204,6 +1207,7 @@ class SimklRepository @Inject constructor(
                 comment = existing?.comment,
                 rating = ((item.optIntOrNull("user_rating") ?: 0) / 10f).coerceIn(0f, 1f),
                 mediaType = endpoint.detailPath,
+                remoteTitleVariantsJson = media.accountTitleVariants(7) ?: existing?.remoteTitleVariantsJson,
                 remoteTitle = media.optString("title").normalizeBlank() ?: existing?.remoteTitle,
                 remoteCoverUrl = media.optString("poster").normalizeBlank()?.let(::buildPosterUrl)
                     ?: existing?.remoteCoverUrl,

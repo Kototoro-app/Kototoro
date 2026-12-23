@@ -57,6 +57,8 @@ internal fun desktopBangumiCatalogId(input: String, kind: String): Long? =
 
 @Composable
 internal fun DesktopAniListBinding(controller: DesktopController, content: SourceContent, account: DesktopAniListAccount = controller.aniListAccount) {
+    val language by controller.trackerProgressSettings.titleLanguage.collectAsState()
+    val appLocale by DesktopStrings.tag
     key(content.id, content.source.name, content.url, account.site) {
         val database = controller.session.storage.database
         val dao = database.getTrackingSiteDao()
@@ -102,8 +104,7 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                             label = { Text(account.text("tracker.link.url")) },
                         )
                     } else {
-                        val language by controller.trackerProgressSettings.titleLanguage.collectAsState()
-                        Text(trackingDisplayTitle(candidate.title, candidate.titleVariants, language.key, java.util.Locale.getDefault().toLanguageTag()), style = MaterialTheme.typography.titleMedium)
+                        Text(trackingDisplayTitle(candidate.title, candidate.titleVariants, language.key, appLocale), style = MaterialTheme.typography.titleMedium)
                         Text(account.text("tracker.link.target", content.title, candidate.remoteId))
                         Text(account.text("tracker.link.localOnly"))
                     }

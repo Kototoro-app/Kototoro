@@ -26,6 +26,7 @@ internal data class BulkTrackerLink(
     val remoteTitle: String,
     /** Found through a tracking-site link the work already had, not through its title. */
     val viaSiteLink: Boolean,
+    val remoteTitleVariantsJson: String? = null,
 )
 
 internal data class BulkTrackerPreview(
@@ -160,6 +161,7 @@ class BulkTrackerLibraryLinker @Inject constructor(
             target = ScrobblingTargetKey(entry.row.targetId, entry.row.mediaType),
             remoteTitle = remoteTitle.ifBlank { "#${entry.row.targetId}" },
             viaSiteLink = viaSiteLink,
+            remoteTitleVariantsJson = entry.row.remoteTitleVariantsJson,
         ) to entry.row
 
     /**

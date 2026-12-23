@@ -246,5 +246,6 @@ private class AndroidMigration93To94 : org.skepsun.kototoro.core.db.migrations.M
 private class AndroidMigration94To95 : org.skepsun.kototoro.core.db.migrations.Migration94To95() {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL(ADD_TITLES)
+        db.execSQL(ADD_ACCOUNT_TITLES)
     }
 }

@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.anilist.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
+
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
@@ -934,6 +936,7 @@ class AniListRepository @Inject constructor(
                             comment = json.optString("notes", ""),
                             rating = normalizeAniListScore100(json.getDouble("score")),
                             mediaType = media?.getStringOrNull("type").orEmpty(),
+                            remoteTitleVariantsJson = media?.accountTitleVariants(2),
                             remoteTitle = media?.optJSONObject("title")?.let(::preferredTitle),
                             remoteCoverUrl = media?.optJSONObject("coverImage")?.let {
                                 it.getStringOrNull("extraLarge") ?: it.getStringOrNull("large")

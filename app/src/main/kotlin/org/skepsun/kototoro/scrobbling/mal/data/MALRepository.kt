@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.mal.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
+
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import android.util.Base64
@@ -633,6 +635,7 @@ class MALRepository @Inject constructor(
                         comment = listStatus.optString("comments", ""),
                         rating = (listStatus.optDouble("score", 0.0).toFloat() / 10f).coerceIn(0f, 1f),
                         mediaType = endpoint,
+                        remoteTitleVariantsJson = node.accountTitleVariants(3),
                         remoteTitle = node.getStringOrNull("title"),
                         remoteCoverUrl = node.optJSONObject("main_picture")?.let {
                             it.getStringOrNull("large") ?: it.getStringOrNull("medium")

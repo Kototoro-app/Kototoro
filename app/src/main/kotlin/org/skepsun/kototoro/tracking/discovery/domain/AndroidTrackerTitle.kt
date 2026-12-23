@@ -10,6 +10,9 @@ import kotlinx.serialization.json.jsonObject
 import org.json.JSONObject
 import org.skepsun.kototoro.tracking.discovery.trackerTitleVariants
 
+internal fun JSONObject.accountTitleVariants(service: Int): String? =
+    org.skepsun.kototoro.tracking.domain.encodeTrackerTitles(workTitleVariants(service))
+
 internal fun JSONObject.workTitleVariants(service: Int): Map<String, String> {
     val keys = when (service) {
         1 -> listOf("english", "japanese", "russian")

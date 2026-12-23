@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.bangumi.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
+
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
@@ -1423,6 +1425,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
                             comment = item.optString("comment").takeIf { it.isNotBlank() } ?: existing?.comment.orEmpty(),
                             rating = item.toBangumiCollectionRating(existing?.rating ?: 0f),
                             mediaType = subjectType.toString(),
+                            remoteTitleVariantsJson = subject?.accountTitleVariants(5),
                             remoteTitle = subject?.getStringOrNull("name_cn")
                                 ?: subject?.getStringOrNull("name"),
                             remoteCoverUrl = subject?.optJSONObject("images")?.let {

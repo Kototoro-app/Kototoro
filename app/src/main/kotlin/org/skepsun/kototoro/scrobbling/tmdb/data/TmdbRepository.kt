@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.tmdb.data
 
+import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
+
 import kotlinx.serialization.json.jsonObject
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
@@ -343,6 +345,7 @@ class TmdbRepository @Inject constructor(
         rating = rating.coerceIn(0f, 1f),
         mediaType = mediaType.orEmpty(),
         remoteTitle = name,
+        remoteTitleVariantsJson = encodeTrackerTitles(titleVariants) ?: existing?.remoteTitleVariantsJson,
         remoteCoverUrl = cover,
         remoteUrl = url,
     )
@@ -393,6 +396,7 @@ class TmdbRepository @Inject constructor(
                 rating = rating.coerceIn(0f, 1f),
                 mediaType = preview?.mediaType ?: existing?.mediaType ?: mediaTypeOf(decodeId(targetId).second),
                 remoteTitle = preview?.name ?: existing?.remoteTitle,
+                remoteTitleVariantsJson = encodeTrackerTitles(preview?.titleVariants.orEmpty()) ?: existing?.remoteTitleVariantsJson,
                 remoteCoverUrl = preview?.cover ?: existing?.remoteCoverUrl,
                 remoteUrl = preview?.url ?: existing?.remoteUrl,
             ),

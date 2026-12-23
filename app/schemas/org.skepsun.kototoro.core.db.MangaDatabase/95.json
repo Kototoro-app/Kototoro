@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 95,
-    "identityHash": "74095b71b62e771b3c5c8502cc4ed69f",
+    "identityHash": "219d7539eecd2d0c5b3c0b9eba02b97e",
     "entities": [
       {
         "tableName": "manga",
@@ -1046,7 +1046,7 @@
       },
       {
         "tableName": "scrobblings",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scrobbler` INTEGER NOT NULL, `id` INTEGER NOT NULL, `manga_id` INTEGER NOT NULL, `target_id` INTEGER NOT NULL, `status` TEXT, `chapter` INTEGER NOT NULL, `comment` TEXT, `rating` REAL NOT NULL, `media_type` TEXT NOT NULL, `remote_title` TEXT, `remote_cover_url` TEXT, `remote_url` TEXT, PRIMARY KEY(`scrobbler`, `id`, `manga_id`, `media_type`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scrobbler` INTEGER NOT NULL, `id` INTEGER NOT NULL, `manga_id` INTEGER NOT NULL, `target_id` INTEGER NOT NULL, `status` TEXT, `chapter` INTEGER NOT NULL, `comment` TEXT, `rating` REAL NOT NULL, `media_type` TEXT NOT NULL, `remote_title` TEXT, `remote_cover_url` TEXT, `remote_url` TEXT, `remote_title_variants` TEXT, PRIMARY KEY(`scrobbler`, `id`, `manga_id`, `media_type`))",
         "fields": [
           {
             "fieldPath": "scrobbler",
@@ -1113,6 +1113,11 @@
           {
             "fieldPath": "remoteUrl",
             "columnName": "remote_url",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remoteTitleVariantsJson",
+            "columnName": "remote_title_variants",
             "affinity": "TEXT"
           }
         ],
@@ -3168,7 +3173,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '74095b71b62e771b3c5c8502cc4ed69f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '219d7539eecd2d0c5b3c0b9eba02b97e')"
     ]
   }
 }
