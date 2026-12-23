@@ -3,10 +3,12 @@ package org.skepsun.kototoro.cloudstream.desktop
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.FieldVisitor
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.commons.ClassRemapper
 import org.objectweb.asm.commons.SimpleRemapper
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -74,9 +76,12 @@ object PluginBytecodeRewriter {
 					}
 				}
 			}
-			// The record goes first: a jar without its record is converted again, never trusted.
-			writeHostRecord(target, stability.lookups)
+			// The old record goes before the jar is replaced and the new one only after: whatever fails in between (a
+			// jar a loader holds open on Windows, a crash), a jar is never left with a record it was not written for,
+			// and a jar without its record is converted again.
+			Files.deleteIfExists(hostRecord(target))
 			Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+			writeHostRecord(target, stability.lookups)
 		} finally {
 			Files.deleteIfExists(temporary)
 		}
@@ -90,8 +95,14 @@ object PluginBytecodeRewriter {
 	fun isCurrent(target: Path, host: ClassLoader = defaultHost): Boolean {
 		val record = hostRecord(target)
 		if (!Files.isRegularFile(target) || !Files.isRegularFile(record)) return false
+		val lines = try {
+			Files.readAllLines(record, Charsets.UTF_8)
+		} catch (_: IOException) {
+			// Unreadable or not UTF-8: converted again rather than failing every load.
+			return false
+		}
 		val stability = HostStability(host)
-		return Files.readAllLines(record, Charsets.UTF_8).filter(String::isNotBlank).all { line ->
+		return lines.filter(String::isNotBlank).all { line ->
 			val owner = line.substringBeforeLast('=', "")
 			owner.isNotEmpty() && stability.lacksField(owner).toString() == line.substringAfterLast('=')
 		}
@@ -168,34 +179,95 @@ object PluginBytecodeRewriter {
 	 */
 	private class HostStability(private val host: ClassLoader) {
 		val lookups = linkedMapOf<String, Boolean>()
+		private val declarations = hashMapOf<String, Declaration?>()
 
+		/** Whether the host defines [owner] and the JVM would find no `static int $stable` from it. */
 		fun lacksField(owner: String): Boolean = lookups.getOrPut(owner) {
-			val type = try {
-				Class.forName(owner.replace('/', '.'), false, host)
-			} catch (_: ClassNotFoundException) {
-				return@getOrPut false
-			} catch (_: LinkageError) {
-				return@getOrPut false
-			}
-			try {
-				resolveField(type) == null
-			} catch (_: LinkageError) {
-				false
-			}
+			declaration(owner) != null && declares(owner, mutableSetOf()) == false
 		}
 
 		/**
 		 * The JVM's field resolution (JVMS §5.4.3.2) by name and descriptor, whatever the access: the class itself,
 		 * then its superinterfaces, then its superclass. A field the plugin may not access, or an instance one, is
-		 * still there and fails as it would on Android, never read as a constant.
+		 * still there and fails as it would on Android, never read as a constant. Null when a class on the way cannot
+		 * be read: then the read is kept. Each class is examined once, as interfaces can be reached more than once.
 		 */
-		private fun resolveField(type: Class<*>): Class<*>? {
-			if (type.declaredFields.any { it.name == COMPOSE_STABILITY_FIELD && it.type == Int::class.javaPrimitiveType }) {
-				return type
+		private fun declares(owner: String, visited: MutableSet<String>): Boolean? {
+			if (!visited.add(owner)) return false
+			val declaration = declaration(owner) ?: return null
+			if (declaration.stable) return true
+			var unknown = false
+			for (parent in declaration.interfaces + listOfNotNull(declaration.superName)) {
+				when (declares(parent, visited)) {
+					true -> return true
+					null -> unknown = true
+					false -> Unit
+				}
 			}
-			type.interfaces.forEach { resolveField(it)?.let { found -> return found } }
-			return type.superclass?.let(::resolveField)
+			return if (unknown) null else false
 		}
+
+		private fun declaration(owner: String): Declaration? = declarations.getOrPut(owner) {
+			read(owner) ?: reflect(owner)
+		}
+
+		/**
+		 * The class file as the host would define it, read for its names only: reflection would resolve every
+		 * field's type, and a host trimmed of one it never uses would fail there and keep a read that cannot link.
+		 */
+		private fun read(owner: String): Declaration? = try {
+			host.getResourceAsStream("$owner.class")?.use { input ->
+				var declaration: Declaration? = null
+				var stable = false
+				ClassReader(input).accept(object : ClassVisitor(Opcodes.ASM9) {
+					override fun visit(
+						version: Int,
+						access: Int,
+						name: String?,
+						signature: String?,
+						superName: String?,
+						interfaces: Array<out String>?,
+					) {
+						declaration = Declaration(superName, interfaces?.toList().orEmpty(), false)
+					}
+
+					override fun visitField(
+						access: Int,
+						name: String?,
+						descriptor: String?,
+						signature: String?,
+						value: Any?,
+					): FieldVisitor? {
+						if (name == COMPOSE_STABILITY_FIELD && descriptor == "I") stable = true
+						return null
+					}
+				}, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
+				declaration?.copy(stable = stable)
+			}
+		} catch (_: IOException) {
+			null
+		} catch (_: RuntimeException) {
+			// A class file newer than this ASM reads, or malformed: reflection decides.
+			null
+		}
+
+		/** Where the host gives no class file (a runtime image, say): the loaded class, not initialized. */
+		private fun reflect(owner: String): Declaration? = try {
+			val type = Class.forName(owner.replace('/', '.'), false, host)
+			Declaration(
+				superName = type.superclass?.let(::internalName),
+				interfaces = type.interfaces.map(::internalName),
+				stable = type.declaredFields.any {
+					it.name == COMPOSE_STABILITY_FIELD && it.type == Int::class.javaPrimitiveType
+				},
+			)
+		} catch (_: ClassNotFoundException) {
+			null
+		} catch (_: LinkageError) {
+			null
+		}
+
+		private data class Declaration(val superName: String?, val interfaces: List<String>, val stable: Boolean)
 	}
 
 	private fun internalName(type: Class<*>) = type.name.replace('.', '/')

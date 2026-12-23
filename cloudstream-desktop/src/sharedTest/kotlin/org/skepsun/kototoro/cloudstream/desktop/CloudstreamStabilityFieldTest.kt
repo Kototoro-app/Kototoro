@@ -106,6 +106,58 @@ class CloudstreamStabilityFieldTest {
 		assertFalse(PluginBytecodeRewriter.isCurrent(rewritten, lacking))
 	}
 
+	@Test
+	fun `host classes whose other field types are missing are still resolved`() {
+		// A trimmed host: a field's type is not there, which reflection over the declared fields cannot get past.
+		val host = HostLoader(
+			hostClass("fixture/host/TrimmedMissing", null, unloadableField = true),
+			hostClass("fixture/host/TrimmedStable", Opcodes.ACC_PROTECTED, unloadableField = true),
+			hostClass("fixture/host/TrimmedSubclass", null, superName = "fixture/host/TrimmedStable"),
+		)
+		val missing = stabilityReader("fixture/host/TrimmedMissing")
+		assertFalse(missing.contentEquals(PluginBytecodeRewriter.rewriteClass(missing, host)))
+		for (owner in listOf("TrimmedStable", "TrimmedSubclass")) {
+			val bytes = stabilityReader("fixture/host/$owner")
+			assertArrayEquals(bytes, PluginBytecodeRewriter.rewriteClass(bytes, host), owner)
+		}
+	}
+
+	@Test
+	fun `a jar that could not be replaced is not trusted`(@TempDir directory: Path) {
+		val source = pluginJar(directory, stabilityReader("fixture/host/Base"))
+		val host = HostLoader(hostClass("fixture/host/Base", null))
+		val rewritten = directory.resolve("rewritten.jar")
+		PluginBytecodeRewriter.rewrite(source, rewritten, host)
+		assertTrue(PluginBytecodeRewriter.isCurrent(rewritten, host))
+
+		// The old jar cannot be replaced (as a jar a loader holds open on Windows): its record must not survive.
+		Files.delete(rewritten)
+		Files.createDirectories(rewritten).resolve("held").let(Files::createFile)
+		assertThrows<java.io.IOException> { PluginBytecodeRewriter.rewrite(source, rewritten, host) }
+		assertFalse(Files.exists(directory.resolve("rewritten.jar.host")))
+	}
+
+	@Test
+	fun `an unreadable record is not current`(@TempDir directory: Path) {
+		val source = pluginJar(directory, stabilityReader("fixture/host/Base"))
+		val host = HostLoader(hostClass("fixture/host/Base", null))
+		val rewritten = directory.resolve("rewritten.jar")
+		PluginBytecodeRewriter.rewrite(source, rewritten, host)
+
+		Files.write(directory.resolve("rewritten.jar.host"), byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x3D))
+		assertFalse(PluginBytecodeRewriter.isCurrent(rewritten, host))
+	}
+
+	private fun pluginJar(directory: Path, reader: ByteArray): Path {
+		val source = directory.resolve("plugin.jar")
+		ZipOutputStream(Files.newOutputStream(source)).use { zip ->
+			zip.putNextEntry(ZipEntry("fixture/StabilityReader.class"))
+			zip.write(reader)
+			zip.closeEntry()
+		}
+		return source
+	}
+
 	private class HostLoader(vararg classes: Pair<String, ByteArray>) : ClassLoader(null) {
 		private val classes = classes.associate { (name, bytes) -> name.replace('/', '.') to bytes }
 
@@ -113,6 +165,9 @@ class CloudstreamStabilityFieldTest {
 			val bytes = classes[name] ?: throw ClassNotFoundException(name)
 			return defineClass(name, bytes, 0, bytes.size)
 		}
+
+		override fun getResourceAsStream(name: String): java.io.InputStream? =
+			classes[name.removeSuffix(".class").replace('/', '.')]?.inputStream() ?: super.getResourceAsStream(name)
 	}
 
 	/** A host class; with [fieldAccess], it declares `static int $stable` with that access. */
@@ -121,11 +176,15 @@ class CloudstreamStabilityFieldTest {
 		fieldAccess: Int?,
 		superName: String = "java/lang/Object",
 		interfaces: Array<String>? = null,
+		unloadableField: Boolean = false,
 	): Pair<String, ByteArray> {
 		val writer = ClassWriter(0)
 		writer.visit(Opcodes.V11, Opcodes.ACC_PUBLIC or Opcodes.ACC_ABSTRACT, name, null, superName, interfaces)
 		if (fieldAccess != null) {
 			writer.visitField(fieldAccess or Opcodes.ACC_STATIC or Opcodes.ACC_FINAL, "\$stable", "I", null, 0).visitEnd()
+		}
+		if (unloadableField) {
+			writer.visitField(Opcodes.ACC_PRIVATE, "absent", "Lfixture/host/Absent;", null, null).visitEnd()
 		}
 		writer.visitEnd()
 		return name to writer.toByteArray()
