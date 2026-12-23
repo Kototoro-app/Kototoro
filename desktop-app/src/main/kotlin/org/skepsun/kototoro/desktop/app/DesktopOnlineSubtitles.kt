@@ -113,7 +113,44 @@ internal fun readDesktopLocalSubtitleRaw(file: Path): SubtitleAsset =
     }
 
 internal fun readDesktopLocalSubtitle(file: Path): SubtitleAsset =
-    normalizeSubtitleAsset(readDesktopLocalSubtitleRaw(file))
+    DesktopValidatedSubtitle.decode(readDesktopLocalSubtitleRaw(file)).normalized
+
+/** Only a successful, bounded structural decode may retain or export the exact input bytes. */
+internal class DesktopValidatedSubtitle private constructor(
+    val normalized: SubtitleAsset,
+    private val originalBytes: ByteArray,
+) {
+    val originalName: String get() = normalized.fileName
+    val originalHash: String = subtitleAssetCacheKey(SubtitleAsset(originalName, originalBytes))
+    val retainedBytes: Long = normalized.bytes.size.toLong() +
+        if (normalized.bytes === originalBytes) 0L else originalBytes.size.toLong()
+
+    fun exportOriginal(file: Path) {
+        requireDesktopSubtitleExtension(normalized, file)
+        Files.write(file, originalBytes, CREATE_NEW)
+    }
+
+    fun validateOffset(offsetMillis: Long) {
+        if (offsetMillis != 0L) shiftSubtitleAsset(normalized, offsetMillis)
+    }
+
+    fun checkedRestoreOffset(offsetMillis: Long): Long = try {
+        validateOffset(offsetMillis)
+        offsetMillis
+    } catch (_: SubtitleProviderException) {
+        // An old offset may no longer be valid. Do not apply a shift that erases every cue.
+        0L
+    }
+
+    companion object {
+        fun decode(raw: SubtitleAsset, encoding: String? = null, languageHint: String? = null): DesktopValidatedSubtitle {
+            val normalized = normalizeSubtitleAsset(raw, encoding, languageHint)
+            // Retain independently of the caller's potentially mutable ByteArray; playback uses only validated UTF-8.
+            val exact = if (normalized.bytes.contentEquals(raw.bytes)) normalized.bytes else raw.bytes.copyOf()
+            return DesktopValidatedSubtitle(normalized, exact)
+        }
+    }
+}
 
 internal fun desktopAdjustedSubtitleName(asset: SubtitleAsset, offsetMillis: Long): String {
     val base = asset.fileName.substringBeforeLast('.')
@@ -125,7 +162,14 @@ internal fun desktopAdjustedSubtitleName(asset: SubtitleAsset, offsetMillis: Lon
 /** Never overwrite an existing file. The user chooses a new name if it already exists. */
 internal fun exportDesktopSubtitle(asset: SubtitleAsset, file: Path) {
     val checked = validateOnlineSubtitleAsset(asset)
+    requireDesktopSubtitleExtension(checked, file)
     Files.write(file, checked.bytes, CREATE_NEW)
+}
+
+private fun requireDesktopSubtitleExtension(asset: SubtitleAsset, file: Path) {
+    require(file.fileName.toString().substringAfterLast('.', "").equals(
+        asset.fileName.substringAfterLast('.'), ignoreCase = true,
+    ))
 }
 
 internal fun desktopSubtitleQuery(
@@ -165,7 +209,7 @@ internal fun DesktopOnlineSubtitleMenu(
     controller: DesktopController,
     content: SourceContent?,
     chapter: SourceChapter,
-    onLoad: suspend (SubtitleAsset, SubtitleCandidate) -> Boolean,
+    onLoad: suspend (DesktopValidatedSubtitle, SubtitleCandidate) -> Boolean,
     isCurrent: () -> Boolean,
     onDismiss: () -> Unit,
 ) {
@@ -231,15 +275,15 @@ internal fun DesktopOnlineSubtitleMenu(
         }
     }
 
-    suspend fun completeAsset(asset: SubtitleAsset, candidate: SubtitleCandidate, save: Boolean) {
+    suspend fun completeAsset(asset: DesktopValidatedSubtitle, candidate: SubtitleCandidate, save: Boolean) {
         kotlin.coroutines.coroutineContext.ensureActive()
         if (!isCurrent()) return
         if (save) {
-            val file = DesktopFileDialogs.saveFile(AndroidStrings["save"], asset.fileName,
-                asset.fileName.substringAfterLast('.')) ?: return
+            val file = DesktopFileDialogs.saveFile(AndroidStrings["save"], asset.originalName,
+                asset.originalName.substringAfterLast('.')) ?: return
             kotlin.coroutines.coroutineContext.ensureActive()
             if (!isCurrent()) return
-            withContext(Dispatchers.IO) { exportDesktopSubtitle(asset, file.toPath()) }
+            withContext(Dispatchers.IO) { asset.exportOriginal(file.toPath()) }
             message = AndroidStrings["video_subtitle_online_saved"]
         } else if (onLoad(asset, candidate)) {
             onDismiss()
@@ -258,7 +302,7 @@ internal fun DesktopOnlineSubtitleMenu(
                 ensureActive()
                 if (!isCurrent()) return@launch
                 val asset = try {
-                    withContext(Dispatchers.IO) { normalizeSubtitleAsset(raw, languageHint = candidate.language) }
+                    withContext(Dispatchers.IO) { DesktopValidatedSubtitle.decode(raw, languageHint = candidate.language) }
                 } catch (error: SubtitleProviderException) {
                     if (error.reason != SubtitleProviderFailure.ENCODING_REQUIRED) throw error
                     if (isCurrent()) encodingRequest = EncodingRequest(raw, candidate, save)
@@ -283,7 +327,7 @@ internal fun DesktopOnlineSubtitleMenu(
         // Register before start, so cancellation also covers a synchronous native decode.
         encodingJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val asset = withContext(Dispatchers.IO) { normalizeSubtitleAsset(request.raw, encoding, request.candidate.language) }
+                val asset = withContext(Dispatchers.IO) { DesktopValidatedSubtitle.decode(request.raw, encoding, request.candidate.language) }
                 ensureActive()
                 if (!isCurrent() || encodingRequest !== request) return@launch
                 encodingRequest = null

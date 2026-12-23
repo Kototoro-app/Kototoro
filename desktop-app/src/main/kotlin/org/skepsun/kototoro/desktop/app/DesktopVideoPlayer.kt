@@ -45,10 +45,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.core.net.subtitle.SubtitleAsset
 import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderException
 import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderFailure
-import org.skepsun.kototoro.core.net.subtitle.normalizeSubtitleAsset
 import org.skepsun.kototoro.core.net.subtitle.shiftSubtitleAsset
 import org.skepsun.kototoro.core.ui.text.LocalUiStrings
 import org.skepsun.kototoro.video.ui.compose.OnlineSubtitleEncodingPanel
@@ -427,6 +428,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
     DisposableEffect(subtitleCache) { onDispose { subtitleCache.close() } }
     val subtitleTimingStore = remember { DesktopSubtitleTimingStore(controller.session.storage.paths.root) }
     val timedSubtitles = remember(player, video.generation) { mutableStateMapOf<Int, DesktopTimedSubtitle>() }
+    val subtitleLoadGate = remember(player, video.generation) { Mutex() }
     var pendingSubtitleEncoding by remember(player, video.generation) { mutableStateOf<SubtitleAsset?>(null) }
     var subtitleEncodingMessage by remember(player, video.generation) { mutableStateOf<String?>(null) }
     var subtitleEncodingBusy by remember(player, video.generation) { mutableStateOf(false) }
@@ -446,24 +448,35 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
         val now = controller.state.value
         return !latestClosing && player != null && windowResource?.value === player &&
             now.screen == DesktopScreen.VIDEO && now.content?.id == state.content?.id &&
+            now.content?.source?.name == state.content?.source?.name &&
             now.video?.generation == video.generation && now.video?.chapter?.id == video.chapter.id
     }
-    suspend fun loadLocalSubtitle(asset: SubtitleAsset, label: String, language: String?): Boolean {
-        if (!isCurrentSubtitleMedia()) return false
-        val key = desktopSubtitleOffsetKey(state.content?.id, video.chapter.id, video.stream.id, video.selected,
-            video.stream.url, asset)
-        val (file, offset) = withContext(Dispatchers.IO) { subtitleCache.fileFor(asset) to subtitleTimingStore.read(key) }
-        kotlin.coroutines.coroutineContext.ensureActive()
-        if (!isCurrentSubtitleMedia()) return false
-        val trackId = withContext(Dispatchers.IO) {
-            ensureActive()
-            if (!isCurrentSubtitleMedia()) return@withContext null
-            player?.addLocalSubtitleTrack(file, video.generation, label, language, offset)
-        } ?: return false
-        if (!isCurrentSubtitleMedia()) return false
-        timedSubtitles[trackId] = DesktopTimedSubtitle(asset, key)
-        return true
-    }
+    suspend fun loadLocalSubtitle(asset: DesktopValidatedSubtitle, label: String, language: String?): Boolean =
+        subtitleLoadGate.withLock {
+            if (!isCurrentSubtitleMedia()) return@withLock false
+            // Normalized playback and exact original are both retained only for the loaded generation.
+            if (timedSubtitles.values.sumOf { it.asset.retainedBytes } + asset.retainedBytes > 64L * 1024 * 1024) {
+                return@withLock false
+            }
+            val key = desktopSubtitleOffsetKey(state.content?.id, state.content?.source?.name, video.chapter.id,
+                video.chapter.source.name, video.stream.id, video.stream.source.name, video.selected, video.stream.url,
+                asset, state.savesProgress && controller.state.value.savesProgress)
+            val (file, offset) = withContext(Dispatchers.IO) {
+                val savedOffset = subtitleTimingStore.read(key.takeIf { controller.state.value.savesProgress })
+                subtitleCache.fileFor(asset.normalized) to asset.checkedRestoreOffset(savedOffset)
+            }
+            kotlin.coroutines.coroutineContext.ensureActive()
+            if (!isCurrentSubtitleMedia()) return@withLock false
+            val trackId = withContext(Dispatchers.IO) {
+                ensureActive()
+                if (!isCurrentSubtitleMedia()) return@withContext null
+                player?.addLocalSubtitleTrack(file, video.generation, label, language,
+                    if (controller.state.value.savesProgress) offset else 0L)
+            } ?: return@withLock false
+            if (!isCurrentSubtitleMedia()) return@withLock false
+            timedSubtitles[trackId] = DesktopTimedSubtitle(asset, key)
+            true
+        }
     var subtitleNotice by remember(player, video.generation) { mutableStateOf<String?>(null) }
 
     fun adjustSubtitleTiming(trackId: Int, track: DesktopTimedSubtitle, delta: Long?) {
@@ -472,8 +485,10 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
         scope.launch {
             try {
                 val actual = withContext(Dispatchers.IO) {
-                    val newValue = player?.adjustSubtitleDelay(video.generation, trackId, delta)
-                    if (newValue != null) subtitleTimingStore.save(track.offsetKey, newValue)
+                    val newValue = player?.adjustSubtitleDelay(video.generation, trackId, delta, track.asset::validateOffset)
+                    if (newValue != null && controller.state.value.savesProgress && state.savesProgress &&
+                        isCurrentSubtitleMedia()
+                    ) subtitleTimingStore.save(track.offsetKey, newValue)
                     newValue
                 }
                 if (actual == null && isCurrentSubtitleMedia()) subtitleNotice = AndroidStrings["video_subtitle_timing_failed"]
@@ -489,16 +504,21 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
         subtitleTimingBusy = true
         scope.launch {
             try {
-                val asset = if (adjusted) withContext(Dispatchers.IO) {
-                    shiftSubtitleAsset(track.original, offsetMillis)
-                } else track.original
+                val shifted = if (adjusted) withContext(Dispatchers.IO) {
+                    shiftSubtitleAsset(track.asset.normalized, offsetMillis)
+                } else null
                 if (!isCurrentSubtitleMedia()) return@launch
-                val suggested = if (adjusted) desktopAdjustedSubtitleName(track.original, offsetMillis) else asset.fileName
+                val suggested = if (adjusted) desktopAdjustedSubtitleName(track.asset.normalized, offsetMillis)
+                    else track.asset.originalName
                 val title = AndroidStrings[if (adjusted) "video_subtitle_save_adjusted" else "video_subtitle_save_original"]
-                val file = DesktopFileDialogs.saveFile(title, suggested, asset.fileName.substringAfterLast('.')) ?: return@launch
+                val file = DesktopFileDialogs.saveFile(title, suggested,
+                    track.asset.originalName.substringAfterLast('.')) ?: return@launch
                 ensureActive()
                 if (!isCurrentSubtitleMedia()) return@launch
-                withContext(Dispatchers.IO) { exportDesktopSubtitle(asset, file.toPath()) }
+                withContext(Dispatchers.IO) {
+                    if (shifted != null) exportDesktopSubtitle(shifted, file.toPath())
+                    else track.asset.exportOriginal(file.toPath())
+                }
                 if (isCurrentSubtitleMedia()) subtitleNotice = AndroidStrings["video_subtitle_online_saved"]
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -689,7 +709,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                                         val raw = withContext(Dispatchers.IO) { readDesktopLocalSubtitleRaw(file.toPath()) }
                                         if (!isCurrentSubtitleMedia()) return@launch
                                         val asset = try {
-                                            withContext(Dispatchers.IO) { normalizeSubtitleAsset(raw) }
+                                            withContext(Dispatchers.IO) { DesktopValidatedSubtitle.decode(raw) }
                                         } catch (error: SubtitleProviderException) {
                                             if (error.reason != SubtitleProviderFailure.ENCODING_REQUIRED) throw error
                                             if (isCurrentSubtitleMedia()) {
@@ -699,7 +719,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                                             }
                                             return@launch
                                         }
-                                        if (!loadLocalSubtitle(asset, asset.fileName, null) && isCurrentSubtitleMedia()) {
+                                        if (!loadLocalSubtitle(asset, asset.originalName, null) && isCurrentSubtitleMedia()) {
                                             subtitleNotice = AndroidStrings["video_subtitle_load_failed"]
                                         }
                                     } catch (cancelled: CancellationException) {
@@ -748,10 +768,10 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                                     subtitleImportJob?.cancel()
                                     subtitleImportJob = scope.launch(start = CoroutineStart.LAZY) {
                                         try {
-                                            val asset = withContext(Dispatchers.IO) { normalizeSubtitleAsset(raw, encoding) }
+                                            val asset = withContext(Dispatchers.IO) { DesktopValidatedSubtitle.decode(raw, encoding) }
                                             ensureActive()
                                             if (pendingSubtitleEncoding !== raw || !isCurrentSubtitleMedia()) return@launch
-                                            if (loadLocalSubtitle(asset, asset.fileName, null)) {
+                                            if (loadLocalSubtitle(asset, asset.originalName, null)) {
                                                 pendingSubtitleEncoding = null
                                                 subtitleEncodingMessage = null
                                                 close()
@@ -799,7 +819,7 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                 PlayerMenuWindow(canvas, anchor, 520.dp, 640.dp, close, dismissOnFocusLoss = false) {
                     DesktopOnlineSubtitleMenu(controller, state.content, video.chapter,
                         onLoad = { asset, candidate ->
-                            loadLocalSubtitle(asset, subtitleProviderDisplayName(candidate.provider) + " · " + asset.fileName,
+                            loadLocalSubtitle(asset, subtitleProviderDisplayName(candidate.provider) + " · " + asset.originalName,
                                 candidate.language)
                         }, isCurrent = ::isCurrentSubtitleMedia, onDismiss = close)
                 }

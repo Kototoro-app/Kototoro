@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -142,6 +143,15 @@ class MpvPlayerTest {
             seekCue(2.5, "Timed cue")
             assertEquals(0L, player.adjustSubtitleDelay(51L, firstId, null))
             assertEquals(-500L, player.adjustSubtitleDelay(51L, firstId, -500L))
+            // The app validates the shifted timeline under the native lock. Rejection changes nothing.
+            assertThrows(IllegalArgumentException::class.java) {
+                player.adjustSubtitleDelay(51L, firstId, -2000L) { target ->
+                    assertEquals(-2500L, target)
+                    throw IllegalArgumentException("all cues removed")
+                }
+            }
+            assertEquals(-.5, player.property("sub-delay")!!.toDouble(), .01)
+            assertEquals(entry, player.property("playlist/0/id"))
             seekCue(.7, "Timed cue")
             seekCue(1.7, null)
             val secondId = requireNotNull(player.addLocalSubtitleTrack(second, 51L, "Second"))

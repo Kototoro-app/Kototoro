@@ -220,12 +220,20 @@ class MpvPlayer(
 
     /** Apply a relative cue shift to the currently selected imported track only. */
     @Synchronized
-    fun adjustSubtitleDelay(token: Long, trackId: Int, deltaMillis: Long?): Long? {
+    fun adjustSubtitleDelay(
+        token: Long,
+        trackId: Int,
+        deltaMillis: Long?,
+        validateOffset: (Long) -> Unit = {},
+    ): Long? {
         if (!isCurrentSubtitleMedia(token) || property("sid")?.toIntOrNull() != trackId) return null
         val previous = localSubtitleDelays[trackId] ?: return null
         val next = if (deltaMillis == null) 0L else
             (previous + deltaMillis.coerceIn(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS))
                 .coerceIn(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS)
+        // Validate the actual target under the same media/track lock as native mutation.
+        // A rejected shift (e.g. all cues removed) must leave old playback and offsets intact.
+        validateOffset(next)
         setSubtitleDelayNative(next)
         localSubtitleDelays[trackId] = next
         return next
