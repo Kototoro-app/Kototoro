@@ -48,6 +48,8 @@ import org.skepsun.kototoro.settings.compose.DownloadsSettingsUiState
 import org.skepsun.kototoro.settings.compose.SettingsAlertDialog
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
 import org.skepsun.kototoro.settings.compose.SettingsDialogActionButton
+import org.skepsun.kototoro.video.data.ExternalDownloadApp
+import org.skepsun.kototoro.video.data.ExternalDownloadHelper
 
 @Composable
 fun DownloadsSettingsRoute(
@@ -65,6 +67,8 @@ fun DownloadsSettingsRoute(
         settings.observeAsState(AppSettings.KEY_DOWNLOADS_FORMAT) { preferredDownloadFormat }.value
     val preferredVideoQuality =
         settings.observeAsState(AppSettings.KEY_DOWNLOADS_VIDEO_QUALITY) { preferredDownloadVideoQuality }.value
+    val externalDownloaderPackage =
+        settings.observeAsState(AppSettings.KEY_DOWNLOADS_EXTERNAL_APP) { externalDownloaderPackage }.value
     val isNovelImagesEnabled =
         settings.observeAsState(AppSettings.KEY_DOWNLOADS_NOVEL_IMAGES) { isDownloadNovelImagesEnabled }.value
     val allowDownloadOnMeteredNetwork =
@@ -101,10 +105,18 @@ fun DownloadsSettingsRoute(
         SettingsChoiceOption(TriStateOption.DISABLED, context.getString(R.string.dont_allow)),
     )
 
+    val externalDownloaderOptions = externalDownloaderOptions(
+        apps = rememberExternalDownloadApps(dozeRefreshKey),
+        selectedPackage = externalDownloaderPackage,
+        askLabel = context.getString(R.string.ask_every_time),
+        unavailableLabel = context.getString(R.string.unavailable),
+    )
+
     val state = DownloadsSettingsUiState(
         mangaDirectoriesSummary = mangaDirectoriesSummary,
         preferredDownloadFormat = preferredDownloadFormat,
         preferredVideoQuality = preferredVideoQuality,
+        externalDownloaderPackage = externalDownloaderPackage,
         isNovelImagesEnabled = isNovelImagesEnabled,
         allowDownloadOnMeteredNetwork = allowDownloadOnMeteredNetwork,
         isDozeIgnoreVisible = isDozeIgnoreAvailable(context, dozeRefreshKey),
@@ -148,6 +160,7 @@ fun DownloadsSettingsRoute(
         snackbarHostState = snackbarHostState,
         downloadFormatOptions = downloadFormatOptions,
         meteredNetworkOptions = meteredNetworkOptions,
+        externalDownloaderOptions = externalDownloaderOptions,
         onMangaDirectoriesClick = onOpenMangaDirectories,
         onPreferredDownloadFormatChange = { settings.preferredDownloadFormat = it },
         onPreferredVideoQualityChange = { value ->
@@ -159,6 +172,7 @@ fun DownloadsSettingsRoute(
                 .joinToString(", ")
                 .ifBlank { "1080p, 720p, 480p" }
         },
+        onExternalDownloaderChange = { settings.externalDownloaderPackage = it },
         onNovelImagesChange = { settings.isDownloadNovelImagesEnabled = it },
         onAllowMeteredNetworkChange = onAllowMeteredNetworkChange,
         onIgnoreDozeClick = {
@@ -190,6 +204,30 @@ fun DownloadsSettingsRoute(
         onDownloadRetryCountChange = { settings.downloadRetryCount = it },
         onDownloadRetryDelayChange = { settings.downloadRetryDelayMs = it },
     )
+}
+
+/** `null` until the installed apps are known. */
+@Composable
+private fun rememberExternalDownloadApps(refreshKey: Int): List<ExternalDownloadApp>? {
+    val context = LocalContext.current
+    return produceState<List<ExternalDownloadApp>?>(initialValue = null, refreshKey, context) {
+        value = withContext(Dispatchers.IO) { ExternalDownloadHelper.findApps(context) }
+    }.value
+}
+
+/** "Ask every time" clears the choice; a chosen app that has gone stays listed, marked as unavailable. */
+internal fun externalDownloaderOptions(
+    apps: List<ExternalDownloadApp>?,
+    selectedPackage: String?,
+    askLabel: String,
+    unavailableLabel: String,
+): List<SettingsChoiceOption<String?>> = buildList {
+    add(SettingsChoiceOption(null, askLabel))
+    apps?.forEach { add(SettingsChoiceOption(it.packageName, it.label)) }
+    if (selectedPackage != null && none { it.value == selectedPackage }) {
+        val label = if (apps == null) selectedPackage else "$selectedPackage ($unavailableLabel)"
+        add(SettingsChoiceOption(selectedPackage, label))
+    }
 }
 
 @Composable

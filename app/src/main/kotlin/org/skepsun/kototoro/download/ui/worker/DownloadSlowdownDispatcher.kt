@@ -46,6 +46,6 @@ class DownloadSlowdownDispatcher @Inject constructor(
      * remote source, which serialized all of their page requests at the request delay regardless of the thread count.
      * The switch lives in the same per-source preferences for every kind of source, so read it here.
      */
-    private fun isSlowdownEnabled(source: ContentSource): Boolean =
+    fun isSlowdownEnabled(source: ContentSource): Boolean =
         mangaRepositoryFactory.create(source).isSlowdownEnabled() && SourceSettings(context, source).isSlowdownEnabled
 }

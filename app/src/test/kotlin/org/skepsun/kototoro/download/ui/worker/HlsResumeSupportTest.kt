@@ -3,6 +3,7 @@ package org.skepsun.kototoro.download.ui.worker
 import com.hippo.unifile.UniFile
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okio.BufferedSink
 import okio.buffer
@@ -10,6 +11,7 @@ import okio.sink
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.IOException
 import java.nio.file.Path
 
 class HlsResumeSupportTest {
@@ -40,7 +42,7 @@ class HlsResumeSupportTest {
                 target = target,
                 mediaUrl = mediaUrl,
                 totalSegments = segments.size,
-                priorTotalBytes = null,
+                priorTotalBytes = { null },
                 onProgress = { cur, _, _ ->
                     if (cur == 2) {
                         throw CancellationException("Simulated WorkManager constraint loss")
@@ -68,7 +70,7 @@ class HlsResumeSupportTest {
             target = target,
             mediaUrl = mediaUrl,
             totalSegments = segments.size,
-            priorTotalBytes = null,
+            priorTotalBytes = { null },
             onProgress = { _, _, _ -> },
         ) { resumeIndex, onSegment ->
             for (i in resumeIndex until segments.size) {
@@ -108,7 +110,7 @@ class HlsResumeSupportTest {
             target = target,
             mediaUrl = mediaUrl,
             totalSegments = segments.size,
-            priorTotalBytes = null,
+            priorTotalBytes = { null },
             onProgress = { _, _, _ -> },
         ) { resumeIndex, onSegment ->
             for (i in resumeIndex until segments.size) {
@@ -165,7 +167,7 @@ class HlsResumeSupportTest {
             target = nonTruncatableTarget,
             mediaUrl = mediaUrl,
             totalSegments = segments.size,
-            priorTotalBytes = null,
+            priorTotalBytes = { null },
             onProgress = { _, _, _ -> },
         ) { resumeIndex, onSegment ->
             for (i in resumeIndex until segments.size) {
@@ -203,7 +205,7 @@ class HlsResumeSupportTest {
             target = target,
             mediaUrl = mediaUrl,
             totalSegments = segments.size,
-            priorTotalBytes = null,
+            priorTotalBytes = { null },
             onProgress = { _, _, _ -> },
         ) { resumeIndex, onSegment ->
             for (i in resumeIndex until segments.size) {
@@ -236,5 +238,47 @@ class HlsResumeSupportTest {
         stateFile.writeText(formatHlsResumeState("https://example.com/other.m3u8", nextSegmentIndex = 2, writtenBytes = 50L))
         prepareHlsResume(target, mediaUrl, totalSegments = 5) shouldBe HlsResumePlan(0, 0L)
         outputFile.length() shouldBe 0L
+    }
+
+    @Test
+    fun outOfOrderWindowLoadsCommitInOrderAndResumeAfterAFailure(): Unit = runBlocking {
+        val outputFile = File(tempDir.toFile(), "episode.ts")
+        val stateFile = File(tempDir.toFile(), "episode.ts.state")
+        val target = UniFileHlsOutputTarget(
+            outputFile = requireNotNull(UniFile.fromFile(outputFile)),
+            stateFile = requireNotNull(UniFile.fromFile(stateFile)),
+        )
+        val segments = List(20) { index -> ByteArray(100 + index) { index.toByte() } }
+        val requested = mutableListOf<Int>()
+        suspend fun run(failAt: Int?) = writeHlsSegmentsWithResume(
+            target = target,
+            mediaUrl = "https://example.com/playlist.m3u8",
+            totalSegments = segments.size,
+            priorTotalBytes = { null },
+            onProgress = { _, _, _ -> },
+        ) { resumeIndex, onSegment ->
+            loadInOrder(
+                indices = resumeIndex until segments.size,
+                limits = { DownloadPolicy.HLS_WINDOW },
+                load = { index ->
+                    requested += index
+                    delay(if (index % 4 == 0) 20 else 1)
+                    if (index == failAt) throw IOException("segment $index")
+                    segments[index]
+                },
+                consume = onSegment,
+            )
+        }
+
+        runCatching { run(failAt = 9) }.exceptionOrNull()?.message shouldBe "segment 9"
+        stateFile.readLines()[1] shouldBe "9"
+        outputFile.length() shouldBe segments.take(9).sumOf { it.size }.toLong()
+
+        requested.clear()
+        run(failAt = null)
+
+        requested.min() shouldBe 9
+        stateFile.exists() shouldBe false
+        outputFile.readBytes() shouldBe segments.reduce { acc, bytes -> acc + bytes }
     }
 }

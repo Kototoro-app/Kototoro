@@ -60,6 +60,7 @@ import org.skepsun.kototoro.details.ui.pager.chapters.ChapterGroupsManager
 import org.skepsun.kototoro.details.ui.missingChapterTotal
 import org.skepsun.kototoro.details.ui.withVolumeHeaders
 import org.skepsun.kototoro.local.ui.LocalChaptersRemoveService
+import org.skepsun.kototoro.video.data.ExternalDownloadHelper
 import org.skepsun.kototoro.video.domain.formatVideoSize
 import org.skepsun.kototoro.video.player.MeasuredVideoSize
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -370,14 +371,30 @@ fun ChaptersScreenRoot(
 
     qualityProbeResult?.let { result ->
         val qualitySizes by viewModel.videoQualitySizes.collectAsStateWithLifecycle()
+        val close = {
+            qualityProbeResult = null
+            viewModel.cancelVideoQualityMeasurement()
+        }
+        val downloadInternally: (String?, String?) -> Unit = { quality, subtitleSelection ->
+            close()
+            router.askForDownloadOverMeteredNetwork { allow ->
+                viewModel.download(result.snapshot, allow, quality, subtitleSelection)
+            }
+        }
         VideoQualityDialog(
             result = result,
             sizes = qualitySizes,
-            onDismissRequest = { qualityProbeResult = null },
-            onConfirm = { quality, subtitleSelection ->
-                qualityProbeResult = null
-                router.askForDownloadOverMeteredNetwork { allow ->
-                    viewModel.download(result.snapshot, allow, quality, subtitleSelection)
+            onDismissRequest = close,
+            onConfirm = downloadInternally,
+            onExternalDownload = { quality, subtitleSelection ->
+                val isOpened = ExternalDownloadHelper.open(
+                    context, result.externalByQuality?.get(quality), resolvedSettings.externalDownloaderPackage,
+                )
+                if (isOpened) {
+                    close()
+                } else {
+                    Toast.makeText(context, R.string.external_download_fallback, Toast.LENGTH_LONG).show()
+                    downloadInternally(quality, subtitleSelection)
                 }
             },
         )
@@ -517,18 +534,20 @@ private fun resolveVisibleSelectionRange(
 @Composable
 private fun VideoQualityDialog(
     result: ChaptersPagesViewModel.QualityProbeResult,
-    sizes: Map<String, MeasuredVideoSize>,
+    sizes: Map<String, MeasuredVideoSize?>,
     onDismissRequest: () -> Unit,
     onConfirm: (String?, String?) -> Unit,
+    onExternalDownload: (String?, String?) -> Unit,
 ) {
     val activity = LocalContext.current.findActivity() as? BaseComposeActivity
     if (activity == null) {
-        VideoQualityAlertDialog(result, sizes, onDismissRequest, onConfirm)
+        VideoQualityAlertDialog(result, sizes, onDismissRequest, onConfirm, onExternalDownload)
         return
     }
     val latestSizes by rememberUpdatedState(sizes)
     val latestDismiss by rememberUpdatedState(onDismissRequest)
     val latestConfirm by rememberUpdatedState(onConfirm)
+    val latestExternalDownload by rememberUpdatedState(onExternalDownload)
     DisposableEffect(activity, result) {
         val key = "video-quality-dialog"
         activity.showComposeModal(key) {
@@ -537,18 +556,21 @@ private fun VideoQualityDialog(
                 sizes = latestSizes,
                 onDismissRequest = { latestDismiss() },
                 onConfirm = { quality, subtitles -> latestConfirm(quality, subtitles) },
+                onExternalDownload = { quality, subtitles -> latestExternalDownload(quality, subtitles) },
             )
         }
         onDispose { activity.dismissComposeModal(key) }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VideoQualityPanel(
     result: ChaptersPagesViewModel.QualityProbeResult,
-    sizes: Map<String, MeasuredVideoSize>,
+    sizes: Map<String, MeasuredVideoSize?>,
     onDismissRequest: () -> Unit,
     onConfirm: (String?, String?) -> Unit,
+    onExternalDownload: (String?, String?) -> Unit,
 ) {
     var quality by remember(result) { mutableStateOf<String?>(null) }
     var subtitleSelection by remember(result, quality) { mutableStateOf<String?>(null) }
@@ -562,11 +584,16 @@ private fun VideoQualityPanel(
             result, sizes, quality, subtitleSelection, { quality = it }, { subtitleSelection = it },
             modifier = Modifier.padding(top = 16.dp).weight(1f, fill = false),
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             horizontalArrangement = Arrangement.End,
         ) {
             TvTextButton(onClick = onDismissRequest) { Text(stringResource(android.R.string.cancel)) }
+            if (result.externalByQuality != null) {
+                TvTextButton(onClick = { onExternalDownload(quality, subtitleSelection) }) {
+                    Text(stringResource(R.string.external_download))
+                }
+            }
             TvTextButton(onClick = { onConfirm(quality, subtitleSelection) }) { Text(stringResource(R.string.download)) }
         }
     }
@@ -576,7 +603,7 @@ private fun VideoQualityPanel(
 @Composable
 private fun VideoDownloadChoices(
     result: ChaptersPagesViewModel.QualityProbeResult,
-    sizes: Map<String, MeasuredVideoSize>,
+    sizes: Map<String, MeasuredVideoSize?>,
     quality: String?,
     subtitleSelection: String?,
     onQualityChange: (String?) -> Unit,
@@ -593,6 +620,7 @@ private fun VideoDownloadChoices(
         val stream = quality ?: result.defaultQuality
         val measured = stream?.let(sizes::get)
         val summarySize = when {
+            stream != null && stream !in sizes -> stringResource(R.string.loading_)
             measured == null -> stringResource(R.string.video_download_size_unknown)
             measured.isEstimated -> stringResource(R.string.video_download_size_estimated, formatVideoSize(measured.bytes))
             else -> formatVideoSize(measured.bytes)
@@ -647,14 +675,22 @@ private fun VideoDownloadChoices(
         }
         Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { option ->
-                val optionSize = option?.takeIf { result.snapshot.size == 1 }?.let(sizes::get)
                 VideoQualityOptionCard(
                     label = option ?: defaultName,
-                    size = optionSize?.let { (if (it.isEstimated) "~" else "") + formatVideoSize(it.bytes) },
+                    size = option?.takeIf { result.snapshot.size == 1 && it in sizes }?.let {
+                        sizes[it]?.label ?: stringResource(R.string.video_download_size_unknown)
+                    },
                     selected = quality == option,
                     onClick = { onQualityChange(option) },
                 )
             }
+        }
+        if (result.externalByQuality != null) {
+            Text(
+                text = stringResource(R.string.external_download_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (result.snapshot.size > 1 || subtitles.isNotEmpty()) {
             Text(
@@ -765,9 +801,10 @@ private fun VideoQualityOptionCard(
 @Composable
 private fun VideoQualityAlertDialog(
     result: ChaptersPagesViewModel.QualityProbeResult,
-    sizes: Map<String, MeasuredVideoSize>,
+    sizes: Map<String, MeasuredVideoSize?>,
     onDismissRequest: () -> Unit,
     onConfirm: (String?, String?) -> Unit,
+    onExternalDownload: (String?, String?) -> Unit,
 ) {
     var quality by remember(result) { mutableStateOf<String?>(null) }
     var subtitleSelection by remember(result, quality) { mutableStateOf<String?>(null) }
@@ -782,6 +819,11 @@ private fun VideoQualityAlertDialog(
             )
         },
         confirmButton = {
+            if (result.externalByQuality != null) {
+                TvTextButton(onClick = { onExternalDownload(quality, subtitleSelection) }) {
+                    Text(text = stringResource(R.string.external_download))
+                }
+            }
             TvTextButton(onClick = { onConfirm(quality, subtitleSelection) }) {
                 Text(text = stringResource(R.string.download))
             }

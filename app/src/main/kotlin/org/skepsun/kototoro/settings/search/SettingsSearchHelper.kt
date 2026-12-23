@@ -619,6 +619,7 @@ class SettingsSearchHelper @Inject constructor(
             "pages_dir" to R.string.default_page_save_dir,
             "downloads_format" to R.string.preferred_download_format,
             "downloads_video_quality" to R.string.download_video_quality,
+            "downloads_external_app" to R.string.external_download_preferred,
             "downloads_novel_images" to R.string.download_novel_images,
             "downloads_metered_network" to R.string.download_over_cellular,
             "pages_dir_ask" to R.string.ask_for_dest_dir_every_time,

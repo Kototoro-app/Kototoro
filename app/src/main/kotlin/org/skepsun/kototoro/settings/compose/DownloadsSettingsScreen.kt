@@ -30,6 +30,7 @@ data class DownloadsSettingsUiState(
     val mangaDirectoriesSummary: String,
     val preferredDownloadFormat: DownloadFormat,
     val preferredVideoQuality: String,
+    val externalDownloaderPackage: String?,
     val isNovelImagesEnabled: Boolean,
     val allowDownloadOnMeteredNetwork: TriStateOption,
     val isDozeIgnoreVisible: Boolean,
@@ -51,9 +52,11 @@ fun DownloadsSettingsScreen(
     snackbarHostState: SnackbarHostState,
     downloadFormatOptions: List<SettingsChoiceOption<DownloadFormat>>,
     meteredNetworkOptions: List<SettingsChoiceOption<TriStateOption>>,
+    externalDownloaderOptions: List<SettingsChoiceOption<String?>>,
     onMangaDirectoriesClick: () -> Unit,
     onPreferredDownloadFormatChange: (DownloadFormat) -> Unit,
     onPreferredVideoQualityChange: (String) -> Unit,
+    onExternalDownloaderChange: (String?) -> Unit,
     onNovelImagesChange: (Boolean) -> Unit,
     onAllowMeteredNetworkChange: (TriStateOption) -> Unit,
     onIgnoreDozeClick: () -> Unit,
@@ -114,6 +117,16 @@ fun DownloadsSettingsScreen(
                             summary = stringResource(R.string.download_video_quality_summary),
                             placeholder = "1080p, 720p, 480p",
                             onValueChange = onPreferredVideoQualityChange,
+                        )
+                    }
+                    item {
+                        SettingsChoicePreference(
+                            title = stringResource(R.string.external_download_preferred),
+                            iconRes = R.drawable.ic_open_external,
+                            value = state.externalDownloaderPackage,
+                            options = externalDownloaderOptions,
+                            summary = stringResource(R.string.external_download_preferred_summary),
+                            onValueChange = onExternalDownloaderChange,
                         )
                     }
                     item {
