@@ -176,6 +176,31 @@ class LNReaderPluginContext private constructor(
         return run(script, resultVar, "parseChapter", default = "")
     }
 
+    /**
+     * The plugin's web URL for [path] via its `resolveUrl(path, isNovel)` when declared,
+     * or null if the plugin does not declare one or returns a non-HTTP string.
+     */
+    suspend fun resolveUrl(path: String, isNovel: Boolean = false): String? {
+        val escapedPath = escapeForJs(path)
+        val text = readDeclaration("<resolveUrl>") {
+            """
+                (function() {
+                    try {
+                        var plugin = globalThis.__plugin_$sanitizedId;
+                        var url = plugin ? globalThis.__lnPublicUrl(plugin, '$escapedPath', $isNovel) : null;
+                        return JSON.stringify({ success: true, data: url || null });
+                    } catch (e) {
+                        return JSON.stringify({ success: true, data: null });
+                    }
+                })();
+            """.trimIndent()
+        } ?: return null
+        return runCatching {
+            val obj = json.parseToJsonElement(text).jsonObject
+            obj["data"].asStringOrNull()?.takeIf { it.startsWith("http", ignoreCase = true) }
+        }.getOrNull()
+    }
+
     /** The plugin's exported `filters`, read statically. */
     suspend fun getFilters(): List<LNReaderFilter> {
         val text = readDeclaration("<getFilters>") {

@@ -79,6 +79,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.reader.novel.tts.engine.sortedSystemVoices
 import org.skepsun.kototoro.reader.novel.tts.engine.systemVoiceLabel
 import org.skepsun.kototoro.BuildConfig
+import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.ContentIntent
@@ -3270,7 +3271,16 @@ class NovelReaderActivity :
         }
     }
 
-    private fun loadChapters() {
+    private suspend fun tryResolveReaderError(error: Throwable, allowResolve: Boolean): Boolean {
+        if (!allowResolve || !ExceptionResolver.canResolve(error)) {
+            return false
+        }
+        return runCatchingCancellable {
+            exceptionResolver.resolve(error)
+        }.getOrDefault(false)
+    }
+
+    private fun loadChapters(allowInteractiveResolve: Boolean = true) {
         if (!isContentInitialized) return
         android.util.Log.d("NovelReaderActivity", "=== loadChapters() called ===")
         android.util.Log.d("NovelReaderActivity", "Current manga.chapters: ${manga.chapters?.size ?: 0} chapters")
@@ -3373,15 +3383,21 @@ class NovelReaderActivity :
                 } else {
                     loadChapter(currentChapterIndex)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 android.util.Log.e("NovelReaderActivity", "Failed to load chapters", e)
                 showLoading(false)
+                if (tryResolveReaderError(e, allowInteractiveResolve)) {
+                    loadChapters(allowInteractiveResolve = false)
+                    return@launch
+                }
                 showError(getString(R.string.novel_load_chapters_failed, e.message ?: ""))
             }
         }
     }
 
-    private fun loadChapter(index: Int) {
+    private fun loadChapter(index: Int, allowInteractiveResolve: Boolean = true) {
         if (!isContentInitialized) return
         android.util.Log.d("NovelReaderActivity", "=== loadChapter($index) called ===")
         android.util.Log.d("NovelReaderActivity", "Total chapters available: ${chapters.size}")
@@ -3552,16 +3568,19 @@ class NovelReaderActivity :
                     throw e
                 } catch (e: Exception) {
                     android.util.Log.e("NovelReaderActivity", "Error collecting novel flow", e)
-                    composeReaderViewModel.cancelBookmarkRequest()
-                    showLoading(false)
-                    // Optionally show error to user
+                    throw e
                 }
 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("NovelReaderActivity", "Failed to load chapter", e)
+                composeReaderViewModel.cancelBookmarkRequest()
                 showLoading(false)
+                if (tryResolveReaderError(e, allowInteractiveResolve)) {
+                    loadChapter(index, allowInteractiveResolve = false)
+                    return@launch
+                }
                 showError(getString(R.string.novel_load_chapter_failed, e.message ?: ""))
             }
         }

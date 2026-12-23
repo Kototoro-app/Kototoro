@@ -167,4 +167,52 @@ class LNReaderCompatTest {
         assertEquals("[true,true]", result)
         assertTrue(first.isCompleted && second.isCompleted)
     }
+
+    @Test
+    fun resolveUrlUsesPluginMethodWhenDeclaredAndNullOtherwise() = runBlockingTest {
+        val withResolveUrl = """
+            var exports = {};
+            exports.default = {
+                id: 'demo',
+                name: 'Demo',
+                site: 'https://example.com',
+                version: '1.0.0',
+                resolveUrl: function(path, isNovel) {
+                    var clean = String(path).split('~~')[0];
+                    return isNovel ? 'https://example.com/novel/' + clean : 'https://example.com/series/' + clean;
+                },
+                popularNovels: async function() { return []; },
+                searchNovels: async function() { return []; },
+                parseNovel: async function(path) { return { path: path, name: path, chapters: [] }; },
+                parseChapter: async function() { return ''; }
+            };
+        """.trimIndent()
+        val ctxWith = LNReaderPluginContext.load(createTestEngine(), withResolveUrl, "demo", FakeHttp(emptyMap()), InMemoryLNReaderStorage())
+        try {
+            assertEquals("https://example.com/series/slug/1", ctxWith.resolveUrl("slug/1~~uuid", isNovel = false))
+            assertEquals("https://example.com/novel/slug", ctxWith.resolveUrl("slug", isNovel = true))
+        } finally {
+            ctxWith.close()
+        }
+
+        val withoutResolveUrl = """
+            var exports = {};
+            exports.default = {
+                id: 'plain',
+                name: 'Plain',
+                site: 'https://example.com',
+                version: '1.0.0',
+                popularNovels: async function() { return []; },
+                searchNovels: async function() { return []; },
+                parseNovel: async function(path) { return { path: path, name: path, chapters: [] }; },
+                parseChapter: async function() { return ''; }
+            };
+        """.trimIndent()
+        val ctxWithout = LNReaderPluginContext.load(createTestEngine(), withoutResolveUrl, "plain", FakeHttp(emptyMap()), InMemoryLNReaderStorage())
+        try {
+            assertEquals(null, ctxWithout.resolveUrl("slug/1", isNovel = false))
+        } finally {
+            ctxWithout.close()
+        }
+    }
 }

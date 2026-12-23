@@ -72,7 +72,9 @@ class BrowserActivity : BaseBrowserActivity() {
         initialHtml = intent?.getStringExtra(AppRouter.KEY_BROWSER_HTML)
         refetchAfterSuccess = intent?.getBooleanExtra(AppRouter.KEY_BROWSER_REFETCH_AFTER_SUCCESS, true) ?: true
         val isCloudflareVerification = isCloudflareVerificationSession()
-        browserWebView.webViewClient = BrowserClient(this, adBlock, bypassAdBlock = isCloudflareVerification)
+        val bypassAdBlock = isCloudflareVerification ||
+            intent?.getBooleanExtra(AppRouter.KEY_BYPASS_ADBLOCK, false) == true
+        browserWebView.webViewClient = BrowserClient(this, adBlock, bypassAdBlock = bypassAdBlock)
         initialSuccessCookieValue = getSuccessCookieValue()
         logCookieState("open", initialSuccessCookieValue)
         logBrowserState("open", intent?.dataString)
@@ -277,6 +279,7 @@ class BrowserActivity : BaseBrowserActivity() {
             source = input.source,
             title = null,
         ).apply {
+            putExtra(AppRouter.KEY_BYPASS_ADBLOCK, true)
             input.userAgent?.let {
                 putExtra(AppRouter.KEY_USER_AGENT, it)
             }

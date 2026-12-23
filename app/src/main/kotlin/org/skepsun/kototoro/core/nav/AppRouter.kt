@@ -1666,6 +1666,7 @@ class AppRouter(
         const val KEY_BROWSER_WAIT_TOKEN = "browser_wait_token"
         const val KEY_BROWSER_HTML = "browser_html"
         const val KEY_BROWSER_REFETCH_AFTER_SUCCESS = "browser_refetch_after_success"
+        const val KEY_BYPASS_ADBLOCK = "bypass_adblock"
 
         val ACTION_HISTORY = "${BuildConfig.APPLICATION_ID}.action.MANAGE_HISTORY"
         val ACTION_MANAGE_DOWNLOADS = "${BuildConfig.APPLICATION_ID}.action.MANAGE_DOWNLOADS"
