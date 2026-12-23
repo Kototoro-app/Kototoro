@@ -86,6 +86,7 @@
 		C00000000000000000000006 /* SourceImageFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000013 /* SourceImageFile.swift */; };
 		D00000000000000000000001 /* SourceBrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000011 /* SourceBrowseView.swift */; };
 		D00000000000000000000002 /* VideoPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000012 /* VideoPlayerView.swift */; };
+		D12180000000000000000001 /* OnlineSubtitleSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12180000000000000000002 /* OnlineSubtitleSearchView.swift */; };
 		D00000000000000000000004 /* VideoSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000014 /* VideoSourceTests.swift */; };
 		E00000000000000000000001 /* NovelReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000011 /* NovelReaderView.swift */; };
 		E00000000000000000000004 /* ExtensionEcosystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000014 /* ExtensionEcosystemTests.swift */; };
@@ -294,6 +295,7 @@
 		C00000000000000000000015 /* SourceImageFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceImageFileTests.swift; sourceTree = "<group>"; };
 		D00000000000000000000011 /* SourceBrowseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceBrowseView.swift; sourceTree = "<group>"; };
 		D00000000000000000000012 /* VideoPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlayerView.swift; sourceTree = "<group>"; };
+		D12180000000000000000002 /* OnlineSubtitleSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineSubtitleSearchView.swift; sourceTree = "<group>"; };
 		D00000000000000000000014 /* VideoSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSourceTests.swift; sourceTree = "<group>"; };
 		D00000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E00000000000000000000011 /* NovelReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelReaderView.swift; sourceTree = "<group>"; };
@@ -553,6 +555,7 @@
 				C00000000000000000000014 /* SourceImageLoader.swift */,
 				D00000000000000000000011 /* SourceBrowseView.swift */,
 				D00000000000000000000012 /* VideoPlayerView.swift */,
+				D12180000000000000000002 /* OnlineSubtitleSearchView.swift */,
 				D00000000000000000000015 /* Info.plist */,
 				E00000000000000000000011 /* NovelReaderView.swift */,
 			);
@@ -908,6 +911,7 @@
 				C00000000000000000000004 /* SourceImageLoader.swift in Sources */,
 				D00000000000000000000001 /* SourceBrowseView.swift in Sources */,
 				D00000000000000000000002 /* VideoPlayerView.swift in Sources */,
+				D12180000000000000000001 /* OnlineSubtitleSearchView.swift in Sources */,
 				E00000000000000000000001 /* NovelReaderView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

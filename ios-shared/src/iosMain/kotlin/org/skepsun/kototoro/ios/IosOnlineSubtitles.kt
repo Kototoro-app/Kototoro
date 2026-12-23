@@ -1,0 +1,155 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+
+package org.skepsun.kototoro.ios
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.Darwin
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.skepsun.kototoro.core.net.subtitle.AssrtSubtitleProvider
+import org.skepsun.kototoro.core.net.subtitle.OnlineSubtitleService
+import org.skepsun.kototoro.core.net.subtitle.OpenSubtitlesProvider
+import org.skepsun.kototoro.core.net.subtitle.SubDlSubtitleProvider
+import org.skepsun.kototoro.core.net.subtitle.SubtitleCandidate
+import org.skepsun.kototoro.core.net.subtitle.SubtitleMediaKind
+import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderException
+import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderResult
+import org.skepsun.kototoro.core.net.subtitle.SubtitleSearchQuery
+import org.skepsun.kototoro.core.net.subtitle.subtitleAssetCacheKey
+import platform.Foundation.NSData
+import platform.Foundation.create
+
+/** Exposes only display metadata to Swift. The signed/ephemeral download handle never reaches the view. */
+class IosOnlineSubtitleCandidate internal constructor(internal val value: SubtitleCandidate) {
+    val id: String get() = "${value.provider.name}:${value.id}"
+    val provider: String get() = value.provider.name
+    val title: String get() = value.title
+    val language: String? get() = value.language
+    val release: String? get() = value.release
+    val format: String? get() = value.format
+    val fileName: String? get() = value.fileName
+    val episode: Int get() = value.episode ?: -1
+    val season: Int get() = value.season ?: -1
+    val hearingImpaired: String get() = flag(value.hearingImpaired)
+    val machineTranslated: String get() = flag(value.machineTranslated)
+
+    private fun flag(value: Boolean?): String = when (value) {
+        true -> "yes"
+        false -> "no"
+        null -> "unknown"
+    }
+}
+
+class IosOnlineSubtitleProviderResult internal constructor(value: SubtitleProviderResult) {
+    val provider: String = value.provider.name
+    val candidates: List<IosOnlineSubtitleCandidate> = value.candidates.map(::IosOnlineSubtitleCandidate)
+    val failure: String? = value.failure?.name
+    val retryAfterSeconds: Long = value.retryAfterSeconds ?: -1L
+}
+
+interface IosOnlineSubtitleProgress {
+    fun completed(result: IosOnlineSubtitleProviderResult)
+}
+
+class IosOnlineSubtitleFile internal constructor(val fileName: String, val bytes: NSData, val cacheKey: String)
+
+class IosOnlineSubtitleDownload internal constructor(
+    val file: IosOnlineSubtitleFile?,
+    val failure: String?,
+    val retryAfterSeconds: Long,
+)
+
+/** A per-operation, dedicated client. Never pass video/extension request headers or cookies into this service. */
+class IosOnlineSubtitles(
+    openSubtitlesKey: String,
+    openSubtitlesAccessToken: String,
+    assrtToken: String,
+    subDlKey: String,
+    userAgent: String,
+) {
+    private val client = HttpClient(Darwin) {
+        followRedirects = false
+        expectSuccess = false
+        engine {
+            configureSession { HTTPShouldSetCookies = false }
+            configureRequest { HTTPShouldHandleCookies = false }
+        }
+    }
+    private val service = OnlineSubtitleService(buildList {
+        if (openSubtitlesKey.isNotBlank()) {
+            add(OpenSubtitlesProvider(
+                client = client,
+                apiKey = openSubtitlesKey,
+                userAgent = userAgent,
+                accessToken = openSubtitlesAccessToken.takeIf(String::isNotBlank),
+            ))
+        }
+        if (assrtToken.isNotBlank()) add(AssrtSubtitleProvider(client = client, token = assrtToken))
+        if (subDlKey.isNotBlank()) add(SubDlSubtitleProvider(client = client, apiKey = subDlKey))
+    })
+
+    /** Explicit season/episode numbers (negative means absent), not a guessed season 1. */
+    @Throws(Exception::class)
+    suspend fun search(
+        title: String,
+        movie: Boolean,
+        year: Int,
+        imdbId: String,
+        tmdbId: Long,
+        season: Int,
+        episode: Int,
+        languages: List<String>,
+        progress: IosOnlineSubtitleProgress,
+        cancellation: IosCancellation,
+    ): List<IosOnlineSubtitleProviderResult> = withCancellation(cancellation) {
+        val query = SubtitleSearchQuery(
+            title = title,
+            kind = if (movie) SubtitleMediaKind.MOVIE else SubtitleMediaKind.SERIES,
+            year = year.takeIf { it > 0 },
+            imdbId = imdbId.takeIf(String::isNotBlank),
+            tmdbId = tmdbId.takeIf { it > 0 },
+            season = season.takeIf { it >= 0 },
+            episode = episode.takeIf { it >= 0 },
+            languages = languages,
+        )
+        val results = mutableListOf<IosOnlineSubtitleProviderResult>()
+        service.search(query).collect { value ->
+            val result = IosOnlineSubtitleProviderResult(value)
+            results += result
+            progress.completed(result)
+        }
+        results
+    }
+
+    @Throws(Exception::class)
+    suspend fun download(
+        candidate: IosOnlineSubtitleCandidate,
+        cancellation: IosCancellation,
+    ): IosOnlineSubtitleDownload = withCancellation(cancellation) {
+        try {
+            val asset = service.download(candidate.value)
+            val bytes = asset.bytes.usePinned {
+                NSData.create(bytes = it.addressOf(0), length = asset.bytes.size.toULong())
+            }
+            val file = IosOnlineSubtitleFile(asset.fileName, bytes, subtitleAssetCacheKey(asset))
+            IosOnlineSubtitleDownload(file, null, -1L)
+        } catch (failure: SubtitleProviderException) {
+            IosOnlineSubtitleDownload(null, failure.reason.name, failure.retryAfterSeconds ?: -1L)
+        }
+    }
+
+    fun close() = client.close()
+
+    private suspend fun <T> withCancellation(cancellation: IosCancellation, block: suspend () -> T): T = coroutineScope {
+        val work = async { block() }
+        val watcher = launch { cancellation.signal.await(); work.cancel() }
+        try {
+            work.await()
+        } finally {
+            watcher.cancel()
+        }
+    }
+}
