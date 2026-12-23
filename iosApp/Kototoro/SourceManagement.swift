@@ -371,6 +371,7 @@ struct SourceToggleRow: View {
     /// One of two cells in a list row of a large group: no icon (the group's header names the package), a name that
     /// may wrap to a second line, and the language and type on one line under it.
     var compact = false
+    var switchOnly = false
     @Environment(SourcesModel.self) private var sources
     @State private var migration: LibraryMigrationRequest?
 
@@ -379,7 +380,9 @@ struct SourceToggleRow: View {
                        SourcesView.kindName(source.mediaKind)].joined(separator: " · ")
         let toggle = Toggle(isOn: Binding(get: { sources.isEnabled(source) },
                                           set: { value in Task { await sources.setEnabled([source], value) } })) {
-            if compact {
+            if switchOnly {
+                Text(source.title)
+            } else if compact {
                 // A cut name or detail is still read in full by VoiceOver, which reads the label's text.
                 VStack(alignment: .leading, spacing: 1) {
                     Text(source.title).font(.subheadline).lineLimit(2)
@@ -399,7 +402,9 @@ struct SourceToggleRow: View {
             }
         }
         Group {
-            if compact {
+            if switchOnly {
+                toggle.labelsHidden().frame(minHeight: 44)
+            } else if compact {
                 // A compact cell shares its list row: it fills its own column, keeps a full touch height, and lifts
                 // alone for its menu.
                 toggle

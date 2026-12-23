@@ -535,6 +535,7 @@ struct RepositoriesView: View {
         let title: String
         let row: ExtensionSummary?
         let members: [SourceFacts]
+        let isCollapsible: Bool
     }
 
     /// Every source, so sites and sources without a package keep their switches, grouped by provider and filtered
@@ -592,7 +593,9 @@ struct RepositoriesView: View {
             let sorted = members.map { (facts: $0, title: $0.title.lowercased()) }
                 .sorted { ($0.facts.locale, $0.title) < ($1.facts.locale, $1.title) }
                 .map(\.facts)
-            groups.append(ProviderGroup(key: key, title: title, row: row, members: sorted))
+            // A filter can leave one visible source in a multi-source package.
+            groups.append(ProviderGroup(key: key, title: title, row: row, members: sorted,
+                                        isCollapsible: row == nil || all.count > 1))
         }
         // An installed package with nothing shown above: its sources not loaded, or all hidden (adult ones while
         // adult content is off). Its row stays, unless the sources are narrowed by state or it is listed in 可更新.
@@ -600,7 +603,7 @@ struct RepositoriesView: View {
             let shown = Set(groups.map(\.key))
             for (key, row) in installed where !shown.contains(key) && row.state != .update && rowFilter.matches(row) &&
                 (text.isEmpty || names(row.title, row)) {
-                groups.append(ProviderGroup(key: key, title: row.title, row: row, members: []))
+                groups.append(ProviderGroup(key: key, title: row.title, row: row, members: [], isCollapsible: false))
             }
         }
         return groups.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -619,8 +622,7 @@ struct RepositoriesView: View {
         }
     }
 
-    /// 扩展: installing and switching on in one list. Updates first, then each installed provider's sources under
-    /// its own switch (folded until opened), then what can still be installed.
+    /// 扩展: updates first, then installed packages and source groups, then what can still be installed.
     @ViewBuilder private var extensionSections: some View {
         // Decoded once for this pass, not once per source.
         let languages = selectedLanguages
@@ -639,6 +641,12 @@ struct RepositoriesView: View {
             catalog: sources.catalog, rows: model.rows, text: text, ecosystem: ecosystem, languages: languages,
             showAdult: showAdult, sourceScope: sourceScope, isEnabled: sources.isEnabled
         )
+        let updatesListed = Set(updates.map(\.id))
+        let flatUpdateSources = Dictionary(groups.compactMap { group -> (String, SourceFacts)? in
+            guard !group.isCollapsible, let row = group.row, updatesListed.contains(row.id),
+                  let member = group.members.first else { return nil }
+            return (row.id, member)
+        }, uniquingKeysWith: { first, _ in first })
         if model.isRefreshing {
             Section { ProgressView("正在检查仓库…").accessibilityIdentifier("repository.refreshing") }
         }
@@ -687,7 +695,9 @@ struct RepositoriesView: View {
         }
         if !updates.isEmpty {
             Section {
-                ForEach(updates) { extensionRow($0) }
+                ForEach(updates) { row in
+                    extensionRow(row, source: flatUpdateSources[row.id]?.source)
+                }
             } header: {
                 HStack {
                     Label("可更新 · \(updates.count)", systemImage: "arrow.triangle.2.circlepath")
@@ -710,7 +720,7 @@ struct RepositoriesView: View {
             }
         }
         if !groups.isEmpty {
-            providerSections(groups, searching: !text.isEmpty, updatesListed: showsUpdates)
+            providerSections(groups, searching: !text.isEmpty, updatesListed: updatesListed)
         }
         ForEach(availableLanguages, id: \.self) { language in
             let group = availableGroups[language] ?? []
@@ -723,28 +733,40 @@ struct RepositoriesView: View {
     /// The installed providers. Opening or folding a group, one at a time or all together, only changes what is
     /// shown; every source keeps its own switch, and the header's menu switches the group's shown sources at once.
     @ViewBuilder private func providerSections(_ groups: [ProviderGroup], searching: Bool,
-                                               updatesListed: Bool) -> some View {
-        let keys = groups.map(\.key)
+                                               updatesListed: Set<String>) -> some View {
+        let collapsible = groups.filter(\.isCollapsible)
+        let flat = groups.filter { !$0.isCollapsible && $0.row.map { !updatesListed.contains($0.id) } == true }
+        let keys = collapsible.map(\.key)
+        // A one-source package listed in 可更新 above is not listed (or counted) again here.
+        let listed = collapsible.count + flat.count
         let columns = Self.sourceColumns(listWidth: listWidth, largeText: dynamicTypeSize > .xLarge)
         SharedWebsiteSection(visible: groups.flatMap { $0.members.map(\.source) })
-        Section {
+        if listed > 0 { Section {
             // A row of its own: buttons in a section header are easy to miss and leave nothing when it is empty.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Text("已安装 · \(groups.count)").foregroundStyle(.secondary)
+                    Text("已安装 · \(listed)").foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    expandButtons(keys, searching: searching)
+                    if !keys.isEmpty { expandButtons(keys, searching: searching) }
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("已安装 · \(groups.count)").foregroundStyle(.secondary)
-                    HStack(spacing: 16) { expandButtons(keys, searching: searching) }
+                    Text("已安装 · \(listed)").foregroundStyle(.secondary)
+                    if !keys.isEmpty { HStack(spacing: 16) { expandButtons(keys, searching: searching) } }
                 }
             }
             .font(.footnote)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
+        } }
+        if !flat.isEmpty {
+            // One package, one source: its row and the source's switch side by side, no group to open.
+            Section {
+                ForEach(flat, id: \.key) { group in
+                    if let row = group.row { extensionRow(row, source: group.members.first?.source) }
+                }
+            }
         }
-        ForEach(groups, id: \.key) { group in
+        ForEach(collapsible, id: \.key) { group in
             let expanded = Binding(
                 get: { isExpanded(group.key, searching: searching) },
                 set: { setExpanded([group.key], $0, searching: searching) }
@@ -752,7 +774,7 @@ struct RepositoriesView: View {
             Section {
                 if expanded.wrappedValue {
                     // An update is listed (once) in 可更新 above while that section shows.
-                    if let row = group.row, row.state != .update || !updatesListed { extensionRow(row) }
+                    if let row = group.row, !updatesListed.contains(row.id) { extensionRow(row) }
                     if columns == 2 && group.members.count >= Self.pairedGroupSize {
                         // Two sources to a list row, so a group of thousands still loads row by row as it scrolls.
                         ForEach(Self.sourcePairs(group.members), id: \.id) { pair in
@@ -826,13 +848,18 @@ struct RepositoriesView: View {
         }
     }
 
-    private func extensionRow(_ row: ExtensionSummary) -> some View {
-        ExtensionRow(row: row, status: ExtensionRow.Status(model, row)) {
-            selection = ExtensionSelection(id: row.id)
-        } install: {
-            Task { await model.install(row) }
+    private func extensionRow(_ row: ExtensionSummary, source: IosSource? = nil) -> some View {
+        HStack(spacing: 8) {
+            ExtensionRow(row: row, status: ExtensionRow.Status(model, row)) {
+                selection = ExtensionSelection(id: row.id)
+            } install: {
+                Task { await model.install(row) }
+            }
+            .equatable()
+            if let source {
+                SourceToggleRow(source: source, switchOnly: true)
+            }
         }
-        .equatable()
     }
 
     @ViewBuilder private var repositorySections: some View {

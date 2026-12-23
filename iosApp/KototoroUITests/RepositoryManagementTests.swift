@@ -148,6 +148,50 @@ final class RepositoryManagementTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testSingleSourceExtensionHasIndependentDetailsAndSwitch() throws {
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        app.openManagementTab("扩展")
+        app.resetExtensionFilters()
+        guard app.descendants(matching: .any)["repository.fixtureRuntime"].waitForExistence(timeout: 5) else {
+            throw XCTSkip("Requires the embedded JVM fixture profile")
+        }
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+        search.tap()
+        search.typeText("MIHON_9007199254740993")
+        let toggle = app.switches["source.toggle.MIHON_9007199254740993"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        let details = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "extension.details.")).firstMatch
+        XCTAssertTrue(details.exists, app.debugDescription)
+        XCTAssertEqual(details.frame.midY, toggle.frame.midY, accuracy: 3)
+        XCTAssertFalse(app.buttons["source.expandAll"].exists)
+        XCTAssertFalse(app.buttons["source.collapseAll"].exists)
+
+        let initial = try XCTUnwrap(toggle.value as? String)
+        func flip() {
+            let control = toggle.switches.firstMatch
+            if control.exists { control.tap() } else { toggle.tap() }
+        }
+        flip()
+        func waitForValue(_ value: String) {
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: toggle)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
+        }
+        waitForValue(initial == "1" ? "0" : "1")
+        XCTAssertFalse(app.navigationBars["扩展详情"].exists)
+        flip()
+        waitForValue(initial)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Single-source extension"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        details.tap()
+        XCTAssertTrue(app.navigationBars["扩展详情"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     /// 扩展's groups start folded. Opening and folding them, one or all, never changes a switch, and each source's
     /// switch and menu act on that source alone, also two to a row.
     @MainActor
@@ -159,31 +203,38 @@ final class RepositoryManagementTests: XCTestCase {
         app.resetExtensionFilters()
         let switches = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle."))
         let header = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.disclosure.")).firstMatch
-        guard header.waitForExistence(timeout: 15) else { throw XCTSkip("Requires an installed visible source") }
-        XCTAssertFalse(switches.firstMatch.exists, "Groups should start folded: \(app.debugDescription)")
         let expandAll = app.buttons["source.expandAll"], collapseAll = app.buttons["source.collapseAll"]
-        XCTAssertTrue(expandAll.exists && expandAll.isEnabled, app.debugDescription)
+        guard expandAll.waitForExistence(timeout: 15) else { throw XCTSkip("Requires a collapsible source group") }
+        XCTAssertTrue(expandAll.isEnabled, app.debugDescription)
         XCTAssertFalse(collapseAll.isEnabled)
+        for _ in 0..<8 where !header.isHittable { app.swipeUp() }
+        XCTAssertTrue(header.isHittable, app.debugDescription)
 
         // One group.
+        let standalone = Set(switches.allElementsBoundByIndex.map(\.identifier))
         let disclosure = app.buttons[header.identifier]
         disclosure.tap()
-        XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
-        let shown = switches.allElementsBoundByIndex.filter(\.exists).prefix(2).map(\.identifier)
+        let grouped = switches.matching(NSPredicate(format: "NOT (identifier IN %@)", Array(standalone)))
+        XCTAssertTrue(grouped.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        let shown = grouped.allElementsBoundByIndex.prefix(2).map(\.identifier)
         let values = shown.map { app.switches[$0].value as? String }
         disclosure.tap()
-        XCTAssertTrue(switches.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.switches[shown[0]].waitForNonExistence(timeout: 5), app.debugDescription)
 
         // All of them, across a tab switch.
+        for _ in 0..<8 where !expandAll.isHittable { app.swipeDown() }
         expandAll.tap()
+        for _ in 0..<8 where !app.switches[shown[0]].exists { app.swipeUp() }
         XCTAssertTrue(app.switches[shown[0]].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(shown.map { app.switches[$0].value as? String }, values)
+        for _ in 0..<8 where !collapseAll.isHittable { app.swipeDown() }
         collapseAll.tap()
-        XCTAssertTrue(switches.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.switches[shown[0]].waitForNonExistence(timeout: 5), app.debugDescription)
         app.openManagementTab("来源")
         app.openManagementTab("扩展")
-        XCTAssertFalse(switches.firstMatch.exists, "Folding should survive a tab switch")
+        XCTAssertFalse(app.switches[shown[0]].exists, "Folding should survive a tab switch")
         expandAll.tap()
+        for _ in 0..<8 where !app.switches[shown[0]].exists { app.swipeUp() }
         XCTAssertTrue(app.switches[shown[0]].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(shown.map { app.switches[$0].value as? String }, values,
                        "Opening and folding groups must not change any switch")
@@ -228,7 +279,10 @@ final class RepositoryManagementTests: XCTestCase {
         app.resetExtensionFilters()
         let scope = app.segmentedControls["extension.scope"]
         let groups = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.disclosure."))
-        let installable = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "extension.install."))
+        // An installed package's status menu shares the identifier; a one-source package's row is always shown.
+        let installable = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND NOT (label ENDSWITH %@)", "extension.install.", "已安装"
+        ))
         scope.buttons["可安装"].tap()
         XCTAssertTrue(scope.buttons["可安装"].isSelected)
         XCTAssertTrue(groups.firstMatch.waitForNonExistence(timeout: 5), "可安装 lists no installed group")
@@ -240,7 +294,10 @@ final class RepositoryManagementTests: XCTestCase {
         }
         scope.buttons["已安装"].tap()
         XCTAssertTrue(installable.firstMatch.waitForNonExistence(timeout: 5), "已安装 lists no installable row")
-        guard groups.firstMatch.waitForExistence(timeout: 10) else { throw XCTSkip("Requires an installed source") }
+        let installed = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@", "source.disclosure.", "extension.details."
+        )).firstMatch
+        guard installed.waitForExistence(timeout: 10) else { throw XCTSkip("Requires an installed source") }
 
         // 已关闭 from the bar's menu, then 可安装 clears it.
         func chooseSourceState(_ title: String) {
@@ -262,7 +319,7 @@ final class RepositoryManagementTests: XCTestCase {
         chooseSourceState("已开启")
         XCTAssertTrue(clear.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(scope.buttons["全部"].isSelected, "已开启 should leave 可安装 for 全部")
-        XCTAssertTrue(groups.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(installed.waitForExistence(timeout: 5), app.debugDescription)
         app.resetExtensionFilters()
     }
 
@@ -292,7 +349,8 @@ final class RepositoryManagementTests: XCTestCase {
         let clear = app.buttons["extension.filters.clear"]
         XCTAssertTrue(clear.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "已关闭")).firstMatch.exists)
-        app.buttons["source.expandAll"].tap()
+        let expandAll = app.buttons["source.expandAll"]
+        if expandAll.exists && expandAll.isEnabled { expandAll.tap() }
         let switches = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.toggle."))
         XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: 10), "A switched-off source should be listed")
         XCTAssertTrue(switches.allElementsBoundByIndex.filter(\.exists).allSatisfy { $0.value as? String == "0" })
