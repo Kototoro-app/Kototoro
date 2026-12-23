@@ -61,6 +61,12 @@ struct RepositoriesView: View {
     @AppStorage("sources.showAdult") private var showAdult = false
     @State private var removingSite: IosSource?
     @State private var showingLNReader = false
+    @State private var showingMissingSources = false
+    /// 扩展's selection mode: the providers picked for switching all their shown sources on or off at once.
+    @State private var selectingExtensions = false
+    @State private var selectedGroups: Set<String> = []
+    /// A batch switch from the selection bar is being written; the bar's actions wait for it.
+    @State private var switchingSelection = false
     let incoming: String?
     /// Opens the add sheet with this repository kind preselected (the browse tab's "add site" entry uses TVBOX).
     let addKind: String?
@@ -106,6 +112,7 @@ struct RepositoriesView: View {
                 if incoming != nil || tab != .sources { await loadManagement(preserveMessage: incoming != nil) }
             }
             .onChange(of: tab) { _, page in
+                if page != .extensions { endSelection() }
                 // Not tied to the tab: switching on before the repositories arrive must not cancel the fetch.
                 if page != .sources && !managementLoaded { Task { await loadManagement(preserveMessage: keepsResult) } }
             }
@@ -126,6 +133,7 @@ struct RepositoriesView: View {
                 Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
             }
             .navigationDestination(isPresented: $showingLNReader) { LNReaderPluginsView(sources: sources) }
+            .navigationDestination(isPresented: $showingMissingSources) { MissingSourcesView() }
             .confirmationDialog("删除站点？", isPresented: Binding(get: { removingSite != nil },
                                                               set: { if !$0 { removingSite = nil } }),
                                 titleVisibility: .visible, presenting: removingSite) { site in
@@ -164,7 +172,11 @@ struct RepositoriesView: View {
         .sensoryFeedback(.selection, trigger: sourceScope)
         // 已开启 and 已关闭 narrow installed sources, which 可安装 does not list: choosing one clears the other.
         .onChange(of: scope) { _, value in
-            if value == .available { sourceScope = 0 }
+            if value == .available {
+                sourceScope = 0
+                // 可安装 lists nothing to switch.
+                endSelection()
+            }
         }
         .onChange(of: sourceScope) { _, value in
             if value != 0 && scope == .available { scope = .all }
@@ -191,7 +203,11 @@ struct RepositoriesView: View {
             ToolbarItem(placement: .topBarTrailing) { addMenu }
             // Every tab has add and one tab button on the trailing side (来源 keeps its display menu), so the tabs keep
             // their names.
-            if tab == .extensions {
+            if tab == .extensions && selectingExtensions {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { endSelection() }.accessibilityIdentifier("extension.select.done")
+                }
+            } else if tab == .extensions {
                 ToolbarItem(placement: .topBarTrailing) { extensionFilterMenu }
             } else if tab == .repositories {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -277,23 +293,14 @@ struct RepositoriesView: View {
 
     /// 扩展 and 仓库 share one list, as before the tabs moved into the bar.
     private var managementList: some View {
-        List {
+        // Filtered and sorted once for this pass: 扩展's sections and the selection bar both read them.
+        let groups = tab == .extensions && scope != .available
+            ? visibleProviderGroups(languages: selectedLanguages,
+                                    text: appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines))
+            : []
+        let selectable = groups.filter { !$0.members.isEmpty }
+        return List {
             if tab == .extensions { extensionFilterSection }
-            // Once, on 扩展, where the missing sources get installed; worded as the library's notice says it.
-            if tab == .extensions && !library.missingSources.isEmpty {
-                Section {
-                    NavigationLink { MissingSourcesView() } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(library.missingSources.count) 个来源缺失")
-                                Text("补齐来源或批量换源，继续阅读").font(.caption).foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "shippingbox.and.arrow.backward")
-                        }
-                    }.accessibilityIdentifier("repository.recovery")
-                }
-            }
             if NativeSourceTransport.isFixtureRuntime {
                 Section {
                     Label(NativeSourceTransport.fixtureInstallationMessage, systemImage: "info.circle")
@@ -304,10 +311,16 @@ struct RepositoriesView: View {
             if model.error != nil || model.status != nil || model.busy {
                 Section { RepositoryStatusView(model: model) }
             }
-            if tab == .repositories { repositorySections } else { extensionSections }
+            if tab == .repositories { repositorySections } else { extensionSections(groups) }
         }
         .listStyle(.insetGrouped)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
+        .safeAreaInset(edge: .bottom) {
+            if tab == .extensions && selectingExtensions { selectionBar(selectable) }
+        }
+        // Only what is shown stays picked: a search, filter or reload that hides a provider drops it, so the bar
+        // never switches sources the user cannot see.
+        .onChange(of: Set(selectable.map(\.key))) { _, shown in selectedGroups.formIntersection(shown) }
     }
 
     /// The page's tabs: named where the bar has room for them (beside back and the two trailing buttons that
@@ -347,7 +360,17 @@ struct RepositoriesView: View {
     }
 
     private var addMenu: some View {
-        Menu("添加", systemImage: "plus") {
+        let missing = library.missingSources.count
+        return Menu {
+            // Not a card on the page: the library's own notice already flags missing sources where they matter.
+            if missing > 0 {
+                Section {
+                    Button("补齐缺失来源（\(missing)）", systemImage: "shippingbox.and.arrow.backward") {
+                        showingMissingSources = true
+                    }
+                    .accessibilityIdentifier("repository.recovery")
+                }
+            }
             Button("输入仓库或站点地址…", systemImage: "link.badge.plus") { addingRepository = true }
                 .accessibilityIdentifier("repository.add")
             Button("从文件安装扩展…", systemImage: "doc.badge.plus") { importingFile = true }
@@ -362,7 +385,21 @@ struct RepositoriesView: View {
             Link(destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!) {
                 Label("在 Repo Hub 查找仓库", systemImage: "safari")
             }
-        }.disabled(library.library == nil || model.busy)
+        } label: {
+            Label {
+                Text("添加")
+            } icon: {
+                Image(systemName: "plus").overlay(alignment: .topTrailing) {
+                    if missing > 0 {
+                        Circle().fill(.orange).frame(width: 7, height: 7).offset(x: 4, y: -3)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        // In the label: a bar item does not pass a value on to VoiceOver.
+        .accessibilityLabel(missing > 0 ? Text("添加，\(missing) 个来源缺失") : Text("添加"))
+        .disabled(library.library == nil || model.busy)
             .accessibilityIdentifier("repository.actions")
     }
 
@@ -601,6 +638,7 @@ struct RepositoriesView: View {
         let title: String
         let row: ExtensionSummary?
         let members: [SourceFacts]
+        let isCollapsible: Bool
     }
 
     /// Every source, so sites and sources without a package keep their switches, grouped by provider and filtered
@@ -658,7 +696,9 @@ struct RepositoriesView: View {
             let sorted = members.map { (facts: $0, title: $0.title.lowercased()) }
                 .sorted { ($0.facts.locale, $0.title) < ($1.facts.locale, $1.title) }
                 .map(\.facts)
-            groups.append(ProviderGroup(key: key, title: title, row: row, members: sorted))
+            // A filter can leave one visible source in a multi-source package.
+            groups.append(ProviderGroup(key: key, title: title, row: row, members: sorted,
+                                        isCollapsible: row == nil || all.count > 1))
         }
         // An installed package with nothing shown above: its sources not loaded, or all hidden (adult ones while
         // adult content is off). Its row stays, unless the sources are narrowed by state or it is listed in 可更新.
@@ -666,7 +706,7 @@ struct RepositoriesView: View {
             let shown = Set(groups.map(\.key))
             for (key, row) in installed where !shown.contains(key) && row.state != .update && rowFilter.matches(row) &&
                 (text.isEmpty || names(row.title, row)) {
-                groups.append(ProviderGroup(key: key, title: row.title, row: row, members: []))
+                groups.append(ProviderGroup(key: key, title: row.title, row: row, members: [], isCollapsible: false))
             }
         }
         return groups.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -685,9 +725,8 @@ struct RepositoriesView: View {
         }
     }
 
-    /// 扩展: installing and switching on in one list. Updates first, then each installed provider's sources under
-    /// its own switch (folded until opened), then what can still be installed.
-    @ViewBuilder private var extensionSections: some View {
+    /// 扩展: updates first, then installed packages and source groups, then what can still be installed.
+    @ViewBuilder private func extensionSections(_ groups: [ProviderGroup]) -> some View {
         // Decoded once for this pass, not once per source.
         let languages = selectedLanguages
         let partitioned = PartitionedRows(model.rows.filter(ExtensionFilter(
@@ -701,10 +740,15 @@ struct RepositoriesView: View {
         // Narrowed to switched-on or switched-off sources, the list holds installed packages only.
         let availableLanguages = sourceScope == 0 ? partitioned.availableLanguages : []
         let text = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let groups = scope == .available ? [] : Self.providerGroups(
-            catalog: sources.catalog, rows: model.rows, text: text, ecosystem: ecosystem, languages: languages,
-            showAdult: showAdult, sourceScope: sourceScope, isEnabled: sources.isEnabled
-        )
+        let updatesListed = Set(updates.map(\.id))
+        let flatUpdateSources = Dictionary(groups.compactMap { group -> (String, SourceFacts)? in
+            guard !group.isCollapsible, let row = group.row, updatesListed.contains(row.id),
+                  let member = group.members.first else { return nil }
+            return (row.id, member)
+        }, uniquingKeysWith: { first, _ in first })
+        if selectingExtensions {
+            selectionSection(groups)
+        } else {
         if model.isRefreshing {
             Section { ProgressView("正在检查仓库…").accessibilityIdentifier("repository.refreshing") }
         }
@@ -756,7 +800,9 @@ struct RepositoriesView: View {
             let hiddenUpdates = hiddenUpdateCount(shown: updates, filtering: !text.isEmpty || !ecosystem.isEmpty
                                                   || !languages.isEmpty)
             Section {
-                ForEach(updates) { extensionRow($0) }
+                ForEach(updates) { row in
+                    extensionRow(row, source: flatUpdateSources[row.id]?.source)
+                }
             } header: {
                 HStack {
                     Text("可更新 · \(updates.count)")
@@ -780,7 +826,7 @@ struct RepositoriesView: View {
             }
         }
         if !groups.isEmpty {
-            providerSections(groups, searching: !text.isEmpty, updatesListed: showsUpdates)
+            providerSections(groups, searching: !text.isEmpty, updatesListed: updatesListed)
         }
         ForEach(availableLanguages, id: \.self) { language in
             let group = availableGroups[language] ?? []
@@ -788,6 +834,107 @@ struct RepositoriesView: View {
                 ForEach(group) { extensionRow($0) }
             }
         }
+        }
+    }
+
+    /// The installed providers under the page's search and filters, as 扩展 lists them.
+    private func visibleProviderGroups(languages: Set<String>, text: String) -> [ProviderGroup] {
+        Self.providerGroups(
+            catalog: sources.catalog, rows: model.rows, text: text, ecosystem: ecosystem, languages: languages,
+            showAdult: showAdult, sourceScope: sourceScope, isEnabled: sources.isEnabled
+        )
+    }
+
+    /// One batch at a time: a second tap while the first is written would write and reload the settings again.
+    private func switchSelection(_ targets: [IosSource], _ enabled: Bool) {
+        guard !switchingSelection else { return }
+        switchingSelection = true
+        Task {
+            await sources.setEnabled(targets, enabled)
+            switchingSelection = false
+        }
+    }
+
+    private func endSelection() {
+        selectingExtensions = false
+        selectedGroups.removeAll()
+    }
+
+    /// One row per provider, a single source or a whole group alike; a tap picks it instead of opening it.
+    @ViewBuilder private func selectionSection(_ groups: [ProviderGroup]) -> some View {
+        let selectable = groups.filter { !$0.members.isEmpty }
+        if selectable.isEmpty {
+            Section {
+                ContentUnavailableView("没有可选择的扩展", systemImage: "checklist",
+                                       description: Text("当前搜索和筛选下没有可开关来源的已安装扩展。"))
+                    .accessibilityIdentifier("extension.select.empty")
+            }
+        } else {
+        Section {
+            ForEach(selectable, id: \.key) { group in
+                let picked = selectedGroups.contains(group.key)
+                let enabled = group.members.reduce(0) { sources.isEnabled($1) ? $0 + 1 : $0 }
+                Button {
+                    if picked { selectedGroups.remove(group.key) } else { selectedGroups.insert(group.key) }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(picked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            .accessibilityHidden(true)
+                        if let row = group.row {
+                            ExtensionIcon(ecosystem: row.ecosystem, title: row.title, url: row.iconURL)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.title).foregroundStyle(.primary).lineLimit(1)
+                            Text(group.members.count == 1
+                                 ? (enabled == 1 ? String(localized: "已开启") : String(localized: "已关闭"))
+                                 : String(localized: "已开启 \(enabled)/\(group.members.count) 个来源"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(picked ? .isSelected : [])
+                .accessibilityIdentifier("extension.select.row.\(group.key)")
+            }
+        } header: {
+            Text("已选 \(selectedGroups.count) 个扩展")
+                .accessibilityIdentifier("extension.select.count")
+        } footer: {
+            Text("开启或关闭所选扩展里当前显示的全部来源。")
+        }
+        }
+    }
+
+    /// Under the list while selecting: pick all, then switch the picked providers' shown sources on or off.
+    private func selectionBar(_ groups: [ProviderGroup]) -> some View {
+        let keys = Set(groups.map(\.key))
+        let picked = groups.filter { selectedGroups.contains($0.key) }
+        let targets = picked.flatMap { $0.members.map(\.source) }
+        return HStack(spacing: 12) {
+            Button(keys.isSubset(of: selectedGroups) && !keys.isEmpty ? "取消全选" : "全选") {
+                if keys.isSubset(of: selectedGroups) { selectedGroups.subtract(keys) } else { selectedGroups.formUnion(keys) }
+            }
+            .disabled(keys.isEmpty)
+            .accessibilityIdentifier("extension.select.all")
+            Spacer(minLength: 0)
+            // Its own entry: the shared 关闭 reads "Close" in English, beside "Turn on" here.
+            Button(String(localized: "extension.select.turnOff", defaultValue: "关闭"), systemImage: "circle") {
+                switchSelection(targets, false)
+            }
+            .disabled(targets.isEmpty || switchingSelection)
+            .accessibilityIdentifier("extension.select.disable")
+            Button("开启", systemImage: "checkmark.circle") { switchSelection(targets, true) }
+                .buttonStyle(.glassProminent)
+                .disabled(targets.isEmpty || switchingSelection)
+                .accessibilityIdentifier("extension.select.enable")
+        }
+        .buttonStyle(.glass)
+        .padding(.horizontal, 16).padding(.vertical, 8)
     }
 
     private func hiddenUpdateCount(shown: [ExtensionSummary], filtering: Bool) -> Int {
@@ -803,28 +950,46 @@ struct RepositoriesView: View {
     /// The installed providers. Opening or folding a group, one at a time or all together, only changes what is
     /// shown; every source keeps its own switch, and the header's menu switches the group's shown sources at once.
     @ViewBuilder private func providerSections(_ groups: [ProviderGroup], searching: Bool,
-                                               updatesListed: Bool) -> some View {
-        let keys = groups.map(\.key)
+                                               updatesListed: Set<String>) -> some View {
+        let collapsible = groups.filter(\.isCollapsible)
+        let flat = groups.filter { !$0.isCollapsible && $0.row.map { !updatesListed.contains($0.id) } == true }
+        let keys = collapsible.map(\.key)
+        // A one-source package listed in 可更新 above is not listed (or counted) again here.
+        let listed = collapsible.count + flat.count
+        let selectable = groups.contains { !$0.members.isEmpty }
         let columns = Self.sourceColumns(listWidth: listWidth, largeText: dynamicTypeSize > .xLarge)
         SharedWebsiteSection(visible: groups.flatMap { $0.members.map(\.source) })
-        Section {
+        // Also when the only installed packages are one-source updates listed above: 选择 still has them.
+        if listed > 0 || selectable { Section {
             // A row of its own: buttons in a section header are easy to miss and leave nothing when it is empty.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Text("已安装 · \(groups.count)").foregroundStyle(.secondary)
+                    Text("已安装 · \(listed)").foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    expandButtons(keys, searching: searching)
+                    if !keys.isEmpty { expandButtons(keys, searching: searching) }
+                    if selectable { selectButton }
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("已安装 · \(groups.count)").foregroundStyle(.secondary)
-                    HStack(spacing: 16) { expandButtons(keys, searching: searching) }
+                    Text("已安装 · \(listed)").foregroundStyle(.secondary)
+                    HStack(spacing: 16) {
+                        if !keys.isEmpty { expandButtons(keys, searching: searching) }
+                        if selectable { selectButton }
+                    }
                 }
             }
             .font(.footnote)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
+        } }
+        if !flat.isEmpty {
+            // One package, one source: its row and the source's switch side by side, no group to open.
+            Section {
+                ForEach(flat, id: \.key) { group in
+                    if let row = group.row { extensionRow(row, source: group.members.first?.source) }
+                }
+            }
         }
-        ForEach(groups, id: \.key) { group in
+        ForEach(collapsible, id: \.key) { group in
             let expanded = Binding(
                 get: { isExpanded(group.key, searching: searching) },
                 set: { setExpanded([group.key], $0, searching: searching) }
@@ -832,7 +997,7 @@ struct RepositoriesView: View {
             Section {
                 if expanded.wrappedValue {
                     // An update is listed (once) in 可更新 above while that section shows.
-                    if let row = group.row, row.state != .update || !updatesListed { extensionRow(row) }
+                    if let row = group.row, !updatesListed.contains(row.id) { extensionRow(row) }
                     if columns == 2 && group.members.count >= Self.pairedGroupSize {
                         // Two sources to a list row, so a group of thousands still loads row by row as it scrolls.
                         ForEach(Self.sourcePairs(group.members), id: \.id) { pair in
@@ -861,6 +1026,12 @@ struct RepositoriesView: View {
                 )
             }
         }
+    }
+
+    private var selectButton: some View {
+        Button("选择") { withAnimation { selectingExtensions = true } }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("extension.select")
     }
 
     @ViewBuilder private func expandButtons(_ keys: [String], searching: Bool) -> some View {
@@ -906,13 +1077,18 @@ struct RepositoriesView: View {
         }
     }
 
-    private func extensionRow(_ row: ExtensionSummary) -> some View {
-        ExtensionRow(row: row, status: ExtensionRow.Status(model, row)) {
-            selection = ExtensionSelection(id: row.id)
-        } install: {
-            Task { await model.install(row) }
+    private func extensionRow(_ row: ExtensionSummary, source: IosSource? = nil) -> some View {
+        HStack(spacing: 8) {
+            ExtensionRow(row: row, status: ExtensionRow.Status(model, row)) {
+                selection = ExtensionSelection(id: row.id)
+            } install: {
+                Task { await model.install(row) }
+            }
+            .equatable()
+            if let source {
+                SourceToggleRow(source: source, switchOnly: true)
+            }
         }
-        .equatable()
     }
 
     @ViewBuilder private var repositorySections: some View {

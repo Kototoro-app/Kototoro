@@ -1,6 +1,14 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "extension.select.turnOff" : {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关闭"}}, "en": {"stringUnit": {"state": "translated", "value": "Turn off"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關閉"}}}},
+    "没有可选择的扩展" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No extensions to select"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "沒有可選擇的擴充"}}}},
+    "当前搜索和筛选下没有可开关来源的已安装扩展。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No installed extension with sources to switch matches the current search and filters."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前搜尋和篩選下沒有可開關來源的已安裝擴充。"}}}},
+    "开启" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turn on"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "開啟"}}}},
+    "已开启 %lld/%lld 个来源" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%1$lld of %2$lld sources on"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已開啟 %lld/%lld 個來源"}}}},
+    "已选 %lld 个扩展" : {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld extension selected"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld extensions selected"}}}}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已選 %lld 個擴充"}}}},
+    "开启或关闭所选扩展里当前显示的全部来源。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turns every shown source of the selected extensions on or off."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "開啟或關閉所選擴充裡目前顯示的全部來源。"}}}},
+    "添加，%lld 个来源缺失" : {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Add, %lld source missing"}}, "other": {"stringUnit": {"state": "translated", "value": "Add, %lld sources missing"}}}}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "新增，%lld 個來源缺失"}}}},
     "原文" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original title"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "原文"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原文"}}}},
     "没有对应译名时显示站点默认标题。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Uses the site default if a translation is unavailable."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "没有对应译名时显示站点默认标题。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "沒有對應譯名時顯示站點預設標題。"}}}},
     "站点默认" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Site default"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "站点默认"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "網站預設"}}}},
