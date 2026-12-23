@@ -1,0 +1,42 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+
+package org.skepsun.kototoro.ios
+
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class IosSubtitleFilesTest {
+    private fun fixture(hex: String): ByteArray =
+        "1\n00:00:01,000 --> 00:00:02,000\n".encodeToByteArray() +
+            hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray() + "\n".encodeToByteArray()
+
+    @Test
+    fun decodesGb18030AndPreservesOriginalBytes() {
+        val bytes = fixture("d6d0cec495328236")
+        val raw = assertNotNull(IosSubtitleFiles.raw("fixture.srt", IosSubtitleFiles.data(bytes)))
+        val normalized = IosSubtitleFiles.normalize(raw, "GB18030", "zh-Hans")
+        val file = assertNotNull(normalized.file)
+        assertTrue(nsDataBytes(file.bytes).decodeToString().contains("中文𠀀"))
+        assertContentEquals(bytes, nsDataBytes(file.originalBytes))
+        val shifted = assertNotNull(IosSubtitleFiles.shifted(file, 500).file)
+        assertTrue(nsDataBytes(shifted.bytes).decodeToString().contains("00:00:01,500 --> 00:00:02,500"))
+        assertContentEquals(bytes, nsDataBytes(shifted.originalBytes))
+        assertTrue(nsDataBytes(file.bytes).decodeToString().contains("00:00:01,000"))
+    }
+
+    @Test
+    fun explicitBig5ReadsTraditionalChineseAndRejectsInvalidEncoding() {
+        val bytes = fixture("c163c5e9a672b9f5")
+        val raw = assertNotNull(IosSubtitleFiles.raw("fixture.srt", IosSubtitleFiles.data(bytes)))
+        val file = assertNotNull(IosSubtitleFiles.normalize(raw, "Big5", "zh-Hant").file)
+        assertTrue(nsDataBytes(file.bytes).decodeToString().contains("繁體字幕"))
+        assertContentEquals(bytes, nsDataBytes(file.originalBytes))
+        val failure = IosSubtitleFiles.normalize(raw, "UTF-8", null)
+        assertNull(failure.file)
+        assertEquals("UNSUPPORTED", failure.failure)
+    }
+}

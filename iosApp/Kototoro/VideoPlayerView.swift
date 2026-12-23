@@ -5,6 +5,7 @@ import Combine
 import KototoroShared
 import Observation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Playback time lives outside the model's published state so a 0.5 s tick only invalidates the small views that
 /// draw time. Equal samples are ignored, so repeated duration reports never reach SwiftUI.
@@ -77,6 +78,13 @@ final class VideoPlayerModel: ObservableObject {
     @Published private(set) var failedExternal: Set<Int> = []
     @Published private(set) var subtitleText: String?
     private var cues: IosSubtitles?
+    @Published private(set) var subtitleOffsetMillis: Int64 = 0
+    @Published private(set) var currentExternalFile: IosOnlineSubtitleFile?
+    @Published private(set) var subtitleNeedsEncoding = false
+    private var externalOffsets: [Int: Int64] = [:]
+    private var externalOriginals: [Int: URL] = [:]
+    private var externalNames: [Int: String] = [:]
+    private var pendingSubtitle: (raw: IosRawSubtitle, lang: String?, index: Int?, context: UUID)?
     private var cueObserver: Any?
     private var subtitleTask: Task<Void, Never>?
     /// Results from a prior episode/stream/player are never allowed to attach to a replacement player.
@@ -283,6 +291,9 @@ final class VideoPlayerModel: ObservableObject {
         audioOptions = []; subtitleOptions = []; selectedAudio = nil; selectedSubtitle = nil
         audioGroup = nil; subtitleGroup = nil
         externalSubtitles = []
+        externalOffsets = [:]
+        externalOriginals = [:]
+        externalNames = [:]
         failedExternal = []
     }
 
@@ -332,18 +343,77 @@ final class VideoPlayerModel: ObservableObject {
     /// Provider files have already been downloaded and validated by the shared service. They are never fetched
     /// through SubtitleFile's source-header network path. Attaching an external overlay does not reload AVPlayer.
     func loadOnlineSubtitle(_ file: IosOnlineSubtitleFile, candidate: IosOnlineSubtitleCandidate, contextID: UUID) throws {
+        let lang = candidate.language ?? ""
+        let provider = candidate.provider == "OPENSUBTITLES" ? "OpenSubtitles" :
+            (candidate.provider == "SUBDL" ? "SubDL" : candidate.provider)
+        let label = [SubtitleLanguage.title(lang), provider, candidate.releaseLabel ?? candidate.title]
+            .compactMap { $0 }.joined(separator: " · ")
+        try attachExternalFile(file, lang: lang, label: label, contextID: contextID)
+    }
+
+    /// User-selected local files are read only. Never write to the input URL.
+    func importLocalSubtitle(_ url: URL, contextID: UUID) async throws {
+        let data = try await Task.detached(priority: .userInitiated) {
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            return try SubtitleFile.readBounded(url)
+        }.value
+        try Task.checkCancellation()
         guard !isClosing, subtitleContextID == contextID, player != nil else { throw CancellationError() }
+        guard let raw = IosSubtitleFiles.companion.raw(fileName: url.lastPathComponent, bytes: data) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let result = IosSubtitleFiles.companion.normalize(raw: raw, encoding: nil, languageHint: nil)
+        if let file = result.file {
+            try attachExternalFile(file, lang: "", label: file.fileName, contextID: contextID)
+        } else if result.failure == "ENCODING_REQUIRED" {
+            pendingSubtitle = (raw, nil, nil, contextID)
+            subtitleNeedsEncoding = true
+        } else { throw CocoaError(.fileReadCorruptFile) }
+    }
+
+    func cancelSubtitleEncoding() {
+        if let pending = pendingSubtitle, let index = pending.index, selectedExternal == index, cues == nil {
+            failedExternal.insert(index)
+            selectedExternal = nil
+        }
+        pendingSubtitle = nil
+        subtitleNeedsEncoding = false
+    }
+
+    func chooseSubtitleEncoding(_ encoding: String) throws {
+        guard let pending = pendingSubtitle, pending.context == subtitleContextID, !isClosing else {
+            cancelSubtitleEncoding()
+            throw CancellationError()
+        }
+        let result = IosSubtitleFiles.companion.normalize(raw: pending.raw, encoding: encoding, languageHint: pending.lang)
+        guard let file = result.file else { throw CocoaError(.fileReadCorruptFile) }
+        if let index = pending.index {
+            guard selectedExternal == index else { throw CancellationError() }
+            try applyExternalFile(file, index: index)
+        } else {
+            try attachExternalFile(file, lang: "", label: file.fileName, contextID: pending.context)
+        }
+        pendingSubtitle = nil
+        subtitleNeedsEncoding = false
+    }
+
+    private func parsedFile(_ file: IosOnlineSubtitleFile) throws -> IosSubtitles {
         let data = file.bytes as Data
         guard !data.isEmpty, data.count <= 8 * 1024 * 1024,
               let text = String(data: data, encoding: .utf8),
-              file.cacheKey.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        let ext = (file.fileName as NSString).pathExtension.lowercased()
-        guard ext == "srt" || ext == "vtt" else { throw CocoaError(.fileReadUnsupportedScheme) }
+              file.cacheKey.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil,
+              ["srt", "vtt", "ass", "ssa"].contains((file.fileName as NSString).pathExtension.lowercased())
+        else { throw CocoaError(.fileReadCorruptFile) }
         let parsed = IosSubtitles.companion.parse(text: text, name: file.fileName)
         guard !parsed.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return parsed
+    }
 
+    private func attachExternalFile(_ file: IosOnlineSubtitleFile, lang: String, label: String, contextID: UUID) throws {
+        guard !isClosing, subtitleContextID == contextID, player != nil else { throw CancellationError() }
+        let parsed = try parsedFile(file)
+        let ext = (file.fileName as NSString).pathExtension.lowercased()
         let directory: URL
         if let existing = onlineSubtitleDirectory {
             directory = existing
@@ -353,34 +423,81 @@ final class VideoPlayerModel: ObservableObject {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             onlineSubtitleDirectory = directory
         }
-        let path = directory.appendingPathComponent(file.cacheKey + "." + ext)
-        let fileURL = path.absoluteString
-        // Cap the loaded alternatives in one stream session, so repeated searches cannot grow the cache unchecked.
-        let onlineCount = externalSubtitles.filter { $0.displayLabel != nil }.count
-        let existingIndex = externalSubtitles.firstIndex { $0.url == fileURL }
-        guard existingIndex != nil || onlineCount < 8 else { throw CocoaError(.fileWriteOutOfSpace) }
-        try data.write(to: path, options: .atomic)
-
-        let lang = candidate.language ?? ""
-        let provider = candidate.provider == "OPENSUBTITLES" ? "OpenSubtitles" :
-            (candidate.provider == "SUBDL" ? "SubDL" : candidate.provider)
-        let displayLabel = [SubtitleLanguage.title(lang), provider, candidate.releaseLabel ?? candidate.title]
-            .compactMap { $0 }.joined(separator: " · ")
-        let track = SubtitleTrack(url: fileURL, lang: lang, headers: [:], displayLabel: displayLabel)
-        let index = existingIndex ?? externalSubtitles.count
-        if existingIndex == nil { externalSubtitles.append(track) }
+        // A track's original is immutable. Distinct imports of the same text but different source bytes
+        // must not silently overwrite each other's originals.
+        let originalData = file.originalBytes as Data
+        let existingIndex = externalNames.keys.first { index in
+            guard externalSubtitles.indices.contains(index),
+                  let path = URL(string: externalSubtitles[index].url),
+                  path.lastPathComponent.hasPrefix(file.cacheKey),
+                  let original = externalOriginals[index],
+                  let previous = try? SubtitleFile.readBounded(original)
+            else { return false }
+            return previous == originalData
+        }
+        let count = externalOriginals.count
+        guard existingIndex != nil || count < 8 else { throw CocoaError(.fileWriteOutOfSpace) }
+        let index: Int
+        if let existingIndex {
+            index = existingIndex
+        } else {
+            let name = file.cacheKey + "-" + UUID().uuidString
+            let path = directory.appendingPathComponent(name + "." + ext)
+            let original = directory.appendingPathComponent(name + ".original")
+            do {
+                try (file.bytes as Data).write(to: path, options: .withoutOverwriting)
+                try originalData.write(to: original, options: .withoutOverwriting)
+            } catch {
+                try? FileManager.default.removeItem(at: path)
+                try? FileManager.default.removeItem(at: original)
+                throw error
+            }
+            index = externalSubtitles.count
+            externalSubtitles.append(SubtitleTrack(url: path.absoluteString, lang: lang, headers: [:], displayLabel: label))
+            externalOriginals[index] = original
+            externalNames[index] = file.fileName
+        }
         clearExternalSubtitle()
         subtitlesOff = false
-        // Keep the user's source-language default unchanged: this file is an explicit release selection.
         selectedExternal = index
         selectedSubtitle = nil
         if let group = subtitleGroup, let item = player?.currentItem { item.select(nil, in: group) }
         failedExternal.remove(index)
+        installExternalFile(file, parsed: parsed, index: index)
+    }
+
+    private func applyExternalFile(_ file: IosOnlineSubtitleFile, index: Int) throws {
+        installExternalFile(file, parsed: try parsedFile(file), index: index)
+    }
+
+    private func installExternalFile(_ file: IosOnlineSubtitleFile, parsed: IosSubtitles, index: Int) {
+        currentExternalFile = file
         cues = parsed
-        if let time = player?.currentTime().seconds, time.isFinite {
-            subtitleText = parsed.textAt(ms: Int64(time * 1000))
-        }
+        let remembered = externalOffsets[index] ?? 0
+        subtitleOffsetMillis = parsed.canApplyOffset(offsetMillis: remembered) ? remembered : 0
+        refreshSubtitleText()
         observeCues()
+    }
+
+    /// Offset applies only to the selected external track in this playback context.
+    /// AVPlayer's embedded track timing is not mutable and is deliberately left alone.
+    @discardableResult
+    func setSubtitleOffset(_ millis: Int64) -> Bool {
+        guard let index = selectedExternal, currentExternalFile != nil, let cues else { return false }
+        let offset = min(600_000, max(-600_000, millis))
+        guard cues.canApplyOffset(offsetMillis: offset) else { return false }
+        subtitleOffsetMillis = offset
+        externalOffsets[index] = offset
+        refreshSubtitleText()
+        return true
+    }
+
+    private func refreshSubtitleText() {
+        guard let cues, let time = player?.currentTime().seconds, time.isFinite else {
+            subtitleText = nil
+            return
+        }
+        subtitleText = cues.textAtOffset(ms: Int64(time * 1000), offsetMillis: subtitleOffsetMillis)
     }
 
     /// Embedded subtitles the stream already turns on win; otherwise the viewer's last language, then theirs.
@@ -396,20 +513,35 @@ final class VideoPlayerModel: ObservableObject {
         selectedExternal = index
         failedExternal.remove(index)
         let track = externalSubtitles[index]
+        let context = subtitleContextID
+        let originalURL = externalOriginals[index]
+        let fileName = externalNames[index]
         let streamHeaders = streams.indices.contains(streamIndex) ? streams[streamIndex].headers : [:]
         subtitleTask = Task { [weak self, leases = streamLeases] in
             // Subtitle URLs can use the same proxy; canceling does not release it until this task unwinds.
             defer { withExtendedLifetime(leases) {} }
             do {
-                let text = try await SubtitleFile.download(track, streamHeaders: streamHeaders)
-                let parsed = IosSubtitles.companion.parse(text: text, name: track.url)
+                let raw = try await SubtitleFile.downloadRaw(track, streamHeaders: streamHeaders, fileName: fileName)
                 try Task.checkCancellation()
-                guard let self, self.selectedExternal == index else { return }
-                guard !parsed.isEmpty else { throw URLError(.cannotParseResponse) }
-                self.cues = parsed
-                self.observeCues()
+                guard let self, self.subtitleContextID == context, self.selectedExternal == index else { return }
+                let normalized = IosSubtitleFiles.companion.normalize(raw: raw, encoding: nil, languageHint: track.lang)
+                if var file = normalized.file {
+                    if let originalURL {
+                        let bytes = try SubtitleFile.readBounded(originalURL)
+                        guard let restored = IosSubtitleFiles.companion.withOriginal(file: file, originalBytes: bytes) else {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
+                        file = restored
+                    }
+                    try self.applyExternalFile(file, index: index)
+                } else if normalized.failure == "ENCODING_REQUIRED" {
+                    self.pendingSubtitle = (raw, track.lang, index, context)
+                    self.subtitleNeedsEncoding = true
+                } else {
+                    throw URLError(.cannotParseResponse)
+                }
             } catch {
-                guard !Task.isCancelled, let self, self.selectedExternal == index else { return }
+                guard !Task.isCancelled, let self, self.subtitleContextID == context, self.selectedExternal == index else { return }
                 self.failedExternal.insert(index)
                 self.selectedExternal = nil
             }
@@ -423,7 +555,7 @@ final class VideoPlayerModel: ObservableObject {
             [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, let cues = self.cues, time.seconds.isFinite else { return }
-                let text = cues.textAt(ms: Int64(time.seconds * 1000))
+                let text = cues.textAtOffset(ms: Int64(time.seconds * 1000), offsetMillis: self.subtitleOffsetMillis)
                 if text != self.subtitleText { self.subtitleText = text }
             }
         }
@@ -435,6 +567,10 @@ final class VideoPlayerModel: ObservableObject {
         if let cueObserver, let player { player.removeTimeObserver(cueObserver) }
         cueObserver = nil
         cues = nil
+        currentExternalFile = nil
+        subtitleOffsetMillis = 0
+        pendingSubtitle = nil
+        subtitleNeedsEncoding = false
         selectedExternal = nil
         subtitleText = nil
     }
@@ -794,6 +930,7 @@ struct VideoPlayerView: View {
     @State private var screenRotation = PlayerScreenRotation()
     @State private var showingEpisodes = false
     @State private var subtitleSearch: VideoSubtitleSearchRequest?
+    @State private var subtitleTiming: VideoSubtitleSearchRequest?
     @State private var streamPicker: VideoStreamPickerRequest?
     @State private var highlightedStream = 0
     @State private var downloadError: String?
@@ -880,7 +1017,19 @@ struct VideoPlayerView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCompactAdaptation(.sheet)
         }
-        .onChange(of: model.subtitleContextID) { _, _ in subtitleSearch = nil }
+        .sheet(item: $subtitleTiming, onDismiss: { setControls(true) }) { request in
+            VideoSubtitleTimingView(model: model, contextID: request.id)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCompactAdaptation(.sheet)
+        }
+        .onChange(of: model.subtitleContextID) { _, _ in subtitleSearch = nil; subtitleTiming = nil }
+        .onChange(of: model.subtitleNeedsEncoding) { _, required in
+            if required && subtitleTiming == nil && subtitleSearch == nil {
+                hideTask?.cancel()
+                subtitleTiming = VideoSubtitleSearchRequest(id: model.subtitleContextID)
+            }
+        }
         .onChange(of: model.streamIndex) { _, index in highlightedStream = index }
         .onChange(of: model.chapter.id) { _, _ in streamPicker = nil; scrub = VideoScrub() }
         .alert("无法下载", isPresented: Binding(get: { downloadError != nil },
@@ -1161,6 +1310,13 @@ struct VideoPlayerView: View {
                                 Label("搜索在线字幕", systemImage: "magnifyingglass")
                             }
                             .accessibilityIdentifier("player.tracks.online")
+                            Button {
+                                hideTask?.cancel()
+                                subtitleTiming = VideoSubtitleSearchRequest(id: model.subtitleContextID)
+                            } label: {
+                                Label("字幕时间偏移与文件", systemImage: "timer")
+                            }
+                            .accessibilityIdentifier("player.tracks.timing")
                         } label: {
                             Image(systemName: "captions.bubble").font(.title3)
                                 .frame(width: controlDiameter, height: controlDiameter)
@@ -1294,12 +1450,12 @@ struct VideoPlayerView: View {
     private func scheduleHide() {
         hideTask?.cancel()
         guard PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
-              streamPicker == nil, !showingEpisodes, subtitleSearch == nil else { return }
+              streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil else { return }
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
                   model.isPlaying, scrub.target == nil,
-                  streamPicker == nil, !showingEpisodes, subtitleSearch == nil else { return }
+                  streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
         }
     }
@@ -1584,31 +1740,55 @@ extension SubtitleTrack {
 
 /// Downloads a subtitle file with the stream's headers (sites check Referer on every request) plus the track's own.
 enum SubtitleFile {
-    static func download(_ track: SubtitleTrack, streamHeaders: [String: String]) async throws -> String {
-        guard let url = URL(string: track.url) else { throw URLError(.badURL) }
-        // A downloaded episode keeps its subtitles beside it: read the file instead of asking the network.
-        if url.isFileURL {
-            return decode(try await Task.detached(priority: .userInitiated) { try Data(contentsOf: url) }.value)
+    static let maximumBytes = 8 * 1024 * 1024
+
+    static func readBounded(_ url: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var data = Data()
+        while let chunk = try handle.read(upToCount: min(64 * 1024, maximumBytes + 1 - data.count)), !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= maximumBytes else { throw CocoaError(.fileReadCorruptFile) }
         }
-        var request = URLRequest(url: url, timeoutInterval: 30)
-        for (name, value) in streamHeaders.merging(track.headers, uniquingKeysWith: { _, own in own }) {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
-        }
-        return decode(data)
+        guard !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return data
     }
 
-    /// UTF-8 (with or without BOM), UTF-16 with BOM, then GB 18030, common for Chinese SubRip files.
-    static func decode(_ data: Data) -> String {
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
-           let text = String(data: data, encoding: .utf16) { return text }
-        if let text = String(data: data, encoding: .utf8) { return text }
-        let gb18030 = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
-            CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-        return String(data: data, encoding: gb18030) ?? String(decoding: data, as: UTF8.self)
+    static func downloadRaw(_ track: SubtitleTrack, streamHeaders: [String: String], fileName: String? = nil) async throws -> IosRawSubtitle {
+        guard let url = URL(string: track.url) else { throw URLError(.badURL) }
+        let data: Data
+        if url.isFileURL {
+            data = try await Task.detached(priority: .userInitiated) { try readBounded(url) }.value
+        } else {
+            var request = URLRequest(url: url, timeoutInterval: 30)
+            for (name, value) in streamHeaders.merging(track.headers, uniquingKeysWith: { _, own in own }) {
+                request.setValue(value, forHTTPHeaderField: name)
+            }
+            let (body, response) = try await URLSession.shared.bytes(for: request)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            guard response.expectedContentLength <= Int64(maximumBytes) else { throw CocoaError(.fileReadCorruptFile) }
+            var bounded = Data()
+            for try await byte in body {
+                guard bounded.count < maximumBytes else { throw CocoaError(.fileReadCorruptFile) }
+                bounded.append(byte)
+            }
+            data = bounded
+        }
+        guard let raw = IosSubtitleFiles.companion.raw(fileName: fileName ?? url.lastPathComponent, bytes: data) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return raw
+    }
+
+    static func download(_ track: SubtitleTrack, streamHeaders: [String: String]) async throws -> String {
+        let raw = try await downloadRaw(track, streamHeaders: streamHeaders)
+        let result = IosSubtitleFiles.companion.normalize(raw: raw, encoding: nil, languageHint: track.lang)
+        guard let file = result.file, let text = String(data: file.bytes as Data, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return text
     }
 }
 

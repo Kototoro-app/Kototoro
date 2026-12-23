@@ -37,6 +37,15 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
         return active.asReversed().joinToString("\n") { it.text }
     }
 
+    /** Positive delay displays the same cue later; lookup is tied to video time, not callback scheduling. */
+    fun textAtOffset(ms: Long, offsetMillis: Long): String? {
+        val sourceTime = ms - offsetMillis.coerceIn(-600_000L, 600_000L)
+        return if (ms < 0 || sourceTime < 0) null else textAt(sourceTime)
+    }
+
+    fun canApplyOffset(offsetMillis: Long): Boolean =
+        cues.any { it.endMs + offsetMillis.coerceIn(-600_000L, 600_000L) > 0 }
+
     private fun upperBound(ms: Long): Int {
         var low = 0
         var high = cues.size
@@ -137,9 +146,13 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
                         // Text is the last field and may itself contain commas.
                         val fields = value.split(',', limit = format.size)
                         if (fields.size < format.size) continue
-                        val start = assTime(fields[format.indexOf("start")])
-                        val end = assTime(fields[format.indexOf("end")])
-                        val body = fields[format.indexOf("text").takeIf { it >= 0 } ?: (fields.size - 1)]
+                        val startIndex = format.indexOf("start")
+                        val endIndex = format.indexOf("end")
+                        val textIndex = format.indexOf("text")
+                        if (startIndex < 0 || endIndex < 0 || textIndex != format.lastIndex) continue
+                        val start = assTime(fields[startIndex])
+                        val end = assTime(fields[endIndex])
+                        val body = fields[textIndex]
                         if (start != null && end != null) result += IosSubtitleCue(start, end, assText(body))
                     }
                 }

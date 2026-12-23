@@ -58,6 +58,30 @@ class IosSubtitlesTest {
     }
 
     @Test
+    fun playbackOffsetIsAppliedToMediaTimeWithoutChangingCues() {
+        val subtitles = IosSubtitles.parse(
+            "1\n00:00:00,100 --> 00:00:00,500\nFirst\n\n2\n00:00:01,000 --> 00:00:01,500\nSecond\n",
+        )
+        assertNull(subtitles.textAtOffset(100L, 100L))
+        assertEquals("First", subtitles.textAtOffset(200L, 100L))
+        assertEquals("First", subtitles.textAtOffset(0L, -300L))
+        assertNull(subtitles.textAtOffset(200L, -300L))
+        assertEquals("Second", subtitles.textAtOffset(500L, -500L))
+        assertEquals("Second", subtitles.textAtOffset(1_000L, 0L))
+        assertEquals(listOf(100L, 1_000L), subtitles.cues.map { it.startMs })
+        assertTrue(subtitles.canApplyOffset(-1_499L))
+        assertTrue(!subtitles.canApplyOffset(-1_500L))
+    }
+
+    @Test
+    fun malformedAssFormatDoesNotCrashOverlay() {
+        val subtitles = IosSubtitles.parse(
+            "[Script Info]\n[Events]\nFormat: Layer, Style, Text\nDialogue: 0,Default,Oops\n", "bad.ass",
+        )
+        assertTrue(subtitles.isEmpty)
+    }
+
+    @Test
     fun unreadableContentHasNoCues() {
         assertTrue(IosSubtitles.parse("<html>404</html>").isEmpty)
         assertTrue(IosSubtitles.parse("1\nnot --> a time\ntext").isEmpty)
