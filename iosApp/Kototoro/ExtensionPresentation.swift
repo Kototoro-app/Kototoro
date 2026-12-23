@@ -214,7 +214,7 @@ enum ExtensionScope: String, CaseIterable, Identifiable {
 
 struct ExtensionFilter {
     var query = ""
-    var ecosystem = ""
+    var ecosystems: Set<String> = []
     var languages: Set<String> = []
     var scope: ExtensionScope = .all
     var showAdult = false
@@ -229,7 +229,7 @@ struct ExtensionFilter {
         }
         // Adult sources remain manageable after installation, even with discovery filtering enabled.
         guard showAdult || !row.isAdult || row.installed != nil,
-              ecosystem.isEmpty || row.ecosystem == ecosystem,
+              ecosystems.isEmpty || ecosystems.contains(row.ecosystem),
               languageMatches else { return false }
         switch scope {
         case .all: break

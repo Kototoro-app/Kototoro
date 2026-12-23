@@ -1061,6 +1061,9 @@ final class ExtensionEcosystemTests: XCTestCase {
         resetBrowseFilters(app)
         openBrowseMenu(app)
         tapMenuItem(app, "网格")
+        // A layout is a single choice and closes the menu.
+        dismissMenu(app)
+        openBrowseMenu(app)
         tapMenuItem(app, "漫画")
         dismissMenu(app)
         let anyManga = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "source.MIHON_")).firstMatch

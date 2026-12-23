@@ -364,6 +364,55 @@ struct SpaceEmptyView: View {
     }
 }
 
+extension View {
+    /// Marks a filter menu whose filters narrow the page, without touching the menu's label: a changed label makes
+    /// the system replace the button and close the open menu after each toggle.
+    /// In a toolbar, where an overlay is not drawn, the bar button's own badge counts the filters in effect; elsewhere
+    /// a dot over the corner (`inset` moves it in from the corner of a label framed larger than its image).
+    func filterBadge(_ active: Bool, inset: CGFloat = -2) -> some View {
+        overlay(alignment: .topTrailing) {
+            Circle().fill(.tint).frame(width: 8, height: 8)
+                .offset(x: -inset, y: inset)
+                .opacity(active ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .accessibilityValue(active ? String(localized: "已筛选") : "")
+    }
+
+    func toolbarFilterBadge(_ count: Int) -> some View {
+        badge(count)
+            .accessibilityValue(count > 0 ? String(localized: "已筛选") : "")
+    }
+}
+
+/// The empty state of a list that a filter menu narrows, laid out like ContentUnavailableView. A list holding a
+/// ContentUnavailableView counts as an empty page to the system, which rebuilds the navigation bar when one appears
+/// and so closes a filter menu that is meant to stay open for further choices.
+struct FilterEmptyState<Actions: View>: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let message: LocalizedStringKey
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 44)).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(.subheadline).foregroundStyle(.secondary)
+            actions
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 32)
+    }
+}
+
 /// One source with its on/off switch, used by the management tab and extension details.
 struct SourceToggleRow: View {
     var provider: String? = nil

@@ -290,6 +290,33 @@ final class VideoSourceTests: XCTestCase {
         element(app, "player.episodeLine").tap()
         tapMenuItem(app, "备用")
         XCTAssertEqual(choices.count, 1, "The backup line has one episode, not a flattened list")
+        choices.firstMatch.tap()
+        let tracks = app.buttons["player.tracks"]
+        XCTAssertTrue(playerControl(app, "player.tracks").waitForExistence(timeout: 5), app.debugDescription)
+        tracks.tap()
+        let trackOptions = app.scrollViews["player.trackOptions"]
+        XCTAssertTrue(trackOptions.waitForExistence(timeout: 5), app.debugDescription)
+        // The popover's hosting wrapper reports an empty frame, so XCUITest cannot swipe the scroll view itself: drag
+        // inside the popover's own frame instead.
+        let popover = app.popovers.firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func drag(from startY: CGFloat, to endY: CGFloat) {
+            origin.withOffset(CGVector(dx: popover.midX, dy: startY))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: popover.midX, dy: endY)))
+        }
+        drag(from: popover.maxY - 30, to: popover.minY + 30)
+        let earlyDismissal = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                                       object: trackOptions)
+        XCTAssertEqual(XCTWaiter.wait(for: [earlyDismissal], timeout: 4), .timedOut)
+        attach(app, "Subtitle options during playback")
+        drag(from: popover.minY + 30, to: popover.maxY - 30)
+        let off = trackOptions.buttons["关闭"].frame
+        origin.withOffset(CGVector(dx: off.midX, dy: off.midY)).tap()
+        XCTAssertTrue(trackOptions.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(tracks.exists, "Closing the menu should start a fresh hide delay")
+        XCTAssertTrue(tracks.waitForNonExistence(timeout: 5), "The controls should hide again during playback")
+
+        playerControl(app, "player.episodes").tap()
         element(app, "player.episodeLine").tap()
         tapMenuItem(app, "高清")
         XCTAssertEqual(choices.count, 2)
@@ -627,7 +654,8 @@ final class VideoSourceTests: XCTestCase {
         attach(app, "Pinned source, ungrouped")
         // The reorder sheet lists every enabled source with the pinned ones first.
         openBrowseMenu(app)
-        tapMenuItem(app, "sources.reorder")
+        // iOS 27 drops identifiers from menu rows: the action is found by its title.
+        tapMenuItem(app, "手动调整顺序…")
         XCTAssertTrue(app.navigationBars["调整来源顺序"].waitForExistence(timeout: 10), app.debugDescription)
         attach(app, "Reorder sources")
         app.buttons["sources.reorder.done"].tap()
@@ -900,10 +928,22 @@ func importVideoSite(_ app: XCUIApplication, url: String, title: String?, timeou
     app.openManagementTab("来源")
 }
 
-/// Menus that stay open while toggling are closed by tapping outside them: the empty leading part of the
-/// navigation bar never hits a row (the status bar does not dismiss a menu).
+/// Whether the browse 显示 menu is on screen: its toggles' part is there whatever sources are installed.
+func browseMenuIsOpen(_ app: XCUIApplication) -> Bool {
+    app.staticTexts["显示哪些来源"].exists || app.buttons["仅本版本新增"].exists || app.switches["仅本版本新增"].exists
+}
+
+/// The 显示 menu stays open after a toggle, so it is closed by tapping outside it: the empty leading part of the
+/// navigation bar never hits a row (the status bar does not dismiss a menu). A single choice or an action closes it
+/// by itself; nothing is tapped then, since the bar's leading part holds controls once no menu covers them.
 func dismissMenu(_ app: XCUIApplication) {
-    app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.15)).tap()
+    // The menu closes with an animation after a choice, and the page may regroup meanwhile: give it time before
+    // deciding it stayed open. Polled by hand, as a predicate expectation only checks about once a second.
+    let deadline = Date().addingTimeInterval(3)
+    while browseMenuIsOpen(app) && Date() < deadline { usleep(250_000) }
+    if browseMenuIsOpen(app) {
+        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.15)).tap()
+    }
     _ = app.buttons["sources.filter"].waitForExistence(timeout: 3)
 }
 

@@ -7,6 +7,85 @@ final class RepositoryManagementTests: XCTestCase {
     /// `repository.row.<KIND>.<url>` identifiers use this base address rather than the imported one.
     private static let scrollRepositoryBaseURL = "http://127.0.0.1:8766/ui/scroll"
 
+    @MainActor
+    func testTypeFilterKeepsMenuOpenAcrossSelections() {
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        app.openManagementTab("扩展")
+        app.resetExtensionFilters()
+
+        let filters = app.buttons["extension.filters"]
+        filters.tap()
+        // iOS 27 drops identifiers from menu rows: match the type's name.
+        func option(_ name: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name + " ·")).firstMatch
+        }
+        let mihon = option("Mihon")
+        let aniyomi = option("Aniyomi")
+        XCTAssertTrue(mihon.waitForExistence(timeout: 5), app.debugDescription)
+        mihon.tap()
+        XCTAssertTrue(aniyomi.waitForExistence(timeout: 2) && aniyomi.isHittable,
+                      "The filter menu should still be open after the first type: \(app.debugDescription)")
+        aniyomi.tap()
+        XCTAssertTrue(mihon.waitForExistence(timeout: 2) && mihon.isHittable,
+                      "The filter menu should still be open after the second type")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Two selected extension types"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        // The first tap outside an open menu (left of it, the menu hangs from the trailing bar button) only closes it.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.75)).tap()
+        XCTAssertTrue(mihon.waitForNonExistence(timeout: 3), "Tapping outside should close the menu")
+        XCTAssertTrue(app.buttons["extension.filters.clear"].waitForExistence(timeout: 3), app.debugDescription)
+        // The row under the status switch names the filters in effect.
+        let summary = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                           "Mihon", "Aniyomi")).firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 3), app.debugDescription)
+    }
+
+    /// The browse 显示 menu: its toggles keep it open (several filters in one go, the filter badge appearing on the
+    /// button as they narrow the list), while a single choice such as the layout closes it.
+    @MainActor
+    func testSourceDisplayMenuStaysOpenOnlyForToggles() {
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        resetBrowseFilters(app)
+        func toggle(_ title: String) -> XCUIElement {
+            app.switches[title].exists ? app.switches[title].firstMatch : app.buttons[title].firstMatch
+        }
+        openBrowseMenu(app)
+        XCTAssertTrue(toggle("仅本版本新增").waitForExistence(timeout: 5), app.debugDescription)
+        tapMenuItem(app, "仅本版本新增")
+        XCTAssertTrue(toggle("成人内容").waitForExistence(timeout: 2) && toggle("成人内容").isHittable,
+                      "A filter toggle should keep the menu open: \(app.debugDescription)")
+        tapMenuItem(app, "成人内容")
+        attach(app, "显示菜单连续切换")
+        tapMenuItem(app, "成人内容")
+        XCTAssertTrue(toggle("仅本版本新增").isHittable, "The menu should stay open across toggles")
+        // Closed with 仅本版本新增 still on: the button carries the filter badge.
+        dismissMenu(app)
+        XCTAssertFalse(browseMenuIsOpen(app))
+        attach(app, "显示按钮的已筛选角标")
+        openBrowseMenu(app)
+        tapMenuItem(app, "仅本版本新增")
+        XCTAssertTrue(toggle("仅本版本新增").isHittable, "The menu should stay open across toggles")
+        tapMenuItem(app, "网格")
+        XCTAssertTrue(toggle("仅本版本新增").waitForNonExistence(timeout: 3), "A layout choice should close the menu")
+        openBrowseMenu(app)
+        tapMenuItem(app, "列表")
+        XCTAssertTrue(toggle("仅本版本新增").waitForNonExistence(timeout: 3), "A layout choice should close the menu")
+        // A choice in a submenu closes the whole menu too.
+        for grouping in ["不分组", "按来源类型"] {
+            openBrowseMenu(app)
+            tapMenuItem(app, "分组")
+            tapMenuItem(app, grouping)
+            XCTAssertTrue(toggle("仅本版本新增").waitForNonExistence(timeout: 3), "A grouping choice should close the menu")
+        }
+    }
+
     /// The browse home's 内容源 entry opens one page whose tabs, in the navigation bar, swap the three lists in place
     /// (来源 first): repeated switching never pushes a screen, and one back leaves the page.
     @MainActor
@@ -463,8 +542,7 @@ final class RepositoryManagementTests: XCTestCase {
             let option = app.buttons[title].firstMatch
             XCTAssertTrue(option.waitForExistence(timeout: 5), app.debugDescription)
             option.tap()
-            // The menu stays open after a choice: tap outside it.
-            if option.exists { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
+            XCTAssertTrue(option.waitForNonExistence(timeout: 5), "Source state is a single choice")
         }
         let clear = app.buttons["extension.filters.clear"]
         chooseSourceState("已关闭")

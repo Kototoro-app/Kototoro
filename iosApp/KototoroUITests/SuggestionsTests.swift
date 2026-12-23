@@ -277,6 +277,39 @@ final class SuggestionsTests: XCTestCase {
         attach(app, "全局搜索可见筛选")
     }
 
+    /// The search filter's toggles keep its menu open, also once a filter puts a badge on the button.
+    @MainActor
+    func testGlobalSearchFilterTogglesKeepMenuOpen() {
+        continueAfterFailure = false
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.mainTab("搜索").tap()
+        let filter = app.buttons["search.filter"]
+        XCTAssertTrue(filter.waitForExistence(timeout: 10), app.debugDescription)
+        filter.tap()
+        func toggle(_ title: String) -> XCUIElement {
+            app.switches[title].exists ? app.switches[title].firstMatch : app.buttons[title].firstMatch
+        }
+        let pinned = toggle("仅搜索置顶来源")
+        XCTAssertTrue(pinned.waitForExistence(timeout: 5), app.debugDescription)
+        pinned.tap()
+        let adult = toggle("包含成人内容源")
+        XCTAssertTrue(adult.waitForExistence(timeout: 2) && adult.isHittable,
+                      "A filter toggle should keep the menu open: \(app.debugDescription)")
+        adult.tap()
+        adult.tap()
+        XCTAssertTrue(toggle("仅搜索置顶来源").isHittable, "The menu should stay open across toggles")
+        attach(app, "全局搜索筛选连续切换")
+        // Closed with 仅搜索置顶来源 still on: the button carries the filter badge.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.45)).tap()
+        XCTAssertTrue(adult.waitForNonExistence(timeout: 3), app.debugDescription)
+        attach(app, "全局搜索按钮的已筛选角标")
+        filter.tap()
+        XCTAssertTrue(toggle("仅搜索置顶来源").waitForExistence(timeout: 5), app.debugDescription)
+        toggle("仅搜索置顶来源").tap()
+        XCTAssertTrue(toggle("包含成人内容源").isHittable, "The menu should stay open across toggles")
+    }
+
     @MainActor
     func testGlobalSearchNoResultsOffersFilterRetryAndSources() {
         continueAfterFailure = false

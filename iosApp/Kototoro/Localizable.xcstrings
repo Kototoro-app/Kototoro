@@ -13922,6 +13922,22 @@
         }
       }
     },
+    "字幕与音轨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitles and audio tracks"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕與音軌"
+          }
+        }
+      }
+    },
     "存为笔记": {
       "localizations": {
         "en": {
@@ -15054,6 +15070,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已關閉"
+          }
+        }
+      }
+    },
+    "已筛选": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtered"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已篩選"
           }
         }
       }
@@ -27875,6 +27907,22 @@
         }
       }
     },
+    "类型（可多选）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type (choose any)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "類型（可多選）"
+          }
+        }
+      }
+    },
     "系统播放器无法读取此视频。请使用支持的视频编码（例如 H.264 的 MP4/MOV 文件）。": {
       "localizations": {
         "en": {
@@ -29702,6 +29750,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "語言"
+          }
+        }
+      }
+    },
+    "语言（可多选，匹配任一种语言）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language (choose any; matches any of them)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語言（可多選，匹配任一種語言）"
           }
         }
       }

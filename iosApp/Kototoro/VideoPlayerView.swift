@@ -956,6 +956,9 @@ struct VideoPlayerView: View {
     @State private var showingEpisodes = false
     @State private var subtitleSearch: VideoSubtitleSearchRequest?
     @State private var subtitleTiming: VideoSubtitleSearchRequest?
+    @State private var showingTracks = false
+    /// A subtitle sheet chosen in the track popover, presented once the popover has gone.
+    @State private var pendingSubtitleSheet: PendingSubtitleSheet?
     @State private var streamPicker: VideoStreamPickerRequest?
     @State private var highlightedStream = 0
     @State private var downloadError: String?
@@ -970,6 +973,9 @@ struct VideoPlayerView: View {
             return model
         }())
     }
+
+    /// Online search and timing stay available even when the source has no subtitle tracks.
+    private var hasTrackOptions: Bool { model.player != nil }
 
     var body: some View {
         ZStack {
@@ -1018,6 +1024,10 @@ struct VideoPlayerView: View {
         .onChange(of: model.isPlaying) { _, playing in if playing { scheduleHide() } else { setControls(true) } }
         .onChange(of: focusedControl) { _, _ in refreshAutoHide() }
         .onChange(of: voiceOver) { _, _ in refreshAutoHide() }
+        .onChange(of: showingTracks) { _, _ in refreshAutoHide() }
+        .onChange(of: hasTrackOptions) { _, available in
+            if !available { showingTracks = false }
+        }
         .onChange(of: downloads.completedContentKeys) { _, _ in model.refreshDownloadState() }
         .sheet(isPresented: $showingEpisodes, onDismiss: { setControls(true) }) {
             VideoEpisodesView(model: model)
@@ -1070,6 +1080,7 @@ struct VideoPlayerView: View {
             Button("好") { noteMessage = nil }
         }
         .onDisappear {
+            hideTask?.cancel()
             let closing = model.beginClosing()
             screenRotation.restore()
             Task {
@@ -1310,45 +1321,22 @@ struct VideoPlayerView: View {
                     }
                     .accessibilityIdentifier("player.rate")
                     .accessibilityFocused($focusedControl, equals: .rate)
-                    // Online search must remain available even when the source has no subtitle tracks.
-                    if model.player != nil {
-                        Menu {
-                            if model.audioOptions.count > 1 {
-                                Picker("音轨", selection: Binding(get: { model.selectedAudio }, set: { model.selectAudio($0) })) {
-                                    ForEach(model.audioOptions, id: \.self) { Text($0.displayName).tag(Optional($0)) }
-                                }
-                            }
-                            if !model.subtitleOptions.isEmpty || !model.externalSubtitles.isEmpty {
-                                Picker("字幕", selection: subtitleChoice) {
-                                    Text("关闭").tag(SubtitleChoice.off)
-                                    ForEach(model.subtitleOptions, id: \.self) { Text($0.displayName).tag(SubtitleChoice.embedded($0)) }
-                                    ForEach(Array(model.externalSubtitles.enumerated()), id: \.offset) { index, track in
-                                        Text(Self.subtitleName(track, index, failed: model.failedExternal.contains(index)))
-                                            .tag(SubtitleChoice.external(index))
-                                    }
-                                }
-                            }
-                            Button {
-                                hideTask?.cancel()
-                                subtitleSearch = VideoSubtitleSearchRequest(id: model.subtitleContextID)
-                            } label: {
-                                Label("搜索在线字幕", systemImage: "magnifyingglass")
-                            }
-                            .accessibilityIdentifier("player.tracks.online")
-                            Button {
-                                hideTask?.cancel()
-                                subtitleTiming = VideoSubtitleSearchRequest(id: model.subtitleContextID)
-                            } label: {
-                                Label("字幕时间偏移与文件", systemImage: "timer")
-                            }
-                            .accessibilityIdentifier("player.tracks.timing")
+                    if hasTrackOptions {
+                        Button {
+                            hideTask?.cancel()
+                            showingTracks = true
                         } label: {
                             Image(systemName: "captions.bubble").font(.title3)
                                 .frame(width: controlDiameter, height: controlDiameter)
                                 .contentShape(Rectangle())
                         }
+                        .accessibilityLabel("字幕与音轨")
                         .accessibilityIdentifier("player.tracks")
                         .accessibilityFocused($focusedControl, equals: .tracks)
+                        .popover(isPresented: $showingTracks, arrowEdge: .bottom) {
+                            trackOptions
+                                .presentationCompactAdaptation(.popover)
+                        }
                     }
                 }
                 .padding(.horizontal, 4)
@@ -1388,6 +1376,96 @@ struct VideoPlayerView: View {
             guard height > 0, abs(height - bottomBarHeight) > 0.5 else { return }
             bottomBarHeight = height
         }
+    }
+
+    private var trackOptions: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if model.audioOptions.count > 1 {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("音轨").font(.headline)
+                        ForEach(model.audioOptions, id: \.self) { option in
+                            trackOption(option.displayName, selected: model.selectedAudio == option) {
+                                model.selectAudio(option)
+                            }
+                        }
+                    }
+                }
+                if !model.subtitleOptions.isEmpty || !model.externalSubtitles.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("字幕").font(.headline)
+                        trackOption(String(localized: "关闭"), selected: subtitleChoice.wrappedValue == .off) {
+                            subtitleChoice.wrappedValue = .off
+                        }
+                        ForEach(model.subtitleOptions, id: \.self) { option in
+                            let choice = SubtitleChoice.embedded(option)
+                            trackOption(option.displayName, selected: subtitleChoice.wrappedValue == choice) {
+                                subtitleChoice.wrappedValue = choice
+                            }
+                        }
+                        ForEach(Array(model.externalSubtitles.enumerated()), id: \.offset) { index, track in
+                            let choice = SubtitleChoice.external(index)
+                            trackOption(Self.subtitleName(track, index, failed: model.failedExternal.contains(index)),
+                                        selected: subtitleChoice.wrappedValue == choice) {
+                                subtitleChoice.wrappedValue = choice
+                            }
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    trackAction("搜索在线字幕", systemImage: "magnifyingglass", sheet: .search)
+                        .accessibilityIdentifier("player.tracks.online")
+                    trackAction("字幕时间偏移与文件", systemImage: "timer", sheet: .timing)
+                        .accessibilityIdentifier("player.tracks.timing")
+                }
+            }
+            .padding()
+        }
+        .onDisappear {
+            // A sheet cannot be presented while the popover is still dismissing.
+            guard let sheet = pendingSubtitleSheet else { return }
+            pendingSubtitleSheet = nil
+            hideTask?.cancel()
+            let request = VideoSubtitleSearchRequest(id: model.subtitleContextID)
+            switch sheet {
+            case .search: subtitleSearch = request
+            case .timing: subtitleTiming = request
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationSizing(.fitted)
+        .frame(width: 260)
+        .frame(maxHeight: 320)
+        .accessibilityIdentifier("player.trackOptions")
+    }
+
+    private func trackAction(_ title: LocalizedStringKey, systemImage: String, sheet: PendingSubtitleSheet) -> some View {
+        Button {
+            pendingSubtitleSheet = sheet
+            showingTracks = false
+        } label: {
+            Label(title, systemImage: systemImage)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func trackOption(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            showingTracks = false
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// The progress the download queue shows for this episode, once it has a task.
@@ -1464,7 +1542,7 @@ struct VideoPlayerView: View {
     }
 
     private func refreshAutoHide() {
-        if !PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver) {
+        if showingTracks || !PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver) {
             hideTask?.cancel()
         } else if controlsVisible, model.isPlaying {
             scheduleHide()
@@ -1475,12 +1553,14 @@ struct VideoPlayerView: View {
     private func scheduleHide() {
         hideTask?.cancel()
         guard PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
-              streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil else { return }
+              streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil,
+              !showingTracks else { return }
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
                   model.isPlaying, scrub.target == nil,
-                  streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil else { return }
+                  streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil,
+                  !showingTracks else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
         }
     }
@@ -1607,6 +1687,8 @@ extension VideoPlayerView {
         return failed ? String(localized: "\(name)（加载失败）") : name
     }
 }
+
+private enum PendingSubtitleSheet { case search, timing }
 
 private struct VideoSubtitleSearchRequest: Identifiable {
     let id: UUID
