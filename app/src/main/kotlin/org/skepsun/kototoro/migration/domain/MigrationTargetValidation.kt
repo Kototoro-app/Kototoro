@@ -68,12 +68,15 @@ internal object MigrationTargetValidation {
      * Classifies a batch item by item. Conflicts reject only the candidates they involve:
      * duplicate targets reject every candidate sharing that target, a target that is another
      * original in the batch rejects only that candidate, and a target already used by a
-     * completed item rejects only the candidate trying to reuse it.
+     * completed item rejects only the candidate trying to reuse it. A non-null
+     * [completedTargetFailure] means a completed item's target cannot be determined, so every
+     * pending item without its own error is rejected with that reason.
      */
     fun validateBatch(
         candidates: List<MigrationBatchCandidate>,
         completedTargets: List<Content> = emptyList(),
         batchOrigins: List<Content> = candidates.mapNotNull { it.origin },
+        completedTargetFailure: String? = null,
     ): MigrationBatchValidation {
         val failures = LinkedHashMap<String, String>()
         val eligible = ArrayList<MigrationBatchCandidate>(candidates.size)
@@ -117,6 +120,11 @@ internal object MigrationTargetValidation {
             }
             if (completedTargets.any { isSameWork(it, target, allowCanonicalId = true) }) {
                 failures[candidate.id] = "A migration target was already used by a completed item"
+            }
+        }
+        if (completedTargetFailure != null) {
+            for (candidate in candidates) {
+                if (candidate.id !in failures) failures[candidate.id] = completedTargetFailure
             }
         }
         return MigrationBatchValidation(

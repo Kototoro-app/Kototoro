@@ -191,4 +191,33 @@ class MigrationTargetValidationTest {
         assertEquals(listOf("valid"), validation.accepted.map { it.id })
         assertEquals(setOf("conflict"), validation.failures.keys)
     }
+
+    @Test
+    fun undeterminedCompletedTargetRejectsAllPendingAndKeepsOwnErrors() {
+        val valid = MigrationTargetValidation.MigrationBatchCandidate(
+            "valid", work(1, Source("A", ContentType.MANGA)), work(10, Source("T", ContentType.MANGA)),
+        )
+        val ownFailure = MigrationTargetValidation.MigrationBatchCandidate(
+            "own-error", work(2, Source("B", ContentType.MANGA)), work(20, Source("U", ContentType.MANGA)),
+            failure = "The original work changed after this migration was queued",
+        )
+        val sameSource = MigrationTargetValidation.MigrationBatchCandidate(
+            "same-source", work(3, Source("C", ContentType.MANGA)), work(30, Source("C", ContentType.MANGA)),
+        )
+        val validation = MigrationTargetValidation.validateBatch(
+            candidates = listOf(valid, ownFailure, sameSource),
+            completedTargetFailure = "A completed migration item target could not be determined: boom",
+        )
+        assertTrue(validation.accepted.isEmpty())
+        assertEquals(setOf("valid", "own-error", "same-source"), validation.failures.keys)
+        assertEquals(
+            "A completed migration item target could not be determined: boom",
+            validation.failures["valid"],
+        )
+        assertEquals(
+            "The original work changed after this migration was queued",
+            validation.failures["own-error"],
+        )
+        assertTrue(validation.failures.getValue("same-source").contains("another source"))
+    }
 }

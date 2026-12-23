@@ -81,26 +81,56 @@ class MigrationBatchWorker @AssistedInject constructor(
                 }
                 val batchOrigins = ArrayList<Content>(pendingOrigins)
                 val completedTargets = ArrayList<Content>()
+                var completedTargetFailure: String? = null
                 // Include finished and previously failed items too: their origins and committed
                 // targets still protect the remaining items.
                 for (entry in items) {
                     if (entry.id in pendingIds) continue
-                    val item = runCatchingCancellable {
-                        batches.loadItem(entry.id) as? MigrationBatchItem.Migrate
-                    }.getOrNull() ?: continue
+                    val completed = entry.done.toInt() == ITEM_FINISHED
+                    val loaded = runCatchingCancellable { batches.loadItem(entry.id) }
+                    val item = loaded.getOrNull()
+                    if (item !is MigrationBatchItem.Migrate) {
+                        if (completed && completedTargetFailure == null) {
+                            val reason = loaded.exceptionOrNull()?.let {
+                                it.localizedMessage ?: it.javaClass.simpleName
+                            }
+                            completedTargetFailure = if (reason == null) {
+                                "A completed migration item target could not be determined"
+                            } else {
+                                "A completed migration item target could not be determined: $reason"
+                            }
+                        }
+                        continue
+                    }
                     runCatchingCancellable {
                         contentRepository.findContentById(item.originId, false)
                     }.getOrNull()?.let { batchOrigins += it }
-                    if (entry.done.toInt() == ITEM_FINISHED) {
-                        runCatchingCancellable {
-                            contentRepository.resolveStoredContent(item.target.toContent())
-                        }.getOrNull()?.let { completedTargets += it }
+                    if (!completed) continue
+                    val rawTargetResult = runCatchingCancellable { item.target.toContent() }
+                    val rawTarget = rawTargetResult.getOrNull()
+                    if (rawTarget == null) {
+                        if (completedTargetFailure == null) {
+                            val reason = rawTargetResult.exceptionOrNull()?.let {
+                                it.localizedMessage ?: it.javaClass.simpleName
+                            }
+                            completedTargetFailure = if (reason == null) {
+                                "A completed migration item target could not be determined"
+                            } else {
+                                "A completed migration item target could not be determined: $reason"
+                            }
+                        }
+                        continue
                     }
+                    val resolvedTarget = runCatchingCancellable {
+                        contentRepository.resolveStoredContent(rawTarget)
+                    }.getOrNull()
+                    completedTargets += resolvedTarget ?: rawTarget
                 }
                 val validation = MigrationTargetValidation.validateBatch(
                     candidates = candidates,
                     completedTargets = completedTargets,
                     batchOrigins = batchOrigins,
+                    completedTargetFailure = completedTargetFailure,
                 )
                 for ((entryId, message) in validation.failures) {
                     batches.checkpoint(entryId, error = message)
