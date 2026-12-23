@@ -171,7 +171,11 @@ import org.skepsun.kototoro.video.domain.SubtitleOrigin
 import org.skepsun.kototoro.video.domain.SubtitleSelectionExecutor
 import org.skepsun.kototoro.video.domain.SubtitleSelectionResult
 import org.skepsun.kototoro.video.domain.SubtitleSessionController
+import org.skepsun.kototoro.video.domain.SubtitleTraits
 import org.skepsun.kototoro.video.domain.buildSubtitleDisplayNames
+import org.skepsun.kototoro.video.domain.findLateSubtitle
+import org.skepsun.kototoro.video.domain.findPreferredSubtitle
+import org.skepsun.kototoro.video.domain.keepsReloadedSubtitle
 import org.skepsun.kototoro.video.domain.resolveSubtitleLineByUniqueHost
 import org.skepsun.kototoro.video.domain.mergeLocalSubtitleTracks
 import org.skepsun.kototoro.video.domain.toCloudstreamPlaybackSubtitle
@@ -435,6 +439,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var pendingExternalSubtitles: List<PlaybackSubtitle> = emptyList()
     private var activePlaybackSubtitles: List<PlaybackSubtitle> = emptyList()
     private val failedExternalSubtitleIds = HashSet<String>()
+    /** Set once the loaded media got its automatic subtitle choice; late subtitles wait for it. */
+    private var initialSubtitleSelectionDone = false
+    private var initialTrackSelectionRunnable: Runnable? = null
+    /** Loading a late subtitle re-prepares the video, so it happens by itself at most once per stream. */
+    private var lateSubtitleAutoSelectAllowed = true
     private var pendingExternalAudio: List<eu.kanade.tachiyomi.animesource.model.Track> = emptyList()
     private lateinit var subtitleSessionController: SubtitleSessionController
     private var pendingSubtitleReload: PendingSubtitleReload? = null
@@ -668,10 +677,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 autoNextTriggered = false
                 applySuperResolutionFromSettings()
                 danmakuController.start()
-                playerRoot.postDelayed({
-                    finishPendingSubtitleReload()
-                    autoSelectTracksByLanguage()
-                }, 250L)
+                scheduleInitialTrackSelection()
                 syncComposeControlState()
                 updateVideoDiscordRpc()
                 scheduleCloudstreamPlaybackHealthCheck()
@@ -2519,6 +2525,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         hostedStream: AniyomiHostedStream?,
     ) {
         hideSeekFeedback()
+        cancelInitialTrackSelection()
         externalTrackLoadingJob?.cancel()
         playbackHealthCheckGeneration++
         if (isTorrent) {
@@ -2529,10 +2536,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (currentMediaUrl != url) {
             abortLocalSubtitleRequestForMediaChange()
             torrentStreamService.release(currentMediaUrl)
-            failedExternalSubtitleIds.clear()
+            resetSubtitleLoadState()
         }
+        // This retry drops the subtitles on purpose, only the viewer may bring them back.
+        if (!attachExternalSubtitles) lateSubtitleAutoSelectAllowed = false
         hasRestoredProgress = false
         hasCurrentMediaLoaded = false
+        initialSubtitleSelectionDone = false
         currentMediaUrl = url
         if (source is CloudstreamSource) failedCloudstreamMirrors.remove(url)
         currentVideoSource = source
@@ -2647,7 +2657,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 track
             }
         }
-        activePlaybackSubtitles = if (attachExternalSubtitles) selectedSubtitles else emptyList()
+        // Failed subtitles stay listed so the viewer can retry them, but do not delay this load again.
+        activePlaybackSubtitles = if (attachExternalSubtitles) {
+            selectedSubtitles.filter { it.id !in failedExternalSubtitleIds }
+        } else {
+            emptyList()
+        }
         if (::subtitleSessionController.isInitialized) {
             subtitleSessionController.setActivePlaybackLine(url)
             subtitleSessionController.updateExternalTracks(
@@ -3084,6 +3099,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         currentVideoSource = source
         availableVideos = emptyList()
+        resetSubtitleLoadState()
         failedCloudstreamMirrors.clear()
         cloudstreamPlaybackLinks.clear()
         currentVideoIndex = 0
@@ -3214,6 +3230,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     updatedVideos.forEach { videosByUrl[it.videoUrl] = it }
                     updateExternalSubtitleCatalog(subtitlesByUrl.values.toList())
                     refreshVideos()
+                    autoSelectLateSubtitle()
                 }
             }
         }
@@ -4155,9 +4172,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (track.origin == SubtitleOrigin.EMBEDDED || track.uri == null) {
             return SubtitleSelectionResult.Failed("Subtitle track is not available in the current media")
         }
-        if (track.id in failedExternalSubtitleIds) {
-            return SubtitleSelectionResult.Failed(getString(R.string.video_subtitle_load_failed))
-        }
+        // Picking a subtitle that failed earlier is a retry: the failure may have been a passing network error.
+        failedExternalSubtitleIds.remove(track.id)
         val existingReload = pendingSubtitleReload
         if (existingReload?.trackId == track.id) return existingReload.completion.await()
         val mediaUrl = currentMediaUrl
@@ -4176,7 +4192,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             completion = completion,
         )
         pendingExternalSubtitles = subtitleSessionController.state.value.tracks
-            .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id !in failedExternalSubtitleIds }
+            .filter { it.origin != SubtitleOrigin.EMBEDDED }
         startPlayback(
             url = mediaUrl,
             source = currentVideoSource,
@@ -4190,9 +4206,33 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         return SubtitleSelectionResult.Failed("Timed out while reloading subtitle")
     }
 
-    private fun finishPendingSubtitleReload() {
-        val pending = pendingSubtitleReload ?: return
-        val player = videoPlayer ?: return
+    /** Selects tracks shortly after the media is loaded, unless another load or the end of the screen comes first. */
+    private fun scheduleInitialTrackSelection() {
+        cancelInitialTrackSelection()
+        val generation = playbackRequestGeneration
+        val runnable = Runnable {
+            initialTrackSelectionRunnable = null
+            if (generation != playbackRequestGeneration || !hasCurrentMediaLoaded || isFinishing || isDestroyed) {
+                return@Runnable
+            }
+            val reloadedId = finishPendingSubtitleReload()
+            autoSelectTracksByLanguage(reloadedSubtitleId = reloadedId)
+            initialSubtitleSelectionDone = true
+            autoSelectLateSubtitle()
+        }
+        initialTrackSelectionRunnable = runnable
+        playerRoot.postDelayed(runnable, 250L)
+    }
+
+    private fun cancelInitialTrackSelection() {
+        initialTrackSelectionRunnable?.let(playerRoot::removeCallbacks)
+        initialTrackSelectionRunnable = null
+    }
+
+    /** Returns the ID of the reloaded subtitle when it was applied, or null when there was none to apply. */
+    private fun finishPendingSubtitleReload(): String? {
+        val pending = pendingSubtitleReload ?: return null
+        val player = videoPlayer ?: return null
         val target = player.getSubtitleTracks().firstOrNull { it.id == pending.trackId }
         if (target == null) {
             pending.completion.complete(SubtitleSelectionResult.Failed("Reloaded subtitle track was not found"))
@@ -4207,6 +4247,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             pending.completion.complete(SubtitleSelectionResult.Selected)
         }
         pendingSubtitleReload = null
+        return target?.id
     }
 
     private fun pollSubtitleText() {
@@ -4248,41 +4289,38 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     /**
      * Auto-select subtitle and audio tracks matching the system language.
-     * Called after file is loaded and tracks are available.
+     * Called after file is loaded and tracks are available. A subtitle that was just reloaded
+     * ([reloadedSubtitleId]) stays selected unless the user has chosen otherwise meanwhile.
      */
-    private fun autoSelectTracksByLanguage() {
+    private fun autoSelectTracksByLanguage(reloadedSubtitleId: String? = null) {
         val player = videoPlayer ?: return
         val manualSelection = userManualSubtitleSelection
         Log.d("VideoPlayerActivity", "autoSelectTracksByLanguage: manualSelection=$manualSelection")
 
         // Auto-select subtitle track: prefer user's manual selection, fall back to system language
         val subTracks = player.getSubtitleTracks()
-        if (subTracks.isNotEmpty()) {
+        val keepReloaded = keepsReloadedSubtitle(
+            reloadedId = reloadedSubtitleId,
+            turnedOff = manualSelection is ManualSubtitleSelection.Off,
+            manualId = manualSelection.traits()?.id,
+            availableIds = subTracks.mapTo(HashSet()) { it.id },
+        )
+        if (subTracks.isNotEmpty() && !keepReloaded) {
             when (manualSelection) {
                 is ManualSubtitleSelection.Off -> {
                     // User explicitly turned off subtitles
                     player.setSubtitleTrack(null)
                     Log.d("VideoPlayerActivity", "Restored manual selection: subtitles off")
                 }
-                is ManualSubtitleSelection.Track -> {
-                    // Prefer exact stable track ID match after reload, then fall back to language or title.
-                    val match = manualSelection.id?.let { savedId ->
-                        subTracks.find { it.id == savedId }
-                    } ?: subTracks.find { track ->
-                        (!manualSelection.language.isNullOrBlank() && track.language?.equals(manualSelection.language, ignoreCase = true) == true) ||
-                        (!manualSelection.title.isNullOrBlank() && track.title?.equals(manualSelection.title, ignoreCase = true) == true)
-                    }
+                else -> {
+                    val match = subTracks.findPreferredSubtitle(
+                        preferred = manualSelection.traits(),
+                        systemLanguage = java.util.Locale.getDefault().language,
+                    ) { SubtitleTraits(it.id, it.language, it.title) }
                     if (match != null && !match.isSelected) {
                         player.setSubtitleTrack(match.id)
-                        Log.d("VideoPlayerActivity", "Restored manual subtitle: ${match.displayName()}")
-                    } else if (match == null) {
-                        // Manual selection not available in new file, fall back to system language
-                        autoSelectSubtitleBySystemLanguage(subTracks)
+                        Log.d("VideoPlayerActivity", "Auto-selected subtitle: ${match.displayName()}")
                     }
-                }
-                null -> {
-                    // No manual selection yet, use system language
-                    autoSelectSubtitleBySystemLanguage(subTracks)
                 }
             }
         }
@@ -4307,15 +4345,33 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
-    private fun autoSelectSubtitleBySystemLanguage(subTracks: List<VideoPlayerEngine.TrackInfo>) {
-        val systemLang = java.util.Locale.getDefault().language
-        val player = videoPlayer ?: return
-        val match = subTracks.find { it.language?.startsWith(systemLang, ignoreCase = true) == true }
-        if (match != null && !match.isSelected) {
-            player.setSubtitleTrack(match.id)
-            Log.d("VideoPlayerActivity", "Auto-selected subtitle by system lang: ${match.displayName()}")
-        }
+    /** Applies the automatic choice to a subtitle that arrived after the media was loaded without it. */
+    private fun autoSelectLateSubtitle() {
+        if (!::subtitleSessionController.isInitialized) return
+        if (!initialSubtitleSelectionDone || !lateSubtitleAutoSelectAllowed || localSubtitleState.inFlight) return
+        val manualSelection = userManualSubtitleSelection
+        if (manualSelection is ManualSubtitleSelection.Off) return
+        val track = findLateSubtitle(
+            state = subtitleSessionController.state.value,
+            loadedIds = activePlaybackSubtitles.mapTo(HashSet(), PlaybackSubtitle::id),
+            failedIds = failedExternalSubtitleIds,
+            preferred = manualSelection.traits(),
+            systemLanguage = java.util.Locale.getDefault().language,
+        ) ?: return
+        lateSubtitleAutoSelectAllowed = false
+        Log.d("VideoPlayerActivity", "Loading late subtitle: ${track.label}")
+        lifecycleScope.launch { subtitleSessionController.select(track.id) }
     }
+
+    private fun resetSubtitleLoadState() {
+        failedExternalSubtitleIds.clear()
+        // The next episode's subtitles can arrive while the previous video is still loaded.
+        initialSubtitleSelectionDone = false
+        lateSubtitleAutoSelectAllowed = true
+    }
+
+    private fun ManualSubtitleSelection?.traits(): SubtitleTraits? =
+        (this as? ManualSubtitleSelection.Track)?.let { SubtitleTraits(it.id, it.language, it.title) }
 
     private sealed class ManualSubtitleSelection {
         data object Off : ManualSubtitleSelection()
@@ -5156,6 +5212,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         externalTrackLoadingJob = null
         torrentResolutionJob?.cancel()
         torrentResolutionJob = null
+        cancelInitialTrackSelection()
         playerRoot.removeCallbacks(hideUiRunnable)
         playerRoot.removeCallbacks(progressUpdateRunnable)
         playerRoot.removeCallbacks(controllerProgressRunnable)
@@ -5249,6 +5306,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             return
         }
         val resumeMs = videoPlayer?.positionMs ?: 0L
+        // Starting playback consumes the pending subtitles, so hand the current ones over again.
+        if (::subtitleSessionController.isInitialized) {
+            pendingExternalSubtitles = subtitleSessionController.state.value.tracks
+                .filter { it.origin != SubtitleOrigin.EMBEDDED }
+        }
+        resetSubtitleLoadState()
         startPlayback(
             url = url,
             source = currentVideoSource,
