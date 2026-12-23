@@ -8,10 +8,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.boundsInRoot
@@ -35,8 +37,12 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.dev.IdleProbeActivity
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
+import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassPrefs
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
+import org.skepsun.kototoro.core.ui.glass.SharedLiquidGlassSurface
+import org.skepsun.kototoro.core.ui.glass.emptyGlassTuningState
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.list.ui.model.ContentGridModel
@@ -45,9 +51,53 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.main.ui.compose.ContentSelectionTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.GlassSelectionChrome
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class GlassSelectionChromeTest {
+    @Test
+    fun liveLensFollowsSelectionPillFromRoundToPinchedAndBack() {
+        class Frame(val width: Int, val pinched: Boolean = false) {
+            val drawn = CountDownLatch(1)
+        }
+
+        // Stretch after the first draw so the lens is observing a measured round outline before the pinch.
+        val frames = listOf(Frame(90), Frame(180), Frame(180, pinched = true), Frame(180))
+        var current by mutableStateOf(frames.first())
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val intent = Intent(instrumentation.targetContext, IdleProbeActivity::class.java)
+            .putExtra("scene_recovery", true)
+        ActivityScenario.launch<IdleProbeActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    val backdrop = rememberLayerBackdrop()
+                    Box(Modifier.fillMaxSize().layerBackdrop(backdrop))
+                    val frame = current
+                    SharedLiquidGlassSurface(
+                        backdrop = backdrop,
+                        tuning = remember { emptyGlassTuningState() },
+                        style = GlassDefaults.topBarChromeStyle(),
+                        componentRole = GlassComponentRole.PillControl,
+                        shape = if (frame.pinched) {
+                            PinchedCapsule(selectionPillFrame(.5f, merging = false), mirrored = false)
+                        } else CircleShape,
+                        lensEnabled = !frame.pinched,
+                        pressFeedbackEnabled = false,
+                        modifier = Modifier.size(frame.width.dp, 48.dp).drawWithContent {
+                            drawContent()
+                            frame.drawn.countDown()
+                        },
+                    ) { }
+                }
+            }
+            frames.forEachIndexed { index, frame ->
+                instrumentation.runOnMainSync { current = frame }
+                assertTrue("Pill frame $index was not drawn", frame.drawn.await(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
     @Test
     fun catalogueKeepsReviewAccessibleAndNewCardsStartSelected() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

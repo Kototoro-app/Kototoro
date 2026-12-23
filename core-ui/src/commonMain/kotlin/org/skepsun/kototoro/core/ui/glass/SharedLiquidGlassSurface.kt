@@ -76,7 +76,6 @@ fun SharedLiquidGlassSurface(
     exportedBackdrop: LayerBackdrop? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val lensShape = (shape as? CachedGlassShape)?.original ?: shape
     // Backdrop sets its clip in the placement layer, which only follows a morphing shape through a state read.
     val currentShape by rememberUpdatedState(shape)
     val tuningScope = GlassTuningScope.fromRole(componentRole)
@@ -151,10 +150,9 @@ fun SharedLiquidGlassSurface(
                     exportedBackdrop = exportedBackdrop,
                     shape = { currentShape },
                     effects = {
-                        // lens() requires a CornerBasedShape or the kyant
-                        // RoundedRectangularShape; guard so callers passing a
-                        // plain RectangleShape (edge-to-edge top chrome) degrade
-                        // to blur instead of crashing during composition.
+                        // A shape change can invalidate the previous effect before Compose replaces it.
+                        // Check the same live, unwrapped outline that Backdrop's lens() will read.
+                        val lensShape = this.shape
                         val press = resolveGlassPressProgress(pressFeedbackEnabled, pressProgress.value)
                         val lensParams = if (
                             lensShape is CornerBasedShape || lensShape is RoundedRectangularShape ||
@@ -247,10 +245,11 @@ fun SharedLiquidGlassSurface(
                         // 0 = Default specular (static angle, see GlassStaticHighlightAngleDeg),
                         // 1 = Ambient (even edge glow — BiliTV / BiliPai look),
                         // 2 = Plain (uniform tint without a shader).
+                        val rimShape = currentShape
                         val edgeStyle = resolveGlassHighlightStyle(
                             tuning.value(tuningScope, GlassTuningParam.HIGHLIGHT_STYLE).toInt(),
                             angle = GlassStaticHighlightAngleDeg,
-                        ).let { if (lensShape is LiquidPillsShape) LiquidRimStyle(it, lensShape) else it }
+                        ).let { if (rimShape is LiquidPillsShape) LiquidRimStyle(it, rimShape) else it }
                         when {
                             pressRimOn -> Highlight(
                                 style = edgeStyle,
