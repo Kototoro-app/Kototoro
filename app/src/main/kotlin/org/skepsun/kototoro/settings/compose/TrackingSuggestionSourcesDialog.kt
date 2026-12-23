@@ -80,6 +80,10 @@ internal fun trackingSuggestionBatchSourceNames(
     return affected.map { if (nameCounts[it.title] == 1) it.title else it.label }
 }
 
+/** This full-screen modal is its own page, not a translucent surface over page artwork. */
+internal fun trackingSuggestionDialogContainerColor(surface: Color): Color =
+    surface.copy(alpha = 1f)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TrackingSuggestionSourcesDialog(
@@ -109,7 +113,12 @@ internal fun TrackingSuggestionSourcesDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         TrackingSourceWindowStyle()
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = trackingSuggestionDialogContainerColor(colors.surface),
+            contentColor = colors.onSurface,
+        ) {
             Column(
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing)
