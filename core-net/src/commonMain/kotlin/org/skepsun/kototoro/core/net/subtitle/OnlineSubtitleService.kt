@@ -68,12 +68,16 @@ class OnlineSubtitleService(
     }
 
     /** Download into bytes first. Platform players consume a local file, never the provider's URL or credentials. */
-    suspend fun download(candidate: SubtitleCandidate): SubtitleAsset {
+    suspend fun download(candidate: SubtitleCandidate): SubtitleAsset =
+        normalizeSubtitleAsset(downloadRaw(candidate), languageHint = candidate.language)
+
+    /** Bounded transient bytes for an in-memory encoding retry; never attach or cache before validation. */
+    suspend fun downloadRaw(candidate: SubtitleCandidate): SubtitleAsset {
         val provider = providers.firstOrNull { it.id == candidate.provider }
             ?: throw SubtitleProviderException(SubtitleProviderFailure.AUTHENTICATION)
         return try {
             withTimeoutOrNull(providerTimeoutMs) {
-                validateOnlineSubtitleAsset(provider.download(candidate))
+                provider.download(candidate).also { checkSubtitleAssetSize(it.bytes) }
             } ?: throw SubtitleProviderException(SubtitleProviderFailure.NETWORK)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -116,54 +120,7 @@ private fun SubtitleSearchQuery.matches(candidate: SubtitleCandidate): Boolean {
 }
 
 /** Only validated, plain text subtitle formats enter the platform's controlled cache. */
-fun validateOnlineSubtitleAsset(asset: SubtitleAsset): SubtitleAsset {
-    if (asset.bytes.isEmpty()) throw SubtitleProviderException(SubtitleProviderFailure.INVALID_RESPONSE)
-    if (asset.bytes.size > MAX_ONLINE_SUBTITLE_BYTES) throw SubtitleProviderException(SubtitleProviderFailure.OVERSIZE)
-    val bytes = asset.bytes
-    // BOM-labelled UTF-16 arrives often in Subtitle languages; convert to UTF-8. Other legacy encodings
-    // must be decoded explicitly in a later stage, never treated as successful replacement characters.
-    val text = try {
-        if (bytes.size >= 2 && (
-                bytes[0] == 0xff.toByte() && bytes[1] == 0xfe.toByte() ||
-                    bytes[0] == 0xfe.toByte() && bytes[1] == 0xff.toByte()
-                )
-        ) {
-            if (bytes.size % 2 != 0) throw IllegalArgumentException()
-            val littleEndian = bytes[0] == 0xff.toByte()
-            buildString((bytes.size - 2) / 2) {
-                for (i in 2 until bytes.size step 2) {
-                    val first = bytes[i].toInt() and 255
-                    val second = bytes[i + 1].toInt() and 255
-                    append((if (littleEndian) first or (second shl 8) else (first shl 8) or second).toChar())
-                }
-            }
-        } else {
-            bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
-        }
-    } catch (_: Exception) {
-        throw SubtitleProviderException(SubtitleProviderFailure.UNSUPPORTED)
-    }
-    if ('\u0000' in text) throw SubtitleProviderException(SubtitleProviderFailure.UNSUPPORTED)
-    val normalized = try {
-        text.encodeToByteArray(throwOnInvalidSequence = true)
-    } catch (_: Exception) {
-        throw SubtitleProviderException(SubtitleProviderFailure.UNSUPPORTED)
-    }
-    if (normalized.size > MAX_ONLINE_SUBTITLE_BYTES) throw SubtitleProviderException(SubtitleProviderFailure.OVERSIZE)
-    val isVtt = text.lineSequence().firstOrNull()?.let {
-        it == "WEBVTT" || it.startsWith("WEBVTT ") || it.startsWith("WEBVTT\t")
-    } == true
-    val extension = when {
-        isVtt && hasTimedCue(text, true) -> "vtt"
-        !isVtt && hasTimedCue(text, false) -> "srt"
-        else -> throw SubtitleProviderException(SubtitleProviderFailure.UNSUPPORTED)
-    }
-    val label = asset.fileName.substringAfterLast('/').substringAfterLast('\\')
-        .substringBeforeLast('.')
-        .map { ch -> if (ch.isLetterOrDigit() || ch in " ._()-") ch else '_' }
-        .joinToString("").trim().trim('.').take(100).trim().ifBlank { "Subtitle" }
-    return SubtitleAsset("$label.$extension", normalized)
-}
+fun validateOnlineSubtitleAsset(asset: SubtitleAsset): SubtitleAsset = normalizeSubtitleAsset(asset)
 
 /** Content-addressed, filesystem-safe cache key; never includes provider IDs, signed URLs, or credentials. */
 fun subtitleAssetCacheKey(asset: SubtitleAsset): String {
@@ -178,49 +135,3 @@ fun subtitleAssetCacheKey(asset: SubtitleAsset): String {
 }
 
 const val MAX_ONLINE_SUBTITLE_BYTES = 8 * 1024 * 1024
-private val srtTimeline = Regex("""^([0-9]{1,6}:[0-9]{2}:[0-9]{2},[0-9]{3})[ \t]+-->[ \t]+([0-9]{1,6}:[0-9]{2}:[0-9]{2},[0-9]{3})[ \t]*$""")
-private val vttTimeline = Regex("""^((?:[0-9]{1,6}:)?[0-9]{2}:[0-9]{2}\.[0-9]{3})[ \t]+-->[ \t]+((?:[0-9]{1,6}:)?[0-9]{2}:[0-9]{2}\.[0-9]{3})(?:[ \t]+[^\r\n]+)?$""")
-
-/** Require at least one real, nonempty cue. This is format validation, not a complete subtitle parser. */
-private fun hasTimedCue(text: String, vtt: Boolean): Boolean {
-    val timeline = if (vtt) vttTimeline else srtTimeline
-    var preceding = ""
-    var timed = false
-    var inVttMetadataBlock = false
-    for (line in text.lineSequence()) {
-        val current = line.trim()
-        if (current.isEmpty()) {
-            timed = false
-            inVttMetadataBlock = false
-        } else if (vtt && (current == "NOTE" || current.startsWith("NOTE ") || current == "STYLE" || current == "REGION")) {
-            inVttMetadataBlock = true
-            timed = false
-        } else if (!inVttMetadataBlock) {
-            val match = timeline.matchEntire(current)
-            if (match != null) {
-                val start = cueTimestampMillis(match.groupValues[1])
-                val end = cueTimestampMillis(match.groupValues[2])
-                timed = (vtt || preceding.matches(Regex("[0-9]+"))) && start != null && end != null && end > start
-            } else if (timed && "-->" !in current) {
-                return true
-            } else {
-                timed = false
-            }
-        }
-        preceding = current
-    }
-    return false
-}
-
-private fun cueTimestampMillis(value: String): Long? {
-    val fields = value.replace(',', '.').split(':')
-    if (fields.size !in 2..3) return null
-    val hours = if (fields.size == 3) fields[0].toLongOrNull() ?: return null else 0L
-    val minutes = fields[fields.size - 2].toLongOrNull() ?: return null
-    val secondsAndMs = fields.last().split('.')
-    if (secondsAndMs.size != 2) return null
-    val seconds = secondsAndMs[0].toLongOrNull() ?: return null
-    val ms = secondsAndMs[1].toLongOrNull() ?: return null
-    if (minutes !in 0..59 || seconds !in 0..59 || ms !in 0..999) return null
-    return ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
-}

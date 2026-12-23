@@ -43,6 +43,7 @@ import org.skepsun.kototoro.core.model.isUnresolved
 import org.skepsun.kototoro.core.ui.compose.currentSourceOriginNames
 import org.skepsun.kototoro.core.ui.compose.rememberResolvedContentSource
 import org.skepsun.kototoro.migration.domain.CrossSourceFavourite
+import org.skepsun.kototoro.migration.domain.DuplicateMatcher
 import org.skepsun.kototoro.migration.ui.rememberCoverRequest
 import org.skepsun.kototoro.parsers.model.Content
 
@@ -69,8 +70,12 @@ fun DuplicateFavouriteSheet(
     val context = LocalContext.current
     LaunchedEffect(viewModel.onSwitched) {
         viewModel.onSwitched.collect { event ->
-            event?.consume {
-                Toast.makeText(context, R.string.migration_completed, Toast.LENGTH_SHORT).show()
+            event?.consume { followUpFailed ->
+                Toast.makeText(
+                    context,
+                    if (followUpFailed) R.string.migration_follow_up_failed else R.string.migration_completed,
+                    Toast.LENGTH_SHORT,
+                ).show()
                 onDismiss()
             }
         }
@@ -90,10 +95,15 @@ fun DuplicateFavouriteSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(duplicates, key = { it.row.id }) { entry ->
+                    val canSwitch = DuplicateMatcher.canSwitchSource(entry.row, content.source.name)
                     DuplicateCard(
                         entry = entry,
                         onOpen = { onOpen(entry.row.id) },
-                        onSwitch = { viewModel.switchSource(entry.row, content) },
+                        onSwitch = if (canSwitch) {
+                            { viewModel.switchSource(entry.row, content) }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -115,7 +125,7 @@ fun DuplicateFavouriteSheet(
 }
 
 @Composable
-private fun DuplicateCard(entry: DuplicateEntry, onOpen: () -> Unit, onSwitch: () -> Unit) {
+private fun DuplicateCard(entry: DuplicateEntry, onOpen: () -> Unit, onSwitch: (() -> Unit)?) {
     val row = entry.row
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -164,13 +174,15 @@ private fun DuplicateCard(entry: DuplicateEntry, onOpen: () -> Unit, onSwitch: (
             if (percent > 0f) {
                 LinearProgressIndicator(progress = { percent }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }
-            if (entry.sourceBroken) {
-                Button(onClick = onSwitch, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.duplicate_switch_source), style = MaterialTheme.typography.labelSmall)
-                }
-            } else {
-                OutlinedButton(onClick = onSwitch, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.duplicate_switch_source), style = MaterialTheme.typography.labelSmall)
+            if (onSwitch != null) {
+                if (entry.sourceBroken) {
+                    Button(onClick = onSwitch, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.duplicate_switch_source), style = MaterialTheme.typography.labelSmall)
+                    }
+                } else {
+                    OutlinedButton(onClick = onSwitch, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.duplicate_switch_source), style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }

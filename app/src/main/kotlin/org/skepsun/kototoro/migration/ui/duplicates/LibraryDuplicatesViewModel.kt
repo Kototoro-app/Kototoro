@@ -41,6 +41,8 @@ data class LibraryDuplicatesState(
     val batchBlocked: Boolean = false,
     val batchProgress: Pair<Int, Int>? = null,
     val mergedCount: Int = 0,
+    /** Completed merges whose tracking or update refresh failed; they still count as merged. */
+    val followUpWarnings: Int = 0,
     val confirmMergeAll: Boolean = false,
     val fuzzy: Boolean = false,
     /** Minimum title similarity for fuzzy matching, 0.5…0.95. */
@@ -96,7 +98,12 @@ class LibraryDuplicatesViewModel @Inject constructor(
                     }
                     activeMergeId = null
                     _state.update { state ->
-                        state.copy(mergedCount = state.mergedCount + outcomes.count { it.done.toInt() == ITEM_FINISHED })
+                        state.copy(
+                            mergedCount = state.mergedCount + outcomes.count { it.done.toInt() == ITEM_FINISHED },
+                            followUpWarnings = state.followUpWarnings + outcomes.count {
+                                it.done.toInt() == ITEM_FINISHED && it.error != null
+                            },
+                        )
                     }
                     search(unfinished)
                 }
@@ -171,7 +178,7 @@ class LibraryDuplicatesViewModel @Inject constructor(
     fun mergeAll() {
         if (isBusy()) return
         val groups = _state.value.groups
-        _state.update { it.copy(confirmMergeAll = false) }
+        _state.update { it.copy(confirmMergeAll = false, followUpWarnings = 0) }
         queueJob = launchJob(Dispatchers.Default) {
             batches.enqueue(MigrationBatchKind.DUPLICATES, groups.map { ui ->
                 val entries = ui.group.entries.map { it.row }

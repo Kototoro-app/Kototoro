@@ -36,6 +36,8 @@ import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.parsers.model.Content
 import javax.inject.Inject
 
+data class MigrationOutcome(val content: Content, val followUpFailed: Boolean)
+
 @HiltViewModel
 class AlternativesViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -66,7 +68,7 @@ class AlternativesViewModel @Inject constructor(
     private var migrationJob: Job? = null
     private var searchJob: Job? = null
 
-    val onMigrated = MutableEventFlow<Content>()
+    val onMigrated = MutableEventFlow<MigrationOutcome>()
 
     val list: StateFlow<List<ListModel>> = combine(
         results,
@@ -140,8 +142,11 @@ class AlternativesViewModel @Inject constructor(
             return
         }
         migrationJob = launchLoadingJob(Dispatchers.Default) {
-            migrateUseCase(manga, target)
-            onMigrated.call(target)
+            var followUpFailed = false
+            val stored = migrateUseCase(manga, target, allowEmptySource = true, onPostCommitError = {
+                followUpFailed = true
+            })
+            onMigrated.call(MigrationOutcome(stored, followUpFailed))
         }
     }
     fun setPinnedOnly(pinnedOnly: Boolean) {

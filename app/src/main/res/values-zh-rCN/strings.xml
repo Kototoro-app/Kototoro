@@ -4091,6 +4091,8 @@
     <string name="migration_migrating">正在换源…</string>
     <string name="migration_run_in_background">在后台继续</string>
     <string name="migration_result">完成：成功 %1$d，失败 %2$d</string>
+    <string name="migration_follow_up_warning">%1$d 项本地迁移已完成，但追踪服务或更新刷新失败。无需重新迁移。</string>
+    <string name="migration_follow_up_failed">迁移已完成，但追踪服务或更新刷新失败，无需重新迁移。</string>
     <string name="migration_exit_title">放弃这次换源？</string>
     <string name="migration_exit_message">匹配结果将会丢失。</string>
     <string name="migration_abandon">放弃</string>
@@ -5080,4 +5082,16 @@
     <string name="tracker_title_native">原文</string>
     <string name="tracker_title_romaji">罗马字</string>
     <string name="tracker_title_zh">中文</string>
+    <string name="video_subtitle_encoding_title">字幕编码</string>
+    <string name="video_subtitle_encoding_hint">无法自动确定字幕编码。请选择原始编码重试，无需重新下载。</string>
+    <string name="video_subtitle_timing">字幕时间偏移</string>
+    <string name="video_subtitle_timing_hint">正值延后字幕，负值提前字幕。</string>
+    <string name="video_subtitle_timing_external_only">适用于已导入或下载的字幕文件。</string>
+    <string name="video_subtitle_timing_earlier">提前</string>
+    <string name="video_subtitle_timing_later">延后</string>
+    <string name="video_subtitle_timing_reset">重置</string>
+    <string name="video_subtitle_save_original">保存原始字幕</string>
+    <string name="video_subtitle_save_adjusted">保存调整后的字幕</string>
+    <string name="video_subtitle_online_failure_encoding_required">无法确定字幕编码</string>
+    <string name="video_subtitle_timing_failed">无法调整字幕时间</string>
 </resources>

@@ -4361,6 +4361,8 @@
     <string name="migration_migrating">Migrating…</string>
     <string name="migration_run_in_background">Continue in background</string>
     <string name="migration_result">Done: %1$d succeeded, %2$d failed</string>
+    <string name="migration_follow_up_warning">%1$d local migrations completed, but their tracking or update refresh failed. Do not repeat the migration.</string>
+    <string name="migration_follow_up_failed">Migration completed, but the tracking service or update refresh failed. No need to migrate again.</string>
     <string name="migration_exit_title">Abandon this migration?</string>
     <string name="migration_exit_message">Matching results will be lost.</string>
     <string name="migration_abandon">Abandon</string>
@@ -5186,4 +5188,16 @@
     <string name="tracker_title_native">Original title</string>
     <string name="tracker_title_romaji">Romaji</string>
     <string name="tracker_title_zh">Chinese</string>
+    <string name="video_subtitle_encoding_title">Subtitle encoding</string>
+    <string name="video_subtitle_encoding_hint">Automatic decoding could not identify the encoding. Choose the original encoding and retry without downloading again.</string>
+    <string name="video_subtitle_timing">Subtitle timing</string>
+    <string name="video_subtitle_timing_hint">Positive delays subtitles; negative makes them earlier.</string>
+    <string name="video_subtitle_timing_external_only">Available for imported or downloaded subtitle files.</string>
+    <string name="video_subtitle_timing_earlier">Earlier</string>
+    <string name="video_subtitle_timing_later">Later</string>
+    <string name="video_subtitle_timing_reset">Reset</string>
+    <string name="video_subtitle_save_original">Save original</string>
+    <string name="video_subtitle_save_adjusted">Save adjusted</string>
+    <string name="video_subtitle_online_failure_encoding_required">Subtitle encoding could not be determined</string>
+    <string name="video_subtitle_timing_failed">Could not adjust subtitle timing</string>
 </resources>

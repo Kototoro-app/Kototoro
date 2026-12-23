@@ -16,6 +16,7 @@ import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.util.ext.concat
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import java.util.concurrent.TimeUnit
@@ -29,13 +30,13 @@ class AutoFixUseCase @Inject constructor(
     private val mangaDataRepository: ContentDataRepository,
 ) {
 
-    suspend operator fun invoke(mangaId: Long): Pair<Content, Content?> {
+    suspend operator fun invoke(mangaId: Long): Outcome {
         val seed = checkNotNull(
             mangaDataRepository.findPreferredLocalContentById(mangaId, withChapters = true)
                 ?: mangaDataRepository.findContentById(mangaId, withChapters = true),
         ) { "Content $mangaId not found" }.getDetailsSafe()
         if (seed.isHealthy()) {
-            return seed to null // no fix required
+            return Outcome(seed, null, followUpFailed = false) // no fix required
         }
         val replacement = alternativesUseCase(seed, throughDisabledSources = false)
             .concat(alternativesUseCase(seed, throughDisabledSources = true))
@@ -47,9 +48,17 @@ class AutoFixUseCase @Inject constructor(
                     best
                 }
             }.selectLastWithTimeout(4, 40, TimeUnit.SECONDS)
-        migrateUseCase(seed, replacement ?: throw NoAlternativesException(ParcelableContent(seed)))
-        return seed to replacement
+        var followUpFailed = false
+        val stored = migrateUseCase(
+            seed,
+            replacement ?: throw NoAlternativesException(ParcelableContent(seed)),
+            onPostCommitError = { followUpFailed = true },
+        )
+        return Outcome(seed, stored, followUpFailed)
     }
+
+    /** [followUpFailed] means the local migration committed but its tracking or update refresh failed. */
+    data class Outcome(val seed: Content, val replacement: Content?, val followUpFailed: Boolean)
 
     private suspend fun Content.isHealthy(): Boolean = runCatchingCancellable {
         val repo = mangaRepositoryFactory.create(source)
@@ -61,7 +70,9 @@ class AutoFixUseCase @Inject constructor(
 
     private suspend fun Content.getDetailsSafe() = runCatchingCancellable {
         mangaRepositoryFactory.create(source).getDetails(this)
-    }.getOrDefault(this)
+    }.getOrNull()?.takeIf {
+        MigrationTargetValidation.isSameWork(this, it, allowCanonicalId = true)
+    }?.copy(id = id) ?: this
 
     private operator fun Content.compareTo(other: Content) = chaptersCount().compareTo(other.chaptersCount())
 

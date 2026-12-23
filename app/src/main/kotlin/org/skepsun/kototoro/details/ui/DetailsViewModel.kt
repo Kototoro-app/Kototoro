@@ -3818,9 +3818,13 @@ class DetailsViewModel @Inject constructor(
         val selection = selectedMetadataSource.value as? MetadataSourceSelection.Tracking
         launchLoadingJob(Dispatchers.IO) {
             val currentContent = resolveCurrentLocalContent()
-            val targetContent = dataRepository.storeContentAndReturn(content, replaceExisting = false)
-            if (currentContent != null && currentContent.id != targetContent.id) {
-                migrateUseCase(currentContent, targetContent)
+            var followUpFailed = false
+            val targetContent = if (currentContent != null && (currentContent.id != content.id || currentContent.source.name != content.source.name)) {
+                migrateUseCase(currentContent, content, allowEmptySource = true, onPostCommitError = {
+                    followUpFailed = true
+                })
+            } else {
+                dataRepository.storeContentAndReturn(content, replaceExisting = false)
             }
             activeMangaIdFlow.value = targetContent.id
             currentLoadIntentOverride = ContentIntent.of(targetContent.id)
@@ -3836,6 +3840,7 @@ class DetailsViewModel @Inject constructor(
             }
             withContext(Dispatchers.Main) {
                 onComplete?.invoke()
+                if (followUpFailed) onShowMessage.call(R.string.migration_follow_up_failed)
             }
         }
     }

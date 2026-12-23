@@ -31,6 +31,9 @@ object DuplicateMatcher {
         }
     }
 
+    /** Same-source duplicates remain in the list but cannot be migrated into each other. */
+    fun canSwitchSource(row: LibraryRow, targetSource: String): Boolean = row.source != targetSource
+
     private fun LibraryRow.contentFamily() =
         contentType?.let { name -> ContentType.entries.firstOrNull { it.name == name } }?.contentFamily()
 }

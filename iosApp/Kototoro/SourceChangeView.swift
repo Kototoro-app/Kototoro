@@ -316,6 +316,8 @@ private struct SourceChangeConfirmView: View {
     @State private var isSaving = false
     @State private var error: String?
     let original: IosSourceContent
+    /// The candidate the user chose; model.content may be replaced while loading details.
+    let selected: IosSourceContent
     /// Whether the original work has favourites or reading progress that can be kept or migrated.
     let hasRecords: Bool
     let onChanged: (IosSourceContent) -> Void
@@ -324,6 +326,7 @@ private struct SourceChangeConfirmView: View {
          onChanged: @escaping (IosSourceContent) -> Void) {
         _model = StateObject(wrappedValue: SourceDetailsModel(runtime: runtime, content: target))
         self.original = original
+        self.selected = target
         self.hasRecords = hasRecords
         self.onChanged = onChanged
     }
@@ -393,11 +396,15 @@ private struct SourceChangeConfirmView: View {
     @MainActor
     private func save() async {
         guard !isSaving, let database = library.library, let target = model.details, !model.chapters.isEmpty else { return }
+        error = nil
+        guard ContentMarks.key(target) == ContentMarks.key(selected) else {
+            error = String(localized: "目标作品身份已变化，未迁移；请重新搜索并选择")
+            return
+        }
         isSaving = true
         defer { isSaving = false }
-        error = nil
         do {
-            try await database.changeSource(content: original, target: target, keepOriginal: keepOriginal)
+            try await database.changeSource(content: original, target: target, keepOriginal: keepOriginal, allowEmptySource: true)
             await library.refresh()
             onChanged(target)
         } catch { self.error = error.localizedDescription }

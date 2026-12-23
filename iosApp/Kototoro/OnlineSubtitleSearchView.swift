@@ -167,6 +167,8 @@ private final class OnlineSubtitleSearchModel: ObservableObject {
     private var job: Task<Void, Never>?
     private var searchCredentials: OnlineSubtitleCredentials?
     private var cached: (id: String, file: IosOnlineSubtitleFile)?
+    @Published private(set) var needsEncoding = false
+    private var pending: (candidate: IosOnlineSubtitleCandidate, raw: IosRawSubtitle, apply: @MainActor (IosOnlineSubtitleFile) throws -> Void)?
 
     func clear() {
         cancel()
@@ -182,6 +184,8 @@ private final class OnlineSubtitleSearchModel: ObservableObject {
         job?.cancel()
         job = nil
         busy = false
+        pending = nil
+        needsEncoding = false
     }
 
     func notice(_ value: String?) { message = value }
@@ -231,6 +235,8 @@ private final class OnlineSubtitleSearchModel: ObservableObject {
         guard !busy, let credentials = searchCredentials,
               let provider = OnlineSubtitleProvider(rawValue: candidate.provider),
               results.contains(where: { $0.candidates.contains { $0.id == candidate.id } }) else { return }
+        pending = nil
+        needsEncoding = false
         if let cached, cached.id == candidate.id {
             do { message = nil; try apply(cached.file) }
             catch is CancellationError {}
@@ -254,7 +260,12 @@ private final class OnlineSubtitleSearchModel: ObservableObject {
                 } onCancel: { cancellation.cancel() }
                 guard !Task.isCancelled, generation == request else { return }
                 guard let file = result.file else {
-                    message = Self.failureText(result.failure, retry: result.retryAfterSeconds)
+                    if result.failure == "ENCODING_REQUIRED", let raw = result.raw {
+                        pending = (candidate, raw, apply)
+                        needsEncoding = true
+                    } else {
+                        message = Self.failureText(result.failure, retry: result.retryAfterSeconds)
+                    }
                     return
                 }
                 cached = (candidate.id, file)
@@ -268,11 +279,32 @@ private final class OnlineSubtitleSearchModel: ObservableObject {
         }
     }
 
+    func chooseEncoding(_ encoding: String) {
+        guard let pending else { return }
+        let result = IosSubtitleFiles.companion.normalize(raw: pending.raw, encoding: encoding, languageHint: pending.candidate.language)
+        guard let file = result.file else {
+            message = Self.failureText(result.failure, retry: result.retryAfterSeconds)
+            return
+        }
+        self.pending = nil
+        needsEncoding = false
+        cached = (pending.candidate.id, file)
+        do { message = nil; try pending.apply(file) }
+        catch is CancellationError {}
+        catch { message = String(localized: "无法使用此字幕文件") }
+    }
+
+    func discardEncoding() {
+        pending = nil
+        needsEncoding = false
+    }
+
     static func failureText(_ failure: String?, retry: Int64) -> String {
         switch failure {
         case "AUTHENTICATION": return String(localized: "凭据无效，请检查此服务的 API 密钥。")
         case "RATE_LIMIT":
             return retry > 0 ? String(localized: "请求受限，请在 \(retry) 秒后重试。") : String(localized: "请求受限，请稍后重试。")
+        case "ENCODING_REQUIRED": return String(localized: "请选择字幕编码。")
         case "UNSUPPORTED": return String(localized: "字幕格式或编码暂不支持。")
         case "NOT_FOUND": return String(localized: "字幕已不可用。")
         case "OVERSIZE": return String(localized: "字幕文件过大。")
@@ -389,6 +421,9 @@ struct OnlineSubtitleSearchView: View {
                                 Spacer()
                                 Button("取消") { model.cancel() }
                             }
+                        }
+                        if model.needsEncoding {
+                            SubtitleEncodingChoices(onChoose: { model.chooseEncoding($0) }, onCancel: { model.discardEncoding() })
                         }
                         if let message = model.message { Text(message).foregroundStyle(.secondary) }
                     }
@@ -527,7 +562,7 @@ struct OnlineSubtitleSearchView: View {
             }
             .buttonStyle(.borderless)
             .disabled(model.busy)
-            .accessibilityLabel("保存字幕文件")
+            .accessibilityLabel("保存原始字幕")
         }
     }
 
@@ -546,15 +581,20 @@ struct OnlineSubtitleSearchView: View {
     }
 }
 
-private struct OnlineSubtitleDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.plainText, .data, type("srt"), type("vtt")] }
+struct OnlineSubtitleDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText, .data, type("srt"), type("vtt"), type("ass"), type("ssa")] }
     let data: Data
     let fileName: String
     var type: UTType { Self.type((fileName as NSString).pathExtension) }
 
-    init(file: IosOnlineSubtitleFile) {
-        data = file.bytes as Data
-        fileName = file.fileName
+    init(file: IosOnlineSubtitleFile, adjusted: Bool = false) {
+        data = (adjusted ? file.bytes : file.originalBytes) as Data
+        if adjusted {
+            let name = file.fileName as NSString
+            fileName = name.deletingPathExtension + "-adjusted." + name.pathExtension
+        } else {
+            fileName = file.fileName
+        }
     }
 
     init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
@@ -564,4 +604,144 @@ private struct OnlineSubtitleDocument: FileDocument {
     }
 
     private static func type(_ ext: String) -> UTType { UTType(filenameExtension: ext, conformingTo: .text) ?? .plainText }
+}
+
+
+/// A deliberate encoding choice resolves an ambiguous legacy file locally, without another provider request.
+@MainActor
+struct SubtitleEncodingChoices: View {
+    let onChoose: @MainActor (String) -> Void
+    let onCancel: @MainActor () -> Void
+    var body: some View {
+        Text("请选择字幕编码。").font(.footnote).foregroundStyle(.secondary)
+        ForEach(["UTF-8", "GB18030", "Big5", "UTF-16LE", "UTF-16BE"], id: \.self) { encoding in
+            Button(encoding) { onChoose(encoding) }
+        }
+        Button("取消", role: .cancel, action: onCancel)
+    }
+}
+
+/// The player's external cue overlay uses an immutable source and a time offset. Source/embedded tracks
+/// cannot be silently rewritten. File import/export is explicitly initiated from this sheet.
+@MainActor
+struct VideoSubtitleTimingView: View {
+    @ObservedObject var model: VideoPlayerModel
+    let contextID: UUID
+    @Environment(\.dismiss) private var dismiss
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var export: OnlineSubtitleDocument?
+    @State private var message: String?
+    @State private var importTask: Task<Void, Never>?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        importing = true
+                    } label: {
+                        Label("从文件加载字幕", systemImage: "folder")
+                    }
+                    .accessibilityIdentifier("player.subtitleTiming.import")
+                    .disabled(importTask != nil)
+                    if model.subtitleNeedsEncoding {
+                        SubtitleEncodingChoices(onChoose: { encoding in
+                            do { try model.chooseSubtitleEncoding(encoding); message = nil }
+                            catch { message = String(localized: "无法使用此字幕文件") }
+                        }, onCancel: { model.cancelSubtitleEncoding() })
+                    }
+                    if importTask != nil { ProgressView() }
+                } footer: {
+                    Text("支持 SRT、VTT、ASS 和 SSA。ASS/SSA 在 iOS 上以纯文本显示，原始排版文件仍可保存。")
+                }
+                Section {
+                    if let file = model.currentExternalFile {
+                        Text(file.fileName).font(.footnote).foregroundStyle(.secondary)
+                        HStack {
+                            Text("字幕时间偏移")
+                            Spacer()
+                            Text(String(format: "%+.1f s", Double(model.subtitleOffsetMillis) / 1000))
+                                .monospacedDigit()
+                                .accessibilityIdentifier("player.subtitleTiming.offset")
+                        }
+                        HStack(spacing: 12) {
+                            timingButton(-500, "-0.5 s")
+                            timingButton(-100, "-0.1 s")
+                            timingButton(100, "+0.1 s")
+                            timingButton(500, "+0.5 s")
+                        }
+                        Button("重置") { model.setSubtitleOffset(0) }
+                            .disabled(model.subtitleOffsetMillis == 0)
+                            .accessibilityIdentifier("player.subtitleTiming.reset")
+                    } else {
+                        Text("时间偏移仅适用于已加载的外挂字幕。内嵌字幕不支持此操作。")
+                            .foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    Text("正值延后字幕，负值提前字幕。仅影响当前视频和字幕轨道。")
+                }
+                if let file = model.currentExternalFile {
+                    Section {
+                        Button {
+                            export = OnlineSubtitleDocument(file: file)
+                            exporting = true
+                        } label: {
+                            Label("保存原始字幕", systemImage: "square.and.arrow.down")
+                        }
+                        Button {
+                            let result = IosSubtitleFiles.companion.shifted(file: file, offsetMillis: model.subtitleOffsetMillis)
+                            if let adjusted = result.file {
+                                export = OnlineSubtitleDocument(file: adjusted, adjusted: true)
+                                exporting = true
+                            } else { message = String(localized: "无法生成调整后的字幕") }
+                        } label: {
+                            Label("保存调整后的字幕", systemImage: "square.and.arrow.down")
+                        }
+                        .disabled(model.subtitleOffsetMillis == 0)
+                    } footer: {
+                        Text("原始字幕不会被覆盖；调整后的文件使用独立文件名。")
+                    }
+                }
+                if let message { Text(message).foregroundStyle(.secondary) }
+            }
+            .navigationTitle("字幕时间偏移与文件")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .fileImporter(isPresented: $importing, allowedContentTypes: OnlineSubtitleDocument.readableContentTypes) { result in
+                guard case .success(let url) = result, model.subtitleContextID == contextID else { return }
+                importTask = Task {
+                    defer { importTask = nil }
+                    do { try await model.importLocalSubtitle(url, contextID: contextID); message = nil }
+                    catch is CancellationError {}
+                    catch { message = String(localized: "无法使用此字幕文件") }
+                }
+            }
+            .fileExporter(isPresented: $exporting, document: export, contentType: export?.type ?? .plainText,
+                          defaultFilename: export?.fileName) { result in
+                if case .success = result { message = String(localized: "字幕已保存") }
+                else if case .failure(let error as CocoaError) = result, error.code == .userCancelled {}
+                else { message = String(localized: "无法保存字幕") }
+                export = nil
+            }
+            .onChange(of: model.subtitleContextID) { _, value in
+                if value != contextID { importTask?.cancel(); dismiss() }
+            }
+            .onDisappear {
+                importTask?.cancel()
+                model.cancelSubtitleEncoding()
+            }
+            .accessibilityIdentifier("player.subtitleTiming")
+        }
+    }
+
+    private func timingButton(_ delta: Int64, _ label: String) -> some View {
+        Button(label) {
+            if model.setSubtitleOffset(model.subtitleOffsetMillis + delta) { message = nil }
+            else { message = String(localized: "此偏移将移除全部字幕，未应用。") }
+        }
+            .buttonStyle(.bordered)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("player.subtitleTiming.\(delta)")
+    }
 }

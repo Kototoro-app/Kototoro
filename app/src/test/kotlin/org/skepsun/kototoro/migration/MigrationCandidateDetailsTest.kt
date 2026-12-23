@@ -130,6 +130,7 @@ class MigrationCandidateDetailsTest {
         scheduler.advanceUntilIdle()
 
         assertEquals(0, model.state.value.items.single().targetChapters)
+        assertEquals(MigrationItemStatus.FAILED, model.state.value.items.single().status)
         assertEquals(3, model.state.value.items.single().candidates.first { it.content.id == 2L }.content.chapters?.size)
         verifyDetailsCalls(3, 1)
     }
@@ -201,6 +202,7 @@ class MigrationCandidateDetailsTest {
     private fun model(vararg ids: Long = longArrayOf(1)): MigrationListViewModel {
         val database = mockk<MangaDatabase>(relaxed = true)
         val data = mockk<ContentDataRepository>()
+        coEvery { data.resolveStoredContent(any()) } answers { firstArg() }
         coEvery { data.findContentById(any(), false) } answers {
             content(firstArg()).copy(source = LocalMangaSource)
         }

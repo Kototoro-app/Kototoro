@@ -13,7 +13,25 @@ import org.skepsun.kototoro.parsers.model.Content
 @Serializable
 sealed interface MigrationBatchItem {
     @Serializable
-    data class Migrate(val originId: Long, val target: MigrationTarget) : MigrationBatchItem
+    data class Migrate(
+        val originId: Long,
+        val target: MigrationTarget,
+        val originSource: String? = null,
+        val originUrl: String? = null,
+        val originPublicUrl: String? = null,
+    ) : MigrationBatchItem {
+        fun requireOrigin(content: Content) {
+            require(content.id == originId && (originSource == null || content.source.name == originSource)) {
+                "The original work changed after this migration was queued"
+            }
+            if (!originUrl.isNullOrBlank() || !originPublicUrl.isNullOrBlank()) {
+                require((!originUrl.isNullOrBlank() && content.url == originUrl) ||
+                    (!originPublicUrl.isNullOrBlank() && content.publicUrl == originPublicUrl)) {
+                    "The original work changed after this migration was queued"
+                }
+            }
+        }
+    }
 
     @Serializable
     data class Merge(val groupKey: String, val keepId: Long, val steps: List<MergeDuplicateStep>) : MigrationBatchItem
