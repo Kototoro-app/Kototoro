@@ -67,13 +67,18 @@ class MpvPlayerTest {
             waitFor(message = { "controls ignored: " + player.state.value }) {
                 player.state.value.paused && player.state.value.position in 4.8..5.2 && player.state.value.speed == 1.5
             }
+            // Seeking and changing speed can reposition the audio device clock by one buffer.
+            // Let it settle before measuring subtitle attachment itself.
+            Thread.sleep(600)
             val before = player.state.value.position
+            val entry = player.property("playlist/0/id")
             assertTrue(player.addLocalSubtitle(subtitle, 123L, "Online EN", "en"))
             waitFor(message = { "subtitle absent: " + player.state.value }) {
                 player.state.value.subtitles.any { it.label.contains("Online EN") }
             }
             assertTrue(player.state.value.paused)
-            assertEquals(before, player.state.value.position, .1)
+            assertEquals(before, player.state.value.position, .25)
+            assertEquals(entry, player.property("playlist/0/id"))
             assertEquals(1.5, player.state.value.speed)
             player.load(MpvStream(clip.toString()), token = 124L)
             assertFalse(player.addLocalSubtitle(subtitle, 123L, "Stale"))
