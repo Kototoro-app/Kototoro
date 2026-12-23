@@ -239,7 +239,7 @@ class GlassSelectionChromeTest {
 
     @Test
     fun rightRailKeepsCloseAfterSelectAndOpensTheFullReviewInRtl() {
-        verifyReview(rail = SelectionRail(onLeft = false))
+        verifyReview(rail = SelectionRail(onLeft = false, width = 88.dp))
     }
 
     @Test
@@ -316,24 +316,28 @@ class GlassSelectionChromeTest {
             }
             val review = context.getString(R.string.selection_review_description)
             fun bounds(label: String) = Rect().also { node(label, clickable = true).getBoundsInScreen(it) }
-            if (rail != null) {
+            val minTarget = with(Density(context)) { 48.dp.roundToPx() }
+            if (rail == null) {
+                assertTrue(bounds(context.getString(R.string.close)).width() == minTarget)
+            } else {
                 val stack = bounds(review)
                 val pin = bounds(context.getString(R.string.pin))
                 val favourite = bounds(context.getString(R.string.selection_favourite))
                 val more = bounds(context.getString(R.string.more))
                 if (tiny) {
                     assertTrue(stack.centerY() == pin.centerY() && pin.centerY() == more.centerY())
-                    assertTrue(more.height() >= bounds(context.getString(R.string.close)).height())
+                    assertTrue(more.height() >= minTarget)
                     return@use
                 }
                 assertTrue(stack.bottom < pin.top && pin.bottom <= favourite.top && favourite.bottom <= more.top)
                 assertTrue(stack.centerX() == pin.centerX() && pin.centerX() == more.centerX())
                 val close = bounds(context.getString(R.string.close))
                 assertTrue(close.bottom < stack.top)
+                assertTrue(close.width() == stack.width() && close.height() == stack.width())
                 if (rail.onLeft) assertTrue(stack.right < close.left)
-                else assertTrue(close.centerX() in stack.left..stack.right)
+                else assertTrue(kotlin.math.abs(close.centerX() - stack.centerX()) <= 1)
                 if (short) {
-                    assertTrue(pin.height() >= close.height() && more.height() >= close.height())
+                    assertTrue(pin.height() >= minTarget && more.height() >= minTarget)
                     click(review)
                     click(context.getString(R.string.collapse))
                     node(review, clickable = true)
