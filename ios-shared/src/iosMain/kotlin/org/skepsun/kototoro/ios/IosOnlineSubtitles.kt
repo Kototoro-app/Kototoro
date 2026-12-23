@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderException
 import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderResult
 import org.skepsun.kototoro.core.net.subtitle.SubtitleSearchQuery
 import org.skepsun.kototoro.core.net.subtitle.subtitleAssetCacheKey
+import platform.Foundation.HTTPShouldHandleCookies
 import platform.Foundation.NSData
 import platform.Foundation.create
 
