@@ -61,6 +61,11 @@ fun normalizeSubtitleLanguage(value: String?): String? {
         "zh", "chi", "zho", "cn", "chinese", "中文" -> "zh"
         "pt-br", "pob", "brazilian portuguese" -> "pt-BR"
         "und", "unknown", "other", "all" -> null
-        else -> tag.takeIf { it.matches(Regex("[a-z]{2,3}(-[a-z0-9]{2,8})*")) }
+        else -> when {
+            tag.startsWith("zh-hans-") -> "zh-Hans"
+            tag.startsWith("zh-hant-") -> "zh-Hant"
+            tag.matches(Regex("[a-z]{2,3}(-[a-z0-9]{2,8})*")) -> tag.substringBefore('-')
+            else -> null
+        }
     }
 }
