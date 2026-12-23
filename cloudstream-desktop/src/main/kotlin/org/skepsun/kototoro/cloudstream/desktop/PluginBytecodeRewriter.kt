@@ -19,13 +19,14 @@ import java.util.zip.ZipOutputStream
  * - process exits throw ([PluginExits]) instead of closing Kototoro;
  * - `ActivityManager.MemoryInfo` is [DesktopMemoryInfo], filled by [DesktopActivityManager] from the machine's memory,
  *   as the compatibility runtime's class is a stub that throws.
- * - missing Compose stability fields on Cloudstream host classes are read as unstable.
+ * - a Compose stability field (`$stable`) a plugin reads from a host class that does not declare it is read as
+ *   unstable, as Compose itself does for classes it knows nothing about.
  *
  * Only plugins are rewritten: Android's classes stay as they are for everything else in the process.
  */
 object PluginBytecodeRewriter {
 	/** Bump when the rewrite changes: rewritten jars are cached under it. */
-	const val VERSION = 3
+	const val VERSION = 4
 
 	private const val COMPOSE_STABILITY_FIELD = "\$stable"
 	private const val COMPOSE_UNSTABLE = 8
@@ -54,10 +55,13 @@ object PluginBytecodeRewriter {
 			Target(activityManager, "getMemoryInfo", "(Landroid/app/ActivityManager;L$memoryInfo;)V"),
 	)
 
-	/** Writes [source] to [target] with every class rewritten; other entries are copied as they are. */
-	fun rewrite(source: Path, target: Path) {
+	/**
+	 * Writes [source] to [target] with every class rewritten; other entries are copied as they are. What the rewrite
+	 * found out about the host's stability fields is written next to [target] (see [isCurrent]).
+	 */
+	fun rewrite(source: Path, target: Path, host: ClassLoader = defaultHost) {
 		val temporary = Files.createTempFile(target.toAbsolutePath().parent ?: Path.of("."), ".rewrite-", ".tmp")
-		val missingStabilityFields = mutableMapOf<String, Boolean>()
+		val stability = HostStability(host)
 		try {
 			ZipInputStream(Files.newInputStream(source)).use { input ->
 				ZipOutputStream(Files.newOutputStream(temporary)).use { output ->
@@ -65,21 +69,54 @@ object PluginBytecodeRewriter {
 						val entry = input.nextEntry ?: break
 						val bytes = input.readBytes()
 						output.putNextEntry(ZipEntry(entry.name).apply { time = 0 })
-						output.write(if (entry.name.endsWith(".class")) rewriteClass(bytes, missingStabilityFields) else bytes)
+						output.write(if (entry.name.endsWith(".class")) rewriteClass(bytes, stability) else bytes)
 						output.closeEntry()
 					}
 				}
 			}
+			// The record goes first: a jar without its record is converted again, never trusted.
+			writeHostRecord(target, stability.lookups)
 			Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
 		} finally {
 			Files.deleteIfExists(temporary)
 		}
 	}
 
-	/** The class rewritten; the same bytes when nothing in it is. */
-	fun rewriteClass(bytes: ByteArray): ByteArray = rewriteClass(bytes, mutableMapOf())
+	/**
+	 * Whether [target], rewritten earlier, still matches [host]: every host class whose stability field the rewrite
+	 * looked up still has it or still lacks it. A host updated to declare (or drop) one is rewritten for again, as
+	 * the old jar would carry the constant in place of the real field (or read a field that is gone).
+	 */
+	fun isCurrent(target: Path, host: ClassLoader = defaultHost): Boolean {
+		val record = hostRecord(target)
+		if (!Files.isRegularFile(target) || !Files.isRegularFile(record)) return false
+		val stability = HostStability(host)
+		return Files.readAllLines(record, Charsets.UTF_8).filter(String::isNotBlank).all { line ->
+			val owner = line.substringBeforeLast('=', "")
+			owner.isNotEmpty() && stability.lacksField(owner).toString() == line.substringAfterLast('=')
+		}
+	}
 
-	private fun rewriteClass(bytes: ByteArray, missingStabilityFields: MutableMap<String, Boolean>): ByteArray {
+	/** The class rewritten against [host]; the same bytes when nothing in it is. */
+	fun rewriteClass(bytes: ByteArray, host: ClassLoader = defaultHost): ByteArray = rewriteClass(bytes, HostStability(host))
+
+	/** Plugins are loaded by child loaders of this module's loader (CloudstreamPluginRegistry). */
+	private val defaultHost: ClassLoader get() = javaClass.classLoader
+
+	private fun hostRecord(target: Path): Path = target.resolveSibling("${target.fileName}.host")
+
+	private fun writeHostRecord(target: Path, lookups: Map<String, Boolean>) {
+		val record = hostRecord(target)
+		val temporary = Files.createTempFile(record.toAbsolutePath().parent ?: Path.of("."), ".host-", ".tmp")
+		try {
+			Files.write(temporary, lookups.toSortedMap().map { (owner, lacks) -> "$owner=$lacks" }, Charsets.UTF_8)
+			Files.move(temporary, record, StandardCopyOption.REPLACE_EXISTING)
+		} finally {
+			Files.deleteIfExists(temporary)
+		}
+	}
+
+	private fun rewriteClass(bytes: ByteArray, stability: HostStability): ByteArray {
 		val reader = ClassReader(bytes)
 		// Replacements take and leave the stack the calls did, and remapped types stay consistent in the frames, so
 		// frames and maxima stand.
@@ -95,8 +132,7 @@ object PluginBytecodeRewriter {
 			): MethodVisitor = object : MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
 				override fun visitFieldInsn(opcode: Int, owner: String, name: String, descriptor: String) {
 					if (opcode == Opcodes.GETSTATIC && name == COMPOSE_STABILITY_FIELD && descriptor == "I" &&
-						owner.startsWith("com/lagradost/cloudstream3/") &&
-						missingStabilityFields.getOrPut(owner) { hostLacksStabilityField(owner) }
+						stability.lacksField(owner)
 					) {
 						changed = true
 						super.visitIntInsn(Opcodes.BIPUSH, COMPOSE_UNSTABLE)
@@ -123,14 +159,43 @@ object PluginBytecodeRewriter {
 		return if (changed) writer.toByteArray() else bytes
 	}
 
-	private fun hostLacksStabilityField(owner: String): Boolean = try {
-		// Use the plugin loader's parent without initializing the host class. Keep plugin-owned and existing fields.
-		val hostClass = Class.forName(owner.replace('/', '.'), false, javaClass.classLoader)
-		hostClass.fields.none { it.name == COMPOSE_STABILITY_FIELD && it.type == Int::class.javaPrimitiveType }
-	} catch (_: ClassNotFoundException) {
-		false
-	} catch (_: LinkageError) {
-		false
+	/**
+	 * Which host classes lack `static int $stable`, looked up once each through [host], the parent of the plugin's
+	 * loader, without initializing them. Any class the host defines counts, not only Cloudstream's: Compose reads the
+	 * field from every Compose-compiled superclass, and a class the host defines is the one the plugin links against
+	 * (its loader asks the parent first), so the plugin's own copy of a host class is never consulted. Classes the
+	 * host does not define are the plugin's own and keep their reads.
+	 */
+	private class HostStability(private val host: ClassLoader) {
+		val lookups = linkedMapOf<String, Boolean>()
+
+		fun lacksField(owner: String): Boolean = lookups.getOrPut(owner) {
+			val type = try {
+				Class.forName(owner.replace('/', '.'), false, host)
+			} catch (_: ClassNotFoundException) {
+				return@getOrPut false
+			} catch (_: LinkageError) {
+				return@getOrPut false
+			}
+			try {
+				resolveField(type) == null
+			} catch (_: LinkageError) {
+				false
+			}
+		}
+
+		/**
+		 * The JVM's field resolution (JVMS §5.4.3.2) by name and descriptor, whatever the access: the class itself,
+		 * then its superinterfaces, then its superclass. A field the plugin may not access, or an instance one, is
+		 * still there and fails as it would on Android, never read as a constant.
+		 */
+		private fun resolveField(type: Class<*>): Class<*>? {
+			if (type.declaredFields.any { it.name == COMPOSE_STABILITY_FIELD && it.type == Int::class.javaPrimitiveType }) {
+				return type
+			}
+			type.interfaces.forEach { resolveField(it)?.let { found -> return found } }
+			return type.superclass?.let(::resolveField)
+		}
 	}
 
 	private fun internalName(type: Class<*>) = type.name.replace('.', '/')

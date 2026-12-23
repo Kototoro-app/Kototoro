@@ -175,12 +175,15 @@ class CloudstreamPluginRegistry(
         }
         Files.createDirectories(cache)
         val converted = cache.resolve("$sha256-v${DexJarConverter.VERSION}-x${PluginBytecodeRewriter.VERSION}.jar")
-        if (!Files.isRegularFile(converted)) {
-            // Converted, then given the host's stand-ins for what Windows lacks (PluginBytecodeRewriter): written once.
+        // The rewrite depends on the host as well as the plugin: a host that has since gained (or lost) a stability
+        // field the plugin reads gets a fresh rewrite rather than the constant baked into the old one.
+        if (!PluginBytecodeRewriter.isCurrent(converted, javaClass.classLoader)) {
+            // Converted, then given the host's stand-ins for what Windows lacks (PluginBytecodeRewriter): written once
+            // per plugin and host.
             val classes = cache.resolve("$sha256.converting.jar")
             try {
                 DexJarConverter.convert(path, classes)
-                PluginBytecodeRewriter.rewrite(classes, converted)
+                PluginBytecodeRewriter.rewrite(classes, converted, javaClass.classLoader)
             } catch (error: OutOfMemoryError) {
                 // dex2jar can need far more memory than a plugin's size for some methods; what it held is garbage once
                 // it has thrown, so this plugin fails and the app goes on.
