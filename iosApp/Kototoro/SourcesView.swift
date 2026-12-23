@@ -652,6 +652,7 @@ struct SourceCatalogContent: View {
     /// The grid page's content width, measured once at the page rather than by every grid or tile.
     @State private var contentWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.openSpaceSwitcher) private var openSpaceSwitcher
 
     private struct DisplaySources {
         let sections: [(id: String, title: String, sources: [SourceFacts])]
@@ -735,12 +736,9 @@ struct SourceCatalogContent: View {
 
     var body: some View {
         sourcePage
-            .incognitoNavigationSubtitle()
+            // The bar keeps the tabs' names and no subtitle of this tab's own, so the tabs stand where the other
+            // tabs have them; the space switch heads the list instead.
             .toolbar {
-                // The tabs take the bar's middle, so the space switch keeps its compact icon form.
-                ToolbarItem(placement: .topBarLeading) {
-                    if spacesEnabled { SpaceMenu(compact: true) }
-                }
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .sheet(isPresented: $reordering) { SourceOrderSheet() }
@@ -761,6 +759,7 @@ struct SourceCatalogContent: View {
 
     private func list(_ display: DisplaySources) -> some View {
         List {
+            if spacesEnabled { Section { spaceRow } }
             if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                 Section { ContentKindPicker(selection: $pageKind, available: availableKinds) }
                     .listRowBackground(Color.clear)
@@ -796,7 +795,8 @@ struct SourceCatalogContent: View {
         }
     }
 
-    private static let tileMinimum: CGFloat = 92
+    /// Four columns on a 390 pt or wider phone, three on a 375 pt one.
+    private static let tileMinimum: CGFloat = 80
     private static let tileSpacing: CGFloat = 10
 
     /// Side insets of each section's grid.
@@ -815,6 +815,13 @@ struct SourceCatalogContent: View {
     private func grid(_ display: DisplaySources) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if spacesEnabled {
+                    spaceRow
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .padding(.horizontal, 16)
+                }
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal, 16)
                 }
@@ -888,6 +895,26 @@ struct SourceCatalogContent: View {
     }
 
     // MARK: Parts
+
+    /// The content space the page lists, and its switch: a row of the page, not a menu item, so the space stays in
+    /// view and the switch is one tap (and found by its identifier, which items in a menu lose).
+    private var spaceRow: some View {
+        Button(action: openSpaceSwitcher) {
+            LabeledContent {
+                HStack(spacing: 4) {
+                    Text(ContentSpace.title(space))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(.secondary)
+            } label: {
+                Label("内容空间", systemImage: ContentSpace.icon(space)).foregroundStyle(.primary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("当前：\(ContentSpace.title(space))，切换内容空间")
+        .accessibilityIdentifier("space.menu")
+    }
 
     @ViewBuilder
     private var statusSections: some View {
@@ -1015,6 +1042,7 @@ struct SourceCatalogContent: View {
                 Toggle("仅本版本新增", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
             }
         } label: {
+            // Filled while the menu's own filters hide sources; the space has its own row on the page.
             Label("显示", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
         }
         .menuActionDismissBehavior(.disabled)

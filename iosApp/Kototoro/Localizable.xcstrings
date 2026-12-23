@@ -22604,22 +22604,6 @@
         }
       }
     },
-    "构建 %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Build %lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "構建 %lld"
-          }
-        }
-      }
-    },
     "构建渠道": {
       "localizations": {
         "en": {
@@ -27751,22 +27735,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "篩選源（%lld）"
-          }
-        }
-      }
-    },
-    "筛选语言，当前": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filter languages, currently"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "篩選語言，當前"
           }
         }
       }
@@ -42064,6 +42032,190 @@
           "stringUnit": {
             "state": "translated",
             "value": "此偏移將移除全部字幕，未套用。"
+          }
+        }
+      }
+    },
+    "另有 %lld 个更新被当前筛选隐藏": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more update is hidden by the current filters"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more updates are hidden by the current filters"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另有 %lld 個更新被當前篩選隱藏"
+          }
+        }
+      }
+    },
+    "%lld 个来源缺失": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld source missing"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sources missing"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個來源缺失"
+          }
+        }
+      }
+    },
+    "构建 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "構建 %@"
+          }
+        }
+      }
+    },
+    "%lld 种语言": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld languages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 種語言"
+          }
+        }
+      }
+    },
+    "切换内容空间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch content space"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換內容空間"
+          }
+        }
+      }
+    },
+    "筛选：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選：%@"
+          }
+        }
+      }
+    },
+    "筛选语言，当前%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter languages, currently %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選語言，當前%@"
+          }
+        }
+      }
+    },
+    "已检查 %lld 个仓库，%lld 个无法刷新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositories checked: %1$lld · could not refresh: %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查 %1$lld 個倉庫，%2$lld 個無法重新整理"
+          }
+        }
+      }
+    },
+    "已检查 %lld 个仓库，%lld 个扩展可更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositories checked: %1$lld · updates available: %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查 %1$lld 個倉庫，%2$lld 個擴充套件可更新"
+          }
+        }
+      }
+    },
+    "已检查 %lld 个仓库，扩展均为最新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositories checked: %lld · all extensions are up to date"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已檢查 %lld 個倉庫，擴充套件均為最新"
           }
         }
       }

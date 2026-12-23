@@ -220,6 +220,25 @@ final class RepositoriesModel {
         }
         if let updatedSaved = try? await store?.saved() { saved = updatedSaved }
     }
+    /// The 仓库 tab's 检查更新: fetches every repository, then replaces the last action's message (an earlier
+    /// “已添加…” would otherwise stay as if it were the result) with what the check found.
+    func checkForUpdates() async {
+        guard !isRefreshing, !busy else { return }
+        status = nil
+        await load()
+        guard error == nil else { return }
+        let checked = saved.count
+        let failed = saved.reduce(0) { repositoryErrors[Self.key($1)] == nil ? $0 : $0 + 1 }
+        let updates = rows.reduce(0) { $1.state == .update ? $0 + 1 : $0 }
+        status = if failed > 0 {
+            String(localized: "已检查 \(checked) 个仓库，\(failed) 个无法刷新")
+        } else if updates > 0 {
+            String(localized: "已检查 \(checked) 个仓库，\(updates) 个扩展可更新")
+        } else {
+            String(localized: "已检查 \(checked) 个仓库，扩展均为最新")
+        }
+    }
+
     /// [title] names an Apple CMS site; TVBox configurations carry their own site names.
     func importLink(_ text: String, kind: String, title: String = "") async -> RepositoryImportResult? {
         guard !busy else { return nil }
@@ -397,9 +416,15 @@ final class RepositoriesModel {
         batchCancelled = true
     }
 
-    func updateAll() async {
-        await installBatch(rows.filter { $0.state == .update && $0.permitsInstallation }, operation: String(localized: "更新"),
-                          progressTitle: String(localized: "正在更新扩展"))
+    /// Updates the rows with [ids], the ones the list shows under its filters, or every update when nil: the button
+    /// sits beside the filtered count, so it must not install updates that the filters hide. The rows are this
+    /// model's current ones, so a refresh between drawing the list and the tap installs what is offered now.
+    func updateAll(_ ids: Set<String>? = nil) async {
+        await installBatch(rows.filter { row in
+            row.state == .update && row.permitsInstallation && (ids?.contains(row.id) ?? true)
+        },
+                           operation: String(localized: "更新"),
+                           progressTitle: String(localized: "正在更新扩展"))
     }
 
     /// One serialized pipeline owns installation, status, cancellation and per-package retry evidence.
