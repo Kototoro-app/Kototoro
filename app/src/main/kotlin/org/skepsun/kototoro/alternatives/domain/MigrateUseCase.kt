@@ -2,7 +2,10 @@ package org.skepsun.kototoro.alternatives.domain
 
 import androidx.room.withTransaction
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.ChapterEntity
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
+import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.migration.domain.HistoryChapterRemap
 import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.migration.domain.requireTransferableData
 import org.skepsun.kototoro.core.parser.ContentDataRepository
@@ -82,11 +85,19 @@ class MigrateUseCase @Inject constructor(
                 "The original work is no longer in the library"
             }
             MigrationTargetValidation.requireSameWork(oldStored, currentOrigin)
+            var previousTargetChapters: List<ChapterEntity> = emptyList()
+            var previousTargetHistory: HistoryEntity? = null
             val stored = if (targetInLibrary) {
                 requireNotNull(mangaDataRepository.findContentById(targetDetails.id, withChapters = true)).also {
                     MigrationTargetValidation.requireSameWork(targetDetails, it)
                 }
             } else {
+                // Capture the target row's old chapter list and history before overwriting its chapters,
+                // using the resolved ID it will actually be stored under.
+                val resolvedTargetId = mangaDataRepository.resolveStoredContent(targetDetails).id
+                val snapshotIds = setOf(targetDetails.id, resolvedTargetId)
+                val oldChaptersById = snapshotIds.associateWith { database.getChaptersDao().findAll(it) }
+                val oldHistoryById = snapshotIds.associateWith { database.getHistoryDao().find(it) }
                 val resolved = mangaDataRepository.storeContentAndReturn(targetDetails, replaceExisting = true)
                 val persisted = requireNotNull(mangaDataRepository.findContentById(resolved.id, withChapters = true))
                 MigrationTargetValidation.requireSameWork(targetDetails, persisted, allowCanonicalId = true)
@@ -94,6 +105,8 @@ class MigrateUseCase @Inject constructor(
                 require(database.getChaptersDao().findAll(persisted.id).all { it.source == persisted.source.name }) {
                     "The stored target contains chapters from another source"
                 }
+                previousTargetChapters = oldChaptersById[persisted.id].orEmpty()
+                previousTargetHistory = oldHistoryById[persisted.id]
                 persisted
             }
             require(oldId != stored.id) { "Select a different work" }
@@ -131,13 +144,23 @@ class MigrateUseCase @Inject constructor(
             }
 
             val historyDao = database.getHistoryDao()
-            val targetHistory = historyDao.find(stored.id)
+            val targetHistory = if (targetInLibrary) historyDao.find(stored.id) else previousTargetHistory
             val carriedHistory = plan.historyToUpsert?.takeIf {
                 targetInLibrary || targetHistory == null || targetHistory.deletedAt != 0L ||
                     targetHistory.updatedAt < it.updatedAt
             }
             if (plan.deleteOldHistory) historyDao.delete(oldId)
             carriedHistory?.let { historyDao.upsert(it) }
+            if (!targetInLibrary && carriedHistory == null) {
+                historyDao.find(stored.id)?.let { kept ->
+                    val remapped = HistoryChapterRemap.remap(
+                        kept,
+                        previousTargetChapters,
+                        database.getChaptersDao().findAll(stored.id),
+                    )
+                    if (remapped != kept) historyDao.upsert(remapped)
+                }
+            }
 
             plan.prefsToUpsert?.let {
                 if (targetInLibrary || database.getPreferencesDao().find(stored.id) == null) {

@@ -23,6 +23,7 @@ import org.skepsun.kototoro.tracker.domain.storeChapterSnapshot
 import org.skepsun.kototoro.tracker.domain.ChapterSnapshotResult
 import org.skepsun.kototoro.tracker.domain.recomputeLegacyUpdateCounter
 import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.migration.domain.HistoryChapterRemap
 import org.skepsun.kototoro.migration.domain.MigrationChapter
 import org.skepsun.kototoro.suggestions.domain.LibraryWork
 import org.skepsun.kototoro.suggestions.domain.RankedSuggestion
@@ -546,15 +547,17 @@ class SourceLibrary(
         val snapshot = MigrationSnapshot(favourites.findActiveByMangaId(old.id), history.find(old.id),
             prefs.find(old.id), links.findLinksByManga(old.id), tracks.find(old.id),
             dao.findNotes(old.id), dao.findSessions(old.id), dao.findJumpPoints(old.id))
+        val previousTargetChapters = database.getChaptersDao().findAll(target.id)
         val previousTargetHistory = history.find(target.id)
         val snapshotResult = saveInTransaction(target)
+        var persistedTargetChapters: List<ChapterEntity> = emptyList()
         val effectiveTarget = if (!keepTargetTrack) {
             require(snapshotResult !is ChapterSnapshotResult.Incomplete) { "The target chapter list was incomplete" }
-            val persistedChapters = database.getChaptersDao().findAll(target.id)
+            persistedTargetChapters = database.getChaptersDao().findAll(target.id)
             val requestedIds = target.chapters.orEmpty().map { it.id }
             require(requestedIds.isNotEmpty() && requestedIds.distinct().size == requestedIds.size &&
-                persistedChapters.all { it.source == target.source.name } &&
-                persistedChapters.mapTo(HashSet()) { it.chapterId } == requestedIds.toSet()) {
+                persistedTargetChapters.all { it.source == target.source.name } &&
+                persistedTargetChapters.mapTo(HashSet()) { it.chapterId } == requestedIds.toSet()) {
                 "The target chapter list could not be saved completely"
             }
             requireNotNull(find(target.id))
@@ -579,9 +582,17 @@ class SourceLibrary(
             if (favourites.find(target.id, entry.categoryId)?.deletedAt != 0L) favourites.upsert(entry)
         }
         if (plan.deleteOldHistory) history.delete(old.id)
+        var carriedHistory = false
         plan.historyToUpsert?.let {
             if (forceHistory || previousTargetHistory == null || previousTargetHistory.updatedAt < it.updatedAt) {
                 history.upsert(it)
+                carriedHistory = true
+            }
+        }
+        if (!keepTargetTrack && !carriedHistory) {
+            history.find(target.id)?.let { kept ->
+                val remapped = HistoryChapterRemap.remap(kept, previousTargetChapters, persistedTargetChapters)
+                if (remapped != kept) history.upsert(remapped)
             }
         }
         plan.prefsToUpsert?.let { if (prefs.find(target.id) == null) prefs.upsert(it) }
