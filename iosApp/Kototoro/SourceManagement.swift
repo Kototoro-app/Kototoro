@@ -364,6 +364,33 @@ struct SpaceEmptyView: View {
     }
 }
 
+/// The empty state of a list that a filter menu narrows, laid out like ContentUnavailableView. A list holding a
+/// ContentUnavailableView counts as an empty page to the system, which rebuilds the navigation bar when one appears
+/// and so closes a filter menu that is meant to stay open for further choices.
+struct FilterEmptyState<Actions: View>: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let message: LocalizedStringKey
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 44)).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(.subheadline).foregroundStyle(.secondary)
+            actions
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 32)
+    }
+}
+
 /// One source with its on/off switch, used by the management tab and extension details.
 struct SourceToggleRow: View {
     var provider: String? = nil

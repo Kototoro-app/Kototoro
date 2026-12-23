@@ -275,6 +275,33 @@ final class VideoSourceTests: XCTestCase {
         element(app, "player.episodeLine").tap()
         tapMenuItem(app, "备用")
         XCTAssertEqual(choices.count, 1, "The backup line has one episode, not a flattened list")
+        choices.firstMatch.tap()
+        let tracks = app.buttons["player.tracks"]
+        XCTAssertTrue(playerControl(app, "player.tracks").waitForExistence(timeout: 5), app.debugDescription)
+        tracks.tap()
+        let trackOptions = app.scrollViews["player.trackOptions"]
+        XCTAssertTrue(trackOptions.waitForExistence(timeout: 5), app.debugDescription)
+        // The popover's hosting wrapper reports an empty frame, so XCUITest cannot swipe the scroll view itself: drag
+        // inside the popover's own frame instead.
+        let popover = app.popovers.firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func drag(from startY: CGFloat, to endY: CGFloat) {
+            origin.withOffset(CGVector(dx: popover.midX, dy: startY))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: popover.midX, dy: endY)))
+        }
+        drag(from: popover.maxY - 30, to: popover.minY + 30)
+        let earlyDismissal = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                                       object: trackOptions)
+        XCTAssertEqual(XCTWaiter.wait(for: [earlyDismissal], timeout: 4), .timedOut)
+        attach(app, "Subtitle options during playback")
+        drag(from: popover.minY + 30, to: popover.maxY - 30)
+        let off = trackOptions.buttons["关闭"].frame
+        origin.withOffset(CGVector(dx: off.midX, dy: off.midY)).tap()
+        XCTAssertTrue(trackOptions.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(tracks.exists, "Closing the menu should start a fresh hide delay")
+        XCTAssertTrue(tracks.waitForNonExistence(timeout: 5), "The controls should hide again during playback")
+
+        playerControl(app, "player.episodes").tap()
         element(app, "player.episodeLine").tap()
         tapMenuItem(app, "高清")
         XCTAssertEqual(choices.count, 2)

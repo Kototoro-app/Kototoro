@@ -144,9 +144,9 @@ final class ExtensionPresentationTests: XCTestCase {
         for query in ["English Comics", "测试仓库", ExtensionLanguage.title("zh"), "多语言", " TEST.EXTENSION "] {
             XCTAssertTrue(ExtensionFilter(query: query).matches(row), query)
         }
-        XCTAssertTrue(ExtensionFilter(ecosystem: "MIHON", languages: ["zh"], scope: .available).matches(row))
+        XCTAssertTrue(ExtensionFilter(ecosystems: ["MIHON", "ANIYOMI"], languages: ["zh"], scope: .available).matches(row))
         XCTAssertTrue(ExtensionFilter(languages: ["all"]).matches(row))
-        XCTAssertFalse(ExtensionFilter(ecosystem: "ANIYOMI").matches(row))
+        XCTAssertFalse(ExtensionFilter(ecosystems: ["ANIYOMI", "IREADER"]).matches(row))
         XCTAssertFalse(ExtensionFilter(languages: ["ja"]).matches(row))
         XCTAssertFalse(ExtensionFilter(scope: .installed).matches(row))
     }
@@ -169,9 +169,9 @@ final class ExtensionPresentationTests: XCTestCase {
         XCTAssertEqual(packages(filter), ["zh", "en", "ja", "both", "unspecified", "multi"])
         filter.languages = ["all", "ja"]
         XCTAssertEqual(packages(filter), ["both", "multi", "ja"])
-        filter.ecosystem = "ANIYOMI"
+        filter.ecosystems = ["ANIYOMI"]
         XCTAssertTrue(packages(filter).isEmpty)
-        filter.ecosystem = "MIHON"
+        filter.ecosystems = ["MIHON"]
         filter.scope = .installed
         XCTAssertTrue(packages(filter).isEmpty)
     }

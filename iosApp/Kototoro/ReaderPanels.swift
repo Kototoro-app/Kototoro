@@ -78,10 +78,15 @@ struct ReaderChapterPanel: View {
                     // Filters, selection and the queue share one menu, so the list keeps the panel's height.
                     Menu {
                         Toggle("倒序", isOn: $reverse)
+                            .menuActionDismissBehavior(.disabled)
                         Toggle("网格", isOn: $grid)
+                            .menuActionDismissBehavior(.disabled)
                         Toggle("隐藏当前章之前的章节", isOn: $hideRead)
+                            .menuActionDismissBehavior(.disabled)
                         Toggle("仅已下载", isOn: $downloadedOnly)
+                            .menuActionDismissBehavior(.disabled)
                         Toggle("合并重复章节", isOn: $mergeDuplicates)
+                            .menuActionDismissBehavior(.disabled)
                         Divider()
                         Button(selecting ? "完成" : "多选", systemImage: "checkmark.circle") {
                             selecting.toggle(); selection = []
@@ -89,9 +94,18 @@ struct ReaderChapterPanel: View {
                         Button("下载队列", systemImage: "arrow.down.circle") { showingDownloads = true }
                             .accessibilityIdentifier("reader.chapters.downloads")
                     } label: {
-                        Label("筛选", systemImage: filtering ? "line.3.horizontal.decrease.circle.fill" : "ellipsis.circle")
+                        // One image whatever the filters: a changed label rebuilds the menu and closes it after each
+                        // toggle that is meant to keep it open. The dot beside it marks active filters instead.
+                        Label("筛选", systemImage: "ellipsis.circle")
                             .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
                     }
+                    .overlay(alignment: .topTrailing) {
+                        Circle().fill(.tint).frame(width: 8, height: 8).padding(8)
+                            .opacity(filtering ? 1 : 0)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    .accessibilityValue(filtering ? String(localized: "已筛选") : "")
                     .accessibilityIdentifier("reader.chapters.options")
                 }.padding(.leading, 12).padding(.trailing, 4)
 

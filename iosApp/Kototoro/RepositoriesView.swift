@@ -48,7 +48,7 @@ struct RepositoriesView: View {
     @State private var selection: ExtensionSelection?
     @State private var removingRepository: IosRepository?
     @AppStorage("extensions.filter.languages") private var storedLanguages = Data()
-    @AppStorage("extensions.filter.ecosystem") private var ecosystem = ""
+    @AppStorage("extensions.filter.ecosystem") private var storedEcosystems = ""
     @AppStorage("extensions.filter.scope") private var scope = ExtensionScope.all
     @AppStorage("sources.showAdult") private var showAdult = false
     @State private var removingSite: IosSource?
@@ -241,7 +241,7 @@ struct RepositoriesView: View {
     private func showSwitchedOffSources() {
         query = ""
         appliedQuery = ""
-        ecosystem = ""
+        storedEcosystems = ""
         setLanguages([])
         if scope == .updates || scope == .available { scope = .all }
         sourceScope = 2
@@ -370,7 +370,7 @@ struct RepositoriesView: View {
     /// The narrowing filters in effect, named as the menu names them.
     private var activeFilterTitles: [String] {
         var titles: [String] = []
-        if let selected = ExtensionEcosystem(rawValue: ecosystem) { titles.append(selected.title) }
+        titles += ExtensionEcosystem.allCases.filter { selectedEcosystems.contains($0.rawValue) }.map(\.title)
         if !selectedLanguages.isEmpty { titles.append(languageSelectionTitle) }
         if sourceScope == 1 { titles.append(String(localized: "已开启")) }
         if sourceScope == 2 { titles.append(String(localized: "已关闭")) }
@@ -378,52 +378,52 @@ struct RepositoriesView: View {
     }
 
     private func clearExtensionFilters() {
-        ecosystem = ""
+        storedEcosystems = ""
         setLanguages([])
         sourceScope = 0
     }
 
     /// Type, languages, the state of the grouped sources and adult entries, which narrow (or widen) the same lists.
+    /// The multiple-choice groups (adult entries, types, languages) are inline sections whose rows keep the menu
+    /// open, so several can be picked in one go. They are not submenus: a choice re-renders the page, and the system
+    /// then replaces an open submenu, which closes the whole menu (or drops back to its parent) after every tap.
+    /// The single choice of source state stays a submenu that closes once picked.
     private var extensionFilterMenu: some View {
         Menu {
-            if !activeFilterTitles.isEmpty {
-                Button("清除筛选", systemImage: "arrow.counterclockwise") { clearExtensionFilters() }
-                    .accessibilityIdentifier("extension.filters.reset")
-            }
-            Picker("类型", systemImage: "square.stack", selection: $ecosystem) {
-                Text("全部类型").tag("")
-                ForEach(ExtensionEcosystem.allCases) { item in
-                    Text(verbatim: "\(item.title) · \(item.description)").tag(item.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
-            Menu {
-                Button("全部语言") { setLanguages([]) }
-                    .accessibilityIdentifier("extension.language.all")
-                Section("可多选，匹配任一种语言") {
-                    ForEach(languages, id: \.self) { code in
-                        Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
-                            .accessibilityIdentifier("extension.language.option.\(code)")
-                    }
-                }
-            } label: {
-                Label(languageSelectionTitle, systemImage: "globe")
-            }
-            .menuActionDismissBehavior(.disabled)
-            .accessibilityLabel(String(localized: "筛选语言，当前") + (selectedLanguageTitles.isEmpty
-                ? String(localized: "全部语言") : selectedLanguageTitles.joined(separator: "、")))
-            .accessibilityIdentifier("extension.language")
+            // Always present, so choosing the first filter does not change the menu's structure.
+            Button("清除筛选", systemImage: "arrow.counterclockwise") { clearExtensionFilters() }
+                .disabled(activeFilterTitles.isEmpty)
+                .accessibilityIdentifier("extension.filters.reset")
             Picker("来源状态", systemImage: "switch.2", selection: $sourceScope) {
                 Text("全部").tag(0); Text("已开启").tag(1); Text("已关闭").tag(2)
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("source.scope")
             Toggle("显示成人内容", isOn: $showAdult)
+                .menuActionDismissBehavior(.disabled)
+            Section("类型（可多选）") {
+                ForEach(ExtensionEcosystem.allCases) { item in
+                    Toggle(isOn: ecosystemBinding(item)) {
+                        Text(verbatim: "\(item.title) · \(item.description)")
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                    .accessibilityIdentifier("extension.type.option.\(item.rawValue)")
+                }
+            }
+            if !languages.isEmpty {
+                Section("语言（可多选，匹配任一种语言）") {
+                    ForEach(languages, id: \.self) { code in
+                        Toggle(ExtensionLanguage.title(code), isOn: languageBinding(code))
+                            .menuActionDismissBehavior(.disabled)
+                            .accessibilityIdentifier("extension.language.option.\(code)")
+                    }
+                }
+            }
         } label: {
-            Label("筛选", systemImage: activeFilterTitles.isEmpty
-                  ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+            // One image whatever the filters: a changed label replaces the bar button, which closes its open menu after
+            // each choice. The row under the status switch names the filters in effect instead.
+            Label("筛选", systemImage: "line.3.horizontal.decrease")
         }
-        .menuActionDismissBehavior(.disabled)
         .accessibilityValue(activeFilterTitles.joined(separator: "、"))
         .accessibilityIdentifier("extension.filters")
     }
@@ -473,6 +473,19 @@ struct RepositoriesView: View {
         }
     }
 
+    private var selectedEcosystems: Set<String> {
+        SourceFilterOption.decode(storedEcosystems)
+    }
+
+    private func ecosystemBinding(_ item: ExtensionEcosystem) -> Binding<Bool> {
+        Binding(get: { selectedEcosystems.contains(item.rawValue) }, set: { selected in
+            var values = selectedEcosystems
+            if selected { values.insert(item.rawValue) }
+            else { values.remove(item.rawValue) }
+            storedEcosystems = SourceFilterOption.encode(values)
+        })
+    }
+
     private var selectedLanguages: Set<String> {
         (try? JSONDecoder().decode(Set<String>.self, from: storedLanguages)) ?? []
     }
@@ -504,7 +517,7 @@ struct RepositoriesView: View {
     }
     private func resetFilter() {
         query = ""
-        ecosystem = ""
+        storedEcosystems = ""
         scope = .all
         sourceScope = 0
         setLanguages([])
@@ -541,7 +554,7 @@ struct RepositoriesView: View {
     /// by the same search, type, language, state and adult settings as the extensions. An installed package that has
     /// no source to show here (not loaded, or all of them filtered out) keeps a group of its own, so it stays
     /// reachable. A static function of its inputs, so the rules can be checked away from the view.
-    static func providerGroups(catalog: [SourceFacts], rows: [ExtensionSummary], text: String, ecosystem: String,
+    static func providerGroups(catalog: [SourceFacts], rows: [ExtensionSummary], text: String, ecosystems: Set<String>,
                                languages: Set<String>, showAdult: Bool, sourceScope: Int,
                                isEnabled: (SourceFacts) -> Bool) -> [ProviderGroup] {
         // Ecosystem and package together, as the runtime identifies a package: equal package names from two
@@ -558,7 +571,7 @@ struct RepositoriesView: View {
         let books = String(localized: "阅读（Legado）书源")
         // The package's type, language and adult filters. The search is matched against its name below: its source
         // names would open a whole package of hundreds of sources for one of them.
-        let rowFilter = ExtensionFilter(ecosystem: ecosystem, languages: languages, scope: .all, showAdult: showAdult)
+        let rowFilter = ExtensionFilter(ecosystems: ecosystems, languages: languages, scope: .all, showAdult: showAdult)
         // Swift snapshots of the catalog: a keystroke refilters thousands of sources without bridging each one.
         // Sources without a package (sites, older hosts) group by ecosystem under a key no package can have.
         let byProvider = Dictionary(grouping: catalog) { source in
@@ -583,7 +596,7 @@ struct RepositoriesView: View {
             let members = all.filter { source in
                 let languageMatches = languages.isEmpty || source.kind == "video" ||
                     wantedCodes.contains(source.languageCode) || source.languageTitle == multilingual
-                return (ecosystem.isEmpty || source.ecosystemKey == ecosystem) && (showAdult || !source.isAdult) &&
+                return (ecosystems.isEmpty || ecosystems.contains(source.ecosystemKey)) && (showAdult || !source.isAdult) &&
                     languageMatches && (sourceScope == 0 || (sourceScope == 1) == isEnabled(source)) &&
                     (text.isEmpty || named || source.matches(text) || source.languageTitle.localizedCaseInsensitiveContains(text))
             }
@@ -624,8 +637,9 @@ struct RepositoriesView: View {
     @ViewBuilder private var extensionSections: some View {
         // Decoded once for this pass, not once per source.
         let languages = selectedLanguages
+        let ecosystems = selectedEcosystems
         let partitioned = PartitionedRows(model.rows.filter(ExtensionFilter(
-            query: appliedQuery, ecosystem: ecosystem, languages: languages, scope: scope, showAdult: showAdult
+            query: appliedQuery, ecosystems: ecosystems, languages: languages, scope: scope, showAdult: showAdult
         ).matches))
         // Narrowed to switched-on or switched-off sources, updates show in their groups instead: an update of a
         // package without such sources does not belong here.
@@ -636,7 +650,7 @@ struct RepositoriesView: View {
         let availableLanguages = sourceScope == 0 ? partitioned.availableLanguages : []
         let text = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let groups = scope == .updates || scope == .available ? [] : Self.providerGroups(
-            catalog: sources.catalog, rows: model.rows, text: text, ecosystem: ecosystem, languages: languages,
+            catalog: sources.catalog, rows: model.rows, text: text, ecosystems: ecosystems, languages: languages,
             showAdult: showAdult, sourceScope: sourceScope, isEnabled: sources.isEnabled
         )
         if model.isRefreshing {
@@ -651,17 +665,15 @@ struct RepositoriesView: View {
         }
         if updates.isEmpty && groups.isEmpty && availableLanguages.isEmpty && !model.isRefreshing {
             Section {
-                ContentUnavailableView {
-                    Label(model.rows.isEmpty && sources.sources.isEmpty ? "发现更多内容" : "没有符合条件的扩展",
-                          systemImage: "shippingbox")
-                } description: {
-                    Text(model.rows.isEmpty && sources.sources.isEmpty ? "添加扩展仓库，获取漫画、小说和视频来源。"
-                                                                        : "试试其他关键词，或调整语言与类型筛选。")
-                } actions: {
-                    if model.rows.isEmpty && sources.sources.isEmpty {
+                // Not a ContentUnavailableView, which closes the filter menu after the choice that emptied the list.
+                let empty = model.rows.isEmpty && sources.sources.isEmpty
+                FilterEmptyState(title: empty ? "发现更多内容" : "没有符合条件的扩展", systemImage: "shippingbox",
+                                 message: empty ? "添加扩展仓库，获取漫画、小说和视频来源。" : "试试其他关键词，或调整语言与类型筛选。") {
+                    if empty {
                         Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent)
                     } else { Button("清除筛选") { resetFilter() }.buttonStyle(.glass) }
-                }.listRowBackground(Color.clear)
+                }
+                .listRowBackground(Color.clear)
             }
         }
         if let progress = model.batchProgress {

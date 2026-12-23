@@ -949,11 +949,10 @@ struct SourceCatalogContent: View {
             .listRowBackground(Color.clear)
         } else if !model.sources.isEmpty && !hasSections {
             if newOnly || appliedQuery.trimmingCharacters(in: .whitespaces).isEmpty {
-                ContentUnavailableView {
-                    Label("没有符合条件的来源", systemImage: "line.3.horizontal.decrease")
-                } description: {
-                    Text(newOnly ? "本版本没有符合当前条件的新来源。" : "切换内容空间，或调整显示菜单中的来源类型。")
-                } actions: {
+                // Not a ContentUnavailableView: the system treats a list holding one as an empty page and rebuilds the
+                // navigation bar, which closes the open 显示 menu after the toggle that emptied the list.
+                FilterEmptyState(title: "没有符合条件的来源", systemImage: "line.3.horizontal.decrease",
+                                 message: newOnly ? "本版本没有符合当前条件的新来源。" : "切换内容空间，或调整显示菜单中的来源类型。") {
                     if filtersActive || isKindSelected {
                         Button("显示全部") { space = ""; pageKind = ""; hiddenEcosystems = ""; newOnly = false }
                             .buttonStyle(.glass).accessibilityIdentifier("sources.showAll")
@@ -979,11 +978,12 @@ struct SourceCatalogContent: View {
     /// how sources are arranged, and which sources show. A reset sits at the top while anything is hidden.
     private var displayMenu: some View {
         Menu {
-            if filtersActive {
-                Button("显示全部类型", systemImage: "arrow.counterclockwise") {
-                    hiddenEcosystems = ""; newOnly = false
-                }
+            // Always present, and the label below never changes: a row that comes and goes, or a new label image,
+            // makes the system rebuild the menu and close it after a choice that is meant to keep it open.
+            Button("显示全部类型", systemImage: "arrow.counterclockwise") {
+                hiddenEcosystems = ""; newOnly = false
             }
+            .disabled(!filtersActive)
             Section("外观") {
                 Picker("布局", selection: $layout) {
                     Label("列表", systemImage: "list.bullet").tag(SourceListLayout.list)
@@ -1015,7 +1015,7 @@ struct SourceCatalogContent: View {
                 Toggle("仅本版本新增", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
             }
         } label: {
-            Label("显示", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+            Label("显示", systemImage: "line.3.horizontal.decrease")
         }
         .menuActionDismissBehavior(.disabled)
         .accessibilityIdentifier("sources.filter")

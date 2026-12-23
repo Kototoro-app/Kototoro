@@ -824,7 +824,9 @@ struct TrackingSourcesSection: View {
                     Button("手动搜索来源", systemImage: "magnifyingglass") { entry.beginManualSearch() }
                     Button("从作品库选择", systemImage: "books.vertical") { entry.choosingWork = true }
                     Toggle("打开时自动关联", isOn: $autoBind)
+                        .menuActionDismissBehavior(.disabled)
                     Toggle("用网站资料展示", isOn: $useMetadata)
+                        .menuActionDismissBehavior(.disabled)
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3).frame(minWidth: 44, minHeight: 44)
                 }

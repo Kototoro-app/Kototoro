@@ -515,7 +515,6 @@ struct GlobalSearchView: View {
                     } label: {
                         Label("筛选", systemImage: "line.3.horizontal.decrease")
                     }
-                    .menuActionDismissBehavior(.disabled)
                     .accessibilityIdentifier("search.noResults.filter")
                     Button("重试", systemImage: "arrow.clockwise") {
                         if failedRows.isEmpty {
@@ -714,21 +713,24 @@ struct GlobalSearchView: View {
                         if visible { hidden.remove(kind.id) } else { hidden.insert(kind.id) }
                         hiddenKinds = SourceFilterOption.encode(hidden)
                     })) { Label(kind.title, systemImage: kind.icon) }
+                        .menuActionDismissBehavior(.disabled)
                 }
             }
         }
         Toggle("仅搜索置顶来源", systemImage: "pin", isOn: $pinnedOnly)
+            .menuActionDismissBehavior(.disabled)
         Toggle("包含成人内容源", isOn: $showAdult)
+            .menuActionDismissBehavior(.disabled)
     }
 
     private var filterMenu: some View {
         Menu {
             filterOptions
         } label: {
-            Label("筛选", systemImage: hiddenKinds.isEmpty && !pinnedOnly && activeCustomSpace == nil
-                  ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+            // One image whatever the filters: a new label image replaces the bar button, which closes the menu after
+            // each toggle that is meant to keep it open.
+            Label("筛选", systemImage: "line.3.horizontal.decrease")
         }
-        .menuActionDismissBehavior(.disabled)
         .accessibilityIdentifier("search.filter")
     }
 }

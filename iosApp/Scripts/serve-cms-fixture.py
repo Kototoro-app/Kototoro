@@ -24,19 +24,37 @@ def generate():
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         sys.exit("ffmpeg is required to generate the HLS fixture")
-    for episode, tone in (("ep1", 440), ("ep2", 660)):
+    for episode, tone, duration in (("ep1", 440, 12), ("ep2", 660, 12), ("track-video", 440, 60)):
         target = ROOT / "media" / episode
         if (target / "index.m3u8").exists():
             continue
         target.mkdir(parents=True, exist_ok=True)
         subprocess.run([
             ffmpeg, "-loglevel", "error", "-y",
-            "-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=25:duration=12",
-            "-f", "lavfi", "-i", f"sine=frequency={tone}:duration=12",
+            "-f", "lavfi", "-i", f"testsrc2=size=640x360:rate=25:duration={duration}",
+            "-f", "lavfi", "-i", f"sine=frequency={tone}:duration={duration}",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "main", "-c:a", "aac", "-shortest",
             "-hls_time", "4", "-hls_playlist_type", "vod",
             "-hls_segment_filename", str(target / "seg%02d.ts"), str(target / "index.m3u8"),
         ], check=True)
+    # A separate master playlist exercises media selection without changing the download fixture.
+    tracks = ROOT / "media" / "tracks"
+    tracks.mkdir(parents=True, exist_ok=True)
+    (tracks / "captions.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nFixture subtitles\n")
+    (tracks / "captions.m3u8").write_text(
+        "#EXTM3U\n#EXT-X-TARGETDURATION:60\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        "#EXTINF:60.0,\ncaptions.vtt\n#EXT-X-ENDLIST\n"
+    )
+    languages = ("en", "fr", "de", "es", "it", "ja", "ko", "pt")
+    renditions = [
+        f'#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="{lang}",LANGUAGE="{lang}",'
+        'DEFAULT=NO,AUTOSELECT=YES,URI="captions.m3u8"' for lang in languages
+    ]
+    (tracks / "index.m3u8").write_text("\n".join([
+        "#EXTM3U", *renditions,
+        '#EXT-X-STREAM-INF:BANDWIDTH=850000,SUBTITLES="subs"',
+        "../track-video/index.m3u8", "",
+    ]))
     cover = ROOT / "cover.jpg"
     if not cover.exists():
         subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=300x450",
@@ -60,7 +78,7 @@ def vod(vod_id, name, type_id, type_name, with_play):
         item["vod_play_from"] = "高清$$$备用"
         item["vod_play_url"] = (
             f"第1集${BASE}/media/ep1/index.m3u8#第2集${BASE}/media/ep2/index.m3u8"
-            f"$$$第1集${BASE}/media/ep1/index.m3u8"
+            f"$$$第1集${BASE}/media/tracks/index.m3u8"
         )
     return item
 
