@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.ios
 
+import org.skepsun.kototoro.core.net.subtitle.isMergedSubRipCue
+import org.skepsun.kototoro.core.net.subtitle.isSubRipIndex
 import org.skepsun.kototoro.core.source.SourceExternalTrack
 
 /** A side-loaded track a source attaches to a stream (Aniyomi `Video.subtitleTracks` / `audioTracks`). */
@@ -36,6 +38,15 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
         if (active.isEmpty()) return null
         return active.asReversed().joinToString("\n") { it.text }
     }
+
+    /** Positive delay displays the same cue later; lookup is tied to video time, not callback scheduling. */
+    fun textAtOffset(ms: Long, offsetMillis: Long): String? {
+        val sourceTime = ms - offsetMillis.coerceIn(-600_000L, 600_000L)
+        return if (ms < 0 || sourceTime < 0) null else textAt(sourceTime)
+    }
+
+    fun canApplyOffset(offsetMillis: Long): Boolean =
+        cues.any { it.endMs + offsetMillis.coerceIn(-600_000L, 600_000L) > 0 }
 
     private fun upperBound(ms: Long): Int {
         var low = 0
@@ -82,10 +93,20 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
                 }
                 val start = timestamp(line.substring(0, arrow).trim())
                 val end = timestamp(line.substring(arrow + 3).trim().substringBefore(' ').substringBefore('\t'))
+                val cueIndex = lines.getOrNull(index - 1)?.takeIf(::isSubRipIndex)
                 index++
                 val body = ArrayList<String>()
-                while (index < lines.size && lines[index].isNotBlank() && !lines[index].contains("-->")) {
-                    body += lines[index]
+                while (index < lines.size && lines[index].isNotBlank()) {
+                    val next = lines[index]
+                    if ("-->" in next) {
+                        if (vtt || start == null || end == null) break
+                        // SubRip dialogue may contain an arrow; only a cue missing its blank separator ends the body.
+                        if (isMergedSubRipCue(cueIndex, line, body.lastOrNull(), next, lines.getOrNull(index + 1))) {
+                            if (body.lastOrNull()?.let(::isSubRipIndex) == true) body.removeAt(body.lastIndex)
+                            break
+                        }
+                    }
+                    body += next
                     index++
                 }
                 if (start != null && end != null) {
@@ -134,17 +155,39 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
                 when {
                     key.equals("Format", true) -> format = value.split(',').map { it.trim().lowercase() }
                     key.equals("Dialogue", true) -> {
-                        // Text is the last field and may itself contain commas.
-                        val fields = value.split(',', limit = format.size)
-                        if (fields.size < format.size) continue
-                        val start = assTime(fields[format.indexOf("start")])
-                        val end = assTime(fields[format.indexOf("end")])
-                        val body = fields[format.indexOf("text").takeIf { it >= 0 } ?: (fields.size - 1)]
+                        val startIndex = format.indexOf("start")
+                        val endIndex = format.indexOf("end")
+                        val textIndex = format.indexOf("text")
+                        if (minOf(startIndex, endIndex, textIndex) < 0) continue
+                        val fields = assFields(value, format.size, textIndex) ?: continue
+                        val start = assTime(fields[startIndex])
+                        val end = assTime(fields[endIndex])
+                        val body = fields[textIndex]
                         if (start != null && end != null) result += IosSubtitleCue(start, end, assText(body))
                     }
                 }
             }
             return result
+        }
+
+        /** Split fixed fields on both sides of Text to preserve unescaped dialogue commas. */
+        private fun assFields(value: String, count: Int, textIndex: Int): List<String>? {
+            if (count !in 3..32 || textIndex !in 0 until count) return null
+            val fields = MutableList(count) { "" }
+            var left = 0
+            for (column in 0 until textIndex) {
+                val comma = value.indexOf(',', left).takeIf { it >= 0 } ?: return null
+                fields[column] = value.substring(left, comma)
+                left = comma + 1
+            }
+            var right = value.length
+            for (column in count - 1 downTo textIndex + 1) {
+                val comma = value.lastIndexOf(',', right - 1).takeIf { it >= left } ?: return null
+                fields[column] = value.substring(comma + 1, right)
+                right = comma
+            }
+            fields[textIndex] = value.substring(left, right)
+            return fields
         }
 
         /** `h:mm:ss.cc` (centiseconds). */

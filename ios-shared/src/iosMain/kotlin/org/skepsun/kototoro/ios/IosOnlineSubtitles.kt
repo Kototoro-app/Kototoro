@@ -14,6 +14,11 @@ import org.skepsun.kototoro.core.net.subtitle.OnlineSubtitleService
 import org.skepsun.kototoro.core.net.subtitle.OpenSubtitlesProvider
 import org.skepsun.kototoro.core.net.subtitle.SubDlSubtitleProvider
 import org.skepsun.kototoro.core.net.subtitle.SubtitleCandidate
+import org.skepsun.kototoro.core.net.subtitle.SubtitleAsset
+import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderFailure
+import org.skepsun.kototoro.core.net.subtitle.MAX_ONLINE_SUBTITLE_BYTES
+import org.skepsun.kototoro.core.net.subtitle.normalizeSubtitleAsset
+import org.skepsun.kototoro.core.net.subtitle.shiftSubtitleAsset
 import org.skepsun.kototoro.core.net.subtitle.SubtitleMediaKind
 import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderException
 import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderResult
@@ -56,12 +61,84 @@ interface IosOnlineSubtitleProgress {
     fun completed(result: IosOnlineSubtitleProviderResult)
 }
 
-class IosOnlineSubtitleFile internal constructor(val fileName: String, val bytes: NSData, val cacheKey: String)
+class IosOnlineSubtitleFile internal constructor(
+    val fileName: String, val bytes: NSData, val cacheKey: String, val originalBytes: NSData,
+)
+
+/** Bounded in-memory input; only validated files may be attached or exported. */
+class IosRawSubtitle internal constructor(val fileName: String, val bytes: NSData)
+
+/** Validated input suitable for the private offline download cache, not an attached/decoded track. */
+class IosOfflineSubtitle internal constructor(val fileName: String, val bytes: NSData)
+
+class IosSubtitleFiles {
+    companion object {
+        /** The encodings an ENCODING_REQUIRED file can be valid in. */
+        private val offlineEncodings = listOf("GB18030", "Big5", "UTF-16LE", "UTF-16BE")
+
+        fun raw(fileName: String, bytes: NSData): IosRawSubtitle? =
+            if (bytes.length in 1UL..MAX_ONLINE_SUBTITLE_BYTES.toULong()) IosRawSubtitle(fileName, bytes) else null
+
+        fun normalize(raw: IosRawSubtitle, encoding: String?, languageHint: String?): IosOnlineSubtitleDownload {
+            return try {
+                val asset = normalizeSubtitleAsset(SubtitleAsset(raw.fileName, nsDataBytes(raw.bytes)), encoding, languageHint)
+                IosOnlineSubtitleDownload(makeFile(asset, raw.bytes), null, -1L, null)
+            } catch (failure: SubtitleProviderException) {
+                IosOnlineSubtitleDownload(null, failure.reason.name, failure.retryAfterSeconds ?: -1L,
+                    raw.takeIf { failure.reason == SubtitleProviderFailure.ENCODING_REQUIRED })
+            }
+        }
+
+        /**
+         * Preserve the original bytes for offline playback. ENCODING_REQUIRED is emitted only when
+         * the shared normalizer has found a strictly decoded, valid subtitle it must not choose
+         * itself: two distinct legacy readings, or UTF-16 without a byte order mark.
+         * The explicit passes below obtain a canonical extension only; they never choose playback
+         * text. On playback this raw file must still go through normalization and the chooser.
+         */
+        fun offlineCopy(raw: IosRawSubtitle, languageHint: String?): IosOfflineSubtitle? {
+            val asset = SubtitleAsset(raw.fileName, nsDataBytes(raw.bytes))
+            val name = try {
+                normalizeSubtitleAsset(asset, languageHint = languageHint).fileName
+            } catch (failure: SubtitleProviderException) {
+                if (failure.reason != SubtitleProviderFailure.ENCODING_REQUIRED) return null
+                offlineEncodings.firstNotNullOfOrNull { encoding ->
+                    try {
+                        normalizeSubtitleAsset(asset, encoding, languageHint).fileName
+                    } catch (_: SubtitleProviderException) {
+                        null
+                    }
+                } ?: return null
+            }
+            return IosOfflineSubtitle(name, raw.bytes)
+        }
+
+        fun withOriginal(file: IosOnlineSubtitleFile, originalBytes: NSData): IosOnlineSubtitleFile? =
+            if (originalBytes.length in 1UL..MAX_ONLINE_SUBTITLE_BYTES.toULong())
+                IosOnlineSubtitleFile(file.fileName, file.bytes, file.cacheKey, originalBytes) else null
+
+        fun shifted(file: IosOnlineSubtitleFile, offsetMillis: Long): IosOnlineSubtitleDownload {
+            return try {
+                val asset = shiftSubtitleAsset(SubtitleAsset(file.fileName, nsDataBytes(file.bytes)), offsetMillis)
+                IosOnlineSubtitleDownload(makeFile(asset, file.originalBytes), null, -1L, null)
+            } catch (failure: SubtitleProviderException) {
+                IosOnlineSubtitleDownload(null, failure.reason.name, failure.retryAfterSeconds ?: -1L, null)
+            }
+        }
+
+        internal fun data(bytes: ByteArray): NSData = bytes.usePinned {
+            NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong())
+        }
+        private fun makeFile(asset: SubtitleAsset, original: NSData) =
+            IosOnlineSubtitleFile(asset.fileName, data(asset.bytes), subtitleAssetCacheKey(asset), original)
+    }
+}
 
 class IosOnlineSubtitleDownload internal constructor(
     val file: IosOnlineSubtitleFile?,
     val failure: String?,
     val retryAfterSeconds: Long,
+    val raw: IosRawSubtitle? = null,
 )
 
 /** A per-operation, dedicated client. Never pass video/extension request headers or cookies into this service. */
@@ -132,12 +209,10 @@ class IosOnlineSubtitles(
         cancellation: IosCancellation,
     ): IosOnlineSubtitleDownload = withCancellation(cancellation) {
         try {
-            val asset = service.download(candidate.value)
-            val bytes = asset.bytes.usePinned {
-                NSData.create(bytes = it.addressOf(0), length = asset.bytes.size.toULong())
-            }
-            val file = IosOnlineSubtitleFile(asset.fileName, bytes, subtitleAssetCacheKey(asset))
-            IosOnlineSubtitleDownload(file, null, -1L)
+            val asset = service.downloadRaw(candidate.value)
+            if (asset.bytes.isEmpty()) throw SubtitleProviderException(SubtitleProviderFailure.INVALID_RESPONSE)
+            val raw = IosRawSubtitle(asset.fileName, IosSubtitleFiles.data(asset.bytes))
+            IosSubtitleFiles.normalize(raw, null, candidate.language)
         } catch (failure: SubtitleProviderException) {
             IosOnlineSubtitleDownload(null, failure.reason.name, failure.retryAfterSeconds ?: -1L)
         }

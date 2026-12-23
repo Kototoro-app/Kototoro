@@ -27,6 +27,45 @@ internal class AndroidOnlineSubtitleStore(context: Context) {
     private val context = context.applicationContext
     private val keyDirectory = File(this.context.noBackupFilesDir, "online-subtitle-credentials")
     private var sessionDirectory: File? = null
+    private val timingFile = AtomicFile(File(this.context.noBackupFilesDir, "subtitle-timing-offsets"))
+    private val timingKeyPattern = Regex("[0-9a-f]{64}")
+
+    @Synchronized
+    fun timingOffset(key: String): Long = synchronized(TIMING_LOCK) { readTimingOffsets()[key] ?: 0L }
+
+    /** Only opaque SHA-256 keys and bounded nonzero offsets; no media URL, subtitle name or sync data. */
+    @Synchronized
+    fun writeTimingOffset(key: String, offset: Long, revision: Long) = synchronized(TIMING_LOCK) {
+        require(timingKeyPattern.matches(key) && offset in -600_000L..600_000L)
+        if (!TIMING_REVISIONS.accept(key, revision)) return@synchronized
+        val offsets = readTimingOffsets()
+        offsets.remove(key)
+        if (offset != 0L) offsets[key] = offset
+        while (offsets.size > 128) offsets.remove(offsets.keys.first())
+        val output = timingFile.startWrite()
+        try {
+            output.write(offsets.entries.joinToString("\n") { it.key + "\t" + it.value }.toByteArray(Charsets.US_ASCII))
+            timingFile.finishWrite(output)
+        } catch (error: Exception) {
+            timingFile.failWrite(output)
+            throw error
+        }
+    }
+
+    private fun readTimingOffsets(): LinkedHashMap<String, Long> = runCatching {
+        if (timingFile.baseFile.length() > 16_384) return linkedMapOf()
+        val result = linkedMapOf<String, Long>()
+        timingFile.openRead().bufferedReader(Charsets.US_ASCII).useLines { lines ->
+            lines.take(128).forEach { line ->
+                val key = line.substringBefore('\t')
+                val value = line.substringAfter('\t', "").toLongOrNull()
+                if (timingKeyPattern.matches(key) && value != null && value != 0L && value in -600_000L..600_000L) {
+                    result[key] = value
+                }
+            }
+        }
+        result
+    }.getOrDefault(linkedMapOf())
 
     @Synchronized
     fun configuredProviders(): Set<SubtitleProviderId> =
@@ -96,7 +135,7 @@ internal class AndroidOnlineSubtitleStore(context: Context) {
 
     /** Assets are already validated by OnlineSubtitleService; no remote filename is interpreted as a path. */
     @Synchronized
-    fun cache(asset: SubtitleAsset): File {
+    fun cache(asset: SubtitleAsset, retainedPaths: Set<String>): File {
         val directory = sessionDirectory ?: File(
             File(context.cacheDir, "online-subtitles"), UUID.randomUUID().toString(),
         ).also {
@@ -104,10 +143,20 @@ internal class AndroidOnlineSubtitleStore(context: Context) {
             sessionDirectory = it
         }
         val extension = asset.fileName.substringAfterLast('.')
-        require(extension == "srt" || extension == "vtt")
+        require(extension in setOf("srt", "vtt", "ass", "ssa"))
         val file = File(directory, subtitleAssetCacheKey(asset) + "." + extension)
         if (!file.isFile) {
-            // No unbounded per-session subtitle accumulation.
+            // Never evict a file still referenced by Media3's current media item, a new pending
+            // selection, or the track that may be restored on failure. Old unreferenced shifted
+            // assets may be evicted only when necessary to honor the session bound.
+            val files = directory.listFiles().orEmpty()
+            val known = Regex("[0-9a-f]{64}\\.(srt|vtt|ass|ssa)")
+            val plan = checkNotNull(subtitleCacheEvictionPlan(
+                files.map { SubtitleCacheEntry(it.absolutePath, it.length(), it.lastModified(), it.isFile && known.matches(it.name)) },
+                retainedPaths, asset.bytes.size.toLong(), MAX_CACHE_BYTES,
+            ))
+            val evictions = plan.toSet()
+            files.filter { it.absolutePath in evictions }.forEach { check(it.delete()) }
             check(directory.listFiles().orEmpty().sumOf(File::length) + asset.bytes.size <= MAX_CACHE_BYTES)
             val atomic = AtomicFile(file)
             val stream = atomic.startWrite()
@@ -133,6 +182,8 @@ internal class AndroidOnlineSubtitleStore(context: Context) {
     }
 
     companion object {
+        private val TIMING_LOCK = Any()
+        private val TIMING_REVISIONS = SubtitleTimingRevisionGate()
         private const val KEY_ALIAS = "kototoro_online_subtitle_credentials"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12

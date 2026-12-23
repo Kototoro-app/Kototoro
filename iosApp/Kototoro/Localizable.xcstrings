@@ -41868,6 +41868,198 @@
           }
         }
       }
+    },
+    "请选择字幕编码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the subtitle encoding."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇字幕編碼。"
+          }
+        }
+      }
+    },
+    "字幕时间偏移与文件": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle timing and files"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕時間偏移與檔案"
+          }
+        }
+      }
+    },
+    "从文件加载字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load subtitles from file"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從檔案載入字幕"
+          }
+        }
+      }
+    },
+    "支持 SRT、VTT、ASS 和 SSA。ASS/SSA 在 iOS 上以纯文本显示，原始排版文件仍可保存。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports SRT, VTT, ASS and SSA. On iOS, ASS/SSA are displayed as plain text; the original styled file can still be saved."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支援 SRT、VTT、ASS 和 SSA。ASS/SSA 在 iOS 上以純文字顯示，原始排版檔案仍可儲存。"
+          }
+        }
+      }
+    },
+    "字幕时间偏移": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle timing"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕時間偏移"
+          }
+        }
+      }
+    },
+    "时间偏移仅适用于已加载的外挂字幕。内嵌字幕不支持此操作。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timing adjustments apply to loaded external subtitles only. Embedded subtitles are not supported."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間偏移僅適用於已載入的外掛字幕。內嵌字幕不支援此操作。"
+          }
+        }
+      }
+    },
+    "正值延后字幕，负值提前字幕。仅影响当前视频和字幕轨道。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Positive values delay subtitles; negative values make them earlier. Applies only to the current video and subtitle track."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正值延後字幕，負值提前字幕。僅影響目前影片和字幕軌道。"
+          }
+        }
+      }
+    },
+    "保存原始字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save original subtitle"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存原始字幕"
+          }
+        }
+      }
+    },
+    "保存调整后的字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save adjusted subtitle"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存調整後的字幕"
+          }
+        }
+      }
+    },
+    "无法生成调整后的字幕": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create adjusted subtitles"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法產生調整後的字幕"
+          }
+        }
+      }
+    },
+    "原始字幕不会被覆盖；调整后的文件使用独立文件名。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original subtitle is not overwritten; the adjusted file has a separate name."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原始字幕不會被覆蓋；調整後的檔案使用獨立檔名。"
+          }
+        }
+      }
+    },
+    "此偏移将移除全部字幕，未应用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This timing adjustment would remove every cue and was not applied."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此偏移將移除全部字幕，未套用。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -119,8 +119,8 @@ class OfficialSubtitleProvidersTest {
         }.use { client ->
             val provider = AssrtSubtitleProvider(client, "mock-assrt-token")
             val hits = provider.search(series)
-            assertEquals(listOf("zh-Hant", "en", "zh+en", null), hits.map(SubtitleCandidate::language))
-            assertEquals(listOf(2, 2, 2, 2), hits.map(SubtitleCandidate::episode))
+            assertEquals(listOf("zh-Hant", "en", "zh+en", null, null), hits.map(SubtitleCandidate::language))
+            assertEquals(listOf(2, 2, 2, 2, 2), hits.map(SubtitleCandidate::episode))
             assertNull(hits.first().machineTranslated)
             assertEquals("Show.S01E02.cht.srt", provider.download(hits.first()).fileName)
         }
