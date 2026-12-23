@@ -4807,7 +4807,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         val wasInFlight = localSubtitleState.inFlight
         localSubtitleState = LocalSubtitleState()
-        pendingExternalSubtitles = pendingExternalSubtitles.filterNot { it.origin == SubtitleOrigin.LOCAL_FILE }
+        pendingExternalSubtitles = pendingExternalSubtitles.filterNot { it.id in localIds }
         pendingSubtitleReload?.let { pending ->
             pending.completion.complete(SubtitleSelectionResult.Failed("Media changed"))
             pendingSubtitleReload = null
