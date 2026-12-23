@@ -151,7 +151,7 @@ fun validateOnlineSubtitleAsset(asset: SubtitleAsset): SubtitleAsset {
     }
     if (normalized.size > MAX_ONLINE_SUBTITLE_BYTES) throw SubtitleProviderException(SubtitleProviderFailure.OVERSIZE)
     val isVtt = text.lineSequence().firstOrNull()?.let {
-        it == "WEBVTT" || it.startsWith("WEBVTT ") || it.startsWith("WEBVTT\\t")
+        it == "WEBVTT" || it.startsWith("WEBVTT ") || it.startsWith("WEBVTT\t")
     } == true
     val extension = when {
         isVtt && hasTimedCue(text, true) -> "vtt"

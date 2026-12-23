@@ -64,12 +64,17 @@ fun OnlineSubtitlePanel(
     var tmdbId by remember(initialQuery) { mutableStateOf(initialQuery.tmdbId?.toString().orEmpty()) }
     var languageCodes by remember(initialQuery) { mutableStateOf(initialQuery.languages.joinToString(",")) }
     var managingProviders by remember { mutableStateOf(configuredProviders.isEmpty()) }
-    var advanced by remember { mutableStateOf(false) }
+    var advanced by remember(initialQuery) { mutableStateOf(initialQuery.tmdbId != null || initialQuery.imdbId != null || initialQuery.year != null) }
     var editingProvider by remember { mutableStateOf<SubtitleProviderId?>(null) }
     var keyInput by remember(editingProvider) { mutableStateOf("") }
     var filterProvider by remember { mutableStateOf<SubtitleProviderId?>(null) }
     var hideSdh by remember { mutableStateOf(false) }
     var hideMachine by remember { mutableStateOf(false) }
+    fun clearIdentity() {
+        year = ""
+        imdbId = ""
+        tmdbId = ""
+    }
     var submitted by remember(initialQuery) { mutableStateOf<SubtitleSearchQuery?>(null) }
     val languageList = languageCodes.split(',').mapNotNull(::normalizeSubtitleLanguage).distinct()
     val validLanguages = languageCodes.isBlank() || languageCodes.split(',').all { normalizeSubtitleLanguage(it) != null }
@@ -159,16 +164,16 @@ fun OnlineSubtitlePanel(
         }
         item {
             OutlinedTextField(
-                title, { title = it.take(300) }, label = { Text(uiString("video_subtitle_online_title")) },
+                title, { if (title != it) clearIdentity(); title = it.take(300) }, label = { Text(uiString("video_subtitle_online_title")) },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
-                    selected = kind == SubtitleMediaKind.MOVIE, onClick = { kind = SubtitleMediaKind.MOVIE },
+                    selected = kind == SubtitleMediaKind.MOVIE, onClick = { if (kind != SubtitleMediaKind.MOVIE) clearIdentity(); kind = SubtitleMediaKind.MOVIE },
                     label = { Text(uiString("video_subtitle_online_movie")) },
                 )
                 FilterChip(
-                    selected = kind == SubtitleMediaKind.SERIES, onClick = { kind = SubtitleMediaKind.SERIES },
+                    selected = kind == SubtitleMediaKind.SERIES, onClick = { if (kind != SubtitleMediaKind.SERIES) clearIdentity(); kind = SubtitleMediaKind.SERIES },
                     label = { Text(uiString("video_subtitle_online_series")) },
                 )
             }

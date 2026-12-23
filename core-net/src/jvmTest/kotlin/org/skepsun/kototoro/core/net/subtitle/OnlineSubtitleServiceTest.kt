@@ -56,6 +56,7 @@ class OnlineSubtitleServiceTest {
         assertEquals("unsafe_.srt", asset.fileName)
         assertEquals(srt, asset.bytes.decodeToString())
         assertEquals("test.vtt", validateOnlineSubtitleAsset(SubtitleAsset("test.srt", vtt.encodeToByteArray())).fileName)
+        assertEquals("test.vtt", validateOnlineSubtitleAsset(SubtitleAsset("test.vtt", vtt.replace("WEBVTT", "WEBVTT\tcaption").encodeToByteArray())).fileName)
         assertEquals(subtitleAssetCacheKey(asset), subtitleAssetCacheKey(asset.copy(fileName="other")))
         assertNotEquals(subtitleAssetCacheKey(asset), subtitleAssetCacheKey(SubtitleAsset("test", vtt.encodeToByteArray())))
     }
