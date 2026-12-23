@@ -19,12 +19,16 @@ import java.util.zip.ZipOutputStream
  * - process exits throw ([PluginExits]) instead of closing Kototoro;
  * - `ActivityManager.MemoryInfo` is [DesktopMemoryInfo], filled by [DesktopActivityManager] from the machine's memory,
  *   as the compatibility runtime's class is a stub that throws.
+ * - missing Compose stability fields on Cloudstream host classes are read as unstable.
  *
  * Only plugins are rewritten: Android's classes stay as they are for everything else in the process.
  */
 object PluginBytecodeRewriter {
 	/** Bump when the rewrite changes: rewritten jars are cached under it. */
-	const val VERSION = 2
+	const val VERSION = 3
+
+	private const val COMPOSE_STABILITY_FIELD = "\$stable"
+	private const val COMPOSE_UNSTABLE = 8
 
 	private val exits = internalName(PluginExits::class.java)
 	private val activityManager = internalName(DesktopActivityManager::class.java)
@@ -53,6 +57,7 @@ object PluginBytecodeRewriter {
 	/** Writes [source] to [target] with every class rewritten; other entries are copied as they are. */
 	fun rewrite(source: Path, target: Path) {
 		val temporary = Files.createTempFile(target.toAbsolutePath().parent ?: Path.of("."), ".rewrite-", ".tmp")
+		val missingStabilityFields = mutableMapOf<String, Boolean>()
 		try {
 			ZipInputStream(Files.newInputStream(source)).use { input ->
 				ZipOutputStream(Files.newOutputStream(temporary)).use { output ->
@@ -60,7 +65,7 @@ object PluginBytecodeRewriter {
 						val entry = input.nextEntry ?: break
 						val bytes = input.readBytes()
 						output.putNextEntry(ZipEntry(entry.name).apply { time = 0 })
-						output.write(if (entry.name.endsWith(".class")) rewriteClass(bytes) else bytes)
+						output.write(if (entry.name.endsWith(".class")) rewriteClass(bytes, missingStabilityFields) else bytes)
 						output.closeEntry()
 					}
 				}
@@ -72,7 +77,9 @@ object PluginBytecodeRewriter {
 	}
 
 	/** The class rewritten; the same bytes when nothing in it is. */
-	fun rewriteClass(bytes: ByteArray): ByteArray {
+	fun rewriteClass(bytes: ByteArray): ByteArray = rewriteClass(bytes, mutableMapOf())
+
+	private fun rewriteClass(bytes: ByteArray, missingStabilityFields: MutableMap<String, Boolean>): ByteArray {
 		val reader = ClassReader(bytes)
 		// Replacements take and leave the stack the calls did, and remapped types stay consistent in the frames, so
 		// frames and maxima stand.
@@ -86,6 +93,18 @@ object PluginBytecodeRewriter {
 				signature: String?,
 				exceptions: Array<out String>?,
 			): MethodVisitor = object : MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+				override fun visitFieldInsn(opcode: Int, owner: String, name: String, descriptor: String) {
+					if (opcode == Opcodes.GETSTATIC && name == COMPOSE_STABILITY_FIELD && descriptor == "I" &&
+						owner.startsWith("com/lagradost/cloudstream3/") &&
+						missingStabilityFields.getOrPut(owner) { hostLacksStabilityField(owner) }
+					) {
+						changed = true
+						super.visitIntInsn(Opcodes.BIPUSH, COMPOSE_UNSTABLE)
+					} else {
+						super.visitFieldInsn(opcode, owner, name, descriptor)
+					}
+				}
+
 				override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
 					val target = this@PluginBytecodeRewriter.calls[Call(owner, name, descriptor, opcode)]
 					if (target == null) {
@@ -102,6 +121,16 @@ object PluginBytecodeRewriter {
 		}
 		reader.accept(ClassRemapper(calls, remapper), 0)
 		return if (changed) writer.toByteArray() else bytes
+	}
+
+	private fun hostLacksStabilityField(owner: String): Boolean = try {
+		// Use the plugin loader's parent without initializing the host class. Keep plugin-owned and existing fields.
+		val hostClass = Class.forName(owner.replace('/', '.'), false, javaClass.classLoader)
+		hostClass.fields.none { it.name == COMPOSE_STABILITY_FIELD && it.type == Int::class.javaPrimitiveType }
+	} catch (_: ClassNotFoundException) {
+		false
+	} catch (_: LinkageError) {
+		false
 	}
 
 	private fun internalName(type: Class<*>) = type.name.replace('.', '/')
