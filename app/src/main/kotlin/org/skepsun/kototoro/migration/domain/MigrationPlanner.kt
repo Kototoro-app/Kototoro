@@ -16,12 +16,17 @@ object MigrationPlanner {
         mode: MigrationMode,
         flags: Set<MigrationDataFlag>,
         now: Long,
+        strictChapterOwnership: Boolean = false,
     ): MigrationPlan {
         val history = snapshot.history?.takeIf {
             MigrationDataFlag.PROGRESS in flags && !new.chapters.isNullOrEmpty()
         }
         val oldBranch = if (history != null && !old.chapters.isNullOrEmpty()) {
-            old.getPreferredBranch(history.toContentHistory())
+            old.getPreferredBranch(
+                if (strictChapterOwnership && history.parentChapterId != null) {
+                    history.copy(chapterId = history.parentChapterId ?: history.chapterId).toContentHistory()
+                } else history.toContentHistory(),
+            )
         } else {
             null
         }
@@ -40,6 +45,7 @@ object MigrationPlanner {
             mode = mode,
             flags = flags,
             now = now,
+            strictChapterOwnership = strictChapterOwnership,
         )
     }
 

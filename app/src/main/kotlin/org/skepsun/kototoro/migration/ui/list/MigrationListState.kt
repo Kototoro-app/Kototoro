@@ -2,6 +2,7 @@ package org.skepsun.kototoro.migration.ui.list
 
 import org.skepsun.kototoro.migration.domain.MatchCandidate
 import org.skepsun.kototoro.migration.domain.MigrationMode
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.parsers.model.Content
 
 enum class MigrationItemStatus { WAITING, SEARCHING, MATCHED, NOT_FOUND, MIGRATING, FAILED }
@@ -27,18 +28,18 @@ data class MigrationItemState(
 
     /** Reuse details already fetched for the selected match instead of displaying its search summary. */
     fun candidateWithDetails(candidate: MatchCandidate): MatchCandidate =
-        target?.takeIf { it.id == candidate.content.id && it.chapters != null }
+        target?.takeIf { MigrationTargetValidation.isSameWork(it, candidate.content) && it.chapters != null }
             ?.let { candidate.copy(content = it) } ?: candidate
 
     fun withCandidateDetails(details: Content): MigrationItemState = copy(
-        candidates = candidates.map { if (it.content.id == details.id) it.copy(content = details) else it },
+        candidates = candidates.map { if (MigrationTargetValidation.isSameWork(it.content, details)) it.copy(content = details) else it },
     )
 }
 
 sealed interface MigrationDialog {
     data class Confirm(val mode: MigrationMode, val readyCount: Int, val skippedCount: Int) : MigrationDialog
     data class Progress(val done: Int, val total: Int, val canCancel: Boolean = true) : MigrationDialog
-    data class Result(val succeeded: Int, val failed: Int) : MigrationDialog
+    data class Result(val succeeded: Int, val failed: Int, val followUpWarnings: Int = 0) : MigrationDialog
     data object Exit : MigrationDialog
 }
 

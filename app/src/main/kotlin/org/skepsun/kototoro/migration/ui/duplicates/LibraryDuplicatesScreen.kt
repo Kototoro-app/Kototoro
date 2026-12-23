@@ -72,6 +72,14 @@ fun LibraryDuplicatesScreen(
                 onFuzzyChange = onFuzzyChange,
                 onThresholdChange = onThresholdChange,
             )
+            if (state.followUpWarnings > 0) {
+                Text(
+                    stringResource(R.string.migration_follow_up_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             when {
                 state.isLoading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()

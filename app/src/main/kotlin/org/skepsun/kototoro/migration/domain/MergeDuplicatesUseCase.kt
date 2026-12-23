@@ -26,7 +26,7 @@ class MergeDuplicatesUseCase @Inject constructor(
     suspend fun merge(
         keepId: Long,
         steps: List<MergeDuplicateStep>,
-        onPostCommitError: ((Throwable) -> Unit)? = null,
+        onPostCommitError: (suspend (Throwable) -> Unit)? = null,
         onLocalCommit: suspend (completed: Int) -> Unit = {},
     ) {
         val target = checkNotNull(contentDataRepository.findContentById(keepId, withChapters = true)) {

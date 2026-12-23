@@ -23,6 +23,7 @@ import org.skepsun.kototoro.tracker.domain.storeChapterSnapshot
 import org.skepsun.kototoro.tracker.domain.ChapterSnapshotResult
 import org.skepsun.kototoro.tracker.domain.recomputeLegacyUpdateCounter
 import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.migration.domain.HistoryChapterRemap
 import org.skepsun.kototoro.migration.domain.MigrationChapter
 import org.skepsun.kototoro.suggestions.domain.LibraryWork
 import org.skepsun.kototoro.suggestions.domain.RankedSuggestion
@@ -31,6 +32,8 @@ import org.skepsun.kototoro.migration.domain.MigrationContentInput
 import org.skepsun.kototoro.migration.domain.MigrationDataFlag
 import org.skepsun.kototoro.migration.domain.MigrationMode
 import org.skepsun.kototoro.migration.domain.MigrationPlanRules
+import org.skepsun.kototoro.migration.domain.requireMappedReferences
+import org.skepsun.kototoro.migration.domain.requireTransferableData
 import org.skepsun.kototoro.migration.domain.MigrationSnapshot
 import org.skepsun.kototoro.stats.domain.ReadingStatsPeriod
 import org.skepsun.kototoro.migration.domain.DuplicateGroupingRules
@@ -443,8 +446,15 @@ class SourceLibrary(
     }
 
     /** Android's migration plan, committed with target details in one transaction; files and bookmarks stay owned
-     * by the original work. The target's other categories and newer reading position are retained when merging. */
-    suspend fun migrate(old: SourceContent, target: SourceContent, keepOriginal: Boolean) {
+     * by the original work. The target's other categories and newer reading position are retained when merging.
+     * [localChanges] is restricted to local DAOs of this same database; no external work belongs in the writer. */
+    suspend fun migrate(
+        old: SourceContent,
+        target: SourceContent,
+        keepOriginal: Boolean,
+        allowEmptySource: Boolean = false,
+        localChanges: suspend (targetId: Long) -> Unit = {},
+    ) {
         require(old.id != target.id && old.source.name != target.source.name) { "请选择其他来源的作品" }
         require(old.source.contentType.removePrefix("HENTAI_") == target.source.contentType.removePrefix("HENTAI_")) {
             "只能换到同类型作品"
@@ -457,7 +467,11 @@ class SourceLibrary(
             connection.immediateTransaction {
                 currentCoroutineContext().ensureActive()
                 migrateInTransaction(old, target, if (keepOriginal) MigrationMode.COPY else MigrationMode.REPLACE,
-                    MigrationDataFlag.ALL, forceHistory = false, keepTargetTrack = false)
+                    MigrationDataFlag.ALL, forceHistory = false, keepTargetTrack = false,
+                    allowEmptySource = allowEmptySource)
+                // Additional local rows must share this writer/transaction; any failure rolls back
+                // the migrated library rows, never report a failed migration after committing them.
+                localChanges(target.id)
                 currentCoroutineContext().ensureActive()
             }
         }
@@ -519,6 +533,7 @@ class SourceLibrary(
         flags: Set<MigrationDataFlag>,
         forceHistory: Boolean,
         keepTargetTrack: Boolean,
+        allowEmptySource: Boolean = false,
     ) {
         val storedOld = find(old.id)
         storedOld?.let { requireSameIdentity(requireNotNull(database.getMangaDao().find(old.id)).manga, old) }
@@ -532,19 +547,52 @@ class SourceLibrary(
         val snapshot = MigrationSnapshot(favourites.findActiveByMangaId(old.id), history.find(old.id),
             prefs.find(old.id), links.findLinksByManga(old.id), tracks.find(old.id),
             dao.findNotes(old.id), dao.findSessions(old.id), dao.findJumpPoints(old.id))
+        val previousTargetChapters = database.getChaptersDao().findAll(target.id)
         val previousTargetHistory = history.find(target.id)
-        val plan = MigrationPlanRules.plan(original.migrationInput(snapshot.history?.chapterId),
-            target.migrationInput(null), snapshot, mode, flags, kotlin.time.Clock.System.now().toEpochMilliseconds())
-        saveInTransaction(target)
+        val snapshotResult = saveInTransaction(target)
+        var persistedTargetChapters: List<ChapterEntity> = emptyList()
+        val effectiveTarget = if (!keepTargetTrack) {
+            require(snapshotResult !is ChapterSnapshotResult.Incomplete) { "The target chapter list was incomplete" }
+            persistedTargetChapters = database.getChaptersDao().findAll(target.id)
+            val requestedIds = target.chapters.orEmpty().map { it.id }
+            require(requestedIds.isNotEmpty() && requestedIds.distinct().size == requestedIds.size &&
+                persistedTargetChapters.all { it.source == target.source.name } &&
+                persistedTargetChapters.mapTo(HashSet()) { it.chapterId } == requestedIds.toSet()) {
+                "The target chapter list could not be saved completely"
+            }
+            requireNotNull(find(target.id))
+        } else {
+            target
+        }
+        val historyChapterId = if (!keepTargetTrack) {
+            snapshot.history?.parentChapterId ?: snapshot.history?.chapterId
+        } else snapshot.history?.chapterId
+        val plan = MigrationPlanRules.plan(original.migrationInput(historyChapterId),
+            effectiveTarget.migrationInput(null), snapshot, mode, flags, kotlin.time.Clock.System.now().toEpochMilliseconds(),
+            strictChapterOwnership = !keepTargetTrack)
+        if (!keepTargetTrack) {
+            if (!allowEmptySource) {
+                plan.requireTransferableData(plan.moveStats && database.getStatsDao().findAll(old.id).isNotEmpty())
+            }
+            plan.requireMappedReferences(effectiveTarget.chapters.orEmpty().mapTo(HashSet()) { it.id })
+        }
         if (plan.deleteOldFavourites) favourites.delete(old.id)
         for (entry in plan.favouritesToUpsert) {
             // Existing target memberships keep their own pin and sorting preference.
             if (favourites.find(target.id, entry.categoryId)?.deletedAt != 0L) favourites.upsert(entry)
         }
         if (plan.deleteOldHistory) history.delete(old.id)
+        var carriedHistory = false
         plan.historyToUpsert?.let {
             if (forceHistory || previousTargetHistory == null || previousTargetHistory.updatedAt < it.updatedAt) {
                 history.upsert(it)
+                carriedHistory = true
+            }
+        }
+        if (!keepTargetTrack && !carriedHistory) {
+            history.find(target.id)?.let { kept ->
+                val remapped = HistoryChapterRemap.remap(kept, previousTargetChapters, persistedTargetChapters)
+                if (remapped != kept) history.upsert(remapped)
             }
         }
         plan.prefsToUpsert?.let { if (prefs.find(target.id) == null) prefs.upsert(it) }

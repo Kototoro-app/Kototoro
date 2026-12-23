@@ -110,13 +110,15 @@ class AutoFixService : CoroutineIntentService() {
         )
     }
 
-    private suspend fun buildNotification(startId: Int, result: Result<Pair<Content, Content?>>): Notification {
+    private suspend fun buildNotification(startId: Int, result: Result<AutoFixUseCase.Outcome>): Notification {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setDefaults(0)
             .setSilent(true)
             .setAutoCancel(true)
-        result.onSuccess { (seed, replacement) ->
+        result.onSuccess { outcome ->
+            val seed = outcome.seed
+            val replacement = outcome.replacement
             if (replacement != null) {
                 notification.setLargeIcon(
                     coil.execute(
@@ -143,18 +145,25 @@ class AutoFixService : CoroutineIntentService() {
                         NotificationCompat.VISIBILITY_PUBLIC
                     },
                 )
+                val replaced = getString(
+                    R.string.manga_replaced,
+                    seed.title,
+                    seed.source.getTitle(this),
+                    replacement.title,
+                    replacement.source.getTitle(this),
+                )
+                val text = if (outcome.followUpFailed) {
+                    "$replaced\n${getString(R.string.migration_follow_up_failed)}"
+                } else {
+                    replaced
+                }
                 notification
                     .setContentTitle(getString(R.string.fixed))
-                    .setContentText(
-                        getString(
-                            R.string.manga_replaced,
-                            seed.title,
-                            seed.source.getTitle(this),
-                            replacement.title,
-                            replacement.source.getTitle(this),
-                        ),
-                    )
+                    .setContentText(text)
                     .setSmallIcon(R.drawable.ic_stat_done)
+                if (outcome.followUpFailed) {
+                    notification.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                }
             } else {
                 notification
                     .setContentTitle(getString(R.string.fixing_manga))

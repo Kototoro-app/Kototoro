@@ -2,7 +2,10 @@
 
 package org.skepsun.kototoro.ios
 
+import androidx.room.useWriterConnection
 import org.skepsun.kototoro.core.db.DATABASE_VERSION
+import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 import kotlinx.coroutines.runBlocking
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourceChapter
@@ -292,6 +295,99 @@ class IosLibraryTest {
                 assertEquals(5000f, library.position(target)?.scroll)
                 assertEquals(ids.toSet(), library.favouriteCategories(target).toSet())
                 assertEquals(setOf(old.id, target.id), library.history().map { it.content.id }.toSet())
+            } finally { library.close() }
+        } finally { files.removeItemAtPath(directory, null) }
+    }
+
+    @Test
+    fun directSourceChangeAllowsNavigationWithoutLibraryRecordsButBatchDoesNot() = runBlocking {
+        val directory = NSTemporaryDirectory() + NSUUID().UUIDString
+        val files = NSFileManager.defaultManager
+        check(files.createDirectoryAtPath(directory, true, null, null))
+        try {
+            val library = IosLibrary("$directory/library.db")
+            try {
+                val old = migrationWork(961, "OLD", listOf(1f))
+                val target = migrationWork(962, "NEW", listOf(1f))
+                library.saveDetails(old)
+                assertFailsWith<IllegalArgumentException> { library.changeSource(old, target, false) }
+                library.changeSource(old, target, false, allowEmptySource = true)
+                assertEquals(target.id, library.storedDetails(target)?.id)
+                assertFalse(library.isFavourite(old))
+                assertFalse(library.isFavourite(target))
+                assertNull(library.position(old))
+                assertNull(library.position(target))
+                // A direct change can also carry an account binding without favourites/history.
+                val entry = ScrobblingEntity(
+                    scrobbler = PublicTrackingSite.ANILIST.id, id = 961, mangaId = 961L,
+                    targetId = 100, status = "CURRENT", chapter = 3, comment = null, rating = 0f, mediaType = "NOVEL",
+                )
+                val entries = library.database.getScrobblingDao()
+                entries.upsert(entry)
+                library.changeSource(old, target, false, allowEmptySource = true)
+                assertNull(entries.findByLocalManga(entry.scrobbler, 961L))
+                assertEquals(entry.copy(mangaId = 962L), entries.findByLocalManga(entry.scrobbler, 962L))
+            } finally { library.close() }
+        } finally { files.removeItemAtPath(directory, null) }
+    }
+
+    @Test
+    fun scrobblingFailureRollsBackWholeMigrationAndCopyReplaceRespectExistingTargetBinding() = runBlocking {
+        val directory = NSTemporaryDirectory() + NSUUID().UUIDString
+        val files = NSFileManager.defaultManager
+        check(files.createDirectoryAtPath(directory, true, null, null))
+        try {
+            val library = IosLibrary("$directory/library.db")
+            try {
+                val old = migrationWork(951, "OLD", listOf(1f, 2f))
+                val target = migrationWork(952, "NEW", listOf(1f, 2f))
+                library.setFavourite(old, true)
+                library.recordPosition(old, old.chapters[0], 1, 10, 1000f)
+                val entries = library.database.getScrobblingDao()
+                val aniList = ScrobblingEntity(
+                    scrobbler = PublicTrackingSite.ANILIST.id, id = 951, mangaId = 951L,
+                    targetId = 100, status = "CURRENT", chapter = 3, comment = null, rating = 0f, mediaType = "NOVEL",
+                )
+                val oldMal = aniList.copy(scrobbler = PublicTrackingSite.MAL.id, id = 952, targetId = 101)
+                val targetMal = oldMal.copy(mangaId = 952L, id = 953, targetId = 102, chapter = 9)
+                entries.upsert(aniList)
+                entries.upsert(oldMal)
+                entries.upsert(targetMal)
+                // An SQLite abort on deleting the original account row forces a rollback after
+                // target details/favourites/progress and a copied account row have been attempted.
+                library.database.useWriterConnection { connection ->
+                    connection.usePrepared(
+                        "CREATE TRIGGER fixture_scrobble_abort BEFORE DELETE ON scrobblings " +
+                            "WHEN OLD.manga_id = 951 BEGIN SELECT RAISE(ABORT, 'fixture scrobbling failure'); END",
+                    ) { it.step() }
+                }
+                assertFailsWith<Exception> { library.changeSource(old, target, false) }
+                assertTrue(library.isFavourite(old))
+                assertFalse(library.isFavourite(target))
+                assertEquals(old.chapters[0].id, library.position(old)?.chapterId)
+                assertNull(library.position(target))
+                assertEquals(aniList, entries.findByLocalManga(aniList.scrobbler, 951L))
+                assertNull(entries.findByLocalManga(aniList.scrobbler, 952L))
+                assertEquals(oldMal, entries.findByLocalManga(oldMal.scrobbler, 951L))
+                assertEquals(targetMal, entries.findByLocalManga(targetMal.scrobbler, 952L))
+                library.database.useWriterConnection { connection ->
+                    connection.usePrepared("DROP TRIGGER fixture_scrobble_abort") { it.step() }
+                }
+
+                library.changeSource(old, target, true)
+                assertTrue(library.isFavourite(old))
+                assertTrue(library.isFavourite(target))
+                assertEquals(aniList, entries.findByLocalManga(aniList.scrobbler, 951L))
+                assertEquals(aniList.copy(mangaId = 952L), entries.findByLocalManga(aniList.scrobbler, 952L))
+                assertEquals(targetMal, entries.findByLocalManga(targetMal.scrobbler, 952L))
+
+                library.changeSource(old, target, false)
+                assertFalse(library.isFavourite(old))
+                assertTrue(library.isFavourite(target))
+                assertNull(entries.findByLocalManga(aniList.scrobbler, 951L))
+                assertNull(entries.findByLocalManga(oldMal.scrobbler, 951L))
+                assertEquals(aniList.copy(mangaId = 952L), entries.findByLocalManga(aniList.scrobbler, 952L))
+                assertEquals(targetMal, entries.findByLocalManga(targetMal.scrobbler, 952L))
             } finally { library.close() }
         } finally { files.removeItemAtPath(directory, null) }
     }

@@ -4361,6 +4361,8 @@
     <string name="migration_migrating">Migrating…</string>
     <string name="migration_run_in_background">Continue in background</string>
     <string name="migration_result">Done: %1$d succeeded, %2$d failed</string>
+    <string name="migration_follow_up_warning">%1$d local migrations completed, but their tracking or update refresh failed. Do not repeat the migration.</string>
+    <string name="migration_follow_up_failed">Migration completed, but the tracking service or update refresh failed. No need to migrate again.</string>
     <string name="migration_exit_title">Abandon this migration?</string>
     <string name="migration_exit_message">Matching results will be lost.</string>
     <string name="migration_abandon">Abandon</string>

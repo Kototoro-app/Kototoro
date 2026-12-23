@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.migration
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.migration.data.LibraryRow
@@ -57,5 +58,18 @@ class DuplicateMatcherTest {
             library = listOf(row(1, "Frieren")),
         )
         assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun `same source duplicates stay listed but cannot switch source`() {
+        val sameSource = row(1, "Frieren", type = "MANGA")
+        val otherSource = row(2, "Frieren", type = "MANGA").copy(source = "OTHER")
+        val result = DuplicateMatcher.find(
+            id = 99, title = "Frieren", altTitles = emptySet(), family = ContentType.MANGA,
+            library = listOf(sameSource, otherSource),
+        )
+        assertEquals(listOf(1L, 2L), result.map { it.id })
+        assertFalse(DuplicateMatcher.canSwitchSource(sameSource, sameSource.source))
+        assertTrue(DuplicateMatcher.canSwitchSource(otherSource, sameSource.source))
     }
 }
