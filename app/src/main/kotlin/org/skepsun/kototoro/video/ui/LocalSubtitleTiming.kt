@@ -10,6 +10,7 @@ internal data class LocalSubtitleTiming(
     val offsetMillis: Long = 0,
     val originalExport: SubtitleAsset = original,
     val persistenceKey: String? = null,
+    val previousOffsetMillis: Long = offsetMillis,
 ) {
     fun at(offset: Long): LocalSubtitleTiming = copy(offsetMillis = offset.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS))
 
@@ -37,14 +38,38 @@ internal fun localSubtitleTimingKey(
     sourceName: String?,
     contentId: Long?,
     chapterId: Long?,
-    streamUrl: String?,
+    streamIdentity: String?,
     asset: SubtitleAsset,
 ): String? {
-    if (sourceName.isNullOrBlank() || contentId == null || chapterId == null || streamUrl.isNullOrBlank()) return null
-    val identity = sourceName + "\u0000" + contentId.toString() + "\u0000" + chapterId + "\u0000" + streamUrl + "\u0000" +
+    if (sourceName.isNullOrBlank() || contentId == null || chapterId == null || streamIdentity.isNullOrBlank()) return null
+    val identity = sourceName + "\u0000" + contentId.toString() + "\u0000" + chapterId + "\u0000" + streamIdentity + "\u0000" +
         asset.fileName.substringAfterLast('.') + "\u0000" + timingSha256(asset.bytes)
     return timingSha256(identity.encodeToByteArray())
 }
 
 private fun timingSha256(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+/** Header values are hashed, not retained in the preference record or logs. Length prefixes avoid aliasing. */
+internal fun subtitleStreamIdentity(
+    sourceName: String?,
+    streamUrl: String,
+    streamIndex: Int,
+    headers: Map<String, String>?,
+    forceHls: Boolean,
+    isTorrent: Boolean,
+): String {
+    val identity = buildString {
+        fun field(value: String) { append(value.length).append(':').append(value) }
+        field(sourceName.orEmpty())
+        field(streamUrl)
+        field(streamIndex.toString())
+        field(forceHls.toString())
+        field(isTorrent.toString())
+        headers.orEmpty().entries.sortedWith(compareBy({ it.key.lowercase() }, { it.value })).forEach {
+            field(it.key.lowercase())
+            field(it.value)
+        }
+    }
+    return timingSha256(identity.encodeToByteArray())
+}

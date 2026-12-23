@@ -43,6 +43,17 @@ class LocalSubtitleTimingTest {
     }
 
     @Test
+    fun equalUrlDifferentQualityOrHeadersNeverReuseOffsetScope() {
+        val url = "https://example.invalid/stream"
+        val first = subtitleStreamIdentity("source", url, 0, mapOf("Referer" to "a", "Cookie" to "b"), false, false)
+        assertEquals(first, subtitleStreamIdentity("source", url, 0, mapOf("Cookie" to "b", "referer" to "a"), false, false))
+        assertNotEquals(first, subtitleStreamIdentity("source", url, 1, mapOf("Referer" to "a", "Cookie" to "b"), false, false))
+        assertNotEquals(first, subtitleStreamIdentity("source", url, 0, mapOf("Referer" to "a", "Cookie" to "c"), false, false))
+        assertNotEquals(first, subtitleStreamIdentity("source", url, 0, mapOf("Referer" to "a", "Cookie" to "b"), false, true))
+        assertEquals(64, first.length)
+    }
+
+    @Test
     fun originalExportRetainsValidatedSourceBytesWithoutChangingPlaybackBaseline() {
         val raw = original.copy(bytes = "legacy source bytes".encodeToByteArray())
         val timing = LocalSubtitleTiming(original, originalExport = raw).at(500)

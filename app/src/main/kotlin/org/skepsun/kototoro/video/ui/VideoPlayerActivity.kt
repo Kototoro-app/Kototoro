@@ -355,6 +355,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val playbackSpeed: Float,
         val previousManualSelection: ManualSubtitleSelection?,
         val previousSelectedTrackId: String?,
+        val streamKey: String?,
     )
 
     private sealed interface LocalSubtitlePhase {
@@ -455,6 +456,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var currentVideoIndex: Int = 0
     private var currentVideoSource: ParsersContentSource? = null
     private var currentMediaHeaders: Map<String, String>? = null
+    private var activeSubtitleStreamKey: String? = null
+    private var activeSubtitleStreamPersistable = false
+    private var subtitleStreamTransitioning = false
     private var currentMediaForceHls: Boolean = false
     private var currentMediaStartMs: Long = 0L
     private var skipHistorySeekForCurrentMedia: Boolean = false
@@ -570,7 +574,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var portraitEpisodesExpanded by mutableStateOf(false)
     private var chapterDialogState by mutableStateOf<VideoChapterDialogState?>(null)
     private var subtitleSettingsDialogVisible by mutableStateOf(false)
-    private data class OnlineSubtitleMedia(val url: String, val chapterId: Long?)
+    private data class OnlineSubtitleMedia(val url: String, val chapterId: Long?, val streamKey: String?)
     private var onlineSubtitleMedia: OnlineSubtitleMedia? = null
     private var onlineSubtitleQuery by mutableStateOf<SubtitleSearchQuery?>(null)
     private var onlineSubtitleConfigured by mutableStateOf<Set<SubtitleProviderId>>(emptySet())
@@ -2597,6 +2601,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         forceHls: Boolean = false,
         attachExternalSubtitles: Boolean = true,
     ) {
+        val streamKey = subtitleStreamIdentity(source?.name, url, currentVideoIndex, headers, forceHls, isTorrent)
+        if (activeSubtitleStreamKey != streamKey) {
+            invalidateLocalSubtitleStateForNewMedia()
+            resetSubtitleLoadState()
+            activeSubtitleStreamKey = streamKey
+            subtitleStreamTransitioning = true
+        }
+        activeSubtitleStreamPersistable = !isTorrent && source != null &&
+            availableVideos.getOrNull(currentVideoIndex)?.videoUrl == url
         aniyomiHostedStartupJob?.cancel()
         aniyomiHostedStartupJob = null
         val needsServer = AniyomiHostedStream.needsServer(
@@ -2652,17 +2665,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         externalTrackLoadingJob?.cancel()
         playbackHealthCheckGeneration++
         if (isTorrent) {
-            closeOnlineSubtitleSearch(restoreTracks = false)
-            abortLocalSubtitleRequestForMediaChange()
+            invalidateLocalSubtitleStateForNewMedia()
+            subtitleStreamTransitioning = true
             startTorrentPlayback(url, source, headers, startMs)
             return
         }
         if (currentMediaUrl != url) {
-            if (currentMediaUrl != null) invalidateLocalSubtitleStateForNewMedia()
-            else {
-                closeOnlineSubtitleSearch(restoreTracks = false)
-                abortLocalSubtitleRequestForMediaChange()
-            }
             torrentStreamService.release(currentMediaUrl)
             resetSubtitleLoadState()
         }
@@ -2672,6 +2680,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         hasCurrentMediaLoaded = false
         initialSubtitleSelectionDone = false
         currentMediaUrl = url
+        subtitleStreamTransitioning = false
         if (source is CloudstreamSource) failedCloudstreamMirrors.remove(url)
         currentVideoSource = source
         currentMediaHeaders = headers
@@ -3937,11 +3946,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun isOnlineSubtitleMediaCurrent(media: OnlineSubtitleMedia): Boolean =
-        onlineSubtitleMedia === media && currentMediaUrl == media.url &&
+        onlineSubtitleMedia === media && currentMediaUrl == media.url && activeSubtitleStreamKey == media.streamKey &&
             currentReaderStateOrIntent()?.chapterId == media.chapterId && !isFinishing && !isDestroyed
 
     private fun openOnlineSubtitleSearch() {
-        if (subtitleExportBusy || pendingOnlineSubtitleSave != null) return
+        if (subtitleStreamTransitioning || subtitleExportBusy || pendingOnlineSubtitleSave != null) return
         cancelPendingSubtitleOffset()
         val mediaUrl = currentMediaUrl
         if (mediaUrl.isNullOrBlank() || videoPlayer == null || localSubtitleState.inFlight) {
@@ -3953,7 +3962,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             return
         }
         closeOnlineSubtitleSearch(restoreTracks = false)
-        val media = OnlineSubtitleMedia(mediaUrl, currentReaderStateOrIntent()?.chapterId)
+        val media = OnlineSubtitleMedia(mediaUrl, currentReaderStateOrIntent()?.chapterId, activeSubtitleStreamKey)
         onlineSubtitleMedia = media
         val content = currentMangaContent()
         // Episode or season labels are not guaranteed to be TMDB numbering. Require user confirmation.
@@ -4162,7 +4171,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         val timing = initialLocalSubtitleTiming(asset, raw, media.url, media.chapterId)
         val playback = withContext(Dispatchers.Default) { timing.playbackAsset() }
-        val localFile = withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.cache(playback) }
+        val localFile = cacheLocalSubtitleAsset(playback)
         if (!isOnlineSubtitleMediaCurrent(media) || onlineSubtitleService !== service) return
         val player = videoPlayer ?: return
         // Capture the intent and time only now, not when search was opened. The video has kept playing.
@@ -4173,6 +4182,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             previousManualSelection = userManualSubtitleSelection,
             previousSelectedTrackId = subtitleSessionController.state.value.selectedTrackId
                 ?: player.getSubtitleTracks().firstOrNull { it.isSelected }?.id,
+            streamKey = activeSubtitleStreamKey,
         )
         onlineSubtitleSearchJob?.cancel()
         onlineSubtitleSearchJob = null
@@ -4195,6 +4205,18 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             candidate.language,
             timing,
         )
+    }
+
+    private fun retainedLocalSubtitleCachePaths(): Set<String> {
+        val catalog = activePlaybackSubtitles + pendingExternalSubtitles + currentUserLocalSubtitleTracks()
+        val configured = videoPlayer?.player?.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty()
+        return (catalog.mapNotNull { it.uri } + configured.map { it.uri })
+            .filter { it.scheme == "file" }.mapNotNull { it.path }.toSet()
+    }
+
+    private suspend fun cacheLocalSubtitleAsset(asset: SubtitleAsset): java.io.File {
+        val retained = retainedLocalSubtitleCachePaths()
+        return withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.cache(asset, retained) }
     }
 
     private fun subtitleAssetMimeType(asset: SubtitleAsset): String = when (asset.fileName.substringAfterLast('.').lowercase()) {
@@ -4296,7 +4318,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val content = currentMangaContent()
         val privateViewing = intent.getBooleanExtra(ReaderIntent.EXTRA_INCOGNITO, false) ||
             appSettings.isIncognitoModeEnabled(content?.isNsfw() == true)
-        val key = if (privateViewing) null else localSubtitleTimingKey(content?.source?.name ?: currentVideoSource?.name, content?.id, chapterId, mediaUrl, asset)
+        val key = if (privateViewing) null else localSubtitleTimingKey(content?.source?.name ?: currentVideoSource?.name, content?.id, chapterId, activeSubtitleStreamKey.takeIf { activeSubtitleStreamPersistable }, asset)
         val baseline = LocalSubtitleTiming(asset, originalExport = asset.copy(bytes = raw.bytes), persistenceKey = key)
         if (key == null) return baseline
         val offset = withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.timingOffset(key) }
@@ -4316,7 +4338,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private suspend fun applyLocalSubtitleAsset(request: LocalSubtitlePickerRequest, asset: SubtitleAsset, raw: SubtitleAsset) {
         val timing = initialLocalSubtitleTiming(asset, raw, request.mediaUrl, request.chapterId)
         val playback = withContext(Dispatchers.Default) { timing.playbackAsset() }
-        val file = withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.cache(playback) }
+        val file = cacheLocalSubtitleAsset(playback)
         if (!isActiveLocalSubtitleRequest(request)) return
         startLocalSubtitleAttempt(
             Uri.fromFile(file),
@@ -4324,6 +4346,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             request,
             timing = timing,
         )
+    }
+
+    private fun persistLocalSubtitleOffset(timing: LocalSubtitleTiming?, offset: Long?) {
+        val key = timing?.persistenceKey ?: return
+        if (offset == null || intent.getBooleanExtra(ReaderIntent.EXTRA_INCOGNITO, false) ||
+            appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true)
+        ) return
+        val revision = System.nanoTime()
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { onlineSubtitleStoreLazy.value.writeTimingOffset(key, offset, revision) }
+        }
     }
 
     private fun currentLocalSubtitleTiming(): LocalSubtitleTiming? {
@@ -4363,7 +4396,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             val player = videoPlayer ?: run { requestedSubtitleOffset = null; return@offset }
             val request = LocalSubtitlePickerRequest(
                 mediaUrl, chapterId, player.player.playWhenReady, player.player.playbackParameters.speed,
-                userManualSubtitleSelection, track.id,
+                userManualSubtitleSelection, track.id, activeSubtitleStreamKey,
             )
             subtitleOffsetJob = null
             requestedSubtitleOffset = null
@@ -4372,7 +4405,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             try {
                 val next = timing.at(target)
                 val shifted = withContext(Dispatchers.Default) { next.playbackAsset() }
-                val file = withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.cache(shifted) }
+                val file = cacheLocalSubtitleAsset(shifted)
                 if (!isActiveLocalSubtitleRequest(request)) return@offset
                 startLocalSubtitleAttempt(
                     Uri.fromFile(file),
@@ -4420,7 +4453,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun startLocalSubtitlePicker() {
-        if (subtitleExportBusy || pendingOnlineSubtitleSave != null) return
+        if (subtitleStreamTransitioning || subtitleExportBusy || pendingOnlineSubtitleSave != null) return
         cancelPendingSubtitleOffset()
         if (localSubtitleState.inFlight) return
         val player = videoPlayer ?: run {
@@ -4444,6 +4477,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             previousManualSelection = userManualSubtitleSelection,
             previousSelectedTrackId = subtitleSessionController.state.value.selectedTrackId
                 ?: player.getSubtitleTracks().firstOrNull { it.isSelected }?.id,
+            streamKey = activeSubtitleStreamKey,
         )
         localSubtitleState = localSubtitleState.copy(phase = LocalSubtitlePhase.Picking(request))
         subtitleSettingsDialogVisible = false
@@ -4565,18 +4599,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             return
         }
         if (selectionResult is SubtitleSelectionResult.Selected && track.id !in failedExternalSubtitleIds) {
-            // While this transaction owns the selection, persist only the verified offset.
-            // Do not expose a new idle operation until the older write has completed.
-            val privateViewing = intent.getBooleanExtra(ReaderIntent.EXTRA_INCOGNITO, false) ||
-                appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true)
-            if (!privateViewing) timing?.persistenceKey?.let { key ->
-                withContext(Dispatchers.IO) {
-                    runCatching { onlineSubtitleStoreLazy.value.writeTimingOffset(key, timing.offsetMillis) }
-                }
-            }
-            if (!isActiveLocalSubtitleRequest(request) || localSubtitleState.pendingTrack?.id != track.id) return
             val previousSelected = localSubtitleState.selectedTrack
-            localSubtitleState = LocalSubtitleState(selectedTrack = track, timing = timing)
+            val previousTiming = localSubtitleState.timing
+            val committedTiming = timing?.copy(previousOffsetMillis =
+                previousTiming?.takeIf { it.persistenceKey != null && it.persistenceKey == timing.persistenceKey }?.offsetMillis
+                    ?: timing.offsetMillis,
+            )
+            localSubtitleState = LocalSubtitleState(selectedTrack = track, timing = committedTiming)
             val remaining = subtitleSessionController.state.value.tracks
                 .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id != previousSelected?.id }
             val committed = mergeLocalSubtitleTracks(remaining, listOf(track))
@@ -4592,6 +4621,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             )
             restorePlaybackAfterLocalSubtitlePicker(request, restoreSpeed = true)
             refreshPipParams()
+            persistLocalSubtitleOffset(committedTiming, committedTiming?.offsetMillis)
         } else {
             rollbackLocalSubtitleAttempt(
                 track = track,
@@ -4647,7 +4677,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (localSubtitleState.selectedTrack?.id != trackId) return
         val stateBefore = subtitleSessionController.state.value
         val wasCurrent = stateBefore.selectedTrackId == trackId || stateBefore.pendingTrackId == trackId
+        val failedTiming = localSubtitleState.timing
         localSubtitleState = localSubtitleState.copy(selectedTrack = null, timing = null)
+        persistLocalSubtitleOffset(failedTiming, failedTiming?.previousOffsetMillis)
         failedExternalSubtitleIds.remove(trackId)
         val base = stateBefore.tracks
             .filter { it.origin != SubtitleOrigin.EMBEDDED && it.id != trackId }
@@ -4692,7 +4724,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun isSameLocalSubtitleMedia(request: LocalSubtitlePickerRequest): Boolean =
-        currentMediaUrl == request.mediaUrl &&
+        currentMediaUrl == request.mediaUrl && activeSubtitleStreamKey == request.streamKey &&
             currentReaderStateOrIntent()?.chapterId == request.chapterId &&
             !isFinishing &&
             !isDestroyed
@@ -5632,6 +5664,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             return
         }
         val video = resolved.value
+        if (currentVideoIndex != resolved.index) {
+            invalidateLocalSubtitleStateForNewMedia()
+            activeSubtitleStreamKey = null
+            subtitleStreamTransitioning = true
+        }
         currentVideoIndex = resolved.index
         updateQualityButtonLabel()
         pendingExternalAudio = video.audioTracks
