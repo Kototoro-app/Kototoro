@@ -1,0 +1,3 @@
+<resources>
+    <string name="reader_offline_model_fallback">下载模型后可在这里选择。若不支持所选语言或翻译失败，将使用设备上的 ML Kit。</string>
+</resources>

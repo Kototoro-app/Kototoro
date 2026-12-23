@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.reader.translate.domain
 
-import android.graphics.Bitmap
 import android.net.Uri
 
 /** Shared fail codes surfaced in the translation diagnostic output and the task panel filter. */
@@ -21,21 +20,6 @@ internal class ReaderOcrPipelineCoordinator(
         sourceUri: Uri,
         sourceLang: String,
         pageId: Long,
-        bitmap: Bitmap,
-    ): OcrPipelineResult {
-        return executePageFirst(
-            sourceUri = sourceUri,
-            sourceLang = sourceLang,
-            pageId = pageId,
-            bitmap = bitmap,
-        )
-    }
-
-    private suspend fun executePageFirst(
-        sourceUri: Uri,
-        sourceLang: String,
-        pageId: Long,
-        bitmap: Bitmap,
     ): OcrPipelineResult {
         val pageOcr = loadPageText(sourceUri, sourceLang, pageId)
         if (pageOcr.textBlocks.isEmpty()) {

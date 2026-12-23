@@ -69,7 +69,7 @@ internal class ReaderTextMergeCoordinator(
                     quadPoints = mergeQuadPoints(group, mergedRect),
                 )
             }
-        }.sortedWith(compareBy<TextFragment> { it.rect.top }.thenBy { it.rect.left })
+        }.inPageOrder(sourceLang)
     }
 
     private fun majorityDirection(group: List<TextFragment>): TextDirectionHint {
@@ -89,25 +89,18 @@ internal class ReaderTextMergeCoordinator(
         nodeCount: Int,
     ) {
         if (edgeDistances.isEmpty() || nodeCount < 3) return
-        val removeEdges = linkedSetOf<Pair<Int, Int>>()
-        for (node in 0 until nodeCount) {
-            val neighbors = edgeDistances.entries
-                .filter { (edge, _) -> edge.first == node || edge.second == node }
-                .map { entry ->
-                    val neighbor = if (entry.key.first == node) entry.key.second else entry.key.first
-                    Triple(entry.key, neighbor, entry.value)
-                }
-                .sortedBy { it.third }
-            if (neighbors.size < 2) continue
-            val minDistance = neighbors.first().third
-            if (minDistance <= 0f) continue
-            for ((edge, _, distance) in neighbors.drop(1)) {
-                if (distance / minDistance > EDGE_RATIO_THRESHOLD) {
-                    removeEdges += edge
-                }
-            }
+        // Each edge only needs the closest neighbor distance at either end.
+        val nearest = FloatArray(nodeCount) { Float.MAX_VALUE }
+        for ((edge, distance) in edgeDistances) {
+            nearest[edge.first] = minOf(nearest[edge.first], distance)
+            nearest[edge.second] = minOf(nearest[edge.second], distance)
         }
-        removeEdges.forEach { edgeDistances.remove(it) }
+        edgeDistances.entries.removeAll { (edge, distance) ->
+            val a = nearest[edge.first]
+            val b = nearest[edge.second]
+            (a > 0f && distance / a > EDGE_RATIO_THRESHOLD) ||
+                (b > 0f && distance / b > EDGE_RATIO_THRESHOLD)
+        }
     }
 
     private fun majorityAngle(group: List<TextFragment>): Float {

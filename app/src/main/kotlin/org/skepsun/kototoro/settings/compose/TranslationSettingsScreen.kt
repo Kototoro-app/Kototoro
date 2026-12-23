@@ -17,6 +17,7 @@ import androidx.core.content.edit
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
+import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.prefs.observeAsState
 
@@ -26,6 +27,7 @@ fun TranslationSettingsScreen(
     onOcrModeChange: (ReaderOcrMode) -> Unit,
     onOpenOcrModels: () -> Unit,
     onOpenApiSettings: () -> Unit,
+    offlineModels: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val prefs = settings.prefs
@@ -94,6 +96,21 @@ fun TranslationSettingsScreen(
                 }
                 item {
                     SettingsChoicePreference(
+                        title = stringResource(R.string.reader_ocr_quality),
+                        iconRes = R.drawable.ic_script,
+                        options = listOf(
+                            SettingsChoiceOption(ReaderOcrQuality.FAST, stringResource(R.string.reader_ocr_fast)),
+                            SettingsChoiceOption(ReaderOcrQuality.BALANCED, stringResource(R.string.reader_ocr_balanced)),
+                            SettingsChoiceOption(ReaderOcrQuality.DETAILED, stringResource(R.string.reader_ocr_detailed)),
+                        ),
+                        value = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_OCR_QUALITY) {
+                            settings.readerTranslationOcrQuality
+                        }.value,
+                        onValueChange = { settings.readerTranslationOcrQuality = it },
+                    )
+                }
+                item {
+                    SettingsChoicePreference(
                         title = stringResource(R.string.reader_translation_render_style),
                         iconRes = R.drawable.ic_palette,
                         options = stringArrayResource(R.array.reader_translation_render_styles)
@@ -106,6 +123,7 @@ fun TranslationSettingsScreen(
                         },
                     )
                 }
+                item { TranslationLetteringPreference(settings) }
                 item {
                     SettingsChoicePreference(
                         title = stringResource(R.string.reader_translation_source_lang),
@@ -149,6 +167,7 @@ fun TranslationSettingsScreen(
                     )
                 }
             }
+            if (currentMode != ReaderTranslationMode.API_ONLY) offlineModels()
         }
     }
 }

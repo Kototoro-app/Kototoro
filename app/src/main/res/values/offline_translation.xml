@@ -1,0 +1,3 @@
+<resources>
+    <string name="reader_offline_model_fallback">Download a model first, then select it here. If the language pair is unsupported or translation fails, ML Kit is used on device.</string>
+</resources>

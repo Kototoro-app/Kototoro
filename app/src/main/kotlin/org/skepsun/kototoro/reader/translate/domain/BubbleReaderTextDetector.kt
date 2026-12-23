@@ -58,7 +58,11 @@ class BubbleReaderTextDetector @Inject constructor(
             TextRegion(
                 rect = box.rect,
                 confidence = box.score,
-                detectorId = "bubble_detector:${result.modelId}",
+                detectorId = if (result.modelId == COMIC_TEXT_AND_BUBBLE_DETECTOR_ID) {
+                    "bubble_detector:${result.modelId}:${box.classId}"
+                } else {
+                    "bubble_detector:${result.modelId}"
+                },
                 directionHint = inferTextDirectionHint(box.rect),
                 angleHintDegrees = inferTextAngleHintDegrees(box.rect),
                 isAxisAligned = true,

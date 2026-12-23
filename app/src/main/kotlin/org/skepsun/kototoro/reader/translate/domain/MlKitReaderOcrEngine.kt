@@ -2,7 +2,10 @@ package org.skepsun.kototoro.reader.translate.domain
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Rect
+import android.os.Build
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -14,12 +17,14 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
 import org.skepsun.kototoro.core.util.ext.awaitCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import androidx.core.net.toFile
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 @Singleton
 class MlKitReaderOcrEngine @Inject constructor(
@@ -37,8 +42,21 @@ class MlKitReaderOcrEngine @Inject constructor(
             var decodedBitmap: Bitmap? = null
             var cropBitmap: Bitmap? = null
             try {
+                var scaleX = 1.0
+                var scaleY = 1.0
+                val quality = settings.readerTranslationOcrQuality
                 val image = if (offsetRect == null) {
-                    InputImage.fromFilePath(context, sourceUri)
+                    val scaled = if (quality != ReaderOcrQuality.BALANCED && sourceUri.scheme == "file") {
+                        runInterruptible(Dispatchers.IO) { decodeOcrPage(sourceUri.toFile(), quality) }
+                    } else null
+                    if (scaled != null) {
+                        decodedBitmap = scaled.bitmap
+                        scaleX = scaled.sourceWidth.toDouble() / scaled.bitmap.width
+                        scaleY = scaled.sourceHeight.toDouble() / scaled.bitmap.height
+                        InputImage.fromBitmap(scaled.bitmap, 0)
+                    } else {
+                        InputImage.fromFilePath(context, sourceUri)
+                    }
                 } else {
                     val pageBitmap = runInterruptible(Dispatchers.IO) {
                         BitmapDecoderCompat.decode(sourceUri.toFile())
@@ -48,23 +66,16 @@ class MlKitReaderOcrEngine @Inject constructor(
                     cropBitmap = crop
                     InputImage.fromBitmap(crop, 0)
                 }
+                fun toPage(box: Rect) = Rect(
+                    (box.left * scaleX).roundToInt() + (offsetRect?.left ?: 0),
+                    (box.top * scaleY).roundToInt() + (offsetRect?.top ?: 0),
+                    (box.right * scaleX).roundToInt() + (offsetRect?.left ?: 0),
+                    (box.bottom * scaleY).roundToInt() + (offsetRect?.top ?: 0),
+                )
                 val blocks = recognizer.process(image).awaitCancellable().textBlocks.map {
-                    val boundingBox = it.boundingBox?.let { box ->
-                        if (offsetRect == null) {
-                            box
-                        } else {
-                            Rect(
-                                box.left + offsetRect.left,
-                                box.top + offsetRect.top,
-                                box.right + offsetRect.left,
-                                box.bottom + offsetRect.top,
-                            )
-                        }
-                    }
+                    val boundingBox = it.boundingBox?.let(::toPage)
                     val symbolBox = it.lines.firstOrNull()?.elements?.firstOrNull()?.symbols?.firstOrNull()?.boundingBox
-                    val correctedSymbolBox = symbolBox?.let { box ->
-                        if (offsetRect == null) box else Rect(box.left + offsetRect.left, box.top + offsetRect.top, box.right + offsetRect.left, box.bottom + offsetRect.top)
-                    }
+                    val correctedSymbolBox = symbolBox?.let(::toPage)
                     OcrTextBlock(
                         text = it.text,
                         boundingBox = boundingBox,
@@ -128,7 +139,7 @@ class MlKitReaderOcrEngine @Inject constructor(
                             )
                         }
                     } finally {
-                        crop.recycle()
+                        if (crop !== bitmap) crop.recycle()
                     }
                 }
             }
@@ -146,6 +157,37 @@ class MlKitReaderOcrEngine @Inject constructor(
         }
 
         else -> TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+
+    private data class OcrPage(val bitmap: Bitmap, val sourceWidth: Int, val sourceHeight: Int)
+
+    private fun decodeOcrPage(file: java.io.File, quality: ReaderOcrQuality): OcrPage? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Match the render decoder's EXIF orientation before mapping boxes back to page coordinates.
+            var width = 0
+            var height = 0
+            val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                width = info.size.width
+                height = info.size.height
+                val scale = quality.pageScale(width, height)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSize((width * scale).roundToInt(), (height * scale).roundToInt())
+            }
+            return OcrPage(bitmap, width, height)
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val scale = quality.pageScale(bounds.outWidth, bounds.outHeight)
+        if (scale == 1.0) return null
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+            inDensity = 10000
+            inTargetDensity = (inDensity * scale).roundToInt()
+            if (scale == 0.5) {
+                inSampleSize = 2
+                inScaled = false
+            }
+        }) ?: return null
+        return OcrPage(bitmap, bounds.outWidth, bounds.outHeight)
     }
 
     private fun cropBitmap(source: Bitmap, box: Rect): Bitmap {

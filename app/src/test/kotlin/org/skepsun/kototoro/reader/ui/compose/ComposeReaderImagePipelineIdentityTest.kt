@@ -153,11 +153,16 @@ class ComposeReaderImagePipelineIdentityTest {
             assertEquals(enhancedUri, enhanced.enhanced)
             assertEquals(sourceUri, pipeline.cachedOriginalUri(page.readerKey))
             assertEquals(enhancedUri, pipeline.cachedDisplay(page.readerKey))
+            assertTrue(pipeline.isSpreadEnhanced(page.readerKey, null))
+            assertFalse(pipeline.isSpreadEnhanced(page.readerKey + 1, null))
+            assertFalse(pipeline.isSpreadEnhanced(page.readerKey, page.readerKey + 1))
 
             // 3. Toggle SR back OFF on the same page: display reverts to sourceUri while original never changed.
             srEnabled = false
             pipeline.invalidateDisplayState(page.readerKey)
+            assertFalse(pipeline.isSpreadEnhanced(page.readerKey, null))
             val afterOff = pipeline.observe(page, force = false).first { it is ComposeReaderImageState.OriginalReady }
+            assertFalse(pipeline.isSpreadEnhanced(page.readerKey, null))
             assertEquals(sourceUri, (afterOff as ComposeReaderImageState.OriginalReady).original)
             assertEquals(sourceUri, pipeline.cachedOriginalUri(page.readerKey))
             assertEquals(sourceUri, pipeline.cachedDisplay(page.readerKey))
@@ -166,6 +171,34 @@ class ComposeReaderImagePipelineIdentityTest {
             verify(exactly = 0) { pageLoader.loadPageIdentityAsync(any(), true, any()) }
             verify(exactly = 3) { pageLoader.loadPageIdentityAsync(any(), false, any()) }
         }
+
+    @Test
+    fun `super resolution indicator requires both pages and clears during a failed retry`() = runTest {
+        val first = testPage()
+        val second = first.copy(id = 102L, index = 1)
+        val source = fakeUri("file+zip", first.url)
+        val output = fakeUri("file+zip", "file+zip:///tmp/sr_cache/001_2x.png")
+        val ready = PageLoader.PageUriIdentity(source, output, true)
+        val retry = CompletableDeferred<PageLoader.PageUriIdentity>()
+        val loader = mockk<PageLoader>(relaxed = true) {
+            every { loadPageIdentityAsync(any(), any(), any()) } returnsMany listOf(
+                ProgressDeferred(CompletableDeferred(ready), MutableStateFlow(1f)),
+                ProgressDeferred(CompletableDeferred(ready), MutableStateFlow(1f)),
+                ProgressDeferred(retry, MutableStateFlow(0f)),
+            )
+        }
+        val pipeline = DefaultComposeReaderImagePipeline(loader, mockk(relaxed = true), mockk(relaxed = true))
+        pipeline.observe(first).last()
+        pipeline.observe(second).last()
+        assertTrue(pipeline.isSpreadEnhanced(first.readerKey, second.readerKey))
+        val result = async { pipeline.observe(second, force = true).last() }
+        testScheduler.runCurrent()
+        assertFalse(pipeline.isSpreadEnhanced(first.readerKey, second.readerKey))
+        retry.completeExceptionally(IllegalStateException("retry failed"))
+        assertTrue(result.await() is ComposeReaderImageState.Failed)
+        assertFalse(pipeline.isSpreadEnhanced(first.readerKey, second.readerKey))
+        assertTrue(pipeline.isSpreadEnhanced(first.readerKey, null))
+    }
 
     @Test
     fun `concurrent loads completing newer-then-older never overwrite active caches with superseded result`() =

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import org.skepsun.kototoro.core.image.AvifAnimationDeviceProfile
 import org.skepsun.kototoro.core.image.AvifAnimationPolicy
 import org.skepsun.kototoro.core.extensions.DEFAULT_JAR_PRIORITY_ORDER_VALUE
@@ -2149,6 +2150,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getString(KEY_READER_TRANSLATION_TARGET_LANG, "zh") ?: "zh"
         set(value) = prefs.edit { putString(KEY_READER_TRANSLATION_TARGET_LANG, value) }
 
+    var readerTranslationOcrQuality: ReaderOcrQuality
+        get() = prefs.getEnumValue(KEY_READER_TRANSLATION_OCR_QUALITY, ReaderOcrQuality.BALANCED)
+        set(value) = prefs.edit { putEnumValue(KEY_READER_TRANSLATION_OCR_QUALITY, value) }
+
     var readerTranslationOcrMode: ReaderOcrMode
         get() = prefs.getEnumValue(
             KEY_READER_TRANSLATION_OCR_MODE,
@@ -2295,13 +2300,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
 
     val readerTranslationOcrDetectionMaxSide: Int
-        get() = DEFAULT_READER_TRANSLATION_OCR_DETECTION_MAX_SIDE
+        get() = readerTranslationOcrQuality.detectionMaxSide
 
     val readerTranslationOcrDetectionThreshold: Float
         get() = DEFAULT_READER_TRANSLATION_OCR_DETECTION_THRESHOLD
 
     val readerTranslationOcrMinBoxSize: Int
-        get() = DEFAULT_READER_TRANSLATION_OCR_MIN_BOX_SIZE
+        get() = readerTranslationOcrQuality.minBoxSize
 
     val readerTranslationOcrRecognitionThreshold: Float
         get() = DEFAULT_READER_TRANSLATION_OCR_RECOGNITION_THRESHOLD
@@ -2356,7 +2361,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putString(KEY_READER_TRANSLATION_BUBBLE_YOLO_URL, value) }
 
     var readerTranslationOnnxModelId: String
-        get() = ""
+        get() = OfflineTranslationModel.find(prefs.getString(KEY_READER_TRANSLATION_ONNX_MODEL_ID, null))?.id.orEmpty()
         set(value) = prefs.edit { putString(KEY_READER_TRANSLATION_ONNX_MODEL_ID, value) }
 
     var readerTranslationBubbleDetectorModelId: String
@@ -3734,13 +3739,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_RENDER_STYLE = "reader_translation_render_style"
         const val KEY_READER_TRANSLATION_PADDLE_MODEL_PATH = "reader_translation_paddle_model_path"
         const val KEY_READER_TRANSLATION_PADDLE_OCR_ONLY = "reader_translation_paddle_ocr_only"
+        const val KEY_READER_TRANSLATION_OCR_QUALITY = "reader_translation_ocr_quality"
         const val KEY_READER_TRANSLATION_OCR_MODE = "reader_translation_ocr_mode"
         const val KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID = "reader_translation_paddle_official_model_id"
         const val KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID = "reader_translation_paddle_det_model_id"
         const val DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID = "manga_default_det_20241225_onnx"
-        const val DEFAULT_READER_TRANSLATION_OCR_DETECTION_MAX_SIDE = 1536
         const val DEFAULT_READER_TRANSLATION_OCR_DETECTION_THRESHOLD = 0.4f
-        const val DEFAULT_READER_TRANSLATION_OCR_MIN_BOX_SIZE = 6
         const val DEFAULT_READER_TRANSLATION_OCR_RECOGNITION_THRESHOLD = 0.1f
         const val DEFAULT_READER_TRANSLATION_OCR_RECOGNITION_MAX_WIDTH = 320
         const val DEFAULT_READER_TRANSLATION_OCR_RECOGNITION_BATCH_SIZE = 16

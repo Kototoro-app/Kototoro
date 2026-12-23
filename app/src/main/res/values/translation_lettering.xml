@@ -1,0 +1,19 @@
+<resources>
+    <string name="translation_lettering">Translated text</string>
+    <string name="translation_lettering_sample">Let’s go together!</string>
+    <string name="translation_lettering_bold">Bold</string>
+    <string name="translation_lettering_ink">Text color</string>
+    <string name="translation_lettering_align">Alignment</string>
+    <string-array name="translation_lettering_inks">
+        <item>Automatic</item>
+        <item>Blue</item>
+        <item>Red</item>
+        <item>Green</item>
+    </string-array>
+    <string-array name="translation_lettering_alignments">
+        <item>Automatic</item>
+        <item>Start</item>
+        <item>Center</item>
+        <item>End</item>
+    </string-array>
+</resources>
