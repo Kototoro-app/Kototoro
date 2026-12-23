@@ -39,8 +39,11 @@ fun trackerTitleVariants(service: Int, row: JsonObject): Map<String, String> = b
         7 -> {
             putTitle("en", row.str("en_title") ?: row.str("title_en"))
             putTitle("romaji", row.str("title_romaji"))
-            val original = row.arr("alt_titles").filterIsInstance<JsonObject>().firstOrNull { it.str("type") == "original" }
-            putTitle("native", original?.str("name") ?: original?.str("title"))
+            val originals = row.arr("alt_titles").filterIsInstance<JsonObject>()
+                .filter { it.str("type") == "original" }
+                .mapNotNull { (it.str("name") ?: it.str("title"))?.trim()?.takeIf(String::isNotBlank) }
+                .distinct()
+            putTitle("native", originals.singleOrNull())
         }
         8 -> {
             fun JsonObject.priority(): Int {
@@ -52,7 +55,14 @@ fun trackerTitleVariants(service: Int, row: JsonObject): Map<String, String> = b
             val titles = row.arr("titles").filterIsInstance<JsonObject>().sortedByDescending { it.priority() }
             titles.forEach { putTitle(it.str("language"), it.str("title")) }
             val original = row.str("original_language")?.lowercase()
-            if (original != null) putTitle("native", get(original))
+            // A native trait explicitly identifies the original even when original_language is absent.
+            // Never pick a script transliteration as the original via a native-labelled record.
+            val native = titles.firstOrNull { entry ->
+                val tag = entry.str("language")?.lowercase()?.split('-').orEmpty()
+                "latn" !in tag && entry.arr("traits").any { (it as? JsonPrimitive)?.contentOrNull == "native" }
+            }
+            putTitle("native", native?.str("title"))
+            if (original != null && "latn" !in original.split('-')) putTitle("native", get(original))
             putTitle("romaji", get("ja-latn"))
             putTitle("native", row.str("native_title"))
             if (original == "ja") putTitle("romaji", row.str("romanized_title"))

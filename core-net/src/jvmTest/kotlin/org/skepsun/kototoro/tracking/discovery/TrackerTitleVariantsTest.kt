@@ -31,6 +31,11 @@ class TrackerTitleVariantsTest {
             {"language":"zh-Hant","title":"繁體"},{"language":"ja-Latn","title":"Romaji"}]}""")
         assertEquals("Primary",mb["native"]); assertEquals("Romaji",mb["romaji"]); assertEquals("繁體",mb["zh-hant"])
         assertNull(variants(8,"""{"original_language":"ja","titles":[{"language":"ja-Latn","title":"R"}]}""")["native"])
+        assertEquals("主原題", variants(8, """{"titles":[
+            {"language":"ja-Latn","traits":["native"],"is_primary":true,"title":"Romaji"},
+            {"language":"ja","traits":["native"],"title":"旧題"},
+            {"language":"ja","traits":["native"],"is_primary":true,"title":"主原題"}]}""")["native"])
+        assertNull(variants(7, """{"alt_titles":[{"type":"original","name":"One"},{"type":"original","name":"Two"}]}""")["native"])
         assertEquals(mapOf("native" to "K","ko" to "K","en-us" to "E"),variants(9,
             """{"original_language":"ko","original_name":"K","translations":{"translations":[
             {"iso_639_1":"en","iso_3166_1":"US","data":{"name":"E"}}]}}"""))

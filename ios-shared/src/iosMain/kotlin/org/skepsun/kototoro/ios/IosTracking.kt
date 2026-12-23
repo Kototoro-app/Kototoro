@@ -65,7 +65,8 @@ class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate, val 
     val siteTitle = trackingSiteTitle(candidate.item.service)
     val title = candidate.work.title
     val source = candidate.work.source
-    val remoteTitle = candidate.item.title
+    val remoteTitle = iosDisplayTrackerTitle(candidate.item.title,
+        org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(candidate.item.titleVariantsJson))
     val remoteId = candidate.item.remoteId.toString()
 }
 

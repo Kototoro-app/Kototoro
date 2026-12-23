@@ -25,6 +25,8 @@ class TrackingTitleLanguageTest {
         assertNull(trackerRequestLanguage("romaji","ja"))
         assertNull(trackerRequestLanguage("system","BAD/LOCALE"))
         assertEquals("zh-TW",trackerRequestLanguage("system","zh-Hant-HK"))
+        assertEquals("zh-TW", trackerRequestLanguage("zh", "zh_MO"))
+        assertEquals("D", trackingDisplayTitle("D", mapOf("native" to "N", "romaji" to "R"), "system", "ja"))
         assertEquals("pt-BR",trackerRequestLanguage("system","pt_BR"))
     }
 }

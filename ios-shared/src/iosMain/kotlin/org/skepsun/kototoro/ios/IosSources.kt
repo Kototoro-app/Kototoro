@@ -470,9 +470,8 @@ class IosSourceContent internal constructor(
     val suggestionDirection: String = "TASTE",
     val suggestionReason: String? = null,
 ) {
-    private val display = value.withTrackingMetadata(metadata?.let {
-        it.copy(title = iosDisplayTrackerTitle(it.title, org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(it.titleVariantsJson)))
-    })
+    private val display = value.withTrackingMetadata(metadata)
+    private val trackerTitles = org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(metadata?.titleVariantsJson)
 
     /** The genre a taste or explore suggestion was asked for, named as Android's reason line names it. */
     fun suggestionReasonLabel(language: String, traditional: Boolean): String? =
@@ -490,11 +489,12 @@ class IosSourceContent internal constructor(
     val contentType: String get() = value.source.contentType
     val mediaKind: String get() = mediaKindOf(value.source.contentType)
     val isLocal: Boolean get() = LocalSourceRuntime.owns(sourceName)
-    val title: String get() = display.title
+    val title: String get() = if (!metadata?.title.isNullOrBlank())
+        iosDisplayTrackerTitle(display.title, trackerTitles) else display.title
     val url: String get() = value.url
     val publicUrl: String get() = value.publicUrl
     val authors: List<String> get() = display.authors.toList()
-    val altTitles: List<String> get() = display.altTitles.filter { it.isNotBlank() && it != display.title }
+    val altTitles: List<String> get() = display.altTitles.filter { it.isNotBlank() && it != title }
     /** 0…1 as on Android; negative when the source has no rating. */
     val rating: Float get() = display.rating
     /** The source's own rating, whatever tracking work's data the page shows. */

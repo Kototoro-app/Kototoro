@@ -54,7 +54,7 @@ fun encodeTrackerTitles(variants: Map<String, String>): String? =
 /** A local, validated language parameter for providers that localize list responses server-side. */
 fun trackerRequestLanguage(preference: String?, appLocale: String): String? = when (TrackingTitleLanguage.fromKey(preference)) {
     TrackingTitleLanguage.ENGLISH -> "en-US"
-    TrackingTitleLanguage.CHINESE -> if (appLocale.lowercase().let { "hant" in it || it.endsWith("-tw") || it.endsWith("-hk") }) "zh-TW" else "zh-CN"
+    TrackingTitleLanguage.CHINESE -> if (appLocale.replace('_', '-').lowercase().let { "hant" in it || it.endsWith("-tw") || it.endsWith("-hk") || it.endsWith("-mo") }) "zh-TW" else "zh-CN"
     TrackingTitleLanguage.SYSTEM -> {
         val parts = appLocale.replace('_', '-').split('-')
         val base = parts.first().lowercase()

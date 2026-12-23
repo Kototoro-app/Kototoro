@@ -34,7 +34,7 @@ internal fun DesktopTrackerSettings(controller: DesktopController, state: Deskto
     val language by controller.trackerProgressSettings.titleLanguage.collectAsState()
     var choosingLanguage by remember { mutableStateOf(false) }
     val titleOptions = TrackingTitleLanguage.entries.map { mode ->
-        AndroidStrings["tracker_title_" + if (mode == TrackingTitleLanguage.ENGLISH) "en" else if (mode == TrackingTitleLanguage.CHINESE) "zh" else mode.key] to mode.key
+        AndroidStrings["tracker_title_" + mode.key] to mode.key
     }
     val frequencies = desktopTrackerFrequencies()
     val active = enabled && tracker.enabled
