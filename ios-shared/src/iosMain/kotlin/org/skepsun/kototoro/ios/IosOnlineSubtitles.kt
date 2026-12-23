@@ -68,6 +68,9 @@ class IosOnlineSubtitleFile internal constructor(
 /** Bounded in-memory input; only validated files may be attached or exported. */
 class IosRawSubtitle internal constructor(val fileName: String, val bytes: NSData)
 
+/** Validated input suitable for the private offline download cache, not an attached/decoded track. */
+class IosOfflineSubtitle internal constructor(val fileName: String, val bytes: NSData)
+
 class IosSubtitleFiles {
     companion object {
         fun raw(fileName: String, bytes: NSData): IosRawSubtitle? =
@@ -81,6 +84,27 @@ class IosSubtitleFiles {
                 IosOnlineSubtitleDownload(null, failure.reason.name, failure.retryAfterSeconds ?: -1L,
                     raw.takeIf { failure.reason == SubtitleProviderFailure.ENCODING_REQUIRED })
             }
+        }
+
+        /**
+         * Preserve the original bytes for offline playback. ENCODING_REQUIRED is emitted only
+         * when the shared normalizer has found two distinct strictly decoded, valid subtitles.
+         * The explicit pass below obtains a canonical extension only; it never chooses playback
+         * text. On playback this raw file must still go through normalization and the chooser.
+         */
+        fun offlineCopy(raw: IosRawSubtitle, languageHint: String?): IosOfflineSubtitle? {
+            val asset = SubtitleAsset(raw.fileName, nsDataBytes(raw.bytes))
+            val name = try {
+                normalizeSubtitleAsset(asset, languageHint = languageHint).fileName
+            } catch (failure: SubtitleProviderException) {
+                if (failure.reason != SubtitleProviderFailure.ENCODING_REQUIRED) return null
+                try {
+                    normalizeSubtitleAsset(asset, encoding = "GB18030", languageHint = languageHint).fileName
+                } catch (_: SubtitleProviderException) {
+                    return null
+                }
+            }
+            return IosOfflineSubtitle(name, raw.bytes)
         }
 
         fun withOriginal(file: IosOnlineSubtitleFile, originalBytes: NSData): IosOnlineSubtitleFile? =

@@ -143,13 +143,11 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
                 when {
                     key.equals("Format", true) -> format = value.split(',').map { it.trim().lowercase() }
                     key.equals("Dialogue", true) -> {
-                        // Text is the last field and may itself contain commas.
-                        val fields = value.split(',', limit = format.size)
-                        if (fields.size < format.size) continue
                         val startIndex = format.indexOf("start")
                         val endIndex = format.indexOf("end")
                         val textIndex = format.indexOf("text")
-                        if (startIndex < 0 || endIndex < 0 || textIndex != format.lastIndex) continue
+                        if (minOf(startIndex, endIndex, textIndex) < 0) continue
+                        val fields = assFields(value, format.size, textIndex) ?: continue
                         val start = assTime(fields[startIndex])
                         val end = assTime(fields[endIndex])
                         val body = fields[textIndex]
@@ -158,6 +156,26 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
                 }
             }
             return result
+        }
+
+        /** Split fixed fields on both sides of Text to preserve unescaped dialogue commas. */
+        private fun assFields(value: String, count: Int, textIndex: Int): List<String>? {
+            if (count !in 3..32 || textIndex !in 0 until count) return null
+            val fields = MutableList(count) { "" }
+            var left = 0
+            for (column in 0 until textIndex) {
+                val comma = value.indexOf(',', left).takeIf { it >= 0 } ?: return null
+                fields[column] = value.substring(left, comma)
+                left = comma + 1
+            }
+            var right = value.length
+            for (column in count - 1 downTo textIndex + 1) {
+                val comma = value.lastIndexOf(',', right - 1).takeIf { it >= left } ?: return null
+                fields[column] = value.substring(comma + 1, right)
+                right = comma
+            }
+            fields[textIndex] = value.substring(left, right)
+            return fields
         }
 
         /** `h:mm:ss.cc` (centiseconds). */

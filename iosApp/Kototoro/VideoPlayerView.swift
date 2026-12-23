@@ -1806,15 +1806,6 @@ enum SubtitleFile {
         }
         return raw
     }
-
-    static func download(_ track: SubtitleTrack, streamHeaders: [String: String]) async throws -> String {
-        let raw = try await downloadRaw(track, streamHeaders: streamHeaders)
-        let result = IosSubtitleFiles.companion.normalize(raw: raw, encoding: nil, languageHint: track.lang)
-        guard let file = result.file, let text = String(data: file.bytes as Data, encoding: .utf8) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        return text
-    }
 }
 
 /// Local preference only: exact hashed stream/episode/track identity, no plaintext metadata or cloud backup.

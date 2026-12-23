@@ -86,4 +86,21 @@ class IosSubtitlesTest {
         assertTrue(IosSubtitles.parse("<html>404</html>").isEmpty)
         assertTrue(IosSubtitles.parse("1\nnot --> a time\ntext").isEmpty)
     }
+    @Test
+    fun assTextInNonFinalColumnKeepsDialogueCommas() {
+        val subtitles = IosSubtitles.parse(
+            """
+            [Script Info]
+            ScriptType: v4.00+
+            [Events]
+            Format: Layer, Text, Style, End, Start
+            Dialogue: 0,{\pos(10,20)}Hi, there, friend,Default,0:00:03.00,0:00:01.50
+            """.trimIndent(), "middle.ass",
+        )
+        assertEquals(1, subtitles.cues.size)
+        assertEquals("Hi, there, friend", subtitles.textAt(2_000))
+        assertNull(subtitles.textAt(1_499))
+        assertNull(subtitles.textAt(3_000))
+    }
+
 }

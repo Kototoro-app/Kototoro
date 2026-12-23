@@ -39,4 +39,24 @@ class IosSubtitleFilesTest {
         assertNull(failure.file)
         assertEquals("UNSUPPORTED", failure.failure)
     }
+    @Test
+    fun offlineCopyKeepsAmbiguousButStructurallyValidSourceBytesForLaterChoice() {
+        val bytes = fixture("d6d0cec4")
+        val raw = assertNotNull(IosSubtitleFiles.raw("fixture.srt", IosSubtitleFiles.data(bytes)))
+        assertEquals("ENCODING_REQUIRED", IosSubtitleFiles.normalize(raw, null, "zh-Hans").failure)
+        val cached = assertNotNull(IosSubtitleFiles.offlineCopy(raw, "zh-Hans"))
+        assertContentEquals(bytes, nsDataBytes(cached.bytes))
+        assertTrue(cached.fileName.endsWith(".srt"))
+        val restored = assertNotNull(IosSubtitleFiles.raw(cached.fileName, cached.bytes))
+        assertEquals("ENCODING_REQUIRED", IosSubtitleFiles.normalize(restored, null, "zh-Hans").failure)
+        val chosen = assertNotNull(IosSubtitleFiles.normalize(restored, "GB18030", "zh-Hans").file)
+        assertTrue(nsDataBytes(chosen.bytes).decodeToString().contains("中文"))
+    }
+
+    @Test
+    fun offlineCopyDoesNotPersistInvalidSubtitleContent() {
+        val raw = assertNotNull(IosSubtitleFiles.raw("bad.srt", IosSubtitleFiles.data("<html>404</html>".encodeToByteArray())))
+        assertNull(IosSubtitleFiles.offlineCopy(raw, "zh-Hans"))
+    }
+
 }
