@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
+import org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyRow
@@ -109,6 +111,17 @@ fun UsersSettingsScreen(
         ) {
             item(key = "browse_defaults") {
                 SettingsPreferenceGroup(title = stringResource(R.string.discover)) {
+                    item {
+                        val labels = listOf(R.string.tracker_title_default, R.string.tracker_title_system,
+                            R.string.tracker_title_en, R.string.tracker_title_native, R.string.tracker_title_romaji, R.string.tracker_title_zh)
+                        SettingsChoicePreference(
+                            title = stringResource(R.string.tracker_title_language),
+                            summary = stringResource(R.string.tracker_title_fallback), iconRes = R.drawable.ic_star_small,
+                            value = AndroidTrackerTitles.mode,
+                            options = TrackingTitleLanguage.entries.mapIndexed { i, mode -> SettingsChoiceOption(mode, stringResource(labels[i])) },
+                            onValueChange = AndroidTrackerTitles::chooseMode,
+                        )
+                    }
                     item {
                         SettingsChoicePreference(
                             title = stringResource(R.string.preferred_tracking_site),

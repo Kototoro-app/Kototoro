@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.kitsu.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.room.withTransaction
@@ -310,6 +311,7 @@ class KitsuRepository(
         val subtype = attrs.optString("subtype").takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
         val status = attrs.getStringOrNull("status")?.replace("_", " ")
         return ScrobblerContent(
+            titleVariants = attrs.workTitleVariants(4),
             id = entry.getAsLong("id"),
             name = canonicalTitle.ifBlank { primaryTitle.orEmpty() },
             altName = primaryTitle ?: secondaryTitle,
@@ -620,6 +622,7 @@ class KitsuRepository(
         }
 
         return ScrobblerContentInfo(
+            titleVariants = attrs.workTitleVariants(4),
             id = mainData.getAsLong("id"),
             name = canonicalTitle.ifBlank { "Unknown" },
             cover = cover,

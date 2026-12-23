@@ -160,7 +160,7 @@ class FavouriteLibrarySnapshotStore @Inject constructor(
                 overrideCoverUrl = base.coverOverride?.takeIf { it.isNotBlank() }
                     ?: legacyOverride?.coverOverride?.takeIf { it.isNotBlank() },
                 metadataTrackingService = base.metadataTrackingService,
-                metadataTrackingTitle = base.metadataTrackingTitle?.takeIf { it.isNotBlank() },
+                metadataTrackingTitle = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.displayCached(base.metadataTrackingTitle, base.metadataTrackingTitleVariants)?.takeIf { it.isNotBlank() },
                 metadataTrackingCoverUrl = base.metadataTrackingCoverUrl?.takeIf { it.isNotBlank() },
                 isPinned = base.representativePinned,
                 createdAt = base.representativeCreatedAt,

@@ -66,6 +66,7 @@ abstract class FavouriteLibraryReadDao {
             tracking.last_chapter_date AS tracking_last_chapter_date,
             metadata.service AS metadata_tracking_service,
             metadata.title AS metadata_tracking_title,
+            metadata.title_variants AS metadata_tracking_title_variants,
             metadata.cover_url AS metadata_tracking_cover_url,
             $UNREAD_CHAPTER_COUNT AS unread_chapter_count
         FROM selected

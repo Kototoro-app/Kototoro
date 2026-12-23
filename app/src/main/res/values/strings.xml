@@ -5178,4 +5178,12 @@
     <string name="video_subtitle_online_saved">Subtitle saved</string>
     <string name="video_subtitle_online_save_failed">Could not save subtitle</string>
     <string name="video_subtitle_online_no_media">No video is ready for subtitle loading</string>
+    <string name="tracker_title_language">Tracker title language</string>
+    <string name="tracker_title_fallback">Uses the site default if a translation is unavailable.</string>
+    <string name="tracker_title_default">Site default</string>
+    <string name="tracker_title_system">App language</string>
+    <string name="tracker_title_en">English</string>
+    <string name="tracker_title_native">Original title</string>
+    <string name="tracker_title_romaji">Romaji</string>
+    <string name="tracker_title_zh">Chinese</string>
 </resources>

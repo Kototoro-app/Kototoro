@@ -79,6 +79,7 @@ internal class MangaBakaCatalog(private val client: HttpClient) {
                 ?: "https://mangabaka.org/series/$id",
             mediaKind = kind,
             remoteType = type,
+            titleVariants = trackerTitleVariants(8, row),
         )
     }
 

@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.tracking.domain.trackingDisplayTitle
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -100,7 +102,8 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                             label = { Text(account.text("tracker.link.url")) },
                         )
                     } else {
-                        Text(candidate.title, style = MaterialTheme.typography.titleMedium)
+                        val language by controller.trackerProgressSettings.titleLanguage.collectAsState()
+                        Text(trackingDisplayTitle(candidate.title, candidate.titleVariants, language.key, java.util.Locale.getDefault().toLanguageTag()), style = MaterialTheme.typography.titleMedium)
                         Text(account.text("tracker.link.target", content.title, candidate.remoteId))
                         Text(account.text("tracker.link.localOnly"))
                     }
@@ -151,6 +154,7 @@ private fun TrackingMetadata.desktopLinkEntity(): TrackingSiteItemEntity {
     val now = System.currentTimeMillis()
     return TrackingSiteItemEntity(
         service = service, remoteId = remoteId, title = title, altTitles = null,
+        titleVariantsJson = org.skepsun.kototoro.tracking.domain.encodeTrackerTitles(titleVariants),
         primaryTitle = null, secondaryTitle = null, rating = score, scoreMax = scoreMax,
         rank = null, summary = null, progressText = null, updatedAtText = null, tags = null,
         year = year, authors = null, coverUrl = coverUrl, totalEpisodes = totalChapters,

@@ -96,6 +96,7 @@ data class TrackingSiteItem(
     val mediaType: String? = null,
     val status: String? = null,
     val startYear: Int? = null,
+    val titleVariants: Map<String, String> = emptyMap(),
 )
 
 enum class EntityType {
@@ -146,6 +147,7 @@ data class TrackingSiteItemDetails(
     val recommendations: List<RelatedWork> = emptyList(),
     val extraSections: List<RelatedSection> = emptyList(),
     val actions: List<ExternalAction> = emptyList(),
+    val titleVariants: Map<String, String> = emptyMap(),
 ) {
     data class EpisodeInfo(
         val number: String,

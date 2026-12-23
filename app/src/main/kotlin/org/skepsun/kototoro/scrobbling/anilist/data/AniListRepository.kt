@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.anilist.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -248,12 +249,7 @@ class AniListRepository @Inject constructor(
 					averageScore
 					episodes
 					chapters
-					title {
-						userPreferred
-						native
-						english
-						romaji
-					}
+					title { userPreferred english romaji native }
 					coverImage {
 						large
 						medium
@@ -397,11 +393,7 @@ class AniListRepository @Inject constructor(
             """
 			Media(id: $id) {
 				id
-				title {
-					userPreferred
-					native
-					english
-				}
+				title { userPreferred english romaji native }
 				coverImage {
 					extraLarge
 					large
@@ -485,9 +477,7 @@ class AniListRepository @Inject constructor(
 						relationType
 						node {
 							id
-							title {
-								userPreferred
-							}
+							title { userPreferred english romaji native }
 							coverImage {
 								extraLarge
 								large
@@ -501,9 +491,7 @@ class AniListRepository @Inject constructor(
 					nodes {
 						mediaRecommendation {
 							id
-							title {
-								userPreferred
-							}
+							title { userPreferred english romaji native }
 							coverImage {
 								extraLarge
 								large
@@ -571,10 +559,7 @@ class AniListRepository @Inject constructor(
 						node {
 							id
 							type
-							title {
-								userPreferred
-								native
-							}
+							title { userPreferred english romaji native }
 							coverImage {
 								extraLarge
 								large
@@ -613,10 +598,7 @@ class AniListRepository @Inject constructor(
 						media {
 							id
 							type
-							title {
-								userPreferred
-								native
-							}
+							title { userPreferred english romaji native }
 							coverImage {
 								extraLarge
 								large
@@ -645,10 +627,7 @@ class AniListRepository @Inject constructor(
 						node {
 							id
 							type
-							title {
-								userPreferred
-								native
-							}
+							title { userPreferred english romaji native }
 							coverImage {
 								extraLarge
 								large
@@ -698,12 +677,7 @@ class AniListRepository @Inject constructor(
 			Page(page: $page, perPage: $perPage) {
 				media(type: $mediaType, sort: $sort$formatFilter$countryFilter$adultFilter$releaseFilter) {
 					id
-					title {
-						userPreferred
-						native
-						english
-						romaji
-					}
+					title { userPreferred english romaji native }
 					coverImage {
 						large
 					}
@@ -745,6 +719,7 @@ class AniListRepository @Inject constructor(
             val statusLabel = json.getStringOrNull("status")?.toDiscoveryLabel()
             results.add(
                 ScrobblerContent(
+                    titleVariants = json.workTitleVariants(2),
                     id = json.getLong("id"),
                     name = preferredTitle,
                     altName = nativeTitle ?: secondaryTitle,
@@ -806,12 +781,7 @@ class AniListRepository @Inject constructor(
 					media {
 						id
 						isAdult
-						title {
-							userPreferred
-							native
-							english
-							romaji
-						}
+						title { userPreferred english romaji native }
 						coverImage {
 							large
 						}
@@ -866,6 +836,7 @@ class AniListRepository @Inject constructor(
         val airingEpisode = scheduleJson.optInt("episode", 0).takeIf { it > 0 }
         val airingAt = scheduleJson.optInt("airingAt", 0).takeIf { it > 0 }
         return ScrobblerContent(
+            titleVariants = this.workTitleVariants(2),
             id = getLong("id"),
             name = preferredTitle,
             altName = nativeTitle ?: secondaryTitle,
@@ -932,11 +903,7 @@ class AniListRepository @Inject constructor(
 							media {
 								type
 								siteUrl
-								title {
-									userPreferred
-									english
-									romaji
-								}
+								title { userPreferred english romaji native }
 								coverImage {
 									extraLarge
 									large
@@ -1023,6 +990,7 @@ class AniListRepository @Inject constructor(
         val userPreferred = title.getString("userPreferred")
         val nativeTitle = title.getStringOrNull("native")
         return ScrobblerContent(
+            titleVariants = json.workTitleVariants(2),
             id = json.getLong("id"),
             name = userPreferred,
             altName = nativeTitle,
@@ -1231,6 +1199,7 @@ class AniListRepository @Inject constructor(
             ?: coverImage?.getStringOrNull("large").orEmpty()
 
         return ScrobblerContentInfo(
+            titleVariants = json.workTitleVariants(2),
             id = json.getLong("id"),
             name = json.getJSONObject("title").getString("userPreferred"),
             cover = cover,

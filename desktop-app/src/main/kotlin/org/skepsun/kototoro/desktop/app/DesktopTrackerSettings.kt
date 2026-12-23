@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +31,20 @@ import org.skepsun.kototoro.settings.compose.SettingsSwitchPreference
 internal fun DesktopTrackerSettings(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
     val tracker = state.trackerSettings
     val twoWayProgress by controller.trackerProgressSettings.enabled.collectAsState()
+    val language by controller.trackerProgressSettings.titleLanguage.collectAsState()
+    var choosingLanguage by remember { mutableStateOf(false) }
+    val titleOptions = TrackingTitleLanguage.entries.map { mode ->
+        AndroidStrings["tracker_title_" + if (mode == TrackingTitleLanguage.ENGLISH) "en" else if (mode == TrackingTitleLanguage.CHINESE) "zh" else mode.key] to mode.key
+    }
     val frequencies = desktopTrackerFrequencies()
     val active = enabled && tracker.enabled
     var choosingFrequency by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SettingsGroup {
+            SettingsValueRow(AndroidStrings["tracker_title_language"], AndroidStrings["tracker_title_fallback"],
+                titleOptions.first { it.second == language.key }.first, enabled, { choosingLanguage = true },
+                testTag = "settings-tracker-title-language")
+            SettingsRowDivider()
             SettingsSwitchRow(
                 AndroidStrings["tracker_two_way_progress_experimental"],
                 AndroidStrings["tracker_two_way_progress_experimental_summary"],
@@ -72,6 +82,12 @@ internal fun DesktopTrackerSettings(controller: DesktopController, state: Deskto
                 )
             }
         }
+    }
+    if (choosingLanguage) {
+        DesktopChoiceSettingsDialog(AndroidStrings["tracker_title_language"], AndroidStrings["tracker_title_fallback"],
+            bodyTag = "settings-tracker-title-dialog", optionTagPrefix = "settings-tracker-title", options = titleOptions,
+            selected = language.key, enabled = enabled, onPick = { controller.trackerProgressSettings.setTitleLanguage(TrackingTitleLanguage.fromKey(it)) },
+            onDismiss = { choosingLanguage = false })
     }
     if (choosingFrequency) {
         DesktopChoiceSettingsDialog(

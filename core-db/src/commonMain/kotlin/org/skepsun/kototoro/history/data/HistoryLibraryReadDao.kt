@@ -38,6 +38,7 @@ abstract class HistoryLibraryReadDao {
             ) AS is_pinned,
             metadata.service AS metadata_tracking_service,
             metadata.title AS metadata_tracking_title,
+            metadata.title_variants AS metadata_tracking_title_variants,
             metadata.cover_url AS metadata_tracking_cover_url,
             m.manga_id AS display_manga_id,
             m.title AS display_title,

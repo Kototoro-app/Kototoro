@@ -229,6 +229,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     private val mangaListBadgesDefault = ArraySet(context.resources.getStringArray(R.array.values_list_badges))
 
     init {
+        org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.initialize(prefs)
         clearDeprecatedAllSourcesEnabledFlag()
         migrateLegacyAppearancePreferences()
         SourceNsfwOverrides.update(sourceNsfwOverrides, sourceSfwOverrides)

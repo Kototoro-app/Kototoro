@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.tracking.discovery.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
+import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
+import org.skepsun.kototoro.tracking.domain.decodeTrackerTitles
 import android.content.Context
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -132,7 +135,9 @@ class TrackingSiteCacheRepository @Inject constructor(
         val key = if (service == ScrobblerService.MAL && category.startsWith("manga_")) {
             "${service.id}_typed_$datedCategory"
         } else "${service.id}_$datedCategory"
-        return if (nsfwRestricted) "${key}_sfw" else key
+        val language = if (service == ScrobblerService.TMDB) AndroidTrackerTitles.requestLanguage() else null
+        val pageKey = if (language != null) "${key}_titles_$language" else key
+        return if (nsfwRestricted) "${pageKey}_sfw" else pageKey
     }
 
     fun readCategoryCacheInMemory(
@@ -309,6 +314,7 @@ class TrackingSiteCacheRepository @Inject constructor(
             service = item.service.id,
             remoteId = item.remoteId,
             title = item.title,
+            titleVariantsJson = encodeTrackerTitles(decodeTrackerTitles(existing?.titleVariantsJson) + item.titleVariants),
             altTitles = encodeStringList(listOfNotNull(item.altTitle).ifEmpty { existing?.altTitles?.let(::decodeStringList).orEmpty() }),
             primaryTitle = item.primaryTitle ?: existing?.primaryTitle,
             secondaryTitle = item.secondaryTitle ?: existing?.secondaryTitle,
@@ -340,6 +346,7 @@ class TrackingSiteCacheRepository @Inject constructor(
             service = details.service.id,
             remoteId = details.remoteId,
             title = details.title,
+            titleVariantsJson = encodeTrackerTitles(decodeTrackerTitles(existing?.titleVariantsJson) + details.titleVariants),
             altTitles = encodeStringList(listOfNotNull(details.altTitle).ifEmpty { existing?.altTitles?.let(::decodeStringList).orEmpty() }),
             primaryTitle = existing?.primaryTitle,
             secondaryTitle = existing?.secondaryTitle,
@@ -382,6 +389,7 @@ class TrackingSiteCacheRepository @Inject constructor(
             service = ScrobblerService.entries.first { it.id == service },
             remoteId = remoteId,
             title = title,
+            titleVariants = decodeTrackerTitles(titleVariantsJson),
             altTitle = altTitles.firstOrNull(),
             primaryTitle = primaryTitle,
             secondaryTitle = secondaryTitle,
@@ -401,6 +409,7 @@ class TrackingSiteCacheRepository @Inject constructor(
             service = ScrobblerService.entries.first { it.id == service },
             remoteId = remoteId,
             title = title,
+            titleVariants = decodeTrackerTitles(titleVariantsJson),
             altTitle = decodeStringList(altTitles).firstOrNull(),
             coverUrl = coverUrl,
             description = summary,
@@ -540,6 +549,7 @@ class TrackingSiteCacheRepository @Inject constructor(
             service = service,
             remoteId = remoteId,
             title = title,
+            titleVariants = decodeTrackerTitles(payload.optString("titleVariants")),
             altTitle = payload.optString("altTitle").nullIfBlank(),
             coverUrl = payload.optString("coverUrl").nullIfBlank(),
             contentType = payload.optString("contentType").takeIf { it.isNotBlank() }?.let {
@@ -774,6 +784,7 @@ class TrackingSiteCacheRepository @Inject constructor(
                     JSONObject().apply {
                         put("remoteId", item.remoteId)
                         put("title", item.title)
+                        put("titleVariants", encodeTrackerTitles(item.titleVariants))
                         put("altTitle", item.altTitle)
                         put("primaryTitle", item.primaryTitle)
                         put("secondaryTitle", item.secondaryTitle)
@@ -826,6 +837,7 @@ class TrackingSiteCacheRepository @Inject constructor(
                                 service = service,
                                 remoteId = remoteId,
                                 title = title,
+                                titleVariants = decodeTrackerTitles(item.optString("titleVariants")),
                                 altTitle = item.optString("altTitle").nullIfBlank(),
                                 primaryTitle = item.optString("primaryTitle").nullIfBlank(),
                                 secondaryTitle = item.optString("secondaryTitle").nullIfBlank(),
@@ -880,6 +892,7 @@ class TrackingSiteCacheRepository @Inject constructor(
             put("service", service.id)
             put("remoteId", remoteId)
             put("title", title)
+            put("titleVariants", encodeTrackerTitles(titleVariants))
             put("altTitle", altTitle)
             put("coverUrl", coverUrl)
             contentType?.let { put("contentType", it.name) }

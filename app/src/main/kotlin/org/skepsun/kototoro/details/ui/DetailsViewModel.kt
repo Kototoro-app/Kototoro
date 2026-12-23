@@ -1037,7 +1037,7 @@ class DetailsViewModel @Inject constructor(
         val description = details.description.toDisplayDescription()
         return Content(
             id = details.remoteId,
-            title = details.title,
+            title = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.display(details.title, details.titleVariants),
             altTitles = setOfNotNull(details.altTitle?.takeIf { it.isNotBlank() }),
             url = details.url.orEmpty(),
             publicUrl = details.url.orEmpty(),

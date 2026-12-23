@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.mal.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import android.util.Base64
 import androidx.room.withTransaction
@@ -593,7 +594,7 @@ class MALRepository @Inject constructor(
             .addPathSegment("users")
             .addPathSegment("@me")
             .addPathSegment("${endpoint}list")
-            .addQueryParameter("fields", "main_picture,list_status{status,score,${readProgressField(endpoint)},comments}")
+            .addQueryParameter("fields", "main_picture,alternative_titles,list_status{status,score,${readProgressField(endpoint)},comments}")
             .addQueryParameter("limit", "1000")
             .addQueryParameter("nsfw", "true")
             .build()
@@ -1306,6 +1307,7 @@ class MALRepository @Inject constructor(
         ).joinToString(" · ").ifBlank { null }
         val score = node.optDouble("mean").takeIf { !it.isNaN() && it > 0.0 }?.toFloat()
         return ScrobblerContent(
+            titleVariants = node.workTitleVariants(3),
             id = id,
             name = title,
             altName = originalTitle,
@@ -1425,6 +1427,7 @@ class MALRepository @Inject constructor(
             }
         }
         return ScrobblerContentInfo(
+            titleVariants = json.workTitleVariants(3),
             id = json.getLong("id"),
             name = json.getString("title"),
             cover = json.optJSONObject("main_picture")?.getStringOrNull("large") ?: "",
@@ -1452,6 +1455,7 @@ class MALRepository @Inject constructor(
         supplemental: MalSupplementalContent,
     ): ScrobblerContentInfo {
         return ScrobblerContentInfo(
+            titleVariants = titleVariants,
             id = id,
             name = name,
             cover = cover,

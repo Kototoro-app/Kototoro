@@ -20,6 +20,7 @@ data class ScrobblerContent(
     val scoreMax: Float? = null,
     val totalEpisodes: Int? = null,
     val isBestMatch: Boolean = false,
+    val titleVariants: Map<String, String> = emptyMap(),
 ) : ListModel {
 
     override fun areItemsTheSame(other: ListModel): Boolean {

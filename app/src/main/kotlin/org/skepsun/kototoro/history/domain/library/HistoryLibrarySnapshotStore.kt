@@ -160,7 +160,7 @@ class HistoryLibrarySnapshotStore @Inject constructor(
                 overrideTitle = override?.titleOverride?.takeIf { it.isNotBlank() },
                 overrideCoverUrl = override?.coverOverride?.takeIf { it.isNotBlank() },
                 metadataTrackingService = base.metadataTrackingService,
-                metadataTrackingTitle = base.metadataTrackingTitle?.takeIf { it.isNotBlank() },
+                metadataTrackingTitle = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.displayCached(base.metadataTrackingTitle, base.metadataTrackingTitleVariants)?.takeIf { it.isNotBlank() },
                 metadataTrackingCoverUrl = base.metadataTrackingCoverUrl?.takeIf { it.isNotBlank() },
                 sourceGroupFlags = contentGroupFlag(base.displaySource, base.displayNsfw == true),
                 sourceOriginFlags = originGroupFlag(base.displaySource),

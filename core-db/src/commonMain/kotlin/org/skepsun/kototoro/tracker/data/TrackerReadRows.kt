@@ -81,6 +81,7 @@ data class UpdateTrackRow(
     @ColumnInfo(name = "display_state") val displayState: String?,
     @ColumnInfo(name = "display_nsfw") val displayNsfw: Boolean?,
     @ColumnInfo(name = "display_rating") val displayRating: Float?,
+    @ColumnInfo(name = "metadata_tracking_title_variants") val metadataTrackingTitleVariants: String? = null,
 )
 
 /**

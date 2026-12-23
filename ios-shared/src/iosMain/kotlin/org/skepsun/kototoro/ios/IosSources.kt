@@ -470,7 +470,9 @@ class IosSourceContent internal constructor(
     val suggestionDirection: String = "TASTE",
     val suggestionReason: String? = null,
 ) {
-    private val display = value.withTrackingMetadata(metadata)
+    private val display = value.withTrackingMetadata(metadata?.let {
+        it.copy(title = iosDisplayTrackerTitle(it.title, org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(it.titleVariantsJson)))
+    })
 
     /** The genre a taste or explore suggestion was asked for, named as Android's reason line names it. */
     fun suggestionReasonLabel(language: String, traditional: Boolean): String? =

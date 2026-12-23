@@ -1,6 +1,13 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "原文" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original title"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "原文"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原文"}}}},
+    "没有对应译名时显示站点默认标题。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Uses the site default if a translation is unavailable."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "没有对应译名时显示站点默认标题。"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "沒有對應譯名時顯示站點預設標題。"}}}},
+    "站点默认" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Site default"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "站点默认"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "網站預設"}}}},
+    "罗马字" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Romaji"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "罗马字"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "羅馬字"}}}},
+    "英文" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "English"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "英文"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "英文"}}}},
+    "跟随应用语言" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "App language"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "跟随应用语言"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "跟隨應用程式語言"}}}},
+    "追踪网站标题语言" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tracker title language"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "追踪网站标题语言"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "追蹤網站標題語言"}}}},
     "未知语言": {
       "localizations": {
         "en": {

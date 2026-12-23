@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.bangumi.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -192,6 +193,7 @@ class BangumiRepository @Inject constructor(
         val data = response.getJSONArray("data")
         return data.mapJSON { json ->
             ScrobblerContent(
+                titleVariants = json.workTitleVariants(5),
                 id = json.getLong("id"),
                 name = json.getString("name_cn").ifBlank { json.getString("name") },
                 altName = json.getString("name"),
@@ -548,6 +550,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
             htmlPayload?.infoboxProperties.orEmpty(),
         )
         return ScrobblerContentInfo(
+            titleVariants = apiPayload.titleVariants,
             id = id,
             name = apiPayload.name.ifBlank { htmlPayload?.name ?: "Unknown" },
             cover = apiPayload.cover.ifBlank { htmlPayload?.cover.orEmpty() },
@@ -639,6 +642,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
             }
         }
         return BangumiApiSubjectPayload(
+            titleVariants = json.workTitleVariants(5),
             name = json.getStringOrNull("name_cn").orEmpty().ifBlank { json.getStringOrNull("name").orEmpty() },
             cover = json.optJSONObject("images")?.getStringOrNull("large")
                 ?: json.optJSONObject("images")?.getStringOrNull("common")
@@ -1597,6 +1601,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
     )
 
     private data class BangumiApiSubjectPayload(
+        val titleVariants: Map<String, String>,
         val name: String,
         val cover: String,
         val summary: String,
