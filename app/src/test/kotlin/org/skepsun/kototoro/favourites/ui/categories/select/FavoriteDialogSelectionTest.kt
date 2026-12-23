@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.favourites.ui.categories.select
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.android.material.checkbox.MaterialCheckBox
 import io.mockk.coEvery
@@ -54,7 +53,7 @@ class FavoriteDialogSelectionTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         try {
             val model = FavoriteDialogViewModel(
-                SavedStateHandle(), repository, data, settings, mockk(),
+                repository, data, settings, mockk(),
                 mockk { every { currentSpaceId } returns null }, mockk(),
             )
             try {

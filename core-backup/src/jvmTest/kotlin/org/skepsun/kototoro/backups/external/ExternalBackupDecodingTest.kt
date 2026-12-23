@@ -138,6 +138,22 @@ class ExternalBackupDecodingTest {
     }
 
     @Test
+    fun `a fixed wire fixture keeps Aniyomi manga and anime categories apart`() {
+        // Hand-written protobuf: field 2 {name "M", order 1, id 1}, field 502 {name "A", order 1, id 2}.
+        val bytes = "12070a014d10011801b21f070a014110011802".hexToByteArray()
+        val expected = listOf(
+            ExternalBackupFavoriteCategoryRecord(name = "M", order = 1, id = 1),
+            ExternalBackupFavoriteCategoryRecord(name = "A", order = 1, id = 2, isAnime = true),
+        )
+        assertEquals(expected, decodeMihonOrAniyomiBackup(bytes, ExternalBackupApp.ANIYOMI)?.favoriteCategories)
+        assertEquals(expected, decodeMihonOrAniyomiBackupAutoDetect(Buffer().write(bytes))?.payload?.favoriteCategories)
+        assertEquals(
+            expected.take(1),
+            decodeMihonOrAniyomiBackup(bytes, ExternalBackupApp.MIHON)?.favoriteCategories,
+        )
+    }
+
+    @Test
     fun `Aniyomi restores manga and history-only anime and skips inactive entries`() {
         val backup = AniyomiBackup(
             backupManga = listOf(AniyomiBackupManga(source = 11, url = "/m", title = "Manga")),
