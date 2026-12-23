@@ -251,6 +251,46 @@ class OfficialSubtitleProvidersTest {
     }
 
     @Test
+    fun `OpenSubtitles compares series IDs against parent rather than episode IDs`() = runBlocking<Unit> {
+        fixture {
+            json("""{"data":[
+                {"attributes":{"feature_details":{"feature_type":"Episode","parent_imdb_id":99,"parent_tmdb_id":7},
+                  "files":[{"file_id":1,"file_name":"Wrong IMDb.srt"}]}},
+                {"attributes":{"feature_details":{"feature_type":"Episode","parent_imdb_id":42,"parent_tmdb_id":8},
+                  "files":[{"file_id":2,"file_name":"Wrong TMDB.srt"}]}},
+                {"attributes":{"feature_details":{"feature_type":"Episode","imdb_id":91,"tmdb_id":92,
+                  "parent_imdb_id":42,"parent_tmdb_id":7},"files":[{"file_id":3,"file_name":"Match.srt"}]}},
+                {"attributes":{"feature_details":{"feature_type":"Episode","imdb_id":91,"tmdb_id":92},
+                  "files":[{"file_id":4,"file_name":"Unknown parent.srt"}]}}
+            ]}""")
+        }.use { client ->
+            val hits = OpenSubtitlesProvider(client, "mock", "Kototoro v2.7").search(series.copy(tmdbId = 7))
+            assertEquals(listOf("3", "4"), hits.map(SubtitleCandidate::id))
+        }
+    }
+
+    @Test
+    fun `SubDL checks explicit identity only when title metadata is unambiguous`() = runBlocking<Unit> {
+        for ((titles, expected) in listOf(
+            """[{"imdb_id":"tt0000043","type":"tv"}]""" to 0,
+            """[{"imdb_id":"tt0000042","tmdb_id":8,"type":"tv"}]""" to 0,
+            """[{"imdb_id":"tt0000042","type":"movie"}]""" to 0,
+            """[{"imdb_id":"tt0000042","type":"tv"}]""" to 1,
+            """[{"type":"tv"}]""" to 1,
+            """[{"imdb_id":"tt0000043","type":"tv"},{"imdb_id":"tt0000042","type":"tv"}]""" to 1,
+        )) {
+            fixture {
+                json("""{"status":true,"results":$titles,"subtitles":[{"n_id":"item","unpack_files":[
+                    {"file_n_id":"file","name":"Show.S01E02.srt","url":"/subtitle/item/file"}
+                ]}]}""")
+            }.use { client ->
+                val hits = SubDlSubtitleProvider(client, "mock").search(series.copy(tmdbId = 7))
+                assertEquals(expected, hits.size)
+            }
+        }
+    }
+
+    @Test
     fun `quota and authentication failures produce safe typed errors`() = runBlocking<Unit> {
         fixture { respond("upstream secret", HttpStatusCode.TooManyRequests, headersOf(HttpHeaders.RetryAfter, "30")) }
             .use { client ->

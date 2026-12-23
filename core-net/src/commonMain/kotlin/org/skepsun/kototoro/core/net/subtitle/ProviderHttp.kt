@@ -190,6 +190,12 @@ internal fun requireCandidateProvider(candidate: SubtitleCandidate, provider: Su
     if (candidate.provider != provider) subtitleFailure(SubtitleProviderFailure.INVALID_RESPONSE)
 }
 
+internal fun String?.subtitleImdbNumber(): Long? =
+    this?.lowercase()?.removePrefix("tt")?.toLongOrNull()?.takeIf { it > 0 }
+
+internal fun conflictingSubtitleId(expected: Long?, actual: Long?): Boolean =
+    expected != null && actual != null && expected != actual
+
 internal fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 internal fun JsonElement?.array(): JsonArray? = this as? JsonArray
 internal fun JsonObject.string(key: String): String? =

@@ -13,7 +13,7 @@ public class OpenSubtitlesProvider(
     private val transport = ProviderHttp(client)
 
     override suspend fun search(query: SubtitleSearchQuery): List<SubtitleCandidate> {
-        val imdb = query.imdbId?.lowercase()?.removePrefix("tt")?.toLongOrNull()?.takeIf { it > 0 }
+        val imdb = query.imdbId.subtitleImdbNumber()
         val tmdb = query.tmdbId?.takeIf { it > 0 }
         val series = query.kind == SubtitleMediaKind.SERIES
         val arguments = buildMap {
@@ -44,6 +44,13 @@ public class OpenSubtitlesProvider(
             val details = attrs["feature_details"].obj()
             val featureType = details?.string("feature_type")?.lowercase()
             if (featureType != null && featureType != (if (series) "episode" else "movie")) {
+                return@flatMap emptyList()
+            }
+            // Episode IDs identify the episode itself, not the requested series.
+            val parent = if (series) "parent_" else ""
+            val actualImdb = details?.string("${parent}imdb_id").subtitleImdbNumber()
+            val actualTmdb = details?.string("${parent}tmdb_id")?.toLongOrNull()?.takeIf { it > 0 }
+            if (conflictingSubtitleId(imdb, actualImdb) || conflictingSubtitleId(tmdb, actualTmdb)) {
                 return@flatMap emptyList()
             }
             val season = details?.count("season_number")

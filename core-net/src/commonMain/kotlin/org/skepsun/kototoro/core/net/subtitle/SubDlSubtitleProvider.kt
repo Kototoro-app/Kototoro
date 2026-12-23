@@ -38,6 +38,15 @@ public class SubDlSubtitleProvider(client: HttpClient, private val apiKey: Strin
             apiError = ::subDlError,
         )
         val rows = result["subtitles"].array() ?: subtitleFailure(SubtitleProviderFailure.INVALID_RESPONSE)
+        // Title metadata is separate from the flat subtitle list; there is no documented
+        // per-subtitle link to one of several returned titles. Only use a single unambiguous title.
+        val matchedTitle = result["results"].array()?.singleOrNull().obj()
+        val actualType = matchedTitle?.string("type")?.lowercase()
+        val actualImdb = matchedTitle?.string("imdb_id").subtitleImdbNumber()
+        val actualTmdb = matchedTitle?.string("tmdb_id")?.toLongOrNull()?.takeIf { it > 0 }
+        if (actualType in setOf("tv", "movie") && actualType != (if (series) "tv" else "movie") ||
+            conflictingSubtitleId(imdbId.subtitleImdbNumber(), actualImdb) || conflictingSubtitleId(tmdbId, actualTmdb)
+        ) return emptyList()
         return rows.subtitleObjects().flatMap { row ->
             val itemId = row.string("n_id")?.takeIf(::isSubDlId) ?: return@flatMap emptyList()
             val unpacked = row["unpack_files"].array().orEmpty().subtitleObjects()
