@@ -43,7 +43,7 @@ class IosExternalBackupPreview internal constructor(
 ) {
     val favourites: Int = payload.records.count { it.isFavorite }
     val history: Int = payload.records.count { it.historyTimestamp != null && !it.historyChapterUrl.isNullOrBlank() }
-    val categories: Int = payload.favoriteCategories.size
+    val categories: Int = payload.favoriteCategories.distinctBy { it.name }.size
     val sources: Int = payload.records.map { it.sourceName }.distinct().size
 }
 

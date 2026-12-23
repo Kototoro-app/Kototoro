@@ -13,6 +13,8 @@ data class ExternalBackupFavoriteCategoryRecord(
     val order: Long,
     val id: Long,
     val flags: Long = 0,
+    /** Aniyomi numbers its anime categories separately, so their orders only apply to anime records. */
+    val isAnime: Boolean = false,
 )
 
 @Serializable

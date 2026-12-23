@@ -3,7 +3,6 @@ package org.skepsun.kototoro.favourites.ui.categories.select
 import androidx.collection.MutableLongObjectMap
 import androidx.collection.MutableLongSet
 import android.content.Context
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.android.material.checkbox.MaterialCheckBox
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,8 +22,6 @@ import kotlinx.coroutines.plus
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.FavouriteCategory
 import org.skepsun.kototoro.core.model.ids
-import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
-import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsFlow
@@ -43,7 +40,6 @@ import javax.inject.Inject
 
 @HiltViewModel
 class FavoriteDialogViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
     private val favouritesRepository: FavouritesRepository,
     private val contentDataRepository: ContentDataRepository,
     settings: AppSettings,
@@ -52,11 +48,8 @@ class FavoriteDialogViewModel @Inject constructor(
     @LocalizedAppContext private val context: Context,
 ) : BaseViewModel() {
 
-    private val initialManga = savedStateHandle.get<List<ParcelableContent>>(AppRouter.KEY_MANGA_LIST)?.map { it.manga }.orEmpty()
-    private val initialMangaIds = savedStateHandle.get<LongArray>(AppRouter.KEY_ID)?.toList().orEmpty()
-    private val mangaState = MutableStateFlow(
-        initialManga,
-    )
+    // Filled by initialize(): the dialog shares the host Activity's extras, whose "id" is not a content list.
+    private val mangaState = MutableStateFlow(emptyList<Content>())
 
     /** Categories hidden by the Space the dialog was opened from; empty outside a Space. */
     private val hiddenCategoryIds: Flow<Set<Long>> = spaceBrowseScope.currentSpaceId?.let {
@@ -101,20 +94,6 @@ class FavoriteDialogViewModel @Inject constructor(
             SharingStarted.WhileSubscribed(replayExpirationMillis = 0),
             FavoriteDialogContent(),
         )
-
-    init {
-        launchJob(Dispatchers.Default) {
-            if (initialMangaIds.isEmpty()) return@launchJob
-            val resolved = initialMangaIds.mapNotNull { id ->
-                contentDataRepository.findContentById(id, withChapters = false)
-                    ?: contentDataRepository.findPreferredLocalContentById(id, withChapters = false)
-                    ?: initialManga.firstOrNull { it.id == id }
-            }
-            if (resolved.isNotEmpty()) {
-                mangaState.value = resolved
-            }
-        }
-    }
 
     fun initialize(manga: Collection<Content>) {
         if (manga.isEmpty() || mangaState.value == manga) {
