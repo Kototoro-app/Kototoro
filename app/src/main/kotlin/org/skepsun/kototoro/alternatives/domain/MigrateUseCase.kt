@@ -54,12 +54,31 @@ class MigrateUseCase @Inject constructor(
         require(oldContent.id != newContent.id || !targetInLibrary) { "Select a different work" }
         if (!targetInLibrary) MigrationTargetValidation.requireSelection(oldContent, newContent)
         // A stale/failed origin parser must not replace the identity of the local row being moved.
-        val oldStored = requireNotNull(mangaDataRepository.findContentById(oldContent.id, withChapters = true)) {
-            "The original work is no longer in the library"
+        val storedOrigin = mangaDataRepository.findContentById(oldContent.id, withChapters = true)
+        // A work saved under another canonical ID still owns the user's records and must be migrated.
+        val oldStored = storedOrigin ?: run {
+            val canonical = mangaDataRepository.resolveStoredContent(oldContent)
+            if (canonical.id == oldContent.id) {
+                null
+            } else {
+                mangaDataRepository.findContentById(canonical.id, withChapters = true)
+            }
         }
-        MigrationTargetValidation.requireSameWork(oldContent, oldStored)
+        if (oldStored == null) {
+            check(allowEmptySource && !targetInLibrary) { "The original work is no longer in the library" }
+            val targetDetails = if (!newContent.chapters.isNullOrEmpty()) {
+                newContent
+            } else {
+                mangaRepositoryFactory.create(newContent.source).getDetails(newContent)
+            }
+            MigrationTargetValidation.requireSameWork(newContent, targetDetails, allowCanonicalId = true)
+            MigrationTargetValidation.requireTarget(targetDetails)
+            return switchOnly(oldContent, targetDetails, onLocalCommit)
+        }
+        MigrationTargetValidation.requireSameWork(oldContent, oldStored, allowCanonicalId = true)
         val oldDetails = if (oldStored.chapters.isNullOrEmpty()) {
             oldContent.takeIf { !it.chapters.isNullOrEmpty() }
+                ?.copy(id = oldStored.id)
                 ?: runCatchingCancellable {
                     mangaRepositoryFactory.create(oldStored.source).getDetails(oldStored)
                 }.getOrNull()?.takeIf {
@@ -79,7 +98,7 @@ class MigrateUseCase @Inject constructor(
             MigrationTargetValidation.requireTarget(targetDetails)
         }
         val migrationDao = database.getMigrationDao()
-        val oldId = oldContent.id
+        val oldId = oldStored.id
         val (stored, plan) = database.withTransaction {
             val currentOrigin = requireNotNull(mangaDataRepository.findContentById(oldId, withChapters = false)) {
                 "The original work is no longer in the library"
@@ -192,6 +211,35 @@ class MigrateUseCase @Inject constructor(
                 .onFailure { it.printStackTraceDebug() }
         }
         return stored
+    }
+
+    /**
+     * Switches a work with no library records to [targetDetails] without migrating or deleting any
+     * user data. The target is stored and validated in the same transaction; if the original
+     * appeared in the meantime its records are not silently ignored.
+     */
+    private suspend fun switchOnly(
+        oldContent: Content,
+        targetDetails: Content,
+        onLocalCommit: (suspend () -> Unit)?,
+    ): Content = database.withTransaction {
+        val canonicalOriginId = mangaDataRepository.resolveStoredContent(oldContent).id
+        val originExists = mangaDataRepository.findContentById(canonicalOriginId, withChapters = false) != null ||
+            (canonicalOriginId != oldContent.id &&
+                mangaDataRepository.findContentById(oldContent.id, withChapters = false) != null)
+        check(!originExists) { "The original work is now in the library. Retry the migration." }
+        val resolved = mangaDataRepository.storeContentAndReturn(targetDetails, replaceExisting = true)
+        val persisted = requireNotNull(mangaDataRepository.findContentById(resolved.id, withChapters = true)) {
+            "The target work could not be stored"
+        }
+        MigrationTargetValidation.requireSameWork(targetDetails, persisted, allowCanonicalId = true)
+        MigrationTargetValidation.requirePersistedTarget(targetDetails, persisted)
+        require(database.getChaptersDao().findAll(persisted.id).all { it.source == persisted.source.name }) {
+            "The stored target contains chapters from another source"
+        }
+        require(oldContent.id != persisted.id) { "Select a different work" }
+        onLocalCommit?.invoke()
+        persisted
     }
 
     private suspend fun updateAfterCommit(
