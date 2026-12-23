@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import androidx.media3.common.MimeTypes
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import org.skepsun.kototoro.core.net.subtitle.SubtitleAsset
+import org.skepsun.kototoro.core.net.subtitle.MAX_ONLINE_SUBTITLE_BYTES
 
 /**
  * Pure validation/name rules for user-picked local subtitle files.
@@ -103,7 +105,7 @@ internal object LocalSubtitleInspector {
             ?.trim()
             ?.takeIf(String::isNotEmpty)
             ?: return fallback
-        val withoutExtension = listOf(".vtt", ".srt").firstOrNull { base.endsWith(it, ignoreCase = true) }
+        val withoutExtension = listOf(".vtt", ".srt", ".ass", ".ssa").firstOrNull { base.endsWith(it, ignoreCase = true) }
             ?.let { base.dropLast(it.length) }
             ?: base
         return withoutExtension.trim().takeIf(String::isNotEmpty) ?: fallback
@@ -111,7 +113,7 @@ internal object LocalSubtitleInspector {
 
     fun hasSupportedExtension(fileName: String?): Boolean {
         val name = fileName?.trim() ?: return false
-        return name.endsWith(".vtt", ignoreCase = true) || name.endsWith(".srt", ignoreCase = true)
+        return listOf(".vtt", ".srt", ".ass", ".ssa").any { name.endsWith(it, ignoreCase = true) }
     }
 
     fun readPrefix(input: InputStream, limit: Int = MAX_SNIFF_BYTES): ByteArray {
@@ -144,6 +146,18 @@ internal sealed interface LocalSubtitleImportResult {
 }
 
 internal object LocalSubtitleFileLoader {
+    /** The original provider/file bytes are read once, bounded, and held only until validation/encoding selection. */
+    fun loadRaw(context: Context, uri: Uri, fallbackLabel: String): SubtitleAsset? {
+        val resolver = context.contentResolver
+        val displayName = queryDisplayName(resolver, uri)
+            ?: runCatching { uri.lastPathSegment?.let(Uri::decode) }.getOrNull()
+            ?: fallbackLabel
+        val bytes = resolver.openInputStream(uri)?.use {
+            LocalSubtitleInspector.readPrefix(it, MAX_ONLINE_SUBTITLE_BYTES + 1)
+        } ?: return null
+        return SubtitleAsset(displayName.substringAfterLast('/').substringAfterLast('\\'), bytes)
+    }
+
     fun load(context: Context, uri: Uri, fallbackLabel: String): LocalSubtitleImportResult {
         val resolver = context.contentResolver
         val displayName = queryDisplayName(resolver, uri)

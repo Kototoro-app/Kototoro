@@ -104,7 +104,7 @@ internal class AndroidOnlineSubtitleStore(context: Context) {
             sessionDirectory = it
         }
         val extension = asset.fileName.substringAfterLast('.')
-        require(extension == "srt" || extension == "vtt")
+        require(extension in setOf("srt", "vtt", "ass", "ssa"))
         val file = File(directory, subtitleAssetCacheKey(asset) + "." + extension)
         if (!file.isFile) {
             // No unbounded per-session subtitle accumulation.

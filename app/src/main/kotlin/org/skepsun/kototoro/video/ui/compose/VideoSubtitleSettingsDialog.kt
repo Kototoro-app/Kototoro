@@ -68,6 +68,10 @@ internal data class VideoSubtitleSettingsDialogState(
     val position: Int,
     val subtitleTrackOptions: List<String> = emptyList(),
     val subtitleTrackSelectedIndex: Int = 0,
+    val timingMillis: Long? = null,
+    val requestedTimingMillis: Long? = null,
+    val subtitleRequestBusy: Boolean = false,
+    val subtitleSaveBusy: Boolean = false,
     val anchorBounds: IntRect = IntRect.Zero,
     val edgeStyle: SubtitleEdgeStyle = SubtitleEdgeStyle.Default,
     val hasCustomFont: Boolean = false,
@@ -95,6 +99,9 @@ internal fun VideoSubtitleSettingsDialog(
     onSubtitleTrackSelected: (Int) -> Unit,
     onPickLocalSubtitle: () -> Unit = {},
     onSearchOnlineSubtitle: () -> Unit = {},
+    onSubtitleOffset: (Long) -> Unit = {},
+    onResetSubtitleOffset: () -> Unit = {},
+    onSaveSubtitle: (Boolean) -> Unit = {},
     onImportFont: () -> Unit = {},
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -210,6 +217,7 @@ internal fun VideoSubtitleSettingsDialog(
                                 SubtitleChip(
                                     selected = state.subtitleTrackSelectedIndex == index,
                                     onClick = { onSubtitleTrackSelected(index) },
+                                    enabled = !state.subtitleRequestBusy,
                                     label = { Text(label) },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -221,6 +229,7 @@ internal fun VideoSubtitleSettingsDialog(
                         SubtitleChip(
                             selected = false,
                             onClick = onSearchOnlineSubtitle,
+                            enabled = !state.subtitleRequestBusy,
                             label = { Text(stringResource(R.string.video_subtitle_online_search)) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -230,12 +239,67 @@ internal fun VideoSubtitleSettingsDialog(
                         SubtitleChip(
                             selected = false,
                             onClick = onPickLocalSubtitle,
+                            enabled = !state.subtitleRequestBusy,
                             label = { Text(stringResource(R.string.video_subtitle_pick_local)) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
                             colors = playerChipColors(),
                         )
+                        val timing = state.timingMillis
+                        if (timing != null) {
+                            val shown = state.requestedTimingMillis ?: timing
+                            val seconds = java.lang.String.format(java.util.Locale.getDefault(), "%+.1f s", shown / 1000.0)
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(stringResource(R.string.video_subtitle_timing), style = MaterialTheme.typography.titleSmall)
+                                    Text(seconds, style = MaterialTheme.typography.titleSmall)
+                                }
+                                Text(
+                                    stringResource(R.string.video_subtitle_timing_hint),
+                                    color = ComposeColor.White.copy(alpha = .75f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                listOf(
+                                    R.string.video_subtitle_timing_earlier to listOf(-500L, -100L),
+                                    R.string.video_subtitle_timing_later to listOf(100L, 500L),
+                                ).forEach { (title, deltas) ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(stringResource(title), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        deltas.forEach { delta ->
+                                            SubtitleChip(
+                                                selected = false,
+                                                enabled = !state.subtitleRequestBusy,
+                                                onClick = { onSubtitleOffset(delta) },
+                                                label = { Text(java.lang.String.format(java.util.Locale.getDefault(), "%+.1f s", delta / 1000.0)) },
+                                            )
+                                        }
+                                    }
+                                }
+                                SubtitleChip(
+                                    selected = false,
+                                    enabled = !state.subtitleRequestBusy && shown != 0L,
+                                    onClick = onResetSubtitleOffset,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text(stringResource(R.string.video_subtitle_timing_reset)) },
+                                )
+                                val canSave = !state.subtitleRequestBusy && !state.subtitleSaveBusy && state.requestedTimingMillis == null
+                                SubtitleChip(false, { onSaveSubtitle(false) }, enabled = canSave,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text(stringResource(R.string.video_subtitle_save_original)) })
+                                SubtitleChip(false, { onSaveSubtitle(true) }, enabled = canSave && timing != 0L,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text(stringResource(R.string.video_subtitle_save_adjusted)) })
+                            }
+                        } else if (state.subtitleTrackSelectedIndex > 0) {
+                            Text(stringResource(R.string.video_subtitle_timing_external_only),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                color = ComposeColor.White.copy(alpha = .7f),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
 
                     SubtitleSettingsTab.Typography -> {
@@ -568,12 +632,14 @@ private fun SubtitleChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     colors: SelectableChipColors = playerChipColors(),
+    enabled: Boolean = true,
     label: @Composable () -> Unit,
 ) {
     if (!LocalUiPresentationConfig.current.isTv) {
         FilterChip(
             selected = selected,
             onClick = onClick,
+            enabled = enabled,
             label = label,
             modifier = modifier.tvChipRing(),
             colors = colors,
@@ -586,16 +652,16 @@ private fun SubtitleChip(
             .heightIn(min = playerMenuRowMinHeight(32.dp))
             .clip(shape)
             .background(
-                color = if (selected) ComposeColor.White else ComposeColor.White.copy(alpha = 0.12f),
+                color = if (selected) ComposeColor.White else ComposeColor.White.copy(alpha = if (enabled) 0.12f else 0.05f),
                 shape = shape,
             )
             .tvFocusable(shape = shape, addFocusTarget = false)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides if (selected) ComposeColor.Black else ComposeColor.White,
+            LocalContentColor provides if (selected) ComposeColor.Black else ComposeColor.White.copy(alpha = if (enabled) 1f else .4f),
         ) {
             label()
         }
