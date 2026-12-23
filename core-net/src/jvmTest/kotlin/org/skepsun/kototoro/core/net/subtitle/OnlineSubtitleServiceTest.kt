@@ -61,7 +61,7 @@ class OnlineSubtitleServiceTest {
     }
 
     @Test fun rejectsEmptyAndInvalidTimedCues() {
-        for (invalid in listOf("WEBVTT\n", "WEBVTT\n\nNOTE\n00:01.000 --> 00:02.000\nComment", 
+        for (invalid in listOf("WEBVTT\n", "WEBVTT\n\nNOTE\n00:01.000 --> 00:02.000\nComment",
             "1\n00:00:01,000 --> 00:00:02,000\n", "1\n00:99:01,000 --> 00:99:02,000\nText",
             "1\n00:00:02,000 --> 00:00:01,000\nText", "1\n00:00:01,000 --> 00:00:02,000broken\ntext",
             "1\n00:00:01,000 --> 00:00:02,000\n\u0000")) {
