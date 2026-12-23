@@ -455,6 +455,7 @@ class NovelReaderActivity :
     private var lastContinuousTapSource = ""
     private var isLoadingPrevious = false
     private var isLoadingNext = false
+    private val boundaryPreloadFailedAt = mutableMapOf<Int, Long>()
 
     // Translation state
     private var translationJob: Job? = null
@@ -3275,9 +3276,13 @@ class NovelReaderActivity :
         if (!allowResolve || !ExceptionResolver.canResolve(error)) {
             return false
         }
-        return runCatchingCancellable {
+        val resolved = runCatchingCancellable {
             exceptionResolver.resolve(error)
         }.getOrDefault(false)
+        if (resolved) {
+            boundaryPreloadFailedAt.clear()
+        }
+        return resolved
     }
 
     private fun loadChapters(allowInteractiveResolve: Boolean = true) {
@@ -3481,6 +3486,7 @@ class NovelReaderActivity :
                         disabledReplaceRuleIds = disabledReplaceRuleIds,
                     )
                     showLoading(false)
+                    boundaryPreloadFailedAt.remove(index)
                     renderChapter(index, chapter, plainText)
                     preloadNextChapter(index + 1)
                     return@launch
@@ -3562,6 +3568,7 @@ class NovelReaderActivity :
                         disabledReplaceRuleIds = disabledReplaceRuleIds,
                     ).lastOrNull().orEmpty()
                     showLoading(false)
+                    boundaryPreloadFailedAt.remove(index)
                     renderChapter(index, chapter, plainText)
                     preloadNextChapter(index + 1)
                 } catch (e: CancellationException) {
@@ -4326,6 +4333,7 @@ class NovelReaderActivity :
         private const val KEY_UI_VISIBLE = "ui_visible"
         private const val TRANSLATION_PROGRESS_TOAST_DURATION = 1800L
         private const val CONTINUOUS_TAP_DEBOUNCE_MS = 420L
+        private const val BOUNDARY_PRELOAD_FAILURE_COOLDOWN_MS = 15_000L
         private const val NOVEL_SCROLL_TAP_LOG_TAG = "NovelScrollTap"
     }
 
@@ -4855,6 +4863,10 @@ class NovelReaderActivity :
     private fun preloadContinuousBoundary(index: Int, isPrevious: Boolean) {
         if (!isContentInitialized) return
         val chapter = chapters.getOrNull(index) ?: return
+        val failedAt = boundaryPreloadFailedAt[index]
+        if (failedAt != null && android.os.SystemClock.elapsedRealtime() - failedAt < BOUNDARY_PRELOAD_FAILURE_COOLDOWN_MS) {
+            return
+        }
 
         if (isPrevious) isLoadingPrevious = true else isLoadingNext = true
 
@@ -4873,12 +4885,16 @@ class NovelReaderActivity :
                                 epubFile = loadResult.epubFile,
                                 chapterPath = loadResult.chapterHref
                             )
+                            boundaryPreloadFailedAt.remove(index)
                             publishComposeBoundary(data)
                             loadBookStyles(chapter.id, loadResult.epubFile, loadResult.chapterHref)
                             if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                         }
                     } else {
-                        if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
+                        withContext(Dispatchers.Main) {
+                            boundaryPreloadFailedAt[index] = android.os.SystemClock.elapsedRealtime()
+                            if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
+                        }
                     }
                     return@launch
                 }
@@ -4895,6 +4911,7 @@ class NovelReaderActivity :
                     )
                     withContext(Dispatchers.Main) {
                         val data = NovelChapterData(index, content, null, null)
+                        boundaryPreloadFailedAt.remove(index)
                         publishComposeBoundary(data)
                         loadOnlineBookStyles(chapter)
                         if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
@@ -4919,6 +4936,7 @@ class NovelReaderActivity :
 
                 withContext(Dispatchers.Main) {
                     val data = NovelChapterData(index, fullText, null, null)
+                    boundaryPreloadFailedAt.remove(index)
                     publishComposeBoundary(data)
                     loadOnlineBookStyles(chapter)
                     if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
@@ -4927,6 +4945,7 @@ class NovelReaderActivity :
                 throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
+                    boundaryPreloadFailedAt[index] = android.os.SystemClock.elapsedRealtime()
                     if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                 }
             }
