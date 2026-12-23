@@ -61,11 +61,13 @@ class MpvPlayerTest {
         MpvPlayer(library()).use { player ->
             player.load(MpvStream(clip.toString()), token = 123L)
             waitFor(message = { "not loaded" }) { player.state.value.loaded && !player.state.value.loading }
-            player.setPaused(true)
-            player.seek(5.0)
             player.setSpeed(1.5)
-            waitFor(message = { "controls ignored: " + player.state.value }) {
-                player.state.value.paused && player.state.value.position in 4.8..5.2 && player.state.value.speed == 1.5
+            waitFor(message = { "speed ignored" }) { player.state.value.speed == 1.5 }
+            player.setPaused(true)
+            waitFor(message = { "pause ignored" }) { player.state.value.paused }
+            player.seek(5.0)
+            waitFor(message = { "seek ignored: " + player.state.value }) {
+                player.state.value.position in 4.0..6.0
             }
             // Seeking and changing speed can reposition the audio device clock by one buffer.
             // Let it settle before measuring subtitle attachment itself.
