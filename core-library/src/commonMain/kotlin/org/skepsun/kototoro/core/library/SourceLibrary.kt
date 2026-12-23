@@ -561,8 +561,12 @@ class SourceLibrary(
         } else {
             target
         }
-        val plan = MigrationPlanRules.plan(original.migrationInput(snapshot.history?.chapterId),
-            effectiveTarget.migrationInput(null), snapshot, mode, flags, kotlin.time.Clock.System.now().toEpochMilliseconds())
+        val historyChapterId = if (!keepTargetTrack) {
+            snapshot.history?.parentChapterId ?: snapshot.history?.chapterId
+        } else snapshot.history?.chapterId
+        val plan = MigrationPlanRules.plan(original.migrationInput(historyChapterId),
+            effectiveTarget.migrationInput(null), snapshot, mode, flags, kotlin.time.Clock.System.now().toEpochMilliseconds(),
+            strictChapterOwnership = !keepTargetTrack)
         if (!keepTargetTrack) {
             if (!allowEmptySource) {
                 plan.requireTransferableData(plan.moveStats && database.getStatsDao().findAll(old.id).isNotEmpty())

@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.skepsun.kototoro.migration.domain.requireMappedReferences
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.entity.TrackingSiteLinkEntity
 import org.skepsun.kototoro.favourites.data.FavouriteEntity
@@ -192,4 +194,33 @@ class MigrationPlannerTest {
         assertEquals(202L, plan.historyToUpsert?.chapterId)
         assertEquals(-1f, plan.historyToUpsert?.percent)
     }
+    @Test
+    fun ordinaryMigrationMapsParentAndFurthestInsteadOfRetainingSourceIds() {
+        val internal = history.copy(chapterId = 9000, parentChapterId = 102, furthestChapterId = 103)
+        val plan = MigrationPlanRules.plan(
+            old, new, snapshot.copy(history = internal), MigrationMode.REPLACE, MigrationDataFlag.ALL, 100,
+            strictChapterOwnership = true,
+        )
+        val moved = checkNotNull(plan.historyToUpsert)
+        assertEquals(202L, moved.chapterId)
+        assertEquals(203L, moved.furthestChapterId)
+        assertNull(moved.parentChapterId)
+        val unavailable = MigrationPlanRules.plan(
+            old.copy(chapters = emptyList()), new, snapshot.copy(history = internal),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true,
+        ).historyToUpsert
+        assertEquals(0L, unavailable?.furthestChapterId)
+        assertNull(unavailable?.parentChapterId)
+    }
+
+    @Test
+    fun unmatchedNoteCannotBeReboundToCoincidentallyEqualTargetChapterId() {
+        val badNote = note.copy(chapterId = 201, chapterIndex = -1)
+        val plan = MigrationPlanRules.plan(old, new, snapshot.copy(notes = listOf(badNote)),
+            MigrationMode.REPLACE, MigrationDataFlag.ALL, 100, strictChapterOwnership = true)
+        assertThrows(IllegalArgumentException::class.java) {
+            plan.requireMappedReferences(new.chapters.mapTo(HashSet()) { it.id })
+        }
+    }
+
 }

@@ -37,6 +37,7 @@ data class MigrationPlan(
     val moveStats: Boolean,
     val sessionsToUpdate: List<ReadingRecordEntity>,
     val jumpPointsToUpdate: List<ReadingJumpPointEntity>,
+    val unmappedChapterReferences: Boolean = false,
 )
 
 object MigrationPlanRules {
@@ -48,6 +49,7 @@ object MigrationPlanRules {
         mode: MigrationMode,
         flags: Set<MigrationDataFlag>,
         now: Long,
+        strictChapterOwnership: Boolean = false,
     ): MigrationPlan {
         val replace = mode == MigrationMode.REPLACE
         val oldChapters = old.chapters.orEmpty()
@@ -62,7 +64,19 @@ object MigrationPlanRules {
 
         val newHistory = snapshot.history
             ?.takeIf { progress && newChapters.isNotEmpty() }
-            ?.let { makeNewHistory(old, new, it) }
+            ?.let {
+                val sourceHistory = if (strictChapterOwnership) {
+                    // The parent is the source-owned chapter when history refers to an internal EPUB chapter.
+                    it.copy(
+                        chapterId = it.parentChapterId ?: it.chapterId,
+                        parentChapterId = null,
+                        furthestChapterId = chapterMap[it.furthestChapterId] ?: 0L,
+                    )
+                } else {
+                    it
+                }
+                makeNewHistory(old, new, sourceHistory)
+            }
 
         val movedNotes = if (notes) {
             snapshot.notes.map { note ->
@@ -117,6 +131,10 @@ object MigrationPlanRules {
             } else {
                 emptyList()
             },
+            unmappedChapterReferences = strictChapterOwnership && (
+                (notes && snapshot.notes.any { it.chapterId !in chapterMap && it.chapterIndex < 0 }) ||
+                    (stats && snapshot.jumpPoints.any { it.fromChapterId !in chapterMap || it.toChapterId !in chapterMap })
+                ),
         )
     }
 
@@ -177,7 +195,7 @@ fun MigrationPlan.requireTransferableData(hasStats: Boolean) {
 
 /** Do not reassign chapter-bound annotations/navigation to IDs absent from the target. */
 fun MigrationPlan.requireMappedReferences(targetChapterIds: Set<Long>) {
-    require((notesToInsert + notesToUpdate).all { it.chapterId in targetChapterIds } &&
+    require(!unmappedChapterReferences && (notesToInsert + notesToUpdate).all { it.chapterId in targetChapterIds } &&
         jumpPointsToUpdate.all { it.fromChapterId in targetChapterIds && it.toChapterId in targetChapterIds }) {
         "Some notes or reading jump points cannot be mapped to the target. No data was moved."
     }

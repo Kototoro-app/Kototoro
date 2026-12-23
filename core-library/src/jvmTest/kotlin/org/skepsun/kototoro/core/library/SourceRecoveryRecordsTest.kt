@@ -9,6 +9,7 @@ import org.skepsun.kototoro.core.source.SourceChapter
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.tracker.data.TrackEntity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -152,6 +153,45 @@ class SourceRecoveryRecordsTest {
             assertEquals(target.chapters!!.single().id, history.find(target.id)?.chapterId)
             assertNull(entries.findByLocalManga(original.scrobbler, old.id))
             assertEquals(original.copy(mangaId = target.id), entries.findByLocalManga(original.scrobbler, target.id))
+        } finally { db.close() }
+    }
+
+    @Test
+    fun incompleteTrackedSnapshotRollsBackRatherThanMovingToUnstoredChapter() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val library = SourceLibrary(db) { null }
+            val old = work(1, "OLD")
+            val targetSeed = work(2, "NEW")
+            val chapter = targetSeed.chapters!!.single()
+            val target = targetSeed.copy(chapters = List(12) { index ->
+                chapter.copy(id = 200L + index, number = index.toFloat() + 1)
+            })
+            library.addFavourite(old)
+            library.save(target)
+            db.getTracksDao().upsert(TrackEntity(target.id, 211, 0, 0, 0, TrackEntity.RESULT_EXTERNAL_MODIFICATION, null))
+            val incomplete = target.copy(chapters = listOf(chapter.copy(id = 999)))
+            assertFailsWith<IllegalArgumentException> { library.migrate(old, incomplete, false) }
+            assertTrue(library.isFavourite(old.id))
+            assertFalse(library.isFavourite(target.id))
+            assertEquals(target.chapters!!.map { it.id }, library.find(target.id)?.chapters?.map { it.id })
+        } finally { db.close() }
+    }
+
+    @Test
+    fun directNavigationCanOpenValidatedTargetWithoutRecords() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<MangaDatabase>().setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val library = SourceLibrary(db) { null }
+            val old = work(1, "OLD")
+            val target = work(2, "NEW")
+            library.save(old)
+            library.migrate(old, target, keepOriginal = false, allowEmptySource = true)
+            assertEquals(target.id, library.find(target.id)?.id)
+            assertFalse(library.isFavourite(target.id))
+            assertNull(db.getHistoryDao().find(target.id))
         } finally { db.close() }
     }
 

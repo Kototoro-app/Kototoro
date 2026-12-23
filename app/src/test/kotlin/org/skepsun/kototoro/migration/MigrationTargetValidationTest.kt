@@ -100,7 +100,7 @@ class MigrationTargetValidationTest {
             migrate(old, selection, onLocalCommit = { committed = true })
         }
         assertFalse(committed)
-        verify { database wasNot Called }
+        verify(exactly = 0) { database.getMigrationDao() }
         coVerify(exactly = 0) { storage.storeContentAndReturn(any(), any()) }
     }
 

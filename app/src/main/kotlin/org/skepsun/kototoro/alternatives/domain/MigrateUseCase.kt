@@ -108,7 +108,10 @@ class MigrateUseCase @Inject constructor(
                 sessions = migrationDao.findSessions(oldId),
                 jumpPoints = migrationDao.findJumpPoints(oldId),
             )
-            val plan = MigrationPlanner.plan(oldDetails, stored, snapshot, mode, flags, System.currentTimeMillis())
+            val plan = MigrationPlanner.plan(
+                oldDetails, stored, snapshot, mode, flags, System.currentTimeMillis(),
+                strictChapterOwnership = !targetInLibrary,
+            )
             if (!targetInLibrary) {
                 if (!allowEmptySource) {
                     plan.requireTransferableData(
