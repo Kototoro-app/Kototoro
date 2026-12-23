@@ -592,6 +592,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private val videoSizeProbe: VideoStreamSizeProbe by lazy { VideoStreamSizeProbe(contentHttpClient) }
 
     @Inject
+    lateinit var onlineSubtitleDatabase: org.skepsun.kototoro.core.db.MangaDatabase
+
+    @Inject
     lateinit var videoCache: VideoCache
 
     @Inject
@@ -3897,17 +3900,48 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val content = currentMangaContent()
         // Episode or season labels are not guaranteed to be TMDB numbering. Require user confirmation.
         // Do not derive a query from a stream URL (which could contain private media tokens).
-        onlineSubtitleQuery = SubtitleSearchQuery(
+        val initial = SubtitleSearchQuery(
             title = content?.title.orEmpty().ifBlank { intent.getStringExtra(AppRouter.KEY_TITLE).orEmpty() },
             kind = SubtitleMediaKind.SERIES,
             languages = listOfNotNull(normalizeSubtitleLanguage(java.util.Locale.getDefault().toLanguageTag())),
         )
-        subtitleSettingsDialogVisible = false
-        pauseControlsAutoHide()
-        syncComposeControlState()
         lifecycleScope.launch {
-            val configured = withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.configuredProviders() }
-            if (isOnlineSubtitleMediaCurrent(media)) onlineSubtitleConfigured = configured
+            val (configured, query) = withContext(Dispatchers.IO) {
+                val configured = onlineSubtitleStoreLazy.value.configuredProviders()
+                val query = content?.id?.let { id ->
+                    try {
+                        val dao = onlineSubtitleDatabase.getTrackingSiteDao()
+                        val provider = org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService.TMDB.id
+                        val link = dao.findLinksByManga(provider, id).filter { it.isManual }.singleOrNull()
+                        val item = link?.let { dao.findItem(provider, it.remoteId) }
+                        val url = item?.siteUrl?.let { java.net.URI(it) }
+                        val match = url?.takeIf {
+                            it.scheme == "https" && it.host in setOf("www.themoviedb.org", "themoviedb.org")
+                        }?.path?.let { Regex("^/(movie|tv)/([0-9]+)(?:-[^/]+)?/?$").matchEntire(it) }
+                        val tmdbId = match?.groupValues?.get(2)?.toLongOrNull()?.takeIf { it > 0 }
+                        if (tmdbId == null) initial else initial.copy(
+                            kind = if (match?.groupValues?.get(1) == "movie") SubtitleMediaKind.MOVIE else SubtitleMediaKind.SERIES,
+                            tmdbId = tmdbId,
+                            year = item?.year?.takeIf { it in 1870..2200 },
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        initial
+                    }
+                } ?: initial
+                configured to query
+            }
+            if (!isOnlineSubtitleMediaCurrent(media)) return@launch
+            if (!subtitleSettingsDialogVisible) {
+                closeOnlineSubtitleSearch(restoreTracks = false)
+                return@launch
+            }
+            onlineSubtitleConfigured = configured
+            onlineSubtitleQuery = query
+            subtitleSettingsDialogVisible = false
+            pauseControlsAutoHide()
+            syncComposeControlState()
         }
     }
 
@@ -4052,11 +4086,18 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             } catch (failure: Exception) {
                 if (isOnlineSubtitleMediaCurrent(media)) {
                     // Only a known enum name may select an error string; no provider response, URL, key, or error body.
-                    val name = (failure as? SubtitleProviderException)?.reason?.name?.lowercase()
-                    val res = if (name == null) 0 else resources.getIdentifier(
-                        "video_subtitle_online_failure_" + name, "string", packageName,
-                    )
-                    onlineSubtitleMessage = getString(if (res != 0) res else R.string.video_subtitle_load_failed)
+                    val reason = (failure as? SubtitleProviderException)?.reason
+                    val res = when (reason?.name) {
+                        "AUTHENTICATION" -> R.string.video_subtitle_online_failure_authentication
+                        "RATE_LIMIT" -> R.string.video_subtitle_online_failure_rate_limit
+                        "UNSUPPORTED" -> R.string.video_subtitle_online_failure_unsupported
+                        "NOT_FOUND" -> R.string.video_subtitle_online_failure_not_found
+                        "NETWORK" -> R.string.video_subtitle_online_failure_network
+                        "INVALID_RESPONSE" -> R.string.video_subtitle_online_failure_invalid_response
+                        "OVERSIZE" -> R.string.video_subtitle_online_failure_oversize
+                        else -> R.string.video_subtitle_load_failed
+                    }
+                    onlineSubtitleMessage = getString(res)
                 } else {
                     val request = localSubtitleState.request
                     val pending = localSubtitleState.pendingTrack
@@ -5642,7 +5683,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
-    private fun shouldAutoEnterPip(): Boolean = !localSubtitleState.inFlight && shouldAutoEnterVideoPip(
+    private fun shouldAutoEnterPip(): Boolean = !localSubtitleState.inFlight && onlineSubtitleMedia == null &&
+        pendingOnlineSubtitleSave == null && shouldAutoEnterVideoPip(
         enabled = appSettings.videoAutoPictureInPicture,
         supported = supportsVideoPip,
         playing = videoPlayer?.isPlaying == true,
