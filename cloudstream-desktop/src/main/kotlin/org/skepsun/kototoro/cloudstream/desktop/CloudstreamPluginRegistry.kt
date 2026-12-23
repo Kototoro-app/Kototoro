@@ -84,6 +84,8 @@ class CloudstreamPluginRegistry(
     private val cache: Path,
     context: Any?,
     client: OkHttpClient,
+    /** Logging and challenge hooks of the shared engine; the iOS host hands challenges to the app's browser. */
+    private val platform: CloudstreamPlatform = DesktopCloudstreamPlatform,
 ) : Closeable {
     private val plugins = ConcurrentHashMap<String, CloudstreamPlugin>()
     private val catalogs = ConcurrentHashMap<String, CloudstreamCatalog>()
@@ -108,17 +110,54 @@ class CloudstreamPluginRegistry(
     fun source(sourceName: String): CloudstreamSource =
         sources().firstOrNull { it.name == sourceName } ?: throw SourceUnavailableException(sourceName)
 
+    /** True when the plugin providing [sourceName] declares an Android settings dialog (`Plugin.openSettings`). */
+    fun hasSettings(sourceName: String): Boolean =
+        (pluginFor(sourceName)?.plugin as? Plugin)?.openSettings != null
+
     /** The shared catalog of one provider; it keeps the provider's paging state, so it lives as long as the plugin. */
     fun catalog(sourceName: String): CloudstreamCatalog {
         val source = source(sourceName)
         return catalogs.compute(sourceName) { _, known ->
-            known?.takeIf { it.source == source } ?: CloudstreamCatalog(source, DesktopCloudstreamPlatform)
+            known?.takeIf { it.source == source } ?: CloudstreamCatalog(source, platform)
         }!!
+    }
+
+    /**
+     * A plugin version loaded next to the one it replaces, which keeps serving until [commit] swaps them in one step
+     * (and unloads the old one); [discard] unloads the new one instead, leaving the old one running.
+     */
+    inner class Staged internal constructor(val plugin: CloudstreamPlugin, private val previous: CloudstreamPlugin?) {
+        private var settled = false
+
+        fun commit() = synchronized(this@CloudstreamPluginRegistry) {
+            if (settled) return@synchronized
+            settled = true
+            // The switch comes first and cannot fail: releasing the old version afterwards only logs its failures,
+            // so the registry never keeps serving a version the caller already recorded as replaced.
+            val replaced = plugins.put(plugin.id, plugin)
+            // Usually [previous]; whatever was there is no longer reachable through the registry.
+            replaced?.takeIf { it !== plugin }?.let(::releaseQuietly)
+            previous?.takeIf { it !== replaced && it !== plugin }?.let(::releaseQuietly)
+        }
+
+        fun discard() = synchronized(this@CloudstreamPluginRegistry) {
+            if (settled) return@synchronized
+            settled = true
+            releaseQuietly(plugin)
+        }
     }
 
     /** Loads (or reloads) the plugin at [path] as [id]; a broken or incompatible archive is rejected with a reason. */
     @Synchronized
-    fun load(path: Path, id: String, sha256: String): CloudstreamPlugin {
+    fun load(path: Path, id: String, sha256: String): CloudstreamPlugin = stage(path, id, sha256).also { it.commit() }.plugin
+
+    /**
+     * Loads the plugin at [path] as [id] without replacing the version already loaded: that one keeps serving until
+     * the returned [Staged] is committed, and keeps running when this fails (a broken or incompatible archive is
+     * rejected with a reason) or the staged version is discarded.
+     */
+    @Synchronized
+    fun stage(path: Path, id: String, sha256: String): Staged {
         val manifest = CloudstreamPluginManifest.read(path) ?: throw IOException("不是有效的 Cloudstream 插件（.cs3）")
         val compatibility = CloudstreamPluginCompatibilityChecker.inspect(path.toFile(), javaClass.classLoader)
         val incompatibility = compatibility as? CloudstreamPluginCompatibility.Incompatible
@@ -128,7 +167,12 @@ class CloudstreamPluginRegistry(
         // As on Android: a plugin linking against host API Windows lacks still loads, and only code reaching that API
         // fails; its load decides.
         incompatibility?.let { logger.warning("Cloudstream plugin $id links against missing host API: ${it.reason}") }
-        unload(id)
+        val filename = path.toAbsolutePath().toString()
+        // Providers are told apart by their plugin's file name: two versions of one file cannot be loaded side by side,
+        // so that old version goes first. Versions of managed installs are files named by their hash.
+        val previous = plugins[id]?.let { known ->
+            if (known.plugin.filename == filename) { unload(id); null } else known
+        }
         Files.createDirectories(cache)
         val converted = cache.resolve("$sha256-v${DexJarConverter.VERSION}-x${PluginBytecodeRewriter.VERSION}.jar")
         if (!Files.isRegularFile(converted)) {
@@ -149,7 +193,7 @@ class CloudstreamPluginRegistry(
         try {
             val instance = loader.loadClass(manifest.pluginClassName).getDeclaredConstructor().newInstance() as BasePlugin
             // Providers and extractors are attributed to this name; it must be unique per loaded plugin.
-            instance.filename = path.toAbsolutePath().toString()
+            instance.filename = filename
             if (instance is Plugin) instance.load(requireNotNull(pluginHost) { "Cloudstream 插件需要兼容运行时" })
             else instance.load()
             val providers = synchronized(APIHolder.allProviders) {
@@ -159,10 +203,9 @@ class CloudstreamPluginRegistry(
             val loaded = CloudstreamPlugin(id, path, sha256, manifest,
                 providers.map { CloudstreamSource(it, path.fileName.toString(), id) }.distinctBy { it.name },
                 instance, loader)
-            plugins[id] = loaded
-            return loaded
+            return Staged(loaded, previous)
         } catch (error: Throwable) {
-            forget(instanceFilename = path.toAbsolutePath().toString())
+            forget(instanceFilename = filename)
             loader.close()
             if (error is IOException) throw error
             val missing = incompatibility?.missingHostClasses.orEmpty()
@@ -176,13 +219,27 @@ class CloudstreamPluginRegistry(
 
     @Synchronized
     fun unload(id: String): Boolean {
-        val loaded = plugins.remove(id) ?: return false
+        releaseQuietly(plugins.remove(id) ?: return false)
+        return true
+    }
+
+    /** [release] for a version already out of [plugins]: a failure is logged, never handed to whoever removed it. */
+    private fun releaseQuietly(loaded: CloudstreamPlugin) {
+        try {
+            release(loaded)
+        } catch (failure: Exception) {
+            logger.warning("Releasing Cloudstream plugin ${loaded.id} failed: $failure")
+        }
+    }
+
+    /** Unregisters [loaded]'s providers and closes its class loader; a newer version of the same sources is untouched. */
+    private fun release(loaded: CloudstreamPlugin) {
         runCatching { loaded.plugin.beforeUnload() }
-        loaded.sources.forEach { catalogs.remove(it.name) }
+        // Catalogs are per source name, shared by versions: only one built on this version's provider goes.
+        loaded.sources.forEach { source -> catalogs.computeIfPresent(source.name) { _, catalog -> catalog.takeUnless { it.source == source } } }
         loaded.sources.forEach { APIHolder.removePluginMapping(it.api) }
         forget(loaded.plugin.filename)
         loaded.loader.close()
-        return true
     }
 
     private fun forget(instanceFilename: String?) {
@@ -205,8 +262,11 @@ internal object CloudstreamDesktopEnvironment {
     fun install(context: Context?, client: OkHttpClient) {
         context?.let { CloudStreamApp.context = it }
         CloudstreamRequestScope.userAgent = USER_AGENT
-        // The platform client: shared cookies and the automatic Cloudflare solver, plus Cloudstream's source headers.
-        app.baseClient = client.newBuilder().apply { interceptors().add(0, CloudstreamRequestScope.interceptor()) }.build()
+        // The platform client: shared cookies and the automatic Cloudflare solver, plus Cloudstream's source headers,
+        // which find an enqueued call's source through the listener noting it when the call is created.
+        app.baseClient = client.newBuilder().apply { interceptors().add(0, CloudstreamRequestScope.interceptor()) }
+            .eventListenerFactory(CloudstreamRequestScope.eventListenerFactory(client.eventListenerFactory))
+            .build()
         app.defaultHeaders = mapOf("User-Agent" to USER_AGENT)
         // As the official app does at start-up: the library's YouTube extractor and YouTube plugins need it.
         NewPipe.init(CloudstreamNewPipeDownloader(client))

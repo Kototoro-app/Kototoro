@@ -284,9 +284,9 @@ class SourceProtocolTest {
                 throw java.io.IOException("library challenge")
         }
         var reported = false
-        val transport = SourceEndpoint(challenged, { _, _ -> reported = true }) { error ->
+        val transport = SourceEndpoint(challenged, { _, _ -> reported = true }, challengeOf = { error ->
             if (error.message == "library challenge") SourceChallengeException(null) else null
-        }
+        })
         val client = SourceProtocolClient(transport) { "challenge-request" }
         val first = expectFailure<SourceRemoteException> { client.getSources() }
         assertEquals(SourceErrorCode.CHALLENGE_REQUIRED, first.error.code)

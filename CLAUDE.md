@@ -200,6 +200,9 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   平台能力/完整浏览器兼容/分发门槛仍待；桌面 UI 与本地 EXE/ZIP/MSI 已接入。见模块 README 与计划 §25–52。
 - `mihon-ios-compat/` - 可选 iOS（Zero JVM）平台 adapter（`-PwithMihonIosCompat`）：固定 Mobile API 编译，复用
   `mihon-desktop-compat` 的 Aniyomi ABI 源码，经 `SourceHostRuntimePlatform` 提供 parser-host 的 JAR 路由，见计划 §91–94。
+- `cloudstream-ios/` - 可选 iOS 嵌入式 JVM 的 Cloudstream3（`.cs3`）路由（`-PwithMihonIosCompat`）：用 Mobile API 编译
+  `cloudstream-desktop` 的同一份源码（共享构建脚本 `cloudstream-desktop/cloudstream-host.gradle`），`CloudstreamPluginHost`
+  由 `MihonIosPlatform` 装配；仓库解码是 `core-source` 的 `CloudstreamRepositoryIndex`，见 iOS 计划的 Cloudstream 一节。
 - `mihon-desktop-compat/` - 可选 JVM 平台 adapter（`-PwithMihonDesktopCompat`）：真实本地 AndroidCompat/
   Suwayomi API 为 compileOnly，五个关键产物验证 SHA-256；独立 Application 委托持久化偏好，
   装配真实 AppModule/NetworkHelper、兼容主 Looper、Koin/Injekt 与 CookieHandler。公开零参数
@@ -220,23 +223,39 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   成员/哈希变化，按编号维持打包后的类优先级。Compose 资源目录可定位随包桥，S3 待完成，见计划 §33–52。
 - `source-tvbox/` - 苹果 CMS / TVBox type 0/1 的共享 `SourceRuntime`（KMP 纯 Kotlin，HTTP 由平台注入）：配置导入、
   JSON/XML 解析，存储格式、`JSON_TVBOX_` ID、`tvbox://` URL 与 ID 哈希同 Android；iOS 默认构建经 Ktor Darwin 原生执行，见计划 §93。
+- `source-lnreader/` - LNReader JS 插件的共享 `SourceRuntime`（KMP：jvm/iOS）：元数据、仓库索引、polyfill/cheerio（Ksoup）/fetch 映射与
+  `JSON_LNREADER_` ID 规则同 Android，JS 引擎与 HTTP 由平台注入；iOS 用 JavaScriptCore（`JavaScriptCoreEngine`）原生运行，插件存
+  `json_sources`（type LNREADER），JVM 测试用 quickjs-kt。Android 的 `core/lnreader` 尚未迁到此模块，见计划「iOS 原生运行 LNReader 插件」。
 - `source-legado/` - Legado 书源运行时（KMP：`jvmAndroidMain` 由 Android 与桌面 JVM 共用，包名仍是
   `org.skepsun.kototoro.core.parser.legado` 与 `core.javascript`）：规则解析（JSoup/JSONPath/XPath/正则）、URL 请求计划、
   搜索/详情/目录/正文解析、发现分类 `LegadoExploreKinds`，以及脚本宿主——`RhinoJavaScriptEngine`、`LegadoJavaAPI`
   （脚本里的 `java`）、`LegadoCookieAPI`、`SharedJsScope`。平台能力经 `LegadoScriptPlatform` 注入：Android 是 `app` 的
   `AndroidLegadoScriptPlatform`（同文件里保留原参数的 `RhinoJavaScriptEngine(...)`/`LegadoJavaAPI(...)` 工厂函数，调用点不变），
-  桌面是 `desktop-app` 的 `DesktopLegadoScriptPlatform`。Android 脚本可触达任意类；桌面脚本跑在
-  `DesktopLegadoRhino`（30 s 超时）与白名单 `DesktopLegadoClassShutter` 里，未放行的类一经包装即报错，
-  WebView、内置浏览器、字体表、7z/rar、繁简转换在桌面直接失败。桌面入口是 `DesktopLegadoSourceRuntime`
-  （只收 `bookSourceType` 0 的小说书源，存在 `desktop_json_sources`）。请求规则（请求头/Cookie 合并、重试、限流、编码判定）
-  是共享的 `LegadoPlanHttpExecutor`，平台网络经 `LegadoPlanTransport` 注入：Android 的 `KototoroLegadoHttpExecutor` 只剩
-  网络/WebView/Cloudflare 适配，桌面的 `DesktopLegadoTransport` 用会话的共享客户端（网页验证由该客户端的拦截器处理），
-  并把剩下的 4xx/5xx 报成 `HTTP <code>`（Android 是解析成空列表）。真实书源探针：`-PrealLegadoCatalog=<file>` 跑
-  `DesktopLegadoSourceRuntimeTest`（用裸 OkHttp，不含会话客户端的验证与代理）；应用级回归是 `DesktopAppTest` 的
-  `legado-sources` 探针。
+  JVM 宿主（桌面与 iOS 嵌入式 JVM 共用）在独立 JVM 模块 `source-legado-host`（包 `org.skepsun.kototoro.legado.host`）：
+  `LegadoHostSourceRuntime`（只收 `bookSourceType` 0 的小说书源）、`LegadoHostScriptPlatform`、`LegadoHostTransport`/
+  `legadoHostExecutor`、`LegadoHostVariableStore`，脚本跑在 `LegadoSandboxRhino`（解释模式，桌面 30 s、iOS 60 s 超时）与白名单
+  `LegadoClassShutter` 里，未放行的类一经包装即报错，WebView、内置浏览器、字体表、7z/rar、繁简转换直接失败；
+  `desktop-app` 的 `DesktopLegado.kt` 只留原名的类型别名与工厂（`DesktopLegadoScriptPlatform(...)`、`desktopLegadoExecutor`、
+  带桌面文案的 `DesktopLegadoRuntime`），Android 脚本仍可触达任意类。导入规则 `LegadoSourceCatalog.read`/`LegadoStoredSource`
+  在 `core-source` commonMain（桌面存 `desktop_json_sources`，iOS 存共享 `json_sources` 表 LEGADO 行）。请求规则（请求头/Cookie
+  合并、重试、限流、编码判定）是共享的 `LegadoPlanHttpExecutor`，平台网络经 `LegadoPlanTransport` 注入：Android 的
+  `KototoroLegadoHttpExecutor` 只剩网络/WebView/Cloudflare 适配，JVM 宿主的 `LegadoHostTransport` 用宿主的共享客户端
+  （网页验证由该客户端的拦截器处理），并把剩下的 4xx/5xx 报成 `HTTP <code>`（Android 是解析成空列表）。iOS 由
+  `mihon-ios-compat` 的 `IosLegadoSources` 作为 `MihonIosPlatform.openRuntimes` 的额外路由，读 App 写出的
+  `<数据目录>/legado/sources.json`（`LegadoSourceFile`，变更即重读），用 Mobile API 客户端（Cookie、Cloudflare、URLSession），见计划 §217。
+  真实书源探针：`-PrealLegadoCatalog=<file>` 跑 `DesktopLegadoSourceRuntimeTest`（用裸 OkHttp，不含会话客户端的验证与代理）；
+  应用级回归是 `DesktopAppTest` 的 `legado-sources` 探针；宿主单测 `:source-legado-host:test`。
 - `parser-host/` - JVM 上加载 kototoro-parsers / kotatsu-parsers / UMA（Tsuki）插件 JAR：子优先 classloader、
   宿主共享 ABI、`ParserSourceRuntime`（OFFSET 分页、小说 `getChapterContent`）；真实插件用 `-PkototoroParsersJar`、
   `-PdexPluginJar`、`-PparserHostOnline` 选择性验证。
+- `source-ireader/` - JVM 上运行 IReader 扩展（dex-convert 转换后的 APK，按 `ireader` uses-feature 识别）：IReader
+  `source-api` 的 desktop 变体（Java 21 字节码）+ Ktor OkHttp 引擎，复用宿主 OkHttp client；`IReaderSourceRuntime`
+  实现列表/最新/热门、搜索、详情、分页章节与章节正文，ID 规则同 Android（`IREADER_<source.id>`、`key.hashCode()`）；
+  `IReaderClassLoader` 在加载时把 dex2jar 写成 Methodref 的接口静态调用改回 InterfaceMethodref；插件以
+  `ecosystem = "IREADER"` 存在 source-host 的 `plugins` 里，由 `combineSourceHostRuntimes` 与 parser 插件并列。iOS 已接入
+  （`mihon-ios-compat`，含 WKWebView 渲染、Cloudflare 验证、动态筛选、内联插图、读取到的偏好键设置与库版本 2.x 校验），
+  桌面未接；Android 仍用 `app/ireader` 自己的实现。测试 JDK 默认 21（`-PireaderTestJdk`），
+  真实 APK 用 `-PrealIReaderApkDirectory`（加 `-PireaderOnline` 联网）验证，见 iOS 计划 §217。
 - `community-indexer/` - 社区评分/评论的 Nostr 索引器（JVM，`application`，不随应用发布）：
   - 从中继拉取带 `org.kototoro` 标签的事件，存进 `Kototoro-app/community-index` 的 `archive` 分支；
   - 再从完整存档重建静态快照，发布到该仓库的 Pages（`https://kototoro-app.github.io/community-index/v1/manifest.json`）。

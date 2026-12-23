@@ -60,6 +60,19 @@ final class ExtensionPresentationTests: XCTestCase {
         XCTAssertNil(rows.first { $0.ecosystem == "ANIYOMI" }?.installed)
     }
 
+    func testSamePackageInAnotherEcosystemNeverListsThisPackagesSources() {
+        var parser = installed(ecosystem: "JAR")
+        parser.sourceIds = ["SHARED_SITE", "PARSER_ONLY"]
+        let provides = parser.providedSourceMatcher()
+        XCTAssertTrue(provides("PARSER_ONLY", "JAR", "test.extension"))
+        // The same wire name served by the Cloudstream plugin of the same package is the other package's switch.
+        XCTAssertFalse(provides("SHARED_SITE", "CLOUDSTREAM", "test.extension"))
+        XCTAssertFalse(provides("PARSER_ONLY", "JAR", "another.package"))
+        XCTAssertFalse(provides("NOT_PROVIDED", "JAR", "test.extension"))
+        // Older hosts send no source IDs: nothing is listed rather than everything.
+        XCTAssertFalse(installed(ecosystem: "JAR").providedSourceMatcher()("PARSER_ONLY", "JAR", "test.extension"))
+    }
+
     func testNewestRepositoryWinsAndEqualVersionsHaveStableSelection() throws {
         let candidates = [catalog(code: 2, repository: "repo-z"), catalog(code: 3, repository: "repo-b"),
                           catalog(code: 3, repository: "repo-a")]

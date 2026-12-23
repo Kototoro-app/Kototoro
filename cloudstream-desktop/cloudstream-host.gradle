@@ -1,0 +1,202 @@
+// The Cloudstream plugin host shared by the Windows (:cloudstream-desktop) and iOS (:cloudstream-ios) JVMs: the
+// sources of :cloudstream-desktop, the Android shims copied from :app, the official library without the classes the
+// host supplies, the runtime dependencies plugins expect, and the d8-built fixture plugin for tests. Each applying
+// project sets `cloudstreamCompatibilityApi` (its Android compatibility API, compile-only) and
+// `cloudstreamJavaVersion` (a toolchain that can read that API's bytecode) before applying this script, and applies
+// the Kotlin JVM and serialization plugins and the Kotlin compiler options (JVM 11, InternalParsersApi opt-in) itself:
+// script plugins cannot see the Kotlin plugin's classes.
+import java.util.zip.ZipFile
+
+def hostRoot = rootProject.file('cloudstream-desktop')
+FileCollection compatibilityApi = project.ext.cloudstreamCompatibilityApi
+int javaVersion = project.ext.cloudstreamJavaVersion
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_11
+	targetCompatibility = JavaVersion.VERSION_11
+}
+
+// The shims are javac-compiled too (Cloudstream's Java activity bridge), and the supplied compatibility runtime is
+// Java 21 bytecode: a Java 17 compiler rejects it, so compile with a toolchain that reads it and keep the host's own
+// bytecode at 11 like the rest of the module.
+tasks.named('compileJava') {
+	javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(javaVersion) }
+	options.release = 11
+	options.encoding = 'UTF-8'
+}
+
+// The host shims plugins link against that only need APIs the compatibility runtime has: one source with Android.
+def sharedKotlinShims = [
+	'com/lagradost/api/ContextHelper.kt',
+	'com/lagradost/cloudstream3/AcraApplication.kt',
+	'com/lagradost/cloudstream3/plugins/Plugin.kt',
+	'com/lagradost/cloudstream3/actions/VideoClickAction.kt',
+	'com/lagradost/cloudstream3/actions/VideoClickActionHolder.kt',
+	'com/lagradost/cloudstream3/utils/TextUtil.kt',
+	'com/lagradost/cloudstream3/utils/DataStore.kt',
+	// App-shell stand-ins plugins link against (plugin events and manager, sync providers, layout flags); plain
+	// Kotlin, so Windows takes the Android files as they are. AppContextUtils stays Android-only (AppCompat dialogs).
+	// MainActivity extends AppCompatActivity, which this module stands in for (androidx/appcompat in its sources).
+	'com/lagradost/cloudstream3/MainActivity.kt',
+	'com/lagradost/cloudstream3/utils/Event.kt',
+	'com/lagradost/cloudstream3/utils/DataStoreHelper.kt',
+	'com/lagradost/cloudstream3/plugins/PluginManager.kt',
+	'com/lagradost/cloudstream3/syncproviders/AccountManager.kt',
+	'com/lagradost/cloudstream3/syncproviders/SyncCompatibility.kt',
+	'com/lagradost/cloudstream3/syncproviders/providers/AniListApi.kt',
+	'com/lagradost/cloudstream3/syncproviders/providers/SimklApi.kt',
+	'com/lagradost/cloudstream3/syncproviders/providers/OpenSubtitlesApi.kt',
+	'com/lagradost/cloudstream3/ui/settings/Globals.kt',
+	'com/lagradost/cloudstream3/ui/settings/extensions/RepositoryData.kt',
+	// Cloudstream app records and models plugins read (library, resume points, repositories, quality priorities).
+	// HomeViewModel, UIHelper and ImageLoader stay Android-only: they need AndroidX lifecycle, fragments and Coil.
+	'com/lagradost/cloudstream3/ui/WatchType.kt',
+	'com/lagradost/cloudstream3/ui/APIRepository.kt',
+	'com/lagradost/cloudstream3/ui/result/ResultViewModel2.kt',
+	'com/lagradost/cloudstream3/ui/player/source_priority/QualityDataHelper.kt',
+	'com/lagradost/cloudstream3/utils/downloader/DownloadObjects.kt',
+	'com/lagradost/cloudstream3/plugins/RepositoryManager.kt',
+]
+// Kotlin cannot declare `showToast$default`, so Cloudstream's activity bridge is Java and lives in `app/src/main/java`.
+// Copying it from its own source set keeps the hosts at parity with Android, where plugins calling `showToast("…")` load.
+def sharedJavaShims = [
+	'com/lagradost/cloudstream3/CommonActivity.java',
+]
+def sharedShimDirectory = layout.buildDirectory.dir('generated/cloudstream-shims')
+// A `from` block with an empty include list copies the whole source tree, so each list is applied only when it is
+// non-empty (a shim silently dropped from a list must not drag the rest of `app` into this module).
+def includeShims = { files, List<String> patterns ->
+	if (!patterns.isEmpty()) patterns.each { files.include it }
+}
+def copySharedShims = tasks.register('copySharedCloudstreamShims', Sync) {
+	from(rootProject.file('app/src/main/kotlin')) { includeShims(delegate, sharedKotlinShims) }
+	from(rootProject.file('app/src/main/java')) { includeShims(delegate, sharedJavaShims) }
+	into sharedShimDirectory
+	// The runtime has no androidx.core: `edit {}` comes from DesktopSharedPreferences.kt in the same package. The
+	// default preferences come from this module's androidx.preference stand-in, which plugins use as well.
+	filesMatching('**/utils/DataStore.kt') {
+		filter { String line -> line == 'import androidx.core.content.edit' ? '' : line }
+	}
+}
+// The other host compiles this module's own sources (the default source directories here).
+def foreignHost = project.projectDir.canonicalFile != hostRoot.canonicalFile
+if (foreignHost) sourceSets.main.kotlin.srcDir(new File(hostRoot, 'src/main/kotlin'))
+sourceSets.main.kotlin.srcDir(copySharedShims)
+sourceSets.main.java.srcDir(copySharedShims)
+
+// The official library:jvmJar without the classes the host supplies (as :app's prepareCloudstreamRuntimeJar).
+def cloudstreamLibrary = rootProject.file('app/libs/cloudstream3-library-jvm-1.0.1.jar')
+def cloudstreamDesktopJar = tasks.register('prepareCloudstreamDesktopJar', Jar) {
+	archiveBaseName.set('cloudstream3-desktop')
+	destinationDirectory.set(layout.buildDirectory.dir('generated/cloudstream'))
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+	from(zipTree(cloudstreamLibrary)) {
+		// The JVM resolver resolves nothing; this module's one drives the platform browser.
+		exclude 'com/lagradost/cloudstream3/network/WebViewResolver*.class'
+		// The JVM context helper always answers null; the host's returns the compatibility Context.
+		exclude 'com/lagradost/api/ContextHelper_jvmKt.class'
+	}
+	doLast {
+		def zip = new ZipFile(archiveFile.get().asFile)
+		try {
+			if (zip.getEntry('com/lagradost/cloudstream3/plugins/BasePlugin.class') == null) {
+				throw new GradleException('Cloudstream desktop jar is missing BasePlugin')
+			}
+		} finally { zip.close() }
+	}
+}
+def cloudstreamRuntimeJar = files(cloudstreamDesktopJar.flatMap { it.archiveFile })
+
+// Real plugin bytecode built the way Cloudstream repositories publish it (d8 output in a `.cs3`), for tests.
+sourceSets { fixture { if (foreignHost) kotlin.srcDir(new File(hostRoot, 'src/fixture/kotlin')) } }
+
+dependencies {
+	api project(':cloudstream-shared')
+	api project(':core-source')
+	api project(':source-host')
+	implementation project(':parser-host')
+	implementation project(':parser-api')
+	implementation project(':dex-convert')
+	// Rewrites converted plugins (PluginBytecodeRewriter); the version dex2jar already brings.
+	implementation 'org.ow2.asm:asm:9.10.1'
+	implementation 'org.ow2.asm:asm-commons:9.10.1'
+	api cloudstreamRuntimeJar
+	implementation libs.okhttp
+	implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
+	implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
+	// What the official library and plugins expect at runtime (the versions :app pins).
+	implementation(libs.nicehttp) { exclude group: 'org.json', module: 'json' }
+	implementation 'com.fasterxml.jackson.core:jackson-databind:2.15.2'
+	implementation 'com.fasterxml.jackson.module:jackson-module-kotlin:2.15.2'
+	implementation libs.jsoup
+	// Android gets ksoup through IReader; plugins (StreamPlay, AnimePahe, …) need the official library's release here.
+	implementation libs.ksoup.cloudstream
+	implementation libs.rhino
+	// Cloudstream's YouTube extractor and YouTube plugins resolve streams with it, as on Android (it runs YouTube's
+	// player JavaScript on Rhino).
+	implementation libs.newpipe.extractor
+	implementation libs.gson
+	implementation libs.ktor.http
+	implementation libs.kotlinx.datetime
+	implementation libs.kotlinx.io.core
+	implementation libs.cryptography.core
+	implementation libs.cryptography.provider.optimal
+	implementation files(rootProject.file('app/libs/fuzzywuzzy-1.4.0.jar'))
+	compileOnly 'androidx.annotation:annotation-jvm:1.9.1'
+	compileOnly compatibilityApi
+
+	fixtureCompileOnly files(cloudstreamLibrary)
+	fixtureCompileOnly "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
+	fixtureCompileOnly compatibilityApi
+	fixtureCompileOnly sourceSets.main.output
+}
+
+def androidSdk = {
+	def local = rootProject.file('local.properties')
+	def configured = local.isFile() ? new Properties().with { load(local.newReader()); getProperty('sdk.dir') } : null
+	configured ?: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+}.call()
+
+// The fixture plugin as repositories publish it: its classes dexed by the SDK's d8 into a `.cs3` next to a
+// manifest.json. Skipped without an Android SDK (tests that need it are then skipped too).
+def fixtureClassesJar = tasks.register('fixtureClassesJar', Jar) {
+	archiveFileName = 'cloudstream-fixture-classes.jar'
+	destinationDirectory = layout.buildDirectory.dir('fixtures/classes')
+	from sourceSets.fixture.output
+}
+def fixtureClassesFile = fixtureClassesJar.flatMap { it.archiveFile }
+def fixtureCs3File = layout.buildDirectory.file('fixtures/FixtureRepo.cs3')
+def fixtureDexClasspath = files(cloudstreamLibrary) + compatibilityApi + sourceSets.main.output + sourceSets.main.compileClasspath
+tasks.register('fixtureCs3') {
+	dependsOn fixtureClassesJar, tasks.named('classes')
+	inputs.file(fixtureClassesFile)
+	outputs.file(fixtureCs3File)
+	def sdkPath = androidSdk
+	onlyIf { sdkPath != null }
+	doLast {
+		def sdk = new File(sdkPath)
+		def buildTools = new File(sdk, 'build-tools').listFiles().findAll { new File(it, 'lib/d8.jar').isFile() }.sort().last()
+		def platform = new File(sdk, 'platforms').listFiles().findAll { new File(it, 'android.jar').isFile() }.sort().last()
+		def dexDirectory = new File(temporaryDir, 'dex')
+		dexDirectory.deleteDir(); dexDirectory.mkdirs()
+		def command = [new File(System.getProperty('java.home'), 'bin/java').absolutePath, '-cp', new File(buildTools, 'lib/d8.jar').absolutePath,
+			'com.android.tools.r8.D8', '--release', '--min-api', '26', '--lib', new File(platform, 'android.jar').absolutePath]
+		fixtureDexClasspath.files.findAll { it.name.endsWith('.jar') && it.isFile() }.each { command += ['--classpath', it.absolutePath] }
+		command += ['--output', dexDirectory.absolutePath, fixtureClassesFile.get().asFile.absolutePath]
+		def process = new ProcessBuilder(command).redirectErrorStream(true).start()
+		def log = process.inputStream.text
+		if (process.waitFor() != 0) throw new GradleException("d8 failed: $log")
+		def target = fixtureCs3File.get().asFile
+		target.parentFile.mkdirs()
+		new java.util.zip.ZipOutputStream(new FileOutputStream(target)).withCloseable { zip ->
+			zip.putNextEntry(new java.util.zip.ZipEntry('manifest.json'))
+			zip.write('{"requiresResources":false,"version":1,"pluginClassName":"fixture.cloudstream.FixturePlugin","name":"FixtureRepo"}'.bytes)
+			zip.closeEntry()
+			zip.putNextEntry(new java.util.zip.ZipEntry('classes.dex'))
+			zip.write(new File(dexDirectory, 'classes.dex').bytes)
+			zip.closeEntry()
+		}
+	}
+}
+ext.cloudstreamFixtureCs3 = fixtureCs3File

@@ -34,6 +34,8 @@ import org.skepsun.kototoro.core.source.SourceTag
 import org.skepsun.kototoro.core.source.SourceTransport
 import org.skepsun.kototoro.core.source.playbackLine
 import org.skepsun.kototoro.tvbox.MacCmsSourceRuntime
+import org.skepsun.kototoro.lnreader.LNReaderLanguages
+import org.skepsun.kototoro.lnreader.LNReaderSourceRuntime
 import org.skepsun.kototoro.bookmarks.domain.novelBookmarkChapterProgress
 import org.skepsun.kototoro.bookmarks.domain.resolveNovelBookmarkPosition
 import org.skepsun.kototoro.local.shared.LocalSourceRuntime
@@ -70,7 +72,10 @@ interface IosSourceTransport {
     fun close()
 }
 
-/** [kind] is "video" for native Apple CMS sites and "extension" for embedded-JVM ecosystems. */
+/**
+ * [kind] is "video" for native Apple CMS sites, "lnreader" for LNReader plugins on JavaScriptCore and "extension"
+ * for embedded-JVM ecosystems.
+ */
 data class IosSource(
     val name: String,
     val title: String,
@@ -82,7 +87,10 @@ data class IosSource(
     /** Distinct languages in [group]: above one, only the user's language is enabled by default. */
     val groupLanguages: Int = 1,
 ) {
-    /** CMS, MIHON, TSUNDOKU, ANIYOMI or JAR (kototoro / kotatsu / UMA parser plugins), from the wire identity. */
+    /**
+     * CMS, LNREADER, MIHON, TSUNDOKU, ANIYOMI, IREADER, CLOUDSTREAM (`.cs3` plugins), LEGADO or JAR (kototoro / kotatsu
+     * / UMA parser plugins), from the wire identity.
+     */
     val ecosystem: String get() = ecosystemOf(name)
     val isAdult: Boolean get() = contentType.startsWith("HENTAI_")
     /** MANGA, NOVEL or VIDEO without the adult marker. */
@@ -95,10 +103,15 @@ internal fun chapterNumber(number: Float): String =
 
 internal fun ecosystemOf(name: String): String = when {
     MacCmsSourceRuntime.owns(name) -> "CMS"
+    LNReaderSourceRuntime.owns(name) -> "LNREADER"
     LocalSourceRuntime.owns(name) -> "LOCAL"
     name.startsWith("MIHON_") -> "MIHON"
     name.startsWith("TSUNDOKU_") -> "TSUNDOKU"
     name.startsWith("ANIYOMI_") -> "ANIYOMI"
+    name.startsWith("IREADER_") -> "IREADER"
+    name.startsWith("CLOUDSTREAM_") -> "CLOUDSTREAM"
+    // Legado (阅读) book sources, run by the embedded JVM's shared Legado host.
+    name.startsWith("JSON_LEGADO_") -> "LEGADO"
     else -> "JAR"
 }
 
@@ -641,7 +654,11 @@ class IosSources(
     /** Where imported local works are stored and where reader pictures go (`<sha256>.img`); null disables them. */
     localDirectory: String?,
     imageDirectory: String?,
+    /** LNReader JS plugins, run natively on JavaScriptCore; null leaves them out. */
+    private val lnReaderPlugins: IosLNReaderPlugins?,
 ) {
+    constructor(transport: IosSourceTransport?, videoSources: IosVideoSources?, localDirectory: String?, imageDirectory: String?) :
+        this(transport, videoSources, localDirectory, imageDirectory, null)
     constructor(transport: IosSourceTransport?, videoSources: IosVideoSources?) : this(transport, videoSources, null, null)
     constructor(transport: IosSourceTransport) : this(transport, null)
 
@@ -660,6 +677,7 @@ class IosSources(
         listOfNotNull(
             local?.let { RoutedSourceRuntime.Route(LocalSourceRuntime::owns, it) },
             cms?.let { RoutedSourceRuntime.Route(MacCmsSourceRuntime::owns, it) },
+            lnReaderPlugins?.let { RoutedSourceRuntime.Route(LNReaderSourceRuntime::owns, it.runtime) },
             extensions?.let { RoutedSourceRuntime.Route({ true }, it) },
         ),
     )
@@ -679,6 +697,9 @@ class IosSources(
     @Throws(Exception::class)
     suspend fun catalog(): IosSourceCatalog {
         val video = videoSources?.list().orEmpty().map { IosSource(it.id, it.name, "", MacCmsSourceRuntime.CONTENT_TYPE, "video") }
+        val plugins = lnReaderPlugins?.installed().orEmpty().filter { it.enabled }.map {
+            IosSource(it.id, it.name, LNReaderLanguages.code(it.language), "NOVEL", "lnreader")
+        }
         var extensionError: String? = null
         val external = extensions?.let { client ->
             try {
@@ -700,7 +721,7 @@ class IosSources(
             IosSource(LocalSourceRuntime.NOVEL.name, localized("本地小说"), "", LocalSourceRuntime.NOVEL.contentType, "local"),
             IosSource(LocalSourceRuntime.VIDEO.name, localized("本地视频"), "", LocalSourceRuntime.VIDEO.contentType, "local"),
         )
-        return IosSourceCatalog(imported + video + external, extensionError)
+        return IosSourceCatalog(imported + video + plugins + external, extensionError)
     }
 
     /** True when local import is available in this build. */
@@ -770,6 +791,7 @@ class IosSources(
     @Throws(Exception::class)
     suspend fun sourcesChanged() {
         cms?.invalidate()
+        lnReaderPlugins?.runtime?.invalidate()
         descriptorsMutex.withLock {
             sourceCacheRevision++
             descriptors.clear()
@@ -788,6 +810,40 @@ class IosSources(
     @Throws(Exception::class)
     suspend fun browserSession(sourceName: String): IosBrowserSession =
         runtime.browserSession(sourceName).let { IosBrowserSession(it.url, it.userAgent) }
+
+    /**
+     * True for sources whose browser verification must not use the app's shared web data (LNReader plugins, which keep
+     * cookies per plugin): the browser then runs in a fresh non-persistent store seeded with
+     * [isolatedBrowserVerification]'s cookies.
+     */
+    fun isolatesBrowser(sourceName: String): Boolean = LNReaderSourceRuntime.owns(sourceName)
+
+    /**
+     * Starts an isolated browser verification of [sourceName] at [url]: its own cookies (`Set-Cookie` lines) to seed
+     * the browser with and the cookie partition generation they belong to. The browser's cookies go back through
+     * [importVerifiedCookies] with it, so an uninstall (or reinstall) meanwhile discards them. Null when the source's
+     * plugin runtime is unavailable.
+     */
+    @Throws(Exception::class)
+    suspend fun isolatedBrowserVerification(sourceName: String, url: String): IosBrowserVerification? = try {
+        lnReaderPlugins?.runtime?.beginBrowserVerification(sourceName, url)?.let(::IosBrowserVerification)
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * Cookies from an isolated browser verification for its source's own requests; returns how many were kept, 0 when
+     * the plugin's cookies were cleared (uninstalled) after [verification] started.
+     */
+    @Throws(Exception::class)
+    suspend fun importVerifiedCookies(verification: IosBrowserVerification, url: String, cookies: List<String>): Int {
+        val runtime = lnReaderPlugins?.runtime ?: return 0
+        val imported = runtime.importCookies(verification.verification, url, cookies)
+        if (imported > 0) invalidateSourceSettings(verification.sourceName)
+        return imported
+    }
 
     /** Cookies from the in-app browser (`Set-Cookie` lines) for the source's own requests; returns how many were kept. */
     @Throws(Exception::class)
@@ -832,7 +888,7 @@ class IosSources(
             // Native preference listeners may change derived settings even when they reject an edit or throw.
             invalidateSourceSettings(screen.sourceName)
         }
-        return IosPreferenceResult(result.status.label(), IosPreferenceScreen(result.screen))
+        return IosPreferenceResult(result.status.label(), IosPreferenceScreen(result.screen), result.message)
     }
 
     private suspend fun invalidateSourceSettings(sourceName: String) {
@@ -955,7 +1011,8 @@ class IosSources(
 
     /** Extension covers are downloaded by the source's own client; native sources expose plain cover URLs. */
     fun fetchesCovers(content: IosSourceContent): Boolean =
-        !content.usesTrackingCover && !MacCmsSourceRuntime.owns(content.value.source.name)
+        !content.usesTrackingCover && !MacCmsSourceRuntime.owns(content.value.source.name) &&
+            !LNReaderSourceRuntime.owns(content.value.source.name)
 
     @Throws(Exception::class)
     suspend fun image(page: IosSourcePage): IosSourceImage {

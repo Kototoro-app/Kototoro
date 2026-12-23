@@ -2,7 +2,6 @@ package org.skepsun.kototoro.core.lnreader
 
 import android.content.Context
 import android.util.Log
-import com.dokar.quickjs.QuickJs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +12,7 @@ import org.skepsun.kototoro.core.jsonsource.JsonContentSource
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
 import org.skepsun.kototoro.core.util.MultiMutex
+import org.skepsun.kototoro.lnreader.LNReaderPluginContext
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentListFilter
@@ -27,7 +27,7 @@ import java.util.EnumSet
 /**
  * ContentRepository implementation for LNReader JS plugins.
  *
- * Maps LNReaderPluginBridge output → Kototoro's Content/ContentChapter/ContentPage models.
+ * Maps [LNReaderPluginContext] output → Kototoro's Content/ContentChapter/ContentPage models.
  * Each content operation creates a fresh QuickJS context (matches IReader pattern of
  * one engine per operation for isolation/memory safety).
  */
@@ -159,7 +159,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getList failed for ${source.name}", e)
             throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
         }
@@ -168,11 +168,11 @@ class LNReaderContentRepository(
     override suspend fun getDetails(manga: Content): Content {
         val candidatePaths = buildList {
             manga.url
-                ?.takeIf { it.isNotBlank() }
+                .takeIf { it.isNotBlank() }
                 ?.substringBefore(CHAPTER_SEPARATOR)
                 ?.let(::add)
             manga.publicUrl
-                ?.takeIf { it.isNotBlank() }
+                .takeIf { it.isNotBlank() }
                 ?.substringBefore(CHAPTER_SEPARATOR)
                 ?.let(::pluginPathOf)
                 ?.takeUnless { it in this }
@@ -189,30 +189,8 @@ class LNReaderContentRepository(
                         var finalizedChapters = details.chapters
                         if (finalizedChapters.isEmpty() && details.totalPages > 0) {
                             Log.d(TAG, "parseNovel returned 0 chapters but totalPages=${details.totalPages}, fetching via parsePage...")
-                            val allChapters = mutableListOf<LNReaderChapter>()
-                            for (page in 1..details.totalPages) {
-                                var success = false
-                                var retries = 0
-                                while (!success && retries < 3) {
-                                    try {
-                                        val pageChapters = bridge.parsePage(novelPath, page)
-                                        allChapters.addAll(pageChapters)
-                                        Log.d(TAG, "parsePage($page/${details.totalPages}) returned ${pageChapters.size} chapters")
-                                        success = true
-                                    } catch (e: Exception) {
-                                        retries++
-                                        Log.d(TAG, "parsePage($page) attempt $retries failed: ${e.message}")
-                                        if (retries >= 3) {
-                                            Log.e(TAG, "parsePage($page) failed 3 times, giving up on remaining pages.")
-                                            break
-                                        }
-                                        kotlinx.coroutines.delay(1000L * retries)
-                                    }
-                                }
-                                if (!success) break
-                                if (page < details.totalPages) {
-                                    kotlinx.coroutines.delay(300L)
-                                }
+                            val allChapters = collectLNReaderChapterPages(details.totalPages, { Log.d(TAG, it) }) { page ->
+                                bridge.parsePage(novelPath, page)
                             }
                             Log.d(TAG, "Finished fetching chapters. Total aggregated chapters: ${allChapters.size}")
                             finalizedChapters = allChapters
@@ -247,6 +225,8 @@ class LNReaderContentRepository(
                         )
                     }
                 }.onFailure { error ->
+                    // A challenge or cancellation is not a bad path: another path or the cached chapters cannot help.
+                    rethrowLNReaderFatal(error)
                     if (error is Exception) {
                         lastError = error
                         Log.w(TAG, "getDetails retry with alternate path failed for ${source.name}: path=$novelPath", error)
@@ -267,7 +247,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getDetails failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
         }
@@ -297,7 +277,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getPages failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
         }
@@ -321,7 +301,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is org.skepsun.kototoro.core.exceptions.CloudFlareException || e is org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException) throw e
+            lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getChapterContent failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
         }
@@ -349,6 +329,8 @@ class LNReaderContentRepository(
                 }
                 ContentListFilterOptions(tagGroups = tagGroups).also { cachedFilterOptions = it }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to get filters: ${e.message}")
             ContentListFilterOptions()
@@ -375,31 +357,49 @@ class LNReaderContentRepository(
      * Execute a block within a fresh plugin context.
      * Creates QuickJS engine → loads plugin → runs block → disposes.
      */
-    private suspend fun <T> executeInPluginContext(block: suspend (LNReaderPluginBridge) -> T): T {
+    private suspend fun <T> executeInPluginContext(block: suspend (LNReaderPluginContext) -> T): T {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val fetchBridge = LNReaderFetchBridge(httpClient, pluginId, source)
-            val engine = LNReaderEngine(appContext, fetchBridge)
-            val qjs = engine.createPluginContext(jsContent, pluginId)
-
-            try {
-                val bridge = LNReaderPluginBridge(qjs, pluginId)
-                if (!imageHeadersCache.containsKey(pluginId)) {
-                    imageHeadersCache[pluginId] = bridge.getImageRequestHeaders()
-                }
-                block(bridge).also {
-                    // Re-throw any fatal interactive exceptions that were tunneled out of QuickJS fetch
-                    // even if Javascript swallowed the error and resolved the promise
-                    fetchBridge.pendingFatalException?.let { throw it }
-                }
+            // The shared runtime (source-lnreader) on QuickJS and this source's OkHttp client; a Cloudflare or other
+            // interactive exception met by any fetch ends the call, even if the plugin caught the failed fetch.
+            val bridge = try {
+                LNReaderPluginContext.load(
+                    engine = QuickJsLNReaderEngine(),
+                    jsCode = jsContent,
+                    pluginId = pluginId,
+                    http = OkHttpLNReaderHttp(httpClient, source),
+                    storage = AndroidLNReaderStorage(appContext),
+                    crypto = JceLNReaderCrypto,
+                    log = ::log,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fetchBridge.pendingFatalException?.let { throw it }
+                lnReaderVerificationOf(e)?.let { throw it }
+                Log.e(TAG, "executeInPluginContext failed for ${source.name}", e)
+                throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
+            }
+            try {
+                if (!imageHeadersCache.containsKey(pluginId)) {
+                    imageHeadersCache[pluginId] = bridge.getImageRequestHeaders()
+                }
+                block(bridge)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lnReaderVerificationOf(e)?.let { throw it }
                 Log.e(TAG, "executeInPluginContext failed for ${source.name}", e)
                 throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
             } finally {
-                qjs.close()
+                bridge.close()
             }
+        }
+    }
+
+    private fun log(level: String, message: String) {
+        when (level) {
+            "error" -> Log.e(TAG, "[$pluginId] $message")
+            "warn" -> Log.w(TAG, "[$pluginId] $message")
+            else -> Log.d(TAG, "[$pluginId] $message")
         }
     }
 

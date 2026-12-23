@@ -6,7 +6,33 @@ struct BrowserTarget: Identifiable {
     let url: URL
     /// The User-Agent the source's requests carry: Cloudflare binds its clearance to it, so the page must use it too.
     let userAgent: String?
+    /// For a source verified in isolation (an LNReader plugin): its own cookies for [url], the only ones the browser's
+    /// fresh non-persistent web data starts with. Nil: the app's shared web data.
+    var isolatedCookies: [String]? = nil
+    /// For an isolated target: the verification those cookies came from, bound to the plugin's cookie partition
+    /// generation, so what the browser collects never reaches the plugin once it was uninstalled (or reinstalled).
+    var verification: IosBrowserVerification? = nil
     var id: String { url.absoluteString }
+
+    /// This target as [sourceName] needs it: isolated, with the source's own cookies, when the runtime says so.
+    func scoped(to sourceName: String, runtime: IosSources) async -> BrowserTarget {
+        guard runtime.isolatesBrowser(sourceName: sourceName) else { return self }
+        var copy = self
+        let verification = try? await runtime.isolatedBrowserVerification(sourceName: sourceName, url: url.absoluteString)
+        copy.verification = verification
+        copy.isolatedCookies = verification?.cookies ?? []
+        return copy
+    }
+
+    /// Hands the browser's [cookies] to [sourceName]'s runtime; an isolated target only into the partition generation
+    /// it started in. Returns how many were kept.
+    func importCookies(_ cookies: [String], sourceName: String, runtime: IosSources) async throws -> Int {
+        guard isolatedCookies != nil else {
+            return try await runtime.importCookies(sourceName: sourceName, url: url.absoluteString, cookies: cookies).intValue
+        }
+        guard let verification else { return 0 }
+        return try await runtime.importVerifiedCookies(verification: verification, url: url.absoluteString, cookies: cookies).intValue
+    }
 
     static func verification(origin: String?, session: IosBrowserSession?) -> BrowserTarget? {
         let challenged = origin.flatMap(URL.init(string:))
@@ -83,8 +109,8 @@ struct SourceWebBrowser: View {
         let cookies = await page.cookies(for: target.url)
         guard !cookies.isEmpty else { onFinish(0); dismiss(); return }
         do {
-            let kept = try await runtime.importCookies(sourceName: sourceName, url: target.url.absoluteString, cookies: cookies)
-            onFinish(Int(kept))
+            let kept = try await target.importCookies(cookies, sourceName: sourceName, runtime: runtime)
+            onFinish(kept)
             dismiss()
         } catch {
             self.error = SourceErrorText.describe(error)
@@ -103,17 +129,28 @@ final class BrowserPage {
     var mainFrameStatus: Int?
     var navigationRevision = 0
     weak var webView: WKWebView?
+    /// The web data the page runs in: the shared store, or an isolated source's own non-persistent one.
+    @ObservationIgnored var dataStore: WKWebsiteDataStore = .default()
 
     func reload() { webView?.reload() }
 
     /// The site's cookies as `Set-Cookie` lines (its host and parent domains), for the source's cookie jar.
     func cookies(for url: URL) async -> [String] {
+        await Self.cookies(in: dataStore, for: url)
+    }
+
+    static func cookies(in store: WKWebsiteDataStore, for url: URL) async -> [String] {
         guard let host = url.host()?.lowercased() else { return [] }
-        let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        let all = await store.httpCookieStore.allCookies()
         return all.filter { cookie in
             let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
             return host == domain || host.hasSuffix("." + domain)
         }.map(Self.setCookieLine)
+    }
+
+    /// The cookies in [lines] (`Set-Cookie` lines for [url]) as WebKit cookies.
+    static func parse(_ lines: [String], for url: URL) -> [HTTPCookie] {
+        lines.flatMap { HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": $0], for: url) }
     }
 
     func refreshClearance(for url: URL) async {
@@ -127,7 +164,7 @@ final class BrowserPage {
             hasClearance = false
             return
         }
-        let all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        let all = await dataStore.httpCookieStore.allCookies()
         guard revision == navigationRevision else { return }
         hasClearance = all.contains { cookie in
             let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
@@ -159,14 +196,25 @@ private struct BrowserWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        // An isolated source verifies in fresh web data holding only its own cookies, never the shared store.
+        let store: WKWebsiteDataStore = target.isolatedCookies == nil ? .default() : .nonPersistent()
+        configuration.websiteDataStore = store
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.customUserAgent = target.userAgent
         view.allowsBackForwardNavigationGestures = true
         view.navigationDelegate = context.coordinator
         context.coordinator.observe(view)
         page.webView = view
-        view.load(URLRequest(url: target.url))
+        page.dataStore = store
+        let url = target.url
+        if let lines = target.isolatedCookies {
+            Task { @MainActor [weak view] in
+                for cookie in BrowserPage.parse(lines, for: url) { await store.httpCookieStore.setCookie(cookie) }
+                view?.load(URLRequest(url: url))
+            }
+        } else {
+            view.load(URLRequest(url: url))
+        }
         return view
     }
 
@@ -258,8 +306,14 @@ final class ChallengeSolver {
     /// True when the clearance was obtained and handed to the runtime; the caller should retry its request.
     func solve(runtime: IosSources, sourceName: String, challenge: IosChallenge) async -> Bool {
         let session = try? await runtime.browserSession(sourceName: sourceName)
-        guard let target = BrowserTarget.verification(origin: challenge.origin, session: session) else { return false }
-        let key = (target.url.host() ?? target.url.absoluteString) + "|" + (target.userAgent ?? "")
+        guard let verification = BrowserTarget.verification(origin: challenge.origin, session: session) else { return false }
+        let target = await verification.scoped(to: sourceName, runtime: runtime)
+        // An isolated source's run (and the cookies it collects) is its own: never joined by another source, nor by
+        // the same plugin reinstalled (a new cookie partition generation) while it was running.
+        let key = BrowserVerificationScope.solverKey(host: target.url.host() ?? target.url.absoluteString,
+                                                     userAgent: target.userAgent,
+                                                     isolatedSource: target.isolatedCookies == nil ? nil : sourceName,
+                                                     generation: target.verification?.generation)
         let task: Task<[String]?, Never>
         if let pending = active[key] {
             task = pending
@@ -273,20 +327,30 @@ final class ChallengeSolver {
         let cookies = await task.value
         active[key] = nil
         guard !Task.isCancelled, let cookies else { return false }
-        let kept = try? await runtime.importCookies(sourceName: sourceName, url: target.url.absoluteString, cookies: cookies)
-        return (kept?.intValue ?? 0) > 0
+        let kept = try? await target.importCookies(cookies, sourceName: sourceName, runtime: runtime)
+        return (kept ?? 0) > 0
     }
 
     private func obtainClearance(target: BrowserTarget) async -> [String]? {
         guard let window = UIApplication.shared.foregroundWindow else { return nil }
-        let store = WKWebsiteDataStore.default().httpCookieStore
-        let previous = await store.allCookies().filter {
-            $0.name == "cf_clearance" && ExtensionWebKit.matches($0, target.url)
+        // An isolated source (an LNReader plugin) runs in fresh web data seeded with its own cookies only.
+        let dataStore: WKWebsiteDataStore = target.isolatedCookies == nil ? .default() : .nonPersistent()
+        let store = dataStore.httpCookieStore
+        let previous: [HTTPCookie]
+        if let lines = target.isolatedCookies {
+            let seeded = BrowserPage.parse(lines, for: target.url)
+            previous = seeded.filter { $0.name == "cf_clearance" }
+            // A stale clearance cannot count as success or prevent WebKit from obtaining a fresh one: left out.
+            for cookie in seeded where cookie.name != "cf_clearance" { await store.setCookie(cookie) }
+        } else {
+            previous = await store.allCookies().filter {
+                $0.name == "cf_clearance" && ExtensionWebKit.matches($0, target.url)
+            }
+            // A stale clearance cannot count as success or prevent WebKit from obtaining a fresh one.
+            for cookie in previous { await store.deleteCookie(cookie) }
         }
-        // A stale clearance cannot count as success or prevent WebKit from obtaining a fresh one.
-        for cookie in previous { await store.deleteCookie(cookie) }
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = dataStore
         if let ua = target.userAgent, ua.contains("iPhone") || ua.contains("iPad") || ua.contains("Android") {
             configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         }
@@ -301,7 +365,6 @@ final class ChallengeSolver {
         defer { webView.stopLoading(); webView.navigationDelegate = nil; webView.removeFromSuperview() }
         webView.load(URLRequest(url: target.url))
         let deadline = ContinuousClock.now + Self.timeout
-        let page = BrowserPage()
         while ContinuousClock.now < deadline {
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return nil }
             if navigation.failed { return nil }
@@ -314,7 +377,7 @@ final class ChallengeSolver {
                     && !previous.contains { $0.value == cookie.value }
             }
             guard fresh else { return nil }
-            return await page.cookies(for: target.url)
+            return await BrowserPage.cookies(in: dataStore, for: target.url)
         }
         return nil
     }
@@ -393,6 +456,7 @@ struct ChallengeVerifyButton: View {
 
     private func open() async {
         let session = try? await runtime.browserSession(sourceName: sourceName)
-        browsing = BrowserTarget.verification(origin: challenge.origin, session: session)
+        browsing = await BrowserTarget.verification(origin: challenge.origin, session: session)?
+            .scoped(to: sourceName, runtime: runtime)
     }
 }

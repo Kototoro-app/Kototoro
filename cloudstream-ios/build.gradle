@@ -1,0 +1,42 @@
+// Cloudstream on the iOS embedded JVM: the Windows host's plugin registry and runtime (:cloudstream-desktop's sources,
+// built by its shared cloudstream-host.gradle) compiled against the pinned Mobile API instead of the desktop
+// compatibility runtime, plus the glue :mihon-ios-compat routes `.cs3` plugins to. Opt-in with -PwithMihonIosCompat;
+// third-party APIs are supplied locally and never enter the default distribution.
+plugins {
+	id 'org.jetbrains.kotlin.jvm'
+	id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+def compatibility = providers.gradleProperty('mihonIosCompatibilityDirectory')
+if (!compatibility.isPresent()) throw new GradleException('Set -PmihonIosCompatibilityDirectory to the pinned iOS API directory')
+// The same Mobile API selection :mihon-ios-compat compiles against (its pins are verified there).
+def apis = fileTree(file(compatibility.get())) {
+	include '*.jar'
+	exclude '000-*', 'kotlin-stdlib*', 'kotlinx-coroutines*', 'kotlinx-serialization-core*', 'kotlinx-serialization-json*', 'nanohttpd*.jar'
+}
+
+kotlin {
+	jvmToolchain(24)
+	compilerOptions {
+		jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+		freeCompilerArgs.addAll('-opt-in=org.skepsun.kototoro.parsers.InternalParsersApi')
+	}
+}
+ext.cloudstreamCompatibilityApi = apis
+ext.cloudstreamJavaVersion = 24
+apply from: rootProject.file('cloudstream-desktop/cloudstream-host.gradle')
+
+dependencies {
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
+	testImplementation libs.okhttp.mockwebserver
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
+	// The registry initializes the library's Android-facing globals; the pinned API supplies those classes in tests.
+	testRuntimeOnly apis
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	// The d8-built fixture plugin (built only where the Android SDK is found; tests needing it are skipped otherwise).
+	dependsOn 'fixtureCs3'
+	systemProperty 'kototoro.cloudstream.fixture.cs3', cloudstreamFixtureCs3.get().asFile.absolutePath
+}

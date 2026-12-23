@@ -130,7 +130,7 @@ class DesktopSession private constructor(
         stores = { name -> storage.preferences.open("desktop_$name") },
     )
     private val legadoVariables = DesktopLegadoVariableStore(legadoPlatform.store("legado_source_store"))
-    private val legadoRuntime = DesktopLegadoSourceRuntime(
+    private val legadoRuntime = DesktopLegadoRuntime(
         sources = { legadoSourceCache },
         createEngine = { org.skepsun.kototoro.core.javascript.RhinoJavaScriptEngine(legadoPlatform) },
         createExecutor = { desktopLegadoExecutor(jsonClient, it.config, legadoVariables) },

@@ -10,7 +10,7 @@ enum ExtensionArtwork {
 
     /// Blocking file IO: call it off the main thread.
     static func icon(packageName: String) -> Data? {
-        guard let artifact = ExtensionArtifacts.extension(packageName),
+        guard let artifact = ExtensionArtifacts.package(packageName),
               let archive = ZipArchive(url: artifact.url) else { return nil }
         if archive.contains(entry) { return archive.data(entry, limit: maxBytes) }
         return launcherIcon(archive)
@@ -59,6 +59,11 @@ enum ExtensionArtifacts {
 
     static func `extension`(_ packageName: String) -> ExtensionArtifact? { current().extensions[packageName] }
     static func plugin(_ id: String) -> ExtensionArtifact? { current().plugins[id] }
+    /// A converted APK: an extension package, or an IReader extension, which the host keeps with the plugins.
+    static func package(_ packageName: String) -> ExtensionArtifact? {
+        let records = current()
+        return records.extensions[packageName] ?? records.plugins[packageName]
+    }
 
     private static func current() -> Records {
         let data = try? NativeSourceTransport.dataDirectory

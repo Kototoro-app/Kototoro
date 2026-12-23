@@ -64,9 +64,11 @@ dependencyResolutionManagement {
 include(
     ':app', ':parser-api', ':backdrop', ':macrobenchmark', ':reader-core', ':reader-novel', ':core-db', ':core-backup',
     ':core-domain', ':core-net', ':core-source', ':core-library', ':source-host', ':parser-host', ':dex-convert', ':desktop-runtime',
-    ':desktop-player', ':core-ui', ':core-cloudflare', ':cloudstream-shared', ':source-tvbox', ':source-legado', ':core-local',
+    ':desktop-player', ':core-ui', ':core-cloudflare', ':cloudstream-shared', ':source-tvbox', ':source-lnreader', ':source-legado', ':source-legado-host', ':core-local',
     ':community-indexer',
 )
+// IReader extensions on the JVM hosts (iOS embedded JVM).
+include ':source-ireader'
 // Optional desktop compatibility adapter compiles against caller-supplied pinned APIs; no external jars ship by default.
 def withDesktopApp = providers.gradleProperty('withDesktopApp').map { it != 'false' }.getOrElse(false)
 if (withDesktopApp || providers.gradleProperty('withMihonDesktopCompat').map { it != 'false' }.getOrElse(false)) {
@@ -96,6 +98,8 @@ include ':ios-shared'
 if (providers.gradleProperty('withMihonIosCompat').map { it != 'false' }.getOrElse(false)) {
     include ':mihon-ios-compat'
     include ':mihon-ios-shims'
+    // Cloudstream `.cs3` plugins in the same embedded JVM (the Windows host's registry against the Mobile API).
+    include ':cloudstream-ios'
 }
 
 // 使用远程 DanmakuRenderEngine（本地工程 AGP 4.2.2 与当前 Gradle 不兼容）

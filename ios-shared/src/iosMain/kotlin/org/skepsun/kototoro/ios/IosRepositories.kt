@@ -42,14 +42,14 @@ class IosExtension internal constructor(internal val value: ExtensionStoreIndex.
     val isAdult: Boolean get() = value.contentWarning == ExtensionStoreIndex.ContentWarning.NSFW
     val sourceNames: List<String> get() = value.sources.map { it.name }
     /** Keep 64-bit identities as strings across the Swift bridge. Legacy name-only indexes provide no match. */
-    fun sourceKeys(kind: String): List<String> = if (kind in setOf("MIHON", "ANIYOMI", "TSUNDOKU")) {
+    fun sourceKeys(kind: String): List<String> = if (kind in setOf("MIHON", "ANIYOMI", "TSUNDOKU", "IREADER")) {
         value.sources.filter { it.id != 0L }.map { "${kind}_${it.id}" }
     } else emptyList()
     fun catalogSources(kind: String): List<IosCatalogSource> = value.sources.mapNotNull { source ->
         if (source.name.isBlank()) return@mapNotNull null
         val key = when (kind) {
             "JAR" -> source.runtimeKey
-            "MIHON", "ANIYOMI", "TSUNDOKU" -> source.id.takeIf { it != 0L }?.let { "${kind}_$it" }
+            "MIHON", "ANIYOMI", "TSUNDOKU", "IREADER" -> source.id.takeIf { it != 0L }?.let { "${kind}_$it" }
             else -> null
         }
         IosCatalogSource(source.name, source.language, source.homeUrl, key, source.contentType, source.iconUrl)
@@ -61,6 +61,11 @@ class IosRepositoryCatalog internal constructor(
     val url: String, val kind: String, val title: String, val signingKey: String,
     val externalList: String?, val website: String, internal val rows: List<ExtensionStoreIndex.Extension>,
     val resourceBaseUrl: String = url,
+    /**
+     * A Cloudstream `repo.json`'s plugin lists as written (relative to the downloaded `repo.json`), each read with
+     * [IosRepositories.cloudstreamList].
+     */
+    val pluginLists: List<String> = emptyList(),
 ) {
     val extensions: List<IosExtension> get() = rows.map(::IosExtension)
 
@@ -111,6 +116,7 @@ class IosRepositories(private val library: IosLibrary) {
         val detected = if (kind == AUTO) detectRepositoryKind(bytes, protobuf) else null
         // This marker only asks Swift to confirm an import; no video source or child URL is opened here.
         if (detected == "TVBOX") return IosRepositoryCatalog(url, "TVBOX", "", "", null, "", emptyList())
+        if (kind == CLOUDSTREAM || (kind == AUTO && detected == CLOUDSTREAM)) return cloudstream(payload, url)
         val legacy = !protobuf && payload.decodeToString().trimStart().startsWith("[")
         val index = if (legacy) decodeLegacyExtensionIndex(payload, repositoryName(url))
             else decodeExtensionStoreIndex(payload, protobuf)
@@ -149,6 +155,36 @@ class IosRepositories(private val library: IosLibrary) {
         } else catalog.kind
         return IosRepositoryCatalog(norm, resolved, catalog.title, signingKey, null, catalog.website,
             rows, ExtensionRepoUrls.resourceBase(norm))
+    }
+
+    /**
+     * A Cloudstream `repo.json` (its plugin lists still to be read) or plugin list (its plugins), as Windows reads
+     * them ([CloudstreamRepositoryIndex]); the catalog keeps the address it was read from.
+     */
+    private fun cloudstream(payload: ByteArray, url: String): IosRepositoryCatalog {
+        val text = payload.decodeToString()
+        // Swift resolves the lists against the address it actually downloaded; [url] may have lost its file name.
+        val repository = CloudstreamRepositoryIndex.repository(text) { it }
+        val norm = normalizeRepoUrl(url)
+        if (repository != null) {
+            require(repository.pluginLists.isNotEmpty()) { localized("此 Cloudstream 仓库没有插件列表") }
+            return IosRepositoryCatalog(norm, CLOUDSTREAM, repository.name ?: repositoryName(url), "", null, norm,
+                emptyList(), ExtensionRepoUrls.resourceBase(norm), repository.pluginLists)
+        }
+        require(CloudstreamRepositoryIndex.isPluginList(text)) { localized("不是 Cloudstream 仓库或插件列表") }
+        return IosRepositoryCatalog(norm, CLOUDSTREAM, repositoryName(url), "", null, norm,
+            CloudstreamRepositoryIndex.plugins(text) { CloudstreamRepositoryIndex.resolve(url, it) },
+            ExtensionRepoUrls.resourceBase(norm))
+    }
+
+    /** [catalog] with the plugins of one of its plugin lists, read from [url], added. */
+    @Throws(Exception::class)
+    fun cloudstreamList(catalog: IosRepositoryCatalog, bytes: ByteArray, url: String): IosRepositoryCatalog {
+        require(catalog.kind == CLOUDSTREAM)
+        val text = gunzipExtensionStoreBytes(bytes).decodeToString()
+        val rows = CloudstreamRepositoryIndex.plugins(text) { CloudstreamRepositoryIndex.resolve(url, it) }
+        return IosRepositoryCatalog(catalog.url, CLOUDSTREAM, catalog.title, catalog.signingKey, null, catalog.website,
+            (catalog.rows + rows).distinctBy { it.packageName }, catalog.resourceBaseUrl, catalog.pluginLists)
     }
 
     @Throws(Exception::class)
@@ -221,7 +257,8 @@ class IosRepositories(private val library: IosLibrary) {
 
     internal companion object {
         private const val AUTO = "AUTO"
-        private val supported = setOf("MIHON", "ANIYOMI", "TSUNDOKU", "JAR")
+        private const val CLOUDSTREAM = "CLOUDSTREAM"
+        private val supported = setOf("MIHON", "ANIYOMI", "TSUNDOKU", "IREADER", "JAR", CLOUDSTREAM)
 
         internal fun normalizeRepoUrl(url: String): String = ExtensionRepoUrls.repositoryBase(url)
 

@@ -22,6 +22,19 @@ data class SourceHostConfig(
 @Serializable
 data class SourceHostJar(val path: String, val identity: MihonJarIdentity)
 
-/** A plugin JAR another ecosystem host loads; [sha256] is verified before loading when present. */
+/**
+ * A plugin JAR another ecosystem host loads; [sha256] is verified before loading when present. [ecosystem] says which
+ * [SourceHostRuntimePlatform] runtime serves it: "JAR" (parser plugins, the default of older records) or "IREADER";
+ * the presentation fields are what the install read from the extension's manifest.
+ */
 @Serializable
-data class SourceHostPlugin(val path: String, val id: String, val sha256: String? = null, val versionCode: Long = 0)
+data class SourceHostPlugin(
+    val path: String,
+    val id: String,
+    val sha256: String? = null,
+    val versionCode: Long = 0,
+    val ecosystem: String = "JAR",
+    val displayName: String = "",
+    val versionName: String = "",
+    val isAdult: Boolean = false,
+)

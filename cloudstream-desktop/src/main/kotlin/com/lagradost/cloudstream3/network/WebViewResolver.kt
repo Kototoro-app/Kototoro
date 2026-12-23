@@ -24,14 +24,16 @@ import java.util.logging.Level
 import java.util.logging.Logger
 
 /**
- * Cloudstream's WebView resolver on the desktop host: opens the page in the platform browser and reports the first
+ * Cloudstream's WebView resolver on the JVM hosts: opens the page in the platform WebView and reports the first
  * request matching [interceptUrl] (plus those matching [additionalUrls]), as plugins use it to find a stream URL
  * that only the page's scripts compute. Same constructor and members as the official JVM class, which resolves
  * nothing.
  *
- * The desktop browser reports requests but cannot answer them, so unlike Android nothing is replayed through
- * OkHttp ([useOkhttp] is accepted and ignored): the browser loads every request itself. Without a browser (Linux,
- * or a bridge predating request reports) it resolves nothing, as before.
+ * On Windows the desktop browser reports requests but cannot answer them; on iOS `android.webkit.WebView` is
+ * WKWebView (`IosWebKit`) and sees the page's fetch/XHR requests through its `request` bridge. Unlike Android
+ * nothing is replayed through OkHttp ([useOkhttp] is accepted and ignored): the page loads every request itself.
+ * Without a browser (Linux, or a bridge predating request reports) it resolves nothing, as before. The timer
+ * [timeout] ends the wait and the view is always stopped and destroyed, including on timeout.
  */
 class WebViewResolver(
 	val interceptUrl: Regex,

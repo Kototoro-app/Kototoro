@@ -63,6 +63,7 @@ kotlin {
             implementation project(':reader-core')
             implementation project(':reader-novel')
             implementation project(':source-tvbox')
+            implementation project(':source-lnreader')
             implementation project(':core-local')
             // Apple's URL loading system; core-net already pins Ktor and leaves engines to platforms.
             implementation libs.ktor.client.darwin

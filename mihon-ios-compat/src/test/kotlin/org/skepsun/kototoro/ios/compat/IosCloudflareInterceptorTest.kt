@@ -105,6 +105,77 @@ class IosCloudflareInterceptorTest {
     }
 
     @Test
+    fun `IReader browser platform reads the challenge session and renders only with a WebView`() {
+        val client = client(403, "<title>Just a moment...</title>", challenge = true)
+        val request = Request.Builder().url("https://site.test/list?page=2").header("User-Agent", "source UA").build()
+        assertThrows<IOException> { client.newCall(request).execute().close() }
+        val browser = IosIReaderBrowser(client)
+        val session = browser.challengeSession("https://site.test")
+        assertEquals(request.url.toString(), session?.url)
+        assertEquals("source UA", session?.userAgent)
+        assertNull(browser.challengeSession("https://other.test"))
+        assertTrue(browser.userAgent.isNotBlank())
+        assertNull(browser.render("https://site.test", emptyMap(), browser.userAgent, null, 500))
+    }
+
+    @Test
+    fun `IReader browser platform ignores initial about blank until navigation commits`() {
+        val client = client(200, "<html>Books</html>")
+        var evaluates = 0
+        val scripts = mutableListOf<String>()
+        var destroyed = false
+        val browser = IosIReaderBrowser(
+            client = client,
+            isWebKitAvailable = { true },
+            command = { operation, _, payload ->
+                when (operation) {
+                    "create" -> "7"
+                    "evaluate" -> {
+                        val script = payload["script"]?.toString().orEmpty()
+                        scripts += script
+                        evaluates++
+                        // Initial about:blank must be rejected by the script guard and return null.
+                        if (!script.contains("about:blank")) {
+                            """{"html":"<html><head></head><body></body></html>","status":200}"""
+                        } else if (evaluates < 3) {
+                            "null"
+                        } else {
+                            """{"html":"<html><body>Loaded</body></html>","status":201}"""
+                        }
+                    }
+                    "destroy" -> { destroyed = true; "" }
+                    "cookies.list" -> "[]"
+                    else -> ""
+                }
+            },
+        )
+        val rendered = browser.render("https://site.test/page", emptyMap(), "source UA", ".content", 2_000)
+        assertEquals("<html><body>Loaded</body></html>", rendered?.html)
+        assertEquals(201, rendered?.statusCode)
+        assertTrue(evaluates >= 3)
+        assertTrue(destroyed)
+        assertTrue(scripts.all { it.contains("!location.href || location.href === 'about:blank'") })
+
+        // Even the fallback finalScript after timeout must reject about:blank instead of returning empty HTML.
+        val neverCommitted = IosIReaderBrowser(
+            client = client,
+            isWebKitAvailable = { true },
+            command = { operation, _, payload ->
+                when (operation) {
+                    "create" -> "8"
+                    "evaluate" -> {
+                        val script = payload["script"]?.toString().orEmpty()
+                        if (script.contains("about:blank")) "null" else """{"html":"<html></html>","status":200}"""
+                    }
+                    "cookies.list" -> "[]"
+                    else -> ""
+                }
+            },
+        )
+        assertNull(neverCommitted.render("https://site.test/stuck", emptyMap(), "source UA", ".content", 1_000))
+    }
+
+    @Test
     fun `successful page with background Cloudflare script remains readable`() {
         val html = "<html><title>Books</title><script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script></html>"
         client(200, html).newCall(Request.Builder().url("https://site.test/list").build()).execute().use {

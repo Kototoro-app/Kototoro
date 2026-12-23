@@ -11,17 +11,25 @@ import okhttp3.OkHttpClient
 import org.koin.core.KoinApplication
 import org.koin.core.context.GlobalContext
 import org.koin.dsl.module
+import com.typesafe.config.ConfigFactory
+import xyz.nulldev.androidcompat.config.SystemConfigModule
+import xyz.nulldev.ts.config.GlobalConfigManager
+import org.skepsun.kototoro.cloudstream.ios.CloudstreamPluginHost
 import org.skepsun.kototoro.core.source.RoutedSourceRuntime
 import org.skepsun.kototoro.core.source.SourcePreferenceStore
 import org.skepsun.kototoro.parserhost.ParserPluginRegistry
 import org.skepsun.kototoro.parserhost.ParserSourceRuntime
+import org.skepsun.kototoro.source.host.CloudstreamArtifacts
 import org.skepsun.kototoro.source.host.FileSourcePreferenceStore
 import org.skepsun.kototoro.source.host.MihonPreferenceBridge
 import org.skepsun.kototoro.source.host.SourceHostPlugin
+import org.skepsun.kototoro.source.host.SourceHostPluginKey
 import org.skepsun.kototoro.source.host.SourceHostPreferenceUiPlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimePlatform
 import org.skepsun.kototoro.source.host.SourceHostRuntimes
 import org.skepsun.kototoro.source.host.SourceImageStore
+import org.skepsun.kototoro.source.host.combineSourceHostRuntimes
+import org.skepsun.kototoro.source.ireader.IReaderHostRuntimes
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.KoinRegistrar
@@ -35,7 +43,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * iOS platform for the pinned Mobile API: Mihon / Tsundoku / Aniyomi extensions plus kototoro / kotatsu / UMA parser
- * JARs on one network client. Kototoro's native adapter supplies WebKit, ImageIO, CoreText and JavaScriptCore.
+ * JARs, Cloudstream `.cs3` plugins, Legado book sources and IReader extensions on one network client. Kototoro's native adapter supplies WebKit, ImageIO, CoreText and JavaScriptCore.
  */
 class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatform {
     private var application: IosApplication? = null
@@ -51,8 +59,33 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
     private var closed = false
     /** Parser plugins' cached source lists, so start-up does not open plugins whose sources go unused. */
     private var parserCatalogs: Path? = null
+    private var compatibilityRoot: Path? = null
+    /** Cloudstream `.cs3` plugins; one per platform, as the library's provider list is process-wide. */
+    private var cloudstream: CloudstreamPluginHost? = null
+    /** Legado book sources, one per platform: the source list file is shared by every reopened runtime set. */
+    private var legado: IosLegadoSources? = null
 
     override fun initialize(): ClassLoader = error("Persistent preferences are required by the iOS platform")
+
+    /**
+     * `android.os.Build` reads AndroidCompat's system configuration when it initializes; Cloudstream plugins (and
+     * extensions reading `Build.VERSION`) fail without the module. As on Windows: release builds are not debuggable.
+     */
+    private fun registerSystemConfig(root: Path) {
+        if (System.getProperty("suwayomi.tachidesk.config.server.rootDir").isNullOrBlank()) {
+            System.setProperty("suwayomi.tachidesk.config.server.rootDir", root.toString())
+        }
+        // Native-attached threads on the embedded JVM have no context class loader, which Typesafe Config requires.
+        val current = Thread.currentThread()
+        val previous = current.contextClassLoader
+        if (previous == null) current.contextClassLoader = javaClass.classLoader
+        try {
+            if (SystemConfigModule::class.java in GlobalConfigManager.loadedModules) return
+            GlobalConfigManager.registerModule(SystemConfigModule { ConfigFactory.parseString("isDebuggable = false") })
+        } finally {
+            if (previous == null) current.contextClassLoader = previous
+        }
+    }
 
     @Synchronized
     override fun initialize(preferences: SourcePreferenceStore): ClassLoader {
@@ -64,6 +97,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         }
         val root = (preferences as? FileSourcePreferenceStore)?.directory?.parent?.resolve("compat")
             ?: error("File-backed preferences are required by the iOS platform")
+        registerSystemConfig(root)
         val ready = CountDownLatch(1)
         val startupFailure = AtomicReference<Throwable>()
         val main = Thread({
@@ -86,6 +120,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         }).also { this.preferences = it }
         val app = IosApplication(root, bridge).also { application = it }
         parserCatalogs = root.resolve("parser-catalogs")
+        compatibilityRoot = root
         val koin = KoinApplication.init().also { container = it }
         koin.modules(createAppModule(app), module { single<Context> { app } })
         GlobalContext.startKoin(koin)
@@ -124,42 +159,92 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         preferences: SourcePreferenceStore?,
     ): SourceHostRuntimes {
         check(!closed)
+        val nonIReaderPlugins = plugins.filterNot(IReaderHostRuntimes::accepts)
         val parsers = IosParserPlatform(
             requireNotNull(client) { "Initialize the platform before opening plugin runtimes" },
             requireNotNull(preferences) { "Parser plugins need persistent preferences" },
         )
+        val (cloudstreamPlugins, parserPlugins) = nonIReaderPlugins.partition(CloudstreamArtifacts::isCloudstream)
         val registry = ParserPluginRegistry(parsers, catalogDirectory = parserCatalogs)
-        try {
-            for (plugin in plugins) {
+        val cloudstream = try {
+            for (plugin in parserPlugins) {
                 val start = System.nanoTime()
                 registry.load(Path.of(plugin.path), plugin.id, plugin.sha256)
                 System.err.println("[source-host] plugin ${plugin.id}: ${(System.nanoTime() - start) / 1_000_000} ms")
             }
+            // One broken Cloudstream plugin must not take the other sources down with it.
+            cloudstreamHost(images).also { it.update(cloudstreamPlugins, tolerant = true) }
         } catch (failure: Throwable) {
             try { registry.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
             throw failure
         }
         val runtime = ParserSourceRuntime(registry, parsers, images,
             ebookAssets = (images as? org.skepsun.kototoro.source.host.FileSourceImageStore)?.directory)
-        return SourceHostRuntimes(
-            routes = listOf(RoutedSourceRuntime.Route(registry::owns, runtime)),
-            titles = { registry.sources().associate { it.source.name to it.title } },
-            sources = { registry.installed().associate { plugin -> plugin.id to plugin.sources.map { it.source } } },
+        val books = legado ?: (preferences as? FileSourcePreferenceStore)?.let { store ->
+            IosLegadoSources(parsers.httpClient, store.directory.parent, store, { parsers.defaultUserAgent }, application)
+        }?.also { legado = it }
+        val parserRuntimes = SourceHostRuntimes(
+            routes = listOfNotNull(RoutedSourceRuntime.Route(registry::owns, runtime), cloudstream.route, books?.route),
+            titles = {
+                registry.sources().associate { it.source.name to it.title } +
+                    cloudstream.titles() +
+                    books?.titles().orEmpty()
+            },
+            sources = {
+                // The parser registry only loads plain parser JARs; Cloudstream keys its own plugins.
+                registry.installed().associate { plugin ->
+                    SourceHostPluginKey("JAR", plugin.id) to plugin.sources.map { it.source }
+                } +
+                    cloudstream.sources()
+            },
             activeSourceOwners = { registry.sources().associate { it.source.name to it.pluginId } },
-            update = { next, publish -> updatePlugins(registry, next, publish) },
+            update = { next, publish -> updatePlugins(registry, cloudstream, next, publish) },
             owner = registry,
         )
+        // IReader extensions share the client (cookies, Cloudflare, URLSession transport) with every other ecosystem.
+        val ireader = try {
+            IReaderHostRuntimes.open(plugins.filter(IReaderHostRuntimes::accepts), requireNotNull(client), preferences,
+                parserCatalogs?.resolveSibling("ireader-catalogs"), browser = IosIReaderBrowser(requireNotNull(client)))
+        } catch (failure: Throwable) {
+            try { parserRuntimes.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+            throw failure
+        }
+        return combineSourceHostRuntimes(plugins, listOf(
+            { plugin: SourceHostPlugin -> !IReaderHostRuntimes.accepts(plugin) } to parserRuntimes,
+            IReaderHostRuntimes::accepts to ireader,
+        ))
     }
+
+    /** Created with the first runtimes; its Cloudstream registry only once a `.cs3` plugin loads. */
+    private fun cloudstreamHost(images: SourceImageStore?): CloudstreamPluginHost = cloudstream
+        ?: CloudstreamPluginHost(
+            requireNotNull(compatibilityRoot).resolve("cloudstream"), requireNotNull(application),
+            requireNotNull(client), images,
+        ) { url ->
+            client?.interceptors?.filterIsInstance<CloudflareInterceptor>()?.firstOrNull()?.session(url)
+        }.also { cloudstream = it }
 
     /**
      * One install or uninstall at a time: the changed plugin is built and validated before [publish] persists the
      * record, then swapped in; the other loaded plugins are untouched. Anything larger reopens all runtimes.
      */
-    private fun updatePlugins(registry: ParserPluginRegistry, next: List<SourceHostPlugin>, publish: () -> Unit): Boolean {
+    private fun updatePlugins(
+        registry: ParserPluginRegistry,
+        cloudstream: CloudstreamPluginHost,
+        plugins: List<SourceHostPlugin>,
+        publish: () -> Unit,
+    ): Boolean {
+        val (cloudstreamPlugins, next) = plugins.partition(CloudstreamArtifacts::isCloudstream)
         val loaded = registry.installed().associateBy { it.id }
         val wanted = next.associateBy { it.id }
         val removed = loaded.keys - wanted.keys
         val changed = next.filter { loaded[it.id]?.metadata?.sha256 != it.sha256 }
+        if (cloudstream.differs(cloudstreamPlugins)) {
+            // A Cloudstream install or removal changes only that registry; together with parser changes, reopen.
+            if (changed.isNotEmpty() || removed.isNotEmpty()) return false
+            cloudstream.update(cloudstreamPlugins, publish = publish)
+            return true
+        }
         when {
             changed.size == 1 && removed.isEmpty() -> {
                 val plugin = changed.single()
@@ -188,6 +273,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
             }
         }
         org.skepsun.kototoro.source.host.HostDomainRewrites.installed = false
+        cloudstream?.let { release { it.close() } }
         client?.let {
             release { it.dispatcher.cancelAll() }
             release { it.connectionPool.evictAll() }
@@ -209,7 +295,7 @@ class MihonIosPlatform : SourceHostPreferenceUiPlatform, SourceHostRuntimePlatfo
         if (looper.get() != null && Looper.getMainLooper() === looper.get()) {
             release { Looper.clearMainLooperForTest() }
         }
-        application = null; preferences = null; client = null; container = null; thread = null
+        application = null; preferences = null; client = null; container = null; thread = null; cloudstream = null; legado = null
         if (ownsClaim) {
             synchronized(processOwner) {
                 claimed = false

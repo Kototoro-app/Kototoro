@@ -235,7 +235,10 @@ class SourceHostSessionTest {
                 preferences: SourcePreferenceStore?): SourceHostRuntimes {
                 opens++
                 return SourceHostRuntimes(emptyList(),
-                    sources = { mapOf("fixture.plugin" to listOf(SourceRef("PLUGIN_JA", "ja", "MANGA"), SourceRef("PLUGIN_ALL", "", "MANGA"))) },
+                    sources = {
+                        mapOf(SourceHostPluginKey("JAR", "fixture.plugin") to
+                            listOf(SourceRef("PLUGIN_JA", "ja", "MANGA"), SourceRef("PLUGIN_ALL", "", "MANGA")))
+                    },
                     update = { next, publish -> publish(); updates += next.map { it.sha256.orEmpty() }; true }) {}
             }
         }
@@ -265,6 +268,180 @@ class SourceHostSessionTest {
             assertEquals(listOf(listOf(first), listOf(second)), updates)
             // Only the artifact the install record references stays on disk.
             assertEquals(listOf("$second.jar"), java.nio.file.Files.list(extensions).use { it.map { f -> f.fileName.toString() }.toList() })
+        } finally { session.close() }
+    }
+
+    @Test
+    fun `cloudstream archives install as cs3 plugins listed under their own ecosystem`() = runBlocking {
+        val fixture = RuntimeJarFixture(directory)
+        val loader = fixture.jars.compatibilityLoader()
+        val updates = mutableListOf<List<String>>()
+        val platform = object : SourceHostRuntimePlatform {
+            override fun initialize(): ClassLoader = loader
+            override fun close() = loader.close()
+            override fun openRuntimes(plugins: List<SourceHostPlugin>, images: SourceImageStore?,
+                preferences: SourcePreferenceStore?): SourceHostRuntimes = SourceHostRuntimes(emptyList(),
+                update = { next, publish -> publish(); updates += next.map { it.path.substringAfterLast('.') }; true }) {}
+        }
+        val session = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform)
+        try {
+            val incoming = java.nio.file.Files.createDirectories(directory.resolve("incoming"))
+            val archive = incoming.resolve("FixtureRepo.cs3")
+            java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("classes.dex")); zip.write(byteArrayOf(1)); zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+                zip.write("""{"pluginClassName":"fixture.Plugin","name":"FixtureRepo","version":2}""".toByteArray())
+                zip.closeEntry()
+            }
+            val sha = SourceHostManagement.hash(archive)
+            suspend fun manage(request: HostManagementRequest) = SourceProtocolJson.decodeFromString<HostManagementResult>(
+                session.exchange(SourceProtocolJson.encodeToString(request)))
+            // A file picked without a catalog row is recognised by its manifest.
+            manage(HostManagementRequest(1, "install", archive.toString(), sha, "FixtureRepo", 2, ""))
+            val listed = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.single()
+            assertEquals("CLOUDSTREAM", listed.ecosystem)
+            assertEquals("FixtureRepo", listed.packageName)
+            assertEquals(listOf(listOf("cs3")), updates)
+            val extensions = directory.resolve("extensions")
+            assertEquals(listOf("$sha.cs3"), java.nio.file.Files.list(extensions).use { it.map { f -> f.fileName.toString() }.toList() })
+            // A parser JAR is not a Cloudstream plugin.
+            val jar = incoming.resolve("plugin.jar")
+            java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(jar)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("plugin.txt")); zip.write(1); zip.closeEntry()
+            }
+            val rejected = runCatching {
+                session.exchange(SourceProtocolJson.encodeToString(HostManagementRequest(
+                    1, "install", jar.toString(), SourceHostManagement.hash(jar), "Other", 1, "CLOUDSTREAM")))
+            }.exceptionOrNull()
+            assertTrue(rejected is IllegalArgumentException)
+            assertEquals(listOf("FixtureRepo"),
+                manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.map { it.packageName })
+            manage(HostManagementRequest(1, "uninstall", "", "", "FixtureRepo", 0, "CLOUDSTREAM"))
+            assertTrue(manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.isEmpty())
+            assertEquals(emptyList<String>(), java.nio.file.Files.list(extensions).use { it.map { f -> f.fileName.toString() }.toList() })
+        } finally { session.close() }
+    }
+
+    @Test
+    fun `plugins of different ecosystems with the same id are installed replaced and removed apart`() = runBlocking {
+        val fixture = RuntimeJarFixture(directory)
+        val updates = mutableListOf<List<String>>()
+        fun platform(): SourceHostRuntimePlatform {
+            val loader = fixture.jars.compatibilityLoader()
+            return object : SourceHostRuntimePlatform {
+                override fun initialize(): ClassLoader = loader
+                override fun close() = loader.close()
+                override fun openRuntimes(plugins: List<SourceHostPlugin>, images: SourceImageStore?,
+                    preferences: SourcePreferenceStore?): SourceHostRuntimes = SourceHostRuntimes(emptyList(),
+                    // Each ecosystem's runtime reports the sources of its own plugin under the shared ID.
+                    sources = {
+                        mapOf(
+                            SourceHostPluginKey("CLOUDSTREAM", "Shared") to listOf(SourceRef("CLOUDSTREAM_SHARED", "en", "VIDEO")),
+                            SourceHostPluginKey("JAR", "Shared") to listOf(SourceRef("PARSER_SHARED", "ja", "MANGA")),
+                        )
+                    },
+                    update = { next, publish -> publish(); updates += next.map { it.path.substringAfterLast('.') }; true }) {}
+            }
+        }
+        val session = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform())
+        try {
+            val incoming = java.nio.file.Files.createDirectories(directory.resolve("incoming"))
+            suspend fun manage(request: HostManagementRequest) = SourceProtocolJson.decodeFromString<HostManagementResult>(
+                session.exchange(SourceProtocolJson.encodeToString(request)))
+            suspend fun listed() = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed
+                .map { it.ecosystem to it.packageName }.toSet()
+            suspend fun installCloudstream() {
+                val archive = incoming.resolve("Shared.cs3")
+                java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("classes.dex")); zip.write(byteArrayOf(1)); zip.closeEntry()
+                    zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+                    zip.write("""{"pluginClassName":"fixture.Plugin","name":"Shared","version":1}""".toByteArray())
+                    zip.closeEntry()
+                }
+                manage(HostManagementRequest(1, "install", archive.toString(), SourceHostManagement.hash(archive), "Shared", 1,
+                    "CLOUDSTREAM"))
+            }
+            suspend fun installJar(content: String) {
+                val archive = incoming.resolve("shared.jar")
+                java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("plugin.txt")); zip.write(content.toByteArray()); zip.closeEntry()
+                }
+                manage(HostManagementRequest(1, "install", archive.toString(), SourceHostManagement.hash(archive), "Shared", 1, "JAR"))
+            }
+            installCloudstream()
+            installJar("one")
+            // The parser JAR joins the Cloudstream plugin of the same name instead of replacing it.
+            assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), listed())
+            assertEquals(listOf("cs3", "jar"), updates.last().sorted())
+            // Each lists the sources (and so the switches) of its own ecosystem, not the other plugin's.
+            val bySystem = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed
+                .filter { it.packageName == "Shared" }.associate { it.ecosystem to it.sourceIds }
+            assertEquals(mapOf("CLOUDSTREAM" to listOf("CLOUDSTREAM_SHARED"), "JAR" to listOf("PARSER_SHARED")), bySystem)
+            // Updating one replaces only that one.
+            installJar("two")
+            assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), listed())
+            assertEquals(listOf("cs3", "jar"), updates.last().sorted())
+            // Removing the Cloudstream plugin leaves the parser JAR.
+            manage(HostManagementRequest(1, "uninstall", "", "", "Shared", 0, "CLOUDSTREAM"))
+            assertEquals(setOf("JAR" to "Shared"), listed())
+            assertEquals(listOf("jar"), updates.last())
+            // After a restart the record still tells them apart.
+            installCloudstream()
+            session.close()
+            val reopened = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform())
+            try {
+                val after = SourceProtocolJson.decodeFromString<HostManagementResult>(reopened.exchange(
+                    SourceProtocolJson.encodeToString(HostManagementRequest(1, "list", "", "", "", 0, "")))).installed
+                assertEquals(setOf("CLOUDSTREAM" to "Shared", "JAR" to "Shared"), after.map { it.ecosystem to it.packageName }.toSet())
+            } finally { reopened.close() }
+        } finally { session.close() }
+    }
+
+    @Test
+    fun `local AUTO install accepts IReader jar whose filename differs from its manifest package`() = runBlocking {
+        val fixture = RuntimeJarFixture(directory)
+        val loader = fixture.jars.compatibilityLoader()
+        val platform = object : SourceHostRuntimePlatform {
+            override fun initialize(): ClassLoader = loader
+            override fun close() = loader.close()
+            override fun openRuntimes(plugins: List<SourceHostPlugin>, images: SourceImageStore?,
+                preferences: SourcePreferenceStore?): SourceHostRuntimes = SourceHostRuntimes(emptyList(),
+                update = { _, publish -> publish(); true }) {}
+        }
+        val session = SourceHostSession.open(SourceHostConfig("fixture"), directory, platform)
+        try {
+            val incoming = java.nio.file.Files.createDirectories(directory.resolve("incoming"))
+            val archive = incoming.resolve("downloaded-novel-v2.jar")
+            val manifest = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                    package="ireader.fixture.novel" android:versionCode="4" android:versionName="2.1">
+                    <uses-feature android:name="ireader" />
+                    <application android:label="IReader: Fixture Novel">
+                        <meta-data android:name="source.class" android:value=".FixtureNovel" />
+                    </application>
+                </manifest>
+            """.trimIndent()
+            java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(archive)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("AndroidManifest.xml"))
+                zip.write(manifest.toByteArray())
+                zip.closeEntry()
+            }
+            val sha = SourceHostManagement.hash(archive)
+            suspend fun manage(request: HostManagementRequest) = SourceProtocolJson.decodeFromString<HostManagementResult>(
+                session.exchange(SourceProtocolJson.encodeToString(request)))
+            // Empty ecosystem becomes AUTO; local file import sends the filename as packageName.
+            manage(HostManagementRequest(1, "install", archive.toString(), sha, "downloaded-novel-v2", 1, ""))
+            val installed = manage(HostManagementRequest(1, "list", "", "", "", 0, "")).installed.single()
+            assertEquals("IREADER", installed.ecosystem)
+            assertEquals("ireader.fixture.novel", installed.packageName)
+            assertEquals("Fixture Novel", installed.displayName)
+            // Explicit IREADER install still rejects a mismatched packageName.
+            val rejected = runCatching {
+                session.exchange(SourceProtocolJson.encodeToString(HostManagementRequest(
+                    1, "install", archive.toString(), sha, "wrong.package", 1, "IREADER")))
+            }.exceptionOrNull()
+            assertTrue(rejected is IllegalArgumentException)
         } finally { session.close() }
     }
 

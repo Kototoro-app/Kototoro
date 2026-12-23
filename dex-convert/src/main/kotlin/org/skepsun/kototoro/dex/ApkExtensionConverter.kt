@@ -38,6 +38,9 @@ object ApkExtensionConverter {
 
     /** Resource-reference labels cannot be resolved; fall back to the extension's own display name, then its package. */
     private fun ApkManifest.withLabel(): ApkManifest = if (!label.isNullOrBlank()) this else copy(
-        label = metaData["tachiyomix.name"]?.takeIf(String::isNotBlank) ?: packageName.substringAfterLast('.'),
+        label = metaData["tachiyomix.name"]?.takeIf(String::isNotBlank) ?: if (isIReaderExtension) {
+            // IReader packages end in the language ("ireader.allnovelfull.en"); the site is the segment before it.
+            packageName.split('.').let { it.getOrNull(it.size - 2) ?: it.last() }
+        } else packageName.substringAfterLast('.'),
     )
 }

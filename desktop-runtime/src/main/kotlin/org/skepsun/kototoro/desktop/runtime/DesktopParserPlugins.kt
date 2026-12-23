@@ -71,8 +71,7 @@ object DesktopExtensionFiles {
 
     /** A Cloudstream plugin's id: the repository's `internalName`, or the file name without extension. */
     fun cloudstreamPluginId(fileName: String): String =
-        fileName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "-").trim('-', '.', '_')
-            .ifEmpty { "cloudstream-plugin" }.take(128)
+        org.skepsun.kototoro.extensions.repo.CloudstreamRepositoryIndex.pluginId(fileName)
 
     /**
      * Plugin ids come from the file name, without version or packaging suffixes, so that

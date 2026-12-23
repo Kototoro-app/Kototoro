@@ -536,6 +536,10 @@ dependencies {
 	implementation project(':cloudstream-shared')
 	// Portable source protocol; the Android adapter reuses the existing repository factory.
 	implementation project(':core-source')
+	implementation(project(':source-lnreader')) {
+		// Android already carries IReader's ksoup fork, which owns the same com.fleeksoft.ksoup packages and manifest namespace.
+		exclude group: 'com.fleeksoft.ksoup'
+	}
 	implementation project(':source-legado')
 	implementation project(':core-local')
 	// Reader semantics (scenes, geometry, planner contract) — pure JVM module extracted per

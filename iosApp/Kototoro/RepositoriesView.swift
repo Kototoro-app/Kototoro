@@ -41,6 +41,7 @@ struct RepositoriesView: View {
     @State private var addingKind: String?
     @State private var incomingReview: RepositoryImportResult?
     @State private var importingFile = false
+    @State private var importingLegado = false
     @State private var stagedImport: RepositoryImportResult?
     @State private var installOffer: RepositoryImportResult?
     @State private var incomingHandled = false
@@ -51,6 +52,7 @@ struct RepositoriesView: View {
     @AppStorage("extensions.filter.scope") private var scope = ExtensionScope.all
     @AppStorage("sources.showAdult") private var showAdult = false
     @State private var removingSite: IosSource?
+    @State private var showingLNReader = false
     let incoming: String?
     /// Opens the add sheet with this repository kind preselected (the browse tab's "add site" entry uses TVBOX).
     let addKind: String?
@@ -113,6 +115,7 @@ struct RepositoriesView: View {
             } message: { repository in
                 Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
             }
+            .navigationDestination(isPresented: $showingLNReader) { LNReaderPluginsView(sources: sources) }
             .confirmationDialog("删除站点？", isPresented: Binding(get: { removingSite != nil },
                                                               set: { if !$0 { removingSite = nil } }),
                                 titleVisibility: .visible, presenting: removingSite) { site in
@@ -199,9 +202,11 @@ struct RepositoriesView: View {
         .sheet(item: $selection) { selected in
             ExtensionDetailsView(model: model, extensionID: selected.id, preferredRuntimeKey: selected.runtimeKey)
         }
+        .sheet(isPresented: $importingLegado) { LegadoImportView() }
         .fileImporter(isPresented: $importingFile,
                       allowedContentTypes: [UTType(filenameExtension: "apk") ?? .data,
-                                            UTType(filenameExtension: "jar") ?? .archive, .archive, .data]) { result in
+                                            UTType(filenameExtension: "jar") ?? .archive,
+                                            UTType(filenameExtension: "cs3") ?? .archive, .archive, .data]) { result in
             switch result {
             case .success(let url):
                 showResult()
@@ -297,6 +302,12 @@ struct RepositoriesView: View {
             Button("从文件安装扩展…", systemImage: "doc.badge.plus") { importingFile = true }
                 .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
                 .accessibilityIdentifier("repository.importFile")
+            if sources.legadoSources != nil {
+                Button("导入阅读（Legado）书源…", systemImage: "books.vertical") { importingLegado = true }
+                    .accessibilityIdentifier("repository.importLegado")
+            }
+            Button("LNReader 小说插件…", systemImage: "books.vertical") { showingLNReader = true }
+                .accessibilityIdentifier("repository.lnreader")
             Link(destination: URL(string: "https://skepsun.github.io/kototoro-repo-hub/")!) {
                 Label("在 Repo Hub 查找仓库", systemImage: "safari")
             }
@@ -544,6 +555,7 @@ struct RepositoriesView: View {
         let wantedCodes = Set(languages.map { SourceLanguage.code(of: $0) })
         let multilingual = String(localized: "多语言")
         let sites = String(localized: "苹果 CMS / TVBox 站点")
+        let books = String(localized: "阅读（Legado）书源")
         // The package's type, language and adult filters. The search is matched against its name below: its source
         // names would open a whole package of hundreds of sources for one of them.
         let rowFilter = ExtensionFilter(ecosystem: ecosystem, languages: languages, scope: .all, showAdult: showAdult)
@@ -562,7 +574,10 @@ struct RepositoriesView: View {
             let row = installed[key]
             let first = all[0]
             let title = key == "TVBOX" ? sites : row?.title ?? (first.group.isEmpty
-                ? ExtensionEcosystem(rawValue: first.ecosystem)?.title ?? first.ecosystem : first.group)
+                ? (first.ecosystem == "LEGADO" ? books
+                    : ExtensionEcosystem(rawValue: first.ecosystem)?.title
+                        ?? SourcesModel.ecosystems.first { $0.id == first.ecosystem }?.title ?? first.ecosystem)
+                : first.group)
             // A search naming the extension shows all of its sources.
             let named = names(title, row)
             let members = all.filter { source in
@@ -828,15 +843,19 @@ struct RepositoriesView: View {
         let sites = sources.videoSourceList.filter {
             query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query)
         }
-        if model.saved.isEmpty && sources.videoSourceList.isEmpty {
+        let books = sources.extensionSourceList.filter {
+            $0.ecosystem == "LEGADO" && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query))
+        }
+        if model.saved.isEmpty && sources.videoSourceList.isEmpty && books.isEmpty {
             ContentUnavailableView {
                 Label("尚未添加仓库", systemImage: "shippingbox")
             } description: { Text("添加仓库地址，或使用 Repo Hub 中的添加链接。")
             } actions: { Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent) }
                 .listRowBackground(Color.clear)
-        } else if repositories.isEmpty && sites.isEmpty {
+        } else if repositories.isEmpty && sites.isEmpty && books.isEmpty {
             ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
         }
+        if !books.isEmpty { LegadoSourcesSection(books: books) { importingLegado = true } }
         if !repositories.isEmpty { Section("扩展仓库 · \(repositories.count)") {
             ForEach(repositories, id: \.identity) { repository in
                 NavigationLink {
@@ -924,6 +943,8 @@ private struct ExtensionIcon: View {
         case .mihon: .blue
         case .aniyomi: .purple
         case .tsundoku: .orange
+        case .cloudstream: .pink
+        case .ireader: .brown
         case .jar, nil: .teal
         }
     }
@@ -1509,11 +1530,10 @@ private struct ExtensionDetailsView: View {
                         }
                     }
                     if model.busy || model.error != nil || model.status != nil { Section { RepositoryStatusView(model: model) } }
-                    let ids = Set(row.installed?.sourceIds ?? [])
+                    let provides = row.installed?.providedSourceMatcher()
                     let restrictToPublicSites = preferredRuntimeKey != nil && !showAdult
                     let provided = sources.sources.filter {
-                        ids.contains($0.name) && $0.group == row.packageName &&
-                            (!restrictToPublicSites || !$0.isAdult)
+                        provides?($0.name, $0.ecosystem, $0.group) == true && (!restrictToPublicSites || !$0.isAdult)
                     }
                     let sourceNames = if restrictToPublicSites, let package = row.available {
                         package.sites.filter { !MarketSiteSafety.isAdult($0, in: package, packageWarning: row.isAdult) }

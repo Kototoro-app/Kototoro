@@ -19,6 +19,7 @@ import com.lagradost.cloudstream3.newMovieSearchResponse
 import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
+import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.DataStoreHelper
@@ -99,5 +100,15 @@ class FixtureProvider : MainAPI() {
             )
         })
         return true
+    }
+}
+
+/**
+ * The same provider from a plain `BasePlugin`, which needs no Android context: host tests that run without the
+ * compatibility runtime load this one (the fixture archive's manifest names it instead of [FixturePlugin]).
+ */
+class BareFixturePlugin : BasePlugin() {
+    override fun load() {
+        registerMainAPI(FixtureProvider())
     }
 }

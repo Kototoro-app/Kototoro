@@ -92,7 +92,9 @@ class IosFilterPanel internal constructor(
     val controls: List<IosFilterControl> = dynamic?.nodes.orEmpty().map { IosFilterControl(it, null) }
     val isDynamic: Boolean get() = controls.isNotEmpty()
     val groups: List<IosFilterGroup> = options.effectiveTagGroups.map { group ->
-        IosFilterGroup(group.title, group.tags.map(::IosSourceTag), group.isExclusive)
+        // Legado's discovery categories come from the embedded JVM untitled; name them in the app's language.
+        val title = group.title.ifEmpty { if (ecosystemOf(descriptor.source.name) == "LEGADO") localized("分类") else "" }
+        IosFilterGroup(title, group.tags.map(::IosSourceTag), group.isExclusive)
     }
     private val controlsById = controls.flatMap { it.flatten() }.associateBy { it.id }
     private val allQuickTags: List<IosSourceTag> = run {

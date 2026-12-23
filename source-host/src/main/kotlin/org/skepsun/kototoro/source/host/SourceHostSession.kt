@@ -99,7 +99,9 @@ class SourceHostSession private constructor(
                 val installedPlugins = installed.plugins.map {
                     it.copy(path = SourceHostManagement.resolveInstalledPath(configurationDirectory, it.path).toString())
                 }
-                val plugins = seedPlugins.filterNot { seed -> installedPlugins.any { it.id == seed.id } } + installedPlugins
+                val plugins = seedPlugins.filterNot { seed ->
+                    installedPlugins.any { SourceHostManagement.pluginKey(it) == SourceHostManagement.pluginKey(seed) }
+                } + installedPlugins
                 if (plugins.isNotEmpty()) {
                     require(platform is SourceHostRuntimePlatform) { "Platform does not support plugin runtimes" }
                 }

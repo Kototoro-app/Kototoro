@@ -644,6 +644,46 @@ class IosProductTest {
     }
 
     @Test
+    fun cloudstreamRepositoryListsPluginsFromItsPluginLists() = runBlocking {
+        withDatabase { path ->
+            val library = IosLibrary(path)
+            try {
+                val repositories = IosRepositories(library)
+                val repoJson = """{"name":"Fixture CS","manifestVersion":1,"pluginLists":["plugins.json"]}"""
+                val url = "https://fixture.invalid/builds/repo.json"
+                // Automatic detection and the explicit kind read the same repo.json.
+                for (kind in listOf("AUTO", "CLOUDSTREAM")) {
+                    val header = repositories.decode(repoJson.encodeToByteArray(), false, url, kind)
+                    assertEquals("CLOUDSTREAM", header.kind)
+                    assertEquals("Fixture CS", header.title)
+                    assertEquals(listOf("plugins.json"), header.pluginLists)
+                    assertTrue(header.extensions.isEmpty())
+                }
+                val header = repositories.decode(repoJson.encodeToByteArray(), false, url, "CLOUDSTREAM")
+                val list = """[{"url":"FixtureRepo.cs3","status":1,"version":2,"name":"FixtureRepo",
+                    "internalName":"FixtureRepo","language":"zh","tvTypes":["TvSeries"]},
+                    {"url":"Gone.cs3","status":0,"version":1,"name":"Gone","internalName":"Gone"}]"""
+                val catalog = repositories.cloudstreamList(header, list.encodeToByteArray(),
+                    "https://fixture.invalid/builds/plugins.json")
+                val plugin = catalog.extensions.single()
+                assertEquals("FixtureRepo", plugin.id)
+                assertEquals(2L, plugin.versionCode)
+                assertEquals("https://fixture.invalid/builds/FixtureRepo.cs3", plugin.url)
+                assertEquals(plugin.url, catalog.resolve(plugin.url))
+                repositories.save(catalog, IosRepositories.sha256Hex(catalog.url))
+                assertEquals(listOf("CLOUDSTREAM"), repositories.saved().map { it.kind })
+                assertEquals("https://fixture.invalid/builds", repositories.saved().single().url)
+
+                // A plugin list given directly is a catalog of its own.
+                val direct = repositories.decode(list.encodeToByteArray(), false,
+                    "https://fixture.invalid/builds/plugins.json", "AUTO")
+                assertEquals("CLOUDSTREAM", direct.kind)
+                assertEquals(listOf("FixtureRepo"), direct.extensions.map { it.id })
+            } finally { library.close() }
+        }
+    }
+
+    @Test
     fun legacyRepositoryRefreshCanUpgradeUrlIdentityToSigningFingerprint() = runBlocking {
         withDatabase { path ->
             val library = IosLibrary(path)

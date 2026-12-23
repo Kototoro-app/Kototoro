@@ -146,6 +146,10 @@ final class SourcesModel {
     }
     @ObservationIgnored nonisolated(unsafe) private var ownedRuntime: IosSources?
     @ObservationIgnored private var videoSources: IosVideoSources?
+    /// Legado (阅读) book sources: stored in the shared table, run by the embedded JVM (see `LegadoImportView`).
+    @ObservationIgnored private(set) var legadoSources: IosLegadoSources?
+    /// LNReader JS plugins, run on JavaScriptCore without the embedded JVM.
+    @ObservationIgnored private(set) var lnReaderPlugins: IosLNReaderPlugins?
     @ObservationIgnored private var library: IosLibrary?
     private let appVersion = max(
         1, Int32(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1") ?? 1
@@ -164,9 +168,13 @@ final class SourcesModel {
         ("LOCAL", String(localized: "本地作品"), "folder"),
         ("MIHON", String(localized: "Mihon 漫画"), "book.closed"),
         ("TSUNDOKU", String(localized: "Tsundoku 小说"), "text.book.closed"),
+        ("IREADER", String(localized: "IReader 小说"), "books.vertical"),
         ("ANIYOMI", String(localized: "Aniyomi 动漫"), "play.rectangle"),
         ("JAR", String(localized: "解析器插件（kototoro / kotatsu / UMA）"), "shippingbox"),
+        ("CLOUDSTREAM", String(localized: "Cloudstream 影视"), "film.stack"),
         ("TVBOX", String(localized: "苹果 CMS / TVBox 影视"), "play.tv"),
+        ("LEGADO", String(localized: "阅读（Legado）书源"), "books.vertical"),
+        ("LNREADER", String(localized: "LNReader 小说插件"), "books.vertical"),
     ]
 
     struct BrowseInventory {
@@ -368,6 +376,7 @@ final class SourcesModel {
         let pool = switch ecosystem {
         case "TVBOX": videoSourceList
         case "LOCAL": sources.filter { $0.kind == "local" }
+        case "LNREADER": sources.filter { $0.kind == "lnreader" }
         default: extensionSourceList.filter { $0.ecosystem == ecosystem }
         }
         return pool.filter { source in
@@ -384,12 +393,20 @@ final class SourcesModel {
         self.library = library
         let store = IosVideoSources(library: library)
         videoSources = store
+        let plugins = IosLNReaderPlugins(library: library, webRenderer: LNReaderWebRenderer.shared)
+        lnReaderPlugins = plugins
         // Imported files live next to the reader's picture store, so local pages use the same `<sha256>.img` files.
         let data = try? NativeSourceTransport.dataDirectory
+        // The embedded JVM reads the book sources from this file beside its preferences.
+        if NativeSourceTransport.isAvailable {
+            legadoSources = IosLegadoSources(library: library,
+                                             mirrorPath: data?.appendingPathComponent("legado/sources.json").path)
+        }
         runtime = IosSources(transport: NativeSourceTransport.isAvailable ? NativeSourceTransport() : nil,
                              videoSources: store,
                              localDirectory: data?.appendingPathComponent("local", isDirectory: true).path,
-                             imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path)
+                             imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path,
+                             lnReaderPlugins: plugins)
         ownedRuntime = runtime
     }
 
@@ -401,12 +418,39 @@ final class SourcesModel {
         return catalogRevision > 0 ? runtime : nil
     }
 
+    @ObservationIgnored private var reloadPending = false
+    @ObservationIgnored private var activeLoadTask: Task<Void, Never>?
+
     func load() async {
-        guard let runtime, !isLoading else { return }
-        isLoading = true
+        guard runtime != nil else { return }
+        if let activeLoadTask {
+            // An import or delete may finish while startup is still loading; wait and run once more so its rows appear.
+            reloadPending = true
+            await activeLoadTask.value
+            return
+        }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.isLoading = true
+            defer {
+                self.isLoading = false
+                self.activeLoadTask = nil
+            }
+            repeat {
+                self.reloadPending = false
+                await self.performLoad()
+            } while self.reloadPending
+        }
+        activeLoadTask = task
+        await task.value
+    }
+
+    private func performLoad() async {
+        guard let runtime else { return }
         error = nil
-        defer { isLoading = false }
         do {
+            // Book sources restored from a backup or synced in reach the JVM before it lists its sources.
+            try? await legadoSources?.publish()
             let catalog = try await runtime.catalog()
             var rows = try await library?.sourceSettings() ?? []
             if let library {
@@ -428,6 +472,8 @@ final class SourcesModel {
             catalogRevision += 1
             library?.updateSources(sources: catalog.sources)
             extensionError = catalog.extensionError
+        } catch is CancellationError {
+            return
         } catch {
             self.error = error.localizedDescription
         }
@@ -445,10 +491,38 @@ final class SourcesModel {
         return text
     }
 
+    /// Imports Legado book sources from a link or from a catalog's text; returns the summary the sheet shows.
+    func importLegado(url: String? = nil, text: String? = nil) async throws -> String {
+        guard let legadoSources, let runtime else { throw CancellationError() }
+        let summary: IosLegadoImportSummary
+        if let url {
+            summary = try await legadoSources.importFrom(url: url)
+        } else {
+            summary = try await legadoSources.importText(text: text ?? "")
+        }
+        try await runtime.sourcesChanged()
+        await load()
+        var result = String(localized: "已导入 \(summary.imported) 个书源")
+        if summary.skipped > 0 { result += String(localized: "，跳过 \(summary.skipped) 个音频、文件或无网址的书源") }
+        return result
+    }
+
+    /// Reloads the catalog after LNReader plugins were installed, updated or removed.
+    func pluginsChanged() async {
+        do { try await runtime?.sourcesChanged() } catch { self.error = error.localizedDescription }
+        await load()
+    }
+
     func delete(_ source: IosSource) async {
         guard let videoSources, let runtime else { return }
         do {
-            try await videoSources.delete(id: source.name)
+            if source.ecosystem == "LEGADO", let legadoSources {
+                try await legadoSources.delete(id: source.name)
+            } else if source.kind == "lnreader" {
+                try await lnReaderPlugins?.delete(id: source.name)
+            } else {
+                try await videoSources.delete(id: source.name)
+            }
             try await runtime.sourcesChanged()
             sources.removeAll { $0.name == source.name }
             catalogRevision += 1

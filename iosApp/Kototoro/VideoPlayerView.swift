@@ -49,6 +49,8 @@ final class VideoPlayerModel: ObservableObject {
     @Published private(set) var chapter: IosSourceChapter
     @Published private(set) var player: AVPlayer?
     @Published private(set) var error: String?
+    /// The last failure was a browser challenge (Cloudflare): offer the in-app verification flow.
+    @Published private(set) var challenge: IosChallenge?
     @Published private(set) var isLoading = false
     let clock = VideoPlaybackClock()
     /// Read-only forwarding accessors for callers that only need the current value. SwiftUI views observe `clock`
@@ -150,6 +152,7 @@ final class VideoPlayerModel: ObservableObject {
         let selected = chapter
         isLoading = true
         error = nil
+        challenge = nil
         defer { if self.request == request { isLoading = false } }
         downloadCheckGeneration += 1
         let downloadCheck = downloadCheckGeneration
@@ -189,7 +192,10 @@ final class VideoPlayerModel: ObservableObject {
             streams = pages
             select(stream: 0)
         } catch {
-            if !Task.isCancelled, self.request == request { self.error = error.localizedDescription }
+            if !Task.isCancelled, self.request == request {
+                self.error = SourceErrorText.describe(error)
+                self.challenge = SourceErrorText.challenge(error)
+            }
         }
     }
 
@@ -751,6 +757,12 @@ struct VideoPlayerView: View {
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("player.error")
+                    if let challenge = model.challenge {
+                        ChallengeVerifyButton(challenge: challenge, runtime: model.runtime,
+                                              sourceName: model.content.sourceName) {
+                            await model.move(to: model.chapter)
+                        }
+                    }
                     Button("重试") { Task { await model.move(to: model.chapter) } }.buttonStyle(.glass)
                 }
                 .padding()
