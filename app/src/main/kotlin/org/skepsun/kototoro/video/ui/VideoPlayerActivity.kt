@@ -3997,14 +3997,14 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         if (!isOnlineSubtitleMediaCurrent(media) || onlineSubtitleSearching || onlineSubtitleDownloading) return
         cancelOnlineSubtitleRequests()
         onlineSubtitleSearching = true
-        onlineSubtitleSearchJob = lifecycleScope.launch {
+        lifecycleScope.launchOnlineSubtitleRequest(register = { onlineSubtitleSearchJob = it }) request@{
             try {
                 val service = withContext(Dispatchers.IO) {
                     onlineSubtitleStoreLazy.value.service(
                         onlineSubtitleClientLazy.value, "Kototoro v" + BuildConfig.VERSION_NAME,
                     )
                 }
-                if (!isOnlineSubtitleMediaCurrent(media)) return@launch
+                if (!isOnlineSubtitleMediaCurrent(media)) return@request
                 onlineSubtitleService = service
                 service.search(query).collect { result ->
                     if (isOnlineSubtitleMediaCurrent(media) && onlineSubtitleService === service) {
@@ -4035,10 +4035,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         ) return
         onlineSubtitleDownloading = true
         onlineSubtitleMessage = null
-        onlineSubtitleDownloadJob = lifecycleScope.launch {
+        lifecycleScope.launchOnlineSubtitleRequest(register = { onlineSubtitleDownloadJob = it }) request@{
             try {
                 val asset = service.download(candidate)
-                if (!isOnlineSubtitleMediaCurrent(media) || onlineSubtitleService !== service) return@launch
+                if (!isOnlineSubtitleMediaCurrent(media) || onlineSubtitleService !== service) return@request
                 if (save) {
                     pendingOnlineSubtitleSave = asset
                     try {
@@ -4047,11 +4047,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         pendingOnlineSubtitleSave = null
                         onlineSubtitleMessage = getString(R.string.video_subtitle_online_save_failed)
                     }
-                    return@launch
+                    return@request
                 }
                 val localFile = withContext(Dispatchers.IO) { onlineSubtitleStoreLazy.value.cache(asset) }
-                if (!isOnlineSubtitleMediaCurrent(media) || onlineSubtitleService !== service) return@launch
-                val player = videoPlayer ?: return@launch
+                if (!isOnlineSubtitleMediaCurrent(media) || onlineSubtitleService !== service) return@request
+                val player = videoPlayer ?: return@request
                 // Capture the intent and time only now, not when search was opened. The video has kept playing.
                 val request = LocalSubtitlePickerRequest(
                     mediaUrl = media.url, chapterId = media.chapterId,
