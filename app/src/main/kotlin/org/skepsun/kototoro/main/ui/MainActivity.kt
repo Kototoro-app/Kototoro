@@ -208,7 +208,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         searchSuggestionViewModel.setRemoteMetadataSuggestionsEnabled(false)
 
         setComposeContent {
-            val suggestionState by searchSuggestionViewModel.suggestionState.collectAsStateWithLifecycle(
+            val suggestionState = searchSuggestionViewModel.suggestionState.collectAsStateWithLifecycle(
                 initialValue = SearchSuggestionState(),
             )
             val activeMetadataService by searchSuggestionViewModel.activeMetadataService.collectAsStateWithLifecycle()
@@ -226,7 +226,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
             } else {
                 remember { mutableStateOf(SpaceUiState()) }
             }
-            val spaceNavigationSessionUiState by if (spaceEnabled) {
+            val spaceNavigationSessionUiState = if (spaceEnabled) {
                 spaceNavigationSessionViewModel.uiState.collectAsStateWithLifecycle()
             } else {
                 remember {

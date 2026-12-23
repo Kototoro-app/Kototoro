@@ -1,16 +1,16 @@
 package org.skepsun.kototoro.main.ui.navigation3
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
-import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import androidx.navigation3.runtime.serialization.NavKeySerializer
+import androidx.savedstate.SavedState
+import androidx.savedstate.serialization.decodeFromSavedState
+import androidx.savedstate.serialization.encodeToSavedState
 
 @Stable
 class MainNavState internal constructor(
@@ -106,64 +106,38 @@ internal fun decodeTopLevelNavKey(value: String): TopLevelNavKey? = when (value)
     else -> null
 }
 
-private val topLevelNavKeyStateSaver = Saver<MutableState<TopLevelNavKey>, String>(
-    save = { state -> encodeTopLevelNavKey(state.value) },
-    restore = { value -> mutableStateOf(decodeTopLevelNavKey(value) ?: HomeNavKey) },
+private val navBackStackSerializer = NavBackStackSerializer(NavKeySerializer<MainNavKey>())
+
+private val mainNavStateSaver = listSaver<MainNavState, Any>(
+    save = { state ->
+        listOf<Any>(encodeTopLevelNavKey(state.selectedTopLevel)) +
+            allTopLevelNavKeys.map { encodeToSavedState(navBackStackSerializer, state.stackFor(it)) }
+    },
+    restore = { saved ->
+        mainNavStateOf(decodeTopLevelNavKey(saved.first() as String) ?: HomeNavKey) { key ->
+            (saved.getOrNull(allTopLevelNavKeys.indexOf(key) + 1) as? SavedState)
+                ?.let { decodeFromSavedState(navBackStackSerializer, it) }
+        }
+    },
 )
 
+private fun mainNavStateOf(
+    selectedTopLevel: TopLevelNavKey,
+    restoredStack: (TopLevelNavKey) -> NavBackStack<MainNavKey>? = { null },
+): MainNavState {
+    val selectedTopLevelState = mutableStateOf(selectedTopLevel)
+    return MainNavState(
+        readSelectedTopLevel = { selectedTopLevelState.value },
+        writeSelectedTopLevel = { selectedTopLevelState.value = it },
+        stacks = allTopLevelNavKeys.associateWith { key -> restoredStack(key) ?: NavBackStack(key) },
+    )
+}
+
+/**
+ * Saved as one value. The shell holds a state for every Space, and a `rememberNavBackStack` per tab cost thirty saver
+ * and registry lookups each time the shell recomposed.
+ */
 @Composable
 fun rememberMainNavState(
     initialTopLevel: TopLevelNavKey,
-): MainNavState {
-    val selectedTopLevelState = rememberSaveable(saver = topLevelNavKeyStateSaver) {
-        mutableStateOf(initialTopLevel)
-    }
-    val homeStack = rememberTopLevelNavBackStack(HomeNavKey)
-    val historyStack = rememberTopLevelNavBackStack(HistoryNavKey)
-    val favoritesStack = rememberTopLevelNavBackStack(FavoritesNavKey)
-    val exploreStack = rememberTopLevelNavBackStack(ExploreNavKey)
-    val discoverStack = rememberTopLevelNavBackStack(DiscoverNavKey)
-    val feedStack = rememberTopLevelNavBackStack(FeedNavKey)
-    val localStack = rememberTopLevelNavBackStack(LocalNavKey)
-    val suggestionsStack = rememberTopLevelNavBackStack(SuggestionsNavKey)
-    val bookmarksStack = rememberTopLevelNavBackStack(BookmarksNavKey)
-    val updatedStack = rememberTopLevelNavBackStack(UpdatedNavKey)
-
-    return remember(
-        homeStack,
-        historyStack,
-        favoritesStack,
-        exploreStack,
-        discoverStack,
-        feedStack,
-        localStack,
-        suggestionsStack,
-        bookmarksStack,
-        updatedStack,
-    ) {
-        MainNavState(
-            readSelectedTopLevel = { selectedTopLevelState.value },
-            writeSelectedTopLevel = { selectedTopLevelState.value = it },
-            stacks = mapOf(
-                HomeNavKey to homeStack,
-                HistoryNavKey to historyStack,
-                FavoritesNavKey to favoritesStack,
-                ExploreNavKey to exploreStack,
-                DiscoverNavKey to discoverStack,
-                FeedNavKey to feedStack,
-                LocalNavKey to localStack,
-                SuggestionsNavKey to suggestionsStack,
-                BookmarksNavKey to bookmarksStack,
-                UpdatedNavKey to updatedStack,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun rememberTopLevelNavBackStack(
-    key: TopLevelNavKey,
-): NavBackStack<MainNavKey> {
-    @Suppress("UNCHECKED_CAST")
-    return rememberNavBackStack(key) as NavBackStack<MainNavKey>
-}
+): MainNavState = rememberSaveable(saver = mainNavStateSaver) { mainNavStateOf(initialTopLevel) }
