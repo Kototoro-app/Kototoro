@@ -65,6 +65,8 @@ struct RepositoriesView: View {
     /// 扩展's selection mode: the providers picked for switching all their shown sources on or off at once.
     @State private var selectingExtensions = false
     @State private var selectedGroups: Set<String> = []
+    /// A batch switch from the selection bar is being written; the bar's actions wait for it.
+    @State private var switchingSelection = false
     let incoming: String?
     /// Opens the add sheet with this repository kind preselected (the browse tab's "add site" entry uses TVBOX).
     let addKind: String?
@@ -170,7 +172,11 @@ struct RepositoriesView: View {
         .sensoryFeedback(.selection, trigger: sourceScope)
         // 已开启 and 已关闭 narrow installed sources, which 可安装 does not list: choosing one clears the other.
         .onChange(of: scope) { _, value in
-            if value == .available { sourceScope = 0 }
+            if value == .available {
+                sourceScope = 0
+                // 可安装 lists nothing to switch.
+                endSelection()
+            }
         }
         .onChange(of: sourceScope) { _, value in
             if value != 0 && scope == .available { scope = .all }
@@ -287,7 +293,13 @@ struct RepositoriesView: View {
 
     /// 扩展 and 仓库 share one list, as before the tabs moved into the bar.
     private var managementList: some View {
-        List {
+        // Filtered and sorted once for this pass: 扩展's sections and the selection bar both read them.
+        let groups = tab == .extensions && scope != .available
+            ? visibleProviderGroups(languages: selectedLanguages,
+                                    text: appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines))
+            : []
+        let selectable = groups.filter { !$0.members.isEmpty }
+        return List {
             if tab == .extensions { extensionFilterSection }
             if NativeSourceTransport.isFixtureRuntime {
                 Section {
@@ -299,13 +311,16 @@ struct RepositoriesView: View {
             if model.error != nil || model.status != nil || model.busy {
                 Section { RepositoryStatusView(model: model) }
             }
-            if tab == .repositories { repositorySections } else { extensionSections }
+            if tab == .repositories { repositorySections } else { extensionSections(groups) }
         }
         .listStyle(.insetGrouped)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
         .safeAreaInset(edge: .bottom) {
-            if tab == .extensions && selectingExtensions { selectionBar }
+            if tab == .extensions && selectingExtensions { selectionBar(selectable) }
         }
+        // Only what is shown stays picked: a search, filter or reload that hides a provider drops it, so the bar
+        // never switches sources the user cannot see.
+        .onChange(of: Set(selectable.map(\.key))) { _, shown in selectedGroups.formIntersection(shown) }
     }
 
     /// The page's tabs: named where the bar has room for them (beside back and the two trailing buttons that
@@ -711,7 +726,7 @@ struct RepositoriesView: View {
     }
 
     /// 扩展: updates first, then installed packages and source groups, then what can still be installed.
-    @ViewBuilder private var extensionSections: some View {
+    @ViewBuilder private func extensionSections(_ groups: [ProviderGroup]) -> some View {
         // Decoded once for this pass, not once per source.
         let languages = selectedLanguages
         let partitioned = PartitionedRows(model.rows.filter(ExtensionFilter(
@@ -725,7 +740,6 @@ struct RepositoriesView: View {
         // Narrowed to switched-on or switched-off sources, the list holds installed packages only.
         let availableLanguages = sourceScope == 0 ? partitioned.availableLanguages : []
         let text = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let groups = scope == .available ? [] : visibleProviderGroups(languages: languages, text: text)
         let updatesListed = Set(updates.map(\.id))
         let flatUpdateSources = Dictionary(groups.compactMap { group -> (String, SourceFacts)? in
             guard !group.isCollapsible, let row = group.row, updatesListed.contains(row.id),
@@ -831,12 +845,14 @@ struct RepositoriesView: View {
         )
     }
 
-    /// The providers the selection can act on: those with a shown source to switch.
-    private var selectableGroups: [ProviderGroup] {
-        guard scope != .available else { return [] }
-        return visibleProviderGroups(languages: selectedLanguages,
-                                     text: appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines))
-            .filter { !$0.members.isEmpty }
+    /// One batch at a time: a second tap while the first is written would write and reload the settings again.
+    private func switchSelection(_ targets: [IosSource], _ enabled: Bool) {
+        guard !switchingSelection else { return }
+        switchingSelection = true
+        Task {
+            await sources.setEnabled(targets, enabled)
+            switchingSelection = false
+        }
     }
 
     private func endSelection() {
@@ -847,6 +863,13 @@ struct RepositoriesView: View {
     /// One row per provider, a single source or a whole group alike; a tap picks it instead of opening it.
     @ViewBuilder private func selectionSection(_ groups: [ProviderGroup]) -> some View {
         let selectable = groups.filter { !$0.members.isEmpty }
+        if selectable.isEmpty {
+            Section {
+                ContentUnavailableView("没有可选择的扩展", systemImage: "checklist",
+                                       description: Text("当前搜索和筛选下没有可开关来源的已安装扩展。"))
+                    .accessibilityIdentifier("extension.select.empty")
+            }
+        } else {
         Section {
             ForEach(selectable, id: \.key) { group in
                 let picked = selectedGroups.contains(group.key)
@@ -879,16 +902,16 @@ struct RepositoriesView: View {
                 .accessibilityIdentifier("extension.select.row.\(group.key)")
             }
         } header: {
-            Text("已选 \(selectedGroups.intersection(selectable.map(\.key)).count) 个扩展")
+            Text("已选 \(selectedGroups.count) 个扩展")
                 .accessibilityIdentifier("extension.select.count")
         } footer: {
             Text("开启或关闭所选扩展里当前显示的全部来源。")
         }
+        }
     }
 
     /// Under the list while selecting: pick all, then switch the picked providers' shown sources on or off.
-    private var selectionBar: some View {
-        let groups = selectableGroups
+    private func selectionBar(_ groups: [ProviderGroup]) -> some View {
         let keys = Set(groups.map(\.key))
         let picked = groups.filter { selectedGroups.contains($0.key) }
         let targets = picked.flatMap { $0.members.map(\.source) }
@@ -899,12 +922,15 @@ struct RepositoriesView: View {
             .disabled(keys.isEmpty)
             .accessibilityIdentifier("extension.select.all")
             Spacer(minLength: 0)
-            Button("关闭", systemImage: "circle") { Task { await sources.setEnabled(targets, false) } }
-                .disabled(targets.isEmpty)
-                .accessibilityIdentifier("extension.select.disable")
-            Button("开启", systemImage: "checkmark.circle") { Task { await sources.setEnabled(targets, true) } }
+            // Its own entry: the shared 关闭 reads "Close" in English, beside "Turn on" here.
+            Button(String(localized: "extension.select.turnOff", defaultValue: "关闭"), systemImage: "circle") {
+                switchSelection(targets, false)
+            }
+            .disabled(targets.isEmpty || switchingSelection)
+            .accessibilityIdentifier("extension.select.disable")
+            Button("开启", systemImage: "checkmark.circle") { switchSelection(targets, true) }
                 .buttonStyle(.glassProminent)
-                .disabled(targets.isEmpty)
+                .disabled(targets.isEmpty || switchingSelection)
                 .accessibilityIdentifier("extension.select.enable")
         }
         .buttonStyle(.glass)
@@ -933,7 +959,8 @@ struct RepositoriesView: View {
         let selectable = groups.contains { !$0.members.isEmpty }
         let columns = Self.sourceColumns(listWidth: listWidth, largeText: dynamicTypeSize > .xLarge)
         SharedWebsiteSection(visible: groups.flatMap { $0.members.map(\.source) })
-        if listed > 0 { Section {
+        // Also when the only installed packages are one-source updates listed above: 选择 still has them.
+        if listed > 0 || selectable { Section {
             // A row of its own: buttons in a section header are easy to miss and leave nothing when it is empty.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {

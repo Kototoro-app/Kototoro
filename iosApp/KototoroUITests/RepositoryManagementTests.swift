@@ -243,6 +243,60 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertFalse(rows.firstMatch.exists)
     }
 
+    /// A search or a status that hides picked providers drops them: 全选, a search down to one, 取消全选 and a
+    /// cleared search leave nothing picked, so 关闭 cannot reach sources that were out of sight. 可安装, which has
+    /// nothing to switch, ends the mode.
+    @MainActor
+    func testExtensionSelectionKeepsOnlyShownProviders() throws {
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        app.openManagementTab("扩展")
+        app.resetExtensionFilters()
+        let select = app.buttons["extension.select"]
+        guard select.waitForExistence(timeout: 15) else { throw XCTSkip("Requires an installed visible source") }
+        select.tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "extension.select.row."))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        let total = rows.count
+        guard total > 1 else { throw XCTSkip("Needs two providers to hide one") }
+        let all = app.buttons["extension.select.all"], disable = app.buttons["extension.select.disable"]
+        let count = app.staticTexts["extension.select.count"]
+        // The header's number, whatever the language ("已选 3 个扩展", "3 extensions selected").
+        func waitForCount(_ value: Int, _ line: UInt = #line) {
+            let deadline = Date().addingTimeInterval(5)
+            func picked() -> Int? { Int(count.label.filter(\.isNumber)) }
+            while picked() != value && Date() < deadline { usleep(200_000) }
+            XCTAssertEqual(picked(), value, count.label, line: line)
+        }
+        all.tap()
+        waitForCount(total)
+
+        let query = "MIHON_9007199254740993"
+        let search = app.pageSearchField()
+        XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+        search.tap()
+        search.typeText(query)
+        let narrowed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: rows)
+        XCTAssertEqual(XCTWaiter.wait(for: [narrowed], timeout: 10), .completed, app.debugDescription)
+        waitForCount(1)
+        all.tap()
+        waitForCount(0)
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: query.count))
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", total), object: rows)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed, app.debugDescription)
+        waitForCount(0)
+        XCTAssertFalse(rows.allElementsBoundByIndex.contains(where: \.isSelected), "Hidden providers stay unpicked")
+        XCTAssertFalse(disable.isEnabled, "Nothing picked, nothing to switch off")
+
+        // 可安装 has nothing to switch: the mode ends and the filter menu is back.
+        app.segmentedControls["extension.scope"].buttons["可安装"].tap()
+        XCTAssertTrue(app.buttons["extension.filters"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["extension.select.done"].exists)
+        XCTAssertFalse(disable.exists)
+        app.resetExtensionFilters()
+    }
+
     /// Missing sources are reached from the add menu, not a card on the list.
     @MainActor
     func testMissingSourcesAreInTheAddMenu() throws {
