@@ -69,7 +69,7 @@ internal class ProviderHttp(private val client: HttpClient) {
     ): SubtitleAsset {
         // Temporary download links need no API identity or source-video credentials.
         val response = call(url, emptyMap(), null, FILE_LIMIT, isHostAllowed)
-        response.checkStatus()
+        response.checkStatus(authenticated = false)
         val type = response.contentType?.substringBefore(';')?.trim()?.lowercase()
         if (response.bytes.isEmpty() || type == "text/html" || type == "application/json") {
             subtitleFailure(SubtitleProviderFailure.INVALID_RESPONSE)
@@ -102,7 +102,7 @@ internal class ProviderHttp(private val client: HttpClient) {
                         val status = response.status.value
                         val location = response.headers[HttpHeaders.Location]
                         val retryAfter = response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull()
-                            ?.takeIf { it >= 0 }
+                            ?.takeIf { it >= 0 }?.coerceAtMost(86_400L)
                         val contentType = response.headers[HttpHeaders.ContentType]
                         val bytes = if (status in REDIRECTS || status in listOf(401, 403, 429)) {
                             ByteArray(0)
@@ -146,10 +146,10 @@ internal class ProviderHttp(private val client: HttpClient) {
         val retryAfterSeconds: Long?,
         val bytes: ByteArray,
     ) {
-        fun checkStatus() {
+        fun checkStatus(authenticated: Boolean = true) {
             if (status in 200..299) return
             val reason = when (status) {
-                401, 403 -> SubtitleProviderFailure.AUTHENTICATION
+                401, 403 -> if (authenticated) SubtitleProviderFailure.AUTHENTICATION else SubtitleProviderFailure.NOT_FOUND
                 404, 410 -> SubtitleProviderFailure.NOT_FOUND
                 429 -> SubtitleProviderFailure.RATE_LIMIT
                 in 500..599 -> SubtitleProviderFailure.NETWORK
@@ -213,13 +213,11 @@ internal fun subtitleFileName(raw: String?): String? = raw
     ?.takeIf { it.isNotEmpty() && it != "." && it != ".." && it.length <= 255 }
 
 internal fun subtitleExtension(raw: String?): String? =
-    raw?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in setOf("srt", "vtt", "ass", "ssa") }
+    raw?.substringAfterLast('.', "")?.lowercase()?.takeIf { it == "srt" || it == "vtt" }
 
 internal fun subtitleFormat(raw: String?): String? = when (raw?.lowercase()) {
     "srt", "subrip(srt)" -> "srt"
     "webvtt", "vtt" -> "vtt"
-    "ass", "advanced substation alpha" -> "ass"
-    "ssa", "substation alpha" -> "ssa"
     else -> subtitleExtension(raw)
 }
 

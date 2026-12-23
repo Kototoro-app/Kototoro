@@ -19,7 +19,7 @@ public class OpenSubtitlesProvider(
         val arguments = buildMap {
             if (series) {
                 query.season?.takeIf { it >= 0 }?.let { put("season_number", it.toString()) }
-                query.episode?.takeIf { it > 0 }?.let { put("episode_number", it.toString()) }
+                query.episode?.takeIf { it >= 0 }?.let { put("episode_number", it.toString()) }
             }
             when {
                 imdb != null -> put(if (series) "parent_imdb_id" else "imdb_id", imdb.toString())
@@ -31,7 +31,7 @@ public class OpenSubtitlesProvider(
                     query.year?.takeIf { it > 0 }?.let { put("year", it.toString()) }
                 }
             }
-            if (!series) put("type", "movie")
+            put("type", if (series) "episode" else "movie")
             query.languages.flatMap(::openSubtitlesLanguages).distinct().sorted().takeIf { it.isNotEmpty() }
                 ?.let { put("languages", it.joinToString(",")) }
             // "include" preserves the ability to show/filter machine subtitles locally.
@@ -42,6 +42,10 @@ public class OpenSubtitlesProvider(
         return rows.subtitleObjects().flatMap { row ->
             val attrs = row["attributes"].obj() ?: return@flatMap emptyList()
             val details = attrs["feature_details"].obj()
+            val featureType = details?.string("feature_type")?.lowercase()
+            if (featureType != null && featureType != (if (series) "episode" else "movie")) {
+                return@flatMap emptyList()
+            }
             val season = details?.count("season_number")
             val episode = details?.count("episode_number")
             if (series && (conflicts(query.season, season) || conflicts(query.episode, episode))) {
@@ -50,19 +54,21 @@ public class OpenSubtitlesProvider(
             val language = normalizeSubtitleLanguage(attrs.string("language"))
             attrs["files"].array().orEmpty().subtitleObjects().mapNotNull { file ->
                 val fileId = file.string("file_id")?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
-                val fileName = subtitleFileName(file.string("file_name"))
+                val fileName = openSubtitlesSrtName(file.string("file_name"))
+                val machine = attrs.flag("machine_translated")
+                val ai = attrs.flag("ai_translated")
                 SubtitleCandidate(
                     provider = id,
                     id = fileId.toString(),
                     title = details?.string("movie_name") ?: details?.string("title") ?: query.title,
                     language = language,
                     release = attrs.string("release"),
-                    format = subtitleExtension(fileName),
+                    format = "srt",
                     fileName = fileName,
                     season = season,
                     episode = episode,
                     hearingImpaired = attrs.flag("hearing_impaired"),
-                    machineTranslated = attrs.flag("machine_translated"),
+                    machineTranslated = if (machine == true || ai == true) true else machine ?: ai,
                     downloadCount = attrs.count("download_count"),
                 )
             }
@@ -76,15 +82,14 @@ public class OpenSubtitlesProvider(
         val result = transport.json(
             subtitleUrl("$BASE/download"),
             apiHeaders() + ("Content-Type" to "application/json"),
-            requestBody = """{"file_id":$fileId}""",
+            requestBody = """{"file_id":$fileId,"sub_format":"srt"}""",
             apiError = {
                 if (it.string("link") == null && it.count("remaining") == 0) SubtitleProviderFailure.RATE_LIMIT else null
             },
         )
         val url = subtitleUrl(result.string("link") ?: subtitleFailure(SubtitleProviderFailure.INVALID_RESPONSE))
-        val fileName = subtitleFileName(result.string("file_name")) ?: subtitleFileName(candidate.fileName)
+        val fileName = openSubtitlesSrtName(result.string("file_name")) ?: openSubtitlesSrtName(candidate.fileName)
             ?: subtitleFailure(SubtitleProviderFailure.INVALID_RESPONSE)
-        if (subtitleExtension(fileName) == null) subtitleFailure(SubtitleProviderFailure.UNSUPPORTED)
         return transport.file(url, fileName) {
             it.isUnderSubtitleDomain("opensubtitles.com") || it.isUnderSubtitleDomain("osdb.link")
         }
@@ -100,6 +105,16 @@ public class OpenSubtitlesProvider(
     private companion object {
         const val BASE = "https://api.opensubtitles.com/api/v1"
     }
+}
+
+private fun openSubtitlesSrtName(raw: String?): String? = subtitleFileName(raw)?.let { name ->
+    val originalExtension = name.substringAfterLast('.', "").lowercase()
+    val stem = if (originalExtension in setOf("srt", "vtt", "ass", "ssa", "sub", "sbv")) {
+        name.substringBeforeLast('.')
+    } else {
+        name
+    }
+    stem.take(251) + ".srt"
 }
 
 private fun openSubtitlesLanguages(value: String): List<String> = when (val language = normalizeSubtitleLanguage(value)) {

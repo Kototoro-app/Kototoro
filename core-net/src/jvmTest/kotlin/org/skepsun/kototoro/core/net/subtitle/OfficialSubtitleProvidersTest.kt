@@ -28,6 +28,7 @@ class OfficialSubtitleProvidersTest {
             assertNull(req.url.parameters["imdb_id"])
             assertEquals("1", req.url.parameters["season_number"])
             assertEquals("2", req.url.parameters["episode_number"])
+            assertEquals("episode", req.url.parameters["type"])
             assertEquals("en,ze,zh-cn,zh-tw", req.url.parameters["languages"])
             assertEquals("mock-app-key", req.headers["Api-Key"])
             assertEquals("Kototoro v2.7", req.headers[HttpHeaders.UserAgent])
@@ -63,7 +64,7 @@ class OfficialSubtitleProvidersTest {
                     assertEquals(HttpMethod.Post, req.method)
                     assertEquals("/api/v1/download", req.url.encodedPath)
                     assertEquals("Bearer mock-user-jwt", req.headers[HttpHeaders.Authorization])
-                    assertEquals("""{"file_id":77}""", (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString())
+                    assertEquals("""{"file_id":77,"sub_format":"srt"}""", (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString())
                     json("""{"link":"https://www.opensubtitles.com/download/ephemeral","file_name":"Episode 2.srt"}""")
                 }
                 "www.opensubtitles.com" -> {
@@ -96,7 +97,8 @@ class OfficialSubtitleProvidersTest {
                         """{"status":0,"sub":{"subs":[{"id":77,"native_name":"示例剧","videoname":"Release",
                             "lang":{"langlist":{"langchs":true,"langeng":true,"langdou":true}},
                             "filelist":[{"f":"Show.S01E01.chs.srt"},{"f":"Show.S01E02.cht.srt"},
-                                        {"f":"Show.S01E02.eng.vtt"},{"f":"Show.S01E02.exe"}]}]}}""",
+                                        {"f":"Show.S01E02.eng.vtt"},{"f":"Show.S01E02.chs.eng.srt"},
+                                        {"f":"Show.S01E02.unspecified.srt"},{"f":"Show.S01E02.ass"},{"f":"Show.S01E02.exe"}]}]}}""",
                     )
                 }
                 "/v1/sub/detail" -> {
@@ -117,8 +119,8 @@ class OfficialSubtitleProvidersTest {
         }.use { client ->
             val provider = AssrtSubtitleProvider(client, "mock-assrt-token")
             val hits = provider.search(series)
-            assertEquals(listOf("zh-Hant", "en"), hits.map(SubtitleCandidate::language))
-            assertEquals(listOf(2, 2), hits.map(SubtitleCandidate::episode))
+            assertEquals(listOf("zh-Hant", "en", "zh+en", null), hits.map(SubtitleCandidate::language))
+            assertEquals(listOf(2, 2, 2, 2), hits.map(SubtitleCandidate::episode))
             assertNull(hits.first().machineTranslated)
             assertEquals("Show.S01E02.cht.srt", provider.download(hits.first()).fileName)
         }
@@ -199,6 +201,51 @@ class OfficialSubtitleProvidersTest {
         fixture { json("""{"unexpected":[]}""") }.use { client ->
             assertProviderError(SubtitleProviderFailure.INVALID_RESPONSE) {
                 OpenSubtitlesProvider(client, "mock", "Kototoro v2.7").search(series)
+            }
+        }
+    }
+
+    @Test
+    fun `series title search supports zero-index specials and excludes returned movie results`() = runBlocking<Unit> {
+        val special = SubtitleSearchQuery("Example Show", SubtitleMediaKind.SERIES, season = 0, episode = 0)
+        fixture { req ->
+            assertEquals("episode", req.url.parameters["type"])
+            assertEquals("example show", req.url.parameters["query"])
+            assertEquals("0", req.url.parameters["season_number"])
+            assertEquals("0", req.url.parameters["episode_number"])
+            json("""{"data":[
+                {"attributes":{"feature_details":{"feature_type":"Movie"},"files":[{"file_id":77,"file_name":"Film.srt"}]}},
+                {"attributes":{"feature_details":{"feature_type":"Episode","season_number":0,"episode_number":0},
+                  "files":[{"file_id":78,"file_name":"Special.ass"}]}}
+            ]}""")
+        }.use { client ->
+            val hit = OpenSubtitlesProvider(client, "mock", "Kototoro v2.7").search(special).single()
+            assertEquals(0, hit.episode)
+            assertEquals("Special.srt", hit.fileName)
+        }
+        fixture { req ->
+            assertEquals("0", req.url.parameters["season"])
+            assertEquals("0", req.url.parameters["episode"])
+            json("""{"status":true,"subtitles":[]}""")
+        }.use { assertEquals(emptyList<SubtitleCandidate>(), SubDlSubtitleProvider(it, "mock").search(special)) }
+        fixture { req ->
+            assertEquals("Example Show S00E00", req.url.parameters["q"])
+            json("""{"status":0,"sub":{"subs":[]}}""")
+        }.use { assertEquals(emptyList<SubtitleCandidate>(), AssrtSubtitleProvider(it, "mock").search(special)) }
+    }
+
+    @Test
+    fun `temporary file forbidden is not reported as an invalid account token`() = runBlocking<Unit> {
+        fixture { req ->
+            when (req.url.host) {
+                "api.opensubtitles.com" -> json("""{"link":"https://www.opensubtitles.com/file1","file_name":"movie.srt"}""")
+                "www.opensubtitles.com" -> respond("", HttpStatusCode.Forbidden)
+                else -> error("Unexpected host")
+            }
+        }.use { client ->
+            assertProviderError(SubtitleProviderFailure.NOT_FOUND) {
+                OpenSubtitlesProvider(client, "mock", "Kototoro v2.7")
+                    .download(SubtitleCandidate(SubtitleProviderId.OPENSUBTITLES, "77", "Movie"))
             }
         }
     }

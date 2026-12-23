@@ -26,7 +26,7 @@ public class SubDlSubtitleProvider(client: HttpClient, private val apiKey: Strin
             put("type", if (series) "tv" else "movie")
             if (series) {
                 query.season?.takeIf { it >= 0 }?.let { put("season", it.toString()) }
-                query.episode?.takeIf { it > 0 }?.let { put("episode", it.toString()) }
+                query.episode?.takeIf { it >= 0 }?.let { put("episode", it.toString()) }
             }
             query.languages.flatMap(::subDlLanguages).distinct().sorted().takeIf { it.isNotEmpty() }
                 ?.let { put("languages", it.joinToString(",")) }
@@ -52,7 +52,7 @@ public class SubDlSubtitleProvider(client: HttpClient, private val apiKey: Strin
                 val fileId = file.string("file_n_id")?.takeIf(::isSubDlId) ?: return@mapNotNull null
                 val fname = subtitleFileName(file.string("name") ?: file.string("file_name"))
                     ?: return@mapNotNull null
-                val extension = subtitleExtension(fname) ?: subtitleFormat(file.string("format"))
+                val extension = supportedSubDlFormat(fname, file.string("format"))
                     ?: return@mapNotNull null
                 val url = file.string("url")?.takeIf { it.length <= 4096 } ?: return@mapNotNull null
                 if (runCatching { subDlDownloadUrl(url) }.isFailure) return@mapNotNull null
@@ -89,7 +89,7 @@ public class SubDlSubtitleProvider(client: HttpClient, private val apiKey: Strin
     override suspend fun download(candidate: SubtitleCandidate): SubtitleAsset {
         requireCandidateProvider(candidate, id)
         val fileName = subtitleFileName(candidate.fileName) ?: subtitleFailure(SubtitleProviderFailure.INVALID_RESPONSE)
-        val extension = subtitleExtension(fileName) ?: subtitleFormat(candidate.format)
+        val extension = supportedSubDlFormat(fileName, candidate.format)
             ?: subtitleFailure(SubtitleProviderFailure.UNSUPPORTED)
         val url = subDlDownloadUrl(candidate.downloadHandle ?: subtitleFailure(SubtitleProviderFailure.INVALID_RESPONSE))
         val safeName = if (subtitleExtension(fileName) == null) "$fileName.$extension" else fileName
@@ -112,6 +112,9 @@ private fun subDlError(result: JsonObject): SubtitleProviderFailure? {
 }
 
 private val subDlId = Regex("[A-Za-z0-9_-]{1,100}")
+private fun supportedSubDlFormat(name: String, declared: String?): String? =
+    if ('.' in name) subtitleExtension(name) else subtitleFormat(declared)
+
 private fun isSubDlId(value: String): Boolean = subDlId.matches(value)
 private fun isSubDlDownloadHost(url: Url): Boolean = url.host == "dl.subdl.com" || url.host == "api.subdl.com"
 

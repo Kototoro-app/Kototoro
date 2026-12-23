@@ -14,7 +14,7 @@ public class AssrtSubtitleProvider(client: HttpClient, private val token: String
             if (query.kind == SubtitleMediaKind.SERIES) {
                 val season = query.season?.takeIf { it >= 0 }
                 season?.let { append(" S").append(it.toString().padStart(2, '0')) }
-                query.episode?.takeIf { it > 0 }?.let {
+                query.episode?.takeIf { it >= 0 }?.let {
                     if (season == null) append(' ')
                     append("E").append(it.toString().padStart(2, '0'))
                 }
@@ -34,6 +34,7 @@ public class AssrtSubtitleProvider(client: HttpClient, private val token: String
                 ?: row.count("vote_machine_translate")?.let { it > 0 }
             val allFiles = row["filelist"].array().orEmpty().subtitleObjects()
             if (allFiles.isEmpty()) {
+                if (format == null) return@flatMap emptyList()
                 val episode = subtitleEpisode(release ?: title)
                 if (conflicts(query.season, episode.season) || conflicts(query.episode, episode.episode)) {
                     return@flatMap emptyList()
@@ -65,7 +66,7 @@ public class AssrtSubtitleProvider(client: HttpClient, private val token: String
                     provider = id,
                     id = "$subtitleId:$index",
                     title = title,
-                    language = subtitleLanguageFromName(rawName) ?: parentLanguage,
+                    language = subtitleLanguageFromName(rawName) ?: parentLanguage.takeIf { allFiles.size == 1 },
                     release = release,
                     format = extension,
                     fileName = fileName,
@@ -163,6 +164,7 @@ private val zhHantName = Regex("""(?i)(?:[.\[(_ -])(?:cht|zh[-_.]?(?:tw|hant))(?
 private val englishName = Regex("""(?i)(?:[.\[(_ -])(?:eng?|english)(?:[.\])_ -]|$)""")
 
 private fun subtitleLanguageFromName(name: String): String? = when {
+    englishName.containsMatchIn(name) && (zhHansName.containsMatchIn(name) || zhHantName.containsMatchIn(name)) -> "zh+en"
     "中英双语" in name || "中英雙語" in name -> "zh+en"
     zhHansName.containsMatchIn(name) -> "zh-Hans"
     zhHantName.containsMatchIn(name) -> "zh-Hant"
