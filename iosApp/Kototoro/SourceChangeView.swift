@@ -41,8 +41,8 @@ struct SourceChangeView: View {
         self.content = content
         self.preloadedMatches = preloadedMatches
         self.onChanged = onChanged
-        self.initialQuery = content.title
-        _query = State(initialValue: content.title)
+        self.initialQuery = content.canonicalTitle
+        _query = State(initialValue: content.canonicalTitle)
     }
 
     private var reusableMatches: [TrackingSourceMatch] {

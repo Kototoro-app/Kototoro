@@ -17,7 +17,10 @@ data class ScrobblingInfo(
     val description: CharSequence?,
     val externalUrl: String,
     val mediaType: String? = null,
+    val titleVariants: Map<String, String> = emptyMap(),
 ) : ListModel {
+
+    fun displayTitle(): String = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.display(title, titleVariants)
 
     override fun areItemsTheSame(other: ListModel): Boolean {
         return other is ScrobblingInfo && other.identityKey() == identityKey()

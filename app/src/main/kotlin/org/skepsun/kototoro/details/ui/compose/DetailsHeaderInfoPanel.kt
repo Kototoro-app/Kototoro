@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.FilledTonalButton
 import org.skepsun.kototoro.details.ui.SuggestionDismissal
 import org.skepsun.kototoro.details.ui.asCatalogItem
+import org.skepsun.kototoro.tracking.discovery.domain.displayTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -475,7 +476,10 @@ internal fun TrackingSuggestionRow(
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            item.displayTitle(), style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 Box {

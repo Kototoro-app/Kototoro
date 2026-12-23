@@ -6,6 +6,23 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ScrobblingInfoIdentityTest {
+    @Test
+    fun `legacy account list uses translated label without changing the title used for matching`() {
+        val row = info().copy(title = "canonical", titleVariants = mapOf("en" to "English label"))
+        val key = row.identityKey()
+        val previous = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.mode
+        try {
+            org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.chooseMode(
+                org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage.ENGLISH)
+            assertEquals("English label", row.displayTitle())
+            assertEquals("canonical", row.title)
+            assertEquals(key, row.identityKey())
+            assertEquals("canonical", row.copy(titleVariants = emptyMap()).displayTitle())
+        } finally {
+            org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.chooseMode(previous)
+        }
+    }
+
 
     private fun info(
         preferredLocalMangaId: Long? = null,

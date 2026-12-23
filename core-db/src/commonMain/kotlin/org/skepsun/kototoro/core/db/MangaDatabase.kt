@@ -65,7 +65,6 @@ import org.skepsun.kototoro.space.data.SpaceRoutePreferencesDao
 import org.skepsun.kototoro.space.data.SpaceRoutePreferencesEntity
 import org.skepsun.kototoro.space.data.SpaceDefinitionDao
 import org.skepsun.kototoro.space.data.SpaceDefinitionEntity
-
 import org.skepsun.kototoro.explore.data.SourcePresetEntity
 import org.skepsun.kototoro.explore.data.SourcePresetsDao
 import org.skepsun.kototoro.core.replace.ReplaceRule
@@ -81,7 +80,7 @@ import org.skepsun.kototoro.community.data.CommunityOutboxEntity
 import org.skepsun.kototoro.community.data.CommunityRatingEntity
 import org.skepsun.kototoro.community.data.CommunityResolutionEntity
 
-const val DATABASE_VERSION = 94
+const val DATABASE_VERSION = 95
 
 @Database(
     entities = [

@@ -34,4 +34,5 @@ data class TrackingSiteItemEntity(
     @ColumnInfo(name = "site_url") val siteUrl: String?,
     @ColumnInfo(name = "cached_at") val cachedAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "title_variants") val titleVariantsJson: String? = null,
 )

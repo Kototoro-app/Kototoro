@@ -75,6 +75,7 @@ struct SettingsView: View {
                 #endif
                 NavigationLink { TrackingSitesView() } label: { SettingsEntry("追踪网站", symbol: "link", color: .red) }
                     .accessibilityIdentifier("settings.tracking")
+                TrackerTitleLanguagePicker()
                 NavigationLink { TrackerProgressSettingsPage() } label: {
                     SettingsEntry("双向同步进度（实验）", symbol: "arrow.left.arrow.right", color: .red)
                 }
@@ -391,5 +392,23 @@ private struct TrackerProgressSettingsPage: View {
         }
         .navigationTitle("双向同步进度（实验）")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct TrackerTitleLanguagePicker: View {
+    @AppStorage("tracker_title_language") private var selection = "default"
+    var body: some View {
+        Picker(selection: $selection) {
+            Text("站点默认").tag("default")
+            Text("跟随应用语言").tag("system")
+            Text("英文").tag("en")
+            Text("原文").tag("native")
+            Text("罗马字").tag("romaji")
+            Text("中文").tag("zh")
+        } label: {
+            Label("追踪网站标题语言", systemImage: "textformat")
+        }
+        .accessibilityHint(Text("没有对应译名时显示站点默认标题。"))
+        .accessibilityIdentifier("settings.trackerTitleLanguage")
     }
 }

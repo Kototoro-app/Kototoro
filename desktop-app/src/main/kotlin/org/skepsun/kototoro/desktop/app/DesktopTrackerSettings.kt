@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.settings.compose.TrackerTitlePreference
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +31,21 @@ import org.skepsun.kototoro.settings.compose.SettingsSwitchPreference
 internal fun DesktopTrackerSettings(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
     val tracker = state.trackerSettings
     val twoWayProgress by controller.trackerProgressSettings.enabled.collectAsState()
+    val language by controller.trackerProgressSettings.titleLanguage.collectAsState()
     val frequencies = desktopTrackerFrequencies()
     val active = enabled && tracker.enabled
     var choosingFrequency by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SettingsGroup {
+            Box(Modifier.testTag("settings-tracker-title-language")) {
+                TrackerTitlePreference(
+                    value = language,
+                    enabled = enabled,
+                    summary = AndroidStrings["tracker_title_desktop_summary"],
+                    onValueChange = controller.trackerProgressSettings::setTitleLanguage,
+                )
+            }
+            SettingsRowDivider()
             SettingsSwitchRow(
                 AndroidStrings["tracker_two_way_progress_experimental"],
                 AndroidStrings["tracker_two_way_progress_experimental_summary"],

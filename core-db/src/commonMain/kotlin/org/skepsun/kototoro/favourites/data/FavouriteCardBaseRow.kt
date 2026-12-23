@@ -50,6 +50,7 @@ data class FavouriteCardBaseRow(
     @ColumnInfo(name = "metadata_tracking_cover_url") val metadataTrackingCoverUrl: String?,
     @ColumnInfo(name = "unread_chapter_count") val unreadChapterCount: Int? = null,
     @ColumnInfo(name = "display_large_cover_url") val displayLargeCoverUrl: String? = null,
+    @ColumnInfo(name = "metadata_tracking_title_variants") val metadataTrackingTitleVariants: String? = null,
 ) {
     /** True when the favourite manga row itself is present. */
     val hasDisplay: Boolean

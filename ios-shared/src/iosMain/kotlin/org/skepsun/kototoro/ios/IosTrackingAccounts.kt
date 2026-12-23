@@ -102,7 +102,7 @@ class IosPersonalFavouritePreview internal constructor(
 class IosTrackingAccounts internal constructor(private val library: IosLibrary, client: HttpClient) {
     private val mangaBakaId = PublicTrackingSite.MANGABAKA.id
     private val api = TrackingAccountApi(client, trackingClients,
-        mangaBakaClientId = "vCGYJtdnDzunRzShmuaKlkjwVKkMIwcA", mangaBakaRedirect = "kototoro://mangabaka-auth")
+        mangaBakaClientId = "vCGYJtdnDzunRzShmuaKlkjwVKkMIwcA", mangaBakaRedirect = "kototoro://mangabaka-auth", titleLanguage = ::iosTrackerRequestLanguage)
     private var mangaBakaStore: IosMangaBakaKeychainStore? = null
     private var mangaBakaSession: MangaBakaSessionCoordinator? = null
 

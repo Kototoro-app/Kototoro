@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.kitsu.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.room.withTransaction
@@ -310,6 +312,7 @@ class KitsuRepository(
         val subtype = attrs.optString("subtype").takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
         val status = attrs.getStringOrNull("status")?.replace("_", " ")
         return ScrobblerContent(
+            titleVariants = attrs.workTitleVariants(4),
             id = entry.getAsLong("id"),
             name = canonicalTitle.ifBlank { primaryTitle.orEmpty() },
             altName = primaryTitle ?: secondaryTitle,
@@ -620,6 +623,7 @@ class KitsuRepository(
         }
 
         return ScrobblerContentInfo(
+            titleVariants = attrs.workTitleVariants(4),
             id = mainData.getAsLong("id"),
             name = canonicalTitle.ifBlank { "Unknown" },
             cover = cover,
@@ -1068,6 +1072,7 @@ class KitsuRepository(
                         chapter = attrs.getIntOrDefault("progress", 0),
                         comment = attrs.getStringOrNull("notes"),
                         rating = (attrs.getFloatOrDefault("ratingTwenty", 0f) / 20f).coerceIn(0f, 1f),
+                        remoteTitleVariantsJson = mediaAttrs?.accountTitleVariants(4),
                         remoteTitle = title?.takeIf { it.isNotBlank() },
                         remoteCoverUrl = cover,
                         remoteUrl = remoteUrl,
@@ -1292,6 +1297,7 @@ class KitsuRepository(
             rating = (attrs.getFloatOrDefault("ratingTwenty", 0f) / 20f).coerceIn(0f, 1f),
             mediaType = typeKey,
             remoteTitle = preview?.remoteTitle,
+            remoteTitleVariantsJson = preview?.remoteTitleVariantsJson,
             remoteCoverUrl = preview?.remoteCoverUrl,
             remoteUrl = preview?.remoteUrl,
         )

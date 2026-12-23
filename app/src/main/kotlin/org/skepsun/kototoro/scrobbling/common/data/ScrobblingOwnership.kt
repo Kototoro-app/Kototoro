@@ -98,9 +98,11 @@ suspend fun MangaDatabase.upsertScrobblingPreview(
     title: String? = entity.remoteTitle,
     coverUrl: String? = entity.remoteCoverUrl,
     url: String? = entity.remoteUrl,
+    titleVariantsJson: String? = entity.remoteTitleVariantsJson,
 ): ScrobblingEntity {
     val normalized = entity.copy(
         remoteTitle = title ?: entity.remoteTitle,
+        remoteTitleVariantsJson = titleVariantsJson ?: entity.remoteTitleVariantsJson,
         remoteCoverUrl = coverUrl ?: entity.remoteCoverUrl,
         remoteUrl = url ?: entity.remoteUrl,
     )

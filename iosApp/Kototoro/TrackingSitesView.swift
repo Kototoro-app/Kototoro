@@ -643,7 +643,7 @@ struct TrackingSitesView: View {
             if service == 7 && category == "calendar_tv" { videoType = "tv" }
             await loadBindings()
             if let content {
-                query = bindings.first(where: { $0.key == selectedKey })?.title ?? content.title
+                query = bindings.first(where: { $0.key == selectedKey })?.canonicalTitle ?? content.canonicalTitle
                 if !showingSuggestions { submit() }
             }
             initialized = true

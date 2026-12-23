@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.simkl.data
 
+import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
+import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -195,6 +197,7 @@ data class SimklCatalogItem(
     val subtitle: String?,
     val score: Float?,
     val url: String?,
+    val titleVariants: Map<String, String> = emptyMap(),
 )
 
 private enum class SimklDiscoveryCategory(
@@ -584,6 +587,7 @@ class SimklRepository @Inject constructor(
                 ?.optFloatOrNull("rating")
         val slug = ids.optString("slug").normalizeBlank()
         return SimklCatalogItem(
+            titleVariants = nested?.workTitleVariants(7).orEmpty() + workTitleVariants(7),
             remoteId = remoteId,
             title = title,
             altTitle = altTitle,
@@ -606,6 +610,7 @@ class SimklRepository @Inject constructor(
         val url = optString("url").normalizeBlank()?.toAbsoluteSimklUrl()
             ?: endpoint.buildWebUrl(remoteId, ids?.optString("slug").normalizeBlank())
         return ScrobblerContent(
+            titleVariants = this.workTitleVariants(7),
             id = remoteId,
             name = title,
             altName = altName,
@@ -832,6 +837,7 @@ class SimklRepository @Inject constructor(
             }
         }
         return ScrobblerContentInfo(
+            titleVariants = this.workTitleVariants(7),
             id = remoteId,
             name = title,
             cover = optString("poster").normalizeBlank()?.let(::buildPosterUrl).orEmpty(),
@@ -1148,6 +1154,7 @@ class SimklRepository @Inject constructor(
                 comment = item.optJSONObject("memo")?.optString("text").normalizeBlank(),
                 rating = ((item.optIntOrNull("user_rating") ?: 0) / 10f).coerceIn(0f, 1f),
                 mediaType = endpoint.detailPath,
+                remoteTitleVariantsJson = media.accountTitleVariants(7),
                 remoteTitle = media.optString("title").normalizeBlank(),
                 remoteCoverUrl = media.optString("poster").normalizeBlank()?.let(::buildPosterUrl),
                 remoteUrl = endpoint.buildWebUrl(targetId, media.optJSONObject("ids")?.optString("slug").normalizeBlank()),
@@ -1199,6 +1206,7 @@ class SimklRepository @Inject constructor(
                 comment = existing?.comment,
                 rating = ((item.optIntOrNull("user_rating") ?: 0) / 10f).coerceIn(0f, 1f),
                 mediaType = endpoint.detailPath,
+                remoteTitleVariantsJson = media.accountTitleVariants(7) ?: existing?.remoteTitleVariantsJson,
                 remoteTitle = media.optString("title").normalizeBlank() ?: existing?.remoteTitle,
                 remoteCoverUrl = media.optString("poster").normalizeBlank()?.let(::buildPosterUrl)
                     ?: existing?.remoteCoverUrl,

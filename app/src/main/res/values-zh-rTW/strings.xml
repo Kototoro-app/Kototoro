@@ -4855,4 +4855,13 @@
         <item quantity="one">已清除 %1$d 項更新</item>
         <item quantity="other">已清除 %1$d 項更新</item>
     </plurals>
+    <string name="tracker_title_language">追蹤網站標題語言</string>
+    <string name="tracker_title_desktop_summary">僅用於追蹤網站綁定預覽。沒有對應譯名時顯示網站預設標題。</string>
+    <string name="tracker_title_fallback">沒有對應譯名時顯示站點預設標題。</string>
+    <string name="tracker_title_default">網站預設</string>
+    <string name="tracker_title_system">跟隨應用程式語言</string>
+    <string name="tracker_title_en">英文</string>
+    <string name="tracker_title_native">原文</string>
+    <string name="tracker_title_romaji">羅馬字</string>
+    <string name="tracker_title_zh">中文</string>
 </resources>

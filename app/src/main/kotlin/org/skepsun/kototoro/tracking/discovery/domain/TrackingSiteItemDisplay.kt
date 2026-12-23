@@ -33,9 +33,7 @@ private val REDUNDANT_FORMAT_TOKENS = setOf(
 )
 
 fun TrackingSiteItem.displayTitle(): String {
-    return title.takeIf { it.isNotBlank() }
-        ?: primaryTitle?.takeIf { it.isNotBlank() }
-        ?: ""
+    return AndroidTrackerTitles.display(title.ifBlank { primaryTitle.orEmpty() }, titleVariants)
 }
 
 fun TrackingSiteItem.displaySecondaryTitle(): String? {
@@ -44,6 +42,7 @@ fun TrackingSiteItem.displaySecondaryTitle(): String? {
         altTitle,
     ).filterNotNull().firstOrNull { candidate ->
         candidate.isNotBlank() &&
+            !candidate.equals(displayTitle(), ignoreCase = true) &&
             !candidate.equals(primaryTitle, ignoreCase = true) &&
             !candidate.equals(title, ignoreCase = true)
     }

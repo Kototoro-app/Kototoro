@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.common.domain
 
+import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
+import org.skepsun.kototoro.tracking.domain.decodeTrackerTitles
 import androidx.annotation.FloatRange
 import androidx.core.text.parseAsHtml
 import kotlinx.coroutines.async
@@ -222,6 +224,8 @@ abstract class Scrobbler(
             comment = comment,
             rating = rating,
             title = title,
+            // Freshly fetched names win over the stored account-list snapshot.
+            titleVariants = decodeTrackerTitles(remoteTitleVariantsJson) + mangaInfo.titleVariants,
             coverUrl = coverUrl,
             description = description,
             externalUrl = externalUrl,
@@ -234,6 +238,7 @@ abstract class Scrobbler(
             db.upsertScrobblingPreview(
                 entity = entity,
                 title = info.name.takeIf { it.isNotBlank() },
+                titleVariantsJson = encodeTrackerTitles(info.titleVariants),
                 coverUrl = info.cover.takeIf { it.isNotBlank() },
                 url = info.url.takeIf { it.isNotBlank() },
             )
@@ -251,6 +256,7 @@ abstract class Scrobbler(
         return ScrobblerContentInfo(
             id = entity.targetId,
             name = title,
+            titleVariants = decodeTrackerTitles(entity.remoteTitleVariantsJson),
             cover = entity.remoteCoverUrl.orEmpty(),
             url = entity.remoteUrl.orEmpty(),
             descriptionHtml = "",

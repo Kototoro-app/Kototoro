@@ -67,6 +67,7 @@ abstract class TrackerReadDao {
             IFNULL(pinned.pinned, 0) AS entity_pinned,
             metadata.service AS metadata_tracking_service,
             metadata.title AS metadata_tracking_title,
+            metadata.title_variants AS metadata_tracking_title_variants,
             metadata.cover_url AS metadata_tracking_cover_url,
             dm.manga_id AS display_manga_id,
             dm.title AS display_title,

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyRow
@@ -109,6 +110,13 @@ fun UsersSettingsScreen(
         ) {
             item(key = "browse_defaults") {
                 SettingsPreferenceGroup(title = stringResource(R.string.discover)) {
+                    item {
+                        TrackerTitlePreference(
+                            iconRes = R.drawable.ic_star_small,
+                            value = AndroidTrackerTitles.mode,
+                            onValueChange = AndroidTrackerTitles::chooseMode,
+                        )
+                    }
                     item {
                         SettingsChoicePreference(
                             title = stringResource(R.string.preferred_tracking_site),

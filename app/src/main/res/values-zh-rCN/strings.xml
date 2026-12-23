@@ -5074,6 +5074,15 @@
     <string name="video_subtitle_online_saved">字幕已保存</string>
     <string name="video_subtitle_online_save_failed">无法保存字幕</string>
     <string name="video_subtitle_online_no_media">当前视频尚未准备好</string>
+    <string name="tracker_title_language">追踪网站标题语言</string>
+    <string name="tracker_title_desktop_summary">仅用于追踪站点绑定预览。没有对应译名时显示站点默认标题。</string>
+    <string name="tracker_title_fallback">没有对应译名时显示站点默认标题。</string>
+    <string name="tracker_title_default">站点默认</string>
+    <string name="tracker_title_system">跟随应用语言</string>
+    <string name="tracker_title_en">英文</string>
+    <string name="tracker_title_native">原文</string>
+    <string name="tracker_title_romaji">罗马字</string>
+    <string name="tracker_title_zh">中文</string>
     <string name="video_subtitle_encoding_title">字幕编码</string>
     <string name="video_subtitle_encoding_hint">无法自动确定字幕编码。请选择原始编码重试，无需重新下载。</string>
     <string name="video_subtitle_timing">字幕时间偏移</string>

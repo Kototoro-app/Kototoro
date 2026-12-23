@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.tracker.domain.updates
 
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -42,6 +43,7 @@ class UpdatesSnapshotStore @Inject constructor(
             dao.observeTrackedTagFacets(includeFeedLogs = false).distinctUntilChanged(),
             dao.observeTrackedOverrides(includeFeedLogs = false).distinctUntilChanged(),
             dao.observeTrackedEntityCategoryFacets().distinctUntilChanged(),
+            AndroidTrackerTitles.changes, // Rebuild the displayed labels even if the database did not change.
         ) { values: Array<*> ->
             @Suppress("UNCHECKED_CAST")
             buildSnapshot(
@@ -108,7 +110,7 @@ class UpdatesSnapshotStore @Inject constructor(
                 overrideTitle = displayId?.let(overrideByMangaId::get)?.titleOverride?.takeIf { it.isNotBlank() },
                 overrideCoverUrl = displayId?.let(overrideByMangaId::get)?.coverOverride?.takeIf { it.isNotBlank() },
                 metadataTrackingService = track.metadataTrackingService,
-                metadataTrackingTitle = track.metadataTrackingTitle?.takeIf { it.isNotBlank() },
+                metadataTrackingTitle = AndroidTrackerTitles.displayCached(track.metadataTrackingTitle, track.metadataTrackingTitleVariants)?.takeIf { it.isNotBlank() },
                 metadataTrackingCoverUrl = track.metadataTrackingCoverUrl?.takeIf { it.isNotBlank() },
                 sourceGroupFlags = contentGroupFlag(track.displaySource, track.displayNsfw == true),
                 sourceOriginFlags = originGroupFlag(track.displaySource),

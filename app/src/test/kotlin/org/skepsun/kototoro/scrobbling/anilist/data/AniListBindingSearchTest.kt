@@ -74,6 +74,17 @@ class AniListBindingSearchTest {
     }
 
     @Test
+    fun `related and recommended works retain labelled titles independently of matching names`() = runBlocking {
+        val details = repository.getContentInfo(1)
+        val related = details.relatedWorks.single()
+        assertEquals("Related", related.title)
+        assertEquals("English", related.titleVariants["en"])
+        val recommendation = details.recommendations.single()
+        assertEquals("Recommended", recommendation.title)
+        assertEquals(mapOf("native" to "原作"), recommendation.titleVariants)
+    }
+
+    @Test
     fun `novel detail keeps novel identity even though AniList calls the broad type manga`() = runBlocking {
         assertEquals(ContentType.NOVEL, repository.getContentInfo(2).contentType)
         assertEquals(ContentType.MANGA, repository.getContentInfo(1).contentType)
@@ -109,6 +120,10 @@ class AniListBindingSearchTest {
 
     private fun media(id: Int, type: String, format: String): String = """
         {"id":$id,"type":"$type","format":"$format","title":{"userPreferred":"Shared title"},
+          "relations":{"edges":[{"node":{"id":4,"title":{"userPreferred":"Related","english":"English"}}}]},
+          "recommendations":{"nodes":[{"mediaRecommendation":{
+            "id":5,"title":{"userPreferred":"Recommended","native":"原作"}
+          }}]},
           "coverImage":{},"siteUrl":"https://anilist.co/manga/$id","chapters":12}
     """.trimIndent()
 }

@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
+import org.skepsun.kototoro.tracking.domain.trackingDisplayTitle
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -55,6 +57,8 @@ internal fun desktopBangumiCatalogId(input: String, kind: String): Long? =
 
 @Composable
 internal fun DesktopAniListBinding(controller: DesktopController, content: SourceContent, account: DesktopAniListAccount = controller.aniListAccount) {
+    val language by controller.trackerProgressSettings.titleLanguage.collectAsState()
+    val appLocale by DesktopStrings.tag
     key(content.id, content.source.name, content.url, account.site) {
         val database = controller.session.storage.database
         val dao = database.getTrackingSiteDao()
@@ -100,7 +104,7 @@ internal fun DesktopAniListBinding(controller: DesktopController, content: Sourc
                             label = { Text(account.text("tracker.link.url")) },
                         )
                     } else {
-                        Text(candidate.title, style = MaterialTheme.typography.titleMedium)
+                        Text(trackingDisplayTitle(candidate.title, candidate.titleVariants, language.key, appLocale), style = MaterialTheme.typography.titleMedium)
                         Text(account.text("tracker.link.target", content.title, candidate.remoteId))
                         Text(account.text("tracker.link.localOnly"))
                     }
@@ -151,6 +155,7 @@ private fun TrackingMetadata.desktopLinkEntity(): TrackingSiteItemEntity {
     val now = System.currentTimeMillis()
     return TrackingSiteItemEntity(
         service = service, remoteId = remoteId, title = title, altTitles = null,
+        titleVariantsJson = org.skepsun.kototoro.tracking.domain.encodeTrackerTitles(titleVariants),
         primaryTitle = null, secondaryTitle = null, rating = score, scoreMax = scoreMax,
         rank = null, summary = null, progressText = null, updatedAtText = null, tags = null,
         year = year, authors = null, coverUrl = coverUrl, totalEpisodes = totalChapters,

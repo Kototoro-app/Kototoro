@@ -8,6 +8,29 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 
 class TrackingSiteItemDisplayTest {
 
+    @Test
+    fun `switching language changes the display label not the canonical title or identity`() {
+        val record = item().copy(
+            remoteId = 73, secondaryTitle = "English title",
+            titleVariants = mapOf("en" to "English title", "native" to "原作"),
+        )
+        val previous = AndroidTrackerTitles.mode
+        try {
+            AndroidTrackerTitles.chooseMode(org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage.ENGLISH)
+            assertEquals("English title", record.displayTitle())
+            assertNull(record.displaySecondaryTitle())
+            AndroidTrackerTitles.chooseMode(org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage.NATIVE)
+            assertEquals("原作", record.displayTitle())
+            assertEquals("English title", record.displaySecondaryTitle())
+            AndroidTrackerTitles.chooseMode(org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage.ROMAJI)
+            assertEquals("Sample", record.displayTitle())
+            assertEquals(73L, record.remoteId)
+            assertEquals("Sample", record.title)
+        } finally {
+            AndroidTrackerTitles.chooseMode(previous)
+        }
+    }
+
     private fun item(
         subtitle: String? = null,
         status: String? = null,

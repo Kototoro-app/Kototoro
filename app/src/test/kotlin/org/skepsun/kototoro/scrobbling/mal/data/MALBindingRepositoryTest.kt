@@ -216,6 +216,25 @@ class MALBindingRepositoryTest {
     }
 
     @Test
+    fun `account list sync stores labelled translations separately from canonical title and progress`() = runBlocking {
+        coEvery { dao.findAllByScrobbler(serviceId) } returns emptyList()
+        MockWebServer().use { server ->
+            val node = """{"id":42,"title":"canonical","alternative_titles":{"en":"English title","ja":"原題","synonyms":["untagged"]}}"""
+            server.enqueue(MockResponse().setBody("""{"data":[{"node":$node,"list_status":$animeStatus}],"paging":{}}"""))
+            server.enqueue(MockResponse().setBody("""{"data":[],"paging":{}}"""))
+            assertEquals(1, scrobbler(server).syncLibrary())
+            assertTrue("alternative_titles" in server.takeRequest().requestUrl?.queryParameter("fields").orEmpty())
+            coVerify {
+                dao.upsert(match { row ->
+                    row.remoteTitle == "canonical" && row.targetId == 42L && row.chapter == 7 &&
+                        org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(row.remoteTitleVariantsJson) ==
+                        mapOf("en" to "English title", "ja" to "原題")
+                })
+            }
+        }
+    }
+
+    @Test
     fun `incomplete remote lists never replace existing bindings`() {
         coEvery { dao.findAllByScrobbler(serviceId) } returns emptyList()
         for (failure in listOf(
