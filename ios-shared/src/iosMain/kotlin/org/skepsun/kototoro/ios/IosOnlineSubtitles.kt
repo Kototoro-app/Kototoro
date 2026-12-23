@@ -144,6 +144,20 @@ class IosOnlineSubtitles(
 
     fun close() = client.close()
 
+    companion object {
+        /** Tracking IDs pack the TV bit into the least significant bit; the external API needs the raw ID. */
+        fun tmdbIdForBinding(encodedId: String, remoteType: String): String? {
+            val packed = encodedId.toLongOrNull()?.takeIf { it > 1 } ?: return null
+            val isTv = when (remoteType) {
+                "tv" -> true
+                "movie" -> false
+                else -> return null
+            }
+            if ((packed and 1L == 1L) != isTv) return null
+            return (packed shr 1).toString()
+        }
+    }
+
     private suspend fun <T> withCancellation(cancellation: IosCancellation, block: suspend () -> T): T = coroutineScope {
         val work = async { block() }
         val watcher = launch { cancellation.signal.await(); work.cancel() }

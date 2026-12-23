@@ -464,8 +464,10 @@ struct OnlineSubtitleSearchView: View {
               let bindings = try? await tracking.bindings(content: player.content), !Task.isCancelled,
               player.subtitleContextID == contextID, query == initial, !model.didSearch else { return }
         let matches = bindings.filter { $0.service == 9 && ($0.remoteType == "movie" || $0.remoteType == "tv") }
-        guard matches.count == 1, let item = matches.first, Int64(item.remoteId) != nil else { return }
-        query.tmdb = item.remoteId
+        guard matches.count == 1, let item = matches.first, let remoteType = item.remoteType,
+              let rawId = IosOnlineSubtitles.companion.tmdbIdForBinding(encodedId: item.remoteId, remoteType: remoteType)
+        else { return }
+        query.tmdb = rawId
         query.movie = item.remoteType == "movie"
         if let year = item.year { query.year = year.stringValue }
         suggestedBinding = query
