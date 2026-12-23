@@ -95,16 +95,29 @@ private fun makeSubtitleAsset(fileName: String, text: String, format: Format): S
 private fun canonicalSubtitleText(text: String, document: SubtitleDocument): String {
     if (document.format != Format.SRT) return text
     // Media3 also accepts two-component SRT timestamps and omitted milliseconds. Write the
-    // full portable form for downstream clients, only touching unusual timing rows.
+    // full portable form for downstream clients, only touching unusual timing rows. Players also
+    // need an index before every timing row; if any is missing, number all cues consistently.
+    val renumber = document.cues.any { it.timingLine == it.firstLine }
     var canonical: MutableList<String>? = null
-    for (cue in document.cues) {
+    for ((number, cue) in document.cues.withIndex()) {
         val begin = formatSubtitleTime(cue.begin, Format.SRT)
         val end = formatSubtitleTime(cue.end, Format.SRT)
         val timing = "$begin --> $end"
-        if (document.lines[cue.timingLine].trim() != timing) {
+        if (renumber || document.lines[cue.timingLine].trim() != timing) {
             val output = canonical ?: document.lines.toMutableList().also { canonical = it }
             output[cue.timingLine] = timing
+            if (renumber) {
+                val index = (number + 1).toString()
+                if (cue.timingLine == cue.firstLine) {
+                    output[cue.timingLine] = "$index\n$timing"
+                } else {
+                    output[cue.firstLine] = index
+                }
+            }
         }
+    }
+    if (renumber && document.lines.size + document.cues.count { it.timingLine == it.firstLine } > MAX_LINES) {
+        subtitleFailure(SubtitleProviderFailure.OVERSIZE)
     }
     return canonical?.joinToString("\n") ?: text
 }
@@ -146,6 +159,8 @@ private fun parseSubtitle(text: String, fileName: String): SubtitleDocument {
 
 private const val SRT_TIMESTAMP = "(?:[0-9]{1,6}:)?[0-9]{1,2}:[0-9]{1,2}(?:,[0-9]{3})?"
 private val srtTiming = Regex("""^[ \t]*($SRT_TIMESTAMP)[ \t]*-->[ \t]*($SRT_TIMESTAMP)[ \t]*$""")
+private const val FULL_SRT_TIMESTAMP = "[0-9]{1,6}:[0-9]{1,2}:[0-9]{1,2},[0-9]{3}"
+private val fullSrtTiming = Regex("[ \t]*$FULL_SRT_TIMESTAMP[ \t]*-->[ \t]*$FULL_SRT_TIMESTAMP[ \t]*")
 private const val VTT_TIMESTAMP = "(?:[0-9]{1,6}:)?[0-9]{2}:[0-9]{2}\\.[0-9]{3}"
 private val vttTiming = Regex("""^[ \t]*($VTT_TIMESTAMP)[ \t]+-->[ \t]+($VTT_TIMESTAMP)(?:[ \t]+[^\r\n]*)?$""")
 private val vttTextTiming = Regex("<($VTT_TIMESTAMP)>")
@@ -167,8 +182,8 @@ private fun parseBlocks(lines: List<String>, vtt: Boolean): List<Cue> {
         if (vtt && (head == "NOTE" || head.startsWith("NOTE ") || head.startsWith("NOTE\t") ||
                     head == "STYLE" || head == "REGION")
         ) continue
-        val direct = if (vtt) timing.matchEntire(lines[first]) else null
-        if (!vtt && (head.isEmpty() || head.length > 12 || !head.all { it in '0'..'9' })) unsupportedSubtitle()
+        val direct = timing.matchEntire(lines[first])
+        if (!vtt && direct == null && !head.isSubRipIndex()) unsupportedSubtitle()
         val timingLine = if (direct != null) first else first + 1
         if (timingLine >= last) unsupportedSubtitle()
         val match = direct ?: timing.matchEntire(lines[timingLine]) ?: unsupportedSubtitle()
@@ -177,13 +192,31 @@ private fun parseBlocks(lines: List<String>, vtt: Boolean): List<Cue> {
         val b = match.groupValues[2]
         val start = subtitleTimestamp(a)
         val end = subtitleTimestamp(b)
-        if (end <= start || (timingLine + 1..last).any { timing.matches(lines[it]) }) unsupportedSubtitle()
+        val mergedCue = (timingLine + 1..last).any { line ->
+            if (vtt) timing.matches(lines[line]) else isMergedSubRipCue(lines, first, timingLine, line)
+        }
+        if (end <= start || mergedCue) unsupportedSubtitle()
         val aIndex = lines[timingLine].indexOf(a)
         val bIndex = lines[timingLine].indexOf(b, aIndex + a.length)
         result.addCue(Cue(first, last, timingLine, aIndex until aIndex + a.length, bIndex until bIndex + b.length, start, end))
     }
     if (result.isEmpty()) unsupportedSubtitle()
     return result
+}
+
+private fun String.isSubRipIndex(): Boolean = length in 1..12 && all { it in '0'..'9' }
+
+/**
+ * Tell a cue whose blank separator is missing from dialogue such as `12:30 --> 13:00`. A complete
+ * timestamp pair is always a cue (players split there too). An abbreviated pair is one only below
+ * the next index in a cue that is itself abbreviated, so canonical output never becomes invalid.
+ */
+private fun isMergedSubRipCue(lines: List<String>, first: Int, timingLine: Int, line: Int): Boolean {
+    if (fullSrtTiming.matches(lines[line])) return true
+    if (first == timingLine || line - 1 <= timingLine || fullSrtTiming.matches(lines[timingLine])) return false
+    val previous = lines[line - 1].trim()
+    return previous.isSubRipIndex() && previous.toLong() == lines[first].trim().toLong() + 1 &&
+        srtTiming.matches(lines[line])
 }
 
 private val assTiming = Regex("""[0-9]{1,6}:[0-9]{2}:[0-9]{2}\.[0-9]{2}""")

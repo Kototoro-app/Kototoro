@@ -73,6 +73,9 @@ class IosOfflineSubtitle internal constructor(val fileName: String, val bytes: N
 
 class IosSubtitleFiles {
     companion object {
+        /** The encodings an ENCODING_REQUIRED file can be valid in. */
+        private val offlineEncodings = listOf("GB18030", "Big5", "UTF-16LE", "UTF-16BE")
+
         fun raw(fileName: String, bytes: NSData): IosRawSubtitle? =
             if (bytes.length in 1UL..MAX_ONLINE_SUBTITLE_BYTES.toULong()) IosRawSubtitle(fileName, bytes) else null
 
@@ -87,9 +90,10 @@ class IosSubtitleFiles {
         }
 
         /**
-         * Preserve the original bytes for offline playback. ENCODING_REQUIRED is emitted only
-         * when the shared normalizer has found two distinct strictly decoded, valid subtitles.
-         * The explicit pass below obtains a canonical extension only; it never chooses playback
+         * Preserve the original bytes for offline playback. ENCODING_REQUIRED is emitted only when
+         * the shared normalizer has found a strictly decoded, valid subtitle it must not choose
+         * itself: two distinct legacy readings, or UTF-16 without a byte order mark.
+         * The explicit passes below obtain a canonical extension only; they never choose playback
          * text. On playback this raw file must still go through normalization and the chooser.
          */
         fun offlineCopy(raw: IosRawSubtitle, languageHint: String?): IosOfflineSubtitle? {
@@ -98,11 +102,13 @@ class IosSubtitleFiles {
                 normalizeSubtitleAsset(asset, languageHint = languageHint).fileName
             } catch (failure: SubtitleProviderException) {
                 if (failure.reason != SubtitleProviderFailure.ENCODING_REQUIRED) return null
-                try {
-                    normalizeSubtitleAsset(asset, encoding = "GB18030", languageHint = languageHint).fileName
-                } catch (_: SubtitleProviderException) {
-                    return null
-                }
+                offlineEncodings.firstNotNullOfOrNull { encoding ->
+                    try {
+                        normalizeSubtitleAsset(asset, encoding, languageHint).fileName
+                    } catch (_: SubtitleProviderException) {
+                        null
+                    }
+                } ?: return null
             }
             return IosOfflineSubtitle(name, raw.bytes)
         }

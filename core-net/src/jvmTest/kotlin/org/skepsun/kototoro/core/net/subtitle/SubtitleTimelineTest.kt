@@ -46,6 +46,112 @@ class SubtitleTimelineTest {
         expectFailure(SubtitleProviderFailure.UNSUPPORTED) { normalizeSubtitleAsset(legacySrt("817f".hexBytes()), "Big5") }
     }
 
+    @Test fun `UTF16 without BOM asks for an explicit choice and retries the untouched bytes`() {
+        val srt = "1\r\n00:00:01,000 --> 00:00:02,000\r\nPlain English\r\n"
+        val documents = listOf(
+            subtitle("show.srt", srt),
+            subtitle("show.srt", srt.replace("Plain English", "中文𠀀")),
+            subtitle("show.vtt", "WEBVTT\n\n00:01.000 --> 00:02.000\nPlain English\n"),
+            subtitle("show.ass", "[Script Info]\nScriptType: v4.00+\n[Events]\n" +
+                "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Text\n"),
+        )
+        for (document in documents) {
+            for ((name, charset) in listOf("UTF-16LE" to Charsets.UTF_16LE, "UTF-16BE" to Charsets.UTF_16BE)) {
+                val raw = document.copy(bytes = document.bytes.decodeToString().toByteArray(charset))
+                val original = raw.bytes.copyOf()
+                for (hint in listOf(null, "en", "zh-Hant")) {
+                    expectFailure(SubtitleProviderFailure.ENCODING_REQUIRED) {
+                        normalizeSubtitleAsset(raw, languageHint = hint)
+                    }
+                }
+                assertArrayEquals(original, raw.bytes)
+                assertArrayEquals(document.bytes, normalizeSubtitleAsset(raw, name).bytes)
+                val other = if (name == "UTF-16LE") "UTF-16BE" else "UTF-16LE"
+                for (wrong in listOf(other, "UTF-8", "GB18030", "Big5")) {
+                    expectFailure(SubtitleProviderFailure.UNSUPPORTED) { normalizeSubtitleAsset(raw, wrong) }
+                }
+            }
+        }
+    }
+
+    @Test fun `long UTF16 without BOM is not misreported because of its wrong byte order`() {
+        val text = "1\n00:00:01,000 --> 00:00:02,000\nPlain English\n\n".repeat(2_000)
+        for (charset in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            expectFailure(SubtitleProviderFailure.ENCODING_REQUIRED) {
+                normalizeSubtitleAsset(SubtitleAsset("long.srt", text.toByteArray(charset)))
+            }
+        }
+    }
+
+    @Test fun `NUL bytes in anything but a valid UTF16 subtitle stay unsupported`() {
+        val srt = "1\n00:00:01,000 --> 00:00:02,000\nText"
+        val invalid = listOf(
+            ByteArray(4096) { (it * 31).toByte() },
+            "hello, not a subtitle".toByteArray(Charsets.UTF_16LE),
+            srt.toByteArray(Charsets.UTF_16LE) + byteArrayOf(0),
+            (srt + "\uD800\n").let { value ->
+                value.flatMap { listOf(it.code.toByte(), (it.code shr 8).toByte()) }.toByteArray()
+            },
+            (srt + "\u0000").toByteArray(Charsets.UTF_16LE),
+            (srt + "\u0000").encodeToByteArray(),
+            srt.toByteArray(Charsets.UTF_32LE),
+        )
+        for (bytes in invalid) {
+            expectFailure(SubtitleProviderFailure.UNSUPPORTED) { normalizeSubtitleAsset(SubtitleAsset("a.srt", bytes)) }
+        }
+    }
+
+    @Test fun `SRT dialogue that looks like a time range is neither rejected nor shifted`() {
+        val body = "Lunch break\n12:30 --> 13:00\n101\n14:00 --> 13:00\n01:12:30 --> 01:13:00\nleft --> right"
+        val raw = subtitle("show.srt", "1\n00:00:01,000 --> 00:00:02,000\nFirst\n\n" +
+            "2\n00:00:05,000 --> 00:00:07,000\n$body\n\n3\n00:00:08,000 --> 00:00:09,000\n12:30 --> 13:00\n")
+        assertArrayEquals(raw.bytes, normalizeSubtitleAsset(raw).bytes)
+        val delayed = shiftSubtitleAsset(raw, 500).bytes.decodeToString()
+        assertTrue("2\n00:00:05,500 --> 00:00:07,500\n$body\n\n" in delayed)
+        assertTrue(delayed.endsWith("3\n00:00:08,500 --> 00:00:09,500\n12:30 --> 13:00\n"))
+        assertEquals("\n1\n00:00:03,000 --> 00:00:05,000\n$body\n\n2\n00:00:06,000 --> 00:00:07,000\n12:30 --> 13:00\n",
+            shiftSubtitleAsset(raw, -2_000).bytes.decodeToString())
+    }
+
+    @Test fun `SRT cues merged by a missing separator remain malformed`() {
+        for (merged in listOf(
+            "1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:00:03,000 --> 00:00:04,000\nB",
+            "00:00:01,000 --> 00:00:02,000\nA\n00:00:03,000 --> 00:00:04,000\nB",
+            "1\n00:01 --> 00:02\nA\n2\n00:03 --> 00:04\nB",
+            "1\n00:00:01,000 --> 00:00:02,000",
+            "00:00:01,000 --> 00:00:02,000",
+            "00:00:02,000 --> 00:00:01,000\nA",
+            "title\n00:00:01,000 --> 00:00:02,000\nA",
+        )) {
+            expectFailure(SubtitleProviderFailure.UNSUPPORTED) { normalizeSubtitleAsset(subtitle("bad.srt", merged)) }
+        }
+    }
+
+    @Test fun `SRT without indices is numbered for players without touching the input`() {
+        val raw = subtitle("plain.srt", "00:00:00,100 --> 00:00:00,900\r\nGone\r\n\r\n" +
+            "7\r\n00:00:01,500 --> 00:00:03,000\r\nNumbered\r\n\r\n" +
+            "00:04 --> 00:05\r\n42\r\n12:30 --> 13:00\r\n")
+        val original = raw.bytes.copyOf()
+        val normalized = normalizeSubtitleAsset(raw)
+        assertEquals("1\n00:00:00,100 --> 00:00:00,900\nGone\n\n2\n00:00:01,500 --> 00:00:03,000\nNumbered\n\n" +
+            "3\n00:00:04,000 --> 00:00:05,000\n42\n12:30 --> 13:00\n", normalized.bytes.decodeToString())
+        assertArrayEquals(normalized.bytes, normalizeSubtitleAsset(normalized).bytes)
+        assertArrayEquals(normalized.bytes, shiftSubtitleAsset(raw, 0).bytes)
+        val expected = "\n1\n00:00:00,500 --> 00:00:02,000\nNumbered\n\n" +
+            "2\n00:00:03,000 --> 00:00:04,000\n42\n12:30 --> 13:00\n"
+        assertEquals(expected, shiftSubtitleAsset(raw, -1_000).bytes.decodeToString())
+        assertEquals(expected, shiftSubtitleAsset(normalized, -1_000).bytes.decodeToString())
+        assertArrayEquals(original, raw.bytes)
+    }
+
+    @Test fun `adding SRT indices cannot exceed the line limit`() {
+        val cue = "00:00:01,000 --> 00:00:02,000\nA\n\n"
+        val filler = "\n".repeat(199_998 - 3 * 10)
+        assertEquals(SubtitleProviderFailure.OVERSIZE, assertThrows(SubtitleProviderException::class.java) {
+            normalizeSubtitleAsset(subtitle("lines.srt", cue.repeat(10) + filler))
+        }.reason)
+    }
+
     @Test fun `SRT shifts with subsecond precision and truncates or discards crossed cues`() {
         val raw = subtitle("show.srt", """
             1

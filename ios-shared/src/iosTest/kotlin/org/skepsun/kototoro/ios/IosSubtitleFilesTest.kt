@@ -54,6 +54,36 @@ class IosSubtitleFilesTest {
     }
 
     @Test
+    fun offlineCopyKeepsUtf16WithoutByteOrderMarkForLaterChoice() {
+        val text = "1\n00:00:01,000 --> 00:00:02,000\nPlain English\n"
+        for (encoding in listOf("UTF-16LE", "UTF-16BE")) {
+            val bytes = text.flatMap { char ->
+                val low = char.code.toByte()
+                val high = (char.code shr 8).toByte()
+                if (encoding == "UTF-16LE") listOf(low, high) else listOf(high, low)
+            }.toByteArray()
+            val raw = assertNotNull(IosSubtitleFiles.raw("fixture.srt", IosSubtitleFiles.data(bytes)))
+            assertEquals("ENCODING_REQUIRED", IosSubtitleFiles.normalize(raw, null, "en").failure)
+            val cached = assertNotNull(IosSubtitleFiles.offlineCopy(raw, "en"))
+            assertContentEquals(bytes, nsDataBytes(cached.bytes))
+            assertEquals("fixture.srt", cached.fileName)
+            val restored = assertNotNull(IosSubtitleFiles.raw(cached.fileName, cached.bytes))
+            val pending = IosSubtitleFiles.normalize(restored, null, "en")
+            assertEquals("ENCODING_REQUIRED", pending.failure)
+            val chosen = assertNotNull(IosSubtitleFiles.normalize(assertNotNull(pending.raw), encoding, "en").file)
+            assertEquals(text, nsDataBytes(chosen.bytes).decodeToString())
+            assertContentEquals(bytes, nsDataBytes(chosen.originalBytes))
+        }
+    }
+
+    @Test
+    fun offlineCopyDoesNotPersistBinaryContentWithNulBytes() {
+        val bytes = ByteArray(512) { (it * 31).toByte() }
+        val raw = assertNotNull(IosSubtitleFiles.raw("bad.srt", IosSubtitleFiles.data(bytes)))
+        assertNull(IosSubtitleFiles.offlineCopy(raw, null))
+    }
+
+    @Test
     fun offlineCopyDoesNotPersistInvalidSubtitleContent() {
         val raw = assertNotNull(IosSubtitleFiles.raw("bad.srt", IosSubtitleFiles.data("<html>404</html>".encodeToByteArray())))
         assertNull(IosSubtitleFiles.offlineCopy(raw, "zh-Hans"))

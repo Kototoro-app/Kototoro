@@ -35,6 +35,31 @@ class IosSubtitlesTest {
     }
 
     @Test
+    fun subRipKeepsDialogueContainingArrows() {
+        val subtitles = IosSubtitles.parse(
+            "1\n00:00:01,000 --> 00:00:02,000\nLunch\n12:30 --> 13:00\n101\n14:00 --> 15:00\nleft --> right\n\n" +
+                "00:00:03,000 --> 00:00:04,000\n<i>12:30 --> 13:00</i>\n",
+        )
+        assertEquals(listOf(1_000L, 3_000L), subtitles.cues.map { it.startMs })
+        assertEquals("Lunch\n12:30 --> 13:00\n101\n14:00 --> 15:00\nleft --> right", subtitles.textAt(1_500))
+        assertEquals("12:30 --> 13:00", subtitles.textAt(3_500))
+    }
+
+    @Test
+    fun cuesWithoutABlankSeparatorStillSplit() {
+        for (text in listOf(
+            "1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:00:03,000 --> 00:00:04,000\nB",
+            "00:00:01.000 --> 00:00:02.000\nA\n00:00:03.000 --> 00:00:04.000 X1:0\nB",
+            "1\n00:01 --> 00:02\nA\n2\n00:03 --> 00:04\nB",
+            "WEBVTT\n\n00:01.000 --> 00:02.000\nA\n00:03.000 --> 00:04.000\nB",
+        )) {
+            val subtitles = IosSubtitles.parse(text)
+            assertEquals(listOf(1_000L, 3_000L), subtitles.cues.map { it.startMs }, text)
+            assertEquals("B", subtitles.textAt(3_500), text)
+        }
+    }
+
+    @Test
     fun assUsesTheEventFormatAndKeepsCommasInText() {
         val subtitles = IosSubtitles.parse(
             """
