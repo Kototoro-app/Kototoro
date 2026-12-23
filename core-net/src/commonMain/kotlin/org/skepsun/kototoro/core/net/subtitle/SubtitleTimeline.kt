@@ -33,7 +33,7 @@ fun shiftSubtitleAsset(asset: SubtitleAsset, offsetMillis: Long): SubtitleAsset 
         unsupportedSubtitle()
     }
     val document = parseSubtitle(text, asset.fileName)
-    if (offsetMillis == 0L) return makeSubtitleAsset(asset.fileName, text, document.format)
+    if (offsetMillis == 0L) return makeSubtitleAsset(asset.fileName, canonicalSubtitleText(text, document), document.format)
     val offset = when (document.format) {
         // ASS/SSA timestamps have centisecond precision. Round the offset once so cue lengths
         // remain unchanged (except when clipping at zero).
@@ -84,11 +84,30 @@ fun shiftSubtitleAsset(asset: SubtitleAsset, offsetMillis: Long): SubtitleAsset 
 
 internal fun normalizedSubtitleAsset(fileName: String, text: String): SubtitleAsset {
     val bytes = encodeSubtitle(text)
-    return SubtitleAsset(safeSubtitleName(fileName, parseSubtitle(text, fileName).format), bytes)
+    val document = parseSubtitle(text, fileName)
+    val canonical = canonicalSubtitleText(text, document)
+    return SubtitleAsset(safeSubtitleName(fileName, document.format), if (canonical == text) bytes else encodeSubtitle(canonical))
 }
 
 private fun makeSubtitleAsset(fileName: String, text: String, format: Format): SubtitleAsset =
     SubtitleAsset(safeSubtitleName(fileName, format), encodeSubtitle(text))
+
+private fun canonicalSubtitleText(text: String, document: SubtitleDocument): String {
+    if (document.format != Format.SRT) return text
+    // Media3 also accepts two-component SRT timestamps and omitted milliseconds. Write the
+    // full portable form for downstream clients, only touching unusual timing rows.
+    var canonical: MutableList<String>? = null
+    for (cue in document.cues) {
+        val begin = formatSubtitleTime(cue.begin, Format.SRT)
+        val end = formatSubtitleTime(cue.end, Format.SRT)
+        val timing = "$begin --> $end"
+        if (document.lines[cue.timingLine].trim() != timing) {
+            val output = canonical ?: document.lines.toMutableList().also { canonical = it }
+            output[cue.timingLine] = timing
+        }
+    }
+    return canonical?.joinToString("\n") ?: text
+}
 
 private fun encodeSubtitle(text: String): ByteArray {
     if (text.length > MAX_ONLINE_SUBTITLE_BYTES) subtitleFailure(SubtitleProviderFailure.OVERSIZE)
@@ -125,7 +144,8 @@ private fun parseSubtitle(text: String, fileName: String): SubtitleDocument {
     }
 }
 
-private val srtTiming = Regex("""^[ \t]*([0-9]{1,6}:[0-9]{2}:[0-9]{2},[0-9]{3})[ \t]+-->[ \t]+([0-9]{1,6}:[0-9]{2}:[0-9]{2},[0-9]{3})[ \t]*$""")
+private const val SRT_TIMESTAMP = "(?:[0-9]{1,6}:)?[0-9]{1,2}:[0-9]{1,2}(?:,[0-9]{3})?"
+private val srtTiming = Regex("""^[ \t]*($SRT_TIMESTAMP)[ \t]*-->[ \t]*($SRT_TIMESTAMP)[ \t]*$""")
 private const val VTT_TIMESTAMP = "(?:[0-9]{1,6}:)?[0-9]{2}:[0-9]{2}\\.[0-9]{3}"
 private val vttTiming = Regex("""^[ \t]*($VTT_TIMESTAMP)[ \t]+-->[ \t]+($VTT_TIMESTAMP)(?:[ \t]+[^\r\n]*)?$""")
 private val vttTextTiming = Regex("<($VTT_TIMESTAMP)>")
@@ -267,8 +287,9 @@ private fun subtitleTimestamp(value: String, centiseconds: Boolean = false): Lon
     val hour = if (parts.size == 3) parts.first().toLongOrNull() else 0
     val minute = parts[parts.size - 2].toIntOrNull()
     val end = parts.last()
-    val second = end.take(2).toIntOrNull()
-    val fraction = end.drop(3).toIntOrNull()
+    val separator = if (',' in end) ',' else '.'
+    val second = end.substringBefore(separator).toIntOrNull()
+    val fraction = end.substringAfter(separator, "0").toIntOrNull()
     if (hour == null || minute == null || minute !in 0..59 ||
         second == null || second !in 0..59 || fraction == null
     ) unsupportedSubtitle()

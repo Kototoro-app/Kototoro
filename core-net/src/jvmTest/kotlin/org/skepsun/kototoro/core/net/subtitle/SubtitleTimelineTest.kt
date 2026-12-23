@@ -73,6 +73,34 @@ class SubtitleTimelineTest {
         expectFailure(SubtitleProviderFailure.UNSUPPORTED) { shiftSubtitleAsset(raw, Long.MIN_VALUE) }
     }
 
+    @Test fun `SubRip normalizes Media3 compatible optional hours or milliseconds`() {
+        val raw = subtitle("legacy.srt", """
+            1
+            00:01 --> 00:03
+            No hours or milliseconds
+
+            2
+            00:05,200 --> 00:07,500
+            No hours
+
+            3
+            0:00:08-->0:00:10,010
+            Mixed fields
+        """.trimIndent() + "\n\n")
+        val normalized = normalizeSubtitleAsset(raw).bytes.decodeToString()
+        assertTrue("00:00:01,000 --> 00:00:03,000" in normalized)
+        assertTrue("00:00:05,200 --> 00:00:07,500" in normalized)
+        assertTrue("00:00:08,000 --> 00:00:10,010" in normalized)
+        assertTrue(normalized.endsWith("\n\n"))
+        assertEquals(normalized, shiftSubtitleAsset(raw, 0).bytes.decodeToString())
+        assertTrue("00:00:04,900 --> 00:00:07,200" in shiftSubtitleAsset(raw, -300).bytes.decodeToString())
+        for (invalid in listOf("00:55 --> 00:66", "00:01.200 --> 00:03.500", "00:01,20 --> 00:03,1", "00:04 --> 00:02")) {
+            expectFailure(SubtitleProviderFailure.UNSUPPORTED) {
+                normalizeSubtitleAsset(subtitle("wrong.srt", "1\n$invalid\nText"))
+            }
+        }
+    }
+
     @Test fun `WebVTT keeps header, metadata, cue settings, labels and inline timestamp semantics`() {
         val raw = subtitle("show.vtt", """
             WEBVTT test
