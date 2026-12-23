@@ -48,6 +48,83 @@ internal object MigrationTargetValidation {
         }
     }
 
+    /**
+     * One pending migration item as loaded for preflight. [failure] holds an item-local error
+     * (missing original, changed identity, failed load) that must not affect the other items.
+     */
+    data class MigrationBatchCandidate(
+        val id: String,
+        val origin: Content?,
+        val target: Content?,
+        val failure: String? = null,
+    )
+
+    data class MigrationBatchValidation(
+        val accepted: List<MigrationBatchCandidate>,
+        val failures: Map<String, String>,
+    )
+
+    /**
+     * Classifies a batch item by item. Conflicts reject only the candidates they involve:
+     * duplicate targets reject every candidate sharing that target, a target that is another
+     * original in the batch rejects only that candidate, and a target already used by a
+     * completed item rejects only the candidate trying to reuse it.
+     */
+    fun validateBatch(
+        candidates: List<MigrationBatchCandidate>,
+        completedTargets: List<Content> = emptyList(),
+        batchOrigins: List<Content> = candidates.mapNotNull { it.origin },
+    ): MigrationBatchValidation {
+        val failures = LinkedHashMap<String, String>()
+        val eligible = ArrayList<MigrationBatchCandidate>(candidates.size)
+        for (candidate in candidates) {
+            val origin = candidate.origin
+            val target = candidate.target
+            if (candidate.failure != null) {
+                failures[candidate.id] = candidate.failure
+                continue
+            }
+            if (origin == null || target == null) {
+                failures[candidate.id] = "Invalid migration item"
+                continue
+            }
+            try {
+                requireSelection(origin, target)
+            } catch (error: IllegalArgumentException) {
+                failures[candidate.id] = error.message ?: "Invalid migration item"
+                continue
+            }
+            eligible += candidate
+        }
+        for (candidate in eligible) {
+            if (failures.containsKey(candidate.id)) continue
+            val origin = checkNotNull(candidate.origin)
+            val target = checkNotNull(candidate.target)
+            if (batchOrigins.any { other ->
+                    !isSameWork(other, origin, allowCanonicalId = true) &&
+                        isSameWork(other, target, allowCanonicalId = true)
+                }
+            ) {
+                failures[candidate.id] = "A migration target is another original work in the batch"
+                continue
+            }
+            if (eligible.any { other ->
+                    other.id != candidate.id && isSameWork(checkNotNull(other.target), target, allowCanonicalId = true)
+                }
+            ) {
+                failures[candidate.id] = "More than one original work has the same migration target"
+                continue
+            }
+            if (completedTargets.any { isSameWork(it, target, allowCanonicalId = true) }) {
+                failures[candidate.id] = "A migration target was already used by a completed item"
+            }
+        }
+        return MigrationBatchValidation(
+            accepted = eligible.filter { it.id !in failures },
+            failures = failures,
+        )
+    }
+
     fun requireTarget(target: Content) {
         val chapters = target.chapters.orEmpty()
         require(chapters.isNotEmpty()) { "The target has no available chapters or episodes" }

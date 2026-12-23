@@ -35,6 +35,7 @@ import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KE
 import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_KIND
 import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_MODE
 import org.skepsun.kototoro.migration.work.MigrationBatchRepository.Companion.KEY_TOTAL
+import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 
 @HiltWorker
@@ -54,40 +55,61 @@ class MigrationBatchWorker @AssistedInject constructor(
             val items = batches.outcomes(id)
             if (items.isEmpty()) return@withLock Result.failure()
 
+            val preflightFailedIds = HashSet<String>()
             if (inputData.getString(KEY_KIND) == MigrationBatchKind.MIGRATION.name) {
                 val pending = items.filter { it.done.toInt() != ITEM_FINISHED && it.error == null }
-                val preflight = runCatchingCancellable {
-                    // Include already committed targets too, on resume, so a later item cannot overwrite one.
-                    val pairs = pending.map { entry ->
-                        val item = batches.loadItem(entry.id) as MigrationBatchItem.Migrate
-                        val origin = checkNotNull(contentRepository.findContentById(item.originId, false))
+                val pendingIds = pending.mapTo(HashSet()) { it.id }
+                val pendingOrigins = ArrayList<Content>(pending.size)
+                val candidates = pending.map { entry ->
+                    runCatchingCancellable {
+                        val item = batches.loadItem(entry.id) as? MigrationBatchItem.Migrate
+                            ?: error("Invalid migration item")
+                        val origin = contentRepository.findContentById(item.originId, false)
+                            ?: error("The original work is no longer in the library")
+                        pendingOrigins += origin
                         item.requireOrigin(origin)
-                        origin to contentRepository.resolveStoredContent(item.target.toContent())
+                        val target = contentRepository.resolveStoredContent(item.target.toContent())
+                        MigrationTargetValidation.MigrationBatchCandidate(entry.id, origin, target)
+                    }.getOrElse { error ->
+                        MigrationTargetValidation.MigrationBatchCandidate(
+                            id = entry.id,
+                            origin = null,
+                            target = null,
+                            failure = error.localizedMessage ?: error.javaClass.simpleName,
+                        )
                     }
-                    MigrationTargetValidation.requireDistinctBatch(pairs)
-                    val committedTargets = items.filter { it.done.toInt() == ITEM_FINISHED }.map { entry ->
-                        val item = batches.loadItem(entry.id) as MigrationBatchItem.Migrate
-                        contentRepository.resolveStoredContent(item.target.toContent())
-                    }
-                    require(pairs.none { (_, target) ->
-                        committedTargets.any {
-                            MigrationTargetValidation.isSameWork(it, target, allowCanonicalId = true)
-                        }
-                    }) { "A migration target was already used by a completed item" }
                 }
-                if (preflight.isFailure) {
-                    val message = preflight.exceptionOrNull()?.message ?: "Invalid migration batch"
-                    pending.forEach { batches.checkpoint(it.id, error = message) }
-                    return@withLock Result.success(workDataOf(
-                        KEY_DONE to items.count { it.done.toInt() == ITEM_FINISHED },
-                        KEY_FAILED to items.count { it.done.toInt() != ITEM_FINISHED },
-                        KEY_TOTAL to items.size,
-                    ))
+                val batchOrigins = ArrayList<Content>(pendingOrigins)
+                val completedTargets = ArrayList<Content>()
+                // Include finished and previously failed items too: their origins and committed
+                // targets still protect the remaining items.
+                for (entry in items) {
+                    if (entry.id in pendingIds) continue
+                    val item = runCatchingCancellable {
+                        batches.loadItem(entry.id) as? MigrationBatchItem.Migrate
+                    }.getOrNull() ?: continue
+                    runCatchingCancellable {
+                        contentRepository.findContentById(item.originId, false)
+                    }.getOrNull()?.let { batchOrigins += it }
+                    if (entry.done.toInt() == ITEM_FINISHED) {
+                        runCatchingCancellable {
+                            contentRepository.resolveStoredContent(item.target.toContent())
+                        }.getOrNull()?.let { completedTargets += it }
+                    }
+                }
+                val validation = MigrationTargetValidation.validateBatch(
+                    candidates = candidates,
+                    completedTargets = completedTargets,
+                    batchOrigins = batchOrigins,
+                )
+                for ((entryId, message) in validation.failures) {
+                    batches.checkpoint(entryId, error = message)
+                    preflightFailedIds += entryId
                 }
             }
 
             var done = items.count { it.done.toInt() == ITEM_FINISHED }
-            var failed = items.count { it.done.toInt() != ITEM_FINISHED && it.error != null }
+            var failed = items.count { it.done.toInt() != ITEM_FINISHED && it.error != null } + preflightFailedIds.size
             val notificationManager = NotificationManagerCompat.from(applicationContext)
             val inForeground = runCatchingCancellable {
                 setForeground(foregroundInfo(done + failed, items.size))
@@ -96,7 +118,7 @@ class MigrationBatchWorker @AssistedInject constructor(
             for (entry in items) {
                 currentCoroutineContext().ensureActive()
                 val completed = entry.done.toInt()
-                if (completed == ITEM_FINISHED || entry.error != null) continue
+                if (completed == ITEM_FINISHED || entry.error != null || entry.id in preflightFailedIds) continue
                 runCatchingCancellable {
                     when (val item = batches.loadItem(entry.id)) {
                         is MigrationBatchItem.Migrate -> {

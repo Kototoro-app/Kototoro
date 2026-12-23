@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.alternatives.domain.MigrateUseCase
 import org.skepsun.kototoro.core.db.MangaDatabase
@@ -113,5 +114,81 @@ class MigrationTargetValidationTest {
             MigrationTargetValidation.requireDistinctBatch(listOf(old to target, other to target.copy(id = -99)))
         }
         MigrationTargetValidation.requireDistinctBatch(listOf(old to target, other to work(4, target.source)))
+    }
+
+    @Test
+    fun mixedBatchRejectsOnlyInvalidAndConflictingItems() {
+        val valid = work(1, Source("SV", ContentType.MANGA))
+        val validTarget = work(10, Source("TV", ContentType.MANGA))
+        val duplicateOriginA = work(2, Source("SA", ContentType.MANGA))
+        val duplicateOriginB = work(3, Source("SB", ContentType.MANGA))
+        val sharedTarget = work(20, Source("ST", ContentType.MANGA))
+        val chainTarget = work(4, Source("SC", ContentType.MANGA))
+        val chainOrigin = work(5, Source("SD", ContentType.MANGA))
+        val chainValidTarget = work(30, Source("TD", ContentType.MANGA))
+        val completedOrigin = work(6, Source("SE", ContentType.MANGA))
+        val completedTarget = work(40, Source("TE", ContentType.MANGA))
+        val sameSourceOrigin = work(7, Source("SF", ContentType.MANGA))
+        val sameSourceTarget = work(50, Source("SF", ContentType.MANGA))
+
+        val validation = MigrationTargetValidation.validateBatch(
+            candidates = listOf(
+                MigrationTargetValidation.MigrationBatchCandidate("valid", valid, validTarget),
+                MigrationTargetValidation.MigrationBatchCandidate("dup-a", duplicateOriginA, sharedTarget),
+                MigrationTargetValidation.MigrationBatchCandidate("dup-b", duplicateOriginB, sharedTarget),
+                MigrationTargetValidation.MigrationBatchCandidate("chain", chainTarget, chainOrigin),
+                MigrationTargetValidation.MigrationBatchCandidate("chain-origin", chainOrigin, chainValidTarget),
+                MigrationTargetValidation.MigrationBatchCandidate("completed", completedOrigin, completedTarget),
+                MigrationTargetValidation.MigrationBatchCandidate("same-source", sameSourceOrigin, sameSourceTarget),
+                MigrationTargetValidation.MigrationBatchCandidate(
+                    "missing", null, work(60, Source("SM", ContentType.MANGA)),
+                    failure = "The original work is no longer in the library",
+                ),
+            ),
+            completedTargets = listOf(completedTarget),
+        )
+        assertEquals(setOf("valid", "chain-origin"), validation.accepted.map { it.id }.toSet())
+        assertEquals(
+            setOf("dup-a", "dup-b", "chain", "completed", "same-source", "missing"),
+            validation.failures.keys,
+        )
+        assertTrue(validation.failures.getValue("dup-a").contains("same migration target"))
+        assertTrue(validation.failures.getValue("dup-b").contains("same migration target"))
+        assertTrue(validation.failures.getValue("chain").contains("another original work"))
+        assertTrue(validation.failures.getValue("completed").contains("completed item"))
+        assertTrue(validation.failures.getValue("same-source").contains("another source"))
+        assertEquals("The original work is no longer in the library", validation.failures["missing"])
+    }
+
+    @Test
+    fun multipleOriginsTargetingOneWorkAllFail() {
+        val first = work(1, Source("A", ContentType.MANGA))
+        val second = work(2, Source("B", ContentType.MANGA))
+        val shared = work(10, Source("T", ContentType.MANGA))
+        val validation = MigrationTargetValidation.validateBatch(
+            listOf(
+                MigrationTargetValidation.MigrationBatchCandidate("first", first, shared),
+                MigrationTargetValidation.MigrationBatchCandidate("second", second, shared.copy(id = -99)),
+            ),
+        )
+        assertTrue(validation.accepted.isEmpty())
+        assertEquals(setOf("first", "second"), validation.failures.keys)
+    }
+
+    @Test
+    fun targetAlreadyUsedByCompletedItemOnlyFailsThatItem() {
+        val used = work(10, Source("T", ContentType.MANGA))
+        val conflict = MigrationTargetValidation.MigrationBatchCandidate(
+            "conflict", work(1, Source("A", ContentType.MANGA)), used.copy(id = -99),
+        )
+        val valid = MigrationTargetValidation.MigrationBatchCandidate(
+            "valid", work(2, Source("B", ContentType.MANGA)), work(20, Source("U", ContentType.MANGA)),
+        )
+        val validation = MigrationTargetValidation.validateBatch(
+            listOf(conflict, valid),
+            completedTargets = listOf(used),
+        )
+        assertEquals(listOf("valid"), validation.accepted.map { it.id })
+        assertEquals(setOf("conflict"), validation.failures.keys)
     }
 }
