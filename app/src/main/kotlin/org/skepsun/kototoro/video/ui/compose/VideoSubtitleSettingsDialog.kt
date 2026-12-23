@@ -246,59 +246,20 @@ internal fun VideoSubtitleSettingsDialog(
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
                             colors = playerChipColors(),
                         )
-                        val timing = state.timingMillis
-                        if (timing != null) {
-                            val shown = state.requestedTimingMillis ?: timing
-                            val seconds = java.lang.String.format(java.util.Locale.getDefault(), "%+.1f s", shown / 1000.0)
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(stringResource(R.string.video_subtitle_timing), style = MaterialTheme.typography.titleSmall)
-                                    Text(seconds, style = MaterialTheme.typography.titleSmall)
-                                }
-                                Text(
-                                    stringResource(R.string.video_subtitle_timing_hint),
-                                    color = ComposeColor.White.copy(alpha = .75f),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                listOf(
-                                    R.string.video_subtitle_timing_earlier to listOf(-500L, -100L),
-                                    R.string.video_subtitle_timing_later to listOf(100L, 500L),
-                                ).forEach { (title, deltas) ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(stringResource(title), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                        deltas.forEach { delta ->
-                                            SubtitleChip(
-                                                selected = false,
-                                                enabled = !state.subtitleRequestBusy,
-                                                onClick = { onSubtitleOffset(delta) },
-                                                label = { Text(java.lang.String.format(java.util.Locale.getDefault(), "%+.1f s", delta / 1000.0)) },
-                                            )
-                                        }
-                                    }
-                                }
-                                SubtitleChip(
-                                    selected = false,
-                                    enabled = !state.subtitleRequestBusy && shown != 0L,
-                                    onClick = onResetSubtitleOffset,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text(stringResource(R.string.video_subtitle_timing_reset)) },
-                                )
-                                val canSave = !state.subtitleRequestBusy && !state.subtitleSaveBusy && state.requestedTimingMillis == null
-                                SubtitleChip(false, { onSaveSubtitle(false) }, enabled = canSave,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text(stringResource(R.string.video_subtitle_save_original)) })
-                                SubtitleChip(false, { onSaveSubtitle(true) }, enabled = canSave && timing != 0L,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text(stringResource(R.string.video_subtitle_save_adjusted)) })
-                            }
-                        } else if (state.subtitleTrackSelectedIndex > 0) {
-                            Text(stringResource(R.string.video_subtitle_timing_external_only),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                color = ComposeColor.White.copy(alpha = .7f),
-                                style = MaterialTheme.typography.bodySmall)
+                        if (state.timingMillis != null || state.subtitleTrackSelectedIndex > 0) {
+                            OnlineSubtitleTimingPanel(
+                                offsetMillis = state.timingMillis,
+                                busy = state.subtitleRequestBusy,
+                                onAdjust = { delta -> if (delta == null) onResetSubtitleOffset() else onSubtitleOffset(delta) },
+                                onSaveOriginal = { onSaveSubtitle(false) },
+                                onSaveAdjusted = { onSaveSubtitle(true) },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                requestedOffsetMillis = state.requestedTimingMillis,
+                                saveBusy = state.subtitleSaveBusy,
+                                action = { label, enabled, modifier, onClick ->
+                                    SubtitleChip(selected = false, onClick = onClick, modifier = modifier, enabled = enabled, label = { Text(label) })
+                                },
+                            )
                         }
                     }
 
