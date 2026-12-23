@@ -11,6 +11,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.getPreferredBranch
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
@@ -38,6 +39,10 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.sizeOrZero
 import org.skepsun.kototoro.parsers.util.suspendlazy.suspendLazy
 import org.skepsun.kototoro.settings.storage.DirectoryModel
+import org.skepsun.kototoro.video.data.ExternalVideoDownload
+import org.skepsun.kototoro.video.data.toExternalDownload
+import org.skepsun.kototoro.video.domain.VideoCandidate
+import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.player.MeasuredVideoSize
 import org.skepsun.kototoro.video.player.VideoQualitySizeProber
@@ -85,10 +90,19 @@ class DownloadDialogViewModel @Inject constructor(
     val isOptionsLoading = MutableStateFlow(true)
     val videoQualities = MutableStateFlow<List<String>?>(null)
 
-    /** Download sizes of the quality options, keyed by option title; filled in as they are measured. */
-    val videoQualitySizes = MutableStateFlow<Map<String, MeasuredVideoSize>>(emptyMap())
+    /**
+     * Download sizes of the quality options, keyed by option title; filled in as they are measured.
+     * `null` marks a size that turned out to be unknown.
+     */
+    val videoQualitySizes = MutableStateFlow<Map<String, MeasuredVideoSize?>>(emptyMap())
     val isVideoContent = MutableStateFlow(false)
     val isVideoQualitiesLoading = MutableStateFlow(false)
+
+    /** Another app takes one link at a time, so it is only offered for a work with a single episode. */
+    val isExternalDownloadAvailable = MutableStateFlow(false)
+    val externalDownloaderPackage: String?
+        get() = settings.externalDownloaderPackage
+    private var videoCandidates: List<VideoCandidate> = emptyList()
 
     private var isInitialized = false
 
@@ -314,22 +328,38 @@ class DownloadDialogViewModel @Inject constructor(
         val repo = mangaRepositoryFactory.create(firstManga.source)
 
         runCatchingCancellable {
-            val candidates = repo.resolveVideoCandidates(firstChapter)
-                .filter { it.title.trim().isNotEmpty() }
-                .distinctBy { it.title.trim() }
-            if (candidates.isNotEmpty()) {
-                videoQualities.value = candidates.map { it.title.trim() }
-                // The options are usable right away; sizes show up next to them as they are measured.
-                launchJob(Dispatchers.IO) {
-                    videoQualitySizeProber.measureEach(candidates) { title, size ->
-                        videoQualitySizes.update { it + (title to size) }
-                    }
-                }
+            videoCandidates = repo.resolveVideoCandidates(firstChapter)
+            isExternalDownloadAvailable.value = manga.size == 1 && firstManga.chapters?.size == 1 &&
+                videoCandidates.isNotEmpty()
+            val qualities = videoCandidates.map { it.title.trim() }.filter(String::isNotEmpty).distinct()
+            if (qualities.isNotEmpty()) {
+                videoQualities.value = qualities
             }
         }.onFailure {
             it.printStackTraceDebug()
         }
     }
+
+    /**
+     * Measures the quality options not measured yet. The options are usable meanwhile; run it in the dialog's
+     * scope, so that closing the dialog stops the requests.
+     */
+    suspend fun measureVideoQualities() {
+        val source = manga.firstOrNull()?.source ?: return
+        val pending = videoCandidates
+            .filter { it.title.isNotBlank() && it.title.trim() !in videoQualitySizes.value }
+            .distinctBy { it.title.trim() }
+        withContext(Dispatchers.IO) {
+            videoQualitySizeProber.measureEach(pending, source) { title, size ->
+                videoQualitySizes.update { it + (title to size) }
+            }
+        }
+    }
+
+    /** What to hand to another app for [quality], or `null` when the stream must stay in the app. */
+    fun externalDownload(quality: String?): ExternalVideoDownload? =
+        resolveDownloadVideoCandidate(videoCandidates, quality, settings.preferredDownloadVideoQuality)
+            ?.toExternalDownload(manga.firstOrNull()?.title.orEmpty())
 
     private suspend fun Content.getDetails(): Content = runCatchingCancellable {
         mangaRepositoryFactory.create(source).getDetails(this)

@@ -46,6 +46,23 @@
 		android:required="false" />
 
 	<queries>
+		<!-- Apps that can take a video link: external download managers and players -->
+		<intent>
+			<action android:name="android.intent.action.VIEW" />
+			<data android:scheme="https" android:mimeType="video/*" />
+		</intent>
+		<intent>
+			<action android:name="android.intent.action.VIEW" />
+			<data android:scheme="http" android:mimeType="video/*" />
+		</intent>
+		<intent>
+			<action android:name="android.intent.action.VIEW" />
+			<data android:scheme="https" android:mimeType="application/vnd.apple.mpegurl" />
+		</intent>
+		<intent>
+			<action android:name="android.intent.action.VIEW" />
+			<data android:scheme="http" android:mimeType="application/vnd.apple.mpegurl" />
+		</intent>
 		<intent>
 			<action android:name="android.intent.action.TTS_SERVICE" />
 		</intent>

@@ -2585,6 +2585,11 @@
     <string name="video_download_size_unknown">大小未知</string>
     <string name="video_download_size_estimated">預估大小：%1$s</string>
     <string name="video_download_external_subtitles">下載外掛字幕</string>
+    <string name="external_download">外部應用程式</string>
+    <string name="external_download_note">外部應用程式：只分享影片連結、標題和檔案名稱，不會傳出 Cookie 或登入資訊；字幕和下載進度不在此處管理。</string>
+    <string name="external_download_fallback">沒有應用程式能安全接收此影片串流，已改用內建下載器。</string>
+    <string name="external_download_preferred">首選外部下載器</string>
+    <string name="external_download_preferred_summary">下載單集時點「外部應用程式」會開啟它；預設仍使用內建下載器。</string>
     <string name="video_quality_line">線路%1$d</string>
     <string name="video_reload">重載</string>
     <string name="video_renderer_auto">自動（GPU）</string>

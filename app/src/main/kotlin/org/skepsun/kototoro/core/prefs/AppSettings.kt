@@ -1692,6 +1692,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getString(KEY_DOWNLOADS_VIDEO_QUALITY, "1080p, 720p, 480p") ?: "1080p, 720p, 480p"
         set(value) = prefs.edit { putString(KEY_DOWNLOADS_VIDEO_QUALITY, value) }
 
+    /** Package that the "external app" download action opens; `null` asks every time. Built-in stays the default. */
+    var externalDownloaderPackage: String?
+        get() = prefs.getString(KEY_DOWNLOADS_EXTERNAL_APP, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit { putString(KEY_DOWNLOADS_EXTERNAL_APP, value) }
+
     var isDownloadNovelImagesEnabled: Boolean
         get() = prefs.getBoolean(KEY_DOWNLOADS_NOVEL_IMAGES, true)
         set(value) = prefs.edit { putBoolean(KEY_DOWNLOADS_NOVEL_IMAGES, value) }
@@ -3800,6 +3805,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_DOWNLOADS_RETRY_DELAY = "downloads_retry_delay"
         const val KEY_DOWNLOADS_CHAPTER_DELAY = "downloads_chapter_delay"
         const val KEY_DOWNLOADS_VIDEO_QUALITY = "downloads_video_quality"
+        const val KEY_DOWNLOADS_EXTERNAL_APP = "downloads_external_app"
         const val KEY_DOWNLOADS_NOVEL_IMAGES = "downloads_novel_images"
         const val KEY_ALL_FAVOURITES_VISIBLE = "all_favourites_visible"
         const val KEY_DEFAULT_FAVOURITE_CATEGORY = "favourite_default_category"

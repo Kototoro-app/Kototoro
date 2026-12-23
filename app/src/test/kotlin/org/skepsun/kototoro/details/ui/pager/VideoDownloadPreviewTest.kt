@@ -94,4 +94,14 @@ class VideoDownloadPreviewTest {
         assertEquals("A", preview.defaultQuality)
         assertTrue(preview.subtitlesByQuality.getValue(null).isEmpty())
     }
+
+    @Test
+    fun `only a single episode can go to another app`() {
+        val streams = listOf(stream("A"), stream("B").copy(headers = mapOf("Cookie" to "x")))
+        val single = videoDownloadPreview(setOf(3L), "E3", streams, "A", contentTitle = "Show") { }
+        assertEquals("Show - E3", single.externalByQuality?.get(null)?.title)
+        assertEquals("https://example.org/stream", single.externalByQuality?.get("A")?.url)
+        assertEquals(null, single.externalByQuality?.get("B"))
+        assertEquals(null, videoDownloadPreview(setOf(3L, 4L), "E3", streams, "A") { }.externalByQuality)
+    }
 }

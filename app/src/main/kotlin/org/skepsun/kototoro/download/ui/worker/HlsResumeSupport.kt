@@ -149,7 +149,7 @@ internal suspend fun writeHlsSegmentsWithResume(
     target: HlsOutputTarget,
     mediaUrl: String,
     totalSegments: Int,
-    priorTotalBytes: Long?,
+    priorTotalBytes: () -> Long?,
     onProgress: suspend (Int, Int, DownloadByteProgress) -> Unit,
     forEachBatch: suspend (
         resumeIndex: Int,
@@ -163,7 +163,7 @@ internal suspend fun writeHlsSegmentsWithResume(
         onProgress(
             plan.resumeIndex,
             total,
-            DownloadByteProgress.forSegments(writtenTotal, plan.resumeIndex, total, priorTotalBytes),
+            DownloadByteProgress.forSegments(writtenTotal, plan.resumeIndex, total, priorTotalBytes()),
         )
         forEachBatch(plan.resumeIndex) { segmentIndex, decrypted ->
             sink.write(decrypted)
@@ -175,7 +175,7 @@ internal suspend fun writeHlsSegmentsWithResume(
             onProgress(
                 segmentIndex + 1,
                 total,
-                DownloadByteProgress.forSegments(writtenTotal, segmentIndex + 1, total, priorTotalBytes),
+                DownloadByteProgress.forSegments(writtenTotal, segmentIndex + 1, total, priorTotalBytes()),
             )
         }
     }

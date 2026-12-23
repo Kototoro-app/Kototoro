@@ -102,7 +102,7 @@ private suspend fun List<ContentPage>.toFallbackVideoCandidates(repo: ContentRep
     }
 }
 
-private fun inferPlaybackMediaKind(url: String): PlaybackMediaKind {
+internal fun inferPlaybackMediaKind(url: String): PlaybackMediaKind {
     val path = url.substringBefore('?').substringBefore('#').lowercase()
     return when {
         url.isTorrentLocator() -> PlaybackMediaKind.TORRENT

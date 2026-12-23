@@ -641,6 +641,11 @@
     <string name="video_download_size_unknown">Size unknown</string>
     <string name="video_download_size_estimated">Estimated size: %1$s</string>
     <string name="video_download_external_subtitles">External subtitles to download</string>
+    <string name="external_download">External app</string>
+    <string name="external_download_note">External app: only the video link, title and file name are shared, never cookies or sign-in data. Subtitles and progress are not tracked here.</string>
+    <string name="external_download_fallback">No app can take this stream safely. Using the built-in downloader.</string>
+    <string name="external_download_preferred">Preferred external downloader</string>
+    <string name="external_download_preferred_summary">Opened by “External app” when downloading a single episode. The built-in downloader stays the default.</string>
     <string name="video_quality_line">Line %1$d</string>
     <string name="video_super_resolution">Super resolution</string>
     <string name="video_enhancement_enabled">Enable for this video</string>

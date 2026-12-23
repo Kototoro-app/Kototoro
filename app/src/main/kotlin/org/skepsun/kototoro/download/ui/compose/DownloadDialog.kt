@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.download.ui.compose
 
-import org.skepsun.kototoro.video.domain.formatVideoSize
+import android.widget.Toast
+import org.skepsun.kototoro.video.data.ExternalDownloadHelper
 import org.skepsun.kototoro.video.player.MeasuredVideoSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -141,6 +142,7 @@ fun DownloadDialog(
     val isVideoQualitiesLoading by viewModel.isVideoQualitiesLoading.collectAsStateWithLifecycle()
     val videoQualities by viewModel.videoQualities.collectAsStateWithLifecycle()
     val videoQualitySizes by viewModel.videoQualitySizes.collectAsStateWithLifecycle()
+    val isExternalDownloadAvailable by viewModel.isExternalDownloadAvailable.collectAsStateWithLifecycle()
     val defaultFormat by viewModel.defaultFormat.collectAsStateWithLifecycle()
     val availableDestinations by viewModel.availableDestinations.collectAsStateWithLifecycle()
 
@@ -165,6 +167,9 @@ fun DownloadDialog(
         selectedDestination = availableDestinations.firstOrNull { it.isChecked }
             ?: availableDestinations.firstOrNull()
     }
+    LaunchedEffect(videoQualities) {
+        if (videoQualities != null) viewModel.measureVideoQualities()
+    }
     LaunchedEffect(videoQualities, isVideoContent) {
         if (!isVideoContent || selectedVideoQuality !in videoQualities.orEmpty()) {
             selectedVideoQuality = null
@@ -178,6 +183,32 @@ fun DownloadDialog(
     val displayType = if (onlyVideos) ContentType.VIDEO else contentType
     val countResId = if (onlyVideos) R.plurals.download_episode_count else R.plurals.chapters
     val allUnreadResId = if (onlyVideos) R.string.download_all_unwatched_episodes else R.string.download_option_all_unread
+
+    val downloadInternally: () -> Unit = internal@{
+        val chaptersMacro = when (selectedMode) {
+            SelectedMode.WHOLE_MANGA -> chaptersSelectOptions.wholeContent
+            SelectedMode.WHOLE_BRANCH -> chaptersSelectOptions.wholeBranch ?: return@internal
+            SelectedMode.FIRST_CHAPTERS -> chaptersSelectOptions.firstChapters ?: return@internal
+            SelectedMode.UNREAD_CHAPTERS -> chaptersSelectOptions.unreadChapters ?: return@internal
+        }
+        val schedule: (Boolean) -> Unit = { allowMetered ->
+            viewModel.confirm(
+                startNow = startNow,
+                chaptersMacro = chaptersMacro,
+                format = selectedFormat,
+                destination = selectedDestination,
+                allowMetered = allowMetered,
+                preferredQuality = selectedVideoQuality,
+                includeNovelImages = includeNovelImages,
+            )
+        }
+        val activity = context.findActivity() as? FragmentActivity
+        if (activity != null) {
+            activity.router.askForDownloadOverMeteredNetwork(schedule)
+        } else {
+            schedule(true)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -443,6 +474,15 @@ fun DownloadDialog(
                     }
                 }
 
+                if (isExternalDownloadAvailable) {
+                    Text(
+                        text = stringResource(id = R.string.external_download_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+
                 if (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL) {
                     val onIncludeNovelImagesChange: ((Boolean) -> Unit)? = if (isTv) null else ({ includeNovelImages = it })
                     Row(
@@ -550,6 +590,24 @@ fun DownloadDialog(
             }
         },
         confirmButton = {
+            if (isExternalDownloadAvailable) {
+                TextButton(
+                    onClick = {
+                        val isOpened = ExternalDownloadHelper.open(
+                            context, viewModel.externalDownload(selectedVideoQuality), viewModel.externalDownloaderPackage,
+                        )
+                        if (isOpened) {
+                            onDismiss()
+                        } else {
+                            Toast.makeText(context, R.string.external_download_fallback, Toast.LENGTH_LONG).show()
+                            downloadInternally()
+                        }
+                    },
+                    modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
+                ) {
+                    Text(text = stringResource(id = R.string.external_download))
+                }
+            }
             Button(
                 enabled = !isOptionsLoading,
                 modifier = Modifier.tvFocusable(
@@ -557,31 +615,7 @@ fun DownloadDialog(
                     addFocusTarget = false,
                     ringColor = MaterialTheme.colorScheme.onPrimary,
                 ),
-                onClick = {
-                    val chaptersMacro = when (selectedMode) {
-                        SelectedMode.WHOLE_MANGA -> chaptersSelectOptions.wholeContent
-                        SelectedMode.WHOLE_BRANCH -> chaptersSelectOptions.wholeBranch ?: return@Button
-                        SelectedMode.FIRST_CHAPTERS -> chaptersSelectOptions.firstChapters ?: return@Button
-                        SelectedMode.UNREAD_CHAPTERS -> chaptersSelectOptions.unreadChapters ?: return@Button
-                    }
-                    val schedule: (Boolean) -> Unit = { allowMetered ->
-                        viewModel.confirm(
-                            startNow = startNow,
-                            chaptersMacro = chaptersMacro,
-                            format = selectedFormat,
-                            destination = selectedDestination,
-                            allowMetered = allowMetered,
-                            preferredQuality = selectedVideoQuality,
-                            includeNovelImages = includeNovelImages,
-                        )
-                    }
-                    val activity = context.findActivity() as? FragmentActivity
-                    if (activity != null) {
-                        activity.router.askForDownloadOverMeteredNetwork(schedule)
-                    } else {
-                        schedule(true)
-                    }
-                }
+                onClick = downloadInternally,
             ) {
                 Text(text = stringResource(id = R.string.save))
             }
@@ -794,8 +828,9 @@ private fun rememberDownloadCountOptions(maxAvailableCount: Int): List<Int> {
     }
 }
 
-/** A quality option's title, followed by its measured size when known ("~" marks an estimate). */
-private fun videoQualityLabel(quality: String, sizes: Map<String, MeasuredVideoSize>): String {
-    val size = sizes[quality] ?: return quality
-    return quality + " · " + (if (size.isEstimated) "~" else "") + formatVideoSize(size.bytes)
+/** A quality option's title, followed by its size once measured ("~" marks an estimate). */
+@Composable
+private fun videoQualityLabel(quality: String, sizes: Map<String, MeasuredVideoSize?>): String {
+    if (quality !in sizes) return quality
+    return quality + " · " + (sizes[quality]?.label ?: stringResource(id = R.string.video_download_size_unknown))
 }

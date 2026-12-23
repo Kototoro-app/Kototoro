@@ -35,7 +35,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -126,6 +125,7 @@ import org.skepsun.kototoro.video.domain.resolveVideoCandidates
 import org.skepsun.kototoro.video.player.PlaybackMediaKind
 import org.skepsun.kototoro.video.player.estimateHlsBytes
 import org.skepsun.kototoro.video.player.parseHlsMediaPlaylist
+import org.skepsun.kototoro.video.player.selectHighestBandwidthVariant
 import org.skepsun.kototoro.parsers.exception.TooManyRequestExceptions
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -166,7 +166,9 @@ import java.net.URLDecoder
 import java.util.UUID
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
 import javax.inject.Inject
@@ -2449,11 +2451,21 @@ class DownloadWorker @AssistedInject constructor(
                     )
                 }
                 if (torrentStream != null) {
-                    downloadDirectVideo(repo.source, torrentStream.streamUrl, null, partialFile, progress)
-                } else if (downloadAsHls) {
-                    downloadHls(repo.source, target.url, target.headers, partialFile, progress)
+                    downloadDirectVideo(repo.source, torrentStream.streamUrl, null, partialFile, false, progress)
                 } else {
-                    downloadDirectVideo(repo.source, target.url, target.headers, partialFile, progress)
+                    // A stream served by a listener inside this process gains nothing from more connections, and
+                    // takes none from the budget for remote servers.
+                    val isRemote = hostedStream == null
+                    val download: suspend () -> Unit = {
+                        if (downloadAsHls) {
+                            downloadHls(repo.source, target.url, target.headers, partialFile, progress)
+                        } else {
+                            downloadDirectVideo(
+                                repo.source, target.url, target.headers, partialFile, allowRanges = isRemote, progress,
+                            )
+                        }
+                    }
+                    if (isRemote) VideoDownloadLoad.shared.track(download) else download()
                 }
                 check(partialFile.length() > 0L) { "Video download produced an empty file" }
                 outputFile.delete()
@@ -2565,52 +2577,35 @@ class DownloadWorker @AssistedInject constructor(
         url: String,
         headers: Map<String, String>?,
         outputFile: UniFile,
+        allowRanges: Boolean,
         onProgress: suspend (Int, Int, DownloadByteProgress) -> Unit,
     ) {
-        val resumeAt = outputFile.length().coerceAtLeast(0L)
-        val request = PageLoader.createPageRequest(url, source, headers)
-            .newBuilder()
-            .apply {
-                if (resumeAt > 0L) {
-                    header("Range", "bytes=$resumeAt-")
-                }
-            }
-            .build()
         // A complete video can legitimately take longer than five minutes. Keep the normal
         // connect/read timeouts (which still detect an idle connection), but remove the global
         // whole-call deadline for this streaming operation.
         val videoClient = okHttp.newBuilder()
             .callTimeout(0, TimeUnit.MILLISECONDS)
             .build()
-        val response = videoClient.newCall(request).await()
-        if (response.code == 416 && resumeAt > 0L) {
-            response.closeQuietly()
-            outputFile.openOutputStream(false).use { it.flush() }
-            return downloadDirectVideo(source, url, headers, outputFile, onProgress)
-        }
-        response.ensureSuccess()
-        response.use { resp ->
-            val body = resp.body ?: error("Response body is null")
-            val append = resumeAt > 0L && resp.code == 206
-            val totalBytes = body.contentLength().takeIf { it > 0 }?.let { length ->
-                if (append) length + resumeAt else length
-            }
-            body.use {
-                if (resumeAt > 0L && !append) {
-                    // The server ignored Range (200) or returned a full representation. Do not
-                    // append a second copy to the partial file.
-                    outputFile.openOutputStream(false).use { it.flush() }
-                }
-                outputFile.openOutputStream(append).sink().buffer().use { sink ->
-                    copyVideoWithProgress(body.source(), sink, if (append) resumeAt else 0L, totalBytes) { bytes ->
-                        val size = bytes.totalBytes?.takeIf { it > 0 }
-                        val percent = size?.let {
-                            (bytes.downloadedBytes.toDouble() * 100 / it).toInt().coerceIn(0, 100)
-                        } ?: 0
-                        onProgress(percent, if (size != null) 100 else 0, bytes)
-                    }
-                }
-            }
+        val isConnectionSpare = VideoDownloadLoad.shared.share(RangedDownloadPolicy.WINDOW).concurrency > 1
+        downloadVideoStream(
+            client = videoClient,
+            request = PageLoader.createPageRequest(url, source, headers),
+            outputFile = outputFile,
+            ranged = if (allowRanges && isConnectionSpare && !slowdownDispatcher.isSlowdownEnabled(source)) {
+                RangedDownloadPolicy(
+                    limits = { VideoDownloadLoad.shared.share(RangedDownloadPolicy.WINDOW) },
+                    retryDelayMs = settings.downloadRetryDelayMs.toLong(),
+                    maxRetryDelayMs = MAX_RETRY_DELAY,
+                )
+            } else {
+                null
+            },
+        ) { bytes ->
+            val size = bytes.totalBytes?.takeIf { it > 0 }
+            val percent = size?.let {
+                (bytes.downloadedBytes.toDouble() * 100 / it).toInt().coerceIn(0, 100)
+            } ?: 0
+            onProgress(percent, if (size != null) 100 else 0, bytes)
         }
     }
 
@@ -2654,7 +2649,7 @@ class DownloadWorker @AssistedInject constructor(
             android.util.Log.d("DownloadWorker", "Local track file not found or empty: $url")
         }
         // Normal HTTP URL — download via network
-        downloadDirectVideo(source, url, headers, outputFile) { _, _, _ -> }
+        downloadDirectVideo(source, url, headers, outputFile, allowRanges = false) { _, _, _ -> }
     }
 
     private suspend fun downloadHls(
@@ -2685,53 +2680,64 @@ class DownloadWorker @AssistedInject constructor(
         val keyCache: MutableMap<String, ByteArray> = ConcurrentHashMap()
         val stateFile = outputFile.getParentFile()?.findOrCreateFile("${outputFile.name}.state")
         val target = UniFileHlsOutputTarget(outputFile = outputFile, stateFile = stateFile)
-        val priorTotalBytes = estimateHlsTotalBytes(source, mediaUrl, mediaText, headers)
         val total = segments.size.coerceAtLeast(1)
         var writtenTotal = 0L
-        writeHlsSegmentsWithResume(
-            target = target,
-            mediaUrl = mediaUrl,
-            totalSegments = segments.size,
-            priorTotalBytes = priorTotalBytes,
-            onProgress = { cur, tot, bytes ->
-                writtenTotal = bytes.downloadedBytes
-                onProgress(cur, tot, bytes)
-            },
-        ) { resumeIndex, onSegment ->
-            val remaining = segments.withIndex().drop(resumeIndex)
-            remaining.chunked(DownloadPolicy.HLS_SEGMENT_CONCURRENCY).forEach { batch ->
-                val downloaded = coroutineScope {
-                    batch.map { indexed ->
-                        async {
-                            runFailsafe {
+        val priorTotalBytes = AtomicLong(0L)
+        // After a 429 the download never runs further ahead than the three segments it needs next.
+        val isRateLimited = AtomicBoolean(slowdownDispatcher.isSlowdownEnabled(source))
+        withContext(Dispatchers.IO) {
+            val estimate = launch {
+                estimateHlsTotalBytes(source, mediaUrl, mediaText, headers)?.let(priorTotalBytes::set)
+            }
+            writeHlsSegmentsWithResume(
+                target = target,
+                mediaUrl = mediaUrl,
+                totalSegments = segments.size,
+                priorTotalBytes = { priorTotalBytes.get().takeIf { it > 0L } },
+                onProgress = { cur, tot, bytes ->
+                    writtenTotal = bytes.downloadedBytes
+                    onProgress(cur, tot, bytes)
+                },
+            ) { resumeIndex, onSegment ->
+                loadInOrder(
+                    indices = resumeIndex until segments.size,
+                    limits = {
+                        val limits = VideoDownloadLoad.shared.share(DownloadPolicy.HLS_WINDOW)
+                        if (isRateLimited.get()) limits.withoutReadAhead() else limits
+                    },
+                    load = { index ->
+                        runFailsafe {
+                            try {
                                 downloadHlsSegment(
                                     source = source,
                                     mediaUrl = mediaUrl,
-                                    segment = indexed.value,
+                                    segment = segments[index],
                                     headers = headers,
                                     keyCache = keyCache,
                                 )
+                            } catch (e: TooManyRequestExceptions) {
+                                isRateLimited.set(true)
+                                throw e
                             }
-                        }
-                    }.awaitAll()
-                }
-                batch.zip(downloaded).forEach { (indexed, bytes) ->
-                    val decrypted = bytes ?: throw IOException("HLS segment ${indexed.index} failed")
-                    onSegment(indexed.index, decrypted)
-                    if (indexed.index < 3 || indexed.index == total - 1) {
+                        } ?: throw IOException("HLS segment $index failed")
+                    },
+                ) { index, decrypted ->
+                    onSegment(index, decrypted)
+                    if (index < 3 || index == total - 1) {
                         android.util.Log.d(
                             "DownloadWorker",
-                            "HLS seg[${indexed.index}/$total] decrypted=${decrypted.size} out=${outputFile.length()}",
+                            "HLS seg[$index/$total] decrypted=${decrypted.size} out=${outputFile.length()}",
                         )
                     }
-                    if (indexed.index % 25 == 0) {
+                    if (index % 25 == 0) {
                         android.util.Log.d(
                             "DownloadWorker",
-                            "HLS progress[${indexed.index}/$total] written=$writtenTotal out=${outputFile.length()}",
+                            "HLS progress[$index/$total] written=$writtenTotal out=${outputFile.length()}",
                         )
                     }
                 }
             }
+            estimate.cancel()
         }
         android.util.Log.i(
             "DownloadWorker",
@@ -2740,7 +2746,7 @@ class DownloadWorker @AssistedInject constructor(
     }
 
     /**
-     * A rough total size for the progress display, sampled from a few segments before the download starts.
+     * A rough total size for the progress display, sampled from a few segments while the download already runs.
      * It is only a hint, so a slow or failing probe must never delay or break the download.
      */
     private suspend fun estimateHlsTotalBytes(
@@ -2749,21 +2755,25 @@ class DownloadWorker @AssistedInject constructor(
         mediaText: String,
         headers: Map<String, String>?,
     ): Long? = withTimeoutOrNull(HLS_ESTIMATE_TIMEOUT_MS) {
+        // One sample at a time: these requests come on top of the segments being downloaded.
+        val sampling = Mutex()
         runCatchingCancellable {
             estimateHlsBytes(parseHlsMediaPlaylist(mediaUrl, mediaText)) { segment ->
                 runCatchingCancellable {
-                    val request = PageLoader.createPageRequest(segment.url, source, headers)
-                        .newBuilder()
-                        .head()
-                        .build()
-                    okHttp.newCall(request).await().use { response ->
-                        response.takeIf { it.isSuccessful }
-                            ?.header("Content-Length")
-                            ?.toLongOrNull()
-                            ?.takeIf { it > 0 }
+                    sampling.withLock {
+                        val request = PageLoader.createPageRequest(segment.url, source, headers)
+                            .newBuilder()
+                            .head()
+                            .build()
+                        okHttp.newCall(request).await().use { response ->
+                            response.takeIf { it.isSuccessful }
+                                ?.header("Content-Length")
+                                ?.toLongOrNull()
+                                ?.takeIf { it > 0 }
+                        }
                     }
                 }.getOrNull()
-            }
+            }?.bytes
         }.getOrNull()
     }
 
@@ -2778,21 +2788,19 @@ class DownloadWorker @AssistedInject constructor(
             .newBuilder()
             .apply { segment.range?.let { header("Range", it) } }
             .build()
-        val response = okHttp.newCall(request).await().ensureSuccess()
-        return response.use { resp ->
-            val body = resp.body ?: error("Response body is null")
-            body.use {
-                decryptIfNeeded(
-                    source = source,
-                    baseUrl = mediaUrl,
-                    key = segment.key,
-                    headers = headers,
-                    keyCache = keyCache,
-                    sequence = segment.sequence,
-                    data = body.bytes(),
-                )
-            }
+        val call = okHttp.newCall(request)
+        val data = call.cancelWithCoroutine {
+            call.await().ensureSuccess().use { it.body.bytes() }
         }
+        return decryptIfNeeded(
+            source = source,
+            baseUrl = mediaUrl,
+            key = segment.key,
+            headers = headers,
+            keyCache = keyCache,
+            sequence = segment.sequence,
+            data = data,
+        )
     }
 
     /** Reads the beginning of the response at [url], or null when it cannot be fetched. */
@@ -2821,29 +2829,8 @@ class DownloadWorker @AssistedInject constructor(
     }
 
     private fun resolveHlsMediaPlaylist(baseUrl: String, masterText: String): String {
-        if (!masterText.contains("#EXT-X-STREAM-INF")) {
-            return baseUrl
-        }
-        val lines = masterText.lineSequence().map { it.trim() }.toList()
-        var bestUrl: String? = null
-        var bestBandwidth = -1
-        for (i in lines.indices) {
-            val line = lines[i]
-            if (line.startsWith("#EXT-X-STREAM-INF")) {
-                val bandwidth = line.substringAfter("BANDWIDTH=", "")
-                    .substringBefore(",")
-                    .toIntOrNull() ?: 0
-                val next = lines.getOrNull(i + 1).orEmpty()
-                if (next.isNotBlank() && !next.startsWith("#")) {
-                    if (bandwidth >= bestBandwidth) {
-                        bestBandwidth = bandwidth
-                        bestUrl = next
-                    }
-                }
-            }
-        }
-        val resolved = bestUrl ?: return baseUrl
-        return resolveUrl(baseUrl, resolved)
+        // Shared with the size probe, so the size shown before the download is of the same variant.
+        return selectHighestBandwidthVariant(baseUrl, masterText)?.url ?: baseUrl
     }
 
     private fun parseHlsSegments(baseUrl: String, lines: List<String>, mediaSequence: Int): List<HlsSegment> {
@@ -3043,15 +3030,15 @@ class DownloadWorker @AssistedInject constructor(
                 notificationThrottler.reset()
             }
         }
-        val notification = notificationFactory.create(state)
-        if (state.isFinalState) {
-            if (!notificationFactory.isSilent) {
-                notificationManager.notify(id.toString(), id.hashCode(), notification)
-            }
-        } else if (notificationThrottler.throttle()) {
-            notificationManager.notify(id.hashCode(), notification)
-        } else {
+        // Building a notification reads the database and the cover, so skip it for updates nobody will see.
+        if (!state.isFinalState && !notificationThrottler.throttle()) {
             return
+        }
+        val notification = notificationFactory.create(state)
+        if (!state.isFinalState) {
+            notificationManager.notify(id.hashCode(), notification)
+        } else if (!notificationFactory.isSilent) {
+            notificationManager.notify(id.toString(), id.hashCode(), notification)
         }
         setProgress(state.toWorkData())
     }
