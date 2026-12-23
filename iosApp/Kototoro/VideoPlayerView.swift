@@ -79,6 +79,9 @@ final class VideoPlayerModel: ObservableObject {
     private var cues: IosSubtitles?
     private var cueObserver: Any?
     private var subtitleTask: Task<Void, Never>?
+    /// Results from a prior episode/stream/player are never allowed to attach to a replacement player.
+    @Published private(set) var subtitleContextID = UUID()
+    private var onlineSubtitleDirectory: URL?
     /// Playing the copy on disk, not a stream; the viewer is told so the source does not look broken.
     @Published private(set) var isOffline = false
     /// The episode is already downloaded (by this player or from the episode list).
@@ -252,6 +255,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     func stop(keepStreams: Bool = false) {
+        subtitleContextID = UUID()
         activity.setActive(false)
         isOffline = false
         Task { await activity.flush() }
@@ -259,6 +263,10 @@ final class VideoPlayerModel: ObservableObject {
         if let timeObserver, let player { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         clearExternalSubtitle()
+        if let directory = onlineSubtitleDirectory {
+            try? FileManager.default.removeItem(at: directory)
+            onlineSubtitleDirectory = nil
+        }
         observers.removeAll()
         player?.pause()
         player?.replaceCurrentItem(with: nil)
@@ -306,19 +314,73 @@ final class VideoPlayerModel: ObservableObject {
 
     func selectSubtitle(_ option: AVMediaSelectionOption?) {
         subtitlesOff = option == nil
-        if option != nil { clearExternalSubtitle() }
+        clearExternalSubtitle()
+        selectedSubtitle = option
         guard let group = subtitleGroup, let item = player?.currentItem else { return }
         item.select(option, in: group)
-        selectedSubtitle = option
     }
 
     func selectExternalSubtitle(_ index: Int) {
         guard externalSubtitles.indices.contains(index) else { return }
         subtitlesOff = false
-        preferredSubtitle = externalSubtitles[index].lang
+        if externalSubtitles[index].displayLabel == nil { preferredSubtitle = externalSubtitles[index].lang }
         if let group = subtitleGroup, let item = player?.currentItem { item.select(nil, in: group) }
         selectedSubtitle = nil
         loadExternalSubtitle(index)
+    }
+
+    /// Provider files have already been downloaded and validated by the shared service. They are never fetched
+    /// through SubtitleFile's source-header network path. Attaching an external overlay does not reload AVPlayer.
+    func loadOnlineSubtitle(_ file: IosOnlineSubtitleFile, candidate: IosOnlineSubtitleCandidate, contextID: UUID) throws {
+        guard !isClosing, subtitleContextID == contextID, player != nil else { throw CancellationError() }
+        let data = file.bytes as Data
+        guard !data.isEmpty, data.count <= 8 * 1024 * 1024,
+              let text = String(data: data, encoding: .utf8),
+              file.cacheKey.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let ext = (file.fileName as NSString).pathExtension.lowercased()
+        guard ext == "srt" || ext == "vtt" else { throw CocoaError(.fileReadUnsupportedScheme) }
+        let parsed = IosSubtitles.companion.parse(text: text, name: file.fileName)
+        guard !parsed.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+
+        let directory: URL
+        if let existing = onlineSubtitleDirectory {
+            directory = existing
+        } else {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("kototoro-online-subtitles-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            onlineSubtitleDirectory = directory
+        }
+        let path = directory.appendingPathComponent(file.cacheKey + "." + ext)
+        let fileURL = path.absoluteString
+        // Cap the loaded alternatives in one stream session, so repeated searches cannot grow the cache unchecked.
+        let onlineCount = externalSubtitles.filter { $0.displayLabel != nil }.count
+        let existingIndex = externalSubtitles.firstIndex { $0.url == fileURL }
+        guard existingIndex != nil || onlineCount < 8 else { throw CocoaError(.fileWriteOutOfSpace) }
+        try data.write(to: path, options: .atomic)
+
+        let lang = candidate.language ?? ""
+        let provider = candidate.provider == "OPENSUBTITLES" ? "OpenSubtitles" :
+            (candidate.provider == "SUBDL" ? "SubDL" : candidate.provider)
+        let displayLabel = [SubtitleLanguage.title(lang), provider, candidate.releaseLabel ?? candidate.title]
+            .compactMap { $0 }.joined(separator: " · ")
+        let track = SubtitleTrack(url: fileURL, lang: lang, headers: [:], displayLabel: displayLabel)
+        let index = existingIndex ?? externalSubtitles.count
+        if existingIndex == nil { externalSubtitles.append(track) }
+        clearExternalSubtitle()
+        subtitlesOff = false
+        // Keep the user's source-language default unchanged: this file is an explicit release selection.
+        selectedExternal = index
+        selectedSubtitle = nil
+        if let group = subtitleGroup, let item = player?.currentItem { item.select(nil, in: group) }
+        failedExternal.remove(index)
+        cues = parsed
+        if let time = player?.currentTime().seconds, time.isFinite {
+            subtitleText = parsed.textAt(ms: Int64(time * 1000))
+        }
+        observeCues()
     }
 
     /// Embedded subtitles the stream already turns on win; otherwise the viewer's last language, then theirs.
@@ -388,7 +450,13 @@ final class VideoPlayerModel: ObservableObject {
         subtitleOptions = legible?.options.filter { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) } ?? []
         selectedAudio = audio.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0) }
         selectedSubtitle = legible.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0) }
-        selectDefaultExternalSubtitle()
+        // Track discovery can finish after a user has selected an external file. Do not show two tracks.
+        if subtitlesOff || selectedExternal != nil {
+            if let legible { item.select(nil, in: legible) }
+            selectedSubtitle = nil
+        } else {
+            selectDefaultExternalSubtitle()
+        }
     }
 
     /// Saves the current moment as a note (Android's video time-point notes) with its frame when the media
@@ -428,6 +496,7 @@ final class VideoPlayerModel: ObservableObject {
         let closingPlayer = player
         let closingChapterID = chapter.id
         isClosing = true
+        subtitleContextID = UUID()
         playbackGeneration += 1
         player?.pause()
         let seconds = currentPlaybackSeconds()
@@ -724,6 +793,7 @@ struct VideoPlayerView: View {
     @State private var pip = PictureInPicture()
     @State private var screenRotation = PlayerScreenRotation()
     @State private var showingEpisodes = false
+    @State private var subtitleSearch: VideoSubtitleSearchRequest?
     @State private var streamPicker: VideoStreamPickerRequest?
     @State private var highlightedStream = 0
     @State private var downloadError: String?
@@ -804,6 +874,13 @@ struct VideoPlayerView: View {
             .presentationCompactAdaptation(.sheet)
             .presentationContentInteraction(.scrolls)
         }
+        .sheet(item: $subtitleSearch, onDismiss: { setControls(true) }) { request in
+            OnlineSubtitleSearchView(player: model, contextID: request.id)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCompactAdaptation(.sheet)
+        }
+        .onChange(of: model.subtitleContextID) { _, _ in subtitleSearch = nil }
         .onChange(of: model.streamIndex) { _, index in highlightedStream = index }
         .onChange(of: model.chapter.id) { _, _ in streamPicker = nil; scrub = VideoScrub() }
         .alert("无法下载", isPresented: Binding(get: { downloadError != nil },
@@ -1059,7 +1136,8 @@ struct VideoPlayerView: View {
                     }
                     .accessibilityIdentifier("player.rate")
                     .accessibilityFocused($focusedControl, equals: .rate)
-                    if !model.audioOptions.isEmpty || !model.subtitleOptions.isEmpty || !model.externalSubtitles.isEmpty {
+                    // Online search must remain available even when the source has no subtitle tracks.
+                    if model.player != nil {
                         Menu {
                             if model.audioOptions.count > 1 {
                                 Picker("音轨", selection: Binding(get: { model.selectedAudio }, set: { model.selectAudio($0) })) {
@@ -1076,6 +1154,13 @@ struct VideoPlayerView: View {
                                     }
                                 }
                             }
+                            Button {
+                                hideTask?.cancel()
+                                subtitleSearch = VideoSubtitleSearchRequest(id: model.subtitleContextID)
+                            } label: {
+                                Label("搜索在线字幕", systemImage: "magnifyingglass")
+                            }
+                            .accessibilityIdentifier("player.tracks.online")
                         } label: {
                             Image(systemName: "captions.bubble").font(.title3)
                                 .frame(width: controlDiameter, height: controlDiameter)
@@ -1209,12 +1294,12 @@ struct VideoPlayerView: View {
     private func scheduleHide() {
         hideTask?.cancel()
         guard PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
-              streamPicker == nil, !showingEpisodes else { return }
+              streamPicker == nil, !showingEpisodes, subtitleSearch == nil else { return }
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
                   model.isPlaying, scrub.target == nil,
-                  streamPicker == nil, !showingEpisodes else { return }
+                  streamPicker == nil, !showingEpisodes, subtitleSearch == nil else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
         }
     }
@@ -1337,9 +1422,13 @@ extension VideoPlayerView {
     }
 
     static func subtitleName(_ track: SubtitleTrack, _ index: Int, failed: Bool) -> String {
-        let name = SubtitleLanguage.title(track.lang) ?? String(localized: "外挂字幕 \(index + 1)")
+        let name = track.displayLabel ?? SubtitleLanguage.title(track.lang) ?? String(localized: "外挂字幕 \(index + 1)")
         return failed ? String(localized: "\(name)（加载失败）") : name
     }
+}
+
+private struct VideoSubtitleSearchRequest: Identifiable {
+    let id: UUID
 }
 
 private enum SubtitleChoice: Hashable {
@@ -1479,6 +1568,14 @@ struct SubtitleTrack: Hashable, Sendable {
     let url: String
     let lang: String
     let headers: [String: String]
+    let displayLabel: String?
+
+    init(url: String, lang: String, headers: [String: String], displayLabel: String? = nil) {
+        self.url = url
+        self.lang = lang
+        self.headers = headers
+        self.displayLabel = displayLabel
+    }
 }
 
 extension SubtitleTrack {

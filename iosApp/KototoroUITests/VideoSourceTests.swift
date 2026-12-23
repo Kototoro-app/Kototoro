@@ -268,6 +268,21 @@ final class VideoSourceTests: XCTestCase {
         XCTAssertTrue((surface.value as? String)?.hasPrefix("已播放 ") == true, app.debugDescription)
         attach(app, "Native HLS playback")
 
+        // The fixture's player must expose online search even without source subtitles. Merely opening the
+        // picker makes no request, does not guess a season, and preserves paused playback.
+        let pausedAt = position.label
+        playerControl(app, "player.tracks").tap()
+        tapMenuItem(app, "搜索在线字幕")
+        let subtitleQuery = app.textFields["player.subtitleSearch.title"]
+        XCTAssertTrue(subtitleQuery.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.textFields["player.subtitleSearch.season"].exists)
+        XCTAssertFalse(app.buttons["player.subtitleSearch.search"].isEnabled,
+                       "Series searches require an explicit season")
+        attach(app, "Online subtitles from native HLS playback")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(subtitleQuery.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(position.label, pausedAt, "Opening and closing the search sheet cannot reload or seek playback")
+
         playerControl(app, "player.episodes").tap()
         let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "player.episode."))
         XCTAssertTrue(choices.firstMatch.waitForExistence(timeout: 5), app.debugDescription)

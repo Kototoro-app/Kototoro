@@ -94,6 +94,7 @@ internal fun VideoSubtitleSettingsDialog(
     onStyleChanged: (VideoSubtitleSettingsDialogState) -> Unit,
     onSubtitleTrackSelected: (Int) -> Unit,
     onPickLocalSubtitle: () -> Unit = {},
+    onSearchOnlineSubtitle: () -> Unit = {},
     onImportFont: () -> Unit = {},
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -217,6 +218,15 @@ internal fun VideoSubtitleSettingsDialog(
                                 )
                             }
                         }
+                        SubtitleChip(
+                            selected = false,
+                            onClick = onSearchOnlineSubtitle,
+                            label = { Text(stringResource(R.string.video_subtitle_online_search)) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            colors = playerChipColors(),
+                        )
                         SubtitleChip(
                             selected = false,
                             onClick = onPickLocalSubtitle,

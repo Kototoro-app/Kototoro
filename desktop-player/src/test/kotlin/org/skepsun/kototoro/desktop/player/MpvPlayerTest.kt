@@ -2,6 +2,7 @@ package org.skepsun.kototoro.desktop.player
 
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeFalse
@@ -50,6 +51,43 @@ class MpvPlayerTest {
             .put("data".toByteArray()).putInt(samples * 2)
         repeat(samples) { buffer.putShort((Math.sin(2 * Math.PI * 440 * it / rate) * 8000).toInt().toShort()) }
         return Files.write(directory.resolve("clip.wav"), buffer.array())
+    }
+
+    @Test
+    fun localSubtitlePreservesPlaybackAndRejectsStaleToken() {
+        val clip = audioClip(30)
+        val subtitle = Files.writeString(directory.resolve("local.srt"),
+            "1\n00:00:01,000 --> 00:00:29,000\nTest subtitle\n")
+        MpvPlayer(library()).use { player ->
+            player.load(MpvStream(clip.toString()), token = 123L)
+            waitFor(message = { "not loaded" }) { player.state.value.loaded && !player.state.value.loading }
+            player.setSpeed(1.5)
+            waitFor(message = { "speed ignored" }) { player.state.value.speed == 1.5 }
+            player.setPaused(true)
+            waitFor(message = { "pause ignored" }) { player.state.value.paused }
+            player.seek(5.0)
+            waitFor(message = { "seek ignored: " + player.state.value }) {
+                player.state.value.position in 4.0..6.0
+            }
+            // Seeking and changing speed can reposition the audio device clock by one buffer.
+            // Let it settle before measuring subtitle attachment itself.
+            Thread.sleep(600)
+            val before = player.state.value.position
+            val entry = player.property("playlist/0/id")
+            assertTrue(player.addLocalSubtitle(subtitle, 123L, "Online EN", "en"))
+            waitFor(message = { "subtitle absent: " + player.state.value }) {
+                player.state.value.subtitles.any { it.label.contains("Online EN") }
+            }
+            assertTrue(player.state.value.paused)
+            assertEquals(before, player.state.value.position, .25)
+            assertEquals(entry, player.property("playlist/0/id"))
+            assertEquals(1.5, player.state.value.speed)
+            player.load(MpvStream(clip.toString()), token = 124L)
+            assertFalse(player.addLocalSubtitle(subtitle, 123L, "Stale"))
+            waitFor(message = { "replacement not loaded" }) { player.state.value.loaded && !player.state.value.loading }
+            assertFalse(player.addLocalSubtitle(subtitle, 123L, "Stale"))
+            assertFalse(player.state.value.subtitles.any { it.label.contains("Stale") })
+        }
     }
 
     @Test

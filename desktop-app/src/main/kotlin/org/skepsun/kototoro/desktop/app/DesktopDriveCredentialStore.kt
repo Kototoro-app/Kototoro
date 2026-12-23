@@ -82,6 +82,21 @@ internal fun desktopAdditionalTrackerCredentialStore(root: Path, provider: Strin
     ))
 }
 
+/** One per-provider user API key. Subtitle credentials never enter the app data/backup directory. */
+internal fun desktopSubtitleCredentialStore(
+    root: Path,
+    provider: org.skepsun.kototoro.core.net.subtitle.SubtitleProviderId,
+): DesktopDriveCredentialStore {
+    val name = provider.name.lowercase(java.util.Locale.ROOT)
+    return desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "subtitle-provider-$name"),
+        macService = "org.skepsun.kototoro.desktop.subtitle.$name",
+        windowsPrefix = "Kototoro/Subtitles/$name",
+        linuxLabel = "Kototoro subtitle provider $name",
+        linuxAccountPrefix = "subtitle-$name-",
+    ))
+}
+
 /** One secret in the system credential store, named per data directory so two profiles never share it. */
 private class DesktopCredentialSlot(
     val identity: String,

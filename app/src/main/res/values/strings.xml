@@ -5140,4 +5140,42 @@
         <item quantity="one">%1$d title cleared from updates</item>
         <item quantity="other">%1$d titles cleared from updates</item>
     </plurals>
+    <string name="video_subtitle_online_search">Search online subtitles</string>
+    <string name="video_subtitle_online_providers">Subtitle providers</string>
+    <string name="video_subtitle_online_configured">Configured</string>
+    <string name="video_subtitle_online_unconfigured">Not configured</string>
+    <string name="video_subtitle_online_set_key">Set key</string>
+    <string name="video_subtitle_online_api_key">API key / token</string>
+    <string name="video_subtitle_online_assrt_attribution">Subtitles provided by ASSRT (assrt.net)</string>
+    <string name="video_subtitle_online_configure_hint">Configure a provider using your own API key before searching.</string>
+    <string name="video_subtitle_online_title">Title</string>
+    <string name="video_subtitle_online_movie">Movie</string>
+    <string name="video_subtitle_online_series">Series</string>
+    <string name="video_subtitle_online_season">Season</string>
+    <string name="video_subtitle_online_episode">Episode</string>
+    <string name="video_subtitle_online_episode_hint">Enter the correct season and episode; absolute episode numbers may differ.</string>
+    <string name="video_subtitle_online_match_details">Release matching details</string>
+    <string name="video_subtitle_online_year">Year (optional)</string>
+    <string name="video_subtitle_online_all_languages">All languages</string>
+    <string name="video_subtitle_online_language_codes">Language codes (comma-separated, blank = all)</string>
+    <string name="video_subtitle_online_all_providers">All providers</string>
+    <string name="video_subtitle_online_hide_sdh">Hide SDH</string>
+    <string name="video_subtitle_online_hide_machine">Hide machine translations</string>
+    <string name="video_subtitle_online_no_results">No matching subtitles</string>
+    <string name="video_subtitle_online_machine">Machine-translated</string>
+    <string name="video_subtitle_online_load">Load</string>
+    <string name="video_subtitle_online_zh_hans">Simplified Chinese</string>
+    <string name="video_subtitle_online_zh_hant">Traditional Chinese</string>
+    <string name="video_subtitle_online_bilingual">Chinese bilingual</string>
+    <string name="video_subtitle_online_unknown">Unknown language</string>
+    <string name="video_subtitle_online_failure_authentication">Check API key</string>
+    <string name="video_subtitle_online_failure_rate_limit">Rate limited</string>
+    <string name="video_subtitle_online_failure_unsupported">Unsupported subtitle format</string>
+    <string name="video_subtitle_online_failure_not_found">Not found</string>
+    <string name="video_subtitle_online_failure_network">Network unavailable or timed out</string>
+    <string name="video_subtitle_online_failure_invalid_response">Invalid response</string>
+    <string name="video_subtitle_online_failure_oversize">Subtitle is too large</string>
+    <string name="video_subtitle_online_saved">Subtitle saved</string>
+    <string name="video_subtitle_online_save_failed">Could not save subtitle</string>
+    <string name="video_subtitle_online_no_media">No video is ready for subtitle loading</string>
 </resources>

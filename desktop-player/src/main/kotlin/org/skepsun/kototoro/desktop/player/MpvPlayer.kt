@@ -87,6 +87,11 @@ class MpvPlayer(
     val input: SharedFlow<MpvInput> = mutableInput.asSharedFlow()
     @Volatile private var closed = false
     @Volatile private var pending: MpvStream? = null
+    private var mediaToken: Long? = null
+    private var requestedEntryId: Long? = null
+    // FILE_LOADED has no payload; START_FILE supplies the ID of the corresponding native playlist entry.
+    @Volatile private var startedEntryId: Long? = null
+    @Volatile private var loadedEntryId: Long? = null
     private val json = Json { ignoreUnknownKeys = true }
     private val events: Thread
     private val sampler: Thread
@@ -138,8 +143,12 @@ class MpvPlayer(
     }
 
     /** Replaces whatever plays. Headers apply to the stream and to its side tracks. */
-    fun load(stream: MpvStream) {
+    @Synchronized
+    fun load(stream: MpvStream, token: Long? = null) {
         requireOpen()
+        mediaToken = null
+        requestedEntryId = null
+        loadedEntryId = null
         val headers = stream.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
         command("change-list", "http-header-fields", "clr", "")
         for ((name, value) in headers) command("change-list", "http-header-fields", "append", "$name: $value")
@@ -159,6 +168,25 @@ class MpvPlayer(
             command("loadfile", stream.url, "replace")
         }
         stream.title?.let { setProperty("force-media-title", it) }
+        requestedEntryId = property("playlist/0/id")?.toLongOrNull()
+        mediaToken = token
+    }
+
+    /**
+     * Attach the caller's already validated local file without reloading playback or making a network request.
+     * The token belongs to the media load, not the lifetime of this native player (which is reused across streams).
+     * Serialize with [load] so a late download cannot attach to a replacement stream.
+     */
+    @Synchronized
+    fun addLocalSubtitle(file: Path, token: Long, title: String, language: String? = null): Boolean {
+        if (closed || mediaToken != token || !state.value.loaded || state.value.loading) return false
+        // A late native FILE_LOADED from the previous load may still set state.loaded; never attach to that entry.
+        val expectedEntry = requestedEntryId ?: return false
+        if (loadedEntryId != expectedEntry || property("playlist/0/id")?.toLongOrNull() != expectedEntry) return false
+        val local = file.toAbsolutePath().normalize()
+        require(java.nio.file.Files.isRegularFile(local, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        command("sub-add", local.toString(), "select", title, language.orEmpty())
+        return true
     }
 
     fun setPaused(paused: Boolean) = setProperty("pause", if (paused) "yes" else "no")
@@ -234,8 +262,15 @@ class MpvPlayer(
             when (event.getInt(0)) {
                 MpvNative.EVENT_CLIENT_MESSAGE -> onClientMessage(event.getPointer(16))
                 MpvNative.EVENT_SHUTDOWN -> return
-                MpvNative.EVENT_START_FILE -> mutableState.update { it.copy(loading = true, ended = false, error = null) }
-                MpvNative.EVENT_FILE_LOADED -> onLoaded()
+                MpvNative.EVENT_START_FILE -> {
+                    startedEntryId = event.getPointer(16)?.getLong(0)
+                    loadedEntryId = null
+                    mutableState.update { it.copy(loading = true, ended = false, error = null) }
+                }
+                MpvNative.EVENT_FILE_LOADED -> {
+                    loadedEntryId = startedEntryId
+                    onLoaded()
+                }
                 MpvNative.EVENT_PLAYBACK_RESTART -> mutableState.update { it.copy(loading = false) }
                 MpvNative.EVENT_END_FILE -> {
                     val data = event.getPointer(16)
