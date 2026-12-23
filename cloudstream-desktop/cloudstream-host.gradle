@@ -83,6 +83,7 @@ def foreignHost = project.projectDir.canonicalFile != hostRoot.canonicalFile
 if (foreignHost) sourceSets.main.kotlin.srcDir(new File(hostRoot, 'src/main/kotlin'))
 sourceSets.main.kotlin.srcDir(copySharedShims)
 sourceSets.main.java.srcDir(copySharedShims)
+sourceSets.test.kotlin.srcDir(new File(hostRoot, 'src/sharedTest/kotlin'))
 
 // The official library:jvmJar without the classes the host supplies (as :app's prepareCloudstreamRuntimeJar).
 def cloudstreamLibrary = rootProject.file('app/libs/cloudstream3-library-jvm-1.0.1.jar')
