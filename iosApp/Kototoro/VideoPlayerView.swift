@@ -364,7 +364,7 @@ final class VideoPlayerModel: ObservableObject {
         let lang = candidate.language ?? ""
         let provider = candidate.provider == "OPENSUBTITLES" ? "OpenSubtitles" :
             (candidate.provider == "SUBDL" ? "SubDL" : candidate.provider)
-        let displayLabel = [SubtitleLanguage.title(lang), provider, candidate.release ?? candidate.title]
+        let displayLabel = [SubtitleLanguage.title(lang), provider, candidate.releaseLabel ?? candidate.title]
             .compactMap { $0 }.joined(separator: " · ")
         let track = SubtitleTrack(url: fileURL, lang: lang, headers: [:], displayLabel: displayLabel)
         let index = existingIndex ?? externalSubtitles.count

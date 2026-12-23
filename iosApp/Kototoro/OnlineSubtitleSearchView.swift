@@ -505,7 +505,7 @@ struct OnlineSubtitleSearchView: View {
                         Text(OnlineSubtitleLanguage.title(candidate.language)).font(.subheadline.weight(.semibold))
                         if loadedID == candidate.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
                     }
-                    Text(candidate.release ?? candidate.fileName ?? candidate.title)
+                    Text(candidate.releaseLabel ?? candidate.fileName ?? candidate.title)
                         .font(.subheadline).lineLimit(3)
                     Text(details(candidate)).font(.caption).foregroundStyle(.secondary)
                 }

@@ -29,7 +29,8 @@ class IosOnlineSubtitleCandidate internal constructor(internal val value: Subtit
     val provider: String get() = value.provider.name
     val title: String get() = value.title
     val language: String? get() = value.language
-    val release: String? get() = value.release
+    // Avoid the Objective-C NSObject.release selector in the generated Swift interface.
+    val releaseLabel: String? get() = value.release
     val format: String? get() = value.format
     val fileName: String? get() = value.fileName
     val episode: Int get() = value.episode ?: -1
