@@ -30,13 +30,13 @@ class AutoFixUseCase @Inject constructor(
     private val mangaDataRepository: ContentDataRepository,
 ) {
 
-    suspend operator fun invoke(mangaId: Long): Pair<Content, Content?> {
+    suspend operator fun invoke(mangaId: Long): Outcome {
         val seed = checkNotNull(
             mangaDataRepository.findPreferredLocalContentById(mangaId, withChapters = true)
                 ?: mangaDataRepository.findContentById(mangaId, withChapters = true),
         ) { "Content $mangaId not found" }.getDetailsSafe()
         if (seed.isHealthy()) {
-            return seed to null // no fix required
+            return Outcome(seed, null, followUpFailed = false) // no fix required
         }
         val replacement = alternativesUseCase(seed, throughDisabledSources = false)
             .concat(alternativesUseCase(seed, throughDisabledSources = true))
@@ -48,9 +48,17 @@ class AutoFixUseCase @Inject constructor(
                     best
                 }
             }.selectLastWithTimeout(4, 40, TimeUnit.SECONDS)
-        val stored = migrateUseCase(seed, replacement ?: throw NoAlternativesException(ParcelableContent(seed)))
-        return seed to stored
+        var followUpFailed = false
+        val stored = migrateUseCase(
+            seed,
+            replacement ?: throw NoAlternativesException(ParcelableContent(seed)),
+            onPostCommitError = { followUpFailed = true },
+        )
+        return Outcome(seed, stored, followUpFailed)
     }
+
+    /** [followUpFailed] means the local migration committed but its tracking or update refresh failed. */
+    data class Outcome(val seed: Content, val replacement: Content?, val followUpFailed: Boolean)
 
     private suspend fun Content.isHealthy(): Boolean = runCatchingCancellable {
         val repo = mangaRepositoryFactory.create(source)

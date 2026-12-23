@@ -10,6 +10,7 @@ import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.derivedStateOf
 import android.os.Build
+import android.widget.Toast
 import android.util.Log
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxScope
@@ -690,6 +691,9 @@ private fun DetailsScreenContent(
         )
         viewModel.onActionDone.observeEvent(lifecycleOwner, ReversibleActionObserver(rootView))
         viewModel.onDownloadStarted.observeEvent(lifecycleOwner, DownloadStartedObserver(rootView))
+        viewModel.onShowMessage.observeEvent(lifecycleOwner) { messageResId ->
+            Toast.makeText(rootView.context, messageResId, Toast.LENGTH_LONG).show()
+        }
         val sourceBindingsObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshSourceBindings()

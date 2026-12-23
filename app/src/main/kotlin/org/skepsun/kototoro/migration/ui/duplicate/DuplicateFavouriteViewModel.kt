@@ -36,7 +36,7 @@ class DuplicateFavouriteViewModel @Inject constructor(
     private val _health = MutableStateFlow(SourceHealthStatus.HEALTHY)
     val health: StateFlow<SourceHealthStatus> = _health
 
-    val onSwitched = MutableEventFlow<Unit>()
+    val onSwitched = MutableEventFlow<Boolean>()
 
     // Keep previews independent of the pending add sheet, even when the user taps immediately.
     suspend fun preview(content: Content) = kotlinx.coroutines.withContext(Dispatchers.Default) {
@@ -63,10 +63,11 @@ class DuplicateFavouriteViewModel @Inject constructor(
     fun switchSource(old: LibraryRow, current: Content) {
         launchLoadingJob(Dispatchers.Default) {
             val oldContent = checkNotNull(contentDataRepository.findContentById(old.id, withChapters = true))
+            var followUpFailed = false
             migrateUseCase(oldContent, current, MigrationMode.REPLACE, settings.dataFlags, onPostCommitError = {
-                errorEvent.call(IllegalStateException("Migration completed locally, but the follow-up update failed", it))
+                followUpFailed = true
             })
-            onSwitched.call(Unit)
+            onSwitched.call(followUpFailed)
         }
     }
 

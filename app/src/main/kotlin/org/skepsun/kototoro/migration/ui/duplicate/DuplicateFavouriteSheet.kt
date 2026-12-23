@@ -70,8 +70,12 @@ fun DuplicateFavouriteSheet(
     val context = LocalContext.current
     LaunchedEffect(viewModel.onSwitched) {
         viewModel.onSwitched.collect { event ->
-            event?.consume {
-                Toast.makeText(context, R.string.migration_completed, Toast.LENGTH_SHORT).show()
+            event?.consume { followUpFailed ->
+                Toast.makeText(
+                    context,
+                    if (followUpFailed) R.string.migration_follow_up_failed else R.string.migration_completed,
+                    Toast.LENGTH_SHORT,
+                ).show()
                 onDismiss()
             }
         }

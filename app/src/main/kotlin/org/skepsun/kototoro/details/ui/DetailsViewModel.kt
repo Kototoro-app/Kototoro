@@ -3818,9 +3818,10 @@ class DetailsViewModel @Inject constructor(
         val selection = selectedMetadataSource.value as? MetadataSourceSelection.Tracking
         launchLoadingJob(Dispatchers.IO) {
             val currentContent = resolveCurrentLocalContent()
+            var followUpFailed = false
             val targetContent = if (currentContent != null && (currentContent.id != content.id || currentContent.source.name != content.source.name)) {
                 migrateUseCase(currentContent, content, allowEmptySource = true, onPostCommitError = {
-                    errorEvent.call(IllegalStateException("Migration completed locally, but the follow-up update failed", it))
+                    followUpFailed = true
                 })
             } else {
                 dataRepository.storeContentAndReturn(content, replaceExisting = false)
@@ -3839,6 +3840,7 @@ class DetailsViewModel @Inject constructor(
             }
             withContext(Dispatchers.Main) {
                 onComplete?.invoke()
+                if (followUpFailed) onShowMessage.call(R.string.migration_follow_up_failed)
             }
         }
     }

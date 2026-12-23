@@ -169,13 +169,22 @@ class MigrationBatchWorker @AssistedInject constructor(
                         }
 
                         is MigrationBatchItem.Merge -> {
+                            var followUpFailed = false
                             mergeDuplicates.merge(
                                 item.keepId,
                                 item.steps.drop(completed),
-                                onPostCommitError = { it.printStackTraceDebug() },
+                                onPostCommitError = {
+                                    followUpFailed = true
+                                    it.printStackTraceDebug()
+                                },
                             ) { advanced ->
                                 val next = completed + advanced
                                 batches.checkpoint(entry.id, if (next == item.steps.size) ITEM_FINISHED else next)
+                            }
+                            // A warning may only be written once every step is done: the worker skips
+                            // items with an error, so writing it earlier would drop the remaining steps on resume.
+                            if (followUpFailed) {
+                                batches.checkpoint(entry.id, ITEM_FINISHED, "Follow-up update failed")
                             }
                         }
                     }
