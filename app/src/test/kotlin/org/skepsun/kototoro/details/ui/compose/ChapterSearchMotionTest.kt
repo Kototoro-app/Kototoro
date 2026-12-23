@@ -247,4 +247,58 @@ class ChapterSearchMotionTest {
         motion.moveTo(open = false, width = 395f, pill, animate = true, scale = 1f, isShown = true)
         assertFalse(motion.isActive)
     }
+
+    @Test
+    fun `narrow docks still settle cleanly when opening closing and reversing`() = runBlocking {
+        val narrowWidths = listOf(0f, 52f, 84f, 92f, 100f, 120f, 141f, 142f, 150f, 160f, 171f, 172f)
+        for (size in ChapterSearchSize.entries) {
+            for (width in narrowWidths) {
+                val openBody = ChapterSearchBody(open = false, width, size)
+                var openTicks = 0
+                while (!openBody.advance(tick, open = true)) {
+                    assertTrue(++openTicks < 360, "Opening $size at $width dp did not settle")
+                }
+                assertEquals(openSearchFrame(width, size), openBody.frame)
+                assertTrue(openBody.frame.barEnd >= openBody.frame.barStart)
+                assertEquals(0f, openBody.frame.closeStretch)
+                assertEquals(0f, openBody.frame.optionsStretch)
+                assertEquals(1f, openBody.frame.fieldAlpha)
+
+                val closeBody = ChapterSearchBody(open = true, width, size)
+                var closeTicks = 0
+                while (!closeBody.advance(tick, open = false)) {
+                    assertTrue(++closeTicks < 480, "Closing $size at $width dp did not settle")
+                }
+                assertEquals(closedSearchFrame(width, size), closeBody.frame)
+                assertEquals(0f, closeBody.frame.fieldAlpha)
+
+                // Reversing partway through opening must also settle without hanging.
+                val reverseBody = ChapterSearchBody(open = false, width, size)
+                repeat(12) { reverseBody.advance(tick, open = true) }
+                var reverseTicks = 0
+                while (!reverseBody.advance(tick, open = false)) {
+                    assertTrue(++reverseTicks < 480, "Reversing $size at $width dp did not settle")
+                }
+                assertEquals(closedSearchFrame(width, size), reverseBody.frame)
+            }
+        }
+
+        // Verify moveTo terminates on narrow docks where full openInset cannot fit.
+        for ((width, size) in listOf(150f to pill, 120f to ChapterSearchSize.Bare)) {
+            val motion = ChapterSearchMotion(open = false, width = width, size)
+            val clock = BroadcastFrameClock()
+            val job = launch(clock) { motion.moveTo(open = true, width = width, size, animate = true, scale = 1f) }
+            var time = 8_333_333L
+            var frames = 0
+            while (job.isActive) {
+                yield()
+                clock.sendFrame(time)
+                yield()
+                time += 8_333_333L
+                assertTrue(++frames < 360, "moveTo $size at $width dp did not terminate")
+            }
+            assertTrue(motion.isActive)
+            assertEquals(openSearchFrame(width, size), motion.frame)
+        }
+    }
 }

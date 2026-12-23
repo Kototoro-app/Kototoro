@@ -8,6 +8,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.BottomClippedBackdrop
 import org.skepsun.kototoro.core.ui.glass.GlassSurfaceRoute
+import org.skepsun.kototoro.details.ui.compose.state.CompactDetailsPaneAnchor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -133,5 +134,19 @@ class DetailsPaneGlassPolicyTest {
         assertFalse(enabled(eInk = true))
         assertFalse(enabled(scale = 0f))
         assertFalse(enabled(tv = true))
+    }
+
+    @Test
+    fun `chapter entrance tracks expandable sheets without replaying always-open panels`() {
+        // Always-open side pane never resets regardless of expansion progress.
+        for (anchor in CompactDetailsPaneAnchor.entries) {
+            assertTrue(chapterPanelMotionOpen(showCollapsedHandle = false, anchor = anchor, expansionProgress = 0f))
+            assertTrue(chapterPanelMotionOpen(showCollapsedHandle = false, anchor = anchor, expansionProgress = 1f))
+        }
+        // Expandable compact sheet stays closed while collapsed, opens once revealed, and stays open when restored.
+        assertFalse(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Collapsed, expansionProgress = 0f))
+        assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Collapsed, expansionProgress = 0.5f))
+        assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Hovered, expansionProgress = 0f))
+        assertTrue(chapterPanelMotionOpen(showCollapsedHandle = true, anchor = CompactDetailsPaneAnchor.Full, expansionProgress = 0f))
     }
 }

@@ -148,11 +148,14 @@ private class Edge(var at: Float, var speed: Float = 0f) {
  * user turns the motion around midway.
  */
 internal class ChapterSearchBody(open: Boolean, val width: Float, val size: ChapterSearchSize) {
-    private val closedStart = width - size.toolsWidth
+    private val closedStart = (width - size.toolsWidth).coerceAtLeast(0f)
+    private val openInset = ((width - size.height) / 2f).coerceIn(0f, size.openInset)
+    private val optionsLetGo = minOf(size.optionsLetGo, (openInset - 1f).coerceAtLeast(0f))
+    private val closeLetGo = minOf(size.closeLetGo, (openInset - 1f).coerceAtLeast(0f))
     private val pace = maxOf(1f, closedStart / CruiseWay)
     private val close = Edge(if (open) 0f else closedStart)
-    private val bar = Edge(if (open) size.openInset else closedStart)
-    private val inset = Edge(if (open) size.openInset else 0f)
+    private val bar = Edge(if (open) openInset else closedStart)
+    private val inset = Edge(if (open) openInset else 0f)
     private var isJoined = !open
     private var closeStretch = if (open) 0f else size.stretch
     private var optionsStretch = if (open) 0f else size.stretch
@@ -191,7 +194,8 @@ internal class ChapterSearchBody(open: Boolean, val width: Float, val size: Chap
                 close.speed = -PluckedBarSpeed
                 inset.speed = PluckedInsetSpeed
             }
-            inset.pull(size.tearInset, rate = 24f, damping = 1f, seconds)
+            val tearTarget = if (openInset == size.openInset) size.tearInset else openInset
+            inset.pull(tearTarget, rate = 24f, damping = 1f, seconds)
             val isTethered = isLiquidJoined(inset.at, size.height / 2f, optionsStretch)
             val speed = if (isTethered) TetheredSpeed else minOf(OpenCruiseSpeed, 650f + 7f * close.at) * pace
             close.drive(-speed, lag = .041f, seconds)
@@ -204,15 +208,15 @@ internal class ChapterSearchBody(open: Boolean, val width: Float, val size: Chap
             }
             bar.at = close.at
         } else {
-            inset.pull(size.openInset, rate = 25f, damping = 1f, seconds)
+            inset.pull(openInset, rate = 25f, damping = 1f, seconds)
             close.pull(0f, rate = 24f, damping = 1f, seconds)
             if (close.at < 0f) close.rest(0f)
-            bar.pull(size.openInset, rate = 27f, damping = 1f, seconds)
+            bar.pull(openInset, rate = 27f, damping = 1f, seconds)
             bar.at = maxOf(bar.at, close.at)
         }
-        closeStretch = drain(closeStretch, isJoined || bar.at - close.at < size.closeLetGo, seconds)
-        optionsStretch = drain(optionsStretch, inset.at < size.optionsLetGo, seconds)
-        if (close.at < closedStart * .45f) fieldAlpha = (fieldAlpha + seconds / .12f).coerceAtMost(1f)
+        closeStretch = drain(closeStretch, isJoined || bar.at - close.at < closeLetGo, seconds)
+        optionsStretch = drain(optionsStretch, inset.at < optionsLetGo, seconds)
+        if (close.at <= 0f || close.at < closedStart * .45f) fieldAlpha = (fieldAlpha + seconds / .12f).coerceAtMost(1f)
     }
 
     private fun stepClosed(seconds: Float) {
@@ -241,7 +245,7 @@ internal class ChapterSearchBody(open: Boolean, val width: Float, val size: Chap
         if (isHeld) stretch else (stretch - size.stretch * seconds / DrainTime).coerceAtLeast(0f)
 
     private fun isAtRest(open: Boolean): Boolean = if (open) {
-        !isJoined && close.isNear(0f) && bar.isNear(size.openInset) && inset.isNear(size.openInset) &&
+        !isJoined && close.isNear(0f) && bar.isNear(openInset) && inset.isNear(openInset) &&
             closeStretch == 0f && optionsStretch == 0f && fieldAlpha == 1f
     } else {
         isJoined && close.isNear(closedStart) && inset.isNear(0f) && fieldAlpha == 0f
@@ -249,8 +253,8 @@ internal class ChapterSearchBody(open: Boolean, val width: Float, val size: Chap
 
     private fun settle(open: Boolean) {
         close.rest(if (open) 0f else closedStart)
-        bar.rest(if (open) size.openInset else closedStart)
-        inset.rest(if (open) size.openInset else 0f)
+        bar.rest(if (open) openInset else closedStart)
+        inset.rest(if (open) openInset else 0f)
     }
 
     private companion object {

@@ -139,6 +139,21 @@ internal fun chapterPanelMotionEnabled(
     isTv: Boolean,
 ): Boolean = !reducedEffects && !eInk && !isTv && animatorScale > 0f
 
+/**
+ * Whether the chapter list counts as open for its entrance motion.
+ *
+ * Expandable compact sheets (both modern and non-modern) start closed while collapsed and stay open while
+ * their anchor is already expanded, so returning before layout completes does not replay the entrance.
+ * Always-open side panes always return true.
+ */
+internal fun chapterPanelMotionOpen(
+    showCollapsedHandle: Boolean,
+    anchor: CompactDetailsPaneAnchor,
+    expansionProgress: Float,
+): Boolean = !showCollapsedHandle ||
+    anchor != CompactDetailsPaneAnchor.Collapsed ||
+    compactChapterPanelReveal(expansionProgress) > 0f
+
 /** Whether the pane has covered most of its way from the dock to its half open position. */
 private fun DetailsPaneState.isArriving(): Boolean =
     translationY - hoveredOffsetPx <= (collapsedOffsetPx - hoveredOffsetPx) * CHAPTER_ENTRANCE_REMAINING_WAY
@@ -351,9 +366,19 @@ internal fun DetailsPaneContent(
         animatorScale = currentAnimatorScale(),
         isTv = isTv,
     )
+    val chapterPanelOpenState = remember(showCollapsedHandle, detailsPaneState, sheetExpansionProgressProvider) {
+        derivedStateOf {
+            chapterPanelMotionOpen(
+                showCollapsedHandle = showCollapsedHandle,
+                anchor = detailsPaneState.anchor,
+                expansionProgress = sheetExpansionProgressProvider(),
+            )
+        }
+    }
+    val chapterPanelOpen by chapterPanelOpenState
     val chapterMotion = rememberChapterPanelMotion(
         enabled = isMotionEnabled,
-        panelVisible = panelVisible,
+        panelVisible = chapterPanelOpen,
         paneState = detailsPaneState.takeIf { showCollapsedHandle },
     )
     val actionsRow: @Composable (Modifier) -> Unit = { actionsModifier ->
