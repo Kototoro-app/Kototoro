@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType
 import okhttp3.FormBody
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,6 +31,7 @@ import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.dictionary.AiTranslationOutputParser
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
+import java.io.IOException
 import java.util.Locale
 
 internal fun buildNovelAiPrompt(
@@ -381,6 +383,10 @@ internal class ReaderTranslationCoordinator(
             return ApiBatchResult(texts.associateWith { "" })
         }
 
+        if (settings.readerTranslationApiProviderPreset == "FREE_GOOGLE") {
+            return ApiBatchResult(translateBatchByGoogle(texts, sourceLang, targetLang, endpoint))
+        }
+
         if (TranslationApiProviderCatalog.isOnline(settings.readerTranslationApiProviderPreset)) {
             val results = LinkedHashMap<String, String>()
             for (text in texts) {
@@ -400,6 +406,81 @@ internal class ReaderTranslationCoordinator(
         }
     }
 
+    /** Sends neighbouring texts as one HTML document; whatever that does not return intact goes as plain text. */
+    private suspend fun translateBatchByGoogle(
+        texts: List<String>,
+        source: String,
+        target: String,
+        endpoint: String,
+    ): Map<String, String> {
+        val pieces = texts.flatMap(GoogleHtmlTranslation::splitForHtml)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val translatedPieces = HashMap<String, String>(pieces.size)
+        for (batch in GoogleHtmlTranslation.batches(pieces)) {
+            if (!GoogleHtmlTranslation.needsHtml(batch)) continue
+            // An unreachable service fails the next batches too; a refused or damaged batch says nothing about them.
+            val html = requestGoogleHtml(GoogleHtmlTranslation.encode(batch), source, target, endpoint) ?: break
+            val translations = GoogleHtmlTranslation.decode(html, batch.size)
+            if (translations == null) {
+                log { "google html batch unusable, fallback to plain text size=${batch.size}" }
+                continue
+            }
+            batch.zip(translations).toMap(translatedPieces)
+        }
+        return texts.associateWith { text ->
+            GoogleHtmlTranslation.translatePieces(GoogleHtmlTranslation.splitForHtml(text), target) { piece ->
+                translatedPieces[piece] ?: GoogleHtmlTranslation.translatePieces(
+                    GoogleHtmlTranslation.split(piece, GoogleHtmlTranslation.MAX_PLAIN_CHARS),
+                    target,
+                ) { translateOnline(it, source, target, endpoint) }
+                    .also { if (it.isNotEmpty()) translatedPieces[piece] = it }
+            }
+        }
+    }
+
+    /** Null when the service is unavailable, empty when it refused this document or answered with something else. */
+    private suspend fun requestGoogleHtml(html: String, source: String, target: String, endpoint: String): String? {
+        return try {
+            // The endpoint reads its options from the URL only; the form carries just the text.
+            val url = googleTranslateUrl(endpoint, source, target).addQueryParameter("format", "html").build()
+            val request = Request.Builder().url(url).post(FormBody.Builder().add("q", html).build()).build()
+            okHttpClient.newCall(request).await().use { response ->
+                if (!response.isSuccessful) {
+                    log { "google html translation failed: code=${response.code}" }
+                    // 403 is how the service blocks a client, not a verdict on the document.
+                    val isUnavailable = response.code == 403 ||
+                        TranslationApiRetry.isRetryableStatusCode(response.code)
+                    return if (isUnavailable) null else ""
+                }
+                parseGoogleTranslation(response.body.string())
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log { "google html translation failed: error=${e.javaClass.simpleName}" }
+            if (e is IOException) null else ""
+        }
+    }
+
+    private fun googleTranslateUrl(endpoint: String, source: String, target: String): HttpUrl.Builder {
+        val normalizedTarget = when (target.lowercase()) {
+            "zh", "zh-hans" -> "zh-CN"
+            "zh-hant" -> "zh-TW"
+            else -> target
+        }
+        return endpoint.toHttpUrl().newBuilder()
+            .addQueryParameter("client", "dict-chrome-ex")
+            .addQueryParameter("sl", source)
+            .addQueryParameter("tl", normalizedTarget)
+    }
+
+    private fun parseGoogleTranslation(body: String): String {
+        val first = JSONArray(body).opt(0)
+        return if (first is JSONArray) first.optString(0) else first as? String ?: ""
+    }
+
     private suspend fun translateOnline(text: String, source: String, target: String, endpoint: String): String {
         val provider = settings.readerTranslationApiProviderPreset
         val normalizedTarget = when (provider) {
@@ -408,20 +489,12 @@ internal class ReaderTranslationCoordinator(
                 "zh-tw", "zh-hant" -> "zh-Hant"
                 else -> target
             }
-            "FREE_GOOGLE" -> when (target.lowercase()) {
-                "zh", "zh-hans" -> "zh-CN"
-                "zh-hant" -> "zh-TW"
-                else -> target
-            }
             "FREE_YANDEX", "FREE_CAIYUN" -> if (target.lowercase().startsWith("zh")) "zh" else target.substringBefore('-')
             else -> target
         }
         return try {
             val request = when (provider) {
-                "FREE_GOOGLE" -> Request.Builder().url(endpoint.toHttpUrl().newBuilder()
-                    .addQueryParameter("client", "dict-chrome-ex")
-                    .addQueryParameter("sl", source)
-                    .addQueryParameter("tl", normalizedTarget)
+                "FREE_GOOGLE" -> Request.Builder().url(googleTranslateUrl(endpoint, source, target)
                     .addQueryParameter("q", text)
                     .build()).build()
                 "FREE_MICROSOFT" -> Request.Builder().url(endpoint.toHttpUrl().newBuilder()
@@ -452,10 +525,7 @@ internal class ReaderTranslationCoordinator(
                 }
                 val body = response.body.readJsonTextUtf8()
                 when (provider) {
-                    "FREE_GOOGLE" -> {
-                        val first = JSONArray(body).opt(0)
-                        if (first is JSONArray) first.optString(0) else first as? String ?: ""
-                    }
+                    "FREE_GOOGLE" -> parseGoogleTranslation(body)
                     "FREE_MICROSOFT" -> JSONArray(body).optJSONObject(0)
                         ?.optJSONArray("translations")?.optJSONObject(0)?.optString("text").orEmpty()
                     "FREE_YANDEX" -> JSONArray(body).optJSONObject(0)?.optString("text").orEmpty()
