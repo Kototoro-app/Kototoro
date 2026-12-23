@@ -17,7 +17,6 @@ import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderResult
 import org.skepsun.kototoro.core.net.subtitle.SubtitleSearchQuery
 import org.skepsun.kototoro.core.net.subtitle.normalizeSubtitleLanguage
 import org.skepsun.kototoro.core.net.subtitle.normalizeSubtitleAsset
-import org.skepsun.kototoro.core.net.subtitle.shiftSubtitleAsset
 import org.skepsun.kototoro.core.net.subtitle.SubtitleProviderFailure
 import org.skepsun.kototoro.video.ui.compose.OnlineSubtitleEncodingPanel
 import org.skepsun.kototoro.video.data.AndroidOnlineSubtitleStore
@@ -470,7 +469,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var pendingExternalAudio: List<eu.kanade.tachiyomi.animesource.model.Track> = emptyList()
     private lateinit var subtitleSessionController: SubtitleSessionController
     private var pendingSubtitleReload: PendingSubtitleReload? = null
-    private var localSubtitleState = LocalSubtitleState()
+    private var localSubtitleState by mutableStateOf(LocalSubtitleState())
     private var localSubtitlePickerJob: Job? = null
     private lateinit var playerView: PlayerView
     private lateinit var enhancementView: EnhancedVideoSurfaceView
@@ -3942,6 +3941,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             currentReaderStateOrIntent()?.chapterId == media.chapterId && !isFinishing && !isDestroyed
 
     private fun openOnlineSubtitleSearch() {
+        if (subtitleExportBusy || pendingOnlineSubtitleSave != null) return
         cancelPendingSubtitleOffset()
         val mediaUrl = currentMediaUrl
         if (mediaUrl.isNullOrBlank() || videoPlayer == null || localSubtitleState.inFlight) {
@@ -4389,6 +4389,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun startLocalSubtitlePicker() {
+        if (subtitleExportBusy || pendingOnlineSubtitleSave != null) return
         cancelPendingSubtitleOffset()
         if (localSubtitleState.inFlight) return
         val player = videoPlayer ?: run {
@@ -5333,9 +5334,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             hasCustomFont = SubtitleFontStore.file(this, appSettings.videoSubtitleCustomFont) != null,
             subtitleTrackOptions = if (tracks.isEmpty()) emptyList() else trackOptions.toList(),
             subtitleTrackSelectedIndex = subtitlePanelSelectedIndex,
-            timingMillis = currentLocalSubtitleTiming()?.offsetMillis,
+            timingMillis = (currentLocalSubtitleTiming() ?: localSubtitleState.timing?.takeIf {
+                localSubtitleState.inFlight && localSubtitleState.request?.previousSelectedTrackId == localSubtitleState.selectedTrack?.id
+            })?.offsetMillis,
             requestedTimingMillis = requestedSubtitleOffset,
-            subtitleRequestBusy = localSubtitleState.inFlight || subtitleEncodingBusy,
+            subtitleRequestBusy = localSubtitleState.inFlight || subtitleEncodingBusy || subtitleExportBusy,
             subtitleSaveBusy = pendingOnlineSubtitleSave != null || subtitleExportBusy,
             anchorBounds = lastSettingsAnchorBounds,
         )
@@ -5804,6 +5807,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     override fun onDestroy() {
         closeOnlineSubtitleSearch(restoreTracks = false)
         cancelPendingSubtitleOffset()
+        subtitleExportJob?.cancel()
+        subtitleExportJob = null
+        subtitleExportBusy = false
         cancelSubtitleEncoding(restorePlayback = false)
         pendingOnlineSubtitleSave = null
         if (onlineSubtitleClientLazy.isInitialized()) onlineSubtitleClientLazy.value.close()

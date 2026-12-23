@@ -123,8 +123,11 @@ internal object LocalSubtitleInspector {
         while (total < limit) {
             val read = input.read(buffer, total, limit - total)
             if (read < 0) break
-            if (read == 0) continue
-            total += read
+            if (read == 0) {
+                val next = input.read()
+                if (next < 0) break
+                buffer[total++] = next.toByte()
+            } else total += read
         }
         return if (total == buffer.size) buffer else buffer.copyOf(total)
     }

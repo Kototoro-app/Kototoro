@@ -169,7 +169,7 @@ class LocalSubtitleInspectorTest {
         assertEquals("Episode 1.en", LocalSubtitleInspector.displayLabel("Episode 1.en.SRT", "Local subtitle"))
         assertEquals("movie", LocalSubtitleInspector.displayLabel("/storage/Download/movie.vtt", "Local subtitle"))
         assertEquals("sub", LocalSubtitleInspector.displayLabel("C:\\subs\\sub.VTT", "Local subtitle"))
-        assertEquals("notes.ass", LocalSubtitleInspector.displayLabel("notes.ass", "Local subtitle"))
+        assertEquals("notes", LocalSubtitleInspector.displayLabel("notes.ass", "Local subtitle"))
         assertEquals("Local subtitle", LocalSubtitleInspector.displayLabel("   ", "Local subtitle"))
         assertEquals("Local subtitle", LocalSubtitleInspector.displayLabel("dir/", "Local subtitle"))
         assertEquals("Local subtitle", LocalSubtitleInspector.displayLabel(".srt", "Local subtitle"))
@@ -180,7 +180,8 @@ class LocalSubtitleInspectorTest {
     fun `supported extension matching is case insensitive`() {
         assertEquals(true, LocalSubtitleInspector.hasSupportedExtension("sub.srt"))
         assertEquals(true, LocalSubtitleInspector.hasSupportedExtension("sub.VTT"))
-        assertEquals(false, LocalSubtitleInspector.hasSupportedExtension("sub.ass"))
+        assertEquals(true, LocalSubtitleInspector.hasSupportedExtension("sub.ass"))
+        assertEquals(true, LocalSubtitleInspector.hasSupportedExtension("sub.SSA"))
         assertEquals(false, LocalSubtitleInspector.hasSupportedExtension(null))
     }
 
