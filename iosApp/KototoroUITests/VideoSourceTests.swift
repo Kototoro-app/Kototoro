@@ -639,7 +639,8 @@ final class VideoSourceTests: XCTestCase {
         attach(app, "Pinned source, ungrouped")
         // The reorder sheet lists every enabled source with the pinned ones first.
         openBrowseMenu(app)
-        tapMenuItem(app, "sources.reorder")
+        // iOS 27 drops identifiers from menu rows: the action is found by its title.
+        tapMenuItem(app, "手动调整顺序…")
         XCTAssertTrue(app.navigationBars["调整来源顺序"].waitForExistence(timeout: 10), app.debugDescription)
         attach(app, "Reorder sources")
         app.buttons["sources.reorder.done"].tap()
@@ -912,10 +913,22 @@ func importVideoSite(_ app: XCUIApplication, url: String, title: String?, timeou
     app.openManagementTab("来源")
 }
 
-/// Menus that stay open while toggling are closed by tapping outside them: the empty leading part of the
-/// navigation bar never hits a row (the status bar does not dismiss a menu).
+/// Whether the browse 显示 menu is on screen: its toggles' part is there whatever sources are installed.
+func browseMenuIsOpen(_ app: XCUIApplication) -> Bool {
+    app.staticTexts["显示哪些来源"].exists || app.buttons["仅本版本新增"].exists || app.switches["仅本版本新增"].exists
+}
+
+/// The 显示 menu stays open after a toggle, so it is closed by tapping outside it: the empty leading part of the
+/// navigation bar never hits a row (the status bar does not dismiss a menu). A single choice or an action closes it
+/// by itself; nothing is tapped then, since the bar's leading part holds controls once no menu covers them.
 func dismissMenu(_ app: XCUIApplication) {
-    app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.15)).tap()
+    // The menu closes with an animation after a choice, and the page may regroup meanwhile: give it time before
+    // deciding it stayed open. Polled by hand, as a predicate expectation only checks about once a second.
+    let deadline = Date().addingTimeInterval(3)
+    while browseMenuIsOpen(app) && Date() < deadline { usleep(250_000) }
+    if browseMenuIsOpen(app) {
+        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.15)).tap()
+    }
     _ = app.buttons["sources.filter"].waitForExistence(timeout: 3)
 }
 

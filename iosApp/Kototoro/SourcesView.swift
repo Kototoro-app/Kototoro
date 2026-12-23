@@ -974,12 +974,13 @@ struct SourceCatalogContent: View {
         .accessibilityIdentifier("sources.manage")
     }
 
-    /// Layout and filters in one menu that stays open while toggling, in three titled parts: how the page looks,
-    /// how sources are arranged, and which sources show. A reset sits at the top while anything is hidden.
+    /// Layout and filters in one menu, in three titled parts: how the page looks, how sources are arranged, and which
+    /// sources show. The toggles of the last part keep the menu open so several can be changed in one go; single
+    /// choices (layout, grouping, sort) and actions close it as usual. A reset sits at the top.
     private var displayMenu: some View {
         Menu {
             // Always present, and the label below never changes: a row that comes and goes, or a new label image,
-            // makes the system rebuild the menu and close it after a choice that is meant to keep it open.
+            // makes the system rebuild the menu and close it after a toggle that is meant to keep it open.
             Button("显示全部类型", systemImage: "arrow.counterclockwise") {
                 hiddenEcosystems = ""; newOnly = false
             }
@@ -1010,14 +1011,17 @@ struct SourceCatalogContent: View {
                     Toggle(isOn: hiddenBinding(ecosystem.id, in: $hiddenEcosystems)) {
                         Label(ecosystem.title, systemImage: ecosystem.icon)
                     }
+                    .menuActionDismissBehavior(.disabled)
                 }
                 Toggle("成人内容", isOn: $showAdult)
+                    .menuActionDismissBehavior(.disabled)
                 Toggle("仅本版本新增", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
+                    .menuActionDismissBehavior(.disabled)
             }
         } label: {
             Label("显示", systemImage: "line.3.horizontal.decrease")
         }
-        .menuActionDismissBehavior(.disabled)
+        .toolbarFilterBadge(SourceFilterOption.decode(hiddenEcosystems).count + (newOnly ? 1 : 0))
         .accessibilityIdentifier("sources.filter")
     }
 

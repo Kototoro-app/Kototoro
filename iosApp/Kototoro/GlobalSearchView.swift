@@ -533,6 +533,9 @@ struct GlobalSearchView: View {
                 }
             }
                 .padding(.top, 24)
+                // A container of its own: the identifier set on the whole view replaced the filter, retry and
+                // sources buttons' own identifiers.
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("search.noResults")
         }
         problems
@@ -731,6 +734,7 @@ struct GlobalSearchView: View {
             // each toggle that is meant to keep it open.
             Label("筛选", systemImage: "line.3.horizontal.decrease")
         }
+        .toolbarFilterBadge(SourceFilterOption.decode(hiddenKinds).count + (pinnedOnly ? 1 : 0) + (activeCustomSpace == nil ? 0 : 1))
         .accessibilityIdentifier("search.filter")
     }
 }

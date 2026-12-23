@@ -421,9 +421,10 @@ struct RepositoriesView: View {
             }
         } label: {
             // One image whatever the filters: a changed label replaces the bar button, which closes its open menu after
-            // each choice. The row under the status switch names the filters in effect instead.
+            // each choice. The bar button's badge counts the filters and the row under the status switch names them.
             Label("筛选", systemImage: "line.3.horizontal.decrease")
         }
+        .badge(activeFilterTitles.count)
         .accessibilityValue(activeFilterTitles.joined(separator: "、"))
         .accessibilityIdentifier("extension.filters")
     }

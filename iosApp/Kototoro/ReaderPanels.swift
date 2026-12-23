@@ -99,13 +99,7 @@ struct ReaderChapterPanel: View {
                         Label("筛选", systemImage: "ellipsis.circle")
                             .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
                     }
-                    .overlay(alignment: .topTrailing) {
-                        Circle().fill(.tint).frame(width: 8, height: 8).padding(8)
-                            .opacity(filtering ? 1 : 0)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    .accessibilityValue(filtering ? String(localized: "已筛选") : "")
+                    .filterBadge(filtering, inset: 8)
                     .accessibilityIdentifier("reader.chapters.options")
                 }.padding(.leading, 12).padding(.trailing, 4)
 

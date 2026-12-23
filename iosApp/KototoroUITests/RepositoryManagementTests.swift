@@ -45,6 +45,47 @@ final class RepositoryManagementTests: XCTestCase {
         XCTAssertTrue(summary.waitForExistence(timeout: 3), app.debugDescription)
     }
 
+    /// The browse 显示 menu: its toggles keep it open (several filters in one go, the filter badge appearing on the
+    /// button as they narrow the list), while a single choice such as the layout closes it.
+    @MainActor
+    func testSourceDisplayMenuStaysOpenOnlyForToggles() {
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSourceCatalog()
+        resetBrowseFilters(app)
+        func toggle(_ title: String) -> XCUIElement {
+            app.switches[title].exists ? app.switches[title].firstMatch : app.buttons[title].firstMatch
+        }
+        openBrowseMenu(app)
+        XCTAssertTrue(toggle("仅本版本新增").waitForExistence(timeout: 5), app.debugDescription)
+        tapMenuItem(app, "仅本版本新增")
+        XCTAssertTrue(toggle("成人内容").waitForExistence(timeout: 2) && toggle("成人内容").isHittable,
+                      "A filter toggle should keep the menu open: \(app.debugDescription)")
+        tapMenuItem(app, "成人内容")
+        attach(app, "显示菜单连续切换")
+        tapMenuItem(app, "成人内容")
+        XCTAssertTrue(toggle("仅本版本新增").isHittable, "The menu should stay open across toggles")
+        // Closed with 仅本版本新增 still on: the button carries the filter badge.
+        dismissMenu(app)
+        XCTAssertFalse(browseMenuIsOpen(app))
+        attach(app, "显示按钮的已筛选角标")
+        openBrowseMenu(app)
+        tapMenuItem(app, "仅本版本新增")
+        XCTAssertTrue(toggle("仅本版本新增").isHittable, "The menu should stay open across toggles")
+        tapMenuItem(app, "网格")
+        XCTAssertTrue(toggle("仅本版本新增").waitForNonExistence(timeout: 3), "A layout choice should close the menu")
+        openBrowseMenu(app)
+        tapMenuItem(app, "列表")
+        XCTAssertTrue(toggle("仅本版本新增").waitForNonExistence(timeout: 3), "A layout choice should close the menu")
+        // A choice in a submenu closes the whole menu too.
+        for grouping in ["不分组", "按来源类型"] {
+            openBrowseMenu(app)
+            tapMenuItem(app, "分组")
+            tapMenuItem(app, grouping)
+            XCTAssertTrue(toggle("仅本版本新增").waitForNonExistence(timeout: 3), "A grouping choice should close the menu")
+        }
+    }
+
     /// The browse home's 内容源 entry opens one page whose tabs, in the navigation bar, swap the three lists in place
     /// (来源 first): repeated switching never pushes a screen, and one back leaves the page.
     @MainActor
