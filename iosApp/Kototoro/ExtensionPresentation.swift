@@ -172,7 +172,8 @@ struct ExtensionSummary: Identifiable {
     let state: State
     var installedVersion: String? {
         guard let installed else { return nil }
-        return installed.versionName?.nilIfBlank ?? String(localized: "构建 \(installed.versionCode)")
+        // A string, not the number: an interpolated integer is formatted with grouping (“构建 1,008”).
+        return installed.versionName?.nilIfBlank ?? String(localized: "构建 \(String(installed.versionCode))")
     }
     var permitsInstallation: Bool {
         available != nil
@@ -180,6 +181,13 @@ struct ExtensionSummary: Identifiable {
     var symbol: String { ExtensionEcosystem(rawValue: ecosystem)?.symbol ?? "shippingbox" }
     var ecosystemTitle: String { ExtensionEcosystem(rawValue: ecosystem)?.title ?? ecosystem }
     var languageDescription: String { languages.map(ExtensionLanguage.title).joined(separator: "、") }
+    /// The row's language line: up to three named, a count beyond that. An unspecified language says nothing, and
+    /// the full list stays in `languageDescription` for search.
+    var languageSummary: String {
+        let named = languages.filter { !$0.isEmpty }
+        if named.count > 3 { return String(localized: "\(named.count) 种语言") }
+        return named.map(ExtensionLanguage.title).joined(separator: "、")
+    }
     var isMultilingual: Bool { languages.count > 1 || languages.contains("all") || languages.contains("multi") }
     var stateTitle: String {
         switch state {
@@ -284,7 +292,7 @@ enum ExtensionIndex {
             return ExtensionSummary(
                 id: id, packageName: package, ecosystem: ecosystem,
                 title: title, version: local?.versionName?.nilIfBlank ?? candidate?.version.nilIfBlank ??
-                    String(localized: "构建 \(local?.versionCode ?? 0)"),
+                    String(localized: "构建 \(String(local?.versionCode ?? 0))"),
                 languages: Array(Set(local?.languages?.nonEmpty ?? candidate?.languages.nonEmpty ??
                                      cached?.languages ?? [])).sorted(),
                 sourceNames: sourceNames, iconURL: candidate?.iconURL ?? cached?.iconURL,

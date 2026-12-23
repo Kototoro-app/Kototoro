@@ -652,6 +652,7 @@ struct SourceCatalogContent: View {
     /// The grid page's content width, measured once at the page rather than by every grid or tile.
     @State private var contentWidth: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.openSpaceSwitcher) private var openSpaceSwitcher
 
     private struct DisplaySources {
         let sections: [(id: String, title: String, sources: [SourceFacts])]
@@ -735,12 +736,10 @@ struct SourceCatalogContent: View {
 
     var body: some View {
         sourcePage
-            .incognitoNavigationSubtitle()
+            // The space switch is in the display menu, so the bar has room for the tabs' names; the subtitle keeps
+            // a narrowed space in view.
+            .incognitoNavigationSubtitle(spacesEnabled && !space.isEmpty ? ContentSpace.title(space) : "")
             .toolbar {
-                // The tabs take the bar's middle, so the space switch keeps its compact icon form.
-                ToolbarItem(placement: .topBarLeading) {
-                    if spacesEnabled { SpaceMenu(compact: true) }
-                }
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .sheet(isPresented: $reordering) { SourceOrderSheet() }
@@ -796,7 +795,8 @@ struct SourceCatalogContent: View {
         }
     }
 
-    private static let tileMinimum: CGFloat = 92
+    /// Four columns on a 390 pt or wider phone, three on a 375 pt one.
+    private static let tileMinimum: CGFloat = 80
     private static let tileSpacing: CGFloat = 10
 
     /// Side insets of each section's grid.
@@ -984,6 +984,15 @@ struct SourceCatalogContent: View {
                     hiddenEcosystems = ""; newOnly = false
                 }
             }
+            if spacesEnabled {
+                Section("内容空间") {
+                    Button(ContentSpace.title(space), systemImage: ContentSpace.icon(space), action: openSpaceSwitcher)
+                        // The rest of the menu stays open while toggling; this one opens a sheet, so it closes it.
+                        .menuActionDismissBehavior(.enabled)
+                        .accessibilityHint("切换内容空间")
+                        .accessibilityIdentifier("space.menu")
+                }
+            }
             Section("外观") {
                 Picker("布局", selection: $layout) {
                     Label("列表", systemImage: "list.bullet").tag(SourceListLayout.list)
@@ -1015,7 +1024,8 @@ struct SourceCatalogContent: View {
                 Toggle("仅本版本新增", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
             }
         } label: {
-            Label("显示", systemImage: filtersActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+            Label("显示", systemImage: filtersActive || (spacesEnabled && !space.isEmpty)
+                  ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
         }
         .menuActionDismissBehavior(.disabled)
         .accessibilityIdentifier("sources.filter")

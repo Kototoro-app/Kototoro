@@ -19,9 +19,15 @@ struct SourceIcon: View {
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .padding(size * 0.08)
-                    .background(.background.secondary)
+                // A square icon fills the rounded square; only a logo on a see-through background gets a plate,
+                // which on a tile or a row drew a second frame around every ordinary icon.
+                if Self.isSquare(image) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .padding(size * 0.08)
+                        .background(.background.secondary)
+                }
             } else {
                 Text(Self.monogram(source.title))
                     .font(.system(size: size * 0.48, weight: .semibold, design: .rounded))
@@ -39,6 +45,39 @@ struct SourceIcon: View {
                 withAnimation(.easeOut(duration: 0.2)) { image = loaded }
             }
         }
+    }
+
+    /// Remembered per decoded image, which the icon store keeps, so a row scrolled back into view does not redraw it.
+    @MainActor private static let squareness = NSMapTable<UIImage, NSNumber>.weakToStrongObjects()
+
+    /// Whether the image is opaque in the middle of each edge: an icon drawn as a square (its own corners may be
+    /// rounded), not a logo on a transparent background.
+    @MainActor static func isSquare(_ image: UIImage) -> Bool {
+        if let known = squareness.object(forKey: image) { return known.boolValue }
+        let square = opaqueEdges(image)
+        squareness.setObject(NSNumber(value: square), forKey: image)
+        return square
+    }
+
+    private static func opaqueEdges(_ image: UIImage) -> Bool {
+        guard let cgImage = image.cgImage else { return false }
+        switch cgImage.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast: return true
+        default: break
+        }
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return false }
+        // One pixel in from each edge's middle, clear of the edge's antialiasing.
+        let points = [(1, side / 2), (side - 2, side / 2), (side / 2, 1), (side / 2, side - 2)]
+        return points.allSatisfy { x, y in pixels[(y * side + x) * 4 + 3] >= 240 }
     }
 
     static func monogram(_ title: String) -> String {

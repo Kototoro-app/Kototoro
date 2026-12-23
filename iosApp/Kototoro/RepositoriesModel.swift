@@ -397,9 +397,12 @@ final class RepositoriesModel {
         batchCancelled = true
     }
 
-    func updateAll() async {
-        await installBatch(rows.filter { $0.state == .update && $0.permitsInstallation }, operation: String(localized: "更新"),
-                          progressTitle: String(localized: "正在更新扩展"))
+    /// Updates [requested], the rows the list shows under its filters, or every update when nil: the button sits
+    /// beside the filtered count, so it must not install updates that the filters hide.
+    func updateAll(_ requested: [ExtensionSummary]? = nil) async {
+        await installBatch((requested ?? rows).filter { $0.state == .update && $0.permitsInstallation },
+                           operation: String(localized: "更新"),
+                           progressTitle: String(localized: "正在更新扩展"))
     }
 
     /// One serialized pipeline owns installation, status, cancellation and per-package retry evidence.

@@ -503,8 +503,16 @@ struct SourceTile: View {
         _ = size
         let title = UIFont.preferredFont(forTextStyle: .caption1).lineHeight
         let language = UIFont.preferredFont(forTextStyle: .caption2).lineHeight
-        // Icon with its 2 pt top inset, the two 4 pt gaps, the language capsule's 1 pt insets, and the tile's 8 pt insets.
-        return 2 + 40 + 4 + title + 4 + language + 2 + 16
+        // Icon with its 2 pt top inset, the two 4 pt gaps and the tile's 8 pt insets. The language line keeps its
+        // height when it is empty, so every tile in a row lines up.
+        return 2 + 40 + 4 + title + 4 + language + 16
+    }
+
+    /// Only what sets the source apart: a site, or a language that is not one of the user's. A label on every tile
+    /// repeated the same “中文” down the whole grid.
+    private var note: String? {
+        if source.kind == "video" { return String(localized: "影视") }
+        return SourceLanguage.isUserLanguage(source.locale) ? nil : SourceLanguage.title(source.locale)
     }
 
     var body: some View {
@@ -518,18 +526,15 @@ struct SourceTile: View {
                 .font(.caption.weight(.medium))
                 .lineLimit(1)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 2)
 
-            Text(source.kind == "video" ? String(localized: "影视") : SourceLanguage.title(source.locale))
+            Text(verbatim: note ?? " ")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1)
-                .background(Color(.tertiarySystemFill), in: Capsule())
+                .accessibilityHidden(note == nil)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8).padding(.horizontal, 6)
+        .padding(.vertical, 8).padding(.horizontal, 4)
         .frame(height: Self.height(dynamicTypeSize))
         .background(.background.secondary, in: shape)
         .overlay { shape.strokeBorder(.primary.opacity(0.06), lineWidth: 0.5) }
