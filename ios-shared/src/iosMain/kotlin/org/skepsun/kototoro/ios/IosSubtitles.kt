@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.ios
 
+import org.skepsun.kototoro.core.net.subtitle.isMergedSubRipCue
+import org.skepsun.kototoro.core.net.subtitle.isSubRipIndex
 import org.skepsun.kototoro.core.source.SourceExternalTrack
 
 /** A side-loaded track a source attaches to a stream (Aniyomi `Video.subtitleTracks` / `audioTracks`). */
@@ -91,17 +93,19 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
                 }
                 val start = timestamp(line.substring(0, arrow).trim())
                 val end = timestamp(line.substring(arrow + 3).trim().substringBefore(' ').substringBefore('\t'))
-                // Only an abbreviated SubRip pair below its own index can be followed by a merged abbreviated cue.
-                val nextIndex = if (vtt || fullSubRipTiming.matches(line)) null else {
-                    lines.getOrNull(index - 1)?.trim()?.toLongOrNull()?.plus(1)
-                }
+                val cueIndex = lines.getOrNull(index - 1)?.takeIf(::isSubRipIndex)
                 index++
                 val body = ArrayList<String>()
                 while (index < lines.size && lines[index].isNotBlank()) {
                     val next = lines[index]
-                    if ("-->" in next && (vtt || start == null || end == null ||
-                            startsSubRipCue(next, body.lastOrNull(), nextIndex))
-                    ) break
+                    if ("-->" in next) {
+                        if (vtt || start == null || end == null) break
+                        // SubRip dialogue may contain an arrow; only a cue missing its blank separator ends the body.
+                        if (isMergedSubRipCue(cueIndex, line, body.lastOrNull(), next, lines.getOrNull(index + 1))) {
+                            if (body.lastOrNull()?.let(::isSubRipIndex) == true) body.removeAt(body.lastIndex)
+                            break
+                        }
+                    }
                     body += next
                     index++
                 }
@@ -111,21 +115,6 @@ class IosSubtitles private constructor(val cues: List<IosSubtitleCue>) {
             }
             return result
         }
-
-        private const val FULL_SUBRIP_TIME = "[0-9]+:[0-9]{1,2}:[0-9]{1,2}[,.][0-9]+"
-        private val fullSubRipTiming =
-            Regex("[ \t]*$FULL_SUBRIP_TIME[ \t]*-->[ \t]*$FULL_SUBRIP_TIME(?:[ \t].*)?")
-        private val shortSubRipTiming =
-            Regex("[ \t]*[0-9:]+(?:[,.][0-9]+)?[ \t]*-->[ \t]*[0-9:]+(?:[,.][0-9]+)?[ \t]*")
-
-        /**
-         * Whether an arrow line inside a SubRip body begins a cue whose blank separator is missing, rather than being
-         * dialogue such as `12:30 --> 13:00`. An abbreviated pair does so only below [nextIndex], as in the shared
-         * normalizer.
-         */
-        private fun startsSubRipCue(line: String, previous: String?, nextIndex: Long?): Boolean =
-            fullSubRipTiming.matches(line) ||
-                nextIndex != null && previous?.trim()?.toLongOrNull() == nextIndex && shortSubRipTiming.matches(line)
 
         /** `hh:mm:ss.mmm`, `mm:ss.mmm` (WebVTT) or `hh:mm:ss,mmm` (SubRip); fraction digits are optional. */
         private fun timestamp(value: String): Long? {

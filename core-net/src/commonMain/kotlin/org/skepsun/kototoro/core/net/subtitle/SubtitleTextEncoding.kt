@@ -41,18 +41,20 @@ fun normalizeSubtitleAsset(
     // while no supported UTF-8 or legacy subtitle may. BOM-less UTF-16 is never guessed: a structurally
     // valid reading only sends the untouched bytes to the explicit encoding choice.
     if (bytes.any { it == 0.toByte() }) {
-        val plausible = listOf(SubtitleTextEncoding.UTF16LE, SubtitleTextEncoding.UTF16BE).any { utf16 ->
-            val text = decodeSubtitleText(bytes, utf16, false) ?: return@any false
+        var oversize = false
+        for (utf16 in listOf(SubtitleTextEncoding.UTF16LE, SubtitleTextEncoding.UTF16BE)) {
+            val text = decodeSubtitleText(bytes, utf16, false) ?: continue
             try {
                 normalizedSubtitleAsset(asset.fileName, text)
-                true
-            } catch (_: SubtitleProviderException) {
-                // The wrong byte order may also look oversized, as it has no line breaks.
-                false
+            } catch (error: SubtitleProviderException) {
+                // The wrong byte order and binary data may exceed the line limit too, as they have no
+                // line breaks. Only believe a reading that starts as a subtitle.
+                if (error.reason == SubtitleProviderFailure.OVERSIZE && startsLikeSubtitle(text)) oversize = true
+                continue
             }
+            subtitleFailure(SubtitleProviderFailure.ENCODING_REQUIRED)
         }
-        if (plausible) subtitleFailure(SubtitleProviderFailure.ENCODING_REQUIRED)
-        unsupportedSubtitle()
+        subtitleFailure(if (oversize) SubtitleProviderFailure.OVERSIZE else SubtitleProviderFailure.UNSUPPORTED)
     }
     // A valid UTF-8 document must not be reinterpreted as a legacy charset if its format is invalid.
     decodeSubtitleText(bytes, SubtitleTextEncoding.UTF8, false)?.let {

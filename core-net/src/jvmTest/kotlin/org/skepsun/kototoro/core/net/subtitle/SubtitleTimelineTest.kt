@@ -118,6 +118,9 @@ class SubtitleTimelineTest {
             "1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:00:03,000 --> 00:00:04,000\nB",
             "00:00:01,000 --> 00:00:02,000\nA\n00:00:03,000 --> 00:00:04,000\nB",
             "1\n00:01 --> 00:02\nA\n2\n00:03 --> 00:04\nB",
+            "1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:03 --> 00:04\nB",
+            "1\n00:00:01,000 --> 00:00:02,000\n2\n00:03 --> 00:04\nB",
+            "1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:00:03.000 --> 00:00:04.000\nB",
             "1\n00:00:01,000 --> 00:00:02,000",
             "00:00:01,000 --> 00:00:02,000",
             "00:00:02,000 --> 00:00:01,000\nA",
@@ -142,6 +145,133 @@ class SubtitleTimelineTest {
         assertEquals(expected, shiftSubtitleAsset(raw, -1_000).bytes.decodeToString())
         assertEquals(expected, shiftSubtitleAsset(normalized, -1_000).bytes.decodeToString())
         assertArrayEquals(original, raw.bytes)
+    }
+
+    @Test fun `generated SRT indices never turn dialogue into a merged cue`() {
+        val body = "2\n12:30 --> 13:00\n3\n14:00 --> 15:00\nText"
+        val raw = subtitle("plain.srt", "00:00:01,000 --> 00:00:02,000\n$body\n\n00:00:03,000 --> 00:00:04,000\nNext\n")
+        val normalized = normalizeSubtitleAsset(raw)
+        assertEquals("3\n00:00:01,000 --> 00:00:02,000\n$body\n\n4\n00:00:03,000 --> 00:00:04,000\nNext\n",
+            normalized.bytes.decodeToString())
+        assertArrayEquals(normalized.bytes, normalizeSubtitleAsset(normalized).bytes)
+        for (offset in listOf(500L, -500L)) {
+            val shifted = shiftSubtitleAsset(raw, offset)
+            assertTrue(body in shifted.bytes.decodeToString())
+            assertArrayEquals(shifted.bytes, shiftSubtitleAsset(normalized, offset).bytes)
+            assertArrayEquals(normalized.bytes, shiftSubtitleAsset(shifted, -offset).bytes)
+        }
+        // Dropping earlier cues renumbers the last one down to the value before its own dialogue number.
+        for ((dialogue, index) in listOf("2\n12:30 --> 13:00\nLunch" to 2, "2\n12:30 --> 13:00" to 1)) {
+            val numbered = subtitle("show.srt", (1..4).joinToString("\n\n") {
+                "$it\n00:00:0$it,000 --> 00:00:0$it,900\n" + if (it == 4) dialogue else "Text"
+            })
+            val advanced = shiftSubtitleAsset(numbered, -3_900)
+            assertEquals("$index\n00:00:00,100 --> 00:00:01,000\n$dialogue",
+                advanced.bytes.decodeToString().trimStart())
+            assertArrayEquals(advanced.bytes, normalizeSubtitleAsset(advanced).bytes)
+        }
+    }
+
+    @Test fun `SRT dialogue with the next number and an impossible time range is not a merged cue`() {
+        for (range in listOf(
+            "14:00 --> 13:00", "13:00 --> 13:00", "12:60 --> 13:00", "12:30 --> 60:00", "00:61:00 --> 02:00:00",
+            "00:14:00.000 --> 00:13:00.000", "00:03,5 --> 00:03,500",
+        )) {
+            val raw = subtitle("show.srt", "1\n00:00:01,000 --> 00:00:05,000\n2\n$range\nLunch\n\n" +
+                "2\n00:00:06,000 --> 00:00:07,000\nB")
+            assertArrayEquals(raw.bytes, normalizeSubtitleAsset(raw).bytes, range)
+            val shifted = shiftSubtitleAsset(raw, 500)
+            assertEquals("1\n00:00:01,500 --> 00:00:05,500\n2\n$range\nLunch\n\n" +
+                "2\n00:00:06,500 --> 00:00:07,500\nB", shifted.bytes.decodeToString())
+            assertArrayEquals(raw.bytes, shiftSubtitleAsset(shifted, -500).bytes)
+            // Generated numbers need no gap, and an abbreviated enclosing cue behaves the same.
+            val plain = raw.copy(bytes = raw.bytes.copyOfRange(2, raw.bytes.size))
+            assertArrayEquals(raw.bytes, normalizeSubtitleAsset(plain).bytes, range)
+            val short = subtitle("show.srt", raw.bytes.decodeToString()
+                .replace("00:00:01,000 --> 00:00:05,000", "00:01 --> 00:05"))
+            assertArrayEquals(raw.bytes, normalizeSubtitleAsset(short).bytes, range)
+        }
+    }
+
+    @Test fun `only a standard complete time range ends SRT dialogue without an index`() {
+        fun raw(body: String) = subtitle("show.srt", "1\n00:00:01,000 --> 00:00:05,000\n$body")
+        for (range in listOf(
+            "00:14:00,5 --> 00:13:00,5", "00:14:00,50 --> 00:13:00,50", "00:12:30,5 --> 00:13:00,5",
+            "00:12:30,50 --> 00:13:00,50", "00:12:30,000 --> 00:13:00,000 X1:0 X2:9",
+        )) {
+            for (body in listOf("Meeting\n$range", "Meeting\n$range\nLunch", "2\n$range")) {
+                val source = raw(body)
+                assertArrayEquals(source.bytes, normalizeSubtitleAsset(source).bytes, body)
+                val shifted = shiftSubtitleAsset(source, 500)
+                assertEquals("1\n00:00:01,500 --> 00:00:05,500\n$body", shifted.bytes.decodeToString())
+                assertArrayEquals(source.bytes, shiftSubtitleAsset(shifted, -500).bytes)
+            }
+        }
+        for (range in listOf("00:12:30,000 --> 00:13:00,000", "00:14:00,000 --> 00:13:00,000")) {
+            for (body in listOf("Meeting\n$range", "Meeting\n$range\nLunch", "2\n$range")) {
+                expectFailure(SubtitleProviderFailure.UNSUPPORTED) { normalizeSubtitleAsset(raw(body)) }
+            }
+        }
+    }
+
+    @Test fun `SRT dialogue with text after a time range is not a merged cue`() {
+        for (range in listOf("12:30 --> 13:00 X1:会议室", "00:12:30,000 --> 00:13:00,000 X1:0 X2:9")) {
+            val raw = subtitle("show.srt", "1\n00:00:01,000 --> 00:00:05,000\n2\n$range\nLunch")
+            assertArrayEquals(raw.bytes, normalizeSubtitleAsset(raw).bytes)
+            val shifted = shiftSubtitleAsset(raw, 500)
+            assertEquals("1\n00:00:01,500 --> 00:00:05,500\n2\n$range\nLunch", shifted.bytes.decodeToString())
+            assertArrayEquals(raw.bytes, shiftSubtitleAsset(shifted, -500).bytes)
+            val plain = raw.copy(bytes = raw.bytes.copyOfRange(2, raw.bytes.size))
+            assertArrayEquals(raw.bytes, normalizeSubtitleAsset(plain).bytes)
+        }
+    }
+
+    @Test fun `SRT dialogue ending in the next number and a time range is not a merged cue`() {
+        val following = "\n\n2\n00:00:06,000 --> 00:00:07,000\nB"
+        for (range in listOf("12:30 --> 13:00", "00:12:30.000 --> 00:13:00.000")) {
+            for (end in listOf("", "\n", "\n \n", following)) {
+                val raw = subtitle("show.srt", "1\n00:00:01,000 --> 00:00:05,000\n2\n$range$end")
+                assertArrayEquals(raw.bytes, normalizeSubtitleAsset(raw).bytes)
+                val shifted = shiftSubtitleAsset(raw, 500)
+                assertEquals("1\n00:00:01,500 --> 00:00:05,500\n2\n$range" +
+                    end.replace("06,000 --> 00:00:07,000", "06,500 --> 00:00:07,500"), shifted.bytes.decodeToString())
+                assertArrayEquals(raw.bytes, shiftSubtitleAsset(shifted, -500).bytes)
+                // Without its index the cue still gets number 1: nothing here needs a gap.
+                val plain = raw.copy(bytes = raw.bytes.copyOfRange(2, raw.bytes.size))
+                assertArrayEquals(raw.bytes, normalizeSubtitleAsset(plain).bytes)
+            }
+        }
+    }
+
+    @Test fun `SRT dialogue with a dotted time range survives normalization and shifting`() {
+        val body = "Meeting\n00:12:30.000 --> 00:13:00.000\nLunch"
+        val raw = subtitle("show.srt", "1\n00:00:01,000 --> 00:00:05,000\n$body")
+        assertArrayEquals(raw.bytes, normalizeSubtitleAsset(raw).bytes)
+        assertEquals("1\n00:00:01,500 --> 00:00:05,500\n$body", shiftSubtitleAsset(raw, 500).bytes.decodeToString())
+    }
+
+    @Test fun `oversized UTF16 without BOM is reported as oversized`() {
+        val cue = "1\n00:00:01,000 --> 00:00:02,000\n"
+        for (charset in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            fun raw(text: String) = SubtitleAsset("long.srt", text.toByteArray(charset))
+            for (text in listOf(
+                cue + "a".repeat(65_537),
+                cue.removePrefix("1\n") + "a".repeat(65_537),
+                "WEBVTT\n\n00:01.000 --> 00:02.000\n" + "a".repeat(65_537),
+                "[Script Info]\nTitle: " + "a".repeat(65_537),
+                (cue + "A\n\n").repeat(25_001),
+                cue + ("中".repeat(1_000) + "\n").repeat(MAX_ONLINE_SUBTITLE_BYTES / 3_000 + 1),
+            )) expectFailure(SubtitleProviderFailure.OVERSIZE) { normalizeSubtitleAsset(raw(text)) }
+            expectFailure(SubtitleProviderFailure.ENCODING_REQUIRED) {
+                normalizeSubtitleAsset(raw(cue + "a".repeat(65_536)))
+            }
+            for (text in listOf(
+                "a".repeat(70_000), cue + "a".repeat(65_537) + "\u0000", "1\nnot a time\n" + "a".repeat(65_537),
+            )) expectFailure(SubtitleProviderFailure.UNSUPPORTED) { normalizeSubtitleAsset(raw(text)) }
+        }
+        // No line breaks in either byte order, but still not a subtitle.
+        val binary = ByteArray(300_000) { if (it % 1_000 == 0) 0 else 0x41 }
+        expectFailure(SubtitleProviderFailure.UNSUPPORTED) { normalizeSubtitleAsset(SubtitleAsset("a.srt", binary)) }
     }
 
     @Test fun `adding SRT indices cannot exceed the line limit`() {

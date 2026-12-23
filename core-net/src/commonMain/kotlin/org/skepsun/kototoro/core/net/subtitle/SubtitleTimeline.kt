@@ -44,6 +44,7 @@ fun shiftSubtitleAsset(asset: SubtitleAsset, offsetMillis: Long): SubtitleAsset 
     val shifted = buildString(text.length) {
         var lineIndex = 0
         var visible = 0
+        var number = 0L
         fun appendLineAt(index: Int, line: String) {
             append(line)
             if (index < document.lines.lastIndex) append('\n')
@@ -58,11 +59,12 @@ fun shiftSubtitleAsset(asset: SubtitleAsset, offsetMillis: Long): SubtitleAsset 
             if (end > begin || !cue.displayed && end == begin) {
                 if (end > MAX_TIMESTAMP) unsupportedSubtitle()
                 if (cue.displayed) visible++
+                if (document.format == Format.SRT) number = document.nextSubRipIndex(number, cue)
                 for (index in cue.firstLine..cue.lastLine) {
                     val line = document.lines[index]
                     val output = when {
                         index == cue.timingLine -> line.replaceTimes(cue, begin, end, document.format)
-                        document.format == Format.SRT && index == cue.firstLine -> visible.toString()
+                        document.format == Format.SRT && index == cue.firstLine -> number.toString()
                         document.format == Format.VTT && index > cue.timingLine ->
                             shiftWebVttText(line, offset, begin, end)
                         else -> line
@@ -99,7 +101,8 @@ private fun canonicalSubtitleText(text: String, document: SubtitleDocument): Str
     // need an index before every timing row; if any is missing, number all cues consistently.
     val renumber = document.cues.any { it.timingLine == it.firstLine }
     var canonical: MutableList<String>? = null
-    for ((number, cue) in document.cues.withIndex()) {
+    var number = 0L
+    for (cue in document.cues) {
         val begin = formatSubtitleTime(cue.begin, Format.SRT)
         val end = formatSubtitleTime(cue.end, Format.SRT)
         val timing = "$begin --> $end"
@@ -107,11 +110,11 @@ private fun canonicalSubtitleText(text: String, document: SubtitleDocument): Str
             val output = canonical ?: document.lines.toMutableList().also { canonical = it }
             output[cue.timingLine] = timing
             if (renumber) {
-                val index = (number + 1).toString()
+                number = document.nextSubRipIndex(number, cue)
                 if (cue.timingLine == cue.firstLine) {
-                    output[cue.timingLine] = "$index\n$timing"
+                    output[cue.timingLine] = "$number\n$timing"
                 } else {
-                    output[cue.firstLine] = index
+                    output[cue.firstLine] = number.toString()
                 }
             }
         }
@@ -141,15 +144,19 @@ private fun safeSubtitleName(fileName: String, format: Format): String {
     return "$label.${format.extension}"
 }
 
+private fun String.hasUnsupportedControls(): Boolean = any { it.isISOControl() && it !in "\t\n\r" }
+
+private fun isWebVttHeader(line: String): Boolean =
+    line.trimEnd().let { it == "WEBVTT" || it.startsWith("WEBVTT ") || it.startsWith("WEBVTT\t") }
+
 private fun parseSubtitle(text: String, fileName: String): SubtitleDocument {
-    if (text.isEmpty() || text.any { it.isISOControl() && it !in "\t\n\r" }) unsupportedSubtitle()
+    if (text.isEmpty() || text.hasUnsupportedControls()) unsupportedSubtitle()
     val lines = text.lineSequence().take(MAX_LINES + 1).toList()
     if (lines.size > MAX_LINES || lines.any { it.length > MAX_LINE_LENGTH }) {
         subtitleFailure(SubtitleProviderFailure.OVERSIZE)
     }
-    val first = lines.first().trimEnd()
     return when {
-        first == "WEBVTT" || first.startsWith("WEBVTT ") || first.startsWith("WEBVTT\t") ->
+        isWebVttHeader(lines.first()) ->
             SubtitleDocument(Format.VTT, lines, parseBlocks(lines, vtt = true))
         lines.firstOrNull { it.isNotBlank() && !it.trimStart().startsWith(';') }
             ?.trim()?.lowercase() == "[script info]" -> parseAss(lines, fileName)
@@ -161,6 +168,12 @@ private const val SRT_TIMESTAMP = "(?:[0-9]{1,6}:)?[0-9]{1,2}:[0-9]{1,2}(?:,[0-9
 private val srtTiming = Regex("""^[ \t]*($SRT_TIMESTAMP)[ \t]*-->[ \t]*($SRT_TIMESTAMP)[ \t]*$""")
 private const val FULL_SRT_TIMESTAMP = "[0-9]{1,6}:[0-9]{1,2}:[0-9]{1,2},[0-9]{3}"
 private val fullSrtTiming = Regex("[ \t]*$FULL_SRT_TIMESTAMP[ \t]*-->[ \t]*$FULL_SRT_TIMESTAMP[ \t]*")
+private const val ANY_SRT_TIMESTAMP = "(?:[0-9]{1,6}:)?[0-9]{1,2}:[0-9]{1,2}(?:[,.][0-9]{1,3})?"
+private val anySrtTiming = Regex("[ \t]*($ANY_SRT_TIMESTAMP)[ \t]*-->[ \t]*($ANY_SRT_TIMESTAMP)[ \t]*")
+private const val DOT_SRT_TIMESTAMP = "[0-9]{1,6}:[0-9]{1,2}:[0-9]{1,2}\\.[0-9]{1,3}"
+// Dotted files are only read by the iOS overlay, which already accepted numeric display coordinates there.
+private val dotSrtTiming =
+    Regex("[ \t]*$DOT_SRT_TIMESTAMP[ \t]*-->[ \t]*$DOT_SRT_TIMESTAMP(?:[ \t]+[XY][12]:[0-9]+)*[ \t]*")
 private const val VTT_TIMESTAMP = "(?:[0-9]{1,6}:)?[0-9]{2}:[0-9]{2}\\.[0-9]{3}"
 private val vttTiming = Regex("""^[ \t]*($VTT_TIMESTAMP)[ \t]+-->[ \t]+($VTT_TIMESTAMP)(?:[ \t]+[^\r\n]*)?$""")
 private val vttTextTiming = Regex("<($VTT_TIMESTAMP)>")
@@ -183,7 +196,7 @@ private fun parseBlocks(lines: List<String>, vtt: Boolean): List<Cue> {
                     head == "STYLE" || head == "REGION")
         ) continue
         val direct = timing.matchEntire(lines[first])
-        if (!vtt && direct == null && !head.isSubRipIndex()) unsupportedSubtitle()
+        if (!vtt && direct == null && !isSubRipIndex(head)) unsupportedSubtitle()
         val timingLine = if (direct != null) first else first + 1
         if (timingLine >= last) unsupportedSubtitle()
         val match = direct ?: timing.matchEntire(lines[timingLine]) ?: unsupportedSubtitle()
@@ -193,7 +206,13 @@ private fun parseBlocks(lines: List<String>, vtt: Boolean): List<Cue> {
         val start = subtitleTimestamp(a)
         val end = subtitleTimestamp(b)
         val mergedCue = (timingLine + 1..last).any { line ->
-            if (vtt) timing.matches(lines[line]) else isMergedSubRipCue(lines, first, timingLine, line)
+            if (vtt) timing.matches(lines[line]) else isMergedSubRipCue(
+                index = lines[first].takeIf { first != timingLine },
+                timing = lines[timingLine],
+                previous = lines[line - 1].takeIf { line - 1 > timingLine },
+                line = lines[line],
+                next = lines.getOrNull(line + 1),
+            )
         }
         if (end <= start || mergedCue) unsupportedSubtitle()
         val aIndex = lines[timingLine].indexOf(a)
@@ -204,19 +223,56 @@ private fun parseBlocks(lines: List<String>, vtt: Boolean): List<Cue> {
     return result
 }
 
-private fun String.isSubRipIndex(): Boolean = length in 1..12 && all { it in '0'..'9' }
+/** Whether a line is a bare SubRip cue number. */
+fun isSubRipIndex(line: String): Boolean = line.trim().let { it.length in 1..12 && it.all { ch -> ch in '0'..'9' } }
 
 /**
- * Tell a cue whose blank separator is missing from dialogue such as `12:30 --> 13:00`. A complete
- * timestamp pair is always a cue (players split there too). An abbreviated pair is one only below
- * the next index in a cue that is itself abbreviated, so canonical output never becomes invalid.
+ * Tell a cue whose blank separator is missing from dialogue such as `12:30 --> 13:00`, for a [line]
+ * inside the body of a cue with this [index] (null when it has none) and [timing] row.
+ * [previous] is the body line above, if any, and [next] the line below in the file. A time range is
+ * a cue when it
+ * - follows the next index, in any notation, with a possible start and end, and has text of its own
+ *   before the block ends, or
+ * - is complete (hours to three-digit milliseconds, as players split there too) with a comma. Dots
+ *   are not SubRip notation, so they only count in a file whose own timing rows use them.
  */
-private fun isMergedSubRipCue(lines: List<String>, first: Int, timingLine: Int, line: Int): Boolean {
-    if (fullSrtTiming.matches(lines[line])) return true
-    if (first == timingLine || line - 1 <= timingLine || fullSrtTiming.matches(lines[timingLine])) return false
-    val previous = lines[line - 1].trim()
-    return previous.isSubRipIndex() && previous.toLong() == lines[first].trim().toLong() + 1 &&
-        srtTiming.matches(lines[line])
+fun isMergedSubRipCue(index: String?, timing: String, previous: String?, line: String, next: String?): Boolean {
+    if ("-->" !in line) return false
+    if (index != null && isSubRipIndex(index) &&
+        indexedCueNumber(previous, line, next) == index.trim().toLong() + 1
+    ) return true
+    return fullSrtTiming.matches(line) || dotSrtTiming.matches(line) && '.' in timing.substringBefore("-->")
+}
+
+/** The number in [previous] if it, the time range in [line] and the text in [next] could form a cue. */
+private fun indexedCueNumber(previous: String?, line: String, next: String?): Long? {
+    if (previous == null || next.isNullOrBlank() || !isSubRipIndex(previous)) return null
+    val match = anySrtTiming.matchEntire(line) ?: return null
+    val start = subtitleTimestampOrNull(match.groupValues[1]) ?: return null
+    val end = subtitleTimestampOrNull(match.groupValues[2]) ?: return null
+    return if (end > start) previous.trim().toLong() else null
+}
+
+/**
+ * The cue number to write after [previous]. It skips values which would make a number and time range
+ * in the dialogue look like the following cue; players only need a number, not a gapless sequence.
+ */
+private fun SubtitleDocument.nextSubRipIndex(previous: Long, cue: Cue): Long {
+    val reserved = (cue.timingLine + 2 until cue.lastLine)
+        .mapNotNullTo(HashSet()) { indexedCueNumber(lines[it - 1], lines[it], lines[it + 1]) }
+    var index = previous + 1
+    while (index + 1 in reserved) index++
+    return index
+}
+
+/** Whether readable text starts like a supported subtitle, regardless of the size limits. */
+internal fun startsLikeSubtitle(text: String): Boolean {
+    if (text.hasUnsupportedControls()) return false
+    val head = text.lineSequence().filter(String::isNotBlank).filterNot { it.trimStart().startsWith(';') }
+        .take(2).toList()
+    val first = head.firstOrNull() ?: return false
+    return isWebVttHeader(text.lineSequence().first()) || first.trim().lowercase() == "[script info]" ||
+        srtTiming.matches(first) || isSubRipIndex(first) && head.size == 2 && srtTiming.matches(head[1])
 }
 
 private val assTiming = Regex("""[0-9]{1,6}:[0-9]{2}:[0-9]{2}\.[0-9]{2}""")
@@ -315,17 +371,20 @@ private fun MutableList<Cue>.addCue(cue: Cue) {
     add(cue)
 }
 
-private fun subtitleTimestamp(value: String, centiseconds: Boolean = false): Long {
+private fun subtitleTimestamp(value: String, centiseconds: Boolean = false): Long =
+    subtitleTimestampOrNull(value, centiseconds) ?: unsupportedSubtitle()
+
+private fun subtitleTimestampOrNull(value: String, centiseconds: Boolean = false): Long? {
     val parts = value.split(':')
     val hour = if (parts.size == 3) parts.first().toLongOrNull() else 0
     val minute = parts[parts.size - 2].toIntOrNull()
     val end = parts.last()
     val separator = if (',' in end) ',' else '.'
     val second = end.substringBefore(separator).toIntOrNull()
-    val fraction = end.substringAfter(separator, "0").toIntOrNull()
+    val fraction = end.substringAfter(separator, "0").padEnd(if (centiseconds) 2 else 3, '0').toIntOrNull()
     if (hour == null || minute == null || minute !in 0..59 ||
         second == null || second !in 0..59 || fraction == null
-    ) unsupportedSubtitle()
+    ) return null
     return ((hour * 60 + minute) * 60 + second) * 1000 + fraction * if (centiseconds) 10 else 1
 }
 
