@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withPermit
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.util.ext.toLocale
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import org.skepsun.kototoro.migration.domain.MigrationTargetValidation
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.model.getContentType
@@ -52,7 +53,9 @@ class AlternativesUseCase @Inject constructor(
                         if (m.id != manga.id) {
                             launch {
                                 val details = runCatchingCancellable {
-                                    mangaRepositoryFactory.create(m.source).getDetails(m)
+                                    mangaRepositoryFactory.create(m.source).getDetails(m).also {
+                                        MigrationTargetValidation.requireSameWork(m, it, allowCanonicalId = true)
+                                    }.copy(id = m.id)
                                 }.getOrDefault(m)
                                 send(details)
                             }

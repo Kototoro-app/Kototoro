@@ -27,11 +27,11 @@ data class MigrationItemState(
 
     /** Reuse details already fetched for the selected match instead of displaying its search summary. */
     fun candidateWithDetails(candidate: MatchCandidate): MatchCandidate =
-        target?.takeIf { it.id == candidate.content.id && it.chapters != null }
+        target?.takeIf { it.id == candidate.content.id && it.source.name == candidate.content.source.name && it.chapters != null }
             ?.let { candidate.copy(content = it) } ?: candidate
 
     fun withCandidateDetails(details: Content): MigrationItemState = copy(
-        candidates = candidates.map { if (it.content.id == details.id) it.copy(content = details) else it },
+        candidates = candidates.map { if (it.content.id == details.id && it.content.source.name == details.source.name) it.copy(content = details) else it },
     )
 }
 

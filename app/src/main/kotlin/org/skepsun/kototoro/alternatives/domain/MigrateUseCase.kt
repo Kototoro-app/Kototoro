@@ -43,6 +43,8 @@ class MigrateUseCase @Inject constructor(
          * without refetching details or rewriting its row, so a dead target source is fine.
          */
         targetInLibrary: Boolean = false,
+        // The detail page can explicitly switch to another work without library records.
+        allowEmptySource: Boolean = false,
         onLocalCommit: (suspend () -> Unit)? = null,
         onPostCommitError: (suspend (Throwable) -> Unit)? = null,
     ): Content {
@@ -108,9 +110,11 @@ class MigrateUseCase @Inject constructor(
             )
             val plan = MigrationPlanner.plan(oldDetails, stored, snapshot, mode, flags, System.currentTimeMillis())
             if (!targetInLibrary) {
-                plan.requireTransferableData(
-                    hasStats = plan.moveStats && database.getStatsDao().findAll(oldId).isNotEmpty(),
-                )
+                if (!allowEmptySource) {
+                    plan.requireTransferableData(
+                        hasStats = plan.moveStats && database.getStatsDao().findAll(oldId).isNotEmpty(),
+                    )
+                }
                 // Note/jump-point references must actually belong to the persisted target.
                 MigrationTargetValidation.requireMappedReferences(plan, stored)
             }
@@ -158,7 +162,8 @@ class MigrateUseCase @Inject constructor(
         val followUp = runCatchingCancellable { updateAfterCommit(oldId, stored, mode, flags, plan) }
         followUp.exceptionOrNull()?.let { error ->
             error.printStackTraceDebug()
-            onPostCommitError?.invoke(error)
+            runCatchingCancellable { onPostCommitError?.invoke(error) }
+                .onFailure { it.printStackTraceDebug() }
         }
         return stored
     }

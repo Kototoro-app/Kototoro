@@ -86,7 +86,7 @@ class MigrationListViewModel @Inject constructor(
         search = { source, query ->
             searchHelperFactory.create(source)(query, SearchKind.TITLE)?.manga.orEmpty()
         },
-        fetchDetails = { content -> repositoryFactory.create(content.source).getDetails(content) },
+        fetchDetails = { content -> loadMatchingDetails(content) },
         withSourcePermit = { source, block ->
             sourcePermits.getOrPut(source.name) { Semaphore(MAX_PER_SOURCE) }.withPermit { block() }
         },
@@ -120,6 +120,12 @@ class MigrationListViewModel @Inject constructor(
         }
     }
 
+    private suspend fun loadMatchingDetails(content: Content): Content =
+        repositoryFactory.create(content.source).getDetails(content).also {
+            MigrationTargetValidation.requireSameWork(content, it, allowCanonicalId = true)
+            MigrationTargetValidation.requireTarget(it)
+        }.copy(id = content.id)
+
     fun setFilter(filter: MigrationFilter) = _state.update { it.copy(filter = filter) }
 
     fun skip(originId: Long) {
@@ -138,7 +144,7 @@ class MigrationListViewModel @Inject constructor(
                 val item = _state.value.items.firstOrNull { it.origin.id == originId }
                 val current = item?.candidates?.firstOrNull { it.content.id == candidate.content.id } ?: candidate
                 val content = item?.candidateWithDetails(current)?.content ?: current.content
-                if (content.chapters == null) repositoryFactory.create(content.source).getDetails(content) else content
+                if (content.chapters == null) loadMatchingDetails(content) else content
             }.getOrNull()
             _state.update { s ->
                 s.updateItem(originId) {
@@ -164,12 +170,12 @@ class MigrationListViewModel @Inject constructor(
                 val details = runCatchingCancellable {
                     itemPermits.withPermit {
                         sourcePermits.getOrPut(content.source.name) { Semaphore(MAX_PER_SOURCE) }.withPermit {
-                            repositoryFactory.create(content.source).getDetails(content)
+                            loadMatchingDetails(content)
                         }
                     }
                 }.getOrNull() ?: return@launchJob
                 _state.update { state ->
-                    state.copy(items = state.items.map { it.withCandidateDetails(details) })
+                    state.updateItem(originId) { it.withCandidateDetails(details) }
                 }
             } finally {
                 candidateDetailsJobs.remove(candidateId)
@@ -244,7 +250,10 @@ class MigrationListViewModel @Inject constructor(
                     }
                     MigrationTargetValidation.requireDistinctBatch(pairs)
                     val items = ready.map { item ->
-                        MigrationBatchItem.Migrate(item.origin.id, MigrationTarget(requireNotNull(item.target)))
+                        MigrationBatchItem.Migrate(
+                            item.origin.id, MigrationTarget(requireNotNull(item.target)),
+                            item.origin.source.name, item.origin.url, item.origin.publicUrl,
+                        )
                     }
                     batches.enqueue(MigrationBatchKind.MIGRATION, items, mode, flags)
                 }

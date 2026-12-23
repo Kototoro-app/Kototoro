@@ -3819,7 +3819,7 @@ class DetailsViewModel @Inject constructor(
         launchLoadingJob(Dispatchers.IO) {
             val currentContent = resolveCurrentLocalContent()
             val targetContent = if (currentContent != null && (currentContent.id != content.id || currentContent.source.name != content.source.name)) {
-                migrateUseCase(currentContent, content, onPostCommitError = {
+                migrateUseCase(currentContent, content, allowEmptySource = true, onPostCommitError = {
                     errorEvent.call(IllegalStateException("Migration completed locally, but the follow-up update failed", it))
                 })
             } else {

@@ -521,6 +521,7 @@ class SourceLibrary(
         flags: Set<MigrationDataFlag>,
         forceHistory: Boolean,
         keepTargetTrack: Boolean,
+        allowEmptySource: Boolean = false,
     ) {
         val storedOld = find(old.id)
         storedOld?.let { requireSameIdentity(requireNotNull(database.getMangaDao().find(old.id)).manga, old) }
@@ -552,7 +553,9 @@ class SourceLibrary(
         val plan = MigrationPlanRules.plan(original.migrationInput(snapshot.history?.chapterId),
             effectiveTarget.migrationInput(null), snapshot, mode, flags, kotlin.time.Clock.System.now().toEpochMilliseconds())
         if (!keepTargetTrack) {
-            plan.requireTransferableData(plan.moveStats && database.getStatsDao().findAll(old.id).isNotEmpty())
+            if (!allowEmptySource) {
+                plan.requireTransferableData(plan.moveStats && database.getStatsDao().findAll(old.id).isNotEmpty())
+            }
             plan.requireMappedReferences(effectiveTarget.chapters.orEmpty().mapTo(HashSet()) { it.id })
         }
         if (plan.deleteOldFavourites) favourites.delete(old.id)

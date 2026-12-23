@@ -58,12 +58,22 @@ class MigrationBatchWorker @AssistedInject constructor(
                 val pending = items.filter { it.done.toInt() != ITEM_FINISHED && it.error == null }
                 val preflight = runCatchingCancellable {
                     // Include already committed targets too, on resume, so a later item cannot overwrite one.
-                    val pairs = items.map { entry ->
+                    val pairs = pending.map { entry ->
                         val item = batches.loadItem(entry.id) as MigrationBatchItem.Migrate
                         val origin = checkNotNull(contentRepository.findContentById(item.originId, false))
+                        item.requireOrigin(origin)
                         origin to contentRepository.resolveStoredContent(item.target.toContent())
                     }
                     MigrationTargetValidation.requireDistinctBatch(pairs)
+                    val committedTargets = items.filter { it.done.toInt() == ITEM_FINISHED }.map { entry ->
+                        val item = batches.loadItem(entry.id) as MigrationBatchItem.Migrate
+                        contentRepository.resolveStoredContent(item.target.toContent())
+                    }
+                    require(pairs.none { (_, target) ->
+                        committedTargets.any {
+                            MigrationTargetValidation.isSameWork(it, target, allowCanonicalId = true)
+                        }
+                    }) { "A migration target was already used by a completed item" }
                 }
                 if (preflight.isFailure) {
                     val message = preflight.exceptionOrNull()?.message ?: "Invalid migration batch"
@@ -91,6 +101,7 @@ class MigrationBatchWorker @AssistedInject constructor(
                     when (val item = batches.loadItem(entry.id)) {
                         is MigrationBatchItem.Migrate -> {
                             val origin = checkNotNull(contentRepository.findContentById(item.originId, withChapters = false))
+                            item.requireOrigin(origin)
                             migrate(
                                 origin,
                                 item.target.toContent(),
