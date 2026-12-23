@@ -11,12 +11,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
 import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.model.ContentPage
+import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
 import org.skepsun.kototoro.reader.translate.domain.ReaderPageTranslationProcessor
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
@@ -34,6 +39,9 @@ class ReaderPageEnhancementController @Inject constructor(
 
     private val translationUpdates = MutableSharedFlow<Long>(extraBufferCapacity = 64)
     private val translationStatusUpdates = MutableSharedFlow<TranslationLayerStateEvent>(extraBufferCapacity = 128)
+    private val translationStateSnapshot = MutableStateFlow(TranslationLayerStateSnapshot())
+    // Global monotonic sequence so invalidating a page and re-rendering it later never rolls back versions or causes ABA.
+    private var reloadVersionSeq = 0L
     private val remoteConsentRequiredUpdates = MutableSharedFlow<RemoteTranslationConsentRequest>(extraBufferCapacity = 16)
     private val translationLock = Any()
     private val translationJobs = LongSparseArray<Job>()
@@ -66,6 +74,8 @@ class ReaderPageEnhancementController @Inject constructor(
     )
 
     fun currentWorkSignature(): String {
+        val backend = settings.resolveEffectiveTranslationBackend()
+        val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
         return buildString {
             append(settings.isReaderTranslationEnabled)
             append('|')
@@ -75,31 +85,27 @@ class ReaderPageEnhancementController @Inject constructor(
             append('|')
             append(settings.readerRenderSignature)
             append('|')
-            append(settings.readerTranslationOcrEngine.name)
+            append(if (usesOcr) settings.readerTranslationOcrEngine.name else "")
             append('|')
-            append(settings.readerTranslationPipelineMode.name)
+            append(backend.pipelineMode.name)
             append('|')
-            append("page_det_rec")
+            append(if (usesOcr) "page_det_rec" else "")
             append('|')
-            append(settings.readerTranslationMode.name)
+            append(backend.modeName)
             append('|')
-            append(settings.readerTranslationApiProviderPreset)
+            append(backend.apiProviderPreset)
             append('|')
-            append(settings.readerTranslationApiEndpoint)
+            append(backend.apiEndpoint)
             append('|')
-            append(settings.readerTranslationApiModel)
-            append('|')
-            append(settings.readerE2eApiProviderPreset)
-            append('|')
-            append(settings.readerE2eApiEndpoint)
+            append(backend.apiModel)
             append('|')
             append(settings.remoteTranslationConsentedEndpoints.sorted().joinToString(","))
             append('|')
-            append(settings.readerTranslationOnnxModelId)
+            append(backend.onnxModelId)
             append('|')
-            append(settings.readerTranslationPaddleOfficialModelId)
+            append(if (usesOcr) settings.readerTranslationPaddleOfficialModelId else "")
             append('|')
-            append(settings.readerTranslationPaddleDetModelId)
+            append(if (usesOcr) settings.readerTranslationPaddleDetModelId else "")
             append('|')
             append(translatedLanguage.orEmpty())
             append('|')
@@ -109,28 +115,32 @@ class ReaderPageEnhancementController @Inject constructor(
             append('|')
             append(bookKey.orEmpty())
             append('|')
-            append(settings.readerTranslationOcrDetectionMaxSide)
+            append(if (usesOcr) settings.readerTranslationOcrDetectionMaxSide else 0)
             append('|')
-            append(settings.readerTranslationOcrDetectionThreshold)
+            append(if (usesOcr) settings.readerTranslationOcrDetectionThreshold else 0f)
             append('|')
-            append(settings.readerTranslationOcrMinBoxSize)
+            append(if (usesOcr) settings.readerTranslationOcrMinBoxSize else 0)
             append('|')
-            append(settings.readerTranslationOcrRecognitionThreshold)
+            append(if (usesOcr) settings.readerTranslationOcrRecognitionThreshold else 0f)
             append('|')
-            append(settings.readerTranslationOcrRecognitionMaxWidth)
+            append(if (usesOcr) settings.readerTranslationOcrRecognitionMaxWidth else 0)
             append('|')
-            append(settings.readerTranslationOcrRecognitionBatchSize)
+            append(if (usesOcr) settings.readerTranslationOcrRecognitionBatchSize else 0)
             append('|')
-            append(settings.readerTranslationPaddleRecModelUrl)
+            append(if (usesOcr) settings.readerTranslationPaddleRecModelUrl else "")
             append('|')
-            append(settings.readerTranslationPaddleRecModelVersion)
+            append(if (usesOcr) settings.readerTranslationPaddleRecModelVersion else "")
             append('|')
-            append(settings.readerTranslationPaddleRecModelSha256)
+            append(if (usesOcr) settings.readerTranslationPaddleRecModelSha256 else "")
         }
     }
 
     fun observeTranslationUpdates(): Flow<Long> = translationUpdates
 
+    /** Authoritative conflated per-page translation state; never drops IDLE transitions under backpressure. */
+    fun observeTranslationStateSnapshot(): StateFlow<TranslationLayerStateSnapshot> = translationStateSnapshot.asStateFlow()
+
+    /** Legacy event stream kept for lightweight observers; authoritative UI consumers should use [observeTranslationStateSnapshot]. */
     fun observeTranslationStatusUpdates(): Flow<TranslationLayerStateEvent> = translationStatusUpdates
 
     fun observeRemoteTranslationConsentRequired(): Flow<RemoteTranslationConsentRequest> = remoteConsentRequiredUpdates
@@ -239,9 +249,9 @@ class ReaderPageEnhancementController @Inject constructor(
         val job = synchronized(translationLock) {
             val existing = translationJobs[page.id]
             if (existing != null && !existing.isCompleted && !existing.isCancelled && !forceRefresh) return existing
-            existing?.cancel()
-            scope.launch(start = CoroutineStart.LAZY) {
-                emitState(page.id, TranslationLayerState.GENERATING)
+            val jobRef = arrayOfNulls<Job>(1)
+            val created = scope.launch(start = CoroutineStart.LAZY) {
+                if (!emitIfCurrent(page.id, jobRef[0], TranslationLayerState.GENERATING)) return@launch
                 val success = try {
                     val uri = source()
                     ensureActive()
@@ -261,19 +271,29 @@ class ReaderPageEnhancementController @Inject constructor(
                 }
                 ensureActive()
                 if (success) {
+                    val isCurrent = synchronized(translationLock) {
+                        translationJobs[page.id] === jobRef[0]
+                    }
+                    if (!isCurrent) return@launch
                     onRendered()
-                    emitState(page.id, TranslationLayerState.READY, producedNewImage = true)
-                    translationUpdates.tryEmit(page.id)
+                    if (emitIfCurrent(page.id, jobRef[0], TranslationLayerState.READY, producedNewImage = true)) {
+                        translationUpdates.tryEmit(page.id)
+                    }
                 } else {
-                    emitState(page.id, TranslationLayerState.FAILED)
+                    emitIfCurrent(page.id, jobRef[0], TranslationLayerState.FAILED)
                 }
-            }.also { translationJobs.put(page.id, it) }
+            }
+            jobRef[0] = created
+            translationJobs.put(page.id, created)
+            // Cancel after replacing the entry so the old completion callback sees a different identity.
+            existing?.cancel()
+            created
         }
         job.invokeOnCompletion { cause ->
             synchronized(translationLock) {
                 if (translationJobs[page.id] === job) {
                     translationJobs.remove(page.id)
-                    if (cause is CancellationException) emitState(page.id, TranslationLayerState.IDLE)
+                    if (cause is CancellationException) emitStateLocked(page.id, TranslationLayerState.IDLE)
                 }
             }
         }
@@ -295,19 +315,112 @@ class ReaderPageEnhancementController @Inject constructor(
     }
 
     fun cancelAllTranslationTasks() {
-        synchronized(translationLock) {
-            for (i in 0 until translationJobs.size()) {
-                translationJobs.valueAt(i).cancel()
+        val toCancel = synchronized(translationLock) {
+            val current = translationStateSnapshot.value
+            val nextStates = LinkedHashMap(current.states)
+            val nextUpdatedAt = LinkedHashMap(current.updatedAtMs)
+            val now = System.currentTimeMillis()
+            var changed = false
+            val jobs = buildList(translationJobs.size()) {
+                for (i in 0 until translationJobs.size()) {
+                    val pageId = translationJobs.keyAt(i)
+                    add(translationJobs.valueAt(i))
+                    val idleEvent = TranslationLayerStateEvent(pageId, TranslationLayerState.IDLE)
+                    nextStates[pageId] = idleEvent
+                    nextUpdatedAt[pageId] = now
+                    translationStatusUpdates.tryEmit(idleEvent)
+                    changed = true
+                }
+                translationJobs.clear()
             }
-            translationJobs.clear()
+            // Also normalize any page still marked GENERATING without an active job.
+            for ((pageId, event) in current.states) {
+                if (event.state == TranslationLayerState.GENERATING && nextStates[pageId]?.state != TranslationLayerState.IDLE) {
+                    val idleEvent = TranslationLayerStateEvent(pageId, TranslationLayerState.IDLE)
+                    nextStates[pageId] = idleEvent
+                    nextUpdatedAt[pageId] = now
+                    translationStatusUpdates.tryEmit(idleEvent)
+                    changed = true
+                }
+            }
+            if (changed) {
+                translationStateSnapshot.value = TranslationLayerStateSnapshot(
+                    states = nextStates,
+                    reloadVersions = current.reloadVersions,
+                    updatedAtMs = nextUpdatedAt,
+                    version = current.version + 1L,
+                )
+            }
+            jobs
         }
+        toCancel.forEach(Job::cancel)
     }
 
     suspend fun invalidateTranslationCaches() {
         translationProcessor.clearAllCaches()
+        synchronized(translationLock) {
+            val current = translationStateSnapshot.value
+            if (current.states.isEmpty()) return@synchronized
+            val activeStates = LinkedHashMap<Long, TranslationLayerStateEvent>()
+            val activeUpdatedAt = LinkedHashMap<Long, Long>()
+            for (i in 0 until translationJobs.size()) {
+                val pageId = translationJobs.keyAt(i)
+                current.states[pageId]?.let { activeStates[pageId] = it }
+                current.updatedAtMs[pageId]?.let { activeUpdatedAt[pageId] = it }
+            }
+            translationStateSnapshot.value = TranslationLayerStateSnapshot(
+                states = activeStates,
+                reloadVersions = current.reloadVersions,
+                updatedAtMs = activeUpdatedAt,
+                version = current.version + 1L,
+            )
+        }
+    }
+
+    private fun emitIfCurrent(
+        pageId: Long,
+        job: Job?,
+        state: TranslationLayerState,
+        producedNewImage: Boolean = false,
+    ): Boolean = synchronized(translationLock) {
+        if (job == null || translationJobs[pageId] !== job) return@synchronized false
+        emitStateLocked(pageId, state, producedNewImage)
+        true
     }
 
     private fun emitState(pageId: Long, state: TranslationLayerState, producedNewImage: Boolean = false) {
-        translationStatusUpdates.tryEmit(TranslationLayerStateEvent(pageId, state, producedNewImage))
+        synchronized(translationLock) {
+            emitStateLocked(pageId, state, producedNewImage)
+        }
+    }
+
+    private fun emitStateLocked(pageId: Long, state: TranslationLayerState, producedNewImage: Boolean = false) {
+        val current = translationStateSnapshot.value
+        if (state == TranslationLayerState.IDLE && !producedNewImage) {
+            val existing = current.states[pageId]
+            if (existing == null || existing.state == TranslationLayerState.IDLE) {
+                // Skip redundant IDLE churn (for example when translation is disabled across a whole chapter).
+                return
+            }
+        }
+        val event = TranslationLayerStateEvent(pageId, state, producedNewImage)
+        val nextStates = LinkedHashMap(current.states).apply { put(pageId, event) }
+        val nextReloadVersions = if (event.needsPageReload()) {
+            LinkedHashMap(current.reloadVersions).apply {
+                put(pageId, ++reloadVersionSeq)
+            }
+        } else {
+            current.reloadVersions
+        }
+        val nextUpdatedAt = LinkedHashMap(current.updatedAtMs).apply {
+            put(pageId, System.currentTimeMillis())
+        }
+        translationStateSnapshot.value = TranslationLayerStateSnapshot(
+            states = nextStates,
+            reloadVersions = nextReloadVersions,
+            updatedAtMs = nextUpdatedAt,
+            version = current.version + 1L,
+        )
+        translationStatusUpdates.tryEmit(event)
     }
 }

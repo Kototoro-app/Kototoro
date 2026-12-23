@@ -16,6 +16,12 @@ class OnnxReaderTranslationEngineTest {
         )
         val model = requireNotNull(OnnxOfficialModelCatalog.findById("nllb_rtranslator_2_0_0"))
         assertEquals(listOf("tokenizer.json"), model.files.map { it.fileName }.filterNot { it.endsWith(".onnx") })
+        val tokenizer = model.files.first { it.fileName == "tokenizer.json" }
+        assertEquals(
+            "https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/f8d333a098d19b4fd9a8b18f94170487ad3f821d/tokenizer.json",
+            tokenizer.downloadUrl,
+        )
+        assertEquals("e316b82de11d0f951f370943b3c438311629547285129b0b81dadabd01bca665", tokenizer.sha256)
     }
 
     @Test

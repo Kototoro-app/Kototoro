@@ -95,6 +95,8 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.domain.ReaderPageEnhancementController
 import org.skepsun.kototoro.reader.domain.needsPageReload
+import org.skepsun.kototoro.reader.domain.ReaderTranslationDerivedState
+import org.skepsun.kototoro.reader.domain.ReaderTranslationStateStore
 import org.skepsun.kototoro.reader.domain.TranslationLayerState
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequest
 import org.skepsun.kototoro.reader.translate.domain.isRemoteTranslationAllowed
@@ -215,9 +217,10 @@ class ReaderViewModel @Inject constructor(
     val translationTaskPanelVersion = MutableStateFlow(0L)
     val onRemoteTranslationConsentRequired: Flow<RemoteTranslationConsentRequest> =
         enhancementController.observeRemoteTranslationConsentRequired()
-    private val translationStateByPageId = linkedMapOf<Long, TranslationLayerState>()
-    private val translationStateUpdatedAtByPageId = linkedMapOf<Long, Long>()
-    private val pageReloadNonces = linkedMapOf<Long, Long>()
+    private val translationStateStore = ReaderTranslationStateStore(
+        chapterPages = { chapterId -> chaptersLoader.getPages(chapterId).orEmpty().map { it.id } },
+    )
+    private val translationPublishLock = Any()
     private var sessionStartAt: Long = 0L
     private var sessionStartState: ReaderState? = null
     private var sessionStartPercent: Float = PROGRESS_NONE
@@ -450,11 +453,11 @@ class ReaderViewModel @Inject constructor(
     }
 
     private fun org.skepsun.kototoro.reader.ui.pager.ReaderPage.withReloadNonce() = copy(
-        reloadNonce = pageReloadNonces[id] ?: 0L,
+        reloadNonce = translationStateStore.reloadNonce(id),
     )
 
     private fun markPageForReload(pageId: Long) {
-        pageReloadNonces[pageId] = (pageReloadNonces[pageId] ?: 0L) + 1L
+        translationStateStore.markPageForReload(pageId)
     }
 
     fun reload() {
@@ -475,50 +478,49 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private var retranslationJob: Job? = null
+    private val retranslationScheduler = ReaderRetranslationScheduler(
+        launch = { start, block -> launchJob(Dispatchers.IO, start) { block() } },
+        canContinue = { settings.isReaderTranslationEnabled && settings.isRemoteTranslationAllowed(isNovel = false) },
+        retranslatePage = { page -> pageLoader.retranslate(page) },
+    )
 
     fun retranslateCurrent() {
         val page = getCurrentPage() ?: return
-        retranslate(listOf(page), R.string.reader_translation_retranslate_started)
+        retranslationScheduler.schedulePage(page) {
+            onShowToast.call(R.string.reader_translation_retranslate_started)
+        }
     }
 
     fun retranslateFailedInCurrentChapter() {
+        val states = translationStateStore.state.value.statesByPageId
         val failed = getCurrentChapterPages().orEmpty().filter {
-            translationStateByPageId[it.id] == TranslationLayerState.FAILED
+            states[it.id] == TranslationLayerState.FAILED
         }
         if (failed.isEmpty()) {
             onShowToast.call(R.string.reader_translation_retry_failed_none)
             return
         }
-        retranslate(failed, R.string.reader_translation_retry_failed_started)
+        retranslationScheduler.scheduleBatch(failed) {
+            onShowToast.call(R.string.reader_translation_retry_failed_started)
+        }
     }
 
     fun retranslateCurrentChapter() {
-        retranslate(getCurrentChapterPages().orEmpty(), R.string.reader_translation_retranslate_chapter_started)
-    }
-
-    private fun retranslate(pages: List<ContentPage>, message: Int) {
-        if (pages.isEmpty()) return
-        val previous = retranslationJob
-        retranslationJob = launchJob(Dispatchers.IO) {
-            previous?.cancelAndJoin()
-            onShowToast.call(message)
-            for (page in pages) {
-                ensureActive()
-                if (!settings.isReaderTranslationEnabled || !settings.isRemoteTranslationAllowed(isNovel = false)) break
-                pageLoader.retranslate(page)
-            }
+        retranslationScheduler.scheduleBatch(getCurrentChapterPages().orEmpty()) {
+            onShowToast.call(R.string.reader_translation_retranslate_chapter_started)
         }
     }
 
     fun cancelTranslationTasks() {
-        retranslationJob?.cancel()
+        retranslationScheduler.cancelAll()
         enhancementController.cancelAllTranslationTasks()
     }
 
     fun retryTranslationForPage(pageId: Long) {
         val page = getCurrentChapterPages().orEmpty().firstOrNull { it.id == pageId } ?: return
-        retranslate(listOf(page), R.string.reader_translation_retranslate_started)
+        retranslationScheduler.schedulePage(page) {
+            onShowToast.call(R.string.reader_translation_retranslate_started)
+        }
     }
 
     internal suspend fun editableBubbleTexts(pageId: Long): List<String> = enhancementController.editableBubbleTexts(pageId)
@@ -536,14 +538,15 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun getCurrentChapterTranslationTaskSnapshots(): List<TranslationPageTaskSnapshot> {
+        val derived = translationStateStore.state.value
         val pages = getCurrentChapterPages().orEmpty()
         return pages.mapIndexed { index, page ->
             val log = enhancementController.getTranslationDebugLog(page.id)
             TranslationPageTaskSnapshot(
                 pageId = page.id,
                 pageIndex = index,
-                state = translationStateByPageId[page.id] ?: TranslationLayerState.IDLE,
-                updatedAtMs = translationStateUpdatedAtByPageId[page.id],
+                state = derived.statesByPageId[page.id] ?: TranslationLayerState.IDLE,
+                updatedAtMs = derived.updatedAtByPageId[page.id],
                 log = log,
                 failCode = Regex("""fail_code=([A-Z_]+)""")
                     .findAll(log)
@@ -985,7 +988,7 @@ class ReaderViewModel @Inject constructor(
                 readingState.update { cs ->
                     cs?.copy(chapterId = page.chapterId, page = page.index)
                 }
-                updateTranslationStateForCurrentPage(page.id)
+                updateTranslationStateForCurrentPage()
                 if (
                     suppressTransientCrossChapterUpdates.get() &&
                     anchorState != null &&
@@ -1359,20 +1362,19 @@ class ReaderViewModel @Inject constructor(
 
     private fun observeTranslationLayerState() {
         launchJob(Dispatchers.Default) {
-            enhancementController.observeTranslationStatusUpdates().collect { event ->
-                translationStateByPageId[event.pageId] = event.state
-                translationStateUpdatedAtByPageId[event.pageId] = System.currentTimeMillis()
+            enhancementController.observeTranslationStateSnapshot().collect { snapshot ->
+                val (chapterId, currentPageId) = readTranslationContextSnapshot()
+                val (derived, reloadedPageIds) = translationStateStore.applySnapshot(
+                    snapshot = snapshot,
+                    chapterId = chapterId,
+                    currentPageId = currentPageId,
+                )
+                publishTranslationDerivedState(derived)
                 translationTaskPanelVersion.update { it + 1 }
-                updateCurrentChapterTranslationProgress()
-                persistChapterTranslationProgress()
-                if (event.needsPageReload()) {
-                    markPageForReload(event.pageId)
+                if (reloadedPageIds.isNotEmpty()) {
                     rebuildPages()
                 }
-                val currentPageId = getCurrentPage()?.id
-                if (currentPageId == event.pageId) {
-                    translationLayerState.value = event.state
-                }
+                persistChapterTranslationProgress(derived.chapterProgress)
             }
         }
     }
@@ -1385,53 +1387,49 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private fun updateTranslationStateForCurrentPage(pageId: Long) {
-        translationLayerState.value = translationStateByPageId[pageId] ?: TranslationLayerState.IDLE
+    private fun readTranslationContextSnapshot(): Pair<Long?, Long?> {
+        val state = readingState.value ?: return null to null
+        val pageId = content.value.pages.find {
+            it.chapterId == state.chapterId && it.index == state.page
+        }?.id
+        return state.chapterId to pageId
     }
 
-    private fun updateCurrentChapterTranslationProgress() {
-        val chapterId = getCurrentState()?.chapterId ?: run {
-            chapterTranslationProgress.value = null
-            return
-        }
-        val pages = chaptersLoader.getPages(chapterId).orEmpty()
-        if (pages.isEmpty()) {
-            chapterTranslationProgress.value = null
-            return
-        }
-        var readyCount = 0
-        var runningCount = 0
-        var failedCount = 0
-        for (page in pages) {
-            when (translationStateByPageId[page.id] ?: TranslationLayerState.IDLE) {
-                TranslationLayerState.READY -> readyCount++
-                TranslationLayerState.GENERATING -> runningCount++
-                TranslationLayerState.FAILED -> failedCount++
-                TranslationLayerState.IDLE -> Unit
+    private fun syncTranslationContext() {
+        val derived = translationStateStore.syncContext(::readTranslationContextSnapshot)
+        publishTranslationDerivedState(derived)
+    }
+
+    private fun updateTranslationStateForCurrentPage() = syncTranslationContext()
+
+    private fun updateCurrentChapterTranslationProgress() = syncTranslationContext()
+
+    private fun publishTranslationDerivedState(derived: ReaderTranslationDerivedState) {
+        synchronized(translationPublishLock) {
+            // Re-read the store's latest state so a slower thread never writes an older snapshot over a newer one.
+            val latest = translationStateStore.state.value
+            if (derived.snapshotVersion < latest.snapshotVersion || derived.contextVersion < latest.contextVersion) {
+                return
             }
+            translationLayerState.value = latest.currentPageState
+            chapterTranslationProgress.value = latest.chapterProgress
         }
-        val progress = ChapterTranslationProgress(
-            chapterId = chapterId,
-            readyCount = readyCount,
-            runningCount = runningCount,
-            failedCount = failedCount,
-            totalCount = pages.size,
-        )
-        chapterTranslationProgress.value = progress.takeIf { it.hasStarted }
     }
 
     /**
      * Mirrors the reader's own page progress into [ChapterTranslationStore] so the chapter list shows a
      * "translated" badge (or a partial ring) for chapters translated interactively, not only by a job.
      */
-    private suspend fun persistChapterTranslationProgress() {
-        val progress = chapterTranslationProgress.value ?: return
+    private suspend fun persistChapterTranslationProgress(
+        progress: ChapterTranslationProgress? = chapterTranslationProgress.value,
+    ) {
+        val activeProgress = progress ?: return
         val content = mangaDetails.value?.toContent() ?: return
         recordChapterTranslationProgress(
             mangaId = content.id,
-            chapterId = progress.chapterId,
-            donePages = progress.readyCount,
-            totalPages = progress.totalCount,
+            chapterId = activeProgress.chapterId,
+            donePages = activeProgress.readyCount,
+            totalPages = activeProgress.totalCount,
         )
     }
 

@@ -54,7 +54,7 @@ object OnnxOfficialModelCatalog {
                 ),
                 OnnxModelFile(
                     fileName = "tokenizer.json",
-                    downloadUrl = "https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/main/tokenizer.json",
+                    downloadUrl = "https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/f8d333a098d19b4fd9a8b18f94170487ad3f821d/tokenizer.json",
                     sha256 = "e316b82de11d0f951f370943b3c438311629547285129b0b81dadabd01bca665",
                 ),
             ),

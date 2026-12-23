@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.translate.data
 import org.skepsun.kototoro.reader.translate.domain.readerRenderSignature
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
+import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import java.security.MessageDigest
 
 /**
@@ -15,6 +16,11 @@ import java.security.MessageDigest
  *
  * View-only switches (show translated, debug logs, API key) deliberately stay out: they never change
  * output, so they must not invalidate a finished translation.
+ *
+ * Adding `pipeline_mode` and `backend_mode` to [ChapterTranslationRecipe.fingerprint] causes existing non-empty
+ * fingerprints (shared by manga and novel chapters in [ChapterTranslationStore]) to be flagged stale once until
+ * re-prepared, and partial progress recorded under older fingerprints may not display as current.
+ * `NovelTranslationProcessor`'s paragraph text cache key is intentionally unchanged here.
  */
 data class ChapterTranslationKey(
     val fingerprint: String,
@@ -91,6 +97,8 @@ data class ChapterTranslationRecipe(
     val overlayCompactness: String,
     val sourceLang: String,
     val targetLang: String,
+    val translationMode: String = "",
+    val pipelineMode: String = "",
 ) {
 
     fun fingerprint(): String {
@@ -105,6 +113,8 @@ data class ChapterTranslationRecipe(
             "ocr_rec_threshold=$ocrRecognitionThreshold",
             "ocr_rec_max_width=$ocrRecognitionMaxWidth",
             "ocr_rec_batch=$ocrRecognitionBatchSize",
+            "pipeline_mode=$pipelineMode",
+            "backend_mode=$translationMode",
             "backend_preset=$backendPreset",
             "backend_endpoint=$backendEndpoint",
             "backend_model=$backendModel",
@@ -123,6 +133,9 @@ data class ChapterTranslationRecipe(
 
     /** Short human readable description for the translation history: "Paddle ja... -> Gemini x". */
     fun engineLabel(): String {
+        if (pipelineMode == ReaderTranslationPipelineMode.END_TO_END_API.name) {
+            return "E2E \u2192 $backendPreset $backendModel"
+        }
         val ocr = if (ocrEngine.equals("PADDLE", ignoreCase = true)) {
             "Paddle $ocrRecognitionModel"
         } else {
@@ -137,33 +150,107 @@ data class ChapterTranslationRecipe(
     }
 }
 
+/**
+ * The pipeline and translation backend inputs that actually affect output for a given configuration.
+ *
+ * API keys and auth headers are deliberately excluded so secrets never enter cache keys or signatures.
+ * - [ReaderTranslationPipelineMode.END_TO_END_API]: only the E2E API preset, endpoint and model are used.
+ * - [ReaderTranslationPipelineMode.TWO_STAGE]:
+ *   - [ReaderTranslationMode.API_ONLY]: only the remote API preset, endpoint and model are used.
+ *   - [ReaderTranslationMode.LOCAL_ONLY]: only the offline ONNX model is used (with ML Kit fallback).
+ *   - [ReaderTranslationMode.LOCAL_FIRST]: both the offline ONNX model and the remote API fallback are used.
+ */
+data class EffectiveTranslationBackend(
+    val pipelineMode: ReaderTranslationPipelineMode,
+    val mode: ReaderTranslationMode?,
+    val onnxModelId: String,
+    val apiProviderPreset: String,
+    val apiEndpoint: String,
+    val apiModel: String,
+) {
+    val modeName: String
+        get() = mode?.name.orEmpty()
+}
+
+fun resolveEffectiveTranslationBackend(
+    pipelineMode: ReaderTranslationPipelineMode,
+    mode: ReaderTranslationMode,
+    onnxModelId: String,
+    apiProviderPreset: String,
+    apiEndpoint: String,
+    apiModel: String,
+    e2eApiProviderPreset: String = "",
+    e2eApiEndpoint: String = "",
+    e2eApiModel: String = "",
+): EffectiveTranslationBackend = when (pipelineMode) {
+    ReaderTranslationPipelineMode.END_TO_END_API -> EffectiveTranslationBackend(
+        pipelineMode = pipelineMode,
+        mode = null,
+        onnxModelId = "",
+        apiProviderPreset = e2eApiProviderPreset,
+        apiEndpoint = e2eApiEndpoint,
+        apiModel = e2eApiModel,
+    )
+    ReaderTranslationPipelineMode.TWO_STAGE -> {
+        val usesOnnx = mode != ReaderTranslationMode.API_ONLY
+        val usesApi = mode != ReaderTranslationMode.LOCAL_ONLY
+        EffectiveTranslationBackend(
+            pipelineMode = pipelineMode,
+            mode = mode,
+            onnxModelId = if (usesOnnx) onnxModelId else "",
+            apiProviderPreset = if (usesApi) apiProviderPreset else "",
+            apiEndpoint = if (usesApi) apiEndpoint else "",
+            apiModel = if (usesApi) apiModel else "",
+        )
+    }
+}
+
+fun AppSettings.resolveEffectiveTranslationBackend(): EffectiveTranslationBackend =
+    resolveEffectiveTranslationBackend(
+        pipelineMode = readerTranslationPipelineMode,
+        mode = readerTranslationMode,
+        onnxModelId = readerTranslationOnnxModelId,
+        apiProviderPreset = readerTranslationApiProviderPreset,
+        apiEndpoint = readerTranslationApiEndpoint,
+        apiModel = readerTranslationApiModel,
+        e2eApiProviderPreset = readerE2eApiProviderPreset,
+        e2eApiEndpoint = readerE2eApiEndpoint,
+        e2eApiModel = readerE2eApiModel,
+    )
+
 fun AppSettings.toChapterTranslationRecipe(
     sourceLang: String,
     targetLang: String,
-): ChapterTranslationRecipe = ChapterTranslationRecipe(
-    ocrEngine = readerTranslationOcrEngine.name,
-    ocrMode = readerTranslationOcrMode.name,
-    ocrDetectionModel = readerTranslationPaddleDetModelId,
-    ocrRecognitionModel = readerTranslationPaddleOfficialModelId,
-    ocrDetectionMaxSide = readerTranslationOcrDetectionMaxSide,
-    ocrDetectionThreshold = readerTranslationOcrDetectionThreshold,
-    ocrMinBoxSize = readerTranslationOcrMinBoxSize,
-    ocrRecognitionThreshold = readerTranslationOcrRecognitionThreshold,
-    ocrRecognitionMaxWidth = readerTranslationOcrRecognitionMaxWidth,
-    ocrRecognitionBatchSize = readerTranslationOcrRecognitionBatchSize,
-    backendPreset = readerTranslationApiProviderPreset,
-    backendEndpoint = if (readerTranslationMode == ReaderTranslationMode.API_ONLY) readerTranslationApiEndpoint else "",
-    backendModel = readerTranslationApiModel,
-    backendOnnxModel = if (readerTranslationMode == ReaderTranslationMode.API_ONLY) "" else readerTranslationOnnxModelId,
-    isBubbleDetectorEnabled = isReaderTranslationBubbleDetectorEnabled,
-    isBubbleGroupingEnabled = isReaderTranslationBubbleGroupingEnabled,
-    bubbleGroupingTuning = readerTranslationBubbleGroupingTuning,
-    isQualityFilterEnabled = isReaderTranslationQualityFilterEnabled,
-    renderStyle = readerRenderSignature,
-    overlayCompactness = readerTranslationOverlayCompactness,
-    sourceLang = sourceLang,
-    targetLang = targetLang,
-)
+): ChapterTranslationRecipe {
+    val backend = resolveEffectiveTranslationBackend()
+    val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
+    return ChapterTranslationRecipe(
+        ocrEngine = if (usesOcr) readerTranslationOcrEngine.name else "",
+        ocrMode = if (usesOcr) readerTranslationOcrMode.name else "",
+        ocrDetectionModel = if (usesOcr) readerTranslationPaddleDetModelId else "",
+        ocrRecognitionModel = if (usesOcr) readerTranslationPaddleOfficialModelId else "",
+        ocrDetectionMaxSide = if (usesOcr) readerTranslationOcrDetectionMaxSide else 0,
+        ocrDetectionThreshold = if (usesOcr) readerTranslationOcrDetectionThreshold else 0f,
+        ocrMinBoxSize = if (usesOcr) readerTranslationOcrMinBoxSize else 0,
+        ocrRecognitionThreshold = if (usesOcr) readerTranslationOcrRecognitionThreshold else 0f,
+        ocrRecognitionMaxWidth = if (usesOcr) readerTranslationOcrRecognitionMaxWidth else 0,
+        ocrRecognitionBatchSize = if (usesOcr) readerTranslationOcrRecognitionBatchSize else 0,
+        backendPreset = backend.apiProviderPreset,
+        backendEndpoint = backend.apiEndpoint,
+        backendModel = backend.apiModel,
+        backendOnnxModel = backend.onnxModelId,
+        isBubbleDetectorEnabled = if (usesOcr) isReaderTranslationBubbleDetectorEnabled else false,
+        isBubbleGroupingEnabled = if (usesOcr) isReaderTranslationBubbleGroupingEnabled else false,
+        bubbleGroupingTuning = if (usesOcr) readerTranslationBubbleGroupingTuning else "",
+        isQualityFilterEnabled = isReaderTranslationQualityFilterEnabled,
+        renderStyle = readerRenderSignature,
+        overlayCompactness = readerTranslationOverlayCompactness,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        translationMode = backend.modeName,
+        pipelineMode = backend.pipelineMode.name,
+    )
+}
 
 fun AppSettings.resolveChapterTranslationKey(
     sourceLang: String,

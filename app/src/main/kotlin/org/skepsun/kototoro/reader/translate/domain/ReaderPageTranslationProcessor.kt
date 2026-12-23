@@ -49,6 +49,7 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
+import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -4124,39 +4125,16 @@ class ReaderPageTranslationProcessor @Inject constructor(
         pageEpoch: Int,
         autoRecognizerLanguage: String?,
         glossaryDigest: String? = null,
-    ): String {
-        val raw = buildList {
-            add(TRANSLATION_PIPELINE_VERSION)
-            add("src:$sourceFingerprint")
-            add(sourceLang)
-            add(targetLang)
-            settings.readerRenderSignature.takeUnless { it == "COMPACT_OVERLAY" }?.let { add("style:$it") }
-            add(renderCacheEpoch.toString())
-            add(pageEpoch.toString())
-            add(settings.readerTranslationMode.name)
-            add(settings.readerTranslationOnnxModelId)
-            add(settings.readerTranslationApiProviderPreset)
-            add(settings.readerTranslationApiEndpoint)
-            add(settings.readerTranslationApiModel)
-            add(settings.readerTranslationOcrEngine.name)
-            settings.readerTranslationOcrQuality.takeUnless { it == ReaderOcrQuality.BALANCED }?.let {
-                add("ocr:${it.name}")
-            }
-            add(settings.readerTranslationPipelineMode.name)
-            add(OCR_STRATEGY_PAGE_DET_REC)
-            add(settings.isReaderTranslationQualityFilterEnabled.toString())
-            add(settings.readerTranslationPaddleOfficialModelId)
-            add(autoRecognizerLanguage.orEmpty())
-            add(settings.readerTranslationPaddleDetModelId)
-            add(settings.readerTranslationPaddleRecModelUrl)
-            add(settings.readerTranslationPaddleRecModelVersion)
-            add(settings.readerTranslationPaddleRecModelSha256)
-            if (glossaryDigest != null) {
-                add("dict:$glossaryDigest")
-            }
-        }.joinToString("|")
-        return "${RENDER_CACHE_PREFIX_V2}${raw.sha256()}"
-    }
+    ): String = buildReaderContentAddressedRenderedCacheKey(
+        settings = settings,
+        sourceFingerprint = sourceFingerprint,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        renderCacheEpoch = renderCacheEpoch,
+        pageEpoch = pageEpoch,
+        autoRecognizerLanguage = autoRecognizerLanguage,
+        glossaryDigest = glossaryDigest,
+    )
 
     private fun buildRenderedCacheKey(
         pageUrl: String,
@@ -4166,56 +4144,28 @@ class ReaderPageTranslationProcessor @Inject constructor(
         pageEpoch: Int,
         autoRecognizerLanguage: String?,
         glossaryDigest: String? = null,
-    ): String {
-        val raw = buildList {
-            add(TRANSLATION_PIPELINE_VERSION)
-            add(pageUrl)
-            add(sourceUri)
-            add(sourceLang)
-            add(targetLang)
-            settings.readerRenderSignature.takeUnless { it == "COMPACT_OVERLAY" }?.let { add("style:$it") }
-            add(renderCacheEpoch.toString())
-            add(pageEpoch.toString())
-            add(settings.readerTranslationMode.name)
-            add(settings.readerTranslationOnnxModelId)
-            add(settings.readerTranslationApiProviderPreset)
-            add(settings.readerTranslationApiEndpoint)
-            add(settings.readerTranslationApiModel)
-            add(settings.readerTranslationOcrEngine.name)
-            settings.readerTranslationOcrQuality.takeUnless { it == ReaderOcrQuality.BALANCED }?.let {
-                add("ocr:${it.name}")
-            }
-            add(settings.readerTranslationPipelineMode.name)
-            add(OCR_STRATEGY_PAGE_DET_REC)
-            add(settings.isReaderTranslationQualityFilterEnabled.toString())
-            add(settings.readerTranslationPaddleOfficialModelId)
-            add(autoRecognizerLanguage.orEmpty())
-            add(settings.readerTranslationPaddleDetModelId)
-            add(settings.readerTranslationPaddleRecModelUrl)
-            add(settings.readerTranslationPaddleRecModelVersion)
-            add(settings.readerTranslationPaddleRecModelSha256)
-            if (glossaryDigest != null) {
-                add("dict:$glossaryDigest")
-            }
-        }.joinToString("|")
-        return "${RENDER_CACHE_PREFIX}${raw.sha256()}"
-    }
+    ): String = buildReaderRenderedCacheKey(
+        settings = settings,
+        pageUrl = pageUrl,
+        sourceUri = sourceUri,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        renderCacheEpoch = renderCacheEpoch,
+        pageEpoch = pageEpoch,
+        autoRecognizerLanguage = autoRecognizerLanguage,
+        glossaryDigest = glossaryDigest,
+    )
 
     internal fun buildTextCacheKey(
         text: String,
         sourceLang: String,
         targetLang: String,
         glossary: List<DictPair> = emptyList(),
-    ): String = buildReaderTranslationTextCacheKey(
+    ): String = buildReaderTextCacheKeyForSettings(
+        settings = settings,
         text = text,
         sourceLang = sourceLang,
         targetLang = targetLang,
-        translationModeName = settings.readerTranslationMode.name,
-        onnxModelId = settings.readerTranslationOnnxModelId,
-        apiProviderPreset = settings.readerTranslationApiProviderPreset,
-        apiEndpoint = settings.readerTranslationApiEndpoint,
-        apiModel = settings.readerTranslationApiModel,
-        qualityFilterEnabled = settings.isReaderTranslationQualityFilterEnabled,
         glossary = glossary,
     )
 
@@ -4376,8 +4326,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val DETECTOR_ANCHORED_EXPAND_SCALES = floatArrayOf(1f, 1.18f, 1.34f, 1.52f)
         val VISIBLE_OVERLAY_EXPAND_SCALES = floatArrayOf(1f)
         const val TEXT_CACHE_PREFIX = READER_TRANSLATION_TEXT_CACHE_PREFIX
-        const val RENDER_CACHE_PREFIX = "reader_translate_render_"
-        const val RENDER_CACHE_PREFIX_V2 = "reader_translate_render2_"
+        const val RENDER_CACHE_PREFIX = READER_RENDER_CACHE_PREFIX
+        const val RENDER_CACHE_PREFIX_V2 = READER_RENDER_CACHE_PREFIX_V2
         const val OCR_CACHE_PREFIX = "reader_translate_ocr_"
         const val LOG_TAG = "ReaderTranslate"
         const val MAX_PAGE_LOG_LINES = 500
@@ -4432,7 +4382,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             val hadEngineError: Boolean,
         )
 
-        const val OCR_STRATEGY_PAGE_DET_REC = "page_det_rec"
+        const val OCR_STRATEGY_PAGE_DET_REC = READER_OCR_STRATEGY_PAGE_DET_REC
 
             private fun sanitizeTranslation(text: String): String {
             if (text.isBlank()) return ""
@@ -4601,6 +4551,116 @@ internal fun computeGlossaryDigest(glossary: List<DictPair>): String? {
         }
     }
     return sha256Hex(canonical)
+}
+
+internal const val READER_RENDER_CACHE_PREFIX = "reader_translate_render_"
+internal const val READER_RENDER_CACHE_PREFIX_V2 = "reader_translate_render2_"
+internal const val READER_OCR_STRATEGY_PAGE_DET_REC = "page_det_rec"
+
+internal fun buildReaderTranslationPipelineCacheParts(
+    settings: AppSettings,
+    autoRecognizerLanguage: String?,
+): List<String> {
+    val backend = settings.resolveEffectiveTranslationBackend()
+    val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
+    return buildList {
+        add(backend.modeName)
+        add(backend.onnxModelId)
+        add(backend.apiProviderPreset)
+        add(backend.apiEndpoint)
+        add(backend.apiModel)
+        add(if (usesOcr) settings.readerTranslationOcrEngine.name else "")
+        if (usesOcr) {
+            settings.readerTranslationOcrQuality.takeUnless { it == ReaderOcrQuality.BALANCED }?.let {
+                add("ocr:${it.name}")
+            }
+        }
+        add(backend.pipelineMode.name)
+        add(if (usesOcr) READER_OCR_STRATEGY_PAGE_DET_REC else "")
+        add(settings.isReaderTranslationQualityFilterEnabled.toString())
+        add(if (usesOcr) settings.readerTranslationPaddleOfficialModelId else "")
+        add(if (usesOcr) autoRecognizerLanguage.orEmpty() else "")
+        add(if (usesOcr) settings.readerTranslationPaddleDetModelId else "")
+        add(if (usesOcr) settings.readerTranslationPaddleRecModelUrl else "")
+        add(if (usesOcr) settings.readerTranslationPaddleRecModelVersion else "")
+        add(if (usesOcr) settings.readerTranslationPaddleRecModelSha256 else "")
+    }
+}
+
+internal fun buildReaderContentAddressedRenderedCacheKey(
+    settings: AppSettings,
+    sourceFingerprint: String,
+    sourceLang: String,
+    targetLang: String,
+    renderCacheEpoch: Int,
+    pageEpoch: Int,
+    autoRecognizerLanguage: String?,
+    glossaryDigest: String? = null,
+): String {
+    val raw = buildList {
+        add(READER_TRANSLATION_PIPELINE_VERSION)
+        add("src:$sourceFingerprint")
+        add(sourceLang)
+        add(targetLang)
+        settings.readerRenderSignature.takeUnless { it == "COMPACT_OVERLAY" }?.let { add("style:$it") }
+        add(renderCacheEpoch.toString())
+        add(pageEpoch.toString())
+        addAll(buildReaderTranslationPipelineCacheParts(settings, autoRecognizerLanguage))
+        if (glossaryDigest != null) {
+            add("dict:$glossaryDigest")
+        }
+    }.joinToString("|")
+    return "${READER_RENDER_CACHE_PREFIX_V2}${sha256Hex(raw)}"
+}
+
+internal fun buildReaderRenderedCacheKey(
+    settings: AppSettings,
+    pageUrl: String,
+    sourceUri: String,
+    sourceLang: String,
+    targetLang: String,
+    renderCacheEpoch: Int,
+    pageEpoch: Int,
+    autoRecognizerLanguage: String?,
+    glossaryDigest: String? = null,
+): String {
+    val raw = buildList {
+        add(READER_TRANSLATION_PIPELINE_VERSION)
+        add(pageUrl)
+        add(sourceUri)
+        add(sourceLang)
+        add(targetLang)
+        settings.readerRenderSignature.takeUnless { it == "COMPACT_OVERLAY" }?.let { add("style:$it") }
+        add(renderCacheEpoch.toString())
+        add(pageEpoch.toString())
+        addAll(buildReaderTranslationPipelineCacheParts(settings, autoRecognizerLanguage))
+        if (glossaryDigest != null) {
+            add("dict:$glossaryDigest")
+        }
+    }.joinToString("|")
+    return "${READER_RENDER_CACHE_PREFIX}${sha256Hex(raw)}"
+}
+
+internal fun buildReaderTextCacheKeyForSettings(
+    settings: AppSettings,
+    text: String,
+    sourceLang: String,
+    targetLang: String,
+    glossary: List<DictPair> = emptyList(),
+): String {
+    val backend = settings.resolveEffectiveTranslationBackend()
+    return buildReaderTranslationTextCacheKey(
+        text = text,
+        sourceLang = sourceLang,
+        targetLang = targetLang,
+        translationModeName = backend.modeName,
+        onnxModelId = backend.onnxModelId,
+        apiProviderPreset = backend.apiProviderPreset,
+        apiEndpoint = backend.apiEndpoint,
+        apiModel = backend.apiModel,
+        qualityFilterEnabled = settings.isReaderTranslationQualityFilterEnabled,
+        glossary = glossary,
+    )
 }
 
 internal fun buildReaderTranslationTextCacheKey(
