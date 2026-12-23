@@ -20,6 +20,7 @@ import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.ui.text.LocalUiStrings
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 import org.skepsun.kototoro.video.ui.compose.OnlineSubtitlePanel
+import org.skepsun.kototoro.video.ui.compose.OnlineSubtitleEncodingPanel
 import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
@@ -100,10 +101,24 @@ internal class DesktopSubtitleCache(private val root: Path) : Closeable {
     }
 }
 
-internal fun readDesktopLocalSubtitle(file: Path): SubtitleAsset =
+internal fun readDesktopLocalSubtitleRaw(file: Path): SubtitleAsset =
     Files.newInputStream(file).use { input ->
-        validateOnlineSubtitleAsset(SubtitleAsset(file.fileName.toString(), input.readNBytes(MAX_ONLINE_SUBTITLE_BYTES + 1)))
+        val bytes = input.readNBytes(MAX_ONLINE_SUBTITLE_BYTES + 1)
+        if (bytes.size > MAX_ONLINE_SUBTITLE_BYTES) {
+            throw SubtitleProviderException(SubtitleProviderFailure.OVERSIZE)
+        }
+        SubtitleAsset(file.fileName.toString(), bytes)
     }
+
+internal fun readDesktopLocalSubtitle(file: Path): SubtitleAsset =
+    normalizeSubtitleAsset(readDesktopLocalSubtitleRaw(file))
+
+internal fun desktopAdjustedSubtitleName(asset: SubtitleAsset, offsetMillis: Long): String {
+    val base = asset.fileName.substringBeforeLast('.')
+    val ext = asset.fileName.substringAfterLast('.')
+    val sign = if (offsetMillis < 0) "-" else "+"
+    return "$base (offset $sign${kotlin.math.abs(offsetMillis)}ms).$ext"
+}
 
 /** Never overwrite an existing file. The user chooses a new name if it already exists. */
 internal fun exportDesktopSubtitle(asset: SubtitleAsset, file: Path) {
@@ -161,6 +176,8 @@ internal fun DesktopOnlineSubtitleMenu(
     var searching by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    data class EncodingRequest(val raw: SubtitleAsset, val candidate: SubtitleCandidate, val save: Boolean)
+    var encodingRequest by remember { mutableStateOf<EncodingRequest?>(null) }
 
     LaunchedEffect(session) {
         // Only an explicit unique manual link is reliable; do not infer a TMDB ID from a site slug.
@@ -211,27 +228,40 @@ internal fun DesktopOnlineSubtitleMenu(
         }
     }
 
+    suspend fun completeAsset(asset: SubtitleAsset, candidate: SubtitleCandidate, save: Boolean) {
+        kotlin.coroutines.coroutineContext.ensureActive()
+        if (!isCurrent()) return
+        if (save) {
+            val file = DesktopFileDialogs.saveFile(AndroidStrings["save"], asset.fileName,
+                asset.fileName.substringAfterLast('.')) ?: return
+            kotlin.coroutines.coroutineContext.ensureActive()
+            if (!isCurrent()) return
+            withContext(Dispatchers.IO) { exportDesktopSubtitle(asset, file.toPath()) }
+            message = AndroidStrings["video_subtitle_online_saved"]
+        } else if (onLoad(asset, candidate)) {
+            onDismiss()
+        } else {
+            message = AndroidStrings["video_subtitle_online_no_media"]
+        }
+    }
+
     fun obtain(candidate: SubtitleCandidate, save: Boolean) {
-        if (downloading || searching || !isCurrent()) return
+        if (downloading || searching || encodingRequest != null || !isCurrent()) return
         downloading = true
         message = null
         scope.launch {
             try {
-                val asset = withContext(Dispatchers.IO) { session.service().download(candidate) }
+                val raw = withContext(Dispatchers.IO) { session.service().downloadRaw(candidate) }
                 ensureActive()
                 if (!isCurrent()) return@launch
-                if (save) {
-                    val file = DesktopFileDialogs.saveFile(AndroidStrings["save"], asset.fileName,
-                        asset.fileName.substringAfterLast('.')) ?: return@launch
-                    ensureActive()
-                    if (!isCurrent()) return@launch
-                    withContext(Dispatchers.IO) { exportDesktopSubtitle(asset, file.toPath()) }
-                    message = AndroidStrings["video_subtitle_online_saved"]
-                } else if (onLoad(asset, candidate)) {
-                    onDismiss()
-                } else {
-                    message = AndroidStrings["video_subtitle_online_no_media"]
+                val asset = try {
+                    withContext(Dispatchers.IO) { normalizeSubtitleAsset(raw, languageHint = candidate.language) }
+                } catch (error: SubtitleProviderException) {
+                    if (error.reason != SubtitleProviderFailure.ENCODING_REQUIRED) throw error
+                    if (isCurrent()) encodingRequest = EncodingRequest(raw, candidate, save)
+                    return@launch
                 }
+                completeAsset(asset, candidate, save)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -243,11 +273,44 @@ internal fun DesktopOnlineSubtitleMenu(
         }
     }
 
+    fun chooseEncoding(request: EncodingRequest, encoding: String) {
+        if (downloading || encodingRequest !== request || !isCurrent()) return
+        downloading = true
+        message = null
+        scope.launch {
+            try {
+                val asset = withContext(Dispatchers.IO) { normalizeSubtitleAsset(request.raw, encoding, request.candidate.language) }
+                ensureActive()
+                if (!isCurrent() || encodingRequest !== request) return@launch
+                encodingRequest = null
+                completeAsset(asset, request.candidate, request.save)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (encodingRequest === request || encodingRequest == null && isCurrent()) {
+                    message = if (request.save && error !is SubtitleProviderException)
+                        AndroidStrings["video_subtitle_online_save_failed"] else onlineSubtitleFailure(error)
+                }
+            } finally {
+                downloading = false
+            }
+        }
+    }
+
     val initial = query
     if (initial == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else CompositionLocalProvider(LocalUiStrings provides DesktopUiStrings) {
-        OnlineSubtitlePanel(
+        val request = encodingRequest
+        if (request != null) {
+            OnlineSubtitleEncodingPanel(
+                onChoose = { chooseEncoding(request, it) },
+                onCancel = { encodingRequest = null; message = null },
+                modifier = Modifier.fillMaxSize(),
+                busy = downloading,
+                message = message,
+            )
+        } else OnlineSubtitlePanel(
             initialQuery = initial,
             configuredProviders = configured,
             results = results,
