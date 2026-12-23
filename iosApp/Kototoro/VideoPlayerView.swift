@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import CryptoKit
 import MediaPlayer
 import Combine
 import KototoroShared
@@ -81,7 +82,9 @@ final class VideoPlayerModel: ObservableObject {
     @Published private(set) var subtitleOffsetMillis: Int64 = 0
     @Published private(set) var currentExternalFile: IosOnlineSubtitleFile?
     @Published private(set) var subtitleNeedsEncoding = false
-    private var externalOffsets: [Int: Int64] = [:]
+    private var externalOffsets: [String: Int64] = [:]
+    private var currentSubtitleTimingKey: String?
+    private var currentSubtitleSessionKey: String?
     private var externalOriginals: [Int: URL] = [:]
     private var externalNames: [Int: String] = [:]
     private var pendingSubtitle: (raw: IosRawSubtitle, lang: String?, index: Int?, context: UUID)?
@@ -473,7 +476,11 @@ final class VideoPlayerModel: ObservableObject {
     private func installExternalFile(_ file: IosOnlineSubtitleFile, parsed: IosSubtitles, index: Int) {
         currentExternalFile = file
         cues = parsed
-        let remembered = externalOffsets[index] ?? 0
+        let sessionKey = "\(index):\(file.cacheKey)"
+        currentSubtitleSessionKey = sessionKey
+        let timingKey = subtitleTimingKey(file, index: index)
+        currentSubtitleTimingKey = timingKey
+        let remembered = externalOffsets[sessionKey] ?? timingKey.map(SubtitleOffsetStorage.offset) ?? 0
         subtitleOffsetMillis = parsed.canApplyOffset(offsetMillis: remembered) ? remembered : 0
         refreshSubtitleText()
         observeCues()
@@ -483,13 +490,29 @@ final class VideoPlayerModel: ObservableObject {
     /// AVPlayer's embedded track timing is not mutable and is deliberately left alone.
     @discardableResult
     func setSubtitleOffset(_ millis: Int64) -> Bool {
-        guard let index = selectedExternal, currentExternalFile != nil, let cues else { return false }
+        guard selectedExternal != nil, currentExternalFile != nil, let cues, let sessionKey = currentSubtitleSessionKey else { return false }
         let offset = min(600_000, max(-600_000, millis))
         guard cues.canApplyOffset(offsetMillis: offset) else { return false }
         subtitleOffsetMillis = offset
-        externalOffsets[index] = offset
+        // Retain zero in this session to avoid reloading a stale disk record on a failed reset write.
+        externalOffsets[sessionKey] = offset
+        if let timingKey = currentSubtitleTimingKey { SubtitleOffsetStorage.remember(key: timingKey, offset: offset) }
         refreshSubtitleText()
         return true
+    }
+
+    private func subtitleTimingKey(_ file: IosOnlineSubtitleFile, index: Int) -> String? {
+        guard !incognito, externalSubtitles.indices.contains(index),
+              let assetURL = (player?.currentItem?.asset as? AVURLAsset)?.url.absoluteString,
+              !assetURL.isEmpty else { return nil }
+        let stream = streams.indices.contains(streamIndex) ? streams[streamIndex] : nil
+        let rawHash = SHA256.hash(data: file.originalBytes as Data).map { String(format: "%02x", $0) }.joined()
+        let track = externalOriginals[index] == nil ? externalSubtitles[index].url : "manual"
+        return IosSubtitleOffsets.companion.key(parts: [
+            "v1", content.sourceName, content.id, chapter.id,
+            stream?.id ?? "offline", stream?.url ?? assetURL, String(streamIndex),
+            track, file.cacheKey, rawHash
+        ])
     }
 
     private func refreshSubtitleText() {
@@ -568,6 +591,8 @@ final class VideoPlayerModel: ObservableObject {
         cueObserver = nil
         cues = nil
         currentExternalFile = nil
+        currentSubtitleTimingKey = nil
+        currentSubtitleSessionKey = nil
         subtitleOffsetMillis = 0
         pendingSubtitle = nil
         subtitleNeedsEncoding = false
@@ -1789,6 +1814,42 @@ enum SubtitleFile {
             throw CocoaError(.fileReadCorruptFile)
         }
         return text
+    }
+}
+
+/// Local preference only: exact hashed stream/episode/track identity, no plaintext metadata or cloud backup.
+@MainActor
+private enum SubtitleOffsetStorage {
+    static func offset(_ key: String) -> Int64 { read().offset(key: key) }
+
+    static func remember(key: String, offset: Int64) {
+        var directory = location().deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var resources = URLResourceValues()
+            resources.isExcludedFromBackup = true
+            try directory.setResourceValues(resources)
+            let records = read()
+            records.remember(key: key, offsetMillis: offset)
+            try Data(records.encode().utf8).write(to: location(), options: .atomic)
+        } catch {
+            // The active session still uses the offset. Storage errors must not interrupt playback.
+        }
+    }
+
+    private static func location() -> URL {
+        URL.applicationSupportDirectory
+            .appendingPathComponent("SubtitleTiming", isDirectory: true)
+            .appendingPathComponent("offsets.txt")
+    }
+
+    private static func read() -> IosSubtitleOffsets {
+        let url = location()
+        guard let count = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, count <= 16_384,
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return IosSubtitleOffsets.companion.decode(text: "")
+        }
+        return IosSubtitleOffsets.companion.decode(text: text)
     }
 }
 
