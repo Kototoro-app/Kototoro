@@ -3,19 +3,16 @@ package org.skepsun.kototoro.reader.translate.domain
 enum class RemoteTranslationBackend {
     LOCAL_OFFLINE,
     REMOTE_TEXT_API,
-    REMOTE_E2E_VISION_API,
 }
 
 enum class RemoteTranslationPayloadKind {
     OCR_TEXT_AND_GLOSSARY,
     NOVEL_TEXT_AND_GLOSSARY,
-    FULL_PAGE_IMAGE_AND_GLOSSARY,
 }
 
 enum class RemoteTranslationUsageMode {
     API_ONLY,
     LOCAL_FIRST,
-    END_TO_END_API,
 }
 
 data class RemoteTranslationConsentInput(
@@ -25,10 +22,7 @@ data class RemoteTranslationConsentInput(
     val endpointUrl: String,
     val payloadKind: RemoteTranslationPayloadKind,
     val consentedEndpointKeys: Set<String>,
-    val usageMode: RemoteTranslationUsageMode = when (backend) {
-        RemoteTranslationBackend.REMOTE_E2E_VISION_API -> RemoteTranslationUsageMode.END_TO_END_API
-        else -> RemoteTranslationUsageMode.API_ONLY
-    },
+    val usageMode: RemoteTranslationUsageMode = RemoteTranslationUsageMode.API_ONLY,
 )
 
 data class RemoteTranslationConsentRequest(

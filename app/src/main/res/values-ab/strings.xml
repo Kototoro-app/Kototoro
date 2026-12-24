@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">Аҿыцра иҟаҵоуп. Kototoro ахыҵхырҭақәа иаҿыхуеит.</string>
     <string name="welcome_jar_install_success">Kototoro: Иаԥхьахеит %1$d апарсерқәа ашьҭаҵара аҟны!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Ашьҭаҵара аиқәыршәара иазгоуп! (%1$d ахыҵхырҭақәа)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Апарсерқәа рышьҭаҵара шыҟам (%1$s), иҽеиԥшра аҩынтәала</string>
     <string name="home_placeholder_title">Аҧхьаразы ахәҭа</string>
     <string name="home_placeholder_subtitle">Шәыҧхьара ҿыцқәа, аҿыцрақәа, шәблиотека, асинхронизациа аҧхьаҟа.</string>
     <string name="home_hero_local_subtitle">Иҟалаз аҧхьараҟны шәхынҳәыр ҟалап.</string>
@@ -1407,7 +1406,6 @@
     <string name="video_decoder_hardware_only">Harduaärômaä yôkôs</string>
     <string name="video_decoder_hardware_preferred">Harduaärôma aôyôkhôit (recomenduet)</string>
     <string name="video_decoder_software_preferred">Programma aôyôkhôit</string>
-    <string name="video_renderer_mode">Video render</string>
     <string name="video_renderer_auto">Avtomat (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1518,10 +1516,7 @@
     <string name="content_type_comics">Акомиксқәа</string>
     <string name="content_type_other">Даҽа</string>
     <string name="content_type_video">Авидео</string>
-    <string name="sources_catalog">Ахыҵырҭақәа рыкаталог</string>
     <string name="source_enabled">Ахыҵырҭа иаҿуп</string>
-    <string name="no_manga_sources_catalog_text">Ари аҟәшаҟны ахыҵырҭақәа ыҟам, ма зегьы иҿыцны иҵаҵәоуп.\nИаҩышәшәа</string>
-    <string name="no_manga_sources_found">Ахыҵырҭақәа ыҟам</string>
     <string name="catalog">Акаталог</string>
     <string name="manual">Аруководство</string>
     <string name="available_d">Иҟоуп: %1$d</string>
@@ -1570,7 +1565,6 @@
     <string name="reader_translation_ocr_engine_paddle">Аҩны OCR модель</string>
     <string name="reader_translation_paddle_model_path">Аҩны OCR амодель каталог</string>
     <string name="reader_translation_paddle_model_path_summary">Иҟоуп амодельқәа /sdcard/...</string>
-    <string name="reader_translation_paddle_ocr_only">OCR модельқәа мацара</string>
     <string name="reader_translation_paddle_ocr_only_summary">OCR модельқәа мацара</string>
     <string name="reader_translation_paddle_official_model_id">Аофициалтә амодельқәа рыхьӡынҵа</string>
     <string name="reader_translation_paddle_official_model_id_summary">Аофициалтә амодельқәа рыхьӡынҵа</string>
@@ -1592,7 +1586,6 @@
     <string name="reader_translation_paddle_cls_model_version">Аориентациа амодель аверсия</string>
     <string name="reader_translation_paddle_cls_model_sha256">Аориентациа амодель SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Аҩны OCR-ҿы амодельқәа</string>
-    <string name="reader_translation_paddle_download_now">Аҩны OCR амодельқәа атагалара</string>
     <string name="reader_translation_paddle_download_now_summary">Амодельқәа атагалара</string>
     <string name="reader_translation_paddle_download_starting">Атагалара иалагоит…</string>
     <string name="reader_translation_paddle_download_progress_percent">Атагалара… %1$d%%</string>
@@ -1602,7 +1595,6 @@
     <string name="reader_translation_paddle_download_missing">Иԥхьаҟа дҽашәырҵәа алаҵәара амодель ықәыргахап</string>
     <string name="reader_translation_paddle_download_success">Локалтәи OCR амодельқәа ықәыргахеит</string>
     <string name="reader_translation_paddle_download_failed_toast">Локалтәи OCR амодель ақәыргара мчымхеит</string>
-    <string name="reader_translation_rec_download_now">Адыргакра амодель ақәыргара</string>
     <string name="reader_translation_rec_download_now_summary">Аԥхьаҟа дҽашәырҵәа алаҵәара амодель ықәыргахап</string>
     <string name="reader_translation_rec_download_starting">Адыргакра амодель ақәыргара хаҭыԥшьоит…</string>
     <string name="reader_translation_rec_download_progress_percent">Ақәыргара… %1$d%%</string>
@@ -1666,7 +1658,6 @@
     <string name="tts_settings_title">Ажәаҳәара а параметрқәа (TTS)</string>
     <string name="tts_settings_summary">Ажәаҳәара аусмҩаԥгатәқәа, ақьабзқәа, аиҭагақәа рҿыхратә рыхьшәара</string>
     <string name="tts_section_voice_subtitle">Ақьабзи асубтитрти (TTS)</string>
-    <string name="tts_enable">Ажәаҳәара асистем аҿых</string>
     <string name="tts_engine_type">Ажәаҳәара аусмҩаԥгатә аҩкы</string>
     <string name="tts_speed">Ажәаҳәара аурын</string>
     <string name="tts_pitch">Ажәаҳәара аҩагыла</string>
@@ -1743,7 +1734,6 @@
     <string name="reader_translation_api_key">Аҷыдара API аҭәынҵәа</string>
     <string name="reader_translation_api_key_summary">Иҟазароуп, Authorization и X-API-Key ахедерқәа аднакылоит</string>
     <string name="reader_translation_api_provider_preset">LLM ахыҵхырҭа</string>
-    <string name="reader_translation_api_provider_preset_summary">Атерминали амоделеи автоматикала аҭарҩра</string>
     <string name="reader_translation_api_provider_custom">Усҟан (хылаҧшла)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1755,14 +1745,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Аapi-ахьча апараметраку</string>
     <string name="reader_translation_e2e_api_settings_summary">Аҭагалара, аиқәыршәара, амодель, иарабанзаалак аиҧшӡара а OCR + аперевод азы</string>
-    <string name="reader_translation_e2e_api_intro_title">Аӷәы-аӷәы API</string>
-    <string name="reader_translation_e2e_api_intro_summary">А OCR аилкаара уҳәа перевод ахьасуп. Аҭыԥантәи OCR амодельқәеи аҩ-даҟьактәи аперевод апроцесси ицәыӡит.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Апалелелтә перевод амодель аҭагалара</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Дарбан даҟьакқәоу палелелла иперевод хасра рылшо. Иҷыдала ибзианы уазхәыц.</string>
     <string name="reader_translation_api_model">Онлаин-перевод амодель</string>
     <string name="reader_translation_api_model_summary">OpenAI зқәшо амодель ахьӡ, ҳә. шь. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Аҷыдаратә хеддерқәа (JSON)</string>
@@ -1902,7 +1885,6 @@
     <string name="config_reset_confirm">Аҭаҵареиқәа раԥхьатәи аҵакқәа рахь аирآхра? Уара ари аҟаҵара ухырԥшӡом.</string>
     <string name="use_two_pages_landscape">Аҩба адаҟьақәа ландшафт аҟны ахархәара (бета)</string>
     <string name="auto_double_foldable">Аҩба-даҟьатәи аавтомат амчреикылҵаҟа</string>
-    <string name="two_page_scroll_sensitivity">Аҩба-даҟьатәи аҩкаара ацәаҳәашьара</string>
     <string name="default_webtoon_zoom_out">Авебтуин ахь аԥхьаҟа аиҵатә аҵәаҳәара</string>
     <string name="webtoon_volume_key_scroll_distance">Аҳаҭырқәырҟәацәа рыла аҩкаара арҿцәара</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Авебтуин аҟны аҳаҭырқәырҟәацәа рыла аҩкаара арҿцәара процентла</string>
@@ -2211,12 +2193,7 @@
     <string name="backup_tg_check">АAPI ахәаԥшра</string>
     <string name="backup_tg_echo">Атест сообщение</string>
     <string name="backup_tg_id_not_set">Ачаҭ ID ыҟам</string>
-    <string name="telegram_chat_id">Telegram чаҭ ID</string>
-    <string name="open_telegram_bot">Абот аҿкаара</string>
-    <string name="send_backups_telegram">Абәкапықәа ашьҭра</string>
     <string name="test_connection">Ахьыӡ атест</string>
-    <string name="telegram_chat_id_summary">Иҭашәҩы чаҭ ID</string>
-    <string name="open_telegram_bot_summary">Иқәыҭышәы Kototoro Backup Bot азы</string>
     <string name="clear_database">Абаза ацқьара</string>
     <string name="clear_database_summary">Иҷыдоу аинформациа аныхра</string>
     <string name="enable_all_sources">Ахыҵырҭақәа зегьы аҿыхра</string>
@@ -2337,7 +2314,6 @@
     <string name="manga_restricted_description">Ари амаnga аҩыра аҟны иҟаӡам</string>
     <string name="no_chapters_in_manga">Ари амаnga аҟны аглаҭқәа ыҟаӡам</string>
     <string name="chapters_load_failed">Аглаҭқәа рыҩнеизҩара ацәырҵит</string>
-    <string name="telegram_integration">Telegram аидҵара</string>
     <string name="webdav_integration">WebDAV аиқәырхара</string>
     <string name="sync_webdav_enable">WebDAV аиқәырхара аҿыхра</string>
     <string name="sync_webdav_enable_summary">Аиқәырхара ахархәара</string>
@@ -2374,7 +2350,6 @@
     <string name="sync_freq_12h">12 сааҭ рыҟны</string>
     <string name="sync_freq_daily">Амҩатә</string>
     <string name="sync_freq_weekly">Збжьынҵатә</string>
-    <string name="send_backups_webdav">Аҭагалара WebDAV аҟны</string>
     <string name="webdav_server_url">WebDAV сервер URL</string>
     <string name="webdav_username">WebDAV аҧхьаҩ</string>
     <string name="webdav_password">WebDAV ажәамаҭәа</string>
@@ -2612,9 +2587,7 @@
     <string name="native_sources">Амилаҭтә аҵысрақәа</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon аҭҵаарақәа</string>
     <string name="mihon_extensions_summary">Mihon аҭҵаара аҵысрақәа рҟныҟәара</string>
-    <string name="aniyomi_extensions">Aniyomi аҭҵаарақәа</string>
     <string name="aniyomi_extensions_summary">Aniyomi аҭҵаара аҵысрақәа рҟныҟәара</string>
     <string name="extensions">APK аҭҵаара</string>
     <string name="extension_management">Аҭҵаарақәа рҟныҟәара</string>
@@ -2652,7 +2625,6 @@
     <string name="update_all_packages">Зегьы рыҿыцра</string>
     <string name="cancel_update_all_packages">Аҿыцра аԥхра</string>
     <string name="import_local_jar">Аҭыԥантәи JAR импорт</string>
-    <string name="local_apk_hot_reload">Аҭыԥантәи APK аҿыцра</string>
     <string name="extension_install_mode_system">Аҿыхра аҭагылазаашьа: система</string>
     <string name="extension_install_mode_local_apk">Аҿыхра аҭагылазаашьа: APK</string>
     <string name="sideload_extension">Аҿыхра</string>
@@ -2857,7 +2829,6 @@
     <string name="welcome_plugins_disclaimer">Ари арепозиториқәа абжьара иҟоу акомуникациақәа рыҟны ирыхьыҵуеит. Kototoro аԥҵаҩцәа уи аҟны акы рымоӡам. Сиашьҭоуп ари схы зхьызҵаз.</string>
     <string name="welcome_plugins_start_btn">Арепозиториқәа реиқәыршәара</string>
     <string name="welcome_plugins_configured">Иаԥҵоуп %1$d ахыҵхырҭақәа: %2$s. Апакетқәа зыӡым — ашьҭа зышьҭа аҭыԥан иалага.</string>
-    <string name="welcome_plugins_configured_none">Ахыҵхырҭа ма арепозитори израԥҵаӡом. Уара ауадақәа раԥҵара уҽазышәа ма аҽаԥшцәа алҵ.</string>
     <string name="welcome_repos_configured_title">Арепозиториқәа иаԥҵоуп</string>
     <string name="welcome_repos_configured_message">Иаԥҵоуп %1$d арепозитори: %2$s.\n\nАшьҭахь ахыҵхырҭа аформатқәа алҵ: JAR / APK / Cloudstream апакетқәа ишаагоуп, Legado / TVBox / LNReader ахыҵхырҭақәа шшазхоуп.\n\nУара ауҩыза гәыбзиараҟны акгьы аҟамзаалакаауеит.</string>
     <string name="welcome_repos_configured_next">Ашьҭахь</string>
@@ -2920,8 +2891,6 @@
     <string name="welcome_repos_selected_count">Иалххеит %1$d / %2$d</string>
     <string name="welcome_mirror_summary">GitHub арепозитори.</string>
     <string name="welcome_status_reading_repos">Арепозиториқәа рыҩызақәа…</string>
-    <string name="welcome_repo_fetch_failed">Аҭахра мамҽхальит</string>
-    <string name="welcome_config_cancelled">Арепозитори анахәеит</string>
     <string name="welcome_languages_summary_more">%1$s ма %2$d</string>
     <string name="welcome_languages_edit">Абызшәақәа алх</string>
     <string name="welcome_languages_dialog_title">Абызшәақәа алх</string>
@@ -3048,7 +3017,6 @@
     <string name="reader_translation_ocr_detector_models_title">Аҧҟарақәа</string>
     <string name="reader_translation_ocr_recognizer_models_title">Аҧҟарақәа</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Аҧҟарақәа</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Аҧҟарақәа</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Аҧҟарақәа</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Аҧҟарақәа</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Аҧҟарақәа</string>
@@ -3492,7 +3460,6 @@
     <string name="reader_settings_group_controls">Controls</string>
     <string name="reader_settings_group_display">Аирбаҭреи аинформациаеи</string>
     <string name="reader_settings_group_performance">Аҿиареи аинтернетқәеи</string>
-    <string name="periodical_backup_group_schedule">Аҭагалара аграфик</string>
     <string name="network_group_proxy_mirrors">Прокси еиԥш азеркалоқәа</string>
     <string name="network_group_security">Ашәарҭадареи афильтрациеи</string>
     <string name="settings_section_reading_interface">Аҧхьара &amp; аинтерфеис</string>
@@ -4152,7 +4119,6 @@
     <string name="remote_translation_consent_data_label">Ишьҭу адырқәа</string>
     <string name="remote_translation_consent_data_ocr_text">Иабазго OCR атекст насгьы асериа атерминологиа</string>
     <string name="remote_translation_consent_data_novel_text">Аглав атекст аабзацқәа насгьы асериа атерминологиа</string>
-    <string name="remote_translation_consent_data_e2e_image">Адаҟьа асахья насгьы асериа атерминологиа</string>
     <string name="remote_translation_consent_remember_note">Шәаԥсҭара ари апроваидер насгьы ахост рзы иаанхоит. Еиҭа аԥсахра анныҟәа ашьҭахь еиҭа шәасҳәа хоит.</string>
     <string name="remote_translation_consent_confirm">Иацҵаны рышьҭ</string>
     <string name="reader_options_scope_note">Аԥсахрақәа иаразнак иааргоит. Аҵара арежим насгьы аглавқәа рпорядок аусумҭа зегьы рзы иаанхоит; еиҭа аопциақәа шәстандарт ҳасаб иаанхоит, абӷьы афильтр ари аусумҭа рзы иаанхгали иауеит.</string>

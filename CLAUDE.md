@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 项目概述
 
 Kototoro 是一个开源的 Android 应用，将漫画、小说和视频整合到一个阅读器中。核心特性包括：
-- 本地 OCR + 机器翻译（ML Kit / PaddleOCR / Onnx 气泡检测 + 翻译 API 目录与 Gemini 端到端）
+- 本地 OCR + 机器翻译（ML Kit / PaddleOCR / Onnx 气泡检测 + 翻译 API 目录）
 - 视频增强与播放（Anime4K / NCNN（RealCUGAN、Real-ESRGAN）超分、DLNA 投屏、弹幕、字幕/音轨）
 - 多平台进度追踪（MAL、Kitsu、AniList、Bangumi 等）
 - 广泛的图源支持：Mihon、Aniyomi、IReader、Legado、TVBox、Cloudstream3、Tsuki 扩展 + 动态解析器

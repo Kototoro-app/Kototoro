@@ -12,7 +12,6 @@ import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.reader.domain.ReaderPageEnhancementController
 import org.skepsun.kototoro.reader.translate.domain.buildReaderContentAddressedRenderedCacheKey
 import org.skepsun.kototoro.reader.translate.domain.buildReaderRenderedCacheKey
@@ -121,7 +120,6 @@ class ChapterTranslationRecipeTest {
             model: String = "gpt-4o-mini",
         ): ChapterTranslationRecipe {
             val settings = mockk<AppSettings>(relaxed = true) {
-                every { readerTranslationPipelineMode } returns ReaderTranslationPipelineMode.TWO_STAGE
                 every { readerTranslationOcrEngine } returns ReaderOcrEngine.MLKIT
                 every { readerTranslationOcrMode } returns ReaderOcrMode.BASIC
                 every { readerTranslationMode } returns mode
@@ -184,8 +182,7 @@ class ChapterTranslationRecipeTest {
     }
 
     @Test
-    fun `chapter and page cache keys agree across pipeline switching E2E backend and ignored settings`() {
-        var pipelineMode = ReaderTranslationPipelineMode.TWO_STAGE
+    fun `chapter and page cache keys agree on which settings they ignore`() {
         var translationMode = ReaderTranslationMode.API_ONLY
         var ocrEngine = ReaderOcrEngine.PADDLE
         var ocrMode = ReaderOcrMode.ADVANCED
@@ -195,15 +192,10 @@ class ChapterTranslationRecipeTest {
         var apiEndpoint = "https://std.example/v1/chat/completions"
         var apiModel = "gpt-4o-mini"
         var apiKey = "super-secret-std-key"
-        var e2ePreset = "GEMINI"
-        var e2eEndpoint = "https://e2e.example/v1beta"
-        var e2eModel = "gemini-2.0-flash"
-        var e2eKey = "super-secret-e2e-key"
         var detModel = "det-v1"
         var recModel = "rec-v1"
 
         val settings = mockk<AppSettings>(relaxed = true) {
-            every { readerTranslationPipelineMode } answers { pipelineMode }
             every { readerTranslationMode } answers { translationMode }
             every { readerTranslationOcrEngine } answers { ocrEngine }
             every { readerTranslationOcrMode } answers { ocrMode }
@@ -213,10 +205,6 @@ class ChapterTranslationRecipeTest {
             every { readerTranslationApiEndpoint } answers { apiEndpoint }
             every { readerTranslationApiModel } answers { apiModel }
             every { readerTranslationApiKey } answers { apiKey }
-            every { readerE2eApiProviderPreset } answers { e2ePreset }
-            every { readerE2eApiEndpoint } answers { e2eEndpoint }
-            every { readerE2eApiModel } answers { e2eModel }
-            every { readerE2eApiKey } answers { e2eKey }
             every { readerTranslationPaddleDetModelId } answers { detModel }
             every { readerTranslationPaddleOfficialModelId } answers { recModel }
             every { readerTranslationRenderStyle } returns "COMPACT_OVERLAY"
@@ -259,60 +247,38 @@ class ChapterTranslationRecipeTest {
             work = controller.currentWorkSignature(),
         )
 
-        val twoStageBase = snapshot()
-        assertFalse(twoStageBase.work.contains(apiKey))
-        assertFalse(twoStageBase.work.contains(e2eKey))
+        val base = snapshot()
+        assertFalse(base.work.contains(apiKey))
 
-        // Unrelated E2E fields and API keys must not change TWO_STAGE keys.
-        e2eEndpoint = "https://e2e-ignored.example/v1beta"
-        e2eModel = "gemini-2.5-pro"
-        e2eKey = "changed-e2e-key"
+        // API keys and the unused offline model must not change any key.
         apiKey = "changed-std-key"
         onnxModel = "hy_mt_v1_0_0_beta" // unused in API_ONLY
-        assertEquals(twoStageBase, snapshot())
+        assertEquals(base, snapshot())
 
-        // Switching to END_TO_END_API changes all keys and uses E2E backend only.
-        pipelineMode = ReaderTranslationPipelineMode.END_TO_END_API
-        val e2eBase = snapshot()
-        assertNotEquals(twoStageBase.chapter, e2eBase.chapter)
-        assertNotEquals(twoStageBase.renderedV2, e2eBase.renderedV2)
-        assertNotEquals(twoStageBase.renderedV1, e2eBase.renderedV1)
-        assertNotEquals(twoStageBase.text, e2eBase.text)
-        assertNotEquals(twoStageBase.work, e2eBase.work)
-        assertTrue(settings.resolveChapterTranslationKey("ja", "zh").engineLabel.startsWith("E2E"))
-        assertFalse(e2eBase.work.contains(e2eKey))
-
-        // Standard backend, OCR, and API keys must not change END_TO_END_API keys.
-        translationMode = ReaderTranslationMode.LOCAL_ONLY
-        onnxModel = "other_onnx"
-        apiPreset = "GEMINI"
-        apiEndpoint = "https://std-other.example/v1"
-        apiModel = "other-model"
-        apiKey = "std-secret-2"
-        e2eKey = "e2e-secret-2"
+        // The settings that do produce the pixels must invalidate every key.
         ocrEngine = ReaderOcrEngine.MLKIT
-        ocrMode = ReaderOcrMode.BASIC
-        ocrQuality = ReaderOcrQuality.DETAILED
-        detModel = "det-v2"
-        recModel = "rec-v2"
-        assertEquals(e2eBase, snapshot())
+        val otherOcr = snapshot()
+        assertNotEquals(base.chapter, otherOcr.chapter)
+        assertNotEquals(base.renderedV2, otherOcr.renderedV2)
+        assertNotEquals(base.renderedV1, otherOcr.renderedV1)
+        assertNotEquals(base.work, otherOcr.work)
 
-        // Changing actual E2E endpoint/model/preset must invalidate all keys.
-        e2eEndpoint = "https://e2e-updated.example/v1beta"
-        val afterE2eEndpoint = snapshot()
-        assertNotEquals(e2eBase.chapter, afterE2eEndpoint.chapter)
-        assertNotEquals(e2eBase.renderedV2, afterE2eEndpoint.renderedV2)
-        assertNotEquals(e2eBase.renderedV1, afterE2eEndpoint.renderedV1)
-        assertNotEquals(e2eBase.text, afterE2eEndpoint.text)
-        assertNotEquals(e2eBase.work, afterE2eEndpoint.work)
+        apiModel = "other-model"
+        val otherModel = snapshot()
+        assertNotEquals(otherOcr.chapter, otherModel.chapter)
+        assertNotEquals(otherOcr.renderedV2, otherModel.renderedV2)
+        assertNotEquals(otherOcr.renderedV1, otherModel.renderedV1)
+        assertNotEquals(otherOcr.text, otherModel.text)
+        assertNotEquals(otherOcr.work, otherModel.work)
+    }
 
-        e2eModel = "gemini-2.5-flash"
-        val afterE2eModel = snapshot()
-        assertNotEquals(afterE2eEndpoint.chapter, afterE2eModel.chapter)
-        assertNotEquals(afterE2eEndpoint.renderedV2, afterE2eModel.renderedV2)
-        assertNotEquals(afterE2eEndpoint.renderedV1, afterE2eModel.renderedV1)
-        assertNotEquals(afterE2eEndpoint.text, afterE2eModel.text)
-        assertNotEquals(afterE2eEndpoint.work, afterE2eModel.work)
+    @Test
+    fun `fingerprint stays the one stored for finished translations`() {
+        // Stored per chapter: a different value marks every translation made so far as stale.
+        assertEquals(
+            "812216fcc71786bc",
+            recipe().copy(translationMode = "API_ONLY", pipelineMode = TWO_STAGE_PIPELINE_ID).fingerprint(),
+        )
     }
 
     private fun recipe(

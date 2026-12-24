@@ -374,9 +374,6 @@
 			</intent-filter>
 
 		</activity>
-		<activity
-			android:name="org.skepsun.kototoro.settings.sources.catalog.SourcesCatalogActivity"
-			android:label="@string/sources_catalog" />
 
         <activity
             android:name="org.skepsun.kototoro.video.ui.VideoPlayerActivity"
@@ -508,10 +505,6 @@
 			android:name="org.skepsun.kototoro.backups.ui.periodical.PeriodicalBackupService"
 			android:foregroundServiceType="dataSync"
 			android:label="@string/periodic_backups" />
-		<service
-			android:name="org.skepsun.kototoro.backups.ui.webdav.WebDavAutoRestoreService"
-			android:foregroundServiceType="dataSync"
-			android:label="@string/webdav_auto_restore" />
 		<service
 			android:name="org.skepsun.kototoro.alternatives.ui.AutoFixService"
 			android:foregroundServiceType="dataSync"

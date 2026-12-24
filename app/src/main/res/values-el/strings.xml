@@ -252,11 +252,7 @@
     <string name="content_type_hentai">Hentai</string>
     <string name="content_type_other">Άλλα</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
-    <string name="sources_catalog">Κατάλογος πηγών</string>
     <string name="source_enabled">Η πηγή ενεργοποιήθηκε</string>
-    <string name="no_manga_sources_catalog_text">Δεν υπάρχουν διαθέσιμες πηγές σε αυτό το τμήμα, ή πιθανώς όλες έχουν προστεθεί. 
-\nΜείνετε σε επαφή</string>
-    <string name="no_manga_sources_found">Η αναζήτηση σας δεν επέφερε διαθέσιμα manga</string>
     <string name="invalid_port_number">Μη έγκυρος αριθμός θύρας</string>
     <string name="user_agent">Επικεφαλίδα UserAgent</string>
     <string name="history_cleared">Το ιστορικό καθαρίστηκε</string>
@@ -811,7 +807,6 @@
     <string name="welcome_ready_summary">Η ρύθμιση ολοκληρώθηκε. Το Kototoro θα ενεργοποιήσει πηγές που ταιριάζουν στις επιλεγμένες γλώσσες και μορφές σας. Μπορείτε να εκτελέσετε ξανά αυτόν τον οδηγό από τις Ρυθμίσεις &gt; Πηγές &gt; Οδηγός.</string>
     <string name="welcome_jar_install_success">Kototoro: Επιτυχής λήψη και προσάρτηση %1$d νεότερων μηχανών ανάλυσης από το cloud!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Η επαλήθευση cloud ολοκληρώθηκε, οι τοπικοί αναλυτές είναι ενημερωμένοι! (Φορτώθηκαν %1$d πηγές συνολικά)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Η φόρτωση δικτύου αναλυτών απέτυχε (%1$s), δοκιμάστε ξανά ή μεταβείτε στις ρυθμίσεις για αλλαγή διακομιστή μεσολάβησης</string>
     <string name="home_placeholder_title">Πίνακας ανάγνωσης</string>
     <string name="home_placeholder_subtitle">Δείτε την πρόσφατη ανάγνωση, τις ενημερώσεις, τη βιβλιοθήκη, το συγχρονισμό και τις πηγές σας σε ένα μέρος.</string>
     <string name="home_hero_local_subtitle">Συνεχίστε από εκεί που σταματήσατε ή επιστρέψατε σε ό,τι ανοίξατε πρόσφατα.</string>
@@ -1480,7 +1475,6 @@
     <string name="video_decoder_hardware_only">Μόνο υλικό</string>
     <string name="video_decoder_hardware_preferred">Προτίμηση υλικού (προτείνεται)</string>
     <string name="video_decoder_software_preferred">Προτίμηση λογισμικού</string>
-    <string name="video_renderer_mode">Σύστημα απόδοσης βίντεο</string>
     <string name="video_renderer_auto">Αυτόματο (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1607,7 +1601,6 @@
     <string name="reader_translation_ocr_engine_paddle">Τοπικό μοντέλο OCR</string>
     <string name="reader_translation_paddle_model_path">Κατάλογος τοπικού μοντέλου OCR</string>
     <string name="reader_translation_paddle_model_path_summary">Χρησιμοποιήστε το όταν τα αρχεία μοντέλου υπάρχουν ήδη τοπικά, π.χ. /sdcard/... ή διαδρομή assets όπως models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Εμφάνιση μόνο μοντέλων OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Φιλτράρισμα επίσημης λίστας μόνο σε μοντέλα OCR (προτείνεται)</string>
     <string name="reader_translation_paddle_official_model_id">Επίσημη λίστα μοντέλων αναγνώρισης</string>
     <string name="reader_translation_paddle_official_model_id_summary">Επιλέξτε από την επίσημη λίστα μοντέλων για αυτόματη συμπλήρωση URL και έκδοσης</string>
@@ -1629,7 +1622,6 @@
     <string name="reader_translation_paddle_cls_model_version">Έκδοση μοντέλου ταξινόμησης προσανατολισμού</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 μοντέλου ταξινόμησης προσανατολισμού</string>
     <string name="reader_translation_paddle_model_components_summary">Το τοπικό OCR συνήθως απαιτεί μοντέλα εντοπισμού και αναγνώρισης, με προαιρετικό ταξινομητή προσανατολισμού. Αν συμπληρωθούν αυτά τα πεδία, υπερισχύουν του παραπάνω URL πακέτου.</string>
-    <string name="reader_translation_paddle_download_now">Λήψη τοπικών μοντέλων OCR τώρα</string>
     <string name="reader_translation_paddle_download_now_summary">Πατήστε για λήψη και προετοιμασία των αρχείων μοντέλου για τοπικό εντοπισμό και αναγνώριση κειμένου</string>
     <string name="reader_translation_paddle_download_starting">Έναρξη λήψης…</string>
     <string name="reader_translation_paddle_download_progress_percent">Λήψη… %1$d%%</string>
@@ -1639,7 +1631,6 @@
     <string name="reader_translation_paddle_download_missing">Επιλέξτε πρώτα μοντέλο και URL/έκδοση</string>
     <string name="reader_translation_paddle_download_success">Τα τοπικά μοντέλα OCR μεταφορτώθηκαν</string>
     <string name="reader_translation_paddle_download_failed_toast">Αποτυχία λήψης τοπικού μοντέλου OCR</string>
-    <string name="reader_translation_rec_download_now">Λήψη μοντέλου αναγνώρισης τώρα</string>
     <string name="reader_translation_rec_download_now_summary">Πατήστε για λήψη του επιλεγμένου μοντέλου αναγνώρισης για μετάφραση manga εκτός σύνδεσης</string>
     <string name="reader_translation_rec_download_starting">Έναρξη λήψης μοντέλου αναγνώρισης…</string>
     <string name="reader_translation_rec_download_progress_percent">Λήψη… %1$d%%</string>
@@ -1703,7 +1694,6 @@
     <string name="tts_settings_title">Ρυθμίσεις TTS</string>
     <string name="tts_settings_summary">Διαμόρφωση μηχανών TTS, φωνών και εισαγόμενων πηγών ιστού</string>
     <string name="tts_section_voice_subtitle">Φωνή και υπότιτλοι (TTS)</string>
-    <string name="tts_enable">Ενεργοποίηση συστήματος TTS</string>
     <string name="tts_engine_type">Τύπος μηχανής TTS</string>
     <string name="tts_speed">Ταχύτητα ομιλίας</string>
     <string name="tts_pitch">Τόνος ομιλίας</string>
@@ -1780,7 +1770,6 @@
     <string name="reader_translation_api_key">Κλειδί API μετάφρασης</string>
     <string name="reader_translation_api_key_summary">Προαιρετικό, υποστηρίζει κεφαλίδες Authorization και X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Προεπιλογή παρόχου LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Αυτόματη συμπλήρωση τελικού σημείου και προεπιλεγμένου μοντέλου για κοινούς παρόχους συμβατούς με OpenAI</string>
     <string name="reader_translation_api_provider_custom">Προσαρμοσμένο</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1792,14 +1781,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Ρυθμίσεις API End-to-End</string>
     <string name="reader_translation_e2e_api_settings_summary">Διαμόρφωση τελικού σημείου, κλειδιού, μοντέλου και ταυτόχρονης εκτέλεσης για πολυτροπικό OCR + μετάφραση</string>
-    <string name="reader_translation_e2e_api_intro_title">API End-to-End</string>
-    <string name="reader_translation_e2e_api_intro_summary">Εκτελεί κατανόηση OCR και μετάφραση σε ένα ενιαίο πολυτροπικό αίτημα. Τα τοπικά μοντέλα OCR και η αγωγή μετάφρασης δύο σταδίων παρακάμπτονται.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Παράλληλη εκτέλεση API μετάφρασης</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Πόσες σελίδες μπορούν να μεταφραστούν παράλληλα. Αυξήστε το προσεκτικά για αποφυγή ορίων ρυθμού.</string>
     <string name="reader_translation_api_model">Μοντέλο διαδικτυακής μετάφρασης</string>
     <string name="reader_translation_api_model_summary">Όνομα μοντέλου για συνομιλία συμβατή με OpenAI, π.χ. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Προσαρμοσμένες κεφαλίδες (JSON)</string>
@@ -1909,7 +1891,6 @@
     <string name="config_reset_confirm">Επαναφορά ρυθμίσεων στις προεπιλογές; Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.</string>
     <string name="use_two_pages_landscape">Διάταξη δύο σελίδων σε οριζόντιο προσανατολισμό (beta)</string>
     <string name="auto_double_foldable">Αυτόματο διπλής σελίδας σε αναδιπλούμενα</string>
-    <string name="two_page_scroll_sensitivity">Ευαισθησία κύλισης διπλής σελίδας</string>
     <string name="default_webtoon_zoom_out">Προεπιλεγμένη σμίκρυνση webtoon</string>
     <string name="webtoon_volume_key_scroll_distance">Απόσταση κύλισης με πλήκτρα έντασης</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Ποσοστό της προβολής που κυλίεται με κάθε πάτημα πλήκτρου έντασης σε λειτουργία webtoon</string>
@@ -2218,12 +2199,7 @@
     <string name="backup_tg_check">Έλεγχος λειτουργίας API</string>
     <string name="backup_tg_echo">Μήνυμα δοκιμής</string>
     <string name="backup_tg_id_not_set">Το ID chat δεν έχει οριστεί</string>
-    <string name="telegram_chat_id">ID συνομιλίας Telegram</string>
-    <string name="open_telegram_bot">Άνοιγμα bot Telegram</string>
-    <string name="send_backups_telegram">Αποστολή αντιγράφων στο Telegram</string>
     <string name="test_connection">Δοκιμή σύνδεσης</string>
-    <string name="telegram_chat_id_summary">Εισαγάγετε το ID συνομιλίας για την αποστολή αντιγράφων</string>
-    <string name="open_telegram_bot_summary">Πατήστε για άνοιγμα συνομιλίας με το Kototoro Backup Bot</string>
     <string name="clear_database">Εκκαθάριση βάσης</string>
     <string name="clear_database_summary">Διαγραφή πληροφοριών για manga που δεν χρησιμοποιούνται</string>
     <string name="enable_all_sources">Ενεργοποίηση όλων των πηγών</string>
@@ -2344,7 +2320,6 @@
     <string name="manga_restricted_description">Αυτό το manga δεν είναι διαθέσιμο για ανάγνωση από αυτήν την πηγή. Δοκιμάστε να το αναζητήσετε σε άλλες πηγές ή να το ανοίξετε σε πρόγραμμα περιήγησης για περισσότερες πληροφορίες</string>
     <string name="no_chapters_in_manga">Αυτό το manga δεν περιέχει κεφάλαια</string>
     <string name="chapters_load_failed">Αποτυχία φόρτωσης λίστας κεφαλαίων</string>
-    <string name="telegram_integration">Ενοποίηση Telegram</string>
     <string name="webdav_integration">Αντίγραφο WebDAV</string>
     <string name="sync_webdav_enable">Ενεργοποίηση αντιγράφου WebDAV</string>
     <string name="sync_webdav_enable_summary">Μεταφόρτωση και επαναφορά πλήρων πακέτων αντιγράφων ασφαλείας χειροκίνητα ή κατά την ημερήσια εργασία.</string>
@@ -2381,7 +2356,6 @@
     <string name="sync_freq_12h">Κάθε 12 ώρες</string>
     <string name="sync_freq_daily">Καθημερινά</string>
     <string name="sync_freq_weekly">Εβδομαδιαία</string>
-    <string name="send_backups_webdav">Μεταφόρτωση αντιγράφων στο WebDAV</string>
     <string name="webdav_server_url">URL διακομιστή WebDAV</string>
     <string name="webdav_username">Όνομα χρήστη WebDAV</string>
     <string name="webdav_password">Κωδικός πρόσβασης WebDAV</string>
@@ -2619,9 +2593,7 @@
     <string name="native_sources">Εγγενείς πηγές</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Επεκτάσεις Mihon</string>
     <string name="mihon_extensions_summary">Διαχείριση πηγών επέκτασης Mihon</string>
-    <string name="aniyomi_extensions">Επεκτάσεις Aniyomi</string>
     <string name="aniyomi_extensions_summary">Διαχείριση πηγών επέκτασης Aniyomi</string>
     <string name="extensions">Επέκταση APK</string>
     <string name="extension_management">Διαχείριση επεκτάσεων</string>
@@ -2659,7 +2631,6 @@
     <string name="update_all_packages">Ενημέρωση όλων</string>
     <string name="cancel_update_all_packages">Ακύρωση ενημέρωσης όλων</string>
     <string name="import_local_jar">Εισαγωγή τοπικού JAR</string>
-    <string name="local_apk_hot_reload">Άμεση ανανέωση τοπικού APK</string>
     <string name="extension_install_mode_system">Λειτουργία εγκατάστασης: σύστημα</string>
     <string name="extension_install_mode_local_apk">Λειτουργία εγκατάστασης: τοπικό APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2864,7 +2835,6 @@
     <string name="welcome_plugins_disclaimer">Αυτά τα αποθετήρια επεκτάσεων συντηρούνται από ανεξάρτητες διαδικτυακές κοινότητες. Οι προγραμματιστές του Kototoro δεν έχουν καμία σχέση, έλεγχο ή συνεργασία με αυτά τα αποθετήρια τρίτων. Αναγνωρίζω ότι διαμορφώνω αυτές τις πηγές με δική μου ευθύνη.</string>
     <string name="welcome_plugins_start_btn">Διαμόρφωση αποθετηρίων</string>
     <string name="welcome_plugins_configured">Διαμορφώθηκαν %1$d νέοι τύποι πηγών/αποθετηρίων: %2$s. Τα πακέτα δεν έχουν ληφθεί ακόμα — εγκαταστήστε τα αντίστοιχα στο επόμενο βήμα.</string>
-    <string name="welcome_plugins_configured_none">Δεν ήταν δυνατή η διαμόρφωση πηγής ή αποθετηρίου. Ελέγξτε το δίκτυό σας ή επιλέξτε άλλα αποθετήρια και δοκιμάστε ξανά.</string>
     <string name="welcome_repos_configured_title">Τα αποθετήρια ρυθμίστηκαν</string>
     <string name="welcome_repos_configured_message">Διαμορφώθηκαν %1$d τύποι αποθετηρίων: %2$s.\n\nΣτη συνέχεια, επιλέξτε ποιους τύπους πηγών θα εγκαταστήσετε μαζικά: τα πακέτα JAR / APK / Cloudstream μεταφορτώνονται και εγκαθίστανται, και οι πηγές Legado / TVBox / LNReader εισάγονται αυτόματα.\n\nΜπορείτε επίσης να παραλείψετε την εγκατάσταση και να τα κάνετε όλα αργότερα στη Διαχείριση Επεκτάσεων.</string>
     <string name="welcome_repos_configured_next">Επόμενο</string>
@@ -2927,8 +2897,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d επιλεγμένα</string>
     <string name="welcome_mirror_summary">Εφαρμόζεται στο αποθετήριο GitHub και στους σύνδεσμους λήψης.</string>
     <string name="welcome_status_reading_repos">Διαμόρφωση αποθετηρίων…</string>
-    <string name="welcome_repo_fetch_failed">Η λήψη απέτυχε</string>
-    <string name="welcome_config_cancelled">Η διαμόρφωση αποθετηρίου ακυρώθηκε</string>
     <string name="welcome_languages_summary_more">%1$s και %2$d ακόμη</string>
     <string name="welcome_languages_edit">Επιλογή γλωσσών</string>
     <string name="welcome_languages_dialog_title">Επιλογή γλωσσών</string>
@@ -3055,7 +3023,6 @@
     <string name="reader_translation_ocr_detector_models_title">Μοντέλα εντοπισμού κειμένου</string>
     <string name="reader_translation_ocr_recognizer_models_title">Μοντέλα αναγνώρισης κειμένου</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Μοντέλο αναγνώρισης κειμένου</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Στρατηγική ροής OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Κείμενο σελίδας πρώτα</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Εντοπιστής συνωστισμού πρώτα</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Υβριδικό</string>
@@ -3495,7 +3462,6 @@
     <string name="reader_settings_group_controls">Χειρισμός</string>
     <string name="reader_settings_group_display">Εμφάνιση και πληροφορίες</string>
     <string name="reader_settings_group_performance">Απόδοση και δίκτυο</string>
-    <string name="periodical_backup_group_schedule">Πρόγραμμα αντιγρ.</string>
     <string name="network_group_proxy_mirrors">Proxy &amp; mirrors</string>
     <string name="network_group_security">Ασφάλεια και φιλτράρισμα</string>
     <string name="settings_section_reading_interface">Ανάγνωση και διεπαφή</string>
@@ -4341,7 +4307,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">Επαναμετάφραση συννεφακιού</string>
     <string name="remote_translation_consent_confirm">Συνέχεια και αποστολή</string>
-    <string name="remote_translation_consent_data_e2e_image">Εικόνα ολόκληρης σελίδας και όροι γλωσσαριού ανά σειρά</string>
     <string name="remote_translation_consent_data_label">Δεδομένα που αποστέλλονται</string>
     <string name="remote_translation_consent_data_novel_text">Παράγραφοι κειμένου κεφαλαίου και όροι γλωσσαριού ανά σειρά</string>
     <string name="remote_translation_consent_data_ocr_text">Κείμενο αναγνωρισμένο από OCR και όροι γλωσσαριού ανά σειρά</string>

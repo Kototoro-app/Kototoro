@@ -483,20 +483,16 @@
     <string name="backups_output_directory">Output na directory ng mga backup</string>
     <string name="last_successful_backup">Huling matagumpay na pag-backup: %s</string>
     <string name="speed_value">x%.1f</string>
-    <string name="sources_catalog">Katalugo ng mga source</string>
     <string name="content_type_manga">Manga</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="content_type_hentai">Hentai</string>
     <string name="content_type_comics">Mga Comic</string>
     <string name="catalog">Katalogo</string>
     <string name="manage_sources">Pamahalaan ang mga source</string>
-    <string name="no_manga_sources_found">Walang available na manga source na nahanap base sa iyong query</string>
     <string name="lock_screen_rotation">Rotation ng lock screen</string>
     <string name="manual">Manu-mano</string>
     <string name="source_enabled">Napaganang source</string>
     <string name="disable_nsfw_summary">Huwag paganahin ang mga NSFW source at itago ang mga adult manga</string>
-    <string name="no_manga_sources_catalog_text">Walang mga sources na maaring gamitin sa seksyong ito, o maaring na-add na lahat.
-\nManatiling nakatutok para sa iba pang mga source</string>
     <string name="available_d">Available: %1$d</string>
     <string name="content_type_other">Iba pa</string>
     <string name="error_multiple_states_not_supported">Ang pag-filter ayon sa maraming estado ay hindi sinusuportahan ng manga source na ito</string>
@@ -759,15 +755,10 @@
     <string name="backup_tg_check">I-check kung ang API ay gumagana</string>
     <string name="backup_tg_echo">Mensaheng Pinasusubok</string>
     <string name="backup_tg_id_not_set">Ang chat ID ay hindi nakatakda</string>
-    <string name="telegram_chat_id">Ang telegram chat ID</string>
-    <string name="open_telegram_bot">Buksan ang bot sa telegram</string>
     <string name="clear_database">Linisin ang database</string>
     <string name="clear_database_summary">Tanggalin ang impormasyon tungkol sa manga na hindi ginamit</string>
-    <string name="send_backups_telegram">Magpadala ng mga backup sa Telegram</string>
     <string name="test_connection">I-test ang koneksyon</string>
-    <string name="open_telegram_bot_summary">Pindutin para buksan ang pinag-usapan gamit ang Kototoro Backup Bot</string>
     <string name="translation">Pagsasalin</string>
-    <string name="telegram_chat_id_summary">Ilagay ang chat ID kung saan dapat ipadala ang mga backup</string>
     <string name="rating">Kaurian</string>
     <string name="source">Pinagmulan</string>
     <string name="enable_all_sources_summary">Lahat ng available na manga source ay permanenteng papaganahin</string>
@@ -1135,7 +1126,6 @@
     <string name="welcome_ready_summary">Tapos na ang setup. Paganahin ng Kototoro ang sources na tugma sa iyong wika at format. Pwedeng ulitin ito sa Settings &gt; Content sources &gt; Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: Matagumpay na nakuha at na-mount ang %1$d pinakabagong parser engine mula sa cloud network!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Tapos na ang pag-verify sa cloud, huling-huli sa ngayon ang mga lokal na parser! (Nag-load ng %1$d na source sa kabuuan)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Nabigo ang pag-load ng parser network (%1$s), pakisubukang muli o pumunta sa mga setting para magpalit ng proxy mirror</string>
     <string name="home_placeholder_title">Dashboard sa pagbasa</string>
     <string name="home_placeholder_subtitle">Tingnan ang iyong kamakailang pagbasa, mga update, library, sync, and mga source sa isang lugar.</string>
     <string name="home_hero_local_subtitle">Ituloy kung saan ka tumigil, o bumalik sa iyong kamakailang binuksan.</string>
@@ -1796,7 +1786,6 @@
     <string name="video_decoder_hardware_only">Hardware lang</string>
     <string name="video_decoder_hardware_preferred">Mas gusto ang hardware (inirerekomenda)</string>
     <string name="video_decoder_software_preferred">Mas gusto ang software</string>
-    <string name="video_renderer_mode">Video renderer</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1923,7 +1912,6 @@
     <string name="reader_translation_ocr_engine_paddle">Local model OCR</string>
     <string name="reader_translation_paddle_model_path">Direktoryo ng local OCR model</string>
     <string name="reader_translation_paddle_model_path_summary">Gamitin ito kapag may mga file na sa local, halimbawa ay /sdcard/... o landas ng assets tulad ng models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Ipakita lamang ang mga OCR model</string>
     <string name="reader_translation_paddle_ocr_only_summary">I-filter ang opisyal na listahan sa mga OCR-focused model lang (inirerekomenda)</string>
     <string name="reader_translation_paddle_official_model_id">Opisyal na listahan ng recognition model</string>
     <string name="reader_translation_paddle_official_model_id_summary">Pumili mula sa opisyal na listahan para awtomatikong punan ang download URL atbersyon</string>
@@ -1945,7 +1933,6 @@
     <string name="reader_translation_paddle_cls_model_version">Bersyon ng orientation classifier model</string>
     <string name="reader_translation_paddle_cls_model_sha256">Modelo ng classifier ng oryentasyon SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Kadalasan ay nangangailangan ang local OCR ng mga detection at recognition model, kasama ang opsyonal na orientation classifier. Kung napunan ang mga field na ito, papalitan nila ang iisang package URL sa taas.</string>
-    <string name="reader_translation_paddle_download_now">I-download ang mga local OCR model ngayon</string>
     <string name="reader_translation_paddle_download_now_summary">I-tap para i-download at ihanda ang mga file ng model na kailangan para sa local na pagtukoy at pagkilala ng text</string>
     <string name="reader_translation_paddle_download_starting">Sinisimulan ang pag-download…</string>
     <string name="reader_translation_paddle_download_progress_percent">Nasa pag-download… %1$d%%</string>
@@ -1955,7 +1942,6 @@
     <string name="reader_translation_paddle_download_missing">Pumili muna ng model at URL/bersyon</string>
     <string name="reader_translation_paddle_download_success">Na-download na ang mga local OCR model</string>
     <string name="reader_translation_paddle_download_failed_toast">Nabigo ang pag-download ng local OCR model</string>
-    <string name="reader_translation_rec_download_now">I-download ang recognition model ngayon</string>
     <string name="reader_translation_rec_download_now_summary">I-tap para i-download ang napiling recognition model para sa offline na pagsasalin ng manga</string>
     <string name="reader_translation_rec_download_starting">Sinisimulan ang pag-download ng recognition model…</string>
     <string name="reader_translation_rec_download_progress_percent">Nasa pag-download… %1$d%%</string>
@@ -2019,7 +2005,6 @@
     <string name="tts_settings_title">Mga Setting ng TTS</string>
     <string name="tts_settings_summary">I-configure ang mga TTS engine, boses, at naka-import na pinagmulan</string>
     <string name="tts_section_voice_subtitle">Boses at subtitle (TTS)</string>
-    <string name="tts_enable">Paganahin ang TTS system</string>
     <string name="tts_engine_type">Uri ng TTS engine</string>
     <string name="tts_speed">Bilis ng pananalita</string>
     <string name="tts_pitch">Taas ng boses</string>
@@ -2096,7 +2081,6 @@
     <string name="reader_translation_api_key">API key ng pagsasalin</string>
     <string name="reader_translation_api_key_summary">Opsyonal, sumusuporta sa mga header ng Authorization at X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Preset ng LLM provider</string>
-    <string name="reader_translation_api_provider_preset_summary">Auto-fill endpoint at default na modelo para sa mga karaniwang OpenAI-compatible provider</string>
     <string name="reader_translation_api_provider_custom">Custom (mano-mano)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2108,14 +2092,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Mga Setting ng End-to-End API</string>
     <string name="reader_translation_e2e_api_settings_summary">I-configure ang endpoint, key, modelo, at concurrency para sa multimodal OCR + pagsasalin</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Nagpapatakbo ng OCR understanding at pagsasalin sa isang multimodal request. Ang mga lokal na modelo ng OCR at ang dalawang yugtong pipeline ng pagsasalin ay nilaktawan.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Sabay-sabay na pagsasalin ng API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Ilang pahina ang maaaring isalin nang sabay-sabay. Taasan nang may pag-iingat upang maiwasan ang mga limitasyon sa rate.</string>
     <string name="reader_translation_api_model">Modelo ng online na pagsasalin</string>
     <string name="reader_translation_api_model_summary">Pangalan ng modelo para sa OpenAI-compatible chat/completions, hal. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Mga Custom na Header (JSON)</string>
@@ -2203,7 +2180,6 @@
     <string name="reader_translation_bubble_yolo_url">Custom URL ng YOLO model</string>
     <string name="reader_translation_bubble_yolo_url_summary">Custom na link ng pag-download para sa bubble detector ONNX model</string>
     <string name="auto_double_foldable">Auto Dalawang Pahina sa Foldable</string>
-    <string name="two_page_scroll_sensitivity">Sensitibidad sa Dalawang Pahinang Scroll</string>
     <string name="webtoon_volume_key_scroll_distance">Distansya ng pag-scroll ng volume key</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Porsyento ng viewport na naka-scroll sa bawat pindot ng volume key sa webtoon mode</string>
     <string name="pref_nav_labels_always_visible">Laging ipakita ang mga label ng nabigasyon</string>
@@ -2347,7 +2323,6 @@
     <string name="reader_autoscroll">Autoscrool</string>
     <string name="reader_autoscroll_fab">Ipakita ang floating button</string>
     <string name="reader_autoscroll_pause_on_ui">I-pause kapag nakikita ang mga kontrol</string>
-    <string name="telegram_integration">Entegrasyon sa Telegram</string>
     <string name="webdav_integration">Backup sa WebDAV</string>
     <string name="sync_webdav_enable">Paganahin ang WebDAV backup</string>
     <string name="sync_webdav_enable_summary">Mag-upload at mag-restore ng mga buong pakete ng backup nang manu-mano o sa pang-araw-araw na gawain ng backup.</string>
@@ -2384,7 +2359,6 @@
     <string name="sync_freq_12h">Tuwing 12 oras</string>
     <string name="sync_freq_daily">Araw-araw</string>
     <string name="sync_freq_weekly">Lingguhan</string>
-    <string name="send_backups_webdav">I-upload ang mga backup sa WebDAV</string>
     <string name="webdav_server_url">URL ng WebDAV server</string>
     <string name="webdav_username">Username sa WebDAV</string>
     <string name="webdav_password">Password sa WebDAV</string>
@@ -2622,9 +2596,7 @@
     <string name="native_sources">Mga Native Source</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mga Mihon Extension</string>
     <string name="mihon_extensions_summary">Pamahalaan ang mga extension source ng Mihon</string>
-    <string name="aniyomi_extensions">Mga Aniyomi Extension</string>
     <string name="aniyomi_extensions_summary">Pamahalaan ang mga extension source ng Aniyomi</string>
     <string name="extensions">Extension ng APK</string>
     <string name="extension_management">Pamamahala ng extension</string>
@@ -2662,7 +2634,6 @@
     <string name="update_all_packages">I-update lahat</string>
     <string name="cancel_update_all_packages">Kanselahin ang pag-update sa lahat</string>
     <string name="import_local_jar">Mag-import ng lokal na JAR</string>
-    <string name="local_apk_hot_reload">Lokal na APK hot reload</string>
     <string name="extension_install_mode_system">Mode ng pag-install: sistema</string>
     <string name="extension_install_mode_local_apk">Mode ng pag-install: lokal na APK</string>
     <string name="sideload_extension">I-sideload</string>
@@ -2867,7 +2838,6 @@
     <string name="welcome_plugins_disclaimer">Ang mga repositoryong ito ng extension ay pinapanatili ng mga independiyenteng online na komunidad. Walang kaugnayan, kontrol, o asosasyon ang mga developer ng Kototoro sa mga third-party na repositoryong ito. Kinikilala ko na isinasaayos ko ang mga pinagmulang ito sa sarili kong panganib.</string>
     <string name="welcome_plugins_start_btn">I-configure ang mga repositoryo</string>
     <string name="welcome_plugins_configured">Na-configure ang %1$d bagong uri ng pinagmulan/repositoryo: %2$s. Hindi pa na-download ang mga pakete — i-install ang mga tumutugma sa susunod na hakbang.</string>
-    <string name="welcome_plugins_configured_none">Walang na-configure na pinagmulan o repositoryo. Suriin ang iyong network o pumili ng ibang repositoryo at subukang muli.</string>
     <string name="welcome_repos_configured_title">Na-configure ang mga repositoryo</string>
     <string name="welcome_repos_configured_message">Na-configure ang %1$d uri ng repositoryo: %2$s.\n\nSusunod, pumili kung aling mga uri ng pinagmulan ang i-batch-install: ang mga pakete ng JAR / APK / Cloudstream ay dina-download at ini-install, at ang mga pinagmulan ng Legado / TVBox / LNReader ay awtomatikong ina-import.\n\nMaaari mo ring laktawan ang pag-install at gawin ang lahat mamaya sa Pamamahala ng Extension.</string>
     <string name="welcome_repos_configured_next">Susunod</string>
@@ -2930,8 +2900,6 @@
     <string name="welcome_repos_selected_count">Napili ang %1$d / %2$d</string>
     <string name="welcome_mirror_summary">Inilapat sa repository ng GitHub at mga link sa pag-download.</string>
     <string name="welcome_status_reading_repos">Naka-configure ang mga repository…</string>
-    <string name="welcome_repo_fetch_failed">Nabigo ang pag-fetch</string>
-    <string name="welcome_config_cancelled">Kanselado ang pag-configure ng repository</string>
     <string name="welcome_languages_summary_more">%1$s at iba pang %2$d</string>
     <string name="welcome_languages_edit">Pumili ng mga wika</string>
     <string name="welcome_languages_dialog_title">Pumili ng mga wika</string>
@@ -3059,7 +3027,6 @@
     <string name="reader_translation_ocr_detector_models_title">Mga Model ng Pag-detect ng Teksto</string>
     <string name="reader_translation_ocr_recognizer_models_title">Mga Model ng Pagkilala ng Teksto</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Model ng pagkilala ng teksto</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Estratehiya ng OCR pipeline</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Una ang Teksto ng Pahina</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Una ang Bubble Detector</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybrid</string>
@@ -3450,7 +3417,6 @@
     <string name="reader_settings_group_webtoon">Webtoon</string>
     <string name="reader_settings_group_display">Display at impormasyon</string>
     <string name="reader_settings_group_performance">Pagganap at network</string>
-    <string name="periodical_backup_group_schedule">Iskedyul ng backup</string>
     <string name="network_group_proxy_mirrors">Proxy at mga mirror</string>
     <string name="network_group_security">Seguridad at pagsasala</string>
     <string name="settings_section_reading_interface">Pagbasa at interface</string>
@@ -4160,7 +4126,6 @@
     <string name="remote_translation_consent_data_label">Ipinapadalang data</string>
     <string name="remote_translation_consent_data_ocr_text">Nakilalang tekstong OCR at mga termino ng glosaryo ng bawat serye</string>
     <string name="remote_translation_consent_data_novel_text">Mga talata ng teksto ng kabanata at mga termino ng glosaryo ng bawat serye</string>
-    <string name="remote_translation_consent_data_e2e_image">Buong larawan ng pahina at mga termino ng glosaryo ng bawat serye</string>
     <string name="remote_translation_consent_remember_note">Naaalala ang pinili mo para sa provider at host na ito. Magtatanong muli kapag lumipat sa ibang provider o host.</string>
     <string name="remote_translation_consent_confirm">Magpatuloy at ipadala</string>
     <string name="reader_options_scope_note">Agad na nalalapat ang mga pagbabago. Naaalala ang reading mode at pagkakasunod ng kabanata sa bawat pamagat; ang ibang opsyon ay naka-save bilang default mo, at ang color filter ay maaari ring i-save para sa pamagat na ito.</string>

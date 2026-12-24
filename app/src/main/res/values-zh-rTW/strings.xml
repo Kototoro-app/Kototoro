@@ -516,7 +516,6 @@
     <string name="content_type_comics">漫畫</string>
     <string name="content_type_manga">日本漫畫</string>
     <string name="content_type_other">其它</string>
-    <string name="sources_catalog">來源目錄</string>
     <string name="source_enabled">已啟用來源</string>
     <string name="sync_auth">登入以同步帳號</string>
     <string name="skip">略過</string>
@@ -548,7 +547,6 @@
     <string name="last_successful_backup">上次成功備份： %s</string>
     <string name="by_name_reverse">名稱顛倒</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
-    <string name="no_manga_sources_found">本次搜尋未發現可用的漫畫圖源</string>
     <string name="welcome_text">請選擇需要啟用的內容圖源。也可稍後在設定中進行配置</string>
     <string name="volume_">卷 %d</string>
     <string name="season_">第 %d 季</string>
@@ -570,8 +568,6 @@
     <string name="content_type_hentai">紳士漫畫</string>
     <string name="grayscale">灰階</string>
     <string name="default_tab">預設標籤欄</string>
-    <string name="no_manga_sources_catalog_text">此頁面中沒有可用的圖源，或者可能已經添加了所有圖源。
-\n敬請期待</string>
     <string name="color_correction_apply_text">這些設定可以全局應用，也可以只應用於當前漫畫。如果全局應用，單獨的設定將不會被覆蓋。</string>
     <string name="error_filter_states_genre_not_supported">此圖源不支援同時按分類和狀態過濾</string>
     <string name="error_filter_locale_genre_not_supported">此圖源不支援同時按分類和區域過濾</string>
@@ -872,7 +868,6 @@
     <string name="aniyomi_available_extensions">Aniyomi 可用擴展</string>
     <string name="aniyomi_extension_count">已加載 %d 個擴展</string>
     <string name="aniyomi_extension_repositories">Aniyomi 倉庫</string>
-    <string name="aniyomi_extensions">Aniyomi 擴展</string>
     <string name="aniyomi_extensions_summary">管理 Aniyomi 擴展源</string>
     <string name="aniyomi_source_count">%d 個源可用</string>
     <string name="aniyomi_sources">Aniyomi</string>
@@ -1455,7 +1450,6 @@
     <string name="loading_circle_style_thin_straight">細直線 (系統經典)</string>
     <string name="loading_circle_style_thin_wavy">細波浪</string>
     <string name="loading_mihon_extensions">正在加載 Mihon 擴展…</string>
-    <string name="local_apk_hot_reload">本地 APK 熱加載</string>
     <string name="local_content_deleted_pattern">%1$s 已清除: %2$s，釋放 %3$s</string>
     <string name="local_file">本地文件</string>
     <string name="local_manga_storage">本地漫畫</string>
@@ -1503,7 +1497,6 @@
     <string name="mihon_extension_count">已加載 %d 個擴展</string>
     <string name="mihon_extension_error">加載擴展失敗：%s</string>
     <string name="mihon_extension_repositories">Mihon 倉庫</string>
-    <string name="mihon_extensions">Mihon 擴展</string>
     <string name="mihon_extensions_summary">管理 Mihon 擴展源</string>
     <string name="mihon_source_count">%d 個源可用</string>
     <string name="mihon_sources">Mihon</string>
@@ -1638,8 +1631,6 @@
     <string name="open_metadata_in_browser">在瀏覽器中打開元數據頁面</string>
     <string name="open_playback_page_in_browser">在瀏覽器中打開播放頁面</string>
     <string name="open_reading_page_in_browser">在瀏覽器中打開閱讀頁面</string>
-    <string name="open_telegram_bot">打開 Telegram 機器人</string>
-    <string name="open_telegram_bot_summary">按下打開和 Kotasu Backup 機器人的聊天</string>
     <string name="open_website">打開網站</string>
     <string name="or">或</string>
     <string name="original_language">原語言</string>
@@ -1845,7 +1836,6 @@
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
     <string name="reader_translation_api_provider_preset">LLM 提供商預置</string>
-    <string name="reader_translation_api_provider_preset_summary">爲常見 OpenAI 兼容提供商自動填充 endpoint 和默認 model</string>
     <string name="reader_translation_api_provider_zhipu">智譜 AI</string>
     <string name="reader_translation_bubble_detector_enabled">將氣泡檢測作爲 OCR 後輔助</string>
     <string name="reader_translation_bubble_detector_enabled_summary">在整頁 OCR 完成後運行可選檢測模型，用於輔助把文本塊歸入氣泡並服務渲染，而不是作爲 OCR 主入口。</string>
@@ -1864,14 +1854,7 @@
     <string name="reader_translation_debug_logs">翻譯調試日誌</string>
     <string name="reader_translation_debug_logs_summary">在 Logcat 輸出 OCR/翻譯調試信息</string>
     <string name="reader_translation_det_download_success">檢測模型下載完成</string>
-    <string name="reader_translation_e2e_api_concurrency">API 並行翻譯併發數</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">允許同時並行翻譯的頁面數。請謹慎提高，避免觸發限流。</string>
-    <string name="reader_translation_e2e_api_intro_summary">通過單次多模態請求同時完成 OCR 理解與翻譯。啓用後會繞過本地 OCR 模型和兩階段翻譯流水線。</string>
-    <string name="reader_translation_e2e_api_intro_title">端到端 API</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
     <string name="reader_translation_e2e_api_settings_summary">配置多模態 OCR + 翻譯所需的接口地址、密鑰、模型和併發數</string>
-    <string name="reader_translation_e2e_api_settings_title">端到端 API 設置</string>
     <string name="reader_translation_enabled">自動翻譯頁面</string>
     <string name="reader_translation_enabled_summary">使用本地 OCR + 本地翻譯，可按需回退到 API</string>
     <string name="reader_translation_languages_swapped">語言已交換：%1$s → %2$s</string>
@@ -1918,7 +1901,6 @@
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">氣泡優先</string>
     <string name="reader_translation_ocr_pipeline_hybrid">混合</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">頁級優先</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR 管線策略</string>
     <string name="reader_translation_ocr_rec_model_auto">自動（根據漫畫語言選擇）</string>
     <string name="reader_translation_ocr_rec_model_auto_summary">優先依作品翻譯語言選擇，其次使用來源語言：韓語使用 PP-OCRv5 Korean，泰語使用 PP-OCRv5 Thai，拉丁字母語言使用 PP-OCRv5 Latin，其他語言使用多語言 PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_recognizer_model_selection">文字識別模型</string>
@@ -1944,7 +1926,6 @@
     <string name="reader_translation_paddle_download_failed">下載失敗：%1$s</string>
     <string name="reader_translation_paddle_download_failed_toast">本地 OCR 模型下載失敗</string>
     <string name="reader_translation_paddle_download_missing">請先選擇模型並填寫 URL/版本</string>
-    <string name="reader_translation_paddle_download_now">立即下載本地 OCR 模型</string>
     <string name="reader_translation_paddle_download_now_summary">點擊下載並準備本地文字檢測識別所需的模型文件</string>
     <string name="reader_translation_paddle_download_progress_bytes">下載中… %1$d KB</string>
     <string name="reader_translation_paddle_download_progress_percent">下載中… %1$d%%</string>
@@ -1962,7 +1943,6 @@
     <string name="reader_translation_paddle_model_version">本地 OCR 模型版本</string>
     <string name="reader_translation_paddle_model_version_default">v4_mobile</string>
     <string name="reader_translation_paddle_model_version_summary">用於區分本地緩存版本，例如 ppocrv4-20260306</string>
-    <string name="reader_translation_paddle_ocr_only">僅顯示 OCR 模型</string>
     <string name="reader_translation_paddle_ocr_only_summary">僅篩選官方列表中的 OCR 模型（推薦）</string>
     <string name="reader_translation_paddle_official_model_id">官方識別模型列表</string>
     <string name="reader_translation_paddle_official_model_id_summary">從官方模型列表中選擇，自動填充下載地址和版本</string>
@@ -1988,7 +1968,6 @@
     <string name="reader_translation_rec_download_failed">下載失敗：%1$s</string>
     <string name="reader_translation_rec_download_failed_toast">識別模型下載失敗</string>
     <string name="reader_translation_rec_download_missing">請先填寫模型 URL</string>
-    <string name="reader_translation_rec_download_now">立即下載識別模型</string>
     <string name="reader_translation_rec_download_now_summary">點擊下載所選識別模型，用於離線漫畫翻譯</string>
     <string name="reader_translation_rec_download_progress_bytes">下載中… %1$d KB</string>
     <string name="reader_translation_rec_download_progress_percent">下載中… %1$d%%</string>
@@ -2172,8 +2151,6 @@
     <string name="select_file_or_enter_url">請選擇文件或輸入源 URL</string>
     <string name="selected_content_languages">已選內容語言</string>
     <string name="selected_count">已選擇 %d 項</string>
-    <string name="send_backups_telegram">用 Telegram 發送備份</string>
-    <string name="send_backups_webdav">上傳備份到 WebDAV</string>
     <string name="setup_wizard">設置嚮導</string>
     <string name="setup_wizard_summary">選擇內容語言和類型。這重置已啓用的圖源列表。</string>
     <string name="sfw">全年齡</string>
@@ -2298,10 +2275,7 @@
     <string name="tags">標籤</string>
     <string name="tags_warnings">高亮敏感類別</string>
     <string name="tags_warnings_summary">將可能會對大部分用戶不友善的類別高亮</string>
-    <string name="telegram_chat_id">Telegram 聊天 ID</string>
-    <string name="telegram_chat_id_summary">輸入接收備份的 Telegram 聊天 ID</string>
     <string name="telegram_group">Telegram 羣組</string>
-    <string name="telegram_integration">Telegram 集成</string>
     <string name="test">測試</string>
     <string name="test_connection">測試連接</string>
     <string name="test_parser">測試圖源</string>
@@ -2343,7 +2317,6 @@
     <string name="tts_audio_cache">TTS 音頻緩存</string>
     <string name="tts_audio_cache_limit">TTS 音頻緩存限制</string>
     <string name="tts_clipboard_empty">剪貼板爲空</string>
-    <string name="tts_enable">啓用 TTS 系統</string>
     <string name="tts_engine_legado">Legado 網絡 TTS</string>
     <string name="tts_engine_system">系統 TTS（原生）</string>
     <string name="tts_engine_type">TTS 引擎類型</string>
@@ -2401,7 +2374,6 @@
     <string name="tvbox_support_status_spider">該 TVBox 站點依賴 spider 或 csp 運行時。</string>
     <string name="tvbox_support_status_spider_bridge">該 TVBox 站點依賴 spider、jar 或 csp。當前本地運行時支持仍是部分能力；加載失敗時請結合運行時診斷判斷。</string>
     <string name="tvbox_support_status_title">支持狀態</string>
-    <string name="two_page_scroll_sensitivity">雙頁滾動靈敏度</string>
     <string name="unavailable">不可用</string>
     <string name="unified_sources_cannot_import_json">無法導入 %1$s 的 JSON 內容</string>
     <string name="unified_sources_cannot_open_repository_file">無法打開倉庫文件</string>
@@ -2598,7 +2570,6 @@
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next（Vulkan）</string>
     <string name="video_renderer_mediacodec_embed">MediaCodec 嵌入</string>
-    <string name="video_renderer_mode">視頻輸出</string>
     <string name="video_rewind_time">快退 %1$s 秒</string>
     <string name="video_save_location">視頻下載目錄</string>
     <string name="video_screen_lock">鎖定</string>
@@ -2689,7 +2660,6 @@
     <string name="webdav_upload_now">立即上傳備份</string>
     <string name="webdav_upload_success">已上傳到 WebDAV</string>
     <string name="webdav_username">WebDAV 用戶名</string>
-    <string name="welcome_jar_install_failed">Kototoro: 解析器網絡裝載失敗 (%1$s)，請重試或前往設置切換加速鏡像</string>
     <string name="welcome_jar_install_success">Kototoro: 成功從雲端網絡抓取並掛載了 %1$d 個最新解析器引擎！</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: 雲端校驗完成，本地解析器已是最新版本！(總計載入: %1$d 個源)</string>
     <string name="welcome_plugins_disclaimer">這些擴展倉庫由獨立的在線社區維護。Kototoro 開發者與這些第三方倉庫沒有任何控制或關聯關係。我知曉並同意，配置這些來源的風險由我自己承擔。</string>
@@ -3474,7 +3444,6 @@
     <string name="welcome_sources_kinds_title">來源類型</string>
     <string name="welcome_plugins_repo_uma">UMA（Tsuki 解析庫）</string>
     <string name="welcome_plugins_configured">已配置 %1$d 類新的源/倉庫：%2$s。包尚未下載，可在下一步安裝匹配的擴展包。</string>
-    <string name="welcome_plugins_configured_none">未能配置任何源或倉庫。請檢查網路，或改選其他倉庫後重試。</string>
     <string name="welcome_repos_configured_title">倉庫已配置</string>
     <string name="welcome_repos_configured_message">已配置 %1$d 類倉庫：%2$s。\n\n接下來選擇要批次安裝的源類型：JAR / APK / Cloudstream 會下載並安裝擴展包，Legado / TVBox / LNReader 源會自動匯入。\n\n你也可以跳過安裝，稍後在拓展管理中自行處理。</string>
     <string name="welcome_repos_configured_next">去安裝擴展</string>
@@ -3537,8 +3506,6 @@
     <string name="welcome_repos_selected_count">已選 %1$d / %2$d</string>
     <string name="welcome_mirror_summary">對 GitHub 倉庫與下載連結生效。</string>
     <string name="welcome_status_reading_repos">正在配置倉庫……</string>
-    <string name="welcome_repo_fetch_failed">拉取失敗</string>
-    <string name="welcome_config_cancelled">已取消倉庫配置</string>
     <string name="welcome_languages_summary_more">%1$s 等 %2$d 項</string>
     <string name="welcome_languages_edit">選擇語言</string>
     <string name="welcome_languages_dialog_title">選擇語言</string>
@@ -3678,7 +3645,6 @@
     <string name="reader_settings_group_reading_progress">閱讀進度</string>
     <string name="auto_mark_completed">讀完自動標記為已完成</string>
     <string name="auto_mark_completed_summary">讀到最後一頁或點擊「標記為已讀」時把閱讀狀態改為「已讀完」；你自己選過的「擱置」「棄坑」「重讀」「已讀完」不會被改動。</string>
-    <string name="periodical_backup_group_schedule">備份計劃</string>
     <string name="network_group_proxy_mirrors">代理與映象</string>
     <string name="network_group_security">安全與過濾</string>
     <string name="settings_section_reading_interface">閱讀與介面</string>
@@ -4557,7 +4523,6 @@
     <string name="reader_translation_edit_bubble">編輯辨識出的對話框文字</string>
     <string name="reader_translation_retranslate_bubble">重新翻譯對話框</string>
     <string name="remote_translation_consent_confirm">繼續並傳送</string>
-    <string name="remote_translation_consent_data_e2e_image">整頁影像與各系列的術語</string>
     <string name="remote_translation_consent_data_label">傳送的資料</string>
     <string name="remote_translation_consent_data_novel_text">章節文字段落與各系列的術語</string>
     <string name="remote_translation_consent_data_ocr_text">辨識出的 OCR 文字與各系列的術語</string>

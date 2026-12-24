@@ -484,15 +484,11 @@
     <string name="last_successful_backup">La última copia de seguridad correcta: %s</string>
     <string name="speed_value">x%.1f</string>
     <string name="lock_screen_rotation">Rotación de la pantalla de bloqueo</string>
-    <string name="sources_catalog">Catálogo de las fuentes</string>
     <string name="content_type_manga">Manga</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="content_type_hentai">Hentai</string>
     <string name="content_type_comics">Cómic</string>
-    <string name="no_manga_sources_found">No se han encontrado fuentes de manga disponibles en su búsqueda</string>
     <string name="source_enabled">Fuente habilitada</string>
-    <string name="no_manga_sources_catalog_text">No hay fuentes disponibles en esta sección, o puede que ya se hayan añadido todas.
-\nPermanezca atento</string>
     <string name="content_type_other">Otros</string>
     <string name="catalog">Catálogo</string>
     <string name="manage_sources">Gestionar las fuentes</string>
@@ -753,21 +749,16 @@
     <string name="handle_links_summary">Gestionar enlaces de manga desde aplicaciones externas (por ejemplo, navegador web). También puede ser necesario habilitarlo manualmente en la configuración de la aplicación</string>
     <string name="captcha_required_message">Esta fuente requiere resolver un captcha para continuar</string>
     <string name="incognito">Incógnito</string>
-    <string name="telegram_chat_id">Identificación del chat de Telegram</string>
     <string name="backup_tg_echo">¡La copia de seguridad de Kototoro en Telegram está funcionando!</string>
     <string name="backup_tg_id_not_set">El ID del chat no está configurado</string>
     <string name="backup_tg_check">Comprueba si la API funciona</string>
     <string name="error_connection_reset">Conexión restablecida por el host remoto</string>
     <string name="show_slider">Mostrar control deslizante</string>
-    <string name="open_telegram_bot">Abre el bot de Telegram</string>
     <string name="translation">Traducción</string>
     <string name="author">Autor</string>
     <string name="rating">Calificación</string>
     <string name="source">Fuente</string>
     <string name="test_connection">Prueba de la conexión</string>
-    <string name="open_telegram_bot_summary">Presione para abrir el chat con Kototoro Backup Bot</string>
-    <string name="send_backups_telegram">Enviar copias de seguridad por Telegram</string>
-    <string name="telegram_chat_id_summary">Ingrese el ID del chat donde se deben enviar las copias de seguridad</string>
     <string name="nsfw_16">16+</string>
     <string name="use_default_cover">Usar portada por defecto</string>
     <string name="pick_custom_file">Elegir archivo personalizado</string>
@@ -856,7 +847,6 @@
     <string name="manga_restricted_description">Este manga no está disponible para leer en esta fuente. Intenta buscarlo en otras fuentes o ábrelo en un navegador para obtener más información</string>
     <string name="no_chapters_in_manga">Este manga no contiene ningún capítulo</string>
     <string name="chapters_load_failed">No se pudo cargar la lista de capítulos</string>
-    <string name="telegram_integration">Integración con Telegram</string>
     <string name="test_parser">Probar la fuente de manga</string>
     <string name="pull_to_prev_chapter">Abrir el capítulo anterior</string>
     <string name="pull_to_next_chapter">Abrir el siguiente capítulo</string>
@@ -1137,7 +1127,6 @@
     <string name="welcome_ready_summary">La configuración ha finalizado. Kototoro habilitará las fuentes que coincidan con tus idiomas y formatos seleccionados. Puedes volver a ejecutar este asistente desde Ajustes &gt; Fuentes de contenido &gt; Asistente de configuración.</string>
     <string name="welcome_jar_install_success">Kototoro: ¡Se han obtenido y montado con éxito %1$d motores de análisis recientes desde la red en la nube!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: ¡Verificación en la nube completada, los analizadores locales están actualizados! (Se cargaron %1$d fuentes en total)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Error al cargar la red de analizadores (%1$s). Inténtalo de nuevo o ve a ajustes para cambiar los servidores proxy</string>
     <string name="home_placeholder_title">Panel de lectura</string>
     <string name="home_placeholder_subtitle">Consulta tus lecturas recientes, actualizaciones, biblioteca, sincronización y fuentes en un solo lugar.</string>
     <string name="home_hero_local_subtitle">Continúa por donde ibas o vuelve a lo que abriste recientemente.</string>
@@ -1800,7 +1789,6 @@
     <string name="video_decoder_hardware_only">Solo hardware</string>
     <string name="video_decoder_hardware_preferred">Preferir hardware (recomendado)</string>
     <string name="video_decoder_software_preferred">Preferir software</string>
-    <string name="video_renderer_mode">Renderizador de video</string>
     <string name="video_renderer_auto">Automático (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1927,7 +1915,6 @@
     <string name="reader_translation_ocr_engine_paddle">OCR de modelo local</string>
     <string name="reader_translation_paddle_model_path">Directorio de modelo OCR local</string>
     <string name="reader_translation_paddle_model_path_summary">Úsalo si los archivos ya existen de forma local, por ejemplo en /sdcard/... o una ruta de assets como models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Mostrar solo modelos OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtrar la lista oficial solo a modelos centrados en OCR (recomendado)</string>
     <string name="reader_translation_paddle_official_model_id">Lista de modelos de reconocimiento oficiales</string>
     <string name="reader_translation_paddle_official_model_id_summary">Elige de la lista oficial para autocompletar la URL de descarga y la versión</string>
@@ -1949,7 +1936,6 @@
     <string name="reader_translation_paddle_cls_model_version">Versión del modelo de clasificación de orientación</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 del modelo de clasificación de orientación</string>
     <string name="reader_translation_paddle_model_components_summary">El OCR local suele requerir modelos de detección y reconocimiento, con un clasificador de orientación opcional. Si se rellenan, anularán la URL del paquete único anterior.</string>
-    <string name="reader_translation_paddle_download_now">Descargar modelos OCR locales ahora</string>
     <string name="reader_translation_paddle_download_now_summary">Toca para descargar y preparar los archivos necesarios para la detección y reconocimiento de texto local</string>
     <string name="reader_translation_paddle_download_starting">Iniciando descarga…</string>
     <string name="reader_translation_paddle_download_progress_percent">Descargando… %1$d%%</string>
@@ -1959,7 +1945,6 @@
     <string name="reader_translation_paddle_download_missing">Selecciona el modelo y la URL o versión primero</string>
     <string name="reader_translation_paddle_download_success">Modelos OCR locales descargados</string>
     <string name="reader_translation_paddle_download_failed_toast">Error al descargar el modelo OCR local</string>
-    <string name="reader_translation_rec_download_now">Descargar modelo de reconocimiento ahora</string>
     <string name="reader_translation_rec_download_now_summary">Toca para descargar el modelo de reconocimiento seleccionado para la traducción de manga sin conexión</string>
     <string name="reader_translation_rec_download_starting">Iniciando descarga del modelo de reconocimiento…</string>
     <string name="reader_translation_rec_download_progress_percent">Descargando… %1$d%%</string>
@@ -2023,7 +2008,6 @@
     <string name="tts_settings_title">Ajustes de TTS</string>
     <string name="tts_settings_summary">Configura motores TTS, voces y fuentes web importadas</string>
     <string name="tts_section_voice_subtitle">Voz y subtítulos (TTS)</string>
-    <string name="tts_enable">Activar sistema TTS</string>
     <string name="tts_engine_type">Tipo de motor TTS</string>
     <string name="tts_speed">Velocidad de voz</string>
     <string name="tts_pitch">Tono de voz</string>
@@ -2100,7 +2084,6 @@
     <string name="reader_translation_api_key">Clave de API de traducción</string>
     <string name="reader_translation_api_key_summary">Opcional, admite las cabeceras Authorization y X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Preajuste de proveedor LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Autocompletar extremo y modelo predeterminado para proveedores compatibles con OpenAI comunes</string>
     <string name="reader_translation_api_provider_custom">Personalizado (manual)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2112,14 +2095,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Ajustes de API de extremo a extremo</string>
     <string name="reader_translation_e2e_api_settings_summary">Configurar extremo, clave, modelo y concurrencia para OCR multimodal y traducción</string>
-    <string name="reader_translation_e2e_api_intro_title">API de extremo a extr.</string>
-    <string name="reader_translation_e2e_api_intro_summary">Ejecuta la comprensión OCR y la traducción en una sola solicitud multimodal. Se omiten los modelos OCR locales y el flujo de traducción en dos fases.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Concurrencia de traducción en paralelo de API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Número de páginas que se pueden traducir en paralelo. Auméntalo con cuidado para evitar límites de tasa.</string>
     <string name="reader_translation_api_model">Modelo de traducción en línea</string>
     <string name="reader_translation_api_model_summary">Nombre del modelo para chat/completions compatible con OpenAI, p. ej., gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Cabeceras personalizadas (JSON)</string>
@@ -2207,7 +2183,6 @@
     <string name="reader_translation_bubble_yolo_url">URL personalizada del modelo YOLO</string>
     <string name="reader_translation_bubble_yolo_url_summary">Enlace de descarga personalizado para el modelo ONNX de detección de bocadillos</string>
     <string name="auto_double_foldable">Automático en dos páginas en plegables</string>
-    <string name="two_page_scroll_sensitivity">Sensibilidad de scroll de dos páginas</string>
     <string name="webtoon_volume_key_scroll_distance">Distancia de scroll por tecla de volumen</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Porcentaje de la vista desplazada por cada pulsación de la tecla de volumen en modo webtoon</string>
     <string name="pref_nav_labels_always_visible">Mostrar siempre las etiquetas de navegación</string>
@@ -2387,7 +2362,6 @@
     <string name="sync_freq_12h">Cada 12 horas</string>
     <string name="sync_freq_daily">Diariamente</string>
     <string name="sync_freq_weekly">Semanal</string>
-    <string name="send_backups_webdav">Subir copias a WebDAV</string>
     <string name="webdav_server_url">URL del servidor WebDAV</string>
     <string name="webdav_username">Usuario de WebDAV</string>
     <string name="webdav_password">Contraseña de WebDAV</string>
@@ -2624,9 +2598,7 @@
     <string name="native_sources">Fuentes nativas</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Extensiones de Mihon</string>
     <string name="mihon_extensions_summary">Gestionar fuentes de extensiones de Mihon</string>
-    <string name="aniyomi_extensions">Extensiones de Aniyomi</string>
     <string name="aniyomi_extensions_summary">Gestionar fuentes de extensiones de Aniyomi</string>
     <string name="extensions">Extensión APK</string>
     <string name="extension_management">Gestión de extensiones</string>
@@ -2664,7 +2636,6 @@
     <string name="update_all_packages">Actualizar todo</string>
     <string name="cancel_update_all_packages">Cancelar actualización total</string>
     <string name="import_local_jar">Importar JAR local</string>
-    <string name="local_apk_hot_reload">Recarga rápida de APK local</string>
     <string name="extension_install_mode_system">Modo de instalación: sistema</string>
     <string name="extension_install_mode_local_apk">Modo de instalación: APK local</string>
     <string name="sideload_extension">Instalar</string>
@@ -2869,7 +2840,6 @@
     <string name="welcome_plugins_disclaimer">Estos repositorios de extensiones están mantenidos por comunidades independientes. Los desarrolladores de Kototoro no tienen afiliación ni control sobre ellos. Confirmo que configuro estas fuentes bajo mi propio riesgo.</string>
     <string name="welcome_plugins_start_btn">Configurar repositorios</string>
     <string name="welcome_plugins_configured">Se configuraron %1$d tipos de fuentes o repositorios: %2$s. Los paquetes aún no se han descargado; instala los compatibles en el siguiente paso.</string>
-    <string name="welcome_plugins_configured_none">No se pudo configurar ninguna fuente ni repositorio. Revisa tu red o elige otros repositorios e inténtalo de nuevo.</string>
     <string name="welcome_repos_configured_title">Repositorios configurados</string>
     <string name="welcome_repos_configured_message">Se configuraron %1$d tipos de repositorios: %2$s.\n\nA continuación, elige qué tipos de fuentes instalar en lote: los paquetes de JAR, APK y Cloudstream se descargan e instalan, y las de Legado, TVBox y LNReader se importan automáticamente.\n\nPuedes omitir esto y hacerlo luego en la gestión de extensiones.</string>
     <string name="welcome_repos_configured_next">Siguiente</string>
@@ -2932,8 +2902,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d seleccionados</string>
     <string name="welcome_mirror_summary">Aplicado al repositorio de GitHub y a los enlaces de descarga.</string>
     <string name="welcome_status_reading_repos">Configurando repositorios…</string>
-    <string name="welcome_repo_fetch_failed">Error al obtener</string>
-    <string name="welcome_config_cancelled">Configuración de repositorio cancelada</string>
     <string name="welcome_languages_summary_more">%1$s y %2$d más</string>
     <string name="welcome_languages_edit">Elegir idiomas</string>
     <string name="welcome_languages_dialog_title">Seleccionar idiomas</string>
@@ -3061,7 +3029,6 @@
     <string name="reader_translation_ocr_detector_models_title">Modelos de detección de texto</string>
     <string name="reader_translation_ocr_recognizer_models_title">Modelos de reconocimiento de texto</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Modelo de reconocimiento de texto</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Estrategia de canalización OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Texto de página primero</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Detector de bocadillos primero</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Híbrido</string>
@@ -3505,7 +3472,6 @@
     <string name="reader_settings_group_controls">Controles</string>
     <string name="reader_settings_group_display">Pantalla e información</string>
     <string name="reader_settings_group_performance">Rendimiento y red</string>
-    <string name="periodical_backup_group_schedule">Programación</string>
     <string name="network_group_proxy_mirrors">Proxy y espejos</string>
     <string name="network_group_security">Seguridad y filtrado</string>
     <string name="settings_section_reading_interface">Lectura e interfaz</string>
@@ -4163,7 +4129,6 @@
     <string name="remote_translation_consent_data_label">Datos enviados</string>
     <string name="remote_translation_consent_data_ocr_text">Texto OCR reconocido y términos del glosario de la serie</string>
     <string name="remote_translation_consent_data_novel_text">Párrafos del texto del capítulo y términos del glosario de la serie</string>
-    <string name="remote_translation_consent_data_e2e_image">Imagen completa de la página y términos del glosario de la serie</string>
     <string name="remote_translation_consent_remember_note">Tu elección se recuerda para este proveedor y host. Si cambias de proveedor u host, se volverá a preguntar.</string>
     <string name="remote_translation_consent_confirm">Continuar y enviar</string>
     <string name="reader_options_scope_note">Los cambios se aplican al momento. El modo de lectura y el orden de capítulos se recuerdan por título; las demás opciones se guardan como tus valores predeterminados, y el filtro de color también se puede guardar para este título.</string>

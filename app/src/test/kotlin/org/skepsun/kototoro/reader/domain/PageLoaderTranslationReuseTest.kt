@@ -33,7 +33,6 @@ import org.skepsun.kototoro.core.parser.ContentRepositoryFactory
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.RetainedLifecycleCoroutineScope
 import org.skepsun.kototoro.core.util.ext.lifecycleScope
 import org.skepsun.kototoro.download.ui.worker.DownloadSlowdownDispatcher
@@ -346,7 +345,6 @@ class PageLoaderTranslationReuseTest {
                 every { readerThreads } returns 2
                 every { readerPrefetchLimit } returns 6
                 every { readerTranslationOcrEngine } returns ReaderOcrEngine.PADDLE
-                every { readerTranslationPipelineMode } returns ReaderTranslationPipelineMode.TWO_STAGE
                 every { readerTranslationMode } returns ReaderTranslationMode.LOCAL_ONLY
                 every { readerTranslationOnnxModelId } returns "nllb_rtranslator_2_0_0"
                 every { remoteTranslationConsentedEndpoints } returns emptySet()

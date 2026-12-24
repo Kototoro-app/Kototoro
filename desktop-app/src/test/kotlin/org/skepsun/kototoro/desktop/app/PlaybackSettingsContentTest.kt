@@ -139,4 +139,23 @@ class PlaybackSettingsContentTest {
             onNodeWithTag("playback-setting-background").assertIsNotEnabled()
             onNodeWithTag("playback-setting-decoder").assertIsNotEnabled()
         }
+
+    @Test
+    fun `a host that cannot apply the background or opacities gets no rows for them`() =
+        runDesktopComposeUiTest(width = 760, height = 800) {
+            setContent {
+                DesktopTheme {
+                    PlaybackSettingsContent(
+                        state = PlaybackSettingsUiState(background = null, decoderMode = "HARDWARE_PREFERRED"),
+                        decoderOptions = decoders,
+                        onDecoderChange = {},
+                    )
+                }
+            }
+            onNodeWithTag("playback-setting-background").assertDoesNotExist()
+            onNodeWithText(AndroidStrings["playback_more_settings"]).performScrollTo().performClick()
+            onNodeWithTag("playback-setting-decoder").assertExists()
+            onNodeWithTag("playback-controls-alpha").assertDoesNotExist()
+            onNodeWithTag("playback-gradient-alpha").assertDoesNotExist()
+        }
 }

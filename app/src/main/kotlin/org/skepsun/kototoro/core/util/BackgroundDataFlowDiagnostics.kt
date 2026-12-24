@@ -4,7 +4,6 @@ import android.util.Log
 
 enum class BackupFlow(val wireName: String) {
     PERIODICAL_BACKUP("periodical_backup"),
-    WEBDAV_AUTO_SYNC_UPLOAD("webdav_auto_sync_upload"),
     WEBDAV_AUTO_RESTORE("webdav_auto_restore"),
 }
 
