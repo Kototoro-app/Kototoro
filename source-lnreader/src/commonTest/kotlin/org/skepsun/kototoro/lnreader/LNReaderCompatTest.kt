@@ -25,6 +25,49 @@ class LNReaderCompatTest {
     }
 
     @Test
+    fun htmlParserCanPauseAndResume() = assertScript(
+        expected = "<div,one,/div|false|<div,one,/div,<p,two,/p|true",
+        script = """
+            const events = [];
+            let ended = false;
+            const parser = new (require('htmlparser2').Parser)({
+                onopentag: function(name) { events.push('<' + name); },
+                ontext: function(text) { events.push(text); },
+                onclosetag: function(name) {
+                    events.push('/' + name);
+                    if (name === 'div') parser.pause();
+                },
+                onend: function() { ended = true; },
+            });
+            parser.write('<div>one</div><p>two</p>');
+            parser.end();
+            const paused = events.join(',') + '|' + ended;
+            parser.resume();
+            return paused + '|' + events.join(',') + '|' + ended;
+        """,
+    )
+
+    @Test
+    fun htmlParserDecodesEntitiesAndSkipsComments() = assertScript(
+        expected = "Tom's > \"x\"|A & B’s\u00a0c’&unknown;|if (a<b) {}",
+        script = """
+            const attrs = [];
+            const text = [''];
+            const parser = new (require('htmlparser2').Parser)({
+                onopentag: function(name, values) {
+                    if (values.title) attrs.push(values.title);
+                    if (name === 'script') text.push('');
+                },
+                ontext: function(value) { text[text.length - 1] += value; },
+            });
+            parser.write('<!DOCTYPE html><!-- <p>hidden</p> --><p title="Tom\'s &gt; &quot;x&quot;">');
+            parser.write('A &amp; B&#8217;s&nbsp;c&#x2019;&unknown;</p><script>if (a<b) {}</script>');
+            parser.end();
+            return attrs.join() + '|' + text.join('|');
+        """,
+    )
+
+    @Test
     fun contentsPreservesTextCommentsAndOuterHtml() = assertScript(
         expected = "5|text:Hello |<b>world</b>|<br>|comment",
         script = """

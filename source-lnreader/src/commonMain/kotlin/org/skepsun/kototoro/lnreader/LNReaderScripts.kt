@@ -1028,50 +1028,113 @@ internal object LNReaderScripts {
     fun getHtmlParser2Library(): String = """
 			(function() {
 				const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+				const namedEntities = {
+					amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ensp: '\u2002', emsp: '\u2003',
+					thinsp: '\u2009', shy: '\u00ad', ndash: '\u2013', mdash: '\u2014', lsquo: '\u2018', rsquo: '\u2019',
+					sbquo: '\u201a', ldquo: '\u201c', rdquo: '\u201d', bdquo: '\u201e', hellip: '\u2026', middot: '\u00b7',
+					bull: '\u2022', laquo: '\u00ab', raquo: '\u00bb', copy: '\u00a9', reg: '\u00ae', trade: '\u2122',
+					deg: '\u00b0', times: '\u00d7', eacute: '\u00e9'
+				};
+				function decodeEntities(value) {
+					return value.replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, function(entity, body) {
+						if (body.charAt(0) !== '#') {
+							return Object.prototype.hasOwnProperty.call(namedEntities, body) ? namedEntities[body] : entity;
+						}
+						const isHex = body.charAt(1) === 'x' || body.charAt(1) === 'X';
+						const code = parseInt(body.substring(isHex ? 2 : 1), isHex ? 16 : 10);
+						return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+					});
+				}
 				return {
 					Parser: function(handlers, options) {
+						const self = this;
+						// Comments and declarations come first so their content is never reported as text.
+						const tokenRegex = /<!--[\s\S]*?(?:-->|(?![\s\S]))|<[!?][^>]*>|<(\/?)([a-zA-Z][\w:-]*)((?:[^>=]|=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*["']))*)>/g;
+						let buffer = '';
+						let position = 0;
+						let rawTag = null;
+						let paused = false;
+						let ended = false;
+						let finished = false;
+
 						this.handlers = handlers || {};
 						this.options = options || {};
-						this.tagStack = [];
 						this.isVoidElement = function(tagName) { return voidElements.has(tagName.toLowerCase()); };
-						
+
+						function emitText(text, decode) {
+							if (text && self.handlers.ontext) self.handlers.ontext(decode ? decodeEntities(text) : text);
+						}
+
+						function emitTag(isClosing, tagName, attrsStr) {
+							if (isClosing) {
+								if (self.handlers.onclosetag) self.handlers.onclosetag(tagName);
+								return;
+							}
+							const attrs = {};
+							const attrRegex = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+							let attr;
+							while ((attr = attrRegex.exec(attrsStr)) !== null) {
+								attrs[attr[1].toLowerCase()] = decodeEntities(attr[2] || attr[3] || attr[4] || '');
+							}
+							const isSelfClosing = attrsStr.trim().endsWith('/');
+							if ((tagName === 'script' || tagName === 'style') && !isSelfClosing) rawTag = tagName;
+							if (self.handlers.onopentag) self.handlers.onopentag(tagName, attrs);
+							if ((voidElements.has(tagName) || isSelfClosing) && self.handlers.onclosetag) {
+								self.handlers.onclosetag(tagName);
+							}
+						}
+
+						// Every callback may call pause(), so the flag is checked again before each token.
+						function parse() {
+							while (!paused && position < buffer.length) {
+								if (rawTag) {
+									const closing = new RegExp('</' + rawTag, 'ig');
+									closing.lastIndex = position;
+									const found = closing.exec(buffer);
+									const text = buffer.substring(position, found ? found.index : buffer.length);
+									position = found ? found.index : buffer.length;
+									rawTag = null;
+									emitText(text, false);
+									continue;
+								}
+								tokenRegex.lastIndex = position;
+								const match = tokenRegex.exec(buffer);
+								const textEnd = match ? match.index : buffer.length;
+								if (textEnd > position) {
+									const text = buffer.substring(position, textEnd);
+									position = textEnd;
+									emitText(text, true);
+									continue;
+								}
+								position = tokenRegex.lastIndex;
+								if (match[2]) emitTag(match[1] === '/', match[2].toLowerCase(), match[3]);
+							}
+						}
+
+						function finish() {
+							if (!ended || paused || finished) return;
+							finished = true;
+							if (self.handlers.onend) self.handlers.onend();
+						}
+
 						this.write = function(html) {
-							const tagRegex = /<(\/?)([\w-]+)([^>]*)>/g;
-							let match;
-							let lastIndex = 0;
-							while ((match = tagRegex.exec(html)) !== null) {
-								if (match.index > lastIndex) {
-									const text = html.substring(lastIndex, match.index);
-									if (text && this.handlers.ontext) this.handlers.ontext(text);
-								}
-								const isClosing = match[1] === '/';
-								const tagName = match[2].toLowerCase();
-								const attrsStr = match[3];
-								const isSelfClosing = attrsStr.trim().endsWith('/');
-								
-								if (isClosing) {
-									if (this.handlers.onclosetag) this.handlers.onclosetag(tagName);
-								} else {
-									const attrs = {};
-									const attrRegex = /([\w-]+)(?:=["']([^"']*)["'])?/g;
-									let attrMatch;
-									while ((attrMatch = attrRegex.exec(attrsStr)) !== null) {
-										if (attrMatch[1] && attrMatch[1] !== '/') attrs[attrMatch[1]] = attrMatch[2] || '';
-									}
-									if (this.handlers.onopentag) this.handlers.onopentag(tagName, attrs);
-									if (voidElements.has(tagName) || isSelfClosing) {
-										if (this.handlers.onclosetag) this.handlers.onclosetag(tagName);
-									}
-								}
-								lastIndex = tagRegex.lastIndex;
-							}
-							if (lastIndex < html.length) {
-								const text = html.substring(lastIndex);
-								if (text && this.handlers.ontext) this.handlers.ontext(text);
-							}
+							buffer = buffer.substring(position) + html;
+							position = 0;
+							parse();
 						};
-						this.end = function() {
-							if (this.handlers.onend) this.handlers.onend();
+						this.pause = function() {
+							paused = true;
+						};
+						this.resume = function() {
+							if (!paused) return;
+							paused = false;
+							parse();
+							finish();
+						};
+						this.end = function(html) {
+							if (html) self.write(html);
+							ended = true;
+							finish();
 						};
 					}
 				};
