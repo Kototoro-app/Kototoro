@@ -185,6 +185,15 @@ class TranslationApiProviderCatalogTest {
 	}
 
 	@Test
+	fun `catalog exposes the pinned RT-DETR text detector`() {
+		val model = requireNotNull(OnnxOfficialModelCatalog.findById(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID))
+
+		assertEquals("BUBBLE_DETECTION", model.category.name)
+		assertTrue(model.files.single().downloadUrl.contains("/16e8a622f91fabc6b5b65c96d32d1183f8843546/"))
+		assertEquals(64, model.files.single().sha256?.length)
+	}
+
+	@Test
 	fun `catalog exposes pinned Baberu INT4 recognizer files`() {
 		val model = requireNotNull(OnnxOfficialModelCatalog.findById(BaberuOcrReaderTextRecognizer.MODEL_ID))
 

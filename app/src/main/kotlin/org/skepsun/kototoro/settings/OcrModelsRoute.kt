@@ -20,6 +20,7 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModel
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.reader.translate.domain.BaberuOcrReaderTextRecognizer
+import org.skepsun.kototoro.reader.translate.domain.BubbleReaderTextDetector
 import org.skepsun.kototoro.reader.translate.domain.DefaultDbNetTextDetector
 import org.skepsun.kototoro.reader.translate.domain.ComicTextDetectorOnnx
 import org.skepsun.kototoro.settings.compose.OcrModelItemUiState
@@ -33,6 +34,12 @@ import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.reader.translate.data.AdvancedOcrModelPackWorker
 import androidx.core.content.edit
+
+internal val READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS = listOf(
+    ComicTextDetectorOnnx.MODEL_ID,
+    DefaultDbNetTextDetector.MODEL_ID,
+    BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID,
+)
 
 internal val READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS = linkedSetOf(
     "mangaocr_2025_onnx",
@@ -95,14 +102,14 @@ fun OcrModelsRoute(
 
         fun buildSection(
             title: String,
-            category: OnnxModelCategory,
+            categories: Set<OnnxModelCategory>,
             visibleModelIds: Set<String>? = null,
         ): OcrModelSectionUiState {
             return OcrModelSectionUiState(
                 title = title,
                 items = OnnxOfficialModelCatalog.models
                     .filter { model ->
-                        model.category == category &&
+                        model.category in categories &&
                             (visibleModelIds == null || model.id in visibleModelIds)
                     }
                     .map(::buildItemState),
@@ -112,29 +119,23 @@ fun OcrModelsRoute(
         listOf(
             buildSection(
                 title = context.getString(R.string.reader_translation_ocr_detector_models_title),
-                category = OnnxModelCategory.OCR_DETECTOR,
-                visibleModelIds = setOf(
-                    ComicTextDetectorOnnx.MODEL_ID,
-                    DefaultDbNetTextDetector.MODEL_ID,
-                ),
+                categories = setOf(OnnxModelCategory.OCR_DETECTOR, OnnxModelCategory.BUBBLE_DETECTION),
+                visibleModelIds = READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS.toSet(),
             ),
             buildSection(
                 title = context.getString(R.string.reader_translation_ocr_recognizer_models_title),
-                category = OnnxModelCategory.OCR_RECOGNIZER,
+                categories = setOf(OnnxModelCategory.OCR_RECOGNIZER),
                 // Baberu cannot be selected, so it is only listed where its files still need deleting.
                 visibleModelIds = READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS +
                     listOf(BaberuOcrReaderTextRecognizer.MODEL_ID).filter(onnxModelManager::isModelDownloaded),
             ),
             buildSection(
                 title = context.getString(R.string.reader_translation_onnx_super_resolution_models_title),
-                category = OnnxModelCategory.IMAGE_SUPER_RESOLUTION,
+                categories = setOf(OnnxModelCategory.IMAGE_SUPER_RESOLUTION),
             ),
         )
     }
-    val detectorOptions = listOf(
-        ComicTextDetectorOnnx.MODEL_ID,
-        DefaultDbNetTextDetector.MODEL_ID,
-    ).mapNotNull(OnnxOfficialModelCatalog::findById).map { model ->
+    val detectorOptions = READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS.mapNotNull(OnnxOfficialModelCatalog::findById).map { model ->
         SettingsChoiceOption(model.id, model.title)
     }
     val recognizerOptions = buildList {

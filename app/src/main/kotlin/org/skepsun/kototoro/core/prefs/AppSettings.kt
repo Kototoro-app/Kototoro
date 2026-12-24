@@ -2176,6 +2176,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID)
             ?.takeIf {
                 it == "comic_text_detector_onnx" ||
+                    it == "comic_text_rtdetr_v4s_int8" ||
                     it == "manga_default_det_20241225_onnx"
             }
             ?: DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID
@@ -2259,10 +2260,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         return "reader_translation_bubble_detector_nms_${modelId.replace(Regex("[^a-zA-Z0-9]"), "_")}"
     }
 
-    fun getBubbleDetectorNms(modelId: String, defaultIsDetr: Boolean): Float {
-        val key = getReaderTranslationBubbleDetectorNmsKey(modelId)
-        val defaultVal = if (defaultIsDetr) 85 else 45
-        return prefs.getSafeInt(key, defaultVal) / 100f
+    fun getBubbleDetectorNms(modelId: String): Float {
+        return prefs.getSafeInt(getReaderTranslationBubbleDetectorNmsKey(modelId), 45) / 100f
     }
 
     fun setBubbleDetectorNms(modelId: String, value: Float) {
