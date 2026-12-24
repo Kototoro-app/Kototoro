@@ -247,6 +247,7 @@ fun MainShellScene(
     pageSaveHelper: org.skepsun.kototoro.reader.ui.PageSaveHelper? = null,
     modifier: Modifier = Modifier,
     mainShellChrome: @Composable BoxScope.() -> Unit = {},
+    topLevelPageOverlay: @Composable () -> Unit = {},
     onExploreSourceSelectionTopBarChanged: (TopBarOverrideState?) -> Unit = {},
     onContextualMenuActionsChanged: (RouteScopedTopBarMenuActions) -> Unit = {},
     onOpenSearch: (SearchNavigationRequest) -> Unit = {},
@@ -379,6 +380,7 @@ fun MainShellScene(
                             navigateToDetailsWithContent = navigateToDetailsWithContent,
                             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
                         )
+                        if (key is TopLevelNavKey) topLevelPageOverlay()
                     }
                 }
                 CompositionLocalProvider(

@@ -11,9 +11,10 @@ internal enum class MainFabMode {
 internal enum class MainResumeAction(
     val iconRes: Int,
     val contentDescriptionRes: Int,
+    val barLabelRes: Int,
 ) {
-    READ(R.drawable.ic_read, R.string._continue),
-    PLAY(R.drawable.ic_play, R.string._continue_play),
+    READ(R.drawable.ic_read, R.string._continue, R.string.continue_reading),
+    PLAY(R.drawable.ic_play, R.string._continue_play, R.string._continue_play),
 }
 
 internal fun resolveMainFabMode(

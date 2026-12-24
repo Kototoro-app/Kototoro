@@ -60,6 +60,9 @@ import org.skepsun.kototoro.core.ui.continuebar.resolveContinueBarHideExtraOffse
 import org.skepsun.kototoro.main.ui.compose.tv.TvNavigationRail
 import kotlin.math.roundToInt
 
+/** Keeps the button's icon readable over any cover. */
+internal const val ContinueReadingCoverScrimAlpha = 0.38f
+
 @Composable
 internal fun ContinueReadingFab(
     onClick: () -> Unit,
@@ -135,7 +138,7 @@ private fun BoxScope.ResumeActionArtwork(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Color.Black.copy(alpha = 0.38f)),
+                .background(Color.Black.copy(alpha = ContinueReadingCoverScrimAlpha)),
         )
     }
     Icon(
@@ -175,6 +178,7 @@ internal fun BoxScope.MainBottomChrome(
     adjacentAction: (@Composable () -> Unit)?,
     floatingContinueBar: IosFloatingContinueBarData? = null,
     floatingContinueBarCollapseProgress: (() -> Float)? = null,
+    floatingContinueBarModifier: Modifier = Modifier,
     bottomNavHeightPx: Int = 0,
     expandedContinueBarHeightPx: Float = 0f,
     expandedContinueBarGapPx: Float = 0f,
@@ -297,7 +301,7 @@ internal fun BoxScope.MainBottomChrome(
                                     data = barData,
                                     collapseProgressProvider = collapseProgressProvider,
                                     expandedBarWidthPxProvider = expandedBarWidthPxProvider,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().then(floatingContinueBarModifier),
                                 )
                             }
                         },
