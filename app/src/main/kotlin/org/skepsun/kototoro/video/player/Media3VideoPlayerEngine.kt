@@ -220,11 +220,24 @@ class Media3VideoPlayerEngine(
         pendingSeekDiagnostic = null
         decoderFallback?.reset()
         listeners.forEach { it.onSubtitleChanged(null) }
+        limitVideoHeight(request.maxVideoHeight)
         val mediaSource = createMediaSource(request)
         exoPlayer.setMediaSource(mediaSource, request.startPositionMs.coerceAtLeast(0L))
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
         Log.d(TAG, "prepare request=${request.requestId} kind=${request.mediaKind} headers=${request.headers.keys}")
+    }
+
+    private fun limitVideoHeight(height: Int) {
+        val builder = trackSelector.parameters.buildUpon()
+        if (height > 0) {
+            // A square bound on the 16:9 long side, so portrait videos are limited the same way as landscape ones.
+            val longSide = (height * 16 + 8) / 9
+            builder.setMaxVideoSize(longSide, longSide)
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        trackSelector.parameters = builder.build()
     }
 
     private fun createMediaSource(request: PlaybackRequest): MediaSource {

@@ -1681,6 +1681,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             .coerceIn(VIDEO_WATCHED_THRESHOLD_RANGE)
         set(value) = prefs.edit { putInt(KEY_VIDEO_WATCHED_THRESHOLD, value.coerceIn(VIDEO_WATCHED_THRESHOLD_RANGE)) }
 
+    /** Height the player starts streams at, or 0 to follow the source's default. */
+    var videoStreamingQuality: Int
+        get() = prefs.getSafeInt(KEY_VIDEO_STREAMING_QUALITY, 0)
+        set(value) = prefs.edit { putInt(KEY_VIDEO_STREAMING_QUALITY, value) }
+
     var preferredVideoQuality: String
         get() = prefs.getString(KEY_VIDEO_PREFERRED_QUALITY, "1080p, 720p, 480p") ?: "1080p, 720p, 480p"
         set(value) = prefs.edit { putString(KEY_VIDEO_PREFERRED_QUALITY, value) }
@@ -3851,6 +3856,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_RENDERER_MODE = "video_renderer_mode"
         const val KEY_VIDEO_BACKGROUND = "video_background"
         const val KEY_VIDEO_PREFERRED_QUALITY = "video_preferred_quality"
+        const val KEY_VIDEO_STREAMING_QUALITY = "video_streaming_quality"
         const val KEY_VIDEO_SUPER_RES_MODE = "video_super_resolution_mode"
         const val KEY_VIDEO_SUPER_RES_SHADER = "video_super_resolution_shader"
         const val KEY_VIDEO_SUPER_RES_QUALITY_SHADER = "video_super_resolution_quality_shader"

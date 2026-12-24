@@ -25,7 +25,7 @@ private val RESOLUTION_TOKEN = Regex("""\b\d{3,4}p\b""", RegexOption.IGNORE_CASE
 private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
 
 /** A stream title without its resolution token or punctuation, so "OnWave (1080p)" and "onwave - 720p" compare equal. */
-private fun streamKey(title: String): String =
+internal fun streamKey(title: String): String =
     title.replace(RESOLUTION_TOKEN, " ").replace(NON_WORD, " ").trim().lowercase()
 
 /**

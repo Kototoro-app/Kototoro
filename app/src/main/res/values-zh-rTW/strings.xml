@@ -2499,6 +2499,8 @@
     <string name="video_danmaku_stroke">彈幕描邊</string>
     <string name="video_decoder_hardware">硬件解碼</string>
     <string name="video_decoder_mode">視頻解碼方式</string>
+    <string name="video_streaming_quality">線上播放畫質</string>
+    <string name="video_streaming_quality_default">來源預設</string>
     <string name="video_orientation">播放器方向</string>
     <string name="video_orientation_last_used">上次的方向</string>
     <string name="reverse_landscape">反向橫屏</string>

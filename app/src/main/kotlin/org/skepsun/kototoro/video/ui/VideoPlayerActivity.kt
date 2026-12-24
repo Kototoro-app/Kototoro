@@ -63,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.currentCoroutineContext
@@ -217,6 +218,9 @@ import com.bytedance.danmaku.render.engine.DanmakuView
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import org.skepsun.kototoro.video.player.RememberedVideoStream
+import org.skepsun.kototoro.video.player.fitsStreamingQuality
+import org.skepsun.kototoro.video.player.indexOfPreferredQuality
+import org.skepsun.kototoro.video.player.streamingHeightLimit
 import org.skepsun.kototoro.video.player.indexOfRemembered
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CompletableDeferred
@@ -322,6 +326,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     companion object {
         private const val CLOUDSTREAM_PLAYBACK_HEALTH_CHECK_DELAY_MS = 5_000L
         private const val CLOUDSTREAM_HLS_PROBE_TIMEOUT_MS = 10_000L
+        private const val CLOUDSTREAM_PREFERRED_QUALITY_WAIT_MS = 8_000L
         private const val VIDEO_SIZE_PROBE_TIMEOUT_MS = 6_000L
         private const val VIDEO_SIZE_MEASURE_TIMEOUT_MS = 10_000L
         private const val VIDEO_SIZE_PROBE_CONCURRENCY = 3
@@ -2397,7 +2402,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                     availableVideos = fallbackVideos
                                     updateQualityButtonVisibility()
                                     currentVideoSource = manga.source
-                                    currentVideoIndex = 0
+                                    currentVideoIndex = initialVideoIndex(fallbackVideos, manga.id)
                                     val selected = fallbackVideos[currentVideoIndex]
                                     val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
                                     updateExternalSubtitleCatalog(
@@ -2828,6 +2833,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         },
                     startPositionMs = initialStartMs ?: 0L,
                     httpInterceptor = videoInterceptor,
+                    maxVideoHeight = streamingHeightLimit(
+                        appSettings.videoStreamingQuality,
+                        currentMangaContent()?.id?.let { id ->
+                            RememberedVideoStream.decode(appSettings.getRememberedVideoStream(id))
+                        },
+                    ),
                     allowAniyomiLoopbackDashCodecProbe =
                         videoCatalog.allowsAniyomiLoopbackProbe(source, currentVideoIndex, url, playUrl),
                 ),
@@ -3265,9 +3276,28 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             return sortedVideos
         }
 
-        fun startPlayerFromAvailableLink(): Boolean {
+        var preferenceWaitJob: Job? = null
+
+        // With a preferred quality, a link that exceeds it waits for a better fit until [waitForPreferred] is off.
+        fun startPlayerFromAvailableLink(waitForPreferred: Boolean = false): Boolean {
             if (startedVideoUrl != null) return true
-            val selected = refreshVideos().firstOrNull() ?: return false
+            val videos = refreshVideos()
+            val quality = appSettings.videoStreamingQuality
+            val selected = if (quality <= 0) {
+                videos.firstOrNull()
+            } else {
+                val mangaId = currentMangaContent()?.id ?: 0L
+                val direct = videos.filterNot { it.internalData == TORRENT_VIDEO_MARKER }.ifEmpty { videos }
+                val remembered = RememberedVideoStream.decode(appSettings.getRememberedVideoStream(mangaId))
+                val fits = if (remembered != null) {
+                    direct.indexOfRemembered(remembered) != null
+                } else {
+                    direct.any { it.fitsStreamingQuality(quality, adaptive = it.internalData == HLS_VIDEO_MARKER) }
+                }
+                if (waitForPreferred && !fits) return false
+                direct.getOrNull(initialVideoIndex(direct, mangaId))
+            } ?: return false
+            preferenceWaitJob?.takeIf { waitForPreferred }?.cancel()
             startedVideoUrl = selected.videoUrl
             currentVideoIndex = availableVideos.indexOfFirst { it.videoUrl == selected.videoUrl }
                 .takeIf { it >= 0 }
@@ -3338,8 +3368,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         cloudstreamFallbackJob?.isActive != true
                     ) {
                         tryNextCloudstreamMirror("new_mirror_available", null)
-                    } else {
-                        startPlayerFromAvailableLink()
+                    } else if (!startPlayerFromAvailableLink(waitForPreferred = true) && preferenceWaitJob == null) {
+                        // A slow extractor must not hold the episode back indefinitely.
+                        preferenceWaitJob = lifecycleScope.launch {
+                            delay(CLOUDSTREAM_PREFERRED_QUALITY_WAIT_MS)
+                            if (playbackInstance == cloudstreamPlaybackInstance) startPlayerFromAvailableLink()
+                        }
                     }
                 }
                 is CloudstreamPlaybackEvent.Subtitle -> {
@@ -3371,8 +3405,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 }
             }
         }
+        preferenceWaitJob?.cancel()
         if (playbackInstance != cloudstreamPlaybackInstance) return false
         missingNewPipe?.let { error ->
+            // Links collected before the failure are still playable.
+            if (videosByUrl.isNotEmpty()) startPlayerFromAvailableLink()
             Log.w("VideoPlayerActivity", "Cloudstream plugin needs NewPipe source=${source.name}", error)
             showPlayerMessage(error.getDisplayMessage(resources), SnackbarDuration.Long)
             return true
@@ -5648,9 +5685,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         )
     }
 
-    /** The stream to start with: the one picked by hand for this title earlier, else the source's preferred, else first. */
+    /**
+     * The stream to start with: the one picked by hand for this title earlier, else the preferred streaming quality,
+     * else the source's preferred, else first.
+     */
     private fun initialVideoIndex(videos: List<Video>, mangaId: Long): Int =
         videos.indexOfRemembered(RememberedVideoStream.decode(appSettings.getRememberedVideoStream(mangaId)))
+            ?: videos.indexOfPreferredQuality(appSettings.videoStreamingQuality)
             ?: videos.indexOfFirst { it.preferred }.takeIf { it >= 0 }
             ?: 0
 
@@ -6980,7 +7021,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     val fallbackVideos = pages.toFallbackVideos(repo)
                     if (fallbackVideos.isNotEmpty()) {
                         availableVideos = fallbackVideos
-                        currentVideoIndex = 0
+                        currentVideoIndex = initialVideoIndex(fallbackVideos, manga.id)
                         updateQualityButtonVisibility()
                         currentVideoSource = manga.source
                         val selected = fallbackVideos[currentVideoIndex]

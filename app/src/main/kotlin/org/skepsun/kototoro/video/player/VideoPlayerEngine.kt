@@ -69,6 +69,8 @@ data class PlaybackRequest(
     val startPositionMs: Long = 0L,
     val httpInterceptor: Interceptor? = null,
     val allowAniyomiLoopbackDashCodecProbe: Boolean = false,
+    /** Highest video height adaptive streams should pick, or 0 for no limit. */
+    val maxVideoHeight: Int = 0,
 )
 
 enum class VideoPlaybackStatus {

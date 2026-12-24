@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.video.player.STREAMING_QUALITY_CHOICES
 import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.core.prefs.VideoOrientation
@@ -39,6 +40,7 @@ fun PlaybackSettingsScreen(
     val glassControls by settings.observeAsState(AppSettings.KEY_VIDEO_GLASS_CONTROLS) { isVideoGlassControlsEnabled }
     val orientation by settings.observeAsState(AppSettings.KEY_VIDEO_ORIENTATION) { videoOrientation }
     val watchedThreshold by settings.observeAsState(AppSettings.KEY_VIDEO_WATCHED_THRESHOLD) { videoWatchedThreshold }
+    val streamingQuality by settings.observeAsState(AppSettings.KEY_VIDEO_STREAMING_QUALITY) { videoStreamingQuality }
 
     // The array order matches ReaderBackground/VideoDecoderMode/VideoOrientation; the values stay the persisted enum names.
     val backgroundOptions = stringArrayResource(R.array.video_backgrounds).mapIndexed { index, label ->
@@ -49,6 +51,10 @@ fun PlaybackSettingsScreen(
     }
     val orientationOptions = stringArrayResource(R.array.video_orientations).mapIndexed { index, label ->
         PreferenceChoice(VideoOrientation.entries[index].name, label)
+    }
+    val sourceDefault = stringResource(R.string.video_streaming_quality_default)
+    val qualityOptions = STREAMING_QUALITY_CHOICES.map { height ->
+        PreferenceChoice(height.toString(), if (height == 0) sourceDefault else "${height}p")
     }
 
     PlaybackSettingsContent(
@@ -77,6 +83,7 @@ fun PlaybackSettingsScreen(
             orientation = painterResource(R.drawable.ic_screen_rotation),
             watchedThreshold = painterResource(R.drawable.ic_eye_check),
             glassControls = painterResource(R.drawable.ic_images),
+            streamingQuality = painterResource(R.drawable.ic_content_video),
         ),
         glassControls = PlaybackSettingsToggle(
             title = stringResource(R.string.video_glass_controls),
@@ -94,6 +101,12 @@ fun PlaybackSettingsScreen(
             selected = orientation.name,
             options = orientationOptions,
             onSelect = { settings.videoOrientation = VideoOrientation.valueOf(it) },
+        ),
+        streamingQuality = PlaybackSettingsChoice(
+            title = stringResource(R.string.video_streaming_quality),
+            selected = streamingQuality.toString(),
+            options = qualityOptions,
+            onSelect = { settings.videoStreamingQuality = it.toInt() },
         ),
         watchedThreshold = PlaybackSettingsThreshold(
             value = watchedThreshold,

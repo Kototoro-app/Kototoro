@@ -44,6 +44,7 @@ data class PlaybackSettingsRowIcons(
     val orientation: Painter? = null,
     val watchedThreshold: Painter? = null,
     val glassControls: Painter? = null,
+    val streamingQuality: Painter? = null,
 )
 
 /** A host-owned on/off row, like Android's glass controls; hosts whose player lacks the feature leave it out. */
@@ -91,7 +92,7 @@ object PlaybackSettingsRanges {
     val gradientAlpha: IntRange = 0..100
 }
 
-private enum class PlaybackDialog { BACKGROUND, DECODER, ORIENTATION }
+private enum class PlaybackDialog { BACKGROUND, DECODER, ORIENTATION, STREAMING_QUALITY }
 
 @Composable
 fun PlaybackSettingsContent(
@@ -111,6 +112,8 @@ fun PlaybackSettingsContent(
     orientation: PlaybackSettingsChoice? = null,
     watchedThreshold: PlaybackSettingsThreshold? = null,
     glassControls: PlaybackSettingsToggle? = null,
+    /** Android's app-wide quality for online playback. */
+    streamingQuality: PlaybackSettingsChoice? = null,
     renderDialog: @Composable (PreferenceDialogContent) -> Unit = { PreferenceDialog(it) },
 ) {
     var dialog by remember { mutableStateOf<PlaybackDialog?>(null) }
@@ -130,6 +133,13 @@ fun PlaybackSettingsContent(
                     orientation.options.firstOrNull { it.value == orientation.selected }?.label, enabled,
                     { dialog = PlaybackDialog.ORIENTATION }, testTag = "playback-setting-orientation",
                     leadingIcon = icons.orientation)
+            }
+            if (streamingQuality != null) {
+                SettingsRowDivider()
+                SettingsValueRow(streamingQuality.title, null,
+                    streamingQuality.options.firstOrNull { it.value == streamingQuality.selected }?.label, enabled,
+                    { dialog = PlaybackDialog.STREAMING_QUALITY }, testTag = "playback-setting-streaming-quality",
+                    leadingIcon = icons.streamingQuality)
             }
             if (watchedThreshold != null) {
                 SettingsRowDivider()
@@ -192,6 +202,14 @@ fun PlaybackSettingsContent(
                 options = orientation.options, onSelect = orientation.onSelect,
                 onDismiss = { dialog = null }, enabled = enabled,
                 tagPrefix = "playback-orientation", renderDialog = renderDialog,
+            )
+        }
+        PlaybackDialog.STREAMING_QUALITY -> if (streamingQuality != null) {
+            PreferenceChoiceDialog(
+                title = streamingQuality.title, selected = streamingQuality.selected,
+                options = streamingQuality.options, onSelect = streamingQuality.onSelect,
+                onDismiss = { dialog = null }, enabled = enabled,
+                tagPrefix = "playback-streaming-quality", renderDialog = renderDialog,
             )
         }
         null -> Unit
