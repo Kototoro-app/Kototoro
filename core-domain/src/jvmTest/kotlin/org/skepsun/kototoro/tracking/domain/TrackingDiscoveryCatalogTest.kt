@@ -17,7 +17,7 @@ class TrackingDiscoveryCatalogTest {
     fun `every described section is served by the network layer for exactly the kinds the site covers`() {
         for (site in PublicTrackingSite.entries) for (kind in kinds) {
             val sections = C.sections(site.id, kind)
-            assertEquals(site.supportsCharts && site.supports(kind), sections.isNotEmpty(), "$site $kind")
+            assertEquals(site.supportsCharts(kind), sections.isNotEmpty(), "$site $kind")
             val served = TrackingSectionIds.supported(site, kind)
             for (section in sections) {
                 assertTrue(section.sectionId in served, "$site $kind ${section.sectionId}")
@@ -39,7 +39,7 @@ class TrackingDiscoveryCatalogTest {
         assertEquals(TrackingSectionIds.LIGHT_NOVELS, C.LIGHT_NOVELS)
         assertEquals(TrackingSectionIds.NOW_PLAYING, C.NOW_PLAYING)
         assertEquals(TrackingSectionIds.GLOBAL_TV, C.GLOBAL_TV)
-        assertEquals(listOf(C.SHIKIMORI, C.ANILIST, C.MAL, C.KITSU, C.BANGUMI, C.MANGAUPDATES, C.SIMKL, C.TMDB, C.DOUBAN),
+        assertEquals(listOf(C.SHIKIMORI, C.ANILIST, C.MAL, C.KITSU, C.BANGUMI, C.MANGAUPDATES, C.SIMKL, C.MANGABAKA, C.TMDB, C.DOUBAN, C.COMICK),
             PublicTrackingSite.entries.filter { it.supportsCharts }.map { it.id })
     }
 
@@ -72,6 +72,16 @@ class TrackingDiscoveryCatalogTest {
         assertEquals(setOf(C.POPULAR, C.RATING, C.GENRE, C.STATUS), ids(C.SHIKIMORI, "NOVEL"))
         assertTrue(ids(C.MANGAUPDATES, "MANGA").containsAll(setOf(C.RELEASES, C.WEEKLY, C.GENRE, C.STATUS, C.FORMAT)))
         assertFalse(C.FORMAT in ids(C.MANGAUPDATES, "NOVEL"))
+        assertEquals(setOf(C.TRENDING, C.POPULAR, C.RATING), ids(C.MANGABAKA, "MANGA"))
+        assertEquals(setOf(C.TRENDING, C.POPULAR, C.RATING), ids(C.MANGABAKA, "NOVEL"))
+        assertTrue(ids(C.MANGABAKA, "VIDEO").isEmpty())
+        assertTrue(C.section(C.MANGABAKA, "MANGA", C.TRENDING)!!.canLeadHero)
+        assertFalse(C.section(C.MANGABAKA, "MANGA", C.POPULAR)!!.canLeadHero)
+        assertEquals(setOf(C.WEEKLY, C.POPULAR), ids(C.COMICK, "MANGA"))
+        assertTrue(ids(C.COMICK, "VIDEO").isEmpty())
+        assertTrue(ids(C.COMICK, "NOVEL").isEmpty())
+        assertTrue(C.section(C.COMICK, "MANGA", C.WEEKLY)!!.canLeadHero)
+        assertTrue(C.sections(C.COMICK, "MANGA").none { it.paged })
         assertTrue(ids(C.SIMKL, "VIDEO").containsAll(setOf(C.CALENDAR_TV, C.TRENDING_MOVIES, C.CALENDAR_MOVIES,
             C.CATALOG_MOVIES, C.PREMIERES, C.AIRING_TV, C.BEST)))
         val malStatus = C.section(C.MAL, "MANGA", C.STATUS)

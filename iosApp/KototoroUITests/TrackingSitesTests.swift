@@ -170,6 +170,28 @@ final class TrackingSitesTests: XCTestCase {
     }
 
     @MainActor
+    func testComickAccountUsesBrowserAuthorizationWithoutTokenEntry() {
+        continueAfterFailure = false
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openBrowseSection("browse.site.all")
+        let entry = app.buttons["sources.tracking"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 20))
+        entry.tap()
+        let tabs = app.segmentedControls["tracking.section"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 20))
+        tabs.buttons["我的账号"].tap()
+        let comick = app.buttons["tracking.account.11"]
+        for _ in 0..<6 where !comick.isHittable { app.swipeUp() }
+        XCTAssertTrue(comick.waitForExistence(timeout: 10))
+        comick.tap()
+        XCTAssertTrue(app.navigationBars["ComicK"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["tracking.connect"].exists)
+        XCTAssertFalse(app.secureTextFields["tracking.token"].exists)
+        XCTAssertFalse(app.switches["tracking.automatic"].exists)
+    }
+
+    @MainActor
     func testCatalogFiltersWebsitesByMediaTypeAndKeepsSearchVisible() {
         continueAfterFailure = false
         let app = XCUIApplication.isolated()

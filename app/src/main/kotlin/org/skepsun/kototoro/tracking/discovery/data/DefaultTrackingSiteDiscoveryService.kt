@@ -58,6 +58,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private val simklRepository: SimklRepository,
     private val tmdbRepository: org.skepsun.kototoro.scrobbling.tmdb.data.TmdbRepository,
     private val cacheRepository: TrackingSiteCacheRepository,
+    private val comickRepository: org.skepsun.kototoro.scrobbling.comick.data.ComickRepository,
     private val appSettings: AppSettings,
 ) : TrackingSiteDiscoveryService {
 
@@ -236,6 +237,19 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             supportsStatusSync = true,
             supportsManualBinding = true,
             discoveryCategories = tmdbCategories(),
+        )
+
+        ScrobblerService.COMICK -> TrackingSiteCapabilities(
+            supportsDiscovery = true,
+            supportsTrending = true,
+            supportsSearch = true,
+            supportsDetails = true,
+            supportsStatusSync = true,
+            supportsManualBinding = true,
+            discoveryCategories = listOf(
+                TrackingSiteCategory("comick_manga_popular", org.skepsun.kototoro.R.string.al_category_manga_popular),
+                TrackingSiteCategory("comick_manga_weekly", org.skepsun.kototoro.R.string.comick_manga_weekly),
+            ),
         )
 
         ScrobblerService.MANGABAKA -> TrackingSiteCapabilities(
@@ -597,6 +611,11 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         if (catalog.service == ScrobblerService.KITSU) {
             return getKitsuTrending(catalog)
         }
+        if (catalog.service == ScrobblerService.COMICK) {
+            if (catalog.contentType in VIDEO_CONTENT_TYPES || catalog.contentType in NOVEL_CONTENT_TYPES) return emptyList()
+            return comickRepository.getRecommendations(catalog.category == "comick_manga_weekly", catalog.page)
+                .map { it.toTrackingListItem(ScrobblerService.COMICK) }
+        }
         if (catalog.service == ScrobblerService.MAL) {
             return getMalTrending(catalog)
         }
@@ -851,6 +870,7 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             ScrobblerService.TMDB,
             ScrobblerService.SIMKL,
             ScrobblerService.MANGABAKA,
+            ScrobblerService.COMICK,
             -> MetadataFilterCapabilities.None
         }
     }
@@ -1021,6 +1041,15 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             if (!searchAnime) return emptyList()
             return timedWorkSearch { tmdbRepository.findContent(query, catalog.page * 20) }
                 .map { it.toTrackingListItem(ScrobblerService.TMDB) }
+        }
+        if (catalog.service == ScrobblerService.COMICK) {
+            if (isNovel) return emptyList()
+            val offset = catalog.page * comickRepository.pageSize
+            return searchMergedDual(
+                searchAnime = searchAnime, searchReading = searchReading,
+                fetchAnime = { comickRepository.findContent(query, offset, isAnime = true) },
+                fetchReading = { comickRepository.findContent(query, offset, isAnime = false) },
+            ).map { it.toTrackingListItem(ScrobblerService.COMICK) }
         }
         if (catalog.service == ScrobblerService.MANGABAKA) {
             if (!searchReading) return emptyList()
@@ -1320,6 +1349,14 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         }
         if (service == ScrobblerService.SHIKIMORI) {
             return getShikimoriDetails(remoteId, urlHint)
+        }
+        if (service == ScrobblerService.COMICK) {
+            return runCatchingCancellable {
+                val info = comickRepository.getContentInfo(remoteId)
+                info.toTrackingDetails(service = service, contentType = info.contentType)
+            }.getOrElse { failure ->
+                cacheRepository.readDetails(service, remoteId) ?: throw failure
+            }
         }
         val info = repositoryMap[service].getContentInfo(remoteId)
         val cachedUrl = urlHint ?: runCatching { cacheRepository.readDetails(service, remoteId)?.url }.getOrNull()

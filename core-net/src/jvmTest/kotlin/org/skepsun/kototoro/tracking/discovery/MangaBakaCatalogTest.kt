@@ -55,7 +55,7 @@ class MangaBakaCatalogTest {
     }
 
     @Test
-    fun `details enforce requested kind and keep charts and community separate from account capability`() = runTest {
+    fun `details enforce requested kind and keep public discovery separate from account capability`() = runTest {
         var requests = 0
         HttpClient(MockEngine { request ->
             requests++
@@ -72,14 +72,57 @@ class MangaBakaCatalogTest {
             assertEquals(listOf("Writer"), row.authors)
             assertTrue(runCatching { api.details(site, 1995, "MANGA") }.isFailure)
             assertFalse(site.supports("VIDEO"))
-            assertFalse(site.supportsCharts)
+            assertTrue(site.supportsCharts)
             assertTrue(site.supportsAccount)
             assertTrue(site.supportsProgress)
             assertFalse(api.supportsCommunity(site, "NOVEL"))
-            assertFalse(api.supportsSection(site, "NOVEL", TrackingSectionIds.POPULAR))
-            assertEquals(TrackingPage(emptyList(), false), api.browsePage(site, "NOVEL", true, 1))
+            assertTrue(api.supportsSection(site, "NOVEL", TrackingSectionIds.POPULAR))
+            assertFalse(api.supportsSection(site, "VIDEO", TrackingSectionIds.POPULAR))
+            assertFalse(api.supportsSection(site, "MANGA", TrackingSectionIds.CALENDAR))
         }
         assertEquals(2, requests)
+    }
+
+    @Test
+    fun `native discovery uses typed server sorting and retains continuation after filtered rows`() = runTest {
+        val types = listOf("manga", "manhwa", "manhua", "oel", "other")
+        val comic = record.replace("\"type\":\"novel\"", "\"type\":\"manhwa\"").replace("1995", "2000")
+        val adult = record.replace("\"safe\"", "\"pornographic\"")
+        val expected = listOf(
+            Triple("NOVEL", TrackingSectionIds.TRENDING, "trending_7d"),
+            Triple("MANGA", TrackingSectionIds.POPULAR, "popularity_asc"),
+            Triple("NOVEL", TrackingSectionIds.RATING, "score_desc"),
+        )
+        var requests = 0
+        HttpClient(MockEngine { request ->
+            val (kind, _, sort) = expected[requests / 2]
+            val page = requests % 2 + 1
+            requests++
+            assertEquals(HttpMethod.Get, request.method)
+            assertNull(request.headers[HttpHeaders.Authorization])
+            assertEquals("api.mangabaka.org", request.url.host)
+            assertEquals("/v2/series/search", request.url.encodedPath)
+            assertNull(request.url.parameters["q"])
+            assertEquals(sort, request.url.parameters["sort_by"])
+            assertEquals(page.toString(), request.url.parameters["page"])
+            assertEquals("20", request.url.parameters["limit"])
+            assertEquals(if (kind == "MANGA") types else listOf("novel"), request.url.parameters.getAll("type"))
+            assertEquals(listOf("safe", "suggestive"), request.url.parameters.getAll("content_rating"))
+            val right = if (kind == "MANGA") comic else record
+            val wrong = if (kind == "MANGA") record else comic
+            if (page == 1) respond("""{"status":200,"pagination":{"next":"https://untrusted.example/"},"data":[$wrong,$adult]}""")
+            else respond("""{"status":200,"pagination":{"next":null},"data":[$right,$right,$wrong,$adult]}""")
+        }).use { client ->
+            val api = PublicTrackingApi(client)
+            for ((kind, section, _) in expected) {
+                assertEquals(TrackingPage(emptyList(), true), api.sectionPage(site, kind, TrackingQuery(section, 1)))
+                val last = api.sectionPage(site, kind, TrackingQuery(section, 2))
+                assertEquals(kind, last.items.single().mediaKind)
+                assertFalse(last.hasMore)
+                assertEquals(TrackingPage(emptyList(), false), api.sectionPage(site, kind, TrackingQuery(section, 601)))
+            }
+        }
+        assertEquals(expected.size * 2, requests)
     }
 
     private val record = """{"id":1995,"state":"active","type":"novel","content_rating":"safe","rating":87.06,
