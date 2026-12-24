@@ -205,33 +205,44 @@ internal fun GlassSelectionHeader(state: ContentSelectionTopBarOverrideState, mo
     val countWidth = remember(measure, longestCount, titleStyle) { measure.measure(longestCount, titleStyle).size.width }
     val count = pluralStringResource(R.plurals.selection_count, state.selectedCount, state.selectedCount)
     val colors = MaterialTheme.colorScheme
-    val tablet = LocalSelectionRail.current != null
+    val rail = LocalSelectionRail.current
+    val tablet = rail != null
+    val closeSize = if (tablet) BarHeight else PillHeight
+    val spacing = 12.dp
+    val headerPadding = if (rail == null) {
+        Modifier.padding(horizontal = 14.dp)
+    } else {
+        // The close button stays on the physical right, even with a left rail or RTL text.
+        val right = if (rail.onLeft) 14.dp else (rail.width - closeSize) / 2
+        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .absolutePadding(left = 14.dp, right = right)
+    }
     BoxWithConstraints(
         modifier.behindSelectionReview().fillMaxWidth().background(Brush.verticalGradient(listOf(
             colors.surface.copy(alpha = .94f), colors.surface.copy(alpha = .82f),
             colors.surface.copy(alpha = .68f), Color.Transparent,
-        ))).statusBarsPadding().height(64.dp).padding(horizontal = 14.dp),
+        ))).statusBarsPadding().height(64.dp).then(headerPadding),
     ) {
         // Reserve the pair's width even in the single-action state so the title never jumps.
         val density = LocalDensity.current
         val pillWidth = with(density) { labelWidth.toDp() + 24.dp }.coerceAtLeast(48.dp)
-        val spaceForActions = maxWidth - 72.dp - with(density) { countWidth.toDp() }
+        val spaceForActions = maxWidth - closeSize - spacing * 2 - with(density) { countWidth.toDp() }
         val compact = spaceForActions < 96.dp + SelectionPillGap || density.fontScale > 1.3f
         val close: @Composable () -> Unit = {
             TopBarControlSurface(pressFeedbackEnabled = false) {
-                Box(Modifier.size(48.dp).clickable(role = Role.Button) {
+                Box(Modifier.size(closeSize).clickable(role = Role.Button) {
                     haptics.performSelectionHapticFeedback()
                     state.onClearSelection()
                 }, contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_tts_close), stringResource(R.string.close),
-                        Modifier.size(22.dp), tint = colors.onSurface)
+                        Modifier.size(if (tablet) 24.dp else 22.dp), tint = colors.onSurface)
                 }
             }
         }
         Row(
             Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (tablet) Arrangement.Absolute.spacedBy(12.dp) else Arrangement.spacedBy(12.dp),
+            horizontalArrangement = if (tablet) Arrangement.Absolute.spacedBy(spacing) else Arrangement.spacedBy(spacing),
         ) {
             if (!tablet) close()
             Column(Modifier.weight(1f).clearAndSetSemantics {
