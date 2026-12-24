@@ -136,6 +136,7 @@ private struct ProviderFields: View {
         self.provider = provider
         _models = models; _fetchingModels = fetchingModels; _modelError = modelError
         self.endpoint = endpoint; self.headers = headers
+        AITranslationSettings.replaceRetiredModel(provider)
         _model = AppStorage(wrappedValue: AITranslationProvider.find(provider)?.model ?? "",
                             AITranslationSettings.modelKey(provider))
         _apiKey = State(initialValue: AITranslationSettings.apiKey(provider))

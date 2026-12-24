@@ -40,6 +40,7 @@ import org.skepsun.kototoro.core.github.AppUpdateSource
 import org.skepsun.kototoro.core.model.SourceNsfwOverrides
 import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.reader.core.ZoomMode
+import org.skepsun.kototoro.reader.translate.domain.GeminiModels
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.core.network.DoHProvider
 import org.skepsun.kototoro.core.ui.glass.GlassTuning
@@ -223,6 +224,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.initialize(prefs)
         clearDeprecatedAllSourcesEnabledFlag()
         migrateLegacyAppearancePreferences()
+        migrateRetiredGeminiModels()
         SourceNsfwOverrides.update(sourceNsfwOverrides, sourceSfwOverrides)
     }
 
@@ -236,6 +238,16 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             if (shouldMigrateLayeredSurface) {
                 putBoolean(KEY_NAV_LAYERED_SURFACE, true)
             }
+        }
+    }
+
+    /** Selecting the Gemini preset stores its model name, so a new default alone would not reach existing users. */
+    private fun migrateRetiredGeminiModels() {
+        val replacement = prefs.getString(KEY_READER_TRANSLATION_API_MODEL, null)?.let(GeminiModels::replacementFor) ?: return
+        if (readerTranslationApiProviderPreset == "GEMINI" ||
+            GeminiModels.isOfficialEndpoint(readerTranslationApiEndpoint)
+        ) {
+            prefs.edit { putString(KEY_READER_TRANSLATION_API_MODEL, replacement) }
         }
     }
 
@@ -3202,6 +3214,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             putAll(local)
         }
         migrateLegacyUiPreferences()
+        migrateRetiredGeminiModels()
     }
 
     private fun migrateLegacyUiPreferences() {
