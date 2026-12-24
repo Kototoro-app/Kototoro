@@ -80,8 +80,11 @@ class MainChromeController(
 
     fun clearActiveFilterCallback(callback: SearchBarFilterCallback) {
         activeFilterCallbacks.remove(callback)
-        currentFilterCallback = activeFilterCallbacks.lastOrNull()
-        if (currentFilterCallback != null) {
+        val nextCallback = activeFilterCallbacks.lastOrNull()
+        // A page that already handed the filters over leaves later, when its exit transition ends.
+        if (nextCallback != null && nextCallback === currentFilterCallback) return
+        currentFilterCallback = nextCallback
+        if (nextCallback != null) {
             refreshFilters()
         } else {
             clearActiveFilters()

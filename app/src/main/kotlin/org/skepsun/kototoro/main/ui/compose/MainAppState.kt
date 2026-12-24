@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.main.ui.compose
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import org.skepsun.kototoro.core.background.BackgroundArtwork
 import kotlinx.coroutines.flow.StateFlow
 import org.skepsun.kototoro.core.jsonsource.SourceType
@@ -46,7 +48,8 @@ data class MainAppState(
     val lastReadContent: Content? = null,
     val backgroundArtwork: BackgroundArtwork = BackgroundArtwork(),
     val query: String = "",
-    val searchSuggestionState: SearchSuggestionState = SearchSuggestionState(),
+    /** Held as a [State]: suggestions keep updating while search is closed, when nothing shows them. */
+    val searchSuggestionState: State<SearchSuggestionState> = mutableStateOf(SearchSuggestionState()),
     val onRetrySearchSuggestions: () -> Unit = {},
     val onSearchSourceToggle: (ContentSource, Boolean) -> Unit = { _, _ -> },
     val librarySearchQueries: LibrarySearchQueries = LibrarySearchQueries(),
@@ -132,7 +135,9 @@ data class MainAppState(
     val onSpaceCurtainCoverFinished: (SpaceId) -> Unit = {},
     val onSpaceCurtainRevealFinished: (SpaceId) -> Unit = {},
     val onSpaceAction: (SpaceAction) -> Unit = {},
-    val spaceNavigationSessionUiState: SpaceNavigationSessionUiState = SpaceNavigationSessionUiState(),
+    /** Held as a [State]: every page change saves the session, which must not re-run the whole shell. */
+    val spaceNavigationSessionUiState: State<SpaceNavigationSessionUiState> =
+        mutableStateOf(SpaceNavigationSessionUiState()),
     val onSpaceSessionChanged: (SpaceSessionSnapshot) -> Unit = {},
     val spaceTransitionSuppressionTarget: SpaceId? = null,
     val onSpaceTransitionSuppressionConsumed: (SpaceId) -> Unit = {},

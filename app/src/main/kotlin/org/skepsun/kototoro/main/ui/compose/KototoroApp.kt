@@ -34,10 +34,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,6 +49,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -747,10 +750,13 @@ fun KototoroApp(
     val rootRestoredSpaceIds = remember { mutableStateMapOf<SpaceId, Boolean>() }
     val isActiveSpaceRestored = restoredSpaceIds[navigationSpaceId] == true
     val isActiveDatabaseSessionApplied = databaseRestoredSpaceIds[navigationSpaceId] == true
-    val isActiveNavigationReady = !spaceNavigationSessionUiState.enabled || isActiveSpaceRestored
+    val isSpaceSessionEnabled by remember(spaceNavigationSessionUiState) {
+        derivedStateOf { spaceNavigationSessionUiState.value.enabled }
+    }
+    val isActiveNavigationReady = !isSpaceSessionEnabled || isActiveSpaceRestored
     KototoroAppSpaceSessionEffects(
         onSpaceSessionChanged = onSpaceSessionChanged,
-        spaceNavigationSessionUiState = spaceNavigationSessionUiState,
+        spaceNavigationSessionState = spaceNavigationSessionUiState,
         spaceUiState = spaceUiState,
         spaceNavigationStates = spaceNavigationStates,
         navigationSpaceId = navigationSpaceId,
@@ -890,9 +896,15 @@ fun KototoroApp(
         null
     }
     val chromeTopLevelKey = currentTopLevelKey ?: topLevelKeyForRouteOwnerKey(chromeTopBarOwnerKey)
-    val contextualMenuActions = chromeTopBarOwnerKey
-        ?.let { routeContextualMenuActions[spaceScopedRouteKey(it, navigationSpaceId)] }
-        .orEmpty()
+    // A snapshot map notifies readers of every key. Pages register and leave on their own schedule, so derive the
+    // current page's entry: another page's change must not re-run the shell.
+    val contextualMenuActions by remember(chromeTopBarOwnerKey, navigationSpaceId) {
+        derivedStateOf(referentialEqualityPolicy()) {
+            chromeTopBarOwnerKey
+                ?.let { routeContextualMenuActions[spaceScopedRouteKey(it, navigationSpaceId)] }
+                .orEmpty()
+        }
+    }
     val shouldReserveChromeInsets = shouldShowChrome || (isImmersiveRoute && isDetailsChromeTransitionPending) ||
         (glassDetailsActive && heroTransitionPhase != HeroTransitionPhase.Idle)
     var isChromeVisible by rememberSaveable { mutableStateOf(shouldShowChrome && !isImmersiveRoute) }
@@ -1004,9 +1016,14 @@ fun KototoroApp(
     val showBrowseSourceSettingsEntry = chromeTopLevelKey == ExploreNavKey || chromeTopLevelKey == DiscoverNavKey
     val displaySection = chromeTopLevelKey.displaySection()
     val gridSize = displaySection?.let { displayPrefs.sectionGridSizes.getValue(it) } ?: displayPrefs.gridSize
-    val resolvedTopBarOverrideState = chromeTopBarOwnerKey
-        ?.let { routeTopBarOverrideStates[spaceScopedRouteKey(it, navigationSpaceId)] }
-        ?: globalTopBarOverrideState
+    val resolvedTopBarOverride = remember(chromeTopBarOwnerKey, navigationSpaceId) {
+        derivedStateOf(referentialEqualityPolicy()) {
+            chromeTopBarOwnerKey
+                ?.let { routeTopBarOverrideStates[spaceScopedRouteKey(it, navigationSpaceId)] }
+                ?: globalTopBarOverrideState
+        }
+    }
+    val resolvedTopBarOverrideState = resolvedTopBarOverride.value
     val layeredTopBarOverrideState = resolvedTopBarOverrideState as? LayeredTopBarOverrideState
     val topTabsOverrideState = layeredTopBarOverrideState?.tabsState ?: (resolvedTopBarOverrideState as? CompactTabsTopBarOverrideState)
     val topSegmentedSwitcherState = layeredTopBarOverrideState?.segmentedSwitcherState
@@ -1026,32 +1043,58 @@ fun KototoroApp(
     val shouldKeepTopBarPinned = layeredTopBarOverrideState?.keepTopBarPinned == true ||
         topSegmentedSwitcherState != null
     val shouldUseMaterialTopBarScroll = shouldShowChrome && !hasSelectionTopChrome && !shouldKeepTopBarPinned
-    val isChromeOffsetFromCurrentDestination =
+    // The offset's owner catches up just after a page change. Read it only inside the derived values it gates, so
+    // that catch-up re-runs the shell only when one of them really changes.
+    val isChromeOffsetFromCurrentDestination = {
         offsetDestinationRoute == currentDestinationRoute && offsetDestinationOwnerKey == currentTopBarOwnerKey
+    }
     val shouldRevealChromeForFocus = presentationConfig.isTv && isChromeFocused
     // Read the same space- and owner-scoped scroll state through push, seek, cancel and pop.
-    val useOriginOffset = glassOriginChromeActive && offsetDestinationOwnerKey == chromeTopBarOwnerKey &&
-        offsetDestinationRoute == AppRouteNames.MAIN_SHELL
-    val useListOffset = isChromeOffsetFromCurrentDestination || useOriginOffset
-    val effectiveTopBarOffset = if (useListOffset && (shouldUseMaterialTopBarScroll || useOriginOffset) &&
-        !hasSelectionTopChrome && !shouldKeepTopBarPinned && !shouldRevealChromeForFocus
-    ) {
-        topAppBarState.heightOffset
-    } else {
-        0f
+    val useOriginOffset = {
+        glassOriginChromeActive && offsetDestinationOwnerKey == chromeTopBarOwnerKey &&
+            offsetDestinationRoute == AppRouteNames.MAIN_SHELL
     }
+    val canTopBarFollowList =
+        !hasSelectionTopChrome && !shouldKeepTopBarPinned && !shouldRevealChromeForFocus
+    val effectiveTopBarOffsetState = remember(
+        chromeScrollState,
+        currentDestinationRoute,
+        currentTopBarOwnerKey,
+        chromeTopBarOwnerKey,
+        glassOriginChromeActive,
+        shouldUseMaterialTopBarScroll,
+        canTopBarFollowList,
+    ) {
+        derivedStateOf {
+            val followsList = canTopBarFollowList &&
+                (useOriginOffset() || (shouldUseMaterialTopBarScroll && isChromeOffsetFromCurrentDestination()))
+            if (followsList) topAppBarState.heightOffset else 0f
+        }
+    }
+    val effectiveTopBarOffset by effectiveTopBarOffsetState
     // Derived so composition subscribes to the destination-gated value, not to the raw offset:
     // while another destination owns the offset (transition in/out) the raw float is not read at
     // all, and consumers read this State lazily (deferred layout / effects) instead of at the root.
-    val effectiveBottomNavOffsetState = remember(bottomNavOffsetState, useListOffset) {
+    val effectiveBottomNavOffsetState = remember(
+        bottomNavOffsetState,
+        currentDestinationRoute,
+        currentTopBarOwnerKey,
+        chromeTopBarOwnerKey,
+        glassOriginChromeActive,
+    ) {
         derivedStateOf {
-            if (useListOffset) bottomNavOffsetState.floatValue else 0f
+            if (isChromeOffsetFromCurrentDestination() || useOriginOffset()) bottomNavOffsetState.floatValue else 0f
         }
     }
-    val scrollAlpha = if (!isChromeVisible) 0f else {
-        val maxCollapse = topBarHeightPx.toFloat()
-        if (maxCollapse <= 0f) 1f
-        else (1f + effectiveTopBarOffset / maxCollapse).coerceIn(0f, 1f)
+    val scrollAlpha by remember(chromeScrollState, effectiveTopBarOffsetState) {
+        derivedStateOf {
+            val maxCollapse = chromeScrollState.topBarHeightPx.intValue.toFloat()
+            when {
+                !isChromeVisible -> 0f
+                maxCollapse <= 0f -> 1f
+                else -> (1f + effectiveTopBarOffsetState.value / maxCollapse).coerceIn(0f, 1f)
+            }
+        }
     }
     val shouldKeepTabsExpandedWhenCollapsed = layeredTopBarOverrideState?.keepTabsExpandedWhenCollapsed == true
     val shouldKeepTabsVisible = shouldKeepTabsExpandedWhenCollapsed &&
@@ -1106,10 +1149,10 @@ fun KototoroApp(
     }
 
 
-    val reservedTopBarHeightPx = maxOf(
-        topBarHeightPx,
-        statusBarHeightPx + with(density) { interfaceStyleTokens.mainTopBarHeight.roundToPx() },
-    )
+    val minTopBarHeightPx = statusBarHeightPx + with(density) { interfaceStyleTokens.mainTopBarHeight.roundToPx() }
+    val reservedTopBarHeightPx by remember(chromeScrollState, minTopBarHeightPx) {
+        derivedStateOf { maxOf(chromeScrollState.topBarHeightPx.intValue, minTopBarHeightPx) }
+    }
     val keepExistingTopInsetFloor = isNavBarPinned || isLandscapeNavigation ||
         presentationConfig.isTv || shouldKeepTabsVisible
     val listTopInsetPx = resolveMainTopInsetPx(
@@ -1152,7 +1195,12 @@ fun KototoroApp(
         }
     }
 
-    val mainSpaceSwitcherFabBounds by KototoroAppChromeEffects(
+    val mainSpaceSwitcherFabBoundsState = remember {
+        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    }
+    val mainSpaceSwitcherFabBounds by mainSpaceSwitcherFabBoundsState
+    KototoroAppChromeEffects(
+        mainSpaceSwitcherFabBoundsState = mainSpaceSwitcherFabBoundsState,
         chromeState = chromeState,
         chromeScrollState = chromeScrollState,
         shouldShowChrome = shouldShowChrome,
@@ -1339,7 +1387,7 @@ fun KototoroApp(
         // smoothed with a short tween (Material: snappy, iOS: slightly longer).
         // Derived from the raw offset: the offset itself changes on every scroll pixel while this
         // value saturates at 0/1, so reading it directly re-ran the whole chrome scope each frame.
-        val rawChromeScrollOverlap by remember(chromeScrollState, topBarHeightPx) {
+        val rawChromeScrollOverlap by remember(chromeScrollState) {
             derivedStateOf {
                 if (topBarHeightPx > 0) {
                     (-chromeScrollState.totalContentScrollOffset.floatValue / topBarHeightPx.toFloat())
@@ -2123,7 +2171,7 @@ fun KototoroApp(
                             searchOverlayInitialQuery
                         },
                         isQueryCommitted = isSearchOverlayQueryCommitted,
-                        suggestionState = searchSuggestionState,
+                        suggestionState = searchSuggestionState.value,
                         onRetrySuggestions = mainAppState.onRetrySearchSuggestions,
                         initialSearchKind = initialSearchKind,
                         initialAdvancedQuery = initialAdvancedQuery,
@@ -2264,7 +2312,7 @@ fun KototoroApp(
 @Composable
 private fun KototoroAppSpaceSessionEffects(
     onSpaceSessionChanged: (SpaceSessionSnapshot) -> Unit,
-    spaceNavigationSessionUiState: SpaceNavigationSessionUiState,
+    spaceNavigationSessionState: State<SpaceNavigationSessionUiState>,
     spaceUiState: SpaceUiState,
     spaceNavigationStates: org.skepsun.kototoro.main.ui.navigation3.SpaceNavigationStates,
     navigationSpaceId: SpaceId,
@@ -2282,6 +2330,7 @@ private fun KototoroAppSpaceSessionEffects(
     onSpaceTransitionCovered: suspend (SpaceId) -> Unit,
     onSpaceTransitionSuppressionConsumed: (SpaceId) -> Unit,
 ) {
+    val spaceNavigationSessionUiState = spaceNavigationSessionState.value
     val currentOnSpaceSessionChanged by rememberUpdatedState(onSpaceSessionChanged)
     LaunchedEffect(
         spaceNavigationSessionUiState.enabled,
@@ -2396,6 +2445,7 @@ private fun KototoroAppSpaceSessionEffects(
 
 @Composable
 private fun KototoroAppChromeEffects(
+    mainSpaceSwitcherFabBoundsState: MutableState<androidx.compose.ui.geometry.Rect?>,
     chromeState: KototoroAppChromeState,
     chromeScrollState: SpaceChromeScrollState,
     shouldShowChrome: Boolean,
@@ -2408,7 +2458,7 @@ private fun KototoroAppChromeEffects(
     currentTopLevelKey: TopLevelNavKey?,
     shouldUseMaterialTopBarScroll: Boolean,
     preserveListOffset: Boolean,
-    isChromeOffsetFromCurrentDestination: Boolean,
+    isChromeOffsetFromCurrentDestination: () -> Boolean,
     navigationSpaceId: SpaceId,
     isLandscapeNavigation: Boolean,
     mainNavState: org.skepsun.kototoro.main.ui.navigation3.MainNavState,
@@ -2419,10 +2469,7 @@ private fun KototoroAppChromeEffects(
     effectiveBottomNavOffset: () -> Float,
     onNavDestinationChanged: (Int) -> Unit,
     onContentInsetsChanged: (Int, Int) -> Unit,
-): androidx.compose.runtime.State<androidx.compose.ui.geometry.Rect?> {
-    val mainSpaceSwitcherFabBoundsState = remember {
-        mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    }
+) {
     var mainSpaceSwitcherFabBounds by mainSpaceSwitcherFabBoundsState
     var canMeasureMainSpaceSwitcherFab by remember { mutableStateOf(true) }
     var mainSpaceSwitcherFabMeasurementSpaceId by remember { mutableStateOf(navigationSpaceId) }
@@ -2516,7 +2563,7 @@ private fun KototoroAppChromeEffects(
     }
     LaunchedEffect(navigationSpaceId, currentDestinationRoute, currentTopBarOwnerKey) {
         if (currentDestinationRoute != null && !isImmersiveRoute && !isSearchRoute) {
-            if (!isChromeOffsetFromCurrentDestination) {
+            if (!isChromeOffsetFromCurrentDestination()) {
                 topAppBarState.heightOffset = 0f
                 bottomNavOffset = 0f
                 chromeScrollState.totalContentScrollOffset.floatValue = 0f
@@ -2554,5 +2601,4 @@ private fun KototoroAppChromeEffects(
     LaunchedEffect(contentTopInsetPx, contentBottomInsetPx) {
         onContentInsetsChanged(contentTopInsetPx, contentBottomInsetPx)
     }
-    return mainSpaceSwitcherFabBoundsState
 }
