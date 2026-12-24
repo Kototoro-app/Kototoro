@@ -3051,7 +3051,7 @@
     <string name="reader_translation_ocr_det_model_selection">ម៉ូដែលរកឃើញអត្ថបទ</string>
     <string name="reader_translation_ocr_det_model_selection_summary">ជ្រើសរើសម៉ូដែលដែលប្រើសម្រាប់កំណត់ទីតាំងតំបន់អត្ថបទនៅលើទំព័រ។ កម្មវិធីរកឃើញពពុះ/អត្ថបទក៏អាចប្រើជាដំណាក់កាលកំណត់ទីតាំងផងដែរ។</string>
     <string name="reader_translation_ocr_rec_model_auto">ស្វ័យប្រវត្តិ (ជ្រើសរើសតាមភាសាម៉ាងហ្កា)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">ជ្រើសរើសតាមភាសាបកប្រែម៉ាងហ្កាមុន បន្ទាប់មកភាសាម៉ាត្រា៖ ជប៉ុនប្រើ MangaOCR កូរ៉េប្រើ PP-OCRv5 កូរ៉េ ថៃប្រើ PP-OCRv5 ថៃ ភាសាអក្សរឡាតាំងប្រើ PP-OCRv5 ឡាតាំង និងភាសាផ្សេងទៀតប្រើ PP-OCRv6 Medium ពហុភាសា</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">ជ្រើសរើសតាមភាសាបកប្រែម៉ាងហ្កាមុន បន្ទាប់មកភាសាម៉ាត្រា៖ ជប៉ុនប្រើ CharSpot កូរ៉េប្រើ PP-OCRv5 កូរ៉េ ថៃប្រើ PP-OCRv5 ថៃ ភាសាអក្សរឡាតាំងប្រើ PP-OCRv5 ឡាតាំង និងភាសាផ្សេងទៀតប្រើ PP-OCRv6 Medium ពហុភាសា</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google ក្នុងឧបករណ៍ មិនបាច់ទាញយក)</string>
     <string name="day_monday">ថ្ងៃចន្ទ</string>
     <string name="day_tuesday">ថ្ងៃអង្គារ</string>

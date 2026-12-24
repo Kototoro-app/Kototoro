@@ -3055,7 +3055,7 @@
     <string name="reader_translation_ocr_det_model_selection">Μοντέλο ανίχνευσης κειμένου</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Επιλέξτε το μοντέλο που χρησιμοποιείται για τον εντοπισμό περιοχών κειμένου στη σελίδα. Οι ανιχνευτές φυσαλίδων/κειμένου μπορούν επίσης να χρησιμοποιηθούν ως στάδιο εντοπισμού θέσης.</string>
     <string name="reader_translation_ocr_rec_model_auto">Αυτόματο (επιλογή βάσει γλώσσας manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Επιλέγει πρώτα βάσει της γλώσσας μετάφρασης του manga και μετά βάσει της πηγής του: Τα ιαπωνικά χρησιμοποιούν το MangaOCR, τα κορεατικά το PP-OCRv5 Korean, τα ταϊλανδέζικα το PP-OCRv5 Thai, οι λατινικές γλώσσες το PP-OCRv5 Latin και οι υπόλοιπες το πολυγλωσσικό PP-OCRv5 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Επιλέγει πρώτα βάσει της γλώσσας μετάφρασης του manga και μετά βάσει της πηγής του: Τα ιαπωνικά χρησιμοποιούν το CharSpot, τα κορεατικά το PP-OCRv5 Korean, τα ταϊλανδέζικα το PP-OCRv5 Thai, οι λατινικές γλώσσες το PP-OCRv5 Latin και οι υπόλοιπες το πολυγλωσσικό PP-OCRv5 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google στη συσκευή, χωρίς λήψη)</string>
     <string name="day_monday">Δευτέρα</string>
     <string name="day_tuesday">Τρίτη</string>

@@ -3009,7 +3009,7 @@
     <string name="reader_translation_ocr_det_model_selection">Teksta noteikšanas modelis</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Izvēlieties modeli teksta reģionu atrašanai lapā. Kā pozicionēšanas posmu var izmantot arī burbuļu/teksta detektorus.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automātiski (pēc mangas valodas)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Vispirms izvēlas pēc mangas tulkojuma valodas, pēc tam avota valodas: japāņu izmanto MangaOCR, korejiešu – PP-OCRv5 Korean, taju – PP-OCRv5 Thai, latīņu alfabēta valodas – PP-OCRv5 Latin, bet pārējās – daudzvalodu PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Vispirms izvēlas pēc mangas tulkojuma valodas, pēc tam avota valodas: japāņu izmanto CharSpot, korejiešu – PP-OCRv5 Korean, taju – PP-OCRv5 Thai, latīņu alfabēta valodas – PP-OCRv5 Latin, bet pārējās – daudzvalodu PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google ierīcē, bez lejupielādes)</string>
     <string name="day_monday">Pirmdiena</string>
     <string name="day_tuesday">Otrdiena</string>

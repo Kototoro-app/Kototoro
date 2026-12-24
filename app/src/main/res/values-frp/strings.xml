@@ -3050,7 +3050,7 @@
     <string name="reader_translation_ocr_det_model_selection">Modèl de dètecçon de tèxto</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Pèrdition du modèl a employér por localizar les règions de tèxto sur la pâge. Los dètectors de bales et de tèxto pouessont tot-ben étre employês coment etapa de posicionament.</string>
     <string name="reader_translation_ocr_rec_model_auto">Ôto (chouegi per la lengoua du manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Chouèséve premiér per la lengoua de traduccion du manga, pués sa lengoua d\'origina : lo japonês empleye MangaOCR, lo corêyen employe PP-OCRv5 corêyen, lo tailandês employe PP-OCRv5 tailandês, les lengoues a script latin employont PP-OCRv5 latin, et les ôtres lengoues employont PP-OCRv6 multilingo moyen</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Chouèséve premiér per la lengoua de traduccion du manga, pués sa lengoua d\'origina : lo japonês empleye CharSpot, lo corêyen employe PP-OCRv5 corêyen, lo tailandês employe PP-OCRv5 tailandês, les lengoues a script latin employont PP-OCRv5 latin, et les ôtres lengoues employont PP-OCRv6 multilingo moyen</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google sur l\'aparelh, pas de tèlèchargement)</string>
     <string name="day_monday">Londay</string>
     <string name="day_tuesday">Mârs</string>

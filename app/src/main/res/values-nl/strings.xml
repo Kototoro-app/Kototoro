@@ -3051,7 +3051,7 @@
     <string name="reader_translation_ocr_det_model_selection">Tekstdetectiemodel</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Selecteer het model dat wordt gebruikt om tekstregio\'s op de pagina te lokaliseren. Ballon- en tekstdetectoren kunnen ook als positioneringsfase worden gebruikt.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (selecteren op mangataal)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Selecteert eerst op de vertalingstaal van de manga en daarna op de bronstaal: Japans gebruikt MangaOCR, Koreaans gebruikt PP-OCRv5 Koreaans, Thai gebruikt PP-OCRv5 Thai, Latijnse schrifttalen gebruiken PP-OCRv5 Latijn en andere talen gebruiken meertalige PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Selecteert eerst op de vertalingstaal van de manga en daarna op de bronstaal: Japans gebruikt CharSpot, Koreaans gebruikt PP-OCRv5 Koreaans, Thai gebruikt PP-OCRv5 Thai, Latijnse schrifttalen gebruiken PP-OCRv5 Latijn en andere talen gebruiken meertalige PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google on-device, geen download)</string>
     <string name="day_monday">Maandag</string>
     <string name="day_tuesday">Dinsdag</string>

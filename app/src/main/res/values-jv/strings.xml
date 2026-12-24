@@ -3051,7 +3051,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model ndeteksi teks</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Pilih model sing digunakake kanggo nemokake wilayah teks ing kaca. Detektor gelembung/teks uga bisa digunakake minangka tahap penempatan.</string>
     <string name="reader_translation_ocr_rec_model_auto">Otomatis (pilih miturut basa manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Pilih dhisik miturut basa terjemahan manga, banjur basa sumbere: Jepang nggunakake MangaOCR, Korea nggunakake PP-OCRv5 Korea, Thailand nggunakake PP-OCRv5 Thailand, basa aksara Latin nggunakake PP-OCRv5 Latin, lan basa liyane nggunakake PP-OCRv6 Medium multi-basa</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Pilih dhisik miturut basa terjemahan manga, banjur basa sumbere: Jepang nggunakake CharSpot, Korea nggunakake PP-OCRv5 Korea, Thailand nggunakake PP-OCRv5 Thailand, basa aksara Latin nggunakake PP-OCRv5 Latin, lan basa liyane nggunakake PP-OCRv6 Medium multi-basa</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google ing piranti, ora perlu diundhuh)</string>
     <string name="day_monday">Senin</string>
     <string name="day_tuesday">Selasa</string>

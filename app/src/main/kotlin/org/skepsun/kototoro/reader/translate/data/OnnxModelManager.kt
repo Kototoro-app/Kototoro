@@ -55,6 +55,10 @@ class OnnxModelManager @Inject constructor(
             .retryOnConnectionFailure(true)
             .build()
     }
+    // Size checks also run for installed models, so a stalled connection must not block OCR forever.
+    private val metadataClient: OkHttpClient by lazy {
+        downloadClient.newBuilder().callTimeout(METADATA_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    }
 
     fun getModelDir(modelId: String): File {
         return File(File(context.getExternalFilesDir(null), ROOT_DIR), modelId)
@@ -76,6 +80,9 @@ class OnnxModelManager @Inject constructor(
         val modelId = model.id
         val modelDir = getModelDir(modelId)
         val marker = File(modelDir, INSTALLED_MARKER)
+        if (marker.isFile && isInstalledVersion(marker, model, modelDir)) {
+            return@withLock modelDir.absolutePath
+        }
         if (marker.isFile && isModelContentComplete(model, modelDir)) {
             marker.writeText(buildInstalledManifest(model, modelDir))
             return@withLock modelDir.absolutePath
@@ -115,6 +122,12 @@ class OnnxModelManager @Inject constructor(
         }
         marker.writeText(buildInstalledManifest(model, modelDir))
         modelDir.absolutePath
+    }
+
+    /** The installed files match the catalog version, so they can be used without a network request. */
+    private fun isInstalledVersion(marker: File, model: OnnxOfficialModel, modelDir: File): Boolean {
+        val version = runCatching { JSONObject(marker.readText()).optString("version") }.getOrNull()
+        return version == model.version && isInstalledManifestValid(marker, model, modelDir)
     }
 
     private fun isInstalledManifestValid(marker: File, model: OnnxOfficialModel, modelDir: File): Boolean {
@@ -212,7 +225,7 @@ class OnnxModelManager @Inject constructor(
     private suspend fun fetchRemoteFileInfo(downloadUrl: String): RemoteFileInfo {
         val headInfo = runCatching {
             val request = Request.Builder().url(downloadUrl).head().build()
-            downloadClient.newCall(request).await().use { response ->
+            metadataClient.newCall(request).await().use { response ->
                 if (!response.isSuccessful) return@use null
                 val length = response.header("Content-Length")?.toLongOrNull()
                     ?: response.body?.contentLength()?.takeIf { it > 0L }
@@ -229,7 +242,7 @@ class OnnxModelManager @Inject constructor(
                 .url(downloadUrl)
                 .header("Range", "bytes=0-0")
                 .build()
-            downloadClient.newCall(request).await().use { response ->
+            metadataClient.newCall(request).await().use { response ->
                 if (response.code != HTTP_PARTIAL_CONTENT) return@use null
                 val total = parseContentRangeTotal(response.header("Content-Range")).takeIf { it > 0L }
                     ?: headInfo?.totalBytes
@@ -538,6 +551,7 @@ class OnnxModelManager @Inject constructor(
     private companion object {
         const val ROOT_DIR = "models/translation_onnx"
         const val INSTALLED_MARKER = ".installed"
+        const val METADATA_TIMEOUT_SECONDS = 15L
         const val HTTP_PARTIAL_CONTENT = 206
         const val DOWNLOAD_RETRY_COUNT = 5
         const val RETRY_DELAY_MS = 1_500L

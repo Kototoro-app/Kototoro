@@ -3055,7 +3055,7 @@
     <string name="reader_translation_ocr_det_model_selection">Teksti tuvastamise mudel</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Vali leheküljelt tekstialade leidmiseks kasutatav mudel. Positsioneerimisetapina saab kasutada ka mullituvastajaid.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automaatne (manga keele järgi)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Valib esmalt manga tõlke keele ja seejärel lähtekeele: jaapani keele jaoks MangaOCR, korea keele jaoks PP-OCRv5 Korean, tai keele jaoks PP-OCRv5 Thai, ladina tähestikuliste keelte jaoks PP-OCRv5 Latin ja muude keelte jaoks mitmekeelne PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Valib esmalt manga tõlke keele ja seejärel lähtekeele: jaapani keele jaoks CharSpot, korea keele jaoks PP-OCRv5 Korean, tai keele jaoks PP-OCRv5 Thai, ladina tähestikuliste keelte jaoks PP-OCRv5 Latin ja muude keelte jaoks mitmekeelne PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google\'i seadmesisene, allalaadimiseta)</string>
     <string name="day_monday">Esmaspäev</string>
     <string name="day_tuesday">Teisipäev</string>

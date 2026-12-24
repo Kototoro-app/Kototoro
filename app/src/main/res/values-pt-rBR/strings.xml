@@ -3058,7 +3058,7 @@
     <string name="reader_translation_ocr_det_model_selection">Modelo de detecção de texto</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Selecione o modelo usado para localizar regiões de texto na página. Detectores de balões/texto também podem ser usados como etapa de posicionamento.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (selecionar pelo idioma do mangá)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Seleciona primeiro pelo idioma de tradução do mangá e depois pelo de origem: japonês usa MangaOCR, coreano usa PP-OCRv5 Coreano, tailandês usa PP-OCRv5 Tailandês, latinos usam PP-OCRv5 Latino e outros usam o PP-OCRv6 Médio multilíngue</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Seleciona primeiro pelo idioma de tradução do mangá e depois pelo de origem: japonês usa CharSpot, coreano usa PP-OCRv5 Coreano, tailandês usa PP-OCRv5 Tailandês, latinos usam PP-OCRv5 Latino e outros usam o PP-OCRv6 Médio multilíngue</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google no dispositivo, sem download)</string>
     <string name="day_monday">Segunda-feira</string>
     <string name="day_tuesday">Terça-feira</string>

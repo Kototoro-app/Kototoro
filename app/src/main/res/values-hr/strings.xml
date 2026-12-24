@@ -3064,7 +3064,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model za otkrivanje teksta</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Odaberi model koji se koristi za pronalaženje regija teksta na stranici. Detektori oblačića/teksta također se mogu koristiti kao faza pozicioniranja.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automatski (odaberi prema jeziku mangi)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Prvo odabire prema jeziku prijevoda mange, zatim prema izvornom jeziku: japanski koristi MangaOCR, korejski koristi PP-OCRv5 Korean, tajlandski koristi PP-OCRv5 Thai, jezici s latiničnim pismom koriste PP-OCRv5 Latin, a ostali jezici koriste višejezični PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Prvo odabire prema jeziku prijevoda mange, zatim prema izvornom jeziku: japanski koristi CharSpot, korejski koristi PP-OCRv5 Korean, tajlandski koristi PP-OCRv5 Thai, jezici s latiničnim pismom koriste PP-OCRv5 Latin, a ostali jezici koriste višejezični PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google na uređaju, bez preuzimanja)</string>
     <string name="day_monday">Ponedjeljak</string>
     <string name="day_tuesday">Utorak</string>

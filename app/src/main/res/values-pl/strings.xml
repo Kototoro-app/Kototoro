@@ -3078,7 +3078,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model wykrywania tekstu</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Wybierz model używany do lokalizowania obszarów tekstu na stronie. Detektory dymków/tekstu mogą być również używane jako etap pozycjonowania.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automatyczny (wybierz według języka mangi)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Wybiera najpierw według języka tłumaczenia mangi, a potem jej języka źródłowego: japoński używa MangaOCR, koreański PP-OCRv5 Korean, tajski PP-OCRv5 Thai, języki łacińskie PP-OCRv5 Latin, a inne wielojęzycznego PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Wybiera najpierw według języka tłumaczenia mangi, a potem jej języka źródłowego: japoński używa CharSpot, koreański PP-OCRv5 Korean, tajski PP-OCRv5 Thai, języki łacińskie PP-OCRv5 Latin, a inne wielojęzycznego PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google na urządzeniu, bez pobierania)</string>
     <string name="day_monday">Poniedziałek</string>
     <string name="day_tuesday">Wtorek</string>

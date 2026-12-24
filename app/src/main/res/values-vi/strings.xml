@@ -3060,7 +3060,7 @@
     <string name="reader_translation_ocr_det_model_selection">Mô hình phát hiện văn bản</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Chọn mô hình dùng để xác định vùng văn bản trên trang. Bộ phát hiện khung thoại/văn bản cũng có thể dùng làm giai đoạn định vị.</string>
     <string name="reader_translation_ocr_rec_model_auto">Tự động (chọn theo ngôn ngữ truyện)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Chọn theo ngôn ngữ dịch truyện trước, rồi đến ngôn ngữ nguồn: Tiếng Nhật dùng MangaOCR, tiếng Hàn dùng PP-OCRv5 tiếng Hàn, tiếng Thái dùng PP-OCRv5 tiếng Thái, ngôn ngữ Latin dùng PP-OCRv5 Latin, các ngôn ngữ khác dùng PP-OCRv6 Medium đa ngôn ngữ</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Chọn theo ngôn ngữ dịch truyện trước, rồi đến ngôn ngữ nguồn: Tiếng Nhật dùng CharSpot, tiếng Hàn dùng PP-OCRv5 tiếng Hàn, tiếng Thái dùng PP-OCRv5 tiếng Thái, ngôn ngữ Latin dùng PP-OCRv5 Latin, các ngôn ngữ khác dùng PP-OCRv6 Medium đa ngôn ngữ</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google trên thiết bị, không cần tải)</string>
     <string name="day_monday">Thứ Hai</string>
     <string name="day_tuesday">Thứ Ba</string>

@@ -80,11 +80,19 @@ fun resolveAutomaticReaderOcrLanguage(
         .firstOrNull { it !in unknownContentLanguages }
 }
 
-internal fun resolveAutomaticReaderRecognizerModelId(language: String?): String {
-    return if (language.normalizeReaderTranslationLanguageTag() == "ja") {
-        MANGA_OCR_RECOGNIZER_MODEL_ID
-    } else {
-        resolveAutomaticPaddleRecognizerModelId(language)
+/**
+ * Japanese uses CharSpot. Installations that only have MangaOCR, the former default, keep it until
+ * CharSpot is installed, so that a page does not have to wait for the download.
+ */
+internal fun resolveAutomaticReaderRecognizerModelId(
+    language: String?,
+    isModelInstalled: (String) -> Boolean = { true },
+): String {
+    return when {
+        language.normalizeReaderTranslationLanguageTag() != "ja" -> resolveAutomaticPaddleRecognizerModelId(language)
+        !isModelInstalled(CharSpotOcrReaderTextRecognizer.MODEL_ID) &&
+            isModelInstalled(MANGA_OCR_RECOGNIZER_MODEL_ID) -> MANGA_OCR_RECOGNIZER_MODEL_ID
+        else -> CharSpotOcrReaderTextRecognizer.MODEL_ID
     }
 }
 

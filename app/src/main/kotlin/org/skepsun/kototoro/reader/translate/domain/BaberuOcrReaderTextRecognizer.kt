@@ -95,23 +95,27 @@ class BaberuOcrReaderTextRecognizer @Inject constructor(
         return inferenceLock.withLock {
             val current = ensureRuntime() ?: return@withLock emptyList()
             withContext(Dispatchers.Default) {
-                regions.mapNotNull { region ->
-                    if (region.rect.width() < MIN_CROP_SIZE || region.rect.height() < MIN_CROP_SIZE) return@mapNotNull null
-                    val crop = cropBitmap(bitmap, region.rect)
-                    try {
-                        val text = decode(crop, current).trim()
-                        if (text.isBlank()) null else OcrTextBlock(
-                            text = text,
-                            boundingBox = region.rect,
-                            confidence = region.confidence,
-                            directionHint = region.directionHint,
-                            angleHintDegrees = region.angleHintDegrees,
-                            isAxisAligned = region.isAxisAligned,
-                            quadPoints = region.quadPoints,
-                            detectorId = region.detectorId,
-                        )
-                    } finally {
-                        crop.recycle()
+                bitmap.useReadablePixels { readable ->
+                    regions.mapNotNull { region ->
+                        if (region.rect.width() < MIN_CROP_SIZE || region.rect.height() < MIN_CROP_SIZE) {
+                            return@mapNotNull null
+                        }
+                        val crop = cropBitmap(readable, region.rect)
+                        try {
+                            val text = decode(crop, current).trim()
+                            if (text.isBlank()) null else OcrTextBlock(
+                                text = text,
+                                boundingBox = region.rect,
+                                confidence = region.confidence,
+                                directionHint = region.directionHint,
+                                angleHintDegrees = region.angleHintDegrees,
+                                isAxisAligned = region.isAxisAligned,
+                                quadPoints = region.quadPoints,
+                                detectorId = region.detectorId,
+                            )
+                        } finally {
+                            crop.recycle()
+                        }
                     }
                 }
             }

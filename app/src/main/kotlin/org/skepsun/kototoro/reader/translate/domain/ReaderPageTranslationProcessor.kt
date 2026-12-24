@@ -45,6 +45,8 @@ import org.skepsun.kototoro.core.util.ext.toMimeTypeOrNull
 import org.skepsun.kototoro.local.data.LocalStorageCache
 import org.skepsun.kototoro.local.data.PageCache
 import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
+import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
+import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
@@ -71,6 +73,7 @@ import okio.Buffer
 import okio.source
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.ceil
@@ -93,8 +96,10 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val bubbleReaderTextDetector: BubbleReaderTextDetector,
     private val mangaOcrReaderTextRecognizer: MangaOcrReaderTextRecognizer,
     private val baberuOcrReaderTextRecognizer: BaberuOcrReaderTextRecognizer,
+    private val charSpotOcrReaderTextRecognizer: CharSpotOcrReaderTextRecognizer,
     private val onnxBubbleDetectorEngine: OnnxBubbleDetectorEngine,
     private val onnxTranslationEngine: OnnxReaderTranslationEngine,
+    private val onnxModelManager: OnnxModelManager,
     private val debugLogStore: ReaderTranslationDebugLogStore,
     private val translationDictionaryRepository: TranslationDictionaryRepository,
 ) {
@@ -196,6 +201,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val pageRenderEpochs = LongSparseArray<Int>()
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
+    private val charSpotDownloadRequested = AtomicBoolean()
     @Volatile
     private var renderCacheEpoch: Int = 0
     @Volatile
@@ -257,7 +263,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
     private val textMergeCoordinator by lazy(LazyThreadSafetyMode.NONE) {
         ReaderTextMergeCoordinator(
-            shouldMergeFragments = ::shouldMergeFragments,
+            shouldMergeFragments = ReaderTextMergeRules(::dp)::shouldMerge,
             mergeRects = ::mergeRects,
             composeMergedText = ::composeGroupedText,
         )
@@ -272,6 +278,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         get() = mangaOcrReaderTextRecognizer
     private val baberuTextRecognizer: ReaderTextRecognizer
         get() = baberuOcrReaderTextRecognizer
+    private val charSpotTextRecognizer: ReaderTextRecognizer
+        get() = charSpotOcrReaderTextRecognizer
     private val translationCoordinator by lazy(LazyThreadSafetyMode.NONE) {
         ReaderTranslationCoordinator(
             settings = settings,
@@ -985,6 +993,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 recognizeTextByRoute(route, sourceUri, sourceLang, pageId)
             }
             val failure = attemptResult.exceptionOrNull()
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
             val result = attemptResult.getOrDefault(emptyList())
             if (failure != null) {
                 hadEngineError = true
@@ -999,15 +1008,17 @@ class ReaderPageTranslationProcessor @Inject constructor(
             log { "metric.ocr.attempt.${route.metricKey}.blocks=${result.size}" }
             if (result.isNotEmpty()) {
                 val qualityIssue = findOcrQualityIssue(result)
+                // The minimum counts lines; a complete page can be a single grouped block.
+                val requiredBlocks = if (route.recognizer.readsWholeBlocks) 1 else minAcceptableBlocks
                 val qualityStats = buildOcrQualityStats(result)
                 log { "metric.ocr.attempt.${route.metricKey}.chars=${qualityStats.nonWhitespaceChars}" }
                 log { "metric.ocr.attempt.${route.metricKey}.avg_confidence=${qualityStats.averageConfidence}" }
                 log { "metric.ocr.attempt.${route.metricKey}.low_confidence_ratio=${qualityStats.lowConfidenceRatio}" }
-                if (isBetterOcrResult(result, bestResult)) {
+                if (isBetterOcrResult(route, result, bestRoute, bestResult)) {
                     bestResult = result
                     bestRoute = route
                 }
-                if (route.detector == OcrDetectorBackend.MLKIT || (result.size >= minAcceptableBlocks && qualityIssue == null)) {
+                if (route.detector == OcrDetectorBackend.MLKIT || (result.size >= requiredBlocks && qualityIssue == null)) {
                     log { "metric.ocr.selected_engine=${route.metricKey}" }
                     log { "metric.ocr.selected_blocks=${result.size}" }
                     log { "ocr route=${route.metricKey} blocks=${result.size}" }
@@ -1021,7 +1032,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     continue
                 }
                 log {
-                    "ocr route=${route.metricKey} blocks=${result.size}, below threshold=$minAcceptableBlocks, trying fallback"
+                    "ocr route=${route.metricKey} blocks=${result.size}, below threshold=$requiredBlocks, trying fallback"
                 }
                 continue
             }
@@ -1040,8 +1051,16 @@ class ReaderPageTranslationProcessor @Inject constructor(
         )
     }
 
-    private fun isBetterOcrResult(candidate: List<OcrTextBlock>, current: List<OcrTextBlock>): Boolean {
-        if (candidate.size != current.size) return candidate.size > current.size
+    private fun isBetterOcrResult(
+        candidateRoute: PageOcrRoute,
+        candidate: List<OcrTextBlock>,
+        currentRoute: PageOcrRoute?,
+        current: List<OcrTextBlock>,
+    ): Boolean {
+        // Block and line counts are not comparable, so mixed results are compared by text only.
+        val sameUnit = currentRoute == null ||
+            candidateRoute.recognizer.readsWholeBlocks == currentRoute.recognizer.readsWholeBlocks
+        if (sameUnit && candidate.size != current.size) return candidate.size > current.size
         return countNonWhitespaceChars(candidate) > countNonWhitespaceChars(current)
     }
 
@@ -1087,7 +1106,11 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val detModelId = settings.readerTranslationPaddleDetModelId
         val configuredRecModelId = settings.readerTranslationPaddleOfficialModelId
         val recModelId = if (configuredRecModelId == "AUTO") {
-            resolveAutomaticReaderRecognizerModelId(automaticRecognizerLanguage.get())
+            resolveAutomaticRecognizerModelId().also { modelId ->
+                if (modelId == MANGA_OCR_RECOGNIZER_MODEL_ID && charSpotDownloadRequested.compareAndSet(false, true)) {
+                    OnnxModelDownloadWorker.enqueue(context, CharSpotOcrReaderTextRecognizer.MODEL_ID)
+                }
+            }
         } else {
             configuredRecModelId
         }
@@ -1096,6 +1119,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             "MLKIT" -> OcrRecognizerBackend.MLKIT
             MANGA_OCR_RECOGNIZER_MODEL_ID -> OcrRecognizerBackend.MANGA_OCR
             BaberuOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.BABERU
+            CharSpotOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.CHARSPOT
             else -> OcrRecognizerBackend.PADDLE
         }
         if (configuredRecModelId == "AUTO") {
@@ -1119,6 +1143,22 @@ class ReaderPageTranslationProcessor @Inject constructor(
         )
 
         return routes.toList()
+    }
+
+    private fun resolveAutomaticRecognizerModelId(): String {
+        return resolveAutomaticReaderRecognizerModelId(
+            language = automaticRecognizerLanguage.get(),
+            isModelInstalled = onnxModelManager::isModelDownloaded,
+        )
+    }
+
+    /** Keeps results cached while AUTO meant MangaOCR apart from the ones CharSpot produces. */
+    private fun recognizerCacheId(): String {
+        val configured = settings.readerTranslationPaddleOfficialModelId
+        if (configured != "AUTO") return configured
+        return resolveAutomaticRecognizerModelId()
+            .takeIf { it == CharSpotOcrReaderTextRecognizer.MODEL_ID }
+            ?: configured
     }
 
     private fun resolveDetectorBackend(modelId: String): OcrDetectorBackend {
@@ -1189,6 +1229,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
         mangaOcrReaderTextRecognizer.setDiagnosticsEmitter(::log)
         return when {
             route.recognizer == OcrRecognizerBackend.BABERU -> recognizeWithBaberu(
+                detector = route.detector,
+                sourceUri = sourceUri,
+                sourceLang = sourceLang,
+                pageId = pageId,
+            )
+            route.recognizer == OcrRecognizerBackend.CHARSPOT -> recognizeWithCharSpot(
                 detector = route.detector,
                 sourceUri = sourceUri,
                 sourceLang = sourceLang,
@@ -1326,6 +1372,36 @@ class ReaderPageTranslationProcessor @Inject constructor(
         sourceLang: String,
         pageId: Long,
     ): List<OcrTextBlock> {
+        val regions = detectTextRegions(detector, sourceUri, sourceLang, pageId)
+        if (regions.isEmpty()) return emptyList()
+        val recognized = baberuTextRecognizer.recognize(sourceUri, regions)
+        log { "metric.ocr.${detector.name.lowercase()}_baberu.recognized_blocks=${recognized.size}" }
+        return recognized
+    }
+
+    private suspend fun recognizeWithCharSpot(
+        detector: OcrDetectorBackend,
+        sourceUri: Uri,
+        sourceLang: String,
+        pageId: Long,
+    ): List<OcrTextBlock> {
+        val regions = detectTextRegions(detector, sourceUri, sourceLang, pageId)
+        if (regions.isEmpty()) return emptyList()
+        // The bubble detector already returns whole blocks.
+        val blocks = if (detector == OcrDetectorBackend.BUBBLE) regions else textMergeCoordinator.mergeRegions(regions)
+        val detectorKey = detector.name.lowercase()
+        log { "metric.ocr.$detectorKey.grouped_regions=${blocks.size}" }
+        val recognized = charSpotTextRecognizer.recognize(sourceUri, blocks)
+        log { "metric.ocr.${detectorKey}_charspot.recognized_blocks=${recognized.size}" }
+        return recognized
+    }
+
+    private suspend fun detectTextRegions(
+        detector: OcrDetectorBackend,
+        sourceUri: Uri,
+        sourceLang: String,
+        pageId: Long,
+    ): List<TextRegion> {
         val regions = when (detector) {
             OcrDetectorBackend.MLKIT -> detectedBlocksToRegions(
                 recognizeTextByEngine(ReaderOcrEngine.MLKIT, sourceUri, sourceLang, pageId),
@@ -1335,12 +1411,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
             OcrDetectorBackend.DBNET -> dbNetTextDetector.detect(sourceUri)
             OcrDetectorBackend.BUBBLE -> bubbleReaderTextDetector.detect(sourceUri)
         }
-        val detectorKey = detector.name.lowercase()
-        log { "metric.ocr.$detectorKey.detected_regions=${regions.size}" }
-        if (regions.isEmpty()) return emptyList()
-        val recognized = baberuTextRecognizer.recognize(sourceUri, regions)
-        log { "metric.ocr.${detectorKey}_baberu.recognized_blocks=${recognized.size}" }
-        return recognized
+        log { "metric.ocr.${detector.name.lowercase()}.detected_regions=${regions.size}" }
+        return regions
     }
 
     private fun logMangaOcrDiagnostics() {
@@ -1439,7 +1511,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 }
             }
             .toList()
-        if (fragments.isNotEmpty() && fragments.all { it.detectorId.startsWith(BUBBLE_DETECTOR_ID_PREFIX) }) {
+        if (fragments.isNotEmpty() && fragments.all { isWholeBlockDetectorId(it.detectorId) }) {
             return fragments.inPageOrder(sourceLang)
         }
         return textMergeCoordinator.merge(
@@ -1496,136 +1568,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 sourceContentRects = orderedFragments.map { Rect(it.rect) },
             )
         }
-    }
-
-    private fun shouldMergeFragments(a: TextFragment, b: TextFragment): Boolean {
-        val aDirection = effectiveDirectionHint(a)
-        val bDirection = effectiveDirectionHint(b)
-        if (a.isAxisAligned && b.isAxisAligned) {
-            val angleDiff = kotlin.math.abs(effectiveAngleHintDegrees(a) - effectiveAngleHintDegrees(b))
-            if (angleDiff in 45.1f..134.9f) {
-                return false
-            }
-        }
-        if (
-            aDirection != TextDirectionHint.UNKNOWN &&
-            bDirection != TextDirectionHint.UNKNOWN &&
-            aDirection != bDirection
-        ) {
-            return false
-        }
-        val acx = a.rect.centerX().toFloat()
-        val acy = a.rect.centerY().toFloat()
-        val bcx = b.rect.centerX().toFloat()
-        val bcy = b.rect.centerY().toFloat()
-        val dx = kotlin.math.abs(acx - bcx)
-        val dy = kotlin.math.abs(acy - bcy)
-        val minW = min(a.rect.width(), b.rect.width()).toFloat().coerceAtLeast(1f)
-        val minH = min(a.rect.height(), b.rect.height()).toFloat().coerceAtLeast(1f)
-        val xOverlap = overlapLen(a.rect.left, a.rect.right, b.rect.left, b.rect.right).toFloat()
-        val yOverlap = overlapLen(a.rect.top, a.rect.bottom, b.rect.top, b.rect.bottom).toFloat()
-        val xOverlapRatio = xOverlap / minW
-        val yOverlapRatio = yOverlap / minH
-        val gapX = axisGap(a.rect.left, a.rect.right, b.rect.left, b.rect.right).toFloat()
-        val gapY = axisGap(a.rect.top, a.rect.bottom, b.rect.top, b.rect.bottom).toFloat()
-        val maxGapScale = 0.85f
-        val minOverlapRatio = 0.18f
-        val inflationLimit = 2.2f
-        val maxGapX = minW * maxGapScale + dp(3f)
-        val maxGapY = minH * maxGapScale + dp(3f)
-        val preferColumnMerge = shouldPreferColumnMerge(a, b, aDirection, bDirection)
-        val sameColumnCandidate =
-            yOverlapRatio >= (minOverlapRatio * 1.35f) &&
-                gapX <= maxGapX * 0.95f &&
-                dx <= minW * 1.85f
-        val sameRowCandidate =
-            xOverlapRatio >= (minOverlapRatio * 1.35f) &&
-                gapY <= maxGapY * 0.95f &&
-                dy <= minH * 1.85f
-        val primaryAxisAligned = if (preferColumnMerge) sameColumnCandidate else sameRowCandidate
-        if (!primaryAxisAligned) return false
-        // Reject pair if merged area grows too much compared with two source boxes.
-        val merged = Rect(
-            min(a.rect.left, b.rect.left),
-            min(a.rect.top, b.rect.top),
-            max(a.rect.right, b.rect.right),
-            max(a.rect.bottom, b.rect.bottom),
-        )
-        val sumArea = rectArea(a.rect) + rectArea(b.rect)
-        val mergedArea = rectArea(merged)
-        if (sumArea > 0f) {
-            val inflation = mergedArea / sumArea
-            if (inflation > inflationLimit && xOverlapRatio < 0.45f && yOverlapRatio < 0.45f) return false
-        }
-
-        // Final center-distance guard.
-        val distanceScale = 2.2f
-        return dx <= minW * distanceScale && dy <= minH * distanceScale
-    }
-
-    private fun shouldPreferColumnMerge(
-        a: TextFragment,
-        b: TextFragment,
-        aDirection: TextDirectionHint,
-        bDirection: TextDirectionHint,
-    ): Boolean {
-        return when {
-            aDirection == TextDirectionHint.VERTICAL || bDirection == TextDirectionHint.VERTICAL -> true
-            aDirection == TextDirectionHint.HORIZONTAL || bDirection == TextDirectionHint.HORIZONTAL -> false
-            isLikelyVerticalFragment(a) && isLikelyVerticalFragment(b) -> true
-            isLikelyHorizontalFragment(a) && isLikelyHorizontalFragment(b) -> false
-            else -> {
-                val avgWidth = (a.rect.width() + b.rect.width()) / 2f
-                val avgHeight = (a.rect.height() + b.rect.height()) / 2f
-                avgHeight > avgWidth * 1.2f
-            }
-        }
-    }
-
-    private fun isLikelyVerticalFragment(fragment: TextFragment): Boolean {
-        return when (effectiveDirectionHint(fragment)) {
-            TextDirectionHint.VERTICAL -> true
-            TextDirectionHint.HORIZONTAL -> false
-            else -> fragment.rect.height() > fragment.rect.width() * 1.2f
-        }
-    }
-
-    private fun isLikelyHorizontalFragment(fragment: TextFragment): Boolean {
-        return when (effectiveDirectionHint(fragment)) {
-            TextDirectionHint.HORIZONTAL -> true
-            TextDirectionHint.VERTICAL -> false
-            else -> fragment.rect.width() >= fragment.rect.height() * 0.85f
-        }
-    }
-
-    private fun effectiveDirectionHint(fragment: TextFragment): TextDirectionHint {
-        if (fragment.directionHint != TextDirectionHint.UNKNOWN) {
-            return fragment.directionHint
-        }
-        return inferTextDirectionHint(fragment.rect, fragment.text)
-    }
-
-    private fun effectiveAngleHintDegrees(fragment: TextFragment): Float {
-        if (fragment.angleHintDegrees != 0f || fragment.directionHint == TextDirectionHint.HORIZONTAL) {
-            return fragment.angleHintDegrees
-        }
-        return inferTextAngleHintDegrees(fragment.rect, fragment.text)
-    }
-
-    private fun overlapLen(aStart: Int, aEnd: Int, bStart: Int, bEnd: Int): Int {
-        return (min(aEnd, bEnd) - max(aStart, bStart)).coerceAtLeast(0)
-    }
-
-    private fun axisGap(aStart: Int, aEnd: Int, bStart: Int, bEnd: Int): Int {
-        return when {
-            aEnd < bStart -> bStart - aEnd
-            bEnd < aStart -> aStart - bEnd
-            else -> 0
-        }
-    }
-
-    private fun rectArea(rect: Rect): Float {
-        return (rect.width().coerceAtLeast(0) * rect.height().coerceAtLeast(0)).toFloat()
     }
 
     private fun composeGroupedText(group: List<TextFragment>, sourceLang: String): String {
@@ -4074,7 +4016,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             settings.readerTranslationOcrQuality.name,
             TWO_STAGE_PIPELINE_ID,
             OCR_STRATEGY_PAGE_DET_REC,
-            settings.readerTranslationPaddleOfficialModelId,
+            recognizerCacheId(),
             automaticRecognizerLanguage.get().orEmpty(),
             settings.readerTranslationPaddleDetModelId,
             settings.readerTranslationPaddleRecModelUrl,
@@ -4199,7 +4141,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
         const val MIN_RENDER_COLUMN_WIDTH_RATIO = 0.22f
         const val DETECTOR_ANCHORED_MIN_WIDTH_RATIO = 0.42f
         const val DETECTOR_CONTENT_MERGE_PADDING_DP = 8f
-        const val BUBBLE_DETECTOR_ID_PREFIX = "bubble_detector:"
         const val HORIZONTAL_TEXT_SIZE_WIDTH_RATIO = 0.58f
         const val VERTICAL_TEXT_SIZE_WIDTH_RATIO = 0.78f
         const val MAX_RENDER_TEXT_SIZE_DP = 24f
@@ -4248,6 +4189,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
             PADDLE,
             MANGA_OCR,
             BABERU,
+            CHARSPOT,
+            ;
+
+            /** Reads whole text blocks, so detected lines are grouped before recognition. */
+            val readsWholeBlocks: Boolean
+                get() = this == CHARSPOT
         }
 
         private data class OcrQualityStats(

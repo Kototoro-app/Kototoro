@@ -3051,7 +3051,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model de detecció de text</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Selecciona el model utilitzat per localitzar regions de text a la pàgina. Els detectors de bocins/text també es poden utilitzar com a etapa de posicionament.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automàtic (segons l\'idioma del manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Selecciona primer segons l\'idioma de traducció del manga i després segons el seu idioma d\'origen: el japonès utilitza MangaOCR, el coreà utilitza PP-OCRv5 Korean, el tailandès utilitza PP-OCRv5 Thai, els idiomes amb alfabet llatí utilitzen PP-OCRv5 Latin i la resta utilitzen PP-OCRv6 Medium multilingüe</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Selecciona primer segons l\'idioma de traducció del manga i després segons el seu idioma d\'origen: el japonès utilitza CharSpot, el coreà utilitza PP-OCRv5 Korean, el tailandès utilitza PP-OCRv5 Thai, els idiomes amb alfabet llatí utilitzen PP-OCRv5 Latin i la resta utilitzen PP-OCRv6 Medium multilingüe</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google al dispositiu, sense descàrrega)</string>
     <string name="day_monday">Dilluns</string>
     <string name="day_tuesday">Dimarts</string>

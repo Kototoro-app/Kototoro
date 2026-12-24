@@ -3005,7 +3005,7 @@
     <string name="reader_translation_ocr_det_model_selection">文字檢測模</string>
     <string name="reader_translation_ocr_det_model_selection_summary">擇其定位頁面文字區之模。對話框或文字檢測器亦可爲定位之階。</string>
     <string name="reader_translation_ocr_rec_model_auto">自動（依漫畫語種選之）</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">先依漫畫譯文語種，次依其源語種以選：日語用MangaOCR，韓語用PP-OCRv5韓語，泰語用PP-OCRv5泰語，拉丁字母語種用PP-OCRv5拉丁語，他語則用多語種PP-OCRv6中號</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">先依漫畫譯文語種，次依其源語種以選：日語用CharSpot，韓語用PP-OCRv5韓語，泰語用PP-OCRv5泰語，拉丁字母語種用PP-OCRv5拉丁語，他語則用多語種PP-OCRv6中號</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit（Google端側，免載）</string>
     <string name="day_monday">週一</string>
     <string name="day_tuesday">週二</string>

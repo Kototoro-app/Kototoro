@@ -3052,7 +3052,7 @@
     <string name="reader_translation_ocr_det_model_selection">पाठ पत्ता लगाउने मोडल</string>
     <string name="reader_translation_ocr_det_model_selection_summary">पृष्ठमा पाठ क्षेत्रहरू पत्ता लगाउन प्रयोग हुने मोडल चयन गर्नुहोस्। बबल/पाठ डिटेक्टरहरूलाई पनि स्थिति चरणको रूपमा प्रयोग गर्न सकिन्छ।</string>
     <string name="reader_translation_ocr_rec_model_auto">स्वतः (मङ्गा भाषाद्वारा चयन गर्नुहोस्)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">पहिले मङ्गा अनुवाद भाषाद्वारा चयन गर्दछ, त्यसपछि यसको स्रोत भाषा: जापानीका लागि MangaOCR, कोरियनका लागि PP-OCRv5 Korean, थाईका लागि PP-OCRv5 Thai, ल्याटिन-लिपि भाषाहरूका लागि PP-OCRv5 Latin, र अन्य भाषाहरूका लागि बहुभाषी PP-OCRv6 Medium प्रयोग हुन्छ</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">पहिले मङ्गा अनुवाद भाषाद्वारा चयन गर्दछ, त्यसपछि यसको स्रोत भाषा: जापानीका लागि CharSpot, कोरियनका लागि PP-OCRv5 Korean, थाईका लागि PP-OCRv5 Thai, ल्याटिन-लिपि भाषाहरूका लागि PP-OCRv5 Latin, र अन्य भाषाहरूका लागि बहुभाषी PP-OCRv6 Medium प्रयोग हुन्छ</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (गुगल अन-डिफाइस, डाउनलोड आवश्यक छैन)</string>
     <string name="day_monday">सोमबार</string>
     <string name="day_tuesday">मंगलबार</string>

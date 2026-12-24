@@ -3055,7 +3055,7 @@
     <string name="reader_translation_ocr_det_model_selection">Мәтінді анықтау моделі</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Беттегі мәтін аймақтарын табу үшін қолданылатын модельді таңдаңыз. Позицияны анықтау кезеңі ретінде көпіршік/мәтін детекторларын да қолдануға болады.</string>
     <string name="reader_translation_ocr_rec_model_auto">Авто (манга тілі бойынша)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Алдымен манганың аударма тілі, содан кейін бастапқы тілі бойынша таңдалады: жапон тілі үшін MangaOCR, корей тілі үшін PP-OCRv5 Korean, тай тілі үшін PP-OCRv5 Thai, латын әліпбиі үшін PP-OCRv5 Latin және басқа тілдер үшін көптілді PP-OCRv5 Medium қолданылады</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Алдымен манганың аударма тілі, содан кейін бастапқы тілі бойынша таңдалады: жапон тілі үшін CharSpot, корей тілі үшін PP-OCRv5 Korean, тай тілі үшін PP-OCRv5 Thai, латын әліпбиі үшін PP-OCRv5 Latin және басқа тілдер үшін көптілді PP-OCRv5 Medium қолданылады</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google құрылғыда, жүктеп алу қажет емес)</string>
     <string name="day_monday">Дүйсенбі</string>
     <string name="day_tuesday">Сейсенбі</string>

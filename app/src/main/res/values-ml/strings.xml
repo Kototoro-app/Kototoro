@@ -3035,7 +3035,7 @@
     <string name="reader_translation_ocr_det_model_selection">വാചകം കണ്ടെത്തുന്ന മോഡൽ</string>
     <string name="reader_translation_ocr_det_model_selection_summary">പേജിൽ വാചക മേഖലകൾ കണ്ടെത്താൻ ഉപയോഗിക്കുന്ന മോഡൽ തിരഞ്ഞെടുക്കുക.</string>
     <string name="reader_translation_ocr_rec_model_auto">ഓട്ടോ (മാംഗ ഭാഷ അനുസരിച്ച് തിരഞ്ഞെടുക്കുക)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">മാംഗ തർജ്ജമ ഭാഷയനുസരിച്ച് ആദ്യം തിരഞ്ഞെടുക്കുന്നു: ജാപ്പനീസിനായി MangaOCR ഉപയോഗിക്കുന്നു, കൊറിയൻ ഭാഷയ്ക്കായി PP-OCRv5 കൊറിയൻ ഉപയോഗിക്കുന്നു.</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">മാംഗ തർജ്ജമ ഭാഷയനുസരിച്ച് ആദ്യം തിരഞ്ഞെടുക്കുന്നു: ജാപ്പനീസിനായി CharSpot ഉപയോഗിക്കുന്നു, കൊറിയൻ ഭാഷയ്ക്കായി PP-OCRv5 കൊറിയൻ ഉപയോഗിക്കുന്നു.</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google ഓൺ-ഡിവൈസ്, ഡൗൺലോഡ് ആവശ്യമില്ല)</string>
     <string name="day_monday">തിങ്കളാഴ്ച</string>
     <string name="day_tuesday">ചൊവ്വാഴ്ച</string>

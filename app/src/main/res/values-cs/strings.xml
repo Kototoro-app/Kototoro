@@ -3072,7 +3072,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model detekce textu</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Vyberte model používaný k vyhledání oblastí textu na stránce. Jako fázi polohování lze použít i detektory bublin/textu.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automaticky (podle jazyka mangy)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Vybírá nejprve podle jazyka překladu mangy a poté podle jejího zdrojového jazyka: japonština používá MangaOCR, korejština PP-OCRv5 Korean, thajština PP-OCRv5 Thai, latinkové jazyky PP-OCRv5 Latin a ostatní jazyky používají vícejazyčný PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Vybírá nejprve podle jazyka překladu mangy a poté podle jejího zdrojového jazyka: japonština používá CharSpot, korejština PP-OCRv5 Korean, thajština PP-OCRv5 Thai, latinkové jazyky PP-OCRv5 Latin a ostatní jazyky používají vícejazyčný PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google v zařízení, bez stahování)</string>
     <string name="day_monday">Pondělí</string>
     <string name="day_tuesday">Úterý</string>
