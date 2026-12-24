@@ -54,6 +54,7 @@ struct RepositoriesView: View {
     @State private var incomingHandled = false
     @State private var selection: ExtensionSelection?
     @State private var removingRepository: IosRepository?
+    @State private var uninstalling: InstalledExtension?
     @AppStorage("extensions.filter.languages") private var storedLanguages = Data()
     @AppStorage("extensions.filter.ecosystem") private var storedEcosystems = ""
     /// Stored as chosen; read through [scope], since a page left on the former 更新 segment shows 全部.
@@ -132,6 +133,7 @@ struct RepositoriesView: View {
             } message: { repository in
                 Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
             }
+            .extensionUninstallDialog($uninstalling, model: model)
             .navigationDestination(isPresented: $showingLNReader) { LNReaderPluginsView(sources: sources) }
             .navigationDestination(isPresented: $showingMissingSources) { MissingSourcesView() }
             .confirmationDialog("删除站点？", isPresented: Binding(get: { removingSite != nil },
@@ -1056,7 +1058,9 @@ struct RepositoriesView: View {
                     title: group.title,
                     members: group.members.map(\.source),
                     enabledCount: group.members.reduce(0) { sources.isEnabled($1) ? $0 + 1 : $0 },
-                    disclosure: (group.key, expanded)
+                    disclosure: (group.key, expanded),
+                    uninstall: group.row?.isUninstallable == true && !model.busy
+                        ? { uninstalling = group.row?.installed } : nil
                 )
             }
         }
@@ -1117,12 +1121,16 @@ struct RepositoriesView: View {
                 selection = ExtensionSelection(id: row.id)
             } install: {
                 Task { await model.install(row) }
+            } uninstall: {
+                uninstalling = row.installed
             }
             .equatable()
             if let source {
                 SourceToggleRow(source: source, switchOnly: true)
             }
         }
+        // No row swipe here: on 扩展 a left swipe turns the page to 仓库.
+        .extensionUninstallActions(row, swipe: false, disabled: model.busy) { uninstalling = row.installed }
     }
 
     @ViewBuilder private var repositorySections: some View {
@@ -1478,6 +1486,7 @@ private struct ExtensionRow: View, Equatable {
     let status: Status
     let details: () -> Void
     let install: () -> Void
+    let uninstall: () -> Void
 
     nonisolated static func == (lhs: ExtensionRow, rhs: ExtensionRow) -> Bool {
         let a = lhs.row, b = rhs.row
@@ -1485,7 +1494,7 @@ private struct ExtensionRow: View, Equatable {
             a.ecosystem == b.ecosystem && a.version == b.version && a.installedVersion == b.installedVersion &&
             a.available?.version == b.available?.version && (a.available == nil) == (b.available == nil) &&
             a.isAdult == b.isAdult && a.languages == b.languages && a.sourceNames.count == b.sourceNames.count &&
-            a.iconURL == b.iconURL
+            a.iconURL == b.iconURL && a.isUninstallable == b.isUninstallable
     }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -1531,8 +1540,13 @@ private struct ExtensionRow: View, Equatable {
                         Button("重新安装", systemImage: "arrow.clockwise", action: install)
                             .disabled(status.busy || NativeSourceTransport.isFixtureRuntime)
                     }
+                    if row.isUninstallable {
+                        Divider()
+                        Button("卸载扩展", systemImage: "trash", role: .destructive, action: uninstall)
+                            .disabled(status.busy)
+                    }
                 } label: {
-                    // Says the state in words; the menu behind it holds the details and a reinstall.
+                    // Says the state in words; the menu behind it holds the details, a reinstall and the removal.
                     Label("已安装", systemImage: "checkmark.circle.fill")
                         .labelStyle(.titleAndIcon)
                         .font(.caption)
@@ -1551,6 +1565,38 @@ private struct ExtensionRow: View, Equatable {
             }
         }.padding(.vertical, 4).accessibilityElement(children: .contain)
             .accessibilityIdentifier("extension.row.\(row.id)")
+    }
+}
+
+private extension View {
+    /// Long press, and a swipe where the page has no horizontal swipe of its own, for an installed extension's row;
+    /// [action] asks before anything is removed. The swipe button has no destructive role, which would take the row
+    /// out of the list before the user confirmed.
+    @ViewBuilder func extensionUninstallActions(_ row: ExtensionSummary, swipe: Bool, disabled: Bool,
+                                                action: @escaping () -> Void) -> some View {
+        if row.isUninstallable {
+            swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if swipe {
+                    Button("卸载", systemImage: "trash", action: action).tint(.red).disabled(disabled)
+                }
+            }
+            .contextMenu {
+                Button("卸载扩展", systemImage: "trash", role: .destructive, action: action).disabled(disabled)
+            }
+        } else {
+            self
+        }
+    }
+
+    func extensionUninstallDialog(_ item: Binding<InstalledExtension?>, model: RepositoriesModel) -> some View {
+        confirmationDialog("卸载此扩展？", isPresented: Binding(
+            get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }
+        ), titleVisibility: .visible, presenting: item.wrappedValue) { installed in
+            Button("卸载", role: .destructive) { Task { await model.uninstall(installed) } }
+        } message: { installed in
+            let name = installed.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? installed.packageName
+            Text(verbatim: name + "\n" + String(localized: "卸载后，此扩展提供的来源将不可用；收藏和阅读记录会保留。"))
+        }
     }
 }
 
@@ -1686,6 +1732,7 @@ private struct RepositoryDetailsView: View {
     @State private var query = ""
     @State private var selection: ExtensionSelection?
     @State private var confirmingRemoval = false
+    @State private var uninstalling: InstalledExtension?
     @Environment(\.dismiss) private var dismiss
     @AppStorage("sources.showAdult") private var showAdult = false
     private var repositoryID: String { RepositoriesModel.key(repository) }
@@ -1723,8 +1770,11 @@ private struct RepositoryDetailsView: View {
                         selection = ExtensionSelection(id: row.id, repositoryID: repositoryID)
                     } install: {
                         Task { await model.install(row) }
+                    } uninstall: {
+                        uninstalling = row.installed
                     }
                     .equatable()
+                    .extensionUninstallActions(row, swipe: true, disabled: model.busy) { uninstalling = row.installed }
                 }
             } header: {
                 Text("扩展 · \(rows.count)")
@@ -1758,6 +1808,7 @@ private struct RepositoryDetailsView: View {
             } message: {
                 Text("移除“\(repository.title)”的仓库记录，已安装的扩展会保留。")
             }
+            .extensionUninstallDialog($uninstalling, model: model)
             .searchable(text: $query, prompt: "搜索此仓库的扩展")
             .refreshable { await model.open(repository) }
             .sheet(item: $selection) {
@@ -1886,6 +1937,16 @@ private struct ExtensionDetailsView: View {
                         }
                     }
                     if model.busy || model.error != nil || model.status != nil { Section { RepositoryStatusView(model: model) } }
+                    // Above the sources, which can be hundreds of rows.
+                    if row.isUninstallable {
+                        Section {
+                            Button("卸载扩展", systemImage: "trash", role: .destructive) { confirmingUninstall = true }
+                                .disabled(model.busy || enabling)
+                                .accessibilityIdentifier("extension.uninstall")
+                        } footer: { Text("卸载后，此扩展提供的来源将不可用；收藏和阅读记录会保留。") }
+                    } else if row.installed != nil {
+                        Section {} footer: { Text("此扩展随应用提供，无法卸载；可以关闭它的来源。") }
+                    }
                     let provides = row.installed?.providedSourceMatcher()
                     let restrictToPublicSites = preferredRuntimeKey != nil && !showAdult
                     let provided = sources.sources.filter {
@@ -1914,13 +1975,6 @@ private struct ExtensionDetailsView: View {
                                 Label(name, systemImage: row.symbol)
                             }
                         }
-                    }
-                    if let installed = row.installed, !installed.bundled {
-                        Section {
-                            Button("卸载扩展", systemImage: "trash", role: .destructive) { confirmingUninstall = true }
-                                .disabled(model.busy || enabling)
-                                .accessibilityIdentifier("extension.uninstall")
-                        } footer: { Text("卸载后，此扩展提供的来源将不可用；收藏和阅读记录会保留。") }
                     }
                     Section {
                         DisclosureGroup("扩展信息") {

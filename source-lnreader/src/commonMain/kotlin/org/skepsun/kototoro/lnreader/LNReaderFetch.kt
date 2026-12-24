@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import org.skepsun.kototoro.core.source.SourceSite
 import org.skepsun.kototoro.core.source.SourceChallengeException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -22,6 +23,9 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 internal class LNReaderFetch(
     private val http: LNReaderHttp,
     private val cookies: LNReaderCookieJar? = null,
+    private val userAgent: String? = http.userAgent,
+    /** The address the plugin's site was moved to; the plugin keeps seeing its own. */
+    private val site: SourceSite? = null,
 ) {
     /**
      * A challenge (or another failure the platform marks fatal) met by any request of the call; thrown afterwards
@@ -38,7 +42,7 @@ internal class LNReaderFetch(
         if (!isValidUrl(url)) {
             errorResponse(url, 0, "Security Error", "Invalid URL: $url")
         } else {
-            perform(url, parseInit(initJson), bodyBase64)
+            perform(site?.toSiteUrl(url) ?: url, parseInit(initJson), bodyBase64)
         }
     } catch (error: CancellationException) {
         throw error
@@ -67,7 +71,7 @@ internal class LNReaderFetch(
             }
             else -> null
         }
-        http.userAgent?.let { headers.setDefault("User-Agent", it) }
+        userAgent?.let { headers.setDefault("User-Agent", it) }
         cookies?.cookieHeader(url)?.let { jar ->
             val existing = headers.indexOfFirst { it.first.equals("Cookie", true) }
             if (existing < 0) headers.add("Cookie" to jar)
@@ -91,9 +95,9 @@ internal class LNReaderFetch(
             put("ok", response.status in 200..299)
             put("status", response.status)
             put("statusText", response.statusText.ifEmpty { "OK" })
-            put("url", response.finalUrl)
+            put("url", toOriginal(response.finalUrl))
             put("redirected", response.finalUrl != url)
-            put("text", text)
+            put("text", if (isTextContentType(contentType)) toOriginal(text) else text)
             if (!isTextContentType(contentType)) put("bodyBase64", Base64.encode(response.body))
             put("headers", JsonObject(joined.mapValues { JsonPrimitive(it.value) }))
         }.toString()
@@ -142,15 +146,19 @@ internal class LNReaderFetch(
         val result = mutableListOf<Pair<String, String>>()
         (init?.get("headers") as? JsonObject)?.forEach { (key, value) ->
             val text = (value as? JsonPrimitive)?.contentOrNull ?: if (value is JsonNull) "null" else value.toString()
-            result += key to text
+            result += key to if (key.lowercase() in ADDRESS_HEADERS) toSite(text) else text
         }
-        val referrer = init.string("referrer")?.takeIf { it.isNotBlank() }
+        val referrer = init.string("referrer")?.takeIf { it.isNotBlank() }?.let(::toSite)
         if (referrer != null && result.none { it.first.equals("Referer", true) }) result += "Referer" to referrer
         if (includeOrigin && referrer != null && result.none { it.first.equals("Origin", true) }) {
             originOf(referrer)?.let { result += "Origin" to it }
         }
         return result
     }
+
+    private fun toSite(text: String) = site?.toSite(text) ?: text
+
+    private fun toOriginal(text: String) = site?.toOriginal(text) ?: text
 
     private fun MutableList<Pair<String, String>>.setDefault(name: String, value: String) {
         if (none { it.first.equals(name, true) }) add(name to value)
@@ -180,6 +188,7 @@ internal class LNReaderFetch(
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
         private const val MAX_REDIRECTS = 20
+        private val ADDRESS_HEADERS = setOf("referer", "referrer", "origin")
 
         /** [location] against [base], as a browser resolves a `Location` header. */
         fun resolveUrl(base: String, location: String): String? {

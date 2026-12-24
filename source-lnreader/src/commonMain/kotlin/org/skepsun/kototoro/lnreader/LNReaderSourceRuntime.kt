@@ -14,6 +14,7 @@ import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
 import org.skepsun.kototoro.core.source.SourceFilter
 import org.skepsun.kototoro.core.source.SourceFilterCapabilities
 import org.skepsun.kototoro.core.source.SourceFilterOptions
+import org.skepsun.kototoro.core.source.SourceHostSettings
 import org.skepsun.kototoro.core.source.SourceInvalidArgumentException
 import org.skepsun.kototoro.core.source.SourceOperationUnsupportedException
 import org.skepsun.kototoro.core.source.SourcePage
@@ -24,6 +25,7 @@ import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
+import org.skepsun.kototoro.core.source.SourceSite
 import org.skepsun.kototoro.core.source.SourceTag
 import org.skepsun.kototoro.core.source.SourceTagGroup
 import org.skepsun.kototoro.core.source.SourceUnavailableException
@@ -62,6 +64,9 @@ class LNReaderSourceRuntime(
     private val imageHeaders = HashMap<String, Map<String, String>>()
     private val cacheMutex = Mutex()
     private val chapterHtml = LinkedHashMap<String, String>()
+    private val hostSettings = lnReaderHostSettings(storage)
+
+    private fun site(plugin: LNReaderInstalledPlugin): SourceSite? = hostSettings.site(plugin.id, plugin.metadata.site)
 
     override suspend fun getSources(): List<SourceRef> = plugins().map { SourceRef(it.id, "", LNReaderIds.CONTENT_TYPE) }
 
@@ -83,7 +88,7 @@ class LNReaderSourceRuntime(
             ),
             pagingMode = SourcePagingMode.PAGE_INDEX,
             isChapterContentSupported = true,
-            homepage = plugin.metadata.site.takeIf { it.startsWith("http", ignoreCase = true) },
+            homepage = homepage(plugin),
         )
     }
 
@@ -134,17 +139,19 @@ class LNReaderSourceRuntime(
         val query = filter?.query
         return operation(sourceName, "getList") { context, plugin ->
             val items = if (!query.isNullOrBlank()) context.searchNovels(query, page) else context.popularNovels(page, selected)
-            items.map { it.toContent(plugin) }
+            val site = site(plugin)
+            items.map { it.toContent(plugin).at(site) }
         }
     }
 
     override suspend fun getDetails(content: SourceContent, fetchMode: SourceDetailsFetchMode): SourceContent {
         val sourceName = content.source.name
         val plugin = plugin(sourceName)
+        val site = site(plugin)
         val candidatePaths = buildList {
             content.url.takeIf { it.isNotBlank() }?.substringBefore(LNReaderIds.CHAPTER_SEPARATOR)?.let(::add)
             content.publicUrl.takeIf { it.isNotBlank() }?.substringBefore(LNReaderIds.CHAPTER_SEPARATOR)
-                ?.let { pluginPathOf(plugin, it) }?.takeUnless { it in this }?.let(::add)
+                ?.let { pluginPathOf(plugin, site?.toOriginal(it) ?: it) }?.takeUnless { it in this }?.let(::add)
         }.distinct()
         if (candidatePaths.isEmpty()) return content
 
@@ -152,6 +159,7 @@ class LNReaderSourceRuntime(
         for (novelPath in candidatePaths) {
             try {
                 return operation(sourceName, "getDetails") { context, _ -> details(context, plugin, content, novelPath) }
+                    .at(site)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: SourceChallengeException) {
@@ -165,7 +173,7 @@ class LNReaderSourceRuntime(
             return content.copy(
                 url = candidatePaths.first(),
                 publicUrl = publicUrlFor(plugin, content.publicUrl.ifBlank { candidatePaths.first() }),
-            )
+            ).at(site)
         }
         throw lastError ?: IllegalStateException("No valid LNReader detail path")
     }
@@ -262,29 +270,45 @@ class LNReaderSourceRuntime(
     }
 
     /** Headers the plugin asks for when its images load (`imageRequestInit.headers`), once it has been loaded. */
-    suspend fun imageHeaders(sourceName: String): Map<String, String> = cacheMutex.withLock { imageHeaders[sourceName] }.orEmpty()
+    suspend fun imageHeaders(sourceName: String): Map<String, String> {
+        val headers = cacheMutex.withLock { imageHeaders[sourceName] }.orEmpty()
+        val site = site(plugin(sourceName)) ?: return headers
+        return headers.mapValues { site.toSite(it.value) }
+    }
 
-    /** The plugin's `pluginSettings`; plugins without any answer unsupported, like sources without settings. */
+    /** The plugin's own `pluginSettings`, if it has any, and the host's User-Agent and address rows. */
     override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen {
         val plugin = plugin(sourceName)
-        val settings = withContext(sourceName) { it.getPluginSettings() }
-        if (settings.isEmpty()) throw SourceOperationUnsupportedException()
-        return SourcePreferenceScreen(ref(plugin.id), revisionOf(plugin), LNReaderSettings.nodes(storage, plugin.id, settings))
+        return screen(plugin, withContext(sourceName) { it.getPluginSettings() })
     }
+
+    private fun screen(plugin: LNReaderInstalledPlugin, settings: List<LNReaderPluginSetting>) = SourcePreferenceScreen(
+        ref(plugin.id), revisionOf(plugin),
+        LNReaderSettings.nodes(storage, plugin.id, settings) + hostSettings.nodes(plugin.id, plugin.metadata.site),
+    )
 
     override suspend fun updatePreference(
         sourceName: String, revision: String, nodeId: String, value: SourcePreferenceValue,
     ): SourcePreferenceUpdate {
         val plugin = plugin(sourceName)
         val settings = withContext(sourceName) { it.getPluginSettings() }
-        fun screen() = SourcePreferenceScreen(ref(plugin.id), revisionOf(plugin), LNReaderSettings.nodes(storage, plugin.id, settings))
-        val before = screen()
+        val before = screen(plugin, settings)
         val node = before.nodes.firstOrNull { it.id == nodeId }
         if (revision != before.revision || node == null) return SourcePreferenceUpdate(SourcePreferenceUpdateStatus.REJECTED, before)
+        if (SourceHostSettings.owns(nodeId)) {
+            val status = hostSettings.update(plugin.id, plugin.metadata.site, nodeId, value)
+            // What was fetched, or challenged, at the old address or with the old agent.
+            if (status == SourcePreferenceUpdateStatus.ACCEPTED) cacheMutex.withLock {
+                filterCache.remove(plugin.id)
+                challenges.remove(plugin.id)
+                chapterHtml.keys.removeAll { it.startsWith(plugin.id + "\u0000") }
+            }
+            return SourcePreferenceUpdate(status, screen(plugin, settings))
+        }
         val written = runCatching { LNReaderSettings.write(storage, plugin.id, node, value) }
         return when {
             written.isFailure -> SourcePreferenceUpdate(SourcePreferenceUpdateStatus.PERSISTENCE_FAILED, before)
-            written.getOrThrow() -> SourcePreferenceUpdate(SourcePreferenceUpdateStatus.ACCEPTED, screen())
+            written.getOrThrow() -> SourcePreferenceUpdate(SourcePreferenceUpdateStatus.ACCEPTED, screen(plugin, settings))
             else -> SourcePreferenceUpdate(SourcePreferenceUpdateStatus.REJECTED, before)
         }
     }
@@ -298,10 +322,22 @@ class LNReaderSourceRuntime(
      */
     override suspend fun browserSession(sourceName: String): SourceBrowserSession {
         cacheMutex.withLock { challenges[sourceName] }?.let { return it }
-        val site = plugin(sourceName).metadata.site.takeIf { it.startsWith("http", ignoreCase = true) }
-            ?: throw SourceOperationUnsupportedException()
-        return SourceBrowserSession(site, http.userAgent)
+        val site = homepage(plugin(sourceName)) ?: throw SourceOperationUnsupportedException()
+        return SourceBrowserSession(site, userAgent(sourceName))
     }
+
+    private fun userAgent(sourceName: String): String? = hostSettings.userAgent(sourceName) ?: http.userAgent
+
+    /** The plugin's site, at the address the user moved it to. */
+    private fun homepage(plugin: LNReaderInstalledPlugin): String? =
+        plugin.metadata.site.takeIf { it.startsWith("http", ignoreCase = true) }?.let { site(plugin)?.toSiteUrl(it) ?: it }
+
+    /** What the app loads itself (cover, web page) at [site]; what identifies the work stays the plugin's. */
+    private fun SourceContent.at(site: SourceSite?): SourceContent = if (site == null) this else copy(
+        publicUrl = site.toSiteUrl(publicUrl),
+        coverUrl = coverUrl?.let(site::toSiteUrl),
+        largeCoverUrl = largeCoverUrl?.let(site::toSiteUrl),
+    )
 
     /**
      * The cookies [sourceName]'s requests to [url] carry, as `Set-Cookie` lines: all an isolated browser verification
@@ -335,8 +371,10 @@ class LNReaderSourceRuntime(
     private suspend fun chapterHtml(chapter: SourceChapter): String {
         val key = chapter.source.name + "\u0000" + chapter.url
         cacheMutex.withLock { chapterHtml[key] }?.let { return it }
-        val html = operation(chapter.source.name, "getChapterContent") { context, _ ->
-            context.parseChapter(LNReaderIds.chapterPath(chapter.url))
+        val html = operation(chapter.source.name, "getChapterContent") { context, plugin ->
+            val html = context.parseChapter(LNReaderIds.chapterPath(chapter.url))
+            // The reader loads its images itself.
+            site(plugin)?.toSite(html) ?: html
         }
         if (html.isNotBlank()) cacheMutex.withLock {
             chapterHtml.remove(key)
@@ -350,7 +388,9 @@ class LNReaderSourceRuntime(
         val plugin = plugin(sourceName)
         val jar = cacheMutex.withLock { cookies.forPlugin(plugin.id) }
         val context = LNReaderPluginContext.load(
-            engines(), plugin.code, plugin.id, http, storage, crypto, jar, log, web?.withCookies(jar), callTimeoutMillis,
+            engines(), plugin.code, plugin.id, http, storage, crypto, jar, log,
+            web?.withCookies(jar)?.let { view -> site(plugin)?.let { LNReaderSiteWebView(view, it) } ?: view },
+            callTimeoutMillis, userAgent(plugin.id), site(plugin),
         )
         try {
             if (cacheMutex.withLock { sourceName !in imageHeaders }) {
@@ -362,11 +402,11 @@ class LNReaderSourceRuntime(
             context.challengedRequest?.let { (url, userAgent) ->
                 // A page the browser can open: the plugin's site when it was challenged, else the challenged origin
                 // (the request itself may be a POST or an API address that never loads as a page).
-                val site = plugin.metadata.site
+                val site = homepage(plugin).orEmpty()
                 val origin = SourceChallengeException.originOf(url)
                 val page = if (origin != null && SourceChallengeException.originOf(site) == origin) site else origin?.let { "$it/" }
                 if (page != null) cacheMutex.withLock {
-                    challenges[sourceName] = SourceBrowserSession(page, userAgent ?: http.userAgent)
+                    challenges[sourceName] = SourceBrowserSession(page, userAgent ?: userAgent(sourceName))
                 }
             }
             throw error

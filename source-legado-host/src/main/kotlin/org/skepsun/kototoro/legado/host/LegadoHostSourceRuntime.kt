@@ -55,7 +55,21 @@ class LegadoHostSourceRuntime(
     /** Android's `legado_source_store` and `legado_book_store`, when the host exposes source variables and login UI. */
     private val sourcePreferences: SourcePreferences? = null,
     private val bookPreferences: SourcePreferences? = null,
+    /**
+     * The host's User-Agent and address settings. [createEngine] and [createExecutor] get the source with the agent
+     * applied, and apply the address themselves ([LegadoHostScriptPlatform.forSource], [LegadoHostOverrides.client]).
+     */
+    private val overrides: LegadoHostOverrides? = null,
 ) : SourceRuntime {
+
+    private fun address(source: LegadoHostSource, url: String): String = overrides?.site(source)?.toSiteUrl(url) ?: url
+
+    /** What the app loads itself (cover, web page) at the source's address; what identifies the work stays its own. */
+    private fun SourceContent.at(source: LegadoHostSource): SourceContent = copy(
+        publicUrl = address(source, publicUrl),
+        coverUrl = coverUrl?.let { address(source, it) },
+        largeCoverUrl = largeCoverUrl?.let { address(source, it) },
+    )
 
     override suspend fun getSources(): List<SourceRef> =
         sources().filter { it.config.bookSourceType in RUNNABLE_TYPES }.map { it.ref }
@@ -78,7 +92,7 @@ class LegadoHostSourceRuntime(
             ),
             pagingMode = SourcePagingMode.PAGE_INDEX,
             isChapterContentSupported = true,
-            homepage = source.config.bookSourceUrl,
+            homepage = address(source, source.config.bookSourceUrl),
         )
     }
 
@@ -112,7 +126,7 @@ class LegadoHostSourceRuntime(
             val response = execute(executor, context, plan)
             BookList.parseWithRuntimeContext(
                 response.body, response.url, source.parserSource, source.config, query.isNotEmpty(), context,
-            ).map { it.toSourceContent() }
+            ).map { it.toSourceContent().at(source) }
         }
     }
 
@@ -126,10 +140,10 @@ class LegadoHostSourceRuntime(
                 content.toParser { source.parserSource }, detailsResponse.body, detailsResponse.url, source.config, context,
             )
             if (details.isWebFile) throw SourceOperationUnsupportedException()
-            if (source.config.ruleToc == null) return@withRuntime details.manga.toSourceContent()
+            if (source.config.ruleToc == null) return@withRuntime details.manga.toSourceContent().at(source)
             val tocUrl = details.tocUrl?.takeIf(String::isNotBlank) ?: detailsResponse.url
             val chapters = readToc(source, executor, context, tocUrl, detailsResponse)
-            details.manga.toSourceContent().copy(chapters = chapters)
+            details.manga.toSourceContent().at(source).copy(chapters = chapters)
         }
     }
 
@@ -186,7 +200,12 @@ class LegadoHostSourceRuntime(
                 val page = BookContent.parseWithRuntimeContext(
                     response.body, response.url, source.parserSource, source.config, context, nextChapterUrl,
                 )
-                page.pages.forEach { pages.add(it.toSourcePage()) }
+                val site = overrides?.site(source)
+                page.pages.map { it.toSourcePage() }.mapTo(pages) { image ->
+                    if (site == null) image else image.copy(
+                        url = site.toSiteUrl(image.url), headers = image.headers?.mapValues { site.toSite(it.value) },
+                    )
+                }
                 require(pages.size <= MAX_IMAGES) { "Legado chapter exceeds $MAX_IMAGES images" }
                 page.nextPageUrls.forEach { queue.add(LegadoUrlRules.resolveUrl(response.url, it)) }
             }
@@ -202,7 +221,9 @@ class LegadoHostSourceRuntime(
         val source = source(sourceName)
         val agent = LegadoPlanHttpExecutor.parseHeaderJson(source.config.header).entries
             .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-        return verificationSession(source.config.bookSourceUrl, agent ?: browserUserAgent())
+        val session = verificationSession(address(source, source.config.bookSourceUrl), agent ?: browserUserAgent())
+        // The last challenge may have been met before the agent was chosen.
+        return overrides?.userAgent(source)?.let { session.copy(userAgent = it) } ?: session
     }
 
     override suspend fun importCookies(sourceName: String, url: String, cookies: List<String>): Int {
@@ -223,7 +244,7 @@ class LegadoHostSourceRuntime(
                 val runtime = StandaloneLegadoListRuntime(active, source.config, source.id, variableStore, createExecutor(source))
                 val context = runtime.createRuntimeContext()
                 runtime.execute(script, context, baseUrl = source.config.bookSourceUrl)
-            }
+            }.withHostRows(source)
         } catch (timeout: LegadoScriptTimeout) {
             throw IllegalStateException("Legado script timed out", timeout)
         } finally {
@@ -238,6 +259,10 @@ class LegadoHostSourceRuntime(
         value: SourcePreferenceValue,
     ): SourcePreferenceUpdate {
         val source = source(sourceName)
+        if (overrides != null && SourceHostSettings.owns(nodeId)) {
+            val status = overrides.settings.update(source.id, source.config.bookSourceUrl, nodeId, value)
+            return SourcePreferenceUpdate(status, getPreferences(sourceName))
+        }
         return withRuntime(source) { runtime, _ ->
             val context = runtime.createRuntimeContext()
             LegadoSourcePreferences.update(
@@ -249,8 +274,17 @@ class LegadoHostSourceRuntime(
                 bookPreferences = bookPreferences,
                 runScript = { script -> runtime.execute(script, context, baseUrl = source.config.bookSourceUrl) },
                 evalExpression = { script -> runtime.eval(script, context, baseUrl = source.config.bookSourceUrl) },
-            )
+            ).let { it.copy(screen = it.screen.withHostRows(source)) }
         }
+    }
+
+    /** The host's rows after the source's own, whose login pages open at the source's address. */
+    private fun SourcePreferenceScreen.withHostRows(source: LegadoHostSource): SourcePreferenceScreen {
+        if (overrides == null) return this
+        fun moved(node: SourcePreferenceNode): SourcePreferenceNode = node.copy(
+            actionUrl = node.actionUrl?.let { address(source, it) }, children = node.children.map(::moved),
+        )
+        return copy(nodes = nodes.map(::moved) + overrides.settings.nodes(source.id, source.config.bookSourceUrl))
     }
 
     private fun exploreKinds(source: LegadoHostSource, context: StandaloneLegadoRuleRuntimeContext) =
@@ -360,6 +394,7 @@ class LegadoHostSourceRuntime(
 
     private suspend fun source(name: String): LegadoHostSource =
         sources().firstOrNull { it.id == name && it.config.bookSourceType in RUNNABLE_TYPES }
+            ?.let { overrides?.apply(it) ?: it }
             ?: throw SourceUnavailableException(name)
 
     private suspend fun <T> withRuntime(

@@ -54,6 +54,17 @@ class LegadoHostScriptPlatform(
     private val browser: LegadoHostBrowser? = null,
 ) : LegadoScriptPlatform {
     private val transport = LegadoHostTransport(client, userAgent, platformName, webView)
+
+    /** This platform as [source]'s scripts should meet it, with the user's [overrides] for that source. */
+    fun forSource(source: LegadoHostSource, overrides: LegadoHostOverrides): LegadoHostScriptPlatform {
+        val agent = overrides.userAgent(source)
+        if (agent == null && overrides.site(source) == null) return this
+        return LegadoHostScriptPlatform(
+            overrides.client(client, source), root, stores, message, agent?.let { { it } } ?: userAgent, platformName,
+            browserText, overrides.webView(webView, source), overrides.browser(browser, source),
+        )
+    }
+
     override val defaultUserAgent: String get() = userAgent()
 
     override val http: LegadoScriptHttp = object : LegadoScriptHttp {

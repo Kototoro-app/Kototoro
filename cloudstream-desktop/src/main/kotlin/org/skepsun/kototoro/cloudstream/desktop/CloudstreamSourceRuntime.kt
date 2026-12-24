@@ -26,6 +26,8 @@ import org.skepsun.kototoro.core.source.SourcePagingMode
 import org.skepsun.kototoro.core.source.SourcePreferenceKind
 import org.skepsun.kototoro.core.source.SourcePreferenceNode
 import org.skepsun.kototoro.core.source.SourcePreferenceScreen
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdate
+import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
 import org.skepsun.kototoro.parserhost.toParser
@@ -74,30 +76,49 @@ class CloudstreamSourceRuntime(
     }
 
     /**
-     * Cloudstream plugins declare their settings as an Android Fragment dialog (`Plugin.openSettings`) or keep them
-     * in plugin-private SharedPreferences; neither has a declared schema or can render here, so the native settings
-     * screen only reports whether the plugin has a dialog of its own.
+     * The host's User-Agent and address rows, then the plugin's settings. Those are Android views the plugin builds itself
+     * (`Plugin.openSettings`, usually a DialogFragment over its layout resources) with no declared schema, and this
+     * host has no Android view system to show them in; what is listed instead is each setting the plugin was seen
+     * reading, by its key (see [CloudstreamPluginSettings]).
      */
-    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen = execute(sourceName) { source ->
-        val hasDialog = registry.hasSettings(source.name)
-        SourcePreferenceScreen(
-            source = sourceRef(source),
-            revision = "cloudstream:${source.name}:$hasDialog",
-            nodes = listOf(
-                SourcePreferenceNode(
-                    id = "cloudstream:settings",
-                    key = null,
-                    title = "Cloudstream 插件设置",
-                    summary = if (hasDialog) {
-                        "此插件的设置界面基于 Android Fragment，当前平台无法显示；插件仍以默认设置运行。"
-                    } else {
-                        "此插件没有声明设置；插件仍以默认设置运行。"
-                    },
-                    kind = SourcePreferenceKind.INFO,
-                    enabled = false,
-                    visible = true,
-                ),
-            ),
+    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen =
+        execute(sourceName, ::preferenceScreen)
+
+    override suspend fun updatePreference(
+        sourceName: String, revision: String, nodeId: String, value: SourcePreferenceValue,
+    ): SourcePreferenceUpdate = execute(sourceName) { source ->
+        val status = when (nodeId) {
+            CloudstreamUserAgents.NODE_ID -> registry.userAgents.update(source.name, value)
+            CloudstreamSites.NODE_ID -> registry.updateSite(source, value)
+            else -> registry.settings(source.name).update(nodeId, value)
+        }
+        SourcePreferenceUpdate(status, preferenceScreen(source))
+    }
+
+    private fun preferenceScreen(source: CloudstreamSource) = SourcePreferenceScreen(
+        source = sourceRef(source),
+        // Rows are keyed by the setting they edit, so an older screen never edits another one.
+        revision = "cloudstream:${source.name}",
+        nodes = listOfNotNull(
+            registry.userAgents.node(source.name), registry.sites.node(source), pluginSettings(source),
+        ),
+    )
+
+    /** Only for plugins that have settings of their own: elsewhere the keys read are the plugin's working data. */
+    private fun pluginSettings(source: CloudstreamSource): SourcePreferenceNode? {
+        if (!registry.hasSettings(source.name)) return null
+        val rows = registry.settings(source.name).nodes()
+        val note = SourcePreferenceNode(
+            id = if (rows.isEmpty()) "cloudstream:settings:empty" else "cloudstream:settings:listed",
+            key = null,
+            title = "插件自带的设置界面无法在此显示",
+            summary = if (rows.isEmpty()) "还没有记录到插件读取的设置；先浏览、搜索或播放一次，再回来查看。"
+            else "下面是插件读取过的设置，名称是插件内部的键名。多用几个功能，列出的会更全；部分修改在重启应用后生效。",
+            kind = SourcePreferenceKind.INFO, enabled = false, visible = true,
+        )
+        return SourcePreferenceNode(
+            id = "cloudstream:settings", key = null, title = "Cloudstream 插件设置", summary = "",
+            kind = SourcePreferenceKind.GROUP, enabled = true, visible = true, children = listOf(note) + rows,
         )
     }
 
@@ -140,8 +161,8 @@ class CloudstreamSourceRuntime(
             val url = (if (large) content.largeCoverUrl ?: content.coverUrl else content.coverUrl)
                 ?.takeIf(String::isNotBlank) ?: throw SourceInvalidArgumentException()
             val persisted = CloudstreamMetadataCodec.decodeContent(content.sourceData)?.posterHeaders.orEmpty()
-            val request = Request.Builder().url(url).apply {
-                header("User-Agent", USER_AGENT)
+            val request = Request.Builder().url(registry.sites.of(source)?.toSiteUrl(url) ?: url).apply {
+                header("User-Agent", registry.userAgents.of(source.name) ?: USER_AGENT)
                 CloudstreamArtworkHeaders.resolve(source.name, url, persisted).forEach { (name, value) -> header(name, value) }
             }.build()
             val context = currentCoroutineContext()

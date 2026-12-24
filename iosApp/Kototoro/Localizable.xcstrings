@@ -11100,6 +11100,166 @@
         }
       }
     },
+    "此扩展随应用提供，无法卸载；可以关闭它的来源。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This extension comes with the app and can't be uninstalled. You can turn its sources off."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此擴充套件隨應用提供，無法解除安裝；可以關閉它的來源。"
+          }
+        }
+      }
+    },
+    "Cloudstream 插件设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudstream plugin settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloudstream 外掛設定"
+          }
+        }
+      }
+    },
+    "插件自带的设置界面无法在此显示": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plugin's own settings screen can't be shown here"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外掛自帶的設定介面無法在此顯示"
+          }
+        }
+      }
+    },
+    "还没有记录到插件读取的设置；先浏览、搜索或播放一次，再回来查看。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No settings have been read by the plugin yet. Browse, search or play something first, then come back."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有記錄到外掛讀取的設定；先瀏覽、搜尋或播放一次，再回來檢視。"
+          }
+        }
+      }
+    },
+    "下面是插件读取过的设置，名称是插件内部的键名。多用几个功能，列出的会更全；部分修改在重启应用后生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are the settings the plugin has read, named by its internal keys. The list fills up as you use more of the plugin; some changes apply after restarting the app."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下面是外掛讀取過的設定，名稱是外掛內部的鍵名。多用幾個功能，列出的會更全；部分修改在重啟應用後生效。"
+          }
+        }
+      }
+    },
+    "每行一个值": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One value per line"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每行一個值"
+          }
+        }
+      }
+    },
+    "留空使用 Cloudstream 默认值。插件为某个请求单独指定的 User-Agent 不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave empty for Cloudstream's default. A User-Agent the plugin sets for a particular request is kept."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空使用 Cloudstream 預設值。外掛為某個請求單獨指定的 User-Agent 不受影響。"
+          }
+        }
+      }
+    },
+    "源地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source address"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來源地址"
+          }
+        }
+      }
+    },
+    "网站换域名时填写新地址（仅支持 https）。留空使用插件默认地址，收藏和阅读记录不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the site moved, enter its new address (https only). Leave empty for the plugin's own address. Favorites and history are kept."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網站換域名時填寫新地址（僅支援 https）。留空使用外掛預設地址，收藏和閱讀記錄不受影響。"
+          }
+        }
+      }
+    },
+    "留空使用默认值。脚本或插件为某个请求单独指定的 User-Agent 不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave empty for the default. A User-Agent a script or plugin sets for one request is kept."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空使用預設值。腳本或外掛為某個請求單獨指定的 User-Agent 不受影響。"
+          }
+        }
+      }
+    },
     "卸载扩展": {
       "localizations": {
         "en": {

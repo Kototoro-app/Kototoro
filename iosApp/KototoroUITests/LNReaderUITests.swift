@@ -88,6 +88,12 @@ final class LNReaderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["sourceSettings.node.greeting"].exists, app.debugDescription)
         XCTAssertTrue(app.descendants(matching: .any)["sourceSettings.node.mode"].exists, app.debugDescription)
         XCTAssertTrue(app.buttons["sourceSettings.node.tags"].exists, app.debugDescription)
+        // The app's own rows, after the plugin's.
+        let address = app.buttons["sourceSettings.node.host:domain"]
+        if !address.isHittable { app.swipeUp() }
+        XCTAssertTrue(address.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["sourceSettings.node.host:user_agent"].exists, app.debugDescription)
+        app.swipeDown()
         let settingsShot = XCTAttachment(screenshot: app.screenshot())
         settingsShot.name = "LNReader pluginSettings form"
         settingsShot.lifetime = .keepAlways

@@ -488,6 +488,8 @@ struct SourceGroupHeader: View {
     var enabledCount: Int? = nil
     // The extension details page reuses the header without a disclosure.
     var disclosure: (key: String, expanded: Binding<Bool>)?
+    /// Asks to uninstall the extension this group stands for; nil where it cannot be (sites, bundled ones).
+    var uninstall: (() -> Void)?
     @Environment(SourcesModel.self) private var sources
 
     var body: some View {
@@ -521,20 +523,26 @@ struct SourceGroupHeader: View {
             } else {
                 label
             }
-            if !members.isEmpty { bulkMenu }
+            if !members.isEmpty || uninstall != nil { bulkMenu }
         }
     }
 
     private var bulkMenu: some View {
         Menu {
-            Button("全部开启", systemImage: "checkmark.circle") { Task { await sources.setEnabled(members, true) } }
-            Button("全部关闭", systemImage: "circle") { Task { await sources.setEnabled(members, false) } }
-            Button("仅开启我的语言", systemImage: "globe") {
-                Task {
-                    let mine = members.filter { SourceLanguage.isUserLanguage($0.locale) }
-                    await sources.setEnabled(mine, true)
-                    await sources.setEnabled(members.filter { !SourceLanguage.isUserLanguage($0.locale) }, false)
+            if !members.isEmpty {
+                Button("全部开启", systemImage: "checkmark.circle") { Task { await sources.setEnabled(members, true) } }
+                Button("全部关闭", systemImage: "circle") { Task { await sources.setEnabled(members, false) } }
+                Button("仅开启我的语言", systemImage: "globe") {
+                    Task {
+                        let mine = members.filter { SourceLanguage.isUserLanguage($0.locale) }
+                        await sources.setEnabled(mine, true)
+                        await sources.setEnabled(members.filter { !SourceLanguage.isUserLanguage($0.locale) }, false)
+                    }
                 }
+            }
+            if let uninstall {
+                Divider()
+                Button("卸载扩展", systemImage: "trash", role: .destructive, action: uninstall)
             }
         } label: {
             Image(systemName: "ellipsis.circle").imageScale(.large)

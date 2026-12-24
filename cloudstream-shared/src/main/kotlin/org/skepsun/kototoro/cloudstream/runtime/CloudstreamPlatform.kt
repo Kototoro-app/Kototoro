@@ -9,6 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
+import org.skepsun.kototoro.core.source.SourceSite
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -63,6 +64,24 @@ object CloudstreamRequestScope {
     @Volatile
     var userAgent: String? = null
 
+    /** The User-Agent the user chose for a source, null for the default; the JVM hosts install their setting here. */
+    @Volatile
+    var userAgentOverride: (CloudstreamSource) -> String? = { null }
+
+    /** Where the user moved a source to, null while it is at its plugin's own address. */
+    @Volatile
+    var siteOverride: (CloudstreamSource) -> SourceSite? = { null }
+
+    /**
+     * What a request of [source] declaring [declared] sends: the user's choice in place of a missing User-Agent or
+     * Cloudstream's own; one the plugin set itself (an API that only answers its app, say) stays.
+     */
+    fun resolveUserAgent(declared: String?, source: CloudstreamSource?): String? {
+        val isDefault = declared.isNullOrBlank() || declared == userAgent
+        if (!isDefault) return declared
+        return source?.let(userAgentOverride) ?: declared?.takeIf(String::isNotBlank) ?: userAgent
+    }
+
     fun current(): CloudstreamSource? = currentSource.get()
 
     suspend fun <T> withSource(source: CloudstreamSource, block: suspend () -> T): T =
@@ -71,9 +90,16 @@ object CloudstreamRequestScope {
     /** [request] with the headers [source] supplies when missing. */
     fun withSourceHeaders(request: Request, source: CloudstreamSource): Request.Builder {
         val referer = request.header(REFERER)?.takeIf { it.isNotBlank() } ?: (source.api.mainUrl.trimEnd('/') + "/")
+        val site = siteOverride(source)
         return request.newBuilder().apply {
-            val agent = userAgent
-            if (request.header(USER_AGENT).isNullOrBlank() && !agent.isNullOrBlank()) header(USER_AGENT, agent)
+            if (site != null) {
+                // Addresses the plugin built from a constant, and saved ones, name the original site.
+                url(site.toSiteUrl(request.url.toString()))
+                for (name in listOf(REFERER, ORIGIN)) request.header(name)?.let { header(name, site.toSite(it)) }
+            }
+            val declared = request.header(USER_AGENT)
+            val agent = resolveUserAgent(declared, source)
+            if (!agent.isNullOrBlank() && agent != declared) header(USER_AGENT, agent)
             if (request.header(REFERER).isNullOrBlank()) header(REFERER, referer)
             if (request.method.uppercase() !in setOf("GET", "HEAD") && request.header(ORIGIN).isNullOrBlank()) {
                 referer.toHttpUrlOrNull()?.let { header(ORIGIN, "${it.scheme}://${it.host}") }

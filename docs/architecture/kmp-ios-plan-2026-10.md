@@ -9804,6 +9804,19 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
     `SubtitleFile`（合并流与字幕请求头），线路切换走 `select(stream:)`。`CloudstreamSourceRuntime.getPreferences`
     仅返回只读 `INFO` 节点说明插件是否声明了 Android Fragment 设置页（`Plugin.openSettings` 无法在 iOS 渲染）；
     并补上 `CloudstreamPluginHost.Delegate.getPreferences` 转发。
+  - **User-Agent（2026-12-24，Windows 与 iOS 共用）**：来源设置多一行 `host:user_agent`，按来源存兼容层的
+    `cloudstream_host` 偏好（`CloudstreamUserAgents`），经 `CloudstreamRequestScope.userAgentOverride` 对下一次请求立即生效；
+    只替换缺省或等于库常量的 UA，插件自己写死的保留。播放链接、封面、`WebViewResolver`、`CloudflareKiller` 与网页验证
+    用同一个值；NewPipe（YouTube）不受影响。Android 行为不变。
+  - **源地址（2026-12-24，Windows 与 iOS 共用）**：来源设置另有 `host:domain`（仅 https 主机，存 `cloudstream_host`）。设置后改写 provider 的
+    `mainUrl`，请求、播放链接、封面与 WebView 里的原主机也换到新主机（`core-source` 的 `SourceSite`、`CloudstreamRequestScope.siteOverride`）；
+    保存的作品/剧集网址与 ID 换算回插件声明的原主机，所以换地址不影响收藏与进度。子域名不改写。
+  - **插件设置（折中方案，2026-12-24，Windows 与 iOS 共用）**：公开插件的设置页多是 `DialogFragment`/自绘视图，没有可映射的声明，
+    兼容层也没有可用的 View/Fragment，原样显示仍不支持。改为列出插件读取过的设置：`PluginBytecodeRewriter`（v5）把插件类里的
+    `getSharedPreferences` 改接到 `CloudstreamPluginSettings.open`，`PreferenceManager` 与 `CloudStreamApp.getKey` 垫片也记录，
+    按调用类的 classloader 归属插件，记下文件、键、类型与默认值（存 `cloudstream_plugin_settings`，每插件最多 80 项）。
+    含连续 5 位数字、网址或超长的键以及 JSON 文档值视为缓存不列；只对声明了 `openSettings` 的插件显示。
+    写回插件自己的偏好文件，等于默认值即删除；插件加载时读取的设置要重启应用才生效。`Context.getKey`（`DataStore`）未记录。
   - **仓库与短链**：`RepositoryLink.swift` 支持 `cloudstreamrepo://`、`https://cs.repo/?` 与短代码识别，
     `RepositoriesModel.swift` 通过 `cutt.ly` / `l.cloudstream.cf` 读取重定向 `Location` 解析短代码。
   - **iOS 嵌入式 JVM 修复**：实跑模拟器发现 JNI 附着线程的 `Thread.currentThread().contextClassLoader` 为 `null`，
@@ -9891,3 +9904,17 @@ Android 的 1.6 s 只对要求减速的来源生效，共享源契约没有这�
   `getRelated` 仍按 Android 回退为标题搜索。IReader 扩展没有可声明的设置/登录 schema，设置页只能展示扩展读取过的键；
   扩展未先读过的键在首次浏览前不会出现。模拟器上 `FreeWebNovel` 触发交互式 Cloudflare 挑战，未取得模拟器端列表→详情→正文
   的 `IREADER_LATENCY` 数值。
+
+## 220. iOS：Legado / LNReader / IReader 的 User-Agent 与源地址（2026-12-24）
+
+- 三个生态的来源设置页在插件自己的设置之后多出 `host:user_agent` 与 `host:domain` 两行。节点、校验与存储在 `core-source` 的
+  `SourceHostSettings`，地址换算是 `SourceSite`（Cloudstream 也改用它）。地址只接受 https 主机（可带端口），留空恢复默认；
+  子域名是独立站点，不改写；没有声明网址的来源（书源地址是名字）该行禁用。
+- 换地址后插件与书源规则仍看到自己声明的地址：请求与 `Referer`/`Origin` 在出口换成新地址，文本响应换回原地址。作品 ID、章节网址、
+  登录信息与变量的键因此都不变，收藏与进度不受影响。应用自己加载的内容（封面、插图、网页、验证页）用新地址。
+- User-Agent 只替换默认值，脚本或插件给某个请求单独指定的保留。Legado 书源 `header` 里的 User-Agent 会被替换；`header` 是脚本时不改写。
+- 接入点：LNReader 在 `LNReaderFetch` 与 `LNReaderSiteWebView`，设置存在插件存储的 `kototoro_host` 名下，卸载插件时一并清除；
+  IReader 的扩展共用一个 HTTP client，由 `IReaderCallSettings` 从协程上下文标记请求；Legado 用 `LegadoHostOverrides` 按书源派生
+  client、脚本平台、WebView 与浏览器。OkHttp 侧的改写是 `source-host` 的 `HostSites`。
+- 未做：桌面 Legado 没有传入 `overrides`，设置页不显示这两行；Android 的行为不变。
+- 测试：`SourceHostSettingsTest`、`LNReaderHostFeaturesTest`、`IReaderSourceRuntimeTest`、`LegadoHostSourceRuntimeTest` 各有搬家用例。

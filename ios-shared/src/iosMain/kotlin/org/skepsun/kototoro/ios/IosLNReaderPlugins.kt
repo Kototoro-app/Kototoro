@@ -16,6 +16,7 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
 import org.skepsun.kototoro.core.db.entity.JsonSourceType
+import org.skepsun.kototoro.lnreader.lnReaderHostSettings
 import org.skepsun.kototoro.lnreader.CommonCryptoLNReaderCrypto
 import org.skepsun.kototoro.lnreader.JavaScriptCoreEngine
 import org.skepsun.kototoro.lnreader.LNReaderHttp
@@ -150,6 +151,7 @@ class IosLNReaderPlugins internal constructor(
     suspend fun delete(id: String) {
         dao.deleteById(id)
         storage.clear(id)
+        lnReaderHostSettings(storage).clear(id)
         cookies.forPlugin(id).clearAll()
         runtime.invalidate()
     }

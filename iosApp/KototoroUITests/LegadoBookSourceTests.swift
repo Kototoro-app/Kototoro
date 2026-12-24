@@ -90,6 +90,23 @@ final class LegadoBookSourceTests: XCTestCase {
         XCTAssertTrue(clearAlert.waitForExistence(timeout: 10), app.debugDescription)
         clearAlert.buttons["好"].tap()
 
+        // The app's own rows: the User-Agent, and an address for when the site moves.
+        XCTAssertTrue(app.buttons["sourceSettings.node.host:user_agent"].exists, app.debugDescription)
+        let site = app.buttons["sourceSettings.node.host:domain"]
+        scrollTo(site)
+        let address = site.label.contains("moved-ui-test") ? "again-ui-test.invalid" : "moved-ui-test.invalid"
+        site.tap()
+        XCTAssertTrue(textField.waitForExistence(timeout: 5), app.debugDescription)
+        // At its end, so that deleting clears an address left by an earlier run.
+        textField.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        let current = textField.value as? String ?? ""
+        textField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count) + address)
+        app.buttons["sourceSettings.save"].tap()
+        XCTAssertTrue(app.buttons["sourceSettings.save"].waitForNonExistence(timeout: 10))
+        let moved = NSPredicate(format: "label CONTAINS %@", "https://\(address)")
+        expectation(for: moved, evaluatedWith: site)
+        waitForExpectations(timeout: 10)
+
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "Legado settings & login form"
         screenshot.lifetime = .keepAlways
@@ -240,22 +257,22 @@ final class LegadoBookSourceTests: XCTestCase {
         }
         let importButton = app.buttons["legado.import"]
         XCTAssertTrue(importButton.waitForExistence(timeout: 5), app.debugDescription)
+        // The paste may be dropped on a busy simulator, which leaves nothing to import.
+        let filled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: importButton)
+        if XCTWaiter.wait(for: [filled], timeout: 10) != .completed {
+            editor.tap()
+            editor.typeText(json)
+        }
         // Wait out any transient SpringBoard paste banner before tapping the toolbar confirmation button.
         sleep(1)
         importButton.tap()
-        let result = app.descendants(matching: .any)["legado.result"].firstMatch
         let error = app.descendants(matching: .any)["legado.error"].firstMatch
-        waitForEither(result, error, timeout: 6)
-        if !result.exists && !error.exists && importButton.exists && importButton.isHittable {
-            importButton.tap()
-            waitForEither(result, error, timeout: 20)
-        }
-        if !result.exists && !error.exists {
-            app.swipeUp()
-            waitForEither(result, error, timeout: 5)
-        }
-        XCTAssertTrue(result.exists, "Paste import failed: error=\(error.exists ? error.label : "none")\n\(app.debugDescription)")
-        app.buttons["完成"].tap()
+        // Below the fold the result is not in the hierarchy; the cancel button turning into 完成 says the same. The
+        // first import also waits for the embedded JVM, which can take over a minute on a busy simulator.
+        let done = app.buttons["完成"]
+        waitForEither(done, error, timeout: 180)
+        XCTAssertTrue(done.exists, "Paste import failed: error=\(error.exists ? error.label : "none")\n\(app.debugDescription)")
+        done.tap()
     }
 
     private func scrollTo(_ element: XCUIElement) {

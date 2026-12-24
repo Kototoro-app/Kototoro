@@ -113,9 +113,9 @@ class LNReaderHostFeaturesTest {
         val storage = InMemoryLNReaderStorage()
         val runtime = LNReaderSourceRuntime(::createTestEngine, FakeHttp(emptyMap()), storage, { listOf(installed) })
         val screen = runtime.getPreferences(installed.id)
-        assertEquals(listOf("mirror", "adult", "password", "tags"), screen.nodes.map { it.id })
+        assertEquals(listOf("mirror", "adult", "password", "tags", "host:user_agent", "host:domain"), screen.nodes.map { it.id })
         assertEquals(listOf(SourcePreferenceKind.CHOICE, SourcePreferenceKind.TOGGLE, SourcePreferenceKind.TEXT,
-            SourcePreferenceKind.MULTI_CHOICE), screen.nodes.map { it.kind })
+            SourcePreferenceKind.MULTI_CHOICE), screen.nodes.take(4).map { it.kind })
         assertEquals(SourcePreferenceValue.Text("a"), screen.nodes[0].value)
         assertTrue(screen.nodes[2].isSecret)
         assertEquals("undefined,undefined", runtime.getList(installed.id, 2, null, null).single().title)
@@ -133,11 +133,52 @@ class LNReaderHostFeaturesTest {
     }
 
     @Test
-    fun pluginsWithoutSettingsHaveNone() = runBlockingTest {
+    fun pluginsWithoutSettingsOfferOnlyTheHostRows() = runBlockingTest {
         val fixture = LNReaderPluginMetadata.extractFromCode(FIXTURE_PLUGIN, "fixture")!!
         val plain = LNReaderInstalledPlugin(fixture.sourceId, fixture.name, FIXTURE_PLUGIN)
         val runtime = LNReaderSourceRuntime(::createTestEngine, FakeHttp(FIXTURE_PAGES), InMemoryLNReaderStorage(), { listOf(plain) })
-        assertFailsWith<SourceOperationUnsupportedException> { runtime.getPreferences(plain.id) }
+        assertEquals(listOf("host:user_agent", "host:domain"), runtime.getPreferences(plain.id).nodes.map { it.id })
         runtime.getDetails(runtime.getList(plain.id, 0, null, null).first(), SourceDetailsFetchMode.FORCE_REFRESH)
+    }
+
+    /** A site that moved: only its new address answers, with links and images naming that address. */
+    @Test
+    fun aMovedSiteIsReadThroughItsNewAddress() = runBlockingTest {
+        val fixture = LNReaderPluginMetadata.extractFromCode(FIXTURE_PLUGIN, "fixture")!!
+        val plain = LNReaderInstalledPlugin(fixture.sourceId, fixture.name, FIXTURE_PLUGIN)
+        val moved = "https://new.example:8443/"
+        val http = FakeHttp(FIXTURE_PAGES.entries.associate { (url, page) ->
+            url.replace(FIXTURE_SITE, moved) to page.replace("https://img.example/", moved + "img/")
+                .replace("href=\"novel/", "href=\"${moved}novel/").replace("The end.", "<img src=\"${FIXTURE_SITE}end.jpg\">")
+        })
+        val storage = InMemoryLNReaderStorage()
+        val runtime = LNReaderSourceRuntime(::createTestEngine, http, storage, { listOf(plain) })
+        val before = LNReaderSourceRuntime(::createTestEngine, FakeHttp(FIXTURE_PAGES), InMemoryLNReaderStorage(), { listOf(plain) })
+        val revision = runtime.getPreferences(plain.id).revision
+        suspend fun set(node: String, value: String) =
+            runtime.updatePreference(plain.id, revision, node, SourcePreferenceValue.Text(value)).status
+        assertEquals(SourcePreferenceUpdateStatus.REJECTED, set("host:domain", "http://new.example"))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, set("host:domain", "new.example:8443"))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, set("host:user_agent", "Chosen/1"))
+        assertEquals("https://new.example:8443/", runtime.describe(plain.id).homepage)
+
+        val listed = runtime.getList(plain.id, 0, null, null).first()
+        assertEquals("${moved}img/1.jpg", listed.coverUrl)
+        assertEquals("Chosen/1", http.requests.last().headers.single { it.first == "User-Agent" }.second)
+        // The plugin sees its own address, so what it derives from a link is not the new site's.
+        assertEquals("${FIXTURE_SITE}novel/first", listed.url)
+
+        // A work saved before the move opens, and keeps the chapters its progress refers to.
+        val saved = before.getList(plain.id, 0, null, null).first()
+        assertEquals("novel/first", saved.url)
+        val details = runtime.getDetails(saved, SourceDetailsFetchMode.FORCE_REFRESH)
+        assertEquals("First Tale", details.title)
+        assertEquals("${moved}novel/first", details.publicUrl)
+        val chapter = before.getDetails(saved, SourceDetailsFetchMode.FORCE_REFRESH).chapters!!.first()
+        assertTrue("${moved}end.jpg" in runtime.getChapterContent(chapter, null)!!.html)
+        assertEquals("Chosen/1", runtime.browserSession(plain.id).userAgent)
+
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, set("host:domain", ""))
+        assertEquals(FIXTURE_SITE, runtime.describe(plain.id).homepage)
     }
 }

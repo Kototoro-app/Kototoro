@@ -2,6 +2,7 @@ package org.skepsun.kototoro.source.ireader
 
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.core.source.RoutedSourceRuntime
+import org.skepsun.kototoro.core.source.SourceHostSettings
 import org.skepsun.kototoro.core.source.SourcePreferenceStore
 import org.skepsun.kototoro.source.host.IReaderJarInspector
 import org.skepsun.kototoro.source.host.SourceHostPlugin
@@ -36,7 +37,8 @@ object IReaderHostRuntimes {
                 System.err.println("[source-host] IReader extension ${plugin.id} failed to load: $failure")
             }
         }
-        val runtime = IReaderSourceRuntime(registry, clients)
+        val runtime = IReaderSourceRuntime(registry, clients,
+            preferences?.let { SourceHostSettings.over(it.open("ireader_host")) })
         return SourceHostRuntimes(
             routes = listOf(RoutedSourceRuntime.Route(runtime::owns, runtime)),
             titles = { registry.sources().associate { it.source.name to it.title } },

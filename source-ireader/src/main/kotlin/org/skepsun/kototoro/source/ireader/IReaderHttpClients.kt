@@ -10,6 +10,7 @@ import ireader.core.http.NetworkConfig
 import ireader.core.http.SSLConfiguration
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import org.skepsun.kototoro.source.host.HostSites
 import java.io.Closeable
 
 /**
@@ -40,15 +41,21 @@ class IReaderHttpClients(
         interceptors().add(1, Interceptor { chain ->
             val request = chain.request()
             // Ktor puts its own `ktor-client` agent on every request unless the extension chose one.
+            val settings = IReaderCallSettings.of(request)
             val supplied = request.header("User-Agent")?.takeUnless { it == "ktor-client" }
-            chain.proceed(if (supplied != null) request
-                else request.newBuilder().header("User-Agent", userAgent).build())
+                // `HttpSource` declares the library's agent for every extension; it gives way to one the user chose.
+                ?.takeUnless { settings?.userAgent != null && it == DEFAULT_USER_AGENT }
+            val own = request.newBuilder().removeHeader(IReaderCallSettings.HEADER)
+                .header("User-Agent", supplied ?: settings?.userAgent ?: userAgent).build()
+            val site = settings?.site
+            if (site == null) chain.proceed(own) else HostSites.response(chain.proceed(HostSites.request(own, site)), site)
         })
         interceptors().add(2, challenges.interceptor())
     }.build()
 
     override val default: HttpClient = HttpClient(OkHttp) {
         engine { preconfigured = sanitized }
+        install(IReaderCallSettings.Plugin)
     }
 
     override val cloudflareClient: HttpClient get() = default

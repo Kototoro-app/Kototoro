@@ -5,7 +5,9 @@ import okhttp3.OkHttpClient
 import org.skepsun.kototoro.core.javascript.RhinoJavaScriptEngine
 import org.skepsun.kototoro.core.source.RoutedSourceRuntime
 import org.skepsun.kototoro.core.source.SourceBrowserSession
+import org.skepsun.kototoro.core.source.SourceHostSettings
 import org.skepsun.kototoro.core.source.SourcePreferenceStore
+import org.skepsun.kototoro.legado.host.LegadoHostOverrides
 import org.skepsun.kototoro.legado.host.LegadoHostScriptPlatform
 import org.skepsun.kototoro.legado.host.LegadoHostSourceRuntime
 import org.skepsun.kototoro.legado.host.LegadoHostVariableStore
@@ -40,12 +42,18 @@ internal class IosLegadoSources(
         webView = webView,
         browser = webView,
     )
+    private val overrides = LegadoHostOverrides(SourceHostSettings.over(preferences.open("legado:source_host")))
     private val variables = LegadoHostVariableStore(platform.store("legado_source_store"))
 
     val runtime = LegadoHostSourceRuntime(
         sources = { file.sources() },
-        createEngine = { RhinoJavaScriptEngine(platform) },
-        createExecutor = { legadoHostExecutor(client, it.config, variables, userAgent, "iOS", webView) },
+        createEngine = { RhinoJavaScriptEngine(platform.forSource(it, overrides)) },
+        createExecutor = { source ->
+            legadoHostExecutor(
+                overrides.client(client, source), source.config, variables,
+                overrides.userAgent(source)?.let { agent -> { agent } } ?: userAgent, "iOS", overrides.webView(webView, source),
+            )
+        },
         variableStore = variables,
         cookieJar = client.cookieJar,
         categoryGroupTitle = { "" },
@@ -57,6 +65,7 @@ internal class IosLegadoSources(
         },
         sourcePreferences = preferences.open("legado:legado_source_store"),
         bookPreferences = preferences.open("legado:legado_book_store"),
+        overrides = overrides,
     )
 
     val route = RoutedSourceRuntime.Route(LegadoHostSourceRuntime::owns, runtime)

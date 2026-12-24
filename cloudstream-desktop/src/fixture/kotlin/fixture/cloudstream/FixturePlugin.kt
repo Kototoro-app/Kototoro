@@ -2,6 +2,8 @@ package fixture.cloudstream
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import androidx.preference.PreferenceManager
+import com.lagradost.cloudstream3.CloudStreamApp
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.LoadResponse
@@ -46,6 +48,14 @@ class FixturePlugin : Plugin() {
         openSettings = { activity.toString() }
         // Plugins read the app's library records (sync and statistics plugins); a fresh install has none.
         check(DataStoreHelper.getAllBookmarkedData().isEmpty())
+        // Settings are read through every context plugins have: their activity, the application, AndroidX's default
+        // preferences and Cloudstream's own key store.
+        activity.applicationContext.getSharedPreferences("fixture_stream", Context.MODE_PRIVATE)
+            .getString("domain", "https://fixture.invalid")
+        PreferenceManager.getDefaultSharedPreferences(activity).getInt("fixture_limit", 20)
+        CloudStreamApp.getKey<String>("fixture_token")
+        // Working data, which is no setting.
+        preferences.getString("title_123456", null)
         if (preferences.getBoolean("enabled", true)) registerMainAPI(FixtureProvider())
     }
 }

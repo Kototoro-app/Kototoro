@@ -23,6 +23,8 @@ import org.skepsun.kototoro.cloudstream.runtime.CloudstreamPlatform
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamPluginCompatibility
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamPluginCompatibilityChecker
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamRequestScope
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
+import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceUnavailableException
 import org.skepsun.kototoro.dex.DexJarConverter
 import java.io.Closeable
@@ -72,6 +74,7 @@ class CloudstreamPlugin internal constructor(
     val sources: List<CloudstreamSource>,
     internal val plugin: BasePlugin,
     internal val loader: URLClassLoader,
+    internal val settings: CloudstreamPluginSettings.Recorder,
 )
 
 /**
@@ -94,8 +97,16 @@ class CloudstreamPluginRegistry(
     /** Cloudstream hands plugins its activity, and plugins cast to it; this one stands in for it over [context]. */
     private val pluginHost: Context? by lazy { this.context?.let(DesktopCloudstreamActivity::over) }
 
+    /** The User-Agent chosen for each source, applied to its requests, streams and browser pages. */
+    val userAgents = CloudstreamUserAgents(this.context)
+
+    /** The address chosen for each source in place of its plugin's. */
+    val sites = CloudstreamSites(this.context)
+
     init {
         CloudstreamDesktopEnvironment.install(this.context, client)
+        CloudstreamRequestScope.userAgentOverride = { userAgents.of(it.name) }
+        CloudstreamRequestScope.siteOverride = sites::of
     }
 
     fun installed(): List<CloudstreamPlugin> = plugins.values.sortedBy { it.id.lowercase() }
@@ -113,6 +124,14 @@ class CloudstreamPluginRegistry(
     /** True when the plugin providing [sourceName] declares an Android settings dialog (`Plugin.openSettings`). */
     fun hasSettings(sourceName: String): Boolean =
         (pluginFor(sourceName)?.plugin as? Plugin)?.openSettings != null
+
+    /** The settings the plugin providing [sourceName] was seen reading. */
+    internal fun settings(sourceName: String): CloudstreamPluginSettings.Recorder =
+        pluginFor(sourceName)?.settings ?: throw SourceUnavailableException(sourceName)
+
+    /** Moves [source] to another address; its paging state belonged to the old one. */
+    internal fun updateSite(source: CloudstreamSource, value: SourcePreferenceValue): SourcePreferenceUpdateStatus =
+        sites.update(source, value).also { catalogs.remove(source.name) }
 
     /** The shared catalog of one provider; it keeps the provider's paging state, so it lives as long as the plugin. */
     fun catalog(sourceName: String): CloudstreamCatalog {
@@ -135,6 +154,7 @@ class CloudstreamPluginRegistry(
             // The switch comes first and cannot fail: releasing the old version afterwards only logs its failures,
             // so the registry never keeps serving a version the caller already recorded as replaced.
             val replaced = plugins.put(plugin.id, plugin)
+            plugin.sources.forEach(sites::attach)
             // Usually [previous]; whatever was there is no longer reachable through the registry.
             replaced?.takeIf { it !== plugin }?.let(::releaseQuietly)
             previous?.takeIf { it !== replaced && it !== plugin }?.let(::releaseQuietly)
@@ -193,6 +213,7 @@ class CloudstreamPluginRegistry(
             }
         }
         val loader = URLClassLoader(arrayOf(converted.toUri().toURL()), javaClass.classLoader)
+        val settings = CloudstreamPluginSettings.bind(loader, id, context)
         try {
             val instance = loader.loadClass(manifest.pluginClassName).getDeclaredConstructor().newInstance() as BasePlugin
             // Providers and extractors are attributed to this name; it must be unique per loaded plugin.
@@ -205,7 +226,7 @@ class CloudstreamPluginRegistry(
             providers.forEach(MainAPI::init)
             val loaded = CloudstreamPlugin(id, path, sha256, manifest,
                 providers.map { CloudstreamSource(it, path.fileName.toString(), id) }.distinctBy { it.name },
-                instance, loader)
+                instance, loader, settings)
             return Staged(loaded, previous)
         } catch (error: Throwable) {
             forget(instanceFilename = filename)
@@ -252,6 +273,8 @@ class CloudstreamPluginRegistry(
 
     override fun close() {
         plugins.keys.toList().forEach(::unload)
+        CloudstreamRequestScope.userAgentOverride = { null }
+        CloudstreamRequestScope.siteOverride = { null }
     }
 
     private companion object {
