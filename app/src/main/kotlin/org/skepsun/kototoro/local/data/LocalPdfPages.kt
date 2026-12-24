@@ -223,6 +223,8 @@ object LocalPdfPages {
                 try {
                     bitmap.eraseColor(Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    // The page is painted over white, so encoders may treat it as opaque.
+                    bitmap.setHasAlpha(false)
                     bitmap
                 } catch (e: Throwable) {
                     bitmap.recycle()

@@ -378,13 +378,10 @@ class PageLoader @Inject constructor(
         if (uri.isPdfPageUri()) {
             val image = LocalPdfPages.renderPage(context.contentResolver, uri)
             image.use {
-                cache.set(uri.toString(), image).toUri()
+                cache.setRendered(uri.toString(), image).toUri()
             }
         } else if (uri.isZipUri() || uri.isContentZipUri()) {
-            val image = decodeZipBitmap(uri)
-            image.use {
-                cache.set(uri.toString(), image).toUri()
-            }
+            extractZipPage(uri)
         } else {
             val file = uri.toFile()
             val image = decodeFileBitmap(file)
@@ -395,46 +392,40 @@ class PageLoader @Inject constructor(
         }
     }
 
-    private suspend fun decodeZipBitmap(uri: Uri): android.graphics.Bitmap {
+    /**
+     * Copies an archived page into the cache as it is: re-encoding a page costs time and grows the file without adding
+     * anything. SVG is the exception, since the readers of the cached file need a bitmap.
+     */
+    private suspend fun extractZipPage(uri: Uri): Uri {
+        val key = uri.toString()
+        val entryName = checkNotNull(uri.fragment) { "ZIP URI has no entry name: $uri" }
+        val mimeType = MimeTypes.getMimeTypeFromExtension(entryName)
+        val isSvg = mimeType?.subtype == "svg+xml"
         if (uri.isContentZipUri()) {
-            val entryName = checkNotNull(uri.fragment) { "ZIP URI has no entry name: $uri" }
             val bytes = runInterruptible(Dispatchers.IO) {
                 ContentZipArchive.withEntry(context.contentResolver, uri) { it.readBytes() }
             }
-            val mimeType = MimeTypes.getMimeTypeFromExtension(entryName)
-            if (mimeType?.subtype == "svg+xml") {
-                return decodeSvgBitmap(bytes)
+            return if (isSvg) {
+                cacheSvgPage(key, bytes)
+            } else {
+                cache.set(key, bytes.inputStream().source(), mimeType).toUri()
             }
-            return BitmapDecoderCompat.decode(bytes.inputStream(), mimeType)
         }
         val zipPath = requireNotNull(uri.path ?: uri.schemeSpecificPart)
-        val svgBytes = runInterruptible(Dispatchers.IO) {
-            ZipFile(zipPath).use { zip ->
-                val entry = checkNotNull(zip.getEntry(uri.fragment)) {
-                    "Zip entry not found: ${uri.fragment}"
-                }
-                val mimeType = MimeTypes.getMimeTypeFromExtension(entry.name)
-                if (mimeType?.subtype == "svg+xml") {
-                    zip.getInputStream(entry).use { it.readBytes() }
-                } else {
-                    null
-                }
+        val zip = runInterruptible(Dispatchers.IO) { ZipFile(zipPath) }
+        return zip.use {
+            val entry = checkNotNull(zip.getEntry(entryName)) { "Zip entry not found: $entryName" }
+            if (isSvg) {
+                cacheSvgPage(key, runInterruptible(Dispatchers.IO) { zip.getInputStream(entry).use { it.readBytes() } })
+            } else {
+                zip.getInputStream(entry).source().use { cache.set(key, it, mimeType).toUri() }
             }
         }
-        if (svgBytes != null) {
-            return decodeSvgBitmap(svgBytes)
-        }
-        return runInterruptible(Dispatchers.IO) {
-            ZipFile(zipPath).use { zip ->
-                val entry = checkNotNull(zip.getEntry(uri.fragment)) {
-                    "Zip entry not found: ${uri.fragment}"
-                }
-                context.ensureRamAtLeast(entry.size * 2)
-                zip.getInputStream(entry).use {
-                    BitmapDecoderCompat.decode(it, MimeTypes.getMimeTypeFromExtension(entry.name))
-                }
-            }
-        }
+    }
+
+    private suspend fun cacheSvgPage(key: String, bytes: ByteArray): Uri {
+        val image = decodeSvgBitmap(bytes)
+        return image.use { cache.set(key, image).toUri() }
     }
 
     private suspend fun decodeFileBitmap(file: File): android.graphics.Bitmap {
@@ -713,7 +704,7 @@ class PageLoader @Inject constructor(
                         uri.isPdfPageUri() -> {
                             val bitmap = LocalPdfPages.renderPage(context.contentResolver, uri)
                             bitmap.use {
-                                cache.set(pageUrl, bitmap).toUri()
+                                cache.setRendered(pageUrl, bitmap).toUri()
                             }
                         }
 

@@ -97,7 +97,7 @@ class LocalStorageCache(
     }
 
     /**
-     * Caches a page image that the reader draws itself (a translated page), as JPEG unless it has transparency.
+     * Caches a page image that the app draws itself (a translated or PDF page), as JPEG unless it has transparency.
      *
      * [set] writes lossless PNG, which is right for a one-off conversion but not for an image the reader keeps on
      * screen: a PNG cannot be decoded by region, so every tile of a zoomed page costs a full decode and shows as a
