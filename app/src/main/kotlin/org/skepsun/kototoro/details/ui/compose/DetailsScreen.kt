@@ -520,6 +520,8 @@ private fun DetailsScreenContent(
         initialSelectedTabId = settings.defaultDetailsTab,
         initialChapterQuery = "",
     )
+    // Kept with the page, because folding the device or returning from the reader can rebuild the side pane.
+    var isSidePaneEntered by rememberSaveable { mutableStateOf(false) }
     val compactPaneHeight = detailsPaneState.paneHeight
     val compactPaneAnchor = detailsPaneState.anchor
     val pageGridSizeValue = detailsPaneState.pageGridSizeValue
@@ -1781,6 +1783,8 @@ private fun DetailsScreenContent(
                                     isModernDockCompact = false,
                                     onSelectedTabIdChange = persistSelectedPaneTab,
                                     onActionClick = handleActionClick,
+                                    isSidePaneEntered = isSidePaneEntered,
+                                    onSidePaneEntered = { isSidePaneEntered = true },
                                     )
                                 }
                             }

@@ -25,6 +25,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -154,6 +155,19 @@ internal fun chapterPanelMotionOpen(
     anchor != CompactDetailsPaneAnchor.Collapsed ||
     compactChapterPanelReveal(expansionProgress) > 0f
 
+/**
+ * Whether the chapters of a panel that enters composition are already in place.
+ *
+ * A panel that is already open, for example after returning from the reader, does not play its entrance again. The side
+ * pane is open from the start, so its host remembers whether the chapters of this page have [sidePaneEntered] before.
+ */
+internal fun chapterEntranceIsOver(panelVisible: Boolean, isSidePane: Boolean, sidePaneEntered: Boolean): Boolean =
+    panelVisible && (!isSidePane || sidePaneEntered)
+
+/** Whether the side pane has faded in far enough for its chapters to be seen; null when the page opens without that. */
+internal fun sidePaneIsArriving(revealMillis: Float?): Boolean =
+    revealMillis == null || RevealGroup.Dock.opacity(revealMillis) >= 0.5f
+
 /** Whether the pane has covered most of its way from the dock to its half open position. */
 private fun DetailsPaneState.isArriving(): Boolean =
     translationY - hoveredOffsetPx <= (collapsedOffsetPx - hoveredOffsetPx) * CHAPTER_ENTRANCE_REMAINING_WAY
@@ -164,9 +178,15 @@ private fun rememberChapterPanelMotion(
     enabled: Boolean,
     panelVisible: Boolean,
     paneState: DetailsPaneState?,
+    sidePaneEntered: Boolean,
+    onSidePaneEntered: () -> Unit,
 ): ChapterDirectoryMotion? {
-    // A panel that is already open, for example after returning from the reader, does not play its entrance again.
-    val entrance = remember { Animatable(if (panelVisible) CHAPTER_ENTRANCE_TOTAL_MILLIS.toFloat() else 0f) }
+    val entrance = remember {
+        val isOver = chapterEntranceIsOver(panelVisible, isSidePane = paneState == null, sidePaneEntered)
+        Animatable(if (isOver) CHAPTER_ENTRANCE_TOTAL_MILLIS.toFloat() else 0f)
+    }
+    // Read through state, so that a replaced clock cannot leave the chapters waiting for the old one.
+    val reveal by rememberUpdatedState(LocalDetailsReveal.current)
     val prefs = LocalGlassPrefs.current
     val blurRadius = immersiveEdgeBlurRadius()
     // The same radius and switches as the main tabs' immersive edges.
@@ -187,12 +207,19 @@ private fun rememberChapterPanelMotion(
         val end = CHAPTER_ENTRANCE_TOTAL_MILLIS.toFloat()
         when {
             !panelVisible -> entrance.snapTo(0f)
-            motion == null -> entrance.snapTo(end)
+            motion == null -> {
+                entrance.snapTo(end)
+                if (paneState == null) onSidePaneEntered()
+            }
             entrance.value < end -> {
                 // Chapters set off while the panel is arriving. On its way up the two movements would compete, and the
                 // first opening may not even have composed its chapters by then.
-                snapshotFlow { motion.hasChapters && (paneState == null || paneState.isArriving()) }.first { it }
+                snapshotFlow {
+                    motion.hasChapters && (paneState?.isArriving() ?: sidePaneIsArriving(reveal?.millis?.value))
+                }.first { it }
                 entrance.animateTo(end, tween(CHAPTER_ENTRANCE_TOTAL_MILLIS, easing = LinearEasing))
+                // Recomposes the pane, so it waits until nothing moves.
+                if (paneState == null) onSidePaneEntered()
             }
         }
     }
@@ -254,6 +281,8 @@ internal fun DetailsPaneContent(
     onSelectedTabIdChange: (Int) -> Unit,
     onActionClick: (DetailsAction) -> Unit,
     modifier: Modifier = Modifier,
+    isSidePaneEntered: Boolean = true,
+    onSidePaneEntered: () -> Unit = {},
 ) {
     val chapterQuery = detailsPaneState.chapterQuery
     val isChapterSearchVisible = detailsPaneState.isChapterSearchVisible
@@ -380,6 +409,8 @@ internal fun DetailsPaneContent(
         enabled = isMotionEnabled,
         panelVisible = chapterPanelOpen,
         paneState = detailsPaneState.takeIf { showCollapsedHandle },
+        sidePaneEntered = isSidePaneEntered,
+        onSidePaneEntered = onSidePaneEntered,
     )
     val actionsRow: @Composable (Modifier) -> Unit = { actionsModifier ->
         DetailsPaneActionsRow(
