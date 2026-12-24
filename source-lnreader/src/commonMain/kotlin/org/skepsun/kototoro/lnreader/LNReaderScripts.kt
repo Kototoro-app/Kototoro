@@ -1035,14 +1035,14 @@ internal object LNReaderScripts {
 						this.tagStack = [];
 						this.isVoidElement = function(tagName) { return voidElements.has(tagName.toLowerCase()); };
 						
-						this.write = function(html) {
+						function* events(html) {
 							const tagRegex = /<(\/?)([\w-]+)([^>]*)>/g;
 							let match;
 							let lastIndex = 0;
 							while ((match = tagRegex.exec(html)) !== null) {
 								if (match.index > lastIndex) {
 									const text = html.substring(lastIndex, match.index);
-									if (text && this.handlers.ontext) this.handlers.ontext(text);
+									if (text) yield ['ontext', text];
 								}
 								const isClosing = match[1] === '/';
 								const tagName = match[2].toLowerCase();
@@ -1050,7 +1050,7 @@ internal object LNReaderScripts {
 								const isSelfClosing = attrsStr.trim().endsWith('/');
 								
 								if (isClosing) {
-									if (this.handlers.onclosetag) this.handlers.onclosetag(tagName);
+									yield ['onclosetag', tagName];
 								} else {
 									const attrs = {};
 									const attrRegex = /([\w-]+)(?:=["']([^"']*)["'])?/g;
@@ -1058,20 +1058,63 @@ internal object LNReaderScripts {
 									while ((attrMatch = attrRegex.exec(attrsStr)) !== null) {
 										if (attrMatch[1] && attrMatch[1] !== '/') attrs[attrMatch[1]] = attrMatch[2] || '';
 									}
-									if (this.handlers.onopentag) this.handlers.onopentag(tagName, attrs);
+									yield ['onopentag', tagName, attrs];
 									if (voidElements.has(tagName) || isSelfClosing) {
-										if (this.handlers.onclosetag) this.handlers.onclosetag(tagName);
+										yield ['onclosetag', tagName];
 									}
 								}
 								lastIndex = tagRegex.lastIndex;
 							}
 							if (lastIndex < html.length) {
 								const text = html.substring(lastIndex);
-								if (text && this.handlers.ontext) this.handlers.ontext(text);
+								if (text) yield ['ontext', text];
+							}
+						}
+						// A callback may pause the parser (e.g. once a chapter's containing div closes).
+						// Keep the iterator at the next event, including a void element's closing event,
+						// so resume never skips or repeats callbacks and end is deferred while paused.
+						const pending = [];
+						let paused = false;
+						let draining = false;
+						let ending = false;
+						let ended = false;
+						const drain = () => {
+							if (paused || draining || ended) return;
+							draining = true;
+							try {
+								while (!paused && pending.length > 0) {
+									const next = pending[0].next();
+									if (next.done) {
+										pending.shift();
+										continue;
+									}
+									const [name, ...args] = next.value;
+									const handler = this.handlers[name];
+									if (handler) handler.apply(this.handlers, args);
+								}
+								if (!paused && ending && pending.length === 0) {
+									ended = true;
+									if (this.handlers.onend) this.handlers.onend();
+								}
+							} finally {
+								draining = false;
 							}
 						};
-						this.end = function() {
-							if (this.handlers.onend) this.handlers.onend();
+						this.pause = function() { paused = true; };
+						this.resume = function() {
+							paused = false;
+							drain();
+						};
+						this.write = function(html) {
+							if (ending || ended) return;
+							pending.push(events(html));
+							drain();
+						};
+						this.end = function(html) {
+							if (ending || ended) return;
+							if (html !== undefined) pending.push(events(html));
+							ending = true;
+							drain();
 						};
 					}
 				};
