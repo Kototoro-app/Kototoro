@@ -309,11 +309,17 @@ struct RepositoriesView: View {
                 }
             }
             if model.error != nil || model.status != nil || model.busy {
-                Section { RepositoryStatusView(model: model) }
+                Section { statusRow }
             }
             if tab == .repositories { repositorySections } else { extensionSections(groups) }
         }
         .listStyle(.insetGrouped)
+        // The filters, a result line and the installed heading are short sections of their own: the default gaps
+        // and top margin pushed the first extension halfway down the screen.
+        .listSectionSpacing(8)
+        .contentMargins(.top, 8, for: .scrollContent)
+        // The installed heading and the result line are text lines, not full-height rows.
+        .environment(\.defaultMinListRowHeight, 28)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
         .safeAreaInset(edge: .bottom) {
             if tab == .extensions && selectingExtensions { selectionBar(selectable) }
@@ -321,6 +327,25 @@ struct RepositoriesView: View {
         // Only what is shown stays picked: a search, filter or reload that hides a provider drops it, so the bar
         // never switches sources the user cannot see.
         .onChange(of: Set(selectable.map(\.key))) { _, shown in selectedGroups.formIntersection(shown) }
+    }
+
+    /// Errors and work in progress keep a card; a finished result is one dismissible line on the page itself.
+    @ViewBuilder private var statusRow: some View {
+        if model.error != nil || model.busy {
+            RepositoryStatusView(model: model)
+        } else {
+            HStack(spacing: 8) {
+                RepositoryStatusView(model: model).frame(maxWidth: .infinity, alignment: .leading)
+                Button("关闭", systemImage: "xmark") { withAnimation { model.clearMessage() } }
+                    .labelStyle(.iconOnly)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("repository.status.dismiss")
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
+        }
     }
 
     /// The page's tabs: named where the bar has room for them (beside back and the two trailing buttons that
