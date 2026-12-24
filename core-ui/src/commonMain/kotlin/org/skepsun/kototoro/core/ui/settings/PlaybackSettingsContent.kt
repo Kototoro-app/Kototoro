@@ -28,10 +28,11 @@ import org.skepsun.kototoro.settings.compose.SettingsCollapsiblePreferenceGroup
  * option arrays and the desktop catalog resolves its own translations.
  */
 data class PlaybackSettingsUiState(
-    val background: String,
+    /** Background and the two opacities are null on hosts whose player does not apply them (Android): no row then. */
+    val background: String?,
     val decoderMode: String,
-    val controlsAlpha: Int,
-    val gradientAlpha: Int,
+    val controlsAlpha: Int? = null,
+    val gradientAlpha: Int? = null,
 )
 
 /** Android's icons for the same rows; desktop passes none because its settings pages have no leading artwork. */
@@ -97,13 +98,13 @@ private enum class PlaybackDialog { BACKGROUND, DECODER, ORIENTATION, STREAMING_
 @Composable
 fun PlaybackSettingsContent(
     state: PlaybackSettingsUiState,
-    backgroundOptions: List<PreferenceChoice<String>>,
     decoderOptions: List<PreferenceChoice<String>>,
-    onBackgroundChange: (String) -> Unit,
     onDecoderChange: (String) -> Unit,
-    onControlsAlphaChange: (Int) -> Unit,
-    onGradientAlphaChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    backgroundOptions: List<PreferenceChoice<String>> = emptyList(),
+    onBackgroundChange: (String) -> Unit = {},
+    onControlsAlphaChange: (Int) -> Unit = {},
+    onGradientAlphaChange: (Int) -> Unit = {},
     /** Space a floating top bar takes; the rows scroll beneath it. */
     contentPadding: PaddingValues = PaddingValues(0.dp),
     enabled: Boolean = true,
@@ -123,12 +124,14 @@ fun PlaybackSettingsContent(
     ) {
         SettingsSectionHeader(uiString("playback_settings"))
         SettingsGroup {
-            SettingsValueRow(uiString("video_background"), null,
-                backgroundOptions.firstOrNull { it.value == state.background }?.label, enabled,
-                { dialog = PlaybackDialog.BACKGROUND }, testTag = "playback-setting-background",
-                leadingIcon = icons.background)
+            if (state.background != null) {
+                SettingsValueRow(uiString("video_background"), null,
+                    backgroundOptions.firstOrNull { it.value == state.background }?.label, enabled,
+                    { dialog = PlaybackDialog.BACKGROUND }, testTag = "playback-setting-background",
+                    leadingIcon = icons.background)
+            }
             if (orientation != null) {
-                SettingsRowDivider()
+                if (state.background != null) SettingsRowDivider()
                 SettingsValueRow(orientation.title, null,
                     orientation.options.firstOrNull { it.value == orientation.selected }?.label, enabled,
                     { dialog = PlaybackDialog.ORIENTATION }, testTag = "playback-setting-orientation",
@@ -169,23 +172,27 @@ fun PlaybackSettingsContent(
                     { dialog = PlaybackDialog.DECODER }, testTag = "playback-setting-decoder",
                     leadingIcon = icons.decoderMode)
             }
-            item("video_controls_alpha") {
-                SettingsSliderRow(uiString("video_controls_alpha"), null, state.controlsAlpha,
-                    PlaybackSettingsRanges.controlsAlpha, { "$it%" }, enabled,
-                    { onControlsAlphaChange(it) }, testTag = "playback-controls-alpha",
-                    leadingIcon = icons.controlsAlpha)
+            if (state.controlsAlpha != null) {
+                item("video_controls_alpha") {
+                    SettingsSliderRow(uiString("video_controls_alpha"), null, state.controlsAlpha,
+                        PlaybackSettingsRanges.controlsAlpha, { "$it%" }, enabled,
+                        { onControlsAlphaChange(it) }, testTag = "playback-controls-alpha",
+                        leadingIcon = icons.controlsAlpha)
+                }
             }
-            item("video_gradient_alpha") {
-                SettingsSliderRow(uiString("video_gradient_alpha"), null, state.gradientAlpha,
-                    PlaybackSettingsRanges.gradientAlpha, { "$it%" }, enabled,
-                    { onGradientAlphaChange(it) }, testTag = "playback-gradient-alpha",
-                    leadingIcon = icons.gradientAlpha)
+            if (state.gradientAlpha != null) {
+                item("video_gradient_alpha") {
+                    SettingsSliderRow(uiString("video_gradient_alpha"), null, state.gradientAlpha,
+                        PlaybackSettingsRanges.gradientAlpha, { "$it%" }, enabled,
+                        { onGradientAlphaChange(it) }, testTag = "playback-gradient-alpha",
+                        leadingIcon = icons.gradientAlpha)
+                }
             }
         }
     }
     when (dialog) {
         PlaybackDialog.BACKGROUND -> PreferenceChoiceDialog(
-            title = uiString("video_background"), selected = state.background,
+            title = uiString("video_background"), selected = state.background.orEmpty(),
             options = backgroundOptions, onSelect = onBackgroundChange,
             onDismiss = { dialog = null }, enabled = enabled,
             tagPrefix = "playback-background", renderDialog = renderDialog,

@@ -450,7 +450,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings &gt; Content sources &gt; Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: S-au preluat și montat cu succes %1$d motoare de parsare recente din rețeaua cloud!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Verificarea în cloud s-a încheiat, motoarele locale sunt la zi! (Încărcat %1$d surse în total)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Încărcarea rețelei de parsare a eșuat (%1$s), încearcă din nou sau mergi la setări pentru a schimba oglinzile proxy</string>
     <string name="home_placeholder_title">Panou de lectură</string>
     <string name="home_placeholder_subtitle">Vezi lecturile recente, actualizările, biblioteca, sincronizarea și sursele într-un singur loc.</string>
     <string name="home_hero_local_subtitle">Continuă de unde ai rămas sau revino la ceea ce ai deschis recent.</string>
@@ -1417,7 +1416,6 @@
     <string name="video_decoder_hardware_only">Doar hardware</string>
     <string name="video_decoder_hardware_preferred">Preferă hardware (recomandat)</string>
     <string name="video_decoder_software_preferred">Preferă software</string>
-    <string name="video_renderer_mode">Redare video</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1528,10 +1526,7 @@
     <string name="content_type_comics">Benzi des.</string>
     <string name="content_type_other">Altele</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Catalog de surse</string>
     <string name="source_enabled">Sursă activată</string>
-    <string name="no_manga_sources_catalog_text">Nu există surse disponibile în această secțiune sau este posibil să fi fost adăugate deja.\nRămâi pe fază</string>
-    <string name="no_manga_sources_found">Nu s-au găsit surse de conținut pentru căutarea ta</string>
     <string name="catalog">Catalog</string>
     <string name="manual">Manual</string>
     <string name="available_d">Disponibile: %1$d</string>
@@ -1580,7 +1575,6 @@
     <string name="reader_translation_ocr_engine_paddle">Model local OCR</string>
     <string name="reader_translation_paddle_model_path">Director model OCR local</string>
     <string name="reader_translation_paddle_model_path_summary">Folosește când fișierele model există deja local, de ex. /sdcard/... sau o cale assets precum models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Arată doar modelele OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtrează lista oficială doar la modelele axate pe OCR (recomandat)</string>
     <string name="reader_translation_paddle_official_model_id">Listă modele de recunoaștere oficiale</string>
     <string name="reader_translation_paddle_official_model_id_summary">Alege din lista oficială pentru a completa automat URL-ul de descărcare și versiunea</string>
@@ -1602,7 +1596,6 @@
     <string name="reader_translation_paddle_cls_model_version">Versiune model clasif. orientare</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 model clasif. orientare</string>
     <string name="reader_translation_paddle_model_components_summary">OCR-ul local necesită de obicei modele de detecție și recunoaștere, cu un clasif. de orientare opțional. Dacă aceste câmpuri sunt completate, ele suprascriu URL-ul pachetului unic de mai sus.</string>
-    <string name="reader_translation_paddle_download_now">Descarcă modelele OCR locale acum</string>
     <string name="reader_translation_paddle_download_now_summary">Atinge pentru a descărca și pregăti fișierele model necesare pentru detectarea și recunoașterea textului local</string>
     <string name="reader_translation_paddle_download_starting">Se pornește descărcarea…</string>
     <string name="reader_translation_paddle_download_progress_percent">Se descarcă… %1$d%%</string>
@@ -1612,7 +1605,6 @@
     <string name="reader_translation_paddle_download_missing">Selectați mai întâi modelul și URL-ul/versiunea</string>
     <string name="reader_translation_paddle_download_success">Modelele OCR locale au fost descărcate</string>
     <string name="reader_translation_paddle_download_failed_toast">Descărcarea modelului OCR local a eșuat</string>
-    <string name="reader_translation_rec_download_now">Descarcă modelul de recunoaștere</string>
     <string name="reader_translation_rec_download_now_summary">Atingeți pentru a descărca modelul de recunoaștere selectat pentru traducerea manga offline</string>
     <string name="reader_translation_rec_download_starting">Se pornește descărcarea modelului de recunoaștere…</string>
     <string name="reader_translation_rec_download_progress_percent">Se descarcă… %1$d%%</string>
@@ -1676,7 +1668,6 @@
     <string name="tts_settings_title">Setări TTS</string>
     <string name="tts_settings_summary">Configurează motoarele TTS, vocile și sursele web importate</string>
     <string name="tts_section_voice_subtitle">Voce și subtitrare (TTS)</string>
-    <string name="tts_enable">Activează sistemul TTS</string>
     <string name="tts_engine_type">Tip de motor TTS</string>
     <string name="tts_speed">Viteză vorbire</string>
     <string name="tts_pitch">Înălțime sunet</string>
@@ -1753,7 +1744,6 @@
     <string name="reader_translation_api_key">Cheie API de traducere</string>
     <string name="reader_translation_api_key_summary">Opțional, acceptă anteturile Authorization și X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Presetare furnizor LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Completează automat punctul final și modelul implicit pentru furnizorii obișnuiți compatibili cu OpenAI</string>
     <string name="reader_translation_api_provider_custom">Personalizat (manual)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1765,14 +1755,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Setări API End-to-End</string>
     <string name="reader_translation_e2e_api_settings_summary">Configurează punctul final, cheia, modelul și concurența pentru OCR multimodal + traducere</string>
-    <string name="reader_translation_e2e_api_intro_title">API End-to-End</string>
-    <string name="reader_translation_e2e_api_intro_summary">Rulează înțelegerea OCR și traducerea într-o singură cerere multimodală. Modelele OCR locale și fluxul de traducere în două etape sunt ocolite.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Concurența traducerii paralele API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Câte pagini pot fi traduse în paralel. Crește cu atenție pentru a evita limitele de rată.</string>
     <string name="reader_translation_api_model">Model de traducere online</string>
     <string name="reader_translation_api_model_summary">Numele modelului pentru chat/completări compatibile OpenAI, ex. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Antete personalizate (JSON)</string>
@@ -1912,7 +1895,6 @@
     <string name="config_reset_confirm">Resetezi setările la valorile implicite? Această acțiune nu poate fi anulată.</string>
     <string name="use_two_pages_landscape">Folosește două pagini în orientarea pe lățime (beta)</string>
     <string name="auto_double_foldable">Două pagini auto pe pliabile</string>
-    <string name="two_page_scroll_sensitivity">Sensibilitate derulare două pagini</string>
     <string name="default_webtoon_zoom_out">Micșorare implicită webtoon</string>
     <string name="webtoon_volume_key_scroll_distance">Distanță derulare taste volum</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Procentajul din ecran derulat la fiecare apăsare a tastelor de volum în modul webtoon</string>
@@ -2221,12 +2203,7 @@
     <string name="backup_tg_check">Verifică API</string>
     <string name="backup_tg_echo">Mesaj de test</string>
     <string name="backup_tg_id_not_set">ID-ul de chat nu este setat</string>
-    <string name="telegram_chat_id">ID chat Telegram</string>
-    <string name="open_telegram_bot">Deschide botul Telegram</string>
-    <string name="send_backups_telegram">Trimite copii de rezervă în Telegram</string>
     <string name="test_connection">Testează conexiunea</string>
-    <string name="telegram_chat_id_summary">Introdu ID-ul de chat unde trebuie trimise copiile</string>
-    <string name="open_telegram_bot_summary">Apasă pentru a deschide chatul cu Kototoro Backup Bot</string>
     <string name="clear_database">Șterge baza de date</string>
     <string name="clear_database_summary">Șterge informațiile despre manga care nu sunt folosite</string>
     <string name="enable_all_sources">Activează toate sursele</string>
@@ -2347,7 +2324,6 @@
     <string name="manga_restricted_description">Acest manga nu poate fi citit din această sursă. Încearcă să-l cauți în alte surse sau deschide-l într-un browser pentru mai multe informații</string>
     <string name="no_chapters_in_manga">Acest manga nu conține niciun capitol</string>
     <string name="chapters_load_failed">Eșec la încărcarea listei de capitole</string>
-    <string name="telegram_integration">Integrare Telegram</string>
     <string name="webdav_integration">Backup WebDAV</string>
     <string name="sync_webdav_enable">Activează backupul WebDAV</string>
     <string name="sync_webdav_enable_summary">Încarcă și restaurează pachete complete de backup manual sau în timpul sarcinii zilnice de backup.</string>
@@ -2384,7 +2360,6 @@
     <string name="sync_freq_12h">La fiecare 12 ore</string>
     <string name="sync_freq_daily">Zilnic</string>
     <string name="sync_freq_weekly">Săptămânal</string>
-    <string name="send_backups_webdav">Încarcă backupurile în WebDAV</string>
     <string name="webdav_server_url">URL server WebDAV</string>
     <string name="webdav_username">Nutilizator WebDAV</string>
     <string name="webdav_password">Parolă WebDAV</string>
@@ -2622,9 +2597,7 @@
     <string name="native_sources">Surse native</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Extensii Mihon</string>
     <string name="mihon_extensions_summary">Gestionează sursele extensiilor Mihon</string>
-    <string name="aniyomi_extensions">Extensii Aniyomi</string>
     <string name="aniyomi_extensions_summary">Gestionează sursele extensiilor Aniyomi</string>
     <string name="extensions">Extensie APK</string>
     <string name="extension_management">Gestionare extensii</string>
@@ -2662,7 +2635,6 @@
     <string name="update_all_packages">Actualizează tot</string>
     <string name="cancel_update_all_packages">Anulează actualizarea totală</string>
     <string name="import_local_jar">Importă JAR local</string>
-    <string name="local_apk_hot_reload">Reîncărcare rapidă APK local</string>
     <string name="extension_install_mode_system">Mod instalare: sistem</string>
     <string name="extension_install_mode_local_apk">Mod instalare: APK local</string>
     <string name="sideload_extension">Sideload</string>
@@ -2867,7 +2839,6 @@
     <string name="welcome_plugins_disclaimer">Aceste depozite de extensii sunt menținute de comunități online independente. Dezvoltatorii Kototoro nu au nicio afiliere, control sau asociere cu aceste depozite terțe. Confirm că configurez aceste surse pe propriul risc.</string>
     <string name="welcome_plugins_start_btn">Configurare depozite</string>
     <string name="welcome_plugins_configured">S-au configurat %1$d tipuri noi de surse/depozite: %2$s. Pachetele nu sunt descărcate încă — instalați-le pe cele potrivite la pasul următor.</string>
-    <string name="welcome_plugins_configured_none">Nicio sursă sau depozit nu a putut fi configurat. Verificați rețeaua sau alegeți alte depozite și încercați din nou.</string>
     <string name="welcome_repos_configured_title">Depozite configurate</string>
     <string name="welcome_repos_configured_message">S-au configurat %1$d tipuri de depozite: %2$s.\n\nApoi, alegeți ce tipuri de surse să instalați în lot: pachetele JAR / APK / Cloudstream sunt descărcate și instalate, iar sursele Legado / TVBox / LNReader sunt importate automat.\n\nDe asemenea, puteți să săriți peste instalare și să faceți totul mai târziu în Gestionarea extensiilor.</string>
     <string name="welcome_repos_configured_next">Următorul</string>
@@ -2930,8 +2901,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d selectate</string>
     <string name="welcome_mirror_summary">Aplicat la repositoriul GitHub și la linkurile de descărcare.</string>
     <string name="welcome_status_reading_repos">Se configurează repositoriile…</string>
-    <string name="welcome_repo_fetch_failed">Preluare eșuată</string>
-    <string name="welcome_config_cancelled">Configurarea repositoriului a fost anulată</string>
     <string name="welcome_languages_summary_more">%1$s și încă %2$d</string>
     <string name="welcome_languages_edit">Alegeți limbile</string>
     <string name="welcome_languages_dialog_title">Selectați limbile</string>
@@ -3059,7 +3028,6 @@
     <string name="reader_translation_ocr_detector_models_title">Modele de detecție text</string>
     <string name="reader_translation_ocr_recognizer_models_title">Modele de recunoaștere text</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Model de recunoaștere text</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Strategie flux OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Text pagină mai întâi</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Detector baloane mai întâi</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibrid</string>
@@ -3496,7 +3464,6 @@
     <string name="reader_settings_group_controls">Controale</string>
     <string name="reader_settings_group_display">Afișaj și informații</string>
     <string name="reader_settings_group_performance">Performanță și rețea</string>
-    <string name="periodical_backup_group_schedule">Program backup</string>
     <string name="network_group_proxy_mirrors">Proxy și oglindi</string>
     <string name="network_group_security">Securitate și filtrare</string>
     <string name="settings_section_reading_interface">Lectură și interfață</string>
@@ -4162,7 +4129,6 @@
     <string name="remote_translation_consent_data_label">Date trimise</string>
     <string name="remote_translation_consent_data_ocr_text">Text OCR recunoscut și termeni din glosarul seriei</string>
     <string name="remote_translation_consent_data_novel_text">Paragrafe din textul capitolului și termeni din glosarul seriei</string>
-    <string name="remote_translation_consent_data_e2e_image">Imaginea completă a paginii și termeni din glosarul seriei</string>
     <string name="remote_translation_consent_remember_note">Alegerea ta este reținută pentru acest furnizor și host. Schimbarea furnizorului sau a hostului va întreba din nou.</string>
     <string name="remote_translation_consent_confirm">Continuă și trimite</string>
     <string name="reader_options_scope_note">Modificările se aplică imediat. Modul de citire și ordinea capitolelor sunt reținute pe titlu; celelalte opțiuni sunt salvate ca implicit, iar filtrul de culoare poate fi salvat și pentru acest titlu.</string>

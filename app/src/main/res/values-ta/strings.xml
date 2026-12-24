@@ -209,7 +209,6 @@
     <string name="periodic_backups">அவ்வப்போது காப்புப்பிரதிகள்</string>
     <string name="frequency_every_day">தினமும்</string>
     <string name="lock_screen_rotation">பூட்டு திரை சுழற்சி</string>
-    <string name="sources_catalog">ஆதாரங்கள் பட்டியல்</string>
     <string name="source_enabled">மூல இயக்கப்பட்டது</string>
     <string name="state">மாநிலம்</string>
     <string name="error_search_not_supported">இந்த மங்கா மூலத்தால் தேடலை ஆதரிக்கவில்லை</string>
@@ -557,8 +556,6 @@
     <string name="content_type_manga">மங்கா</string>
     <string name="content_type_hentai">என்டாய்</string>
     <string name="content_type_comics">காமிக்ச்</string>
-    <string name="no_manga_sources_catalog_text">இந்த பிரிவில் எந்த ஆதாரங்களும் கிடைக்கவில்லை, அல்லது இவை அனைத்தும் ஏற்கனவே சேர்க்கப்பட்டிருக்கலாம்.\n காத்திருங்கள்</string>
-    <string name="no_manga_sources_found">உங்கள் வினவலால் கிடைக்கக்கூடிய மங்கா ஆதாரங்கள் எதுவும் இல்லை</string>
     <string name="catalog">பட்டியல்</string>
     <string name="manage_sources">ஆதாரங்களை நிர்வகிக்கவும்</string>
     <string name="manual">கையேடு</string>
@@ -755,12 +752,7 @@
     <string name="error_connection_reset">தொலைநிலை புரவலன் மூலம் இணைப்பு மீட்டமைப்பு</string>
     <string name="backup_tg_echo">சோதனை செய்தி</string>
     <string name="backup_tg_id_not_set">அரட்டை ஐடி அமைக்கப்படவில்லை</string>
-    <string name="telegram_chat_id">தந்தி அரட்டை ஐடி</string>
-    <string name="open_telegram_bot">டெலிகிராம் போட் திறக்கவும்</string>
-    <string name="send_backups_telegram">டெலிகிராமில் காப்புப்பிரதிகளை அனுப்பவும்</string>
     <string name="test_connection">சோதனை இணைப்பு</string>
-    <string name="telegram_chat_id_summary">காப்புப்பிரதிகள் அனுப்பப்பட வேண்டிய அரட்டை ஐடியை உள்ளிடவும்</string>
-    <string name="open_telegram_bot_summary">கோட்டாட்சு காப்பு போட் உடன் அரட்டையடிக்க அழுத்தவும்</string>
     <string name="clear_database">தரவுத்தளத்தை அழிக்கவும்</string>
     <string name="clear_database_summary">பயன்படுத்தப்படாத மங்கா பற்றிய தகவல்களை நீக்கு</string>
     <string name="enable_all_sources">அனைத்து மங்கா ஆதாரங்களையும் இயக்கவும்</string>
@@ -851,7 +843,6 @@
     <string name="manga_restricted_description">இந்த மூலத்தில் படிக்க இந்த மங்கா கிடைக்கவில்லை. மற்ற மூலங்களில் இதைத் தேட முயற்சிக்கவும் அல்லது மேலும் தகவலுக்கு உலாவியில் திறக்கவும்</string>
     <string name="no_chapters_in_manga">இந்த மங்காவில் எந்த அத்தியாயங்களும் இல்லை</string>
     <string name="chapters_load_failed">அத்தியாய பட்டியலை ஏற்றுவதில் தோல்வி</string>
-    <string name="telegram_integration">தந்தி ஒருங்கிணைப்பு</string>
     <string name="test_parser">சோதனை மங்கா மூல</string>
     <string name="pull_to_prev_chapter">முந்தைய அத்தியாயத்தைத் திறக்க வெளியீடு</string>
     <string name="pull_to_next_chapter">அடுத்த அத்தியாயத்தைத் திறக்க வெளியீடு</string>
@@ -1132,7 +1123,6 @@
     <string name="welcome_ready_summary">அமைப்பு முடிந்தது. நீங்கள் தேர்ந்தெடுத்த மொழிகளுடன் பொருந்தும் மூலங்களை Kototoro இயக்கும். அமைப்புகள் &gt; உள்ளடக்க மூலங்கள் &gt; அமைப்பு வழிகாட்டி என்பதிலிருந்து இயக்கலாம்.</string>
     <string name="welcome_jar_install_success">Kototoro: மேகக்கணினியிலிருந்து %1$d சமீபத்திய பார்சர் என்ஜின்கள் வெற்றிகரமாகப் பெறப்பட்டு பொருத்தப்பட்டன!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: மேகக்கணினி சரிபார்ப்பு முடிந்தது, உள்ளூர் பார்சர்கள் புதுப்பிக்கப்பட்ட நிலையில் உள்ளன! (மொத்தம் %1$d மூலங்கள் ஏற்றப்பட்டன)</string>
-    <string name="welcome_jar_install_failed">Kototoro: பார்சர் பிணைய ஏற்றுதல் தோல்வியுற்றது (%1$s), தயவுசெய்து மீண்டும் முயற்சிக்கவும் அல்லது ப்ராக்ஸி மிரர்களுக்குச் செல்லவும்</string>
     <string name="home_placeholder_title">வாசிப்பு டாஷ்போர்டு</string>
     <string name="home_placeholder_subtitle">உங்கள் சமீபத்திய வாசிப்பு, புதுப்பிப்புகள், நூலகம், ஒத்திசைவு மற்றும் மூலங்களை ஒரே இடத்தில் பார்க்கவும்.</string>
     <string name="home_hero_local_subtitle">நீங்கள் விட்ட இடத்திலிருந்து தொடரவும் அல்லது சமீபத்தில் திறந்தவற்றுக்குத் திரும்பவும்.</string>
@@ -1793,7 +1783,6 @@
     <string name="video_decoder_hardware_only">வன்பொருள் மட்டும்</string>
     <string name="video_decoder_hardware_preferred">வன்பொருள் (பரிந்துரைக்கப்பட்டது)</string>
     <string name="video_decoder_software_preferred">மென்பொருளுக்கு முன்னுரிமை</string>
-    <string name="video_renderer_mode">வீடியோ ரெண்டரர்</string>
     <string name="video_renderer_auto">தானியங்கு (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1918,7 +1907,6 @@
     <string name="reader_translation_ocr_engine_paddle">உள்ளூர் மாதிரி OCR</string>
     <string name="reader_translation_paddle_model_path">உள்ளூர் OCR மாதிரி அடைவு</string>
     <string name="reader_translation_paddle_model_path_summary">மாதிரி கோப்புகள் ஏற்கனவே உள்ளூரில் இருக்கும்போது இதைப் பயன்படுத்தவும், எ.கா. /sdcard/... அல்லது models/ch_PP-OCRv4 போன்ற சொத்து பாதை</string>
-    <string name="reader_translation_paddle_ocr_only">OCR மாதிரிகளைக் மட்டும் காட்டு</string>
     <string name="reader_translation_paddle_ocr_only_summary">அதிகாரப்பூர்வ பட்டியலை OCR-சார்ந்த மாதிரிகளுக்கு மட்டும் வடிகட்டவும் (பரிந்துரைக்கப்படுகிறது)</string>
     <string name="reader_translation_paddle_official_model_id">அதிகாரப்பூர்வ அடையாள மாதிரி பட்டியல்</string>
     <string name="reader_translation_paddle_official_model_id_summary">பதிவிறக்க URL மற்றும் பதிப்பைத் தானாக நிரப்ப அதிகாரப்பூர்வ மாதிரி பட்டியலிலிருந்து தேர்ந்தெடுக்கவும்</string>
@@ -1940,7 +1928,6 @@
     <string name="reader_translation_paddle_cls_model_version">திசையமைப்பு வகைப்படுத்தி மாதிரி பதிப்பு</string>
     <string name="reader_translation_paddle_cls_model_sha256">திசையமைப்பு வகைப்படுத்தி மாதிரி SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">உள்ளூர் OCR-க்கு வழக்கமாக கண்டறிதல் மற்றும் அடையாளங்காணும் மாதிரிகள் தேவைப்படும், விருப்பமான திசையமைப்பு வகைப்படுத்தியுடன். இந்தப் புலங்கள் நிரப்பப்பட்டால், அவை மேலே உள்ள ஒற்றை தொகுப்பு URL-ஐ மேலெழுதுகின்றன.</string>
-    <string name="reader_translation_paddle_download_now">உள்ளூர் OCR மாதிரிகளை இப்போதே பதிவிறக்கவும்</string>
     <string name="reader_translation_paddle_download_now_summary">உள்ளூர் உரை கண்டறிதல் மற்றும் அடையாளங்காணலுக்குத் தேவையான மாதிரி கோப்புகளைப் பதிவிறக்கித் தயாரிக்கத் தட்டவும்</string>
     <string name="reader_translation_paddle_download_starting">பதிவிறக்கம் தொடங்குகிறது...</string>
     <string name="reader_translation_paddle_download_progress_percent">பதிவிறங்குகிறது… %1$d%%</string>
@@ -1950,7 +1937,6 @@
     <string name="reader_translation_paddle_download_missing">முதலில் மாதிரி மற்றும் URL/பதிப்பைத் தேர்ந்தெடுக்கவும்</string>
     <string name="reader_translation_paddle_download_success">உள்ளூர் OCR மாதிரிகள் பதிவிறக்கப்பட்டன</string>
     <string name="reader_translation_paddle_download_failed_toast">உள்ளூர் OCR மாதிரி பதிவிறக்கம் தோல்வியுற்றது</string>
-    <string name="reader_translation_rec_download_now">அடையாளங்காணும் மாதிரியை இப்போதே பதிவிறக்கவும்</string>
     <string name="reader_translation_rec_download_now_summary">ஆஃப்லைன் மங்கா மொழிபெயர்ப்பிற்காக தேர்ந்தெடுக்கப்பட்ட அடையாளங்காணும் மாதிரியைப் பதிவிறக்கத் தட்டவும்</string>
     <string name="reader_translation_rec_download_starting">அடையாளங்காணும் மாதிரி பதிவிறக்கம் தொடங்குகிறது...</string>
     <string name="reader_translation_rec_download_progress_percent">பதிவிறங்குகிறது… %1$d%%</string>
@@ -2014,7 +2000,6 @@
     <string name="tts_settings_title">TTS அமைப்புகள்</string>
     <string name="tts_settings_summary">TTS என்ஜின்கள், குரல்கள் மற்றும் இறக்குமதி செய்யப்பட்ட வலை மூலங்களை உள்ளமைக்கவும்</string>
     <string name="tts_section_voice_subtitle">குரல் &amp; துணைத்தலைப்பு (TTS)</string>
-    <string name="tts_enable">TTS அமைப்பை இயக்கு</string>
     <string name="tts_engine_type">TTS இயந்திர வகை</string>
     <string name="tts_speed">பேச்சு வேகம்</string>
     <string name="tts_pitch">பேச்சு சுருதி</string>
@@ -2091,7 +2076,6 @@
     <string name="reader_translation_api_key">மொழிபெயர்ப்பு API விசை</string>
     <string name="reader_translation_api_key_summary">விருப்பமானது, Authorization மற்றும் X-API-Key ஹெடர்களை ஆதரிக்கிறது</string>
     <string name="reader_translation_api_provider_preset">LLM வழங்குநர் முன்னமைவு</string>
-    <string name="reader_translation_api_provider_preset_summary">பொதுவான OpenAI-இணக்கமான வழங்குநர்களுக்கு எண்ட் பாயிண்ட் மற்றும் இயல்புநிலை மாதிரியைத் தானாக நிரப்பும்</string>
     <string name="reader_translation_api_provider_custom">தனிப்பயன் (கைமுறை)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2103,14 +2087,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">எண்ட்-டு-எண்ட் API அமைப்புகள்</string>
     <string name="reader_translation_e2e_api_settings_summary">பல்மாதிரி OCR + மொழிபெயர்ப்பிற்கான எண்ட் பாயிண்ட், விசை, மாதிரி மற்றும் ஒரே நேரத்தில் செயல்படுவதைக் கட்டமைக்கவும்</string>
-    <string name="reader_translation_e2e_api_intro_title">எண்ட்-டு-எண்ட் API</string>
-    <string name="reader_translation_e2e_api_intro_summary">ஒற்றை பல்மாதிரி கோரிக்கையில் OCR புரிதல் மற்றும் மொழிபெயர்ப்பை இயக்குகிறது. உள்ளூர் OCR மாதிரிகள் மற்றும் இரு-நிலை மொழிபெயர்ப்பு பைப்லைன் தவிர்க்கப்படுகின்றன.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API இணக்கமான மொழிபெயர்ப்பு ஒருகாலகச் செயல்பாடு</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">எத்தனை பக்கங்களை ஒரே நேரத்தில் மொழிபெயர்க்கலாம். வரம்பு மீறல்களைத் தவிர்க்க கவனமாக அதிகரிக்கவும்.</string>
     <string name="reader_translation_api_model">ஆன்லைன் மொழிபெயர்ப்பு மாதிரி</string>
     <string name="reader_translation_api_model_summary">OpenAI-இணக்கமான அரட்டை/நிறைவுகளுக்கான மாதிரிப் பெயர், எ.கா. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">தனிப்பயன் ஹெடர்கள் (JSON)</string>
@@ -2197,7 +2174,6 @@
     <string name="reader_translation_bubble_yolo_url">YOLO மாதிரி தனிப்பயன் URL</string>
     <string name="reader_translation_bubble_yolo_url_summary">குமிழி கண்டறிதல் ONNX மாதிரிக்கான தனிப்பயன் பதிவிறக்க இணைப்பு</string>
     <string name="auto_double_foldable">மடிப்பில் தானியங்கு இருபக்கம்</string>
-    <string name="two_page_scroll_sensitivity">இரு-பக்க ஸ்க்ரோல் உணர்திறன்</string>
     <string name="webtoon_volume_key_scroll_distance">ஒலியளவு விசை ஸ்க்ரோல் தூரம்</string>
     <string name="webtoon_volume_key_scroll_distance_summary">வெப்டூன் பயன்முறையில் ஒவ்வொரு ஒலியளவு விசை அழுத்தத்தாலும் ஸ்க்ரோல் செய்யப்படும் வியூபோர்ட்டின் சதவீதம்</string>
     <string name="pref_nav_labels_always_visible">வழிசெலுத்தல் லபிள்களை எப்போதும் காட்டு</string>
@@ -2378,7 +2354,6 @@
     <string name="sync_freq_12h">ஒ 12 மணி நேரத்திற்கு</string>
     <string name="sync_freq_daily">தினசரி</string>
     <string name="sync_freq_weekly">வாராந்திர</string>
-    <string name="send_backups_webdav">WebDAV-ல் காப்பு சேமி</string>
     <string name="webdav_server_url">WebDAV சேவையக URL</string>
     <string name="webdav_username">WebDAV பயனர்பெயர்</string>
     <string name="webdav_password">WebDAV கடவுச்சொல்</string>
@@ -2613,9 +2588,7 @@
     <string name="native_sources">சொந்த மூலங்கள்</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon நீட்சிகள்</string>
     <string name="mihon_extensions_summary">Mihon நீட்சி மூலங்களை நிர்வகி</string>
-    <string name="aniyomi_extensions">Aniyomi நீட்சிகள்</string>
     <string name="aniyomi_extensions_summary">Aniyomi நீட்சி மூலங்களை நிர்வகி</string>
     <string name="extensions">APK நீட்சி</string>
     <string name="extension_management">நீட்சி மேலாண்மை</string>
@@ -2652,7 +2625,6 @@
     <string name="refresh_packages">தொகுப்புகளைப் புதுப்பி</string>
     <string name="cancel_update_all_packages">புதுப்பிப்பை ரத்துசெய்</string>
     <string name="import_local_jar">உள்ளூர் JAR இறக்குமதி செய்</string>
-    <string name="local_apk_hot_reload">உள்ளூர் APK நேரடி புதுப்பிப்பு</string>
     <string name="extension_install_mode_system">நிறுவு முறை: அமைப்பு</string>
     <string name="extension_install_mode_local_apk">நிறுவு முறை: உள்ளூர் APK</string>
     <string name="sideload_extension">பக்கவாட்டில்</string>
@@ -2850,7 +2822,6 @@
     <string name="welcome_plugins_disclaimer">இந்த நீட்சி களஞ்சியங்கள் சுயாதீன ஆன்லைன் சமூகங்களால் பராமரிக்கப்படுகின்றன. Kototoro டெவலப்பர்களுக்கு இந்த மூன்றாம் தரப்பு களஞ்சியங்களுடன் எந்தத் தொடர்பும், கட்டுப்பாடும் அல்லது சம்பந்தமும் இல்லை. இந்த மூலங்களை எனது சொந்த ঝুঁকில் கட்டமைக்கிறேன் என்பதை நான் ஒப்புக்கொள்கிறேன்.</string>
     <string name="welcome_plugins_start_btn">களஞ்சியங்களை உள்ளமைக்கவும்</string>
     <string name="welcome_plugins_configured">%1$d புதிய மூல/களஞ்சிய வகை(கள்) உள்ளமைக்கப்பட்டன: %2$s. தொகுப்புகள் இன்னும் பதிவிறக்கப்படவில்லை - அடுத்த கட்டத்தில் பொருந்தக்கூடியவற்றை நிறுவவும்.</string>
-    <string name="welcome_plugins_configured_none">மூலம் அல்லது களஞ்சியத்தை உள்ளமைக்க முடியவில்லை. உங்கள் வலையமைப்பைச் சரிபார்க்கவும் அல்லது வெவ்வேறு களஞ்சியங்களைத் தேர்ந்தெடுத்து மீண்டும் முயற்சிக்கவும்.</string>
     <string name="welcome_repos_configured_title">களஞ்சியங்கள் உள்ளமைக்கப்பட்டன</string>
     <string name="welcome_repos_configured_message">%1$d களஞ்சிய வகை(கள்) உள்ளமைக்கப்பட்டன: %2$s.\n\nஅடுத்து, எந்த மூல வகைகளைத் தொகுப்பாக நிறுவ வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்: JAR / APK / Cloudstream தொகுப்புகள் பதிவிறக்கப்பட்டு நிறுவப்படும், மேலும் Legado / TVBox / LNReader மூலங்கள் தானாகவே இறக்குமதி செய்யப்படும்.\n\nYou can also skip installation and do everything later in Extension Management.</string>
     <string name="welcome_repos_configured_next">அடுத்து</string>
@@ -2913,8 +2884,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d தேர்வு</string>
     <string name="welcome_mirror_summary">GitHub களஞ்சியம் மற்றும் பதிவிறக்க இணைப்புகளுக்குப் பயன்படுத்தப்பட்டது.</string>
     <string name="welcome_status_reading_repos">களஞ்சியங்கள் கட்டமைக்கப்படுகின்றன…</string>
-    <string name="welcome_repo_fetch_failed">பெறுதல் தோல்வி</string>
-    <string name="welcome_config_cancelled">களஞ்சிய கட்டமைப்பு ரத்துசெய்யப்பட்டது</string>
     <string name="welcome_languages_summary_more">%1$s மற்றும் %2$d மேலும்</string>
     <string name="welcome_languages_edit">மொழிகளைத் தேர்ந்தெடு</string>
     <string name="welcome_languages_dialog_title">மொழிகளைத் தேர்ந்தெடு</string>
@@ -3041,7 +3010,6 @@
     <string name="reader_translation_ocr_detector_models_title">உரை கண்டறிதல் மாதிரிகள்</string>
     <string name="reader_translation_ocr_recognizer_models_title">உரை அடையாளங்காணும் மாதிரிகள்</string>
     <string name="reader_translation_ocr_recognizer_model_selection">உரை அடையாளங்காணும் மாதிரி</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR பைப்லைன் வியூகம்</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">பக்க உரை முதலில்</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">குமிழி கண்டறிபவர் முதலில்</string>
     <string name="reader_translation_ocr_pipeline_hybrid">கலப்பின</string>
@@ -3491,7 +3459,6 @@
     <string name="reader_settings_group_controls">Controls</string>
     <string name="reader_settings_group_display">காட்சி மற்றும் தகவல்</string>
     <string name="reader_settings_group_performance">Performance</string>
-    <string name="periodical_backup_group_schedule">காப்பு அட்டவணை</string>
     <string name="network_group_proxy_mirrors">Proxy &amp; mirrors</string>
     <string name="network_group_security">Security</string>
     <string name="settings_section_reading_interface">வாசிப்பு &amp; இடைமுகம்</string>
@@ -4153,7 +4120,6 @@
     <string name="remote_translation_consent_data_label">அனுப்பப்படும் தரவு</string>
     <string name="remote_translation_consent_data_ocr_text">அடையாளம் கண்ட OCR உரை மற்றும் தொடர் வாரியான சொற்கள்</string>
     <string name="remote_translation_consent_data_novel_text">அத்தியாய உரைப் பத்திகள் மற்றும் தொடர் வாரியான சொற்கள்</string>
-    <string name="remote_translation_consent_data_e2e_image">முழுப் பக்கப் படம் மற்றும் தொடர் வாரியான சொற்கள்</string>
     <string name="remote_translation_consent_remember_note">உங்கள் தேர்வு இந்த வழங்குநருக்கும் ஹோஸ்டுக்கும் நினைவில் வைக்கப்படும். வேறு வழங்குநர் அல்லது ஹோஸ்டுக்கு மாறினால் மீண்டும் கேட்கப்படும்.</string>
     <string name="remote_translation_consent_confirm">தொடர்ந்து அனுப்பு</string>
     <string name="reader_options_scope_note">மாற்றங்கள் உடனடியாக பொருந்தும். படிப்பு முறை மற்றும் அத்தியாய வரிசை ஒவ்வொரு தலைப்புக்கும் நினைவில் வைக்கப்படும்; மற்ற விருப்பங்கள் உங்கள் இயல்புநிலையாகச் சேமிக்கப்படும், வண்ண வடிப்பி இந்தத் தலைப்பிற்கும் சேமிக்கப்படலாம்.</string>

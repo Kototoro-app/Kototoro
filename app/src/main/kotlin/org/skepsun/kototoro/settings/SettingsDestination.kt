@@ -33,7 +33,6 @@ sealed interface SettingsDestination {
     data object BackupsSettings : SettingsDestination
     data object TranslationSettings : SettingsDestination
     data object TranslationApiSettings : SettingsDestination
-    data object TranslationE2EApiSettings : SettingsDestination
     data object StorageAndNetworkSettings : SettingsDestination
     data object CacheLimitsSettings : SettingsDestination
     data object DataCleanupSettings : SettingsDestination

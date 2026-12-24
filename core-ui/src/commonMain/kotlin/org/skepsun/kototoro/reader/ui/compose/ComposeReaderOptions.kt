@@ -120,7 +120,6 @@ data class ComposeReaderOptionsState(
     val doublePageFoldable: Boolean = false,
     val doublePageCover: Boolean = false,
     val splitPages: Boolean = false,
-    val doublePageSensitivity: Float = 0.5f,
     val fullscreen: Boolean = true,
     val pageNumbers: Boolean = false,
     val cropPages: Boolean = false,
@@ -164,7 +163,6 @@ data class ComposeReaderOptionsCallbacks(
     val onDoublePageFoldableChanged: (Boolean) -> Unit = {},
     val onDoublePageCoverChanged: (Boolean) -> Unit = {},
     val onSplitPagesChanged: (Boolean) -> Unit = {},
-    val onDoublePageSensitivityChanged: (Float) -> Unit = {},
     val onFullscreenChanged: (Boolean) -> Unit = {},
     val onPageNumbersChanged: (Boolean) -> Unit = {},
     val onCropPagesChanged: (Boolean) -> Unit = {},
@@ -210,9 +208,10 @@ data class ComposeReaderOptionsCallbacks(
 data class ReaderOptionsFeatures(
     val modes: List<ReaderMode> = ReaderMode.entries,
     val doublePageFoldable: Boolean = true,
-    val doublePageSensitivity: Boolean = true,
     val splitPages: Boolean = true,
     val fullscreen: Boolean = true,
+    /** Off on hosts whose reader draws no number over the page; Android shows progress in its info bar instead. */
+    val pageNumbers: Boolean = true,
     val chapterTitleAtBottom: Boolean = true,
     val sceneRenderers: Boolean = true,
     /** Android's "limit image memory cache": a host whose image pipeline has no such cache leaves the row out. */
@@ -249,7 +248,6 @@ data class ReaderOptionsStrings(
     val doublePageLandscape: String,
     val doublePageFoldable: String,
     val doublePageCoverPage: String,
-    val twoPageScrollSensitivity: String,
     val cropPages: String,
     val splitDoublePages: String,
     val fullscreenMode: String,
@@ -484,17 +482,6 @@ fun ReaderLayoutOptionsPage(
                     onCheckedChange = callbacks.onDoublePageCoverChanged,
                     modifier = Modifier.testTag("reader-options-double-cover"),
                 )
-                if (state.doublePage && features.doublePageSensitivity) {
-                    // Only has an effect while landscape double pages are on.
-                    ReaderOptionDivider()
-                    ReaderSliderRow(
-                        label = strings.twoPageScrollSensitivity,
-                        valueLabel = "${(state.doublePageSensitivity * 100).toInt()}%",
-                        value = state.doublePageSensitivity,
-                        valueRange = 0f..1f,
-                        onValueChange = callbacks.onDoublePageSensitivityChanged,
-                    )
-                }
             }
         }
         item {
@@ -526,22 +513,24 @@ fun ReaderLayoutOptionsPage(
                     )
                     ReaderOptionDivider()
                 }
-                ReaderOptionSwitchRow(
-                    label = strings.showPagesNumbers,
-                    checked = state.pageNumbers,
-                    onCheckedChange = callbacks.onPageNumbersChanged,
-                    modifier = Modifier.testTag("reader-options-page-numbers"),
-                )
-                if (features.chapterTitleAtBottom) {
+                if (features.pageNumbers) {
+                    ReaderOptionSwitchRow(
+                        label = strings.showPagesNumbers,
+                        checked = state.pageNumbers,
+                        onCheckedChange = callbacks.onPageNumbersChanged,
+                        modifier = Modifier.testTag("reader-options-page-numbers"),
+                    )
                     ReaderOptionDivider()
+                }
+                if (features.chapterTitleAtBottom) {
                     ReaderOptionSwitchRow(
                         label = strings.chapterTitleAtBottom,
                         checked = state.chapterTitleAtBottom,
                         onCheckedChange = callbacks.onChapterTitleAtBottomChanged,
                         modifier = Modifier.testTag("reader-options-chapter-title-bottom"),
                     )
+                    ReaderOptionDivider()
                 }
-                ReaderOptionDivider()
                 ReaderOptionSwitchRow(
                     label = strings.hideMenuBlur,
                     checked = state.hideMenuBlur,

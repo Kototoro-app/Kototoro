@@ -506,7 +506,6 @@
     <string name="content_type_comics">Képregények</string>
     <string name="content_type_other">Egyéb</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
-    <string name="sources_catalog">Források katalógusa</string>
     <string name="source_enabled">Forrás engedélyezve</string>
     <string name="catalog">Katalógus</string>
     <string name="manage_sources">Források kezelése</string>
@@ -517,9 +516,6 @@
     <string name="reader_optimize">Memória-felhasználás csökkentése (béta)</string>
     <string name="reader_optimize_summary">Csökkentsd a nem látható oldalak minőségét, hogy kevesebb memóriát használj</string>
     <string name="state">Állapot</string>
-    <string name="no_manga_sources_found">Nincsenek elérhető manga források a lekérdezésed alapján</string>
-    <string name="no_manga_sources_catalog_text">Ebben a szekcióban nincsenek elérhető források, vagy minden forrást már hozzáadtak.
-\nMaradj velünk az új forrásokért</string>
     <string name="skip">Kihagyás</string>
     <string name="grayscale">Szürkeárnyalatos</string>
     <string name="globally">Globális</string>
@@ -910,7 +906,6 @@
     <string name="welcome_spaces_title">Terek szétválasztása</string>
     <string name="welcome_jar_install_success">Kototoro: A legújabb %1$d elemzőmotor sikeresen lekérve és betöltve a felhőhálózatból!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Felhőellenőrzés kész, a helyi elemzők naprakészek! (Összesen %1$d forrás betöltve)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Az elemzőhálózat betöltése sikertelen (%1$s), próbáld újra, vagy válts proxy tükörre a beállításokban</string>
     <string name="home_placeholder_title">Olvasói irányítópult</string>
     <string name="home_placeholder_subtitle">Tekintsd meg a legutóbbi olvasásokat, frissítéseket, a könyvtárat, a szinkronizálást és a forrásokat egy helyen.</string>
     <string name="home_hero_local_subtitle">Folytasd ott, ahol abbahagytad, vagy ugorj vissza a legutóbb megnyitott tartalmaidhoz.</string>
@@ -1578,7 +1573,6 @@
     <string name="video_decoder_hardware_only">Csak hardveres</string>
     <string name="video_decoder_hardware_preferred">Hardveres ajánlott (ajánlott)</string>
     <string name="video_decoder_software_preferred">Szoftveres ajánlott</string>
-    <string name="video_renderer_mode">Videorenderelő</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1705,7 +1699,6 @@
     <string name="reader_translation_ocr_engine_paddle">Helyi modell OCR</string>
     <string name="reader_translation_paddle_model_path">Helyi OCR modell könyvtára</string>
     <string name="reader_translation_paddle_model_path_summary">Akkor használja, ha a modellfájlok már léteznek helyben, például a /sdcard/... vagy egy assets útvonal, mint a models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Csak OCR-modellek megjelenítése</string>
     <string name="reader_translation_paddle_ocr_only_summary">Hivatalos lista szűrése csak az OCR-központú modellekre (ajánlott)</string>
     <string name="reader_translation_paddle_official_model_id">Hivatalos felismerési modell lista</string>
     <string name="reader_translation_paddle_official_model_id_summary">Válasszon a hivatalos modelllistából a letöltési URL és a verzió automatikus kitöltéséhez</string>
@@ -1727,7 +1720,6 @@
     <string name="reader_translation_paddle_cls_model_version">Tájolásosztályozó modell verziója</string>
     <string name="reader_translation_paddle_cls_model_sha256">Tájolásosztályozó modell SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">A helyi OCR általában felismerési és érzékelési modelleket igényel, opcionális tájolásosztályozóval. Ha ezek a mezők ki vannak töltve, felülírják a fenti egyedi csomag URL-jét.</string>
-    <string name="reader_translation_paddle_download_now">Helyi OCR-modellek letöltése most</string>
     <string name="reader_translation_paddle_download_now_summary">Koppintson a helyi szövegérzékeléshez és -felismeréshez szükséges modellfájlok letöltéséhez és előkészítéséhez</string>
     <string name="reader_translation_paddle_download_starting">Letöltés indítása…</string>
     <string name="reader_translation_paddle_download_progress_percent">Letöltés… %1$d%%</string>
@@ -1737,7 +1729,6 @@
     <string name="reader_translation_paddle_download_missing">Először válasszon modellt és URL-t/verziót</string>
     <string name="reader_translation_paddle_download_success">Helyi OCR-modellek letöltve</string>
     <string name="reader_translation_paddle_download_failed_toast">A helyi OCR-modell letöltése sikertelen</string>
-    <string name="reader_translation_rec_download_now">Felismerési modell letöltése most</string>
     <string name="reader_translation_rec_download_now_summary">Koppintson a kiválasztott felismerési modell letöltéséhez az offline mangafordításhoz</string>
     <string name="reader_translation_rec_download_starting">Felismerési modell letöltésének indítása…</string>
     <string name="reader_translation_rec_download_progress_percent">Letöltés… %1$d%%</string>
@@ -1801,7 +1792,6 @@
     <string name="tts_settings_title">TTS-beállítások</string>
     <string name="tts_settings_summary">TTS-motorok, hangok és importált webes források konfigurálása</string>
     <string name="tts_section_voice_subtitle">Hang és felirat (TTS)</string>
-    <string name="tts_enable">TTS-rendszer engedélyezése</string>
     <string name="tts_engine_type">TTS-motor típusa</string>
     <string name="tts_speed">Beszédsebesség</string>
     <string name="tts_pitch">Beszédmagasság</string>
@@ -1877,7 +1867,6 @@
     <string name="reader_translation_api_key">Fordítási API-kulcs</string>
     <string name="reader_translation_api_key_summary">Opcionális, támogatja az Authorization és X-API-Key fejléceket</string>
     <string name="reader_translation_api_provider_preset">LLM-szolgáltató előbeállítása</string>
-    <string name="reader_translation_api_provider_preset_summary">Végpont és alapértelmezett modell automatikus kitöltése gyakori OpenAI-kompatibilis szolgáltatókhoz</string>
     <string name="reader_translation_api_provider_custom">Egyéni (kézi)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1889,14 +1878,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Teljes körű API-beállítások</string>
     <string name="reader_translation_e2e_api_settings_summary">Végpont, kulcs, modell és párhuzamosság konfigurálása multimodális OCR-hez és fordításhoz</string>
-    <string name="reader_translation_e2e_api_intro_title">Teljes körű API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Az OCR-értelmezést és a fordítást egyetlen multimodális kérésben futtatja. A helyi OCR-modellek és a kétlépcsős fordítási folyamat ki lesz hagyva.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API párhuzamos fordítási egyidejűség</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Hány oldal fordítható párhuzamosan. Növeld óvatosan, hogy elkerüld a korlátokat.</string>
     <string name="reader_translation_api_model">Online fordítási modell</string>
     <string name="reader_translation_api_model_summary">Modellnév OpenAI-kompatibilis chat/completions szolgáltatáshoz, pl. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Egyéni fejlécek (JSON)</string>
@@ -1986,7 +1968,6 @@
     <string name="reader_navigation_inverted">Navigációs vezérlők megfordítása</string>
     <string name="reader_navigation_inverted_summary">A hangerőgombok és az iránybillentyűk navigációs irányának felcserélése (balra/fel/le/jobbra)</string>
     <string name="auto_double_foldable">Automatikus kétoldalas hajlíthatón</string>
-    <string name="two_page_scroll_sensitivity">Kétoldalas görgetési érzékenység</string>
     <string name="webtoon_volume_key_scroll_distance">Hangerőgomb görgetési távolsága</string>
     <string name="webtoon_volume_key_scroll_distance_summary">A viewport hány százalékát görgesse egy hangerőgomb-nyomás webtoon módban</string>
     <string name="pref_nav_labels_always_visible">Navigációs címkék mindig láthatók</string>
@@ -2220,12 +2201,7 @@
     <string name="backup_tg_check">API ellenőrzése</string>
     <string name="backup_tg_echo">Tesztüzenet</string>
     <string name="backup_tg_id_not_set">Csevegés ID nincs megadva</string>
-    <string name="telegram_chat_id">Telegram csevegésazonosító</string>
-    <string name="open_telegram_bot">Telegram bot megnyitása</string>
-    <string name="send_backups_telegram">Biztonsági mentések küldése Telegramon</string>
     <string name="test_connection">Kapcsolat tesztelése</string>
-    <string name="telegram_chat_id_summary">Add meg a csevegés azonosítóját, ahová a mentések küldésre kerülnek</string>
-    <string name="open_telegram_bot_summary">Kattints a csevegés megnyitásához a Kototoro Backup Botttal</string>
     <string name="clear_database">Adatbázis törlése</string>
     <string name="clear_database_summary">A nem használt mangákra vonatkozó adatok törlése</string>
     <string name="enable_all_sources">Minden tartalomforrás engedélyezése</string>
@@ -2346,7 +2322,6 @@
     <string name="manga_restricted_description">Ez a manga nem olvasható ebben a forrásban. Próbáld meg keresni más forrásokban, vagy nyisd meg böngészőben a részletekért</string>
     <string name="no_chapters_in_manga">Ez a manga nem tartalmaz fejezeteket</string>
     <string name="chapters_load_failed">Nem sikerült betölteni a fejezetlistát</string>
-    <string name="telegram_integration">Telegram-integráció</string>
     <string name="webdav_integration">WebDAV-mentés</string>
     <string name="sync_webdav_enable">WebDAV-mentés engedélyezése</string>
     <string name="sync_webdav_enable_summary">Teljes biztonsági mentési csomagok feltöltése és visszaállítása kézzel vagy a napi mentési feladat során.</string>
@@ -2383,7 +2358,6 @@
     <string name="sync_freq_12h">12 óránként</string>
     <string name="sync_freq_daily">Naponta</string>
     <string name="sync_freq_weekly">Hetente</string>
-    <string name="send_backups_webdav">Feltöltés WebDAV-ra</string>
     <string name="webdav_server_url">WebDAV kiszolgáló URL</string>
     <string name="webdav_username">WebDAV felhasználónév</string>
     <string name="webdav_password">WebDAV jelszó</string>
@@ -2621,9 +2595,7 @@
     <string name="native_sources">Natív források</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon kiterjesztések</string>
     <string name="mihon_extensions_summary">Mihon kiterjesztésforrások kezelése</string>
-    <string name="aniyomi_extensions">Aniyomi kiterjesztések</string>
     <string name="aniyomi_extensions_summary">Aniyomi kiterjesztésforrások kezelése</string>
     <string name="extensions">APK kiterjesztés</string>
     <string name="extension_management">Kiterjesztések kezelése</string>
@@ -2661,7 +2633,6 @@
     <string name="update_all_packages">Összes frissítése</string>
     <string name="cancel_update_all_packages">Frissítés megszakítása</string>
     <string name="import_local_jar">Helyi JAR importálása</string>
-    <string name="local_apk_hot_reload">Helyi APK azonnali újratöltése</string>
     <string name="extension_install_mode_system">Telepítési mód: rendszer</string>
     <string name="extension_install_mode_local_apk">Telepítési mód: helyi APK</string>
     <string name="sideload_extension">Betöltés</string>
@@ -2865,7 +2836,6 @@
     <string name="welcome_plugins_disclaimer">Ezeket a bővítménytárolókat független online közösségek tartják fenn. A Kototoro fejlesztői semmilyen kapcsolatban, ellenőrzésben vagy társulásban nincsenek ezekkel a harmadik féltől származó tárolókkal. Tudomásul veszem, hogy ezen források beállítását saját felelősségemre végzem.</string>
     <string name="welcome_plugins_start_btn">Tárolók konfigurálása</string>
     <string name="welcome_plugins_configured">%1$d új forrás-/tárolótípus konfigurálva: %2$s. A csomagok letöltése még nem történt meg – telepítse a megfelelőket a következő lépésben.</string>
-    <string name="welcome_plugins_configured_none">Nem sikerült forrást vagy tárolót konfigurálni. Ellenőrizze a hálózatot, vagy válasszon másik tárolókat, majd próbálja újra.</string>
     <string name="welcome_repos_configured_title">Konfigurált tárolók</string>
     <string name="welcome_repos_configured_message">%1$d tárolótípus konfigurálva: %2$s.\n\nEzután válassza ki a kötegelten telepítendő forrástípusokat: a JAR / APK / Cloudstream csomagok letöltése és telepítése, valamint a Legado / TVBox / LNReader források importálása automatikusan történik.\n\nAkár át is ugorhatja a telepítést, és mindent elintézhet később a bővítménykezelőben.</string>
     <string name="welcome_repos_configured_next">Tovább</string>
@@ -2928,8 +2898,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d kiválasztva</string>
     <string name="welcome_mirror_summary">GitHub-tárhelyre és letöltési linkekre alkalmazva.</string>
     <string name="welcome_status_reading_repos">Tárolók konfigurálása…</string>
-    <string name="welcome_repo_fetch_failed">Sikertelen letöltés</string>
-    <string name="welcome_config_cancelled">A tároló konfigurálása megszakítva</string>
     <string name="welcome_languages_summary_more">%1$s és még %2$d</string>
     <string name="welcome_languages_edit">Nyelvek kiválasztása</string>
     <string name="welcome_languages_dialog_title">Nyelvek kiválasztása</string>
@@ -3057,7 +3025,6 @@
     <string name="reader_translation_ocr_detector_models_title">Szövegészlelési modellek</string>
     <string name="reader_translation_ocr_recognizer_models_title">Szövegfelismerési modellek</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Szövegfelismerési modell</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR-folyamat stratégiája</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Oldalszöveg először</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Buborékészlelő először</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibrid</string>
@@ -3499,7 +3466,6 @@
     <string name="reader_settings_group_controls">Vezérlők</string>
     <string name="reader_settings_group_display">Megjelenítés és információk</string>
     <string name="reader_settings_group_performance">Teljesítmény és hálózat</string>
-    <string name="periodical_backup_group_schedule">Mentés ütemezése</string>
     <string name="network_group_proxy_mirrors">Proxy és tükrök</string>
     <string name="network_group_security">Biztonság és szűrés</string>
     <string name="settings_section_reading_interface">Olvasás és felület</string>
@@ -4363,7 +4329,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">Buborék újrafordítása</string>
     <string name="remote_translation_consent_confirm">Folytatás &amp; küldés</string>
-    <string name="remote_translation_consent_data_e2e_image">Teljes oldalkép és sorozatonkénti szószedet-kifejezések</string>
     <string name="remote_translation_consent_data_label">Elküldött adatok</string>
     <string name="remote_translation_consent_data_novel_text">Fejezetszöveg-bekezdések és sorozatonkénti szószedet-kifejezések</string>
     <string name="remote_translation_consent_data_ocr_text">Felismert OCR-szöveg és sorozatonkénti szószedet-kifejezések</string>

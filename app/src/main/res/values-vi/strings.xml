@@ -530,9 +530,6 @@
     <string name="source_enabled">Nguồn đã bật</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="content_type_other">Khác</string>
-    <string name="sources_catalog">Danh mục nguồn</string>
-    <string name="no_manga_sources_catalog_text">Không còn nguồn nào cả hoặc đã bật hết các nguồn.
-\nHãy chờ bản cập nhật sau</string>
     <string name="state_paused">Tạm dừng</string>
     <string name="error_multiple_genres_not_supported">Lọc với nhiều thể loại không được hỗ trợ trên nguồn truyện này</string>
     <string name="error_multiple_states_not_supported">Lọc với nhiều trạng thái không được hỗ trợ bởi nguồn này</string>
@@ -584,7 +581,6 @@
     <string name="progress">Tiến trình</string>
     <string name="order_added">Đã thêm</string>
     <string name="frequency_once_per_month">Một lần mỗi tháng</string>
-    <string name="no_manga_sources_found">Không tìm được yêu cầu của bạn từ bất kì nguồn manga nào</string>
     <string name="skip">Bỏ qua</string>
     <string name="apply">Áp dụng</string>
     <string name="genres_exclude">Ngoại trừ các thể loại</string>
@@ -761,13 +757,8 @@
     <string name="backup_tg_echo">Tình trạng: 200 OK</string>
     <string name="backup_tg_check">Kiểm tra API</string>
     <string name="backup_tg_id_not_set">Bạn chưa thiết lập Chat ID của Telegram</string>
-    <string name="telegram_chat_id">Chat ID của Telegram</string>
-    <string name="open_telegram_bot">Mở Bot Telegram</string>
     <string name="error_connection_reset">Kết nối đã được đặt lại bởi máy chủ</string>
-    <string name="telegram_chat_id_summary">Nhập Chat ID từ Telegram của bạn, nơi mà Bot sẽ gửi bản sao lưu dữ liệu của ứng dụng cho bạn</string>
     <string name="test_connection">Kiểm tra kết nối</string>
-    <string name="send_backups_telegram">Gửi bản sao lưu dữ liệu vào Telegram</string>
-    <string name="open_telegram_bot_summary">Ấn vào đây để mở đoạn Chat với Kototoro Backup Bot (cần cài đặt Telegram)</string>
     <string name="clear_database">Xóa database</string>
     <string name="clear_database_summary">Xoá thông tin dữ liệu về manga chưa từng được sử dụng (cache)</string>
     <string name="all_sources_enabled">Toàn bộ nguồn đọc đã được bật</string>
@@ -858,7 +849,6 @@
     <string name="manga_restricted_description">Truyện này không có sẵn trên nguồn này. Hãy thử tìm kiếm truyện này với nguồn đọc khác hoặc mở nó trong trình duyệt để biết thêm chi tiết</string>
     <string name="no_chapters_in_manga">Truyện này không có sẵn chương nào cả ツ</string>
     <string name="chapters_load_failed">Không thể tải danh sách chương hiện có</string>
-    <string name="telegram_integration">Tích hợp Telegram</string>
     <string name="test_parser">Nguồn manga kiểm thử</string>
     <string name="pull_to_prev_chapter">Thả tay ra để mở chương trước đó</string>
     <string name="pull_to_next_chapter">Thả tay ra để mở chương tiếp theo</string>
@@ -868,7 +858,6 @@
     <string name="enable_pull_gesture_summary">Sử dụng cử chỉ tay kéo - thả để chuyển chương trong chế độ đọc Webtoon</string>
     <string name="saved_filters">Lưu bộ lọc tìm kiếm</string>
     <string name="enter_name">Hãy điền tên</string>
-    <string name="two_page_scroll_sensitivity">Độ nhạy khi cuộn hai trang</string>
     <string name="reader_chapter_toast">Hiện thông báo chuyển chương</string>
     <string name="reader_chapter_toast_summary">Hiển thị một bong bóng nổi nho nhỏ ở phía dưới màn hình cùng với tên của chương truyện khi bạn đọc sang một chương truyện mới</string>
     <string name="rename">Đặt tên</string>
@@ -1156,7 +1145,6 @@
     <string name="welcome_ready_summary">Đã thiết lập xong. Kototoro sẽ bật các nguồn khớp với ngôn ngữ và định dạng bạn chọn. Bạn có thể chạy lại trình hướng dẫn từ Cài đặt &gt; Nguồn nội dung &gt; Trình hướng dẫn thiết lập.</string>
     <string name="welcome_jar_install_success">Kototoro: Đã tải và gắn kết thành công %1$d công cụ phân tích cú pháp mới nhất từ mạng đám mây!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Đã xác minh đám mây, các trình phân tích cú pháp cục bộ đã mới nhất! (Đã tải tổng cộng %1$d nguồn)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Tải mạng trình phân tích cú pháp thất bại (%1$s), vui lòng thử lại hoặc đi tới cài đặt để chuyển đổi máy chủ proxy</string>
     <string name="home_placeholder_title">Bảng điều khiển đọc</string>
     <string name="home_placeholder_subtitle">Xem lịch sử đọc gần đây, cập nhật, thư viện, đồng bộ hóa và nguồn ở một nơi.</string>
     <string name="home_hero_local_subtitle">Tiếp tục đọc từ nơi bạn đã dừng lại, hoặc quay lại nội dung bạn vừa mở gần đây.</string>
@@ -1817,7 +1805,6 @@
     <string name="video_decoder_hardware_only">Chỉ phần cứng</string>
     <string name="video_decoder_hardware_preferred">Ưu tiên phần cứng (khuyên dùng)</string>
     <string name="video_decoder_software_preferred">Ưu tiên phần mềm</string>
-    <string name="video_renderer_mode">Trình kết xuất video</string>
     <string name="video_renderer_auto">Tự động (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1943,7 +1930,6 @@
     <string name="reader_translation_ocr_engine_paddle">OCR mô hình cục bộ</string>
     <string name="reader_translation_paddle_model_path">Thư mục mô hình OCR cục bộ</string>
     <string name="reader_translation_paddle_model_path_summary">Sử dụng khi tệp mô hình đã có sẵn cục bộ, ví dụ /sdcard/... hoặc đường dẫn assets như models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Chỉ hiển thị mô hình OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Lọc danh sách chính thức chỉ gồm các mô hình chuyên về OCR (khuyên dùng)</string>
     <string name="reader_translation_paddle_official_model_id">Danh sách mô hình nhận diện chính thức</string>
     <string name="reader_translation_paddle_official_model_id_summary">Chọn từ danh sách mô hình chính thức để tự động điền URL tải xuống và phiên bản</string>
@@ -1965,7 +1951,6 @@
     <string name="reader_translation_paddle_cls_model_version">Phiên bản mô hình phân loại hướng</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 mô hình phân loại hướng</string>
     <string name="reader_translation_paddle_model_components_summary">OCR cục bộ thường cần mô hình phát hiện và nhận diện, kèm mô hình phân loại hướng tùy chọn. Nếu điền các trường này, chúng sẽ ghi đè URL gói đơn lẻ ở trên.</string>
-    <string name="reader_translation_paddle_download_now">Tải mô hình OCR cục bộ ngay</string>
     <string name="reader_translation_paddle_download_now_summary">Nhấn để tải xuống và chuẩn bị các tệp mô hình cần thiết cho việc phát hiện và nhận diện văn bản cục bộ</string>
     <string name="reader_translation_paddle_download_starting">Đang bắt đầu tải xuống…</string>
     <string name="reader_translation_paddle_download_progress_percent">Đang tải… %1$d%%</string>
@@ -1975,7 +1960,6 @@
     <string name="reader_translation_paddle_download_missing">Vui lòng chọn mô hình và URL/phiên bản trước</string>
     <string name="reader_translation_paddle_download_success">Đã tải xuống mô hình OCR cục bộ</string>
     <string name="reader_translation_paddle_download_failed_toast">Tải xuống mô hình OCR cục bộ thất bại</string>
-    <string name="reader_translation_rec_download_now">Tải mô hình nhận diện ngay</string>
     <string name="reader_translation_rec_download_now_summary">Nhấn để tải mô hình nhận diện đã chọn dùng cho dịch manga ngoại tuyến</string>
     <string name="reader_translation_rec_download_starting">Đang bắt đầu tải mô hình nhận diện…</string>
     <string name="reader_translation_rec_download_progress_percent">Đang tải… %1$d%%</string>
@@ -2039,7 +2023,6 @@
     <string name="tts_settings_title">Cài đặt TTS</string>
     <string name="tts_settings_summary">Cấu hình công cụ TTS, giọng đọc và nguồn web đã nhập</string>
     <string name="tts_section_voice_subtitle">Giọng nói &amp; phụ đề (TTS)</string>
-    <string name="tts_enable">Bật hệ thống TTS</string>
     <string name="tts_engine_type">Loại công cụ TTS</string>
     <string name="tts_speed">Tốc độ đọc</string>
     <string name="tts_pitch">Cao độ giọng đọc</string>
@@ -2116,7 +2099,6 @@
     <string name="reader_translation_api_key">Khóa API dịch</string>
     <string name="reader_translation_api_key_summary">Tùy chọn, hỗ trợ tiêu đề Authorization và X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Mẫu nhà cung cấp LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Tự động điền điểm cuối và mô hình mặc định cho các nhà cung cấp tương thích OpenAI phổ biến</string>
     <string name="reader_translation_api_provider_custom">Tùy chỉnh (thủ công)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2128,14 +2110,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Cài đặt API toàn trình</string>
     <string name="reader_translation_e2e_api_settings_summary">Cấu hình điểm cuối, khóa, mô hình và độ đồng thời cho OCR đa phương thức + dịch</string>
-    <string name="reader_translation_e2e_api_intro_title">API toàn trình</string>
-    <string name="reader_translation_e2e_api_intro_summary">Thực hiện hiểu OCR và dịch trong một yêu cầu đa phương thức duy nhất. Bỏ qua các mô hình OCR cục bộ và quy trình dịch hai giai đoạn.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Độ đồng thời dịch song song qua API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Số trang có thể được dịch song song. Tăng cẩn thận để tránh giới hạn tốc độ.</string>
     <string name="reader_translation_api_model">Mô hình dịch trực tuyến</string>
     <string name="reader_translation_api_model_summary">Tên mô hình cho chat/completions tương thích OpenAI, vd. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Tiêu đề tùy chỉnh (JSON)</string>
@@ -2398,7 +2373,6 @@
     <string name="sync_freq_12h">Mỗi 12 giờ</string>
     <string name="sync_freq_daily">Hàng ngày</string>
     <string name="sync_freq_weekly">Hàng tuần</string>
-    <string name="send_backups_webdav">Tải bản sao lưu lên WebDAV</string>
     <string name="webdav_server_url">URL máy chủ WebDAV</string>
     <string name="webdav_username">Tên người dùng WebDAV</string>
     <string name="webdav_password">Mật khẩu WebDAV</string>
@@ -2623,9 +2597,7 @@
     <string name="native_sources">Nguồn gốc</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Tiện ích mở rộng Mihon</string>
     <string name="mihon_extensions_summary">Quản lý nguồn tiện ích mở rộng Mihon</string>
-    <string name="aniyomi_extensions">Tiện ích mở rộng Aniyomi</string>
     <string name="aniyomi_extensions_summary">Quản lý nguồn tiện ích mở rộng Aniyomi</string>
     <string name="extensions">Tiện ích APK</string>
     <string name="extension_management">Quản lý tiện ích</string>
@@ -2663,7 +2635,6 @@
     <string name="update_all_packages">Cập nhật tất cả</string>
     <string name="cancel_update_all_packages">Hủy cập nhật tất cả</string>
     <string name="import_local_jar">Nhập JAR cục bộ</string>
-    <string name="local_apk_hot_reload">Tải lại APK cục bộ nhanh</string>
     <string name="extension_install_mode_system">Chế độ cài: hệ thống</string>
     <string name="extension_install_mode_local_apk">Chế độ cài: APK cục bộ</string>
     <string name="sideload_extension">Cài ngoài</string>
@@ -2868,7 +2839,6 @@
     <string name="welcome_plugins_disclaimer">Các kho tiện ích mở rộng này được duy trì bởi cộng đồng trực tuyến độc lập. Các nhà phát triển Kototoro không liên kết, kiểm soát hoặc hợp tác với các kho của bên thứ ba này. Tôi xác nhận rằng mình tự chịu rủi ro khi định cấu hình các nguồn này.</string>
     <string name="welcome_plugins_start_btn">Định cấu hình kho</string>
     <string name="welcome_plugins_configured">Đã định cấu hình %1$d loại nguồn/kho mới: %2$s. Chưa tải xuống gói nào — hãy cài đặt gói phù hợp ở bước tiếp theo.</string>
-    <string name="welcome_plugins_configured_none">Không thể định cấu hình nguồn hoặc kho nào. Kiểm tra mạng của bạn hoặc chọn kho khác rồi thử lại.</string>
     <string name="welcome_repos_configured_title">Đã định cấu hình kho</string>
     <string name="welcome_repos_configured_message">Đã định cấu hình %1$d loại kho: %2$s.\n\nTiếp theo, chọn loại nguồn để cài đặt hàng loạt: gói JAR / APK / Cloudstream được tải xuống và cài đặt, còn nguồn Legado / TVBox / LNReader được nhập tự động.\n\nBạn cũng có thể bỏ qua việc cài đặt và làm mọi thứ sau trong Quản lý Tiện ích mở rộng.</string>
     <string name="welcome_repos_configured_next">Tiếp theo</string>
@@ -2931,8 +2901,6 @@
     <string name="welcome_repos_selected_count">Đã chọn %1$d / %2$d</string>
     <string name="welcome_mirror_summary">Được áp dụng cho kho lưu trữ GitHub và các liên kết tải xuống.</string>
     <string name="welcome_status_reading_repos">Đang cấu hình kho lưu trữ…</string>
-    <string name="welcome_repo_fetch_failed">Tải thất bại</string>
-    <string name="welcome_config_cancelled">Đã hủy cấu hình kho lưu trữ</string>
     <string name="welcome_languages_summary_more">%1$s và %2$d ngôn ngữ khác</string>
     <string name="welcome_languages_edit">Chọn ngôn ngữ</string>
     <string name="welcome_languages_dialog_title">Chọn ngôn ngữ</string>
@@ -3060,7 +3028,6 @@
     <string name="reader_translation_ocr_detector_models_title">Mô hình phát hiện văn bản</string>
     <string name="reader_translation_ocr_recognizer_models_title">Mô hình nhận diện văn bản</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Mô hình nhận diện văn bản</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Chiến lược luồng OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Ưu tiên văn bản trang</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Ưu tiên phát hiện khung thoại</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Kết hợp</string>
@@ -3504,7 +3471,6 @@
     <string name="reader_settings_group_controls">Điều khiển</string>
     <string name="reader_settings_group_display">Hiển thị và thông tin</string>
     <string name="reader_settings_group_performance">Hiệu suất và mạng</string>
-    <string name="periodical_backup_group_schedule">Lịch sao lưu</string>
     <string name="network_group_proxy_mirrors">Proxy và bản sao</string>
     <string name="network_group_security">Bảo mật và lọc</string>
     <string name="settings_section_reading_interface">Đọc &amp; giao diện</string>
@@ -4366,7 +4332,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">Dịch lại bong bóng</string>
     <string name="remote_translation_consent_confirm">Tiếp tục &amp; gửi</string>
-    <string name="remote_translation_consent_data_e2e_image">Ảnh toàn trang và thuật ngữ bảng thuật ngữ theo bộ truyện</string>
     <string name="remote_translation_consent_data_label">Dữ liệu gửi đi</string>
     <string name="remote_translation_consent_data_novel_text">Các đoạn văn bản chương và thuật ngữ theo bộ truyện</string>
     <string name="remote_translation_consent_data_ocr_text">Văn bản OCR đã nhận dạng và thuật ngữ theo bộ truyện</string>

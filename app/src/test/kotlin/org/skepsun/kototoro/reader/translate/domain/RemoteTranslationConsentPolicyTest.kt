@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.reader.novel.NovelTranslationDisplayMode
 import org.skepsun.kototoro.reader.novel.NovelTranslationProcessor
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
@@ -63,26 +62,6 @@ class RemoteTranslationConsentPolicyTest {
         assertEquals("OPENAI|api.openai.com", required.request.consentKey)
         assertEquals(RemoteTranslationPayloadKind.OCR_TEXT_AND_GLOSSARY, required.request.payloadKind)
         assertEquals(RemoteTranslationUsageMode.API_ONLY, required.request.usageMode)
-    }
-
-    @Test
-    fun `remote e2e vision api requires consent with full page image payload kind`() {
-        val decision = RemoteTranslationConsentPolicy.evaluate(
-            RemoteTranslationConsentInput(
-                backend = RemoteTranslationBackend.REMOTE_E2E_VISION_API,
-                providerId = "GEMINI",
-                providerDisplayName = "Google Gemini",
-                endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-                payloadKind = RemoteTranslationPayloadKind.FULL_PAGE_IMAGE_AND_GLOSSARY,
-                consentedEndpointKeys = emptySet(),
-            ),
-        )
-
-        val required = decision as RemoteTranslationConsentDecision.RequiresConsent
-        assertEquals("GEMINI|generativelanguage.googleapis.com", required.request.consentKey)
-        assertEquals("generativelanguage.googleapis.com", required.request.normalizedHost)
-        assertEquals(RemoteTranslationPayloadKind.FULL_PAGE_IMAGE_AND_GLOSSARY, required.request.payloadKind)
-        assertEquals(RemoteTranslationUsageMode.END_TO_END_API, required.request.usageMode)
     }
 
     @Test
@@ -214,14 +193,11 @@ class RemoteTranslationConsentPolicyTest {
     }
 
     @Test
-    fun `android consent adapter respects local only mode preset resolution and novel vs e2e payloads`() {
+    fun `android consent adapter respects local only mode preset resolution and novel payloads`() {
         val localDecision = evaluateAndroidRemoteTranslationConsent(
-            pipelineMode = ReaderTranslationPipelineMode.TWO_STAGE,
             translationMode = ReaderTranslationMode.LOCAL_ONLY,
             apiProviderPreset = "OPENAI",
             apiEndpoint = "https://api.openai.com/v1/chat/completions",
-            e2eProviderPreset = "GEMINI",
-            e2eEndpoint = "",
             isNovel = false,
             consentedEndpointKeys = emptySet(),
             customProviderLabel = "Custom",
@@ -229,12 +205,9 @@ class RemoteTranslationConsentPolicyTest {
         assertEquals(RemoteTranslationConsentDecision.Allowed, localDecision)
 
         val mangaPresetDecision = evaluateAndroidRemoteTranslationConsent(
-            pipelineMode = ReaderTranslationPipelineMode.TWO_STAGE,
             translationMode = ReaderTranslationMode.API_ONLY,
             apiProviderPreset = "GROQ",
             apiEndpoint = "",
-            e2eProviderPreset = "GEMINI",
-            e2eEndpoint = "",
             isNovel = false,
             consentedEndpointKeys = emptySet(),
             customProviderLabel = "Custom",
@@ -244,12 +217,9 @@ class RemoteTranslationConsentPolicyTest {
         assertEquals(RemoteTranslationPayloadKind.OCR_TEXT_AND_GLOSSARY, mangaPresetDecision.request.payloadKind)
 
         val novelDecision = evaluateAndroidRemoteTranslationConsent(
-            pipelineMode = ReaderTranslationPipelineMode.END_TO_END_API,
             translationMode = ReaderTranslationMode.API_ONLY,
             apiProviderPreset = "CUSTOM",
             apiEndpoint = "https://novel-proxy.example/v1/chat/completions",
-            e2eProviderPreset = "GEMINI",
-            e2eEndpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
             isNovel = true,
             consentedEndpointKeys = emptySet(),
             customProviderLabel = "Custom",
@@ -257,22 +227,6 @@ class RemoteTranslationConsentPolicyTest {
         assertEquals("Custom", novelDecision.request.providerDisplayName)
         assertEquals("novel-proxy.example", novelDecision.request.normalizedHost)
         assertEquals(RemoteTranslationPayloadKind.NOVEL_TEXT_AND_GLOSSARY, novelDecision.request.payloadKind)
-
-        val e2eDecision = evaluateAndroidRemoteTranslationConsent(
-            pipelineMode = ReaderTranslationPipelineMode.END_TO_END_API,
-            translationMode = ReaderTranslationMode.LOCAL_ONLY,
-            apiProviderPreset = "CUSTOM",
-            apiEndpoint = "",
-            e2eProviderPreset = "GEMINI",
-            e2eEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-            isNovel = false,
-            consentedEndpointKeys = emptySet(),
-            customProviderLabel = "Custom",
-        ) as RemoteTranslationConsentDecision.RequiresConsent
-        assertEquals("Google Gemini", e2eDecision.request.providerDisplayName)
-        assertEquals("generativelanguage.googleapis.com", e2eDecision.request.normalizedHost)
-        assertEquals(RemoteTranslationPayloadKind.FULL_PAGE_IMAGE_AND_GLOSSARY, e2eDecision.request.payloadKind)
-        assertTrue(e2eDecision.request.consentKey == "GEMINI|generativelanguage.googleapis.com")
     }
 
     @Test
@@ -283,7 +237,6 @@ class RemoteTranslationConsentPolicyTest {
 
         val settings = mockk<AppSettings>(relaxed = true) {
             every { readerTranslationMode } returns ReaderTranslationMode.API_ONLY
-            every { readerTranslationPipelineMode } returns ReaderTranslationPipelineMode.TWO_STAGE
             every { readerTranslationOnnxModelId } returns ""
             every { readerTranslationApiProviderPreset } returns "CUSTOM"
             every { readerTranslationApiEndpoint } answers { endpoint }
@@ -369,7 +322,6 @@ class RemoteTranslationConsentPolicyTest {
         val networkCalls = AtomicInteger(0)
         val settings = mockk<AppSettings>(relaxed = true) {
             every { readerTranslationMode } returns ReaderTranslationMode.API_ONLY
-            every { readerTranslationPipelineMode } returns ReaderTranslationPipelineMode.TWO_STAGE
             every { readerTranslationApiProviderPreset } returns "CUSTOM"
             every { readerTranslationApiEndpoint } returns "https://novel-remote.invalid/v1/chat/completions"
             every { remoteTranslationConsentedEndpoints } returns emptySet()

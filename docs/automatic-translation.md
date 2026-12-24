@@ -165,7 +165,6 @@ Page image
 | PaddleOCR engine | `reader/translate/domain/PaddleReaderOcrEngine.kt` |
 | MangaOCR recognizer | `reader/translate/domain/MangaOcrReaderTextRecognizer.kt` |
 | ONNX model manager | `reader/translate/data/OnnxModelManager.kt` |
-| Paddle model manager | `reader/translate/data/PaddleModelManager.kt` |
 | API provider catalog | `reader/translate/domain/TranslationApiProviderCatalog.kt` |
 | Novel translation processor | `reader/novel/NovelTranslationProcessor.kt` |
 | Translation task panel UI | `reader/ui/TranslationTaskPanelSheet.kt` |

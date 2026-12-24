@@ -17,7 +17,6 @@ import org.skepsun.kototoro.reader.novel.tts.TtsPlaybackSpeed
 import org.skepsun.kototoro.reader.novel.tts.TtsPlaybackPitch
 
 data class TtsSettingsUiState(
-    val enabled: Boolean,
     val engineType: String,
     val speed: Float,
     val pitch: Float,
@@ -34,7 +33,6 @@ data class TtsSettingsUiState(
 @Composable
 fun TtsSettingsScreen(
     state: TtsSettingsUiState,
-    onEnabledChange: (Boolean) -> Unit,
     onEngineTypeChange: (String) -> Unit,
     onSpeedChange: (Float) -> Unit,
     onPitchChange: (Float) -> Unit,
@@ -61,14 +59,6 @@ fun TtsSettingsScreen(
         ) {
             SettingsPreferenceGroup(title = stringResource(R.string.reader_translation_section_general)) {
                 item {
-                    SettingsSwitchPreference(
-                        title = stringResource(R.string.tts_enable),
-                        iconRes = R.drawable.ic_voice_input,
-                        checked = state.enabled,
-                        onCheckedChange = onEnabledChange,
-                    )
-                }
-                item {
                     SettingsChoicePreference(
                         title = stringResource(R.string.tts_engine_type),
                         iconRes = R.drawable.ic_audiotrack,
@@ -77,7 +67,6 @@ fun TtsSettingsScreen(
                             SettingsChoiceOption("SYSTEM", stringResource(R.string.tts_engine_system)),
                             SettingsChoiceOption("LEGADO", stringResource(R.string.tts_engine_legado)),
                         ),
-                        enabled = state.enabled,
                         onValueChange = onEngineTypeChange,
                     )
                 }
@@ -88,7 +77,6 @@ fun TtsSettingsScreen(
                         value = state.speed,
                         options = TtsPlaybackSpeed.OPTIONS.map { SettingsChoiceOption(it, TtsPlaybackSpeed.label(it)) },
                         summary = TtsPlaybackSpeed.label(state.speed),
-                        enabled = state.enabled,
                         onValueChange = onSpeedChange,
                     )
                 }
@@ -99,7 +87,6 @@ fun TtsSettingsScreen(
                         value = state.pitch,
                         options = TtsPlaybackPitch.OPTIONS.map { SettingsChoiceOption(it, TtsPlaybackPitch.label(it)) },
                         summary = TtsPlaybackPitch.label(state.pitch),
-                        enabled = state.enabled,
                         onValueChange = onPitchChange,
                     )
                 }
@@ -111,7 +98,7 @@ fun TtsSettingsScreen(
                             if (state.isTestRunning) R.string.tts_test_running_summary
                             else R.string.tts_test_summary,
                         ),
-                        enabled = state.enabled && !state.isTestRunning,
+                        enabled = !state.isTestRunning,
                         showChevron = false,
                         onClick = onTestClick,
                     )
@@ -127,7 +114,7 @@ fun TtsSettingsScreen(
                             value = state.systemVoice,
                             options = state.systemVoiceOptions,
                             summary = state.systemVoiceSummary,
-                            enabled = state.enabled && state.systemVoiceOptions.isNotEmpty(),
+                            enabled = state.systemVoiceOptions.isNotEmpty(),
                             onValueChange = onSystemVoiceChange,
                         )
                     }
@@ -141,7 +128,7 @@ fun TtsSettingsScreen(
                             value = state.legadoVoice,
                             options = state.legadoVoiceOptions,
                             summary = state.legadoVoiceSummary,
-                            enabled = state.enabled && state.legadoVoiceOptions.isNotEmpty(),
+                            enabled = state.legadoVoiceOptions.isNotEmpty(),
                             onValueChange = onLegadoVoiceChange,
                         )
                     }
@@ -150,7 +137,6 @@ fun TtsSettingsScreen(
                             title = stringResource(R.string.tts_legado_import_clipboard),
                             iconRes = R.drawable.ic_import,
                             summary = stringResource(R.string.tts_legado_import_clipboard_summary),
-                            enabled = state.enabled,
                             showChevron = false,
                             onClick = onImportClipboardClick,
                         )
@@ -160,7 +146,6 @@ fun TtsSettingsScreen(
                             title = stringResource(R.string.tts_legado_import_url),
                             iconRes = R.drawable.ic_web,
                             summary = stringResource(R.string.tts_legado_import_url_summary),
-                            enabled = state.enabled,
                             showChevron = false,
                             onClick = onImportUrlClick,
                         )
@@ -177,7 +162,7 @@ fun TtsSettingsScreen(
                                 },
                                 state.legadoConfigCount,
                             ),
-                            enabled = state.enabled && state.legadoConfigCount > 0,
+                            enabled = state.legadoConfigCount > 0,
                             showChevron = false,
                             onClick = onManageSourcesClick,
                         )

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.core.parser.ContentDataRepository
+import org.skepsun.kototoro.reader.translate.data.TWO_STAGE_PIPELINE_ID
 import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
 import org.skepsun.kototoro.reader.translate.domain.readerRenderSignature
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -26,7 +27,6 @@ import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.MediatorStateFlow
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
 import org.skepsun.kototoro.reader.domain.ReaderColorFilter
@@ -44,7 +44,6 @@ data class ReaderSettings(
     val isExperimentalPagedSceneReaderEnabled: Boolean = false,
     val isContinuousHorizontalReversed: Boolean = false,
     val bitmapConfig: Bitmap.Config,
-    val isPagesNumbersEnabled: Boolean,
     val isPagesCropEnabledStandard: Boolean,
     val isPagesCropEnabledWebtoon: Boolean,
     val isReaderDoubleCoverPage: Boolean,
@@ -83,10 +82,6 @@ data class ReaderSettings(
     val translationPaddleClsModelVersion: String,
     val translationPaddleClsModelSha256: String,
     val translationOnnxModelId: String,
-    val translationPipelineMode: ReaderTranslationPipelineMode = ReaderTranslationPipelineMode.TWO_STAGE,
-    val translationE2eApiProviderPreset: String = "GEMINI",
-    val translationE2eApiEndpoint: String = "",
-    val translationE2eApiModel: String = "gemini-2.0-flash",
     val isSuperResolutionEnabled: Boolean,
     val superResolutionEngine: String,
     val superResolutionAnime4kMode: String,
@@ -113,7 +108,6 @@ data class ReaderSettings(
         } else {
             Bitmap.Config.RGB_565
         },
-        isPagesNumbersEnabled = settings.isPagesNumbersEnabled,
         isPagesCropEnabledStandard = settings.isPagesCropEnabled(ReaderMode.STANDARD),
         isPagesCropEnabledWebtoon = settings.isPagesCropEnabled(ReaderMode.WEBTOON),
         isReaderDoubleCoverPage = settings.isReaderDoubleCoverPage,
@@ -152,10 +146,6 @@ data class ReaderSettings(
         translationPaddleClsModelVersion = settings.readerTranslationPaddleClsModelVersion,
         translationPaddleClsModelSha256 = settings.readerTranslationPaddleClsModelSha256,
         translationOnnxModelId = settings.readerTranslationOnnxModelId,
-        translationPipelineMode = settings.readerTranslationPipelineMode,
-        translationE2eApiProviderPreset = settings.readerE2eApiProviderPreset,
-        translationE2eApiEndpoint = settings.readerE2eApiEndpoint,
-        translationE2eApiModel = settings.readerE2eApiModel,
         isSuperResolutionEnabled = settings.isReaderSuperResolutionEnabled,
         superResolutionEngine = settings.readerSuperResolutionEngine,
         superResolutionAnime4kMode = settings.readerSuperResolutionAnime4kMode,
@@ -259,17 +249,12 @@ data class ReaderSettings(
 
     fun translationContentSignature(): String {
         val backend = resolveEffectiveTranslationBackend(
-            pipelineMode = translationPipelineMode,
             mode = translationMode,
             onnxModelId = translationOnnxModelId,
             apiProviderPreset = translationApiProviderPreset,
             apiEndpoint = translationApiEndpoint,
             apiModel = translationApiModel,
-            e2eApiProviderPreset = translationE2eApiProviderPreset,
-            e2eApiEndpoint = translationE2eApiEndpoint,
-            e2eApiModel = translationE2eApiModel,
         )
-        val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
         return buildString {
             append(isTranslationEnabled)
             append('|')
@@ -277,9 +262,9 @@ data class ReaderSettings(
             append('|')
             append(translationTargetLanguage)
             append('|')
-            append(backend.pipelineMode.name)
+            append(TWO_STAGE_PIPELINE_ID)
             append('|')
-            append(if (usesOcr) translationOcrEngine.name else "")
+            append(translationOcrEngine.name)
             append('|')
             append(backend.modeName)
             append('|')
@@ -289,55 +274,55 @@ data class ReaderSettings(
             append('|')
             append(backend.apiModel)
             append('|')
-            append(if (usesOcr) translationBubbleGroupingTuning else "")
+            append(translationBubbleGroupingTuning)
             append('|')
-            append(if (usesOcr) isTranslationBubbleGroupingEnabled else false)
+            append(isTranslationBubbleGroupingEnabled)
             append('|')
             append(translationOverlayCompactness)
             append('|')
             append(translationRenderStyle)
             append('|')
-            append(if (usesOcr) translationPaddleModelPath else "")
+            append(translationPaddleModelPath)
             append('|')
-            append(if (usesOcr) translationPaddleOfficialModelId else "")
+            append(translationPaddleOfficialModelId)
             append('|')
-            append(if (usesOcr) translationPaddleDetModelId else "")
+            append(translationPaddleDetModelId)
             append('|')
-            append(if (usesOcr) translationOcrDetectionMaxSide else 0)
+            append(translationOcrDetectionMaxSide)
             append('|')
-            append(if (usesOcr) translationOcrDetectionThreshold else 0f)
+            append(translationOcrDetectionThreshold)
             append('|')
-            append(if (usesOcr) translationOcrMinBoxSize else 0)
+            append(translationOcrMinBoxSize)
             append('|')
-            append(if (usesOcr) translationOcrRecognitionThreshold else 0f)
+            append(translationOcrRecognitionThreshold)
             append('|')
-            append(if (usesOcr) translationOcrRecognitionMaxWidth else 0)
+            append(translationOcrRecognitionMaxWidth)
             append('|')
-            append(if (usesOcr) translationOcrRecognitionBatchSize else 0)
+            append(translationOcrRecognitionBatchSize)
             append('|')
-            append(if (usesOcr) translationPaddleModelUrl else "")
+            append(translationPaddleModelUrl)
             append('|')
-            append(if (usesOcr) translationPaddleModelVersion else "")
+            append(translationPaddleModelVersion)
             append('|')
-            append(if (usesOcr) translationPaddleModelSha256 else "")
+            append(translationPaddleModelSha256)
             append('|')
-            append(if (usesOcr) translationPaddleDetModelUrl else "")
+            append(translationPaddleDetModelUrl)
             append('|')
-            append(if (usesOcr) translationPaddleDetModelVersion else "")
+            append(translationPaddleDetModelVersion)
             append('|')
-            append(if (usesOcr) translationPaddleDetModelSha256 else "")
+            append(translationPaddleDetModelSha256)
             append('|')
-            append(if (usesOcr) translationPaddleRecModelUrl else "")
+            append(translationPaddleRecModelUrl)
             append('|')
-            append(if (usesOcr) translationPaddleRecModelVersion else "")
+            append(translationPaddleRecModelVersion)
             append('|')
-            append(if (usesOcr) translationPaddleRecModelSha256 else "")
+            append(translationPaddleRecModelSha256)
             append('|')
-            append(if (usesOcr) translationPaddleClsModelUrl else "")
+            append(translationPaddleClsModelUrl)
             append('|')
-            append(if (usesOcr) translationPaddleClsModelVersion else "")
+            append(translationPaddleClsModelVersion)
             append('|')
-            append(if (usesOcr) translationPaddleClsModelSha256 else "")
+            append(translationPaddleClsModelSha256)
             append('|')
             append(backend.onnxModelId)
         }
@@ -351,7 +336,6 @@ data class ReaderSettings(
 
         private val settingsKeys = scatterSetOf(
             AppSettings.KEY_ZOOM_MODE,
-            AppSettings.KEY_PAGES_NUMBERS,
             AppSettings.KEY_READER_BACKGROUND,
             AppSettings.KEY_32BIT_COLOR,
             AppSettings.KEY_READER_OPTIMIZE,
@@ -381,13 +365,9 @@ data class ReaderSettings(
             AppSettings.KEY_READER_TRANSLATION_OCR_QUALITY,
             AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID,
             AppSettings.KEY_READER_TRANSLATION_MODE,
-            AppSettings.KEY_READER_TRANSLATION_PIPELINE_MODE,
             AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET,
             AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT,
             AppSettings.KEY_READER_TRANSLATION_API_MODEL,
-            AppSettings.KEY_READER_E2E_API_PROVIDER_PRESET,
-            AppSettings.KEY_READER_E2E_API_ENDPOINT,
-            AppSettings.KEY_READER_E2E_API_MODEL,
             AppSettings.KEY_READER_TRANSLATION_BUBBLE_GROUPING_ENABLED,
             AppSettings.KEY_READER_TRANSLATION_BUBBLE_GROUPING_TUNING,
             AppSettings.KEY_READER_TRANSLATION_OVERLAY_COMPACTNESS,

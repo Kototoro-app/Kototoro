@@ -96,4 +96,15 @@ class ReaderDisplaySettingsContentTest {
             onNodeWithTag("reader-setting-page-numbers").performClick()
             runOnIdle { assertEquals(1, writes) }
         }
+
+    @Test
+    fun `a host without page numbers gets no row for them`() = runDesktopComposeUiTest(width = 760, height = 800) {
+        setContent {
+            DesktopTheme {
+                Column { ReaderDisplaySettingsContent(ReaderDisplaySettingsUiState(false), {}, onHideMenuBlurChange = {}) }
+            }
+        }
+        onNodeWithTag("reader-setting-chapter-title-bottom").assertExists()
+        onNodeWithTag("reader-setting-page-numbers").assertDoesNotExist()
+    }
 }

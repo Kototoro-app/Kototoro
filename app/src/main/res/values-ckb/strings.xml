@@ -451,7 +451,6 @@
     <string name="welcome_ready_summary">ڕێکخستن تەواو بوو. کۆتۆتۆرۆ سەرچاوەکانی گونجاو لەگەڵ زمان و شێوازە هەڵبژاردراوەکانت چالاک دەکات. دەتوانیت ئەم ڕێبەری ڕێکخستنە دیسانەوە لە ڕێکخستنەکان → سەرچاوەکانی ناوەڕۆک → ڕێبەری ڕێکخستن جێبەجێ بکەیتەوە.</string>
     <string name="welcome_jar_install_success">Kototoro: سەرکەوتووانە %1$d نوێترین بزوێنەری شیکار لە هەوری تۆڕەکە وەرگیرا و جێگیرکرا!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: پشکنینی هەور تەواو بوو، شیکارە خۆجێییەکان نوێن! (%1$d سەرچاوە بە گشتی بارکران)</string>
-    <string name="welcome_jar_install_failed">Kototoro: بارکردنی تۆڕی شیکار سەرکەوتوو نەبوو (%1$s)، تکایە دووبارە هەوڵ بدەرەوە یان بچۆ بۆ ڕێکخستنەکان بۆ گۆڕینی ئاوێنەی پرۆکسی</string>
     <string name="home_placeholder_title">داشبۆردی خوێندنەوە</string>
     <string name="home_placeholder_subtitle">خوێندنەوەکانی دوایینت، نوێکارییەکان، کتێبخانە، هاوکاتکردن و سەرچاوەکان لە یەک شوێن ببینە.</string>
     <string name="home_hero_local_subtitle">لەو شوێنەی کە جێتهێشتووە دەست پێبکەرەوە، یان بگەڕێوە بۆ ئەوەی کە دوایی کردووتەوە.</string>
@@ -1408,7 +1407,6 @@
     <string name="video_decoder_hardware_only">تەنها ڕەقامێر</string>
     <string name="video_decoder_hardware_preferred">باشترکردنی ڕەقامێر (پێشنیارکراو)</string>
     <string name="video_decoder_software_preferred">باشترکردنی نەرمامێر</string>
-    <string name="video_renderer_mode">ڕەنگدەرەوەی ڤیدیۆ</string>
     <string name="video_renderer_auto">خۆکار (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1519,10 +1517,7 @@
     <string name="content_type_comics">کۆمیکس</string>
     <string name="content_type_other">هیتر</string>
     <string name="content_type_video">ڤیدیۆ</string>
-    <string name="sources_catalog">پێڕستی سەرچاوەکان</string>
     <string name="source_enabled">سەرچاوە چالاککراوە</string>
-    <string name="no_manga_sources_catalog_text">هیچ سەرچاوەیەک لەم بەشەدا بەردەست نییە، یان لەوانەیە هەموویان پێشتر زیادکرابن.\nچاوەڕوان بن</string>
-    <string name="no_manga_sources_found">هیچ سەرچاوەیەکی ناوەرۆکی بەردەست بە پێی گەڕانەکەت نەدۆزرایەوە</string>
     <string name="catalog">پێڕست</string>
     <string name="manual">دەستی</string>
     <string name="available_d">بەردەست: %1$d</string>
@@ -1571,7 +1566,6 @@
     <string name="reader_translation_ocr_engine_paddle">مۆدێلی خۆجێیی OCR</string>
     <string name="reader_translation_paddle_model_path">بوخچەی مۆدێلی خۆجێیی OCR</string>
     <string name="reader_translation_paddle_model_path_summary">ئەمە بەکاربهێنە کاتێک فایلەکانی مۆدێل پێشتر لە ناوخۆدا هەن، بۆ نموونە /sdcard/... یان ڕێڕەوی سامانەکان وەک models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">تەنها پیشاندانی مۆدێلەکانی OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">پاڵاوتنی لیستی فەرمی تەنها بۆ مۆدێلە مەرکەزییەکانی OCR (پێشنیارکراو)</string>
     <string name="reader_translation_paddle_official_model_id">لیستی فەرمی مۆدێلی ناسینەوە</string>
     <string name="reader_translation_paddle_official_model_id_summary">هەڵبژێرە لە لیستی فەرمی مۆدێل بۆ پڕکردنەوەی خۆکاری URLی داگرتن و وەشانەکە</string>
@@ -1593,7 +1587,6 @@
     <string name="reader_translation_paddle_cls_model_version">وەشانی مۆدێلی پۆلێنکەری ئاراستە</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256ی مۆدێلی پۆلێنکەری ئاراستە</string>
     <string name="reader_translation_paddle_model_components_summary">OCRی خۆجێیی بە شێوەیەکی گشتی پێویستی بە مۆدێلەکانی دۆزینەوە و ناسینەوە هەیە، لەگەڵ پۆلێنکەرێکی ئاراستەی ئارەزوومەندانە. ئەگەر ئەم خانانە پڕبن، ئەوا جێگەی URLی پاکێجی تاکەی سەرەوە دەگرنەوە.</string>
-    <string name="reader_translation_paddle_download_now">داگرتنی مۆدێلەکانی خۆجێیی OCR ئێستا</string>
     <string name="reader_translation_paddle_download_now_summary">کرتە بکە بۆ داگرتن و ئامادەکردنی فایلەکانی مۆدێل کە پێویستن بۆ دۆزینەوە و ناسینەوەی دەقی خۆجێیی</string>
     <string name="reader_translation_paddle_download_starting">دەستپێکردنی داگرتن…</string>
     <string name="reader_translation_paddle_download_progress_percent">داگرتن… %1$d%%</string>
@@ -1603,7 +1596,6 @@
     <string name="reader_translation_paddle_download_missing">سەرەتا مۆدێل و بەستەر/وەشان هەڵبژێرە</string>
     <string name="reader_translation_paddle_download_success">مۆدێلەکانی OCRی ناوخۆیی دابەزێنران</string>
     <string name="reader_translation_paddle_download_failed_toast">دابەزاندنی مۆدێلی OCRی ناوخۆیی سەرکەوتوو نەبوو</string>
-    <string name="reader_translation_rec_download_now">دابەزاندنی مۆدێلی ناسینەوە ئێستا</string>
     <string name="reader_translation_rec_download_now_summary">لێبدە بۆ دابەزاندنی مۆدێلی ناسینەوەی هەڵبژاردە بۆ وەرگێڕانی مانگای ئۆفلاین</string>
     <string name="reader_translation_rec_download_starting">دەستپێکردنی دابەزاندنی مۆدێلی ناسینەوە…</string>
     <string name="reader_translation_rec_download_progress_percent">دابەزاندن… %1$d%%</string>
@@ -1667,7 +1659,6 @@
     <string name="tts_settings_title">ڕێکخستنەکانی TTS</string>
     <string name="tts_settings_summary">ڕێکخستنی بزوێنەرەکانی TTS، دەنگەکان، و سەرچاوە هاوردەکراوەکانی وێب</string>
     <string name="tts_section_voice_subtitle">دەنگ و ژێرنووس (TTS)</string>
-    <string name="tts_enable">چالاککردنی سیستەمی TTS</string>
     <string name="tts_engine_type">جۆری بزوێنەری TTS</string>
     <string name="tts_speed">خێرایی قسەکردن</string>
     <string name="tts_pitch">رێژەی دەنگی قسەکردن</string>
@@ -1744,7 +1735,6 @@
     <string name="reader_translation_api_key">کلیڵی APIـی وەرگێڕان</string>
     <string name="reader_translation_api_key_summary">ئارەزوومەندانە، پشتگیری لە سەردێڕەکانی Authorization و X-API-Key دەکات</string>
     <string name="reader_translation_api_provider_preset">پێشوەختی دابینکەری LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">پڕکردنەوەی خۆکاری خاڵی کۆتایی و مۆدێلی بنەڕەتی بۆ دابینکەرە باوەکانی گونجاو لەگەڵ OpenAI</string>
     <string name="reader_translation_api_provider_custom">دەستکاری (دەستی)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1756,14 +1746,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">ڕێکخستنەکانی APIـی کۆتایی-تا-کۆتایی</string>
     <string name="reader_translation_e2e_api_settings_summary">ڕێکخستنی خاڵی کۆتایی، کلیل، مۆدێل و هاوکاتیش بۆ OCRـی فرەچەشن + وەرگێڕان</string>
-    <string name="reader_translation_e2e_api_intro_title">APIـی کۆتایی-تا-کۆتایی</string>
-    <string name="reader_translation_e2e_api_intro_summary">تێگەیشتنی OCR و وەرگێڕان لە داواکارییەکی فرەچەشنی تاکانەدا بەڕێوەدەبات. مۆدێلەکانی ناوخۆیی OCR و هێڵی کاری وەرگێڕانی دوو قۆناغی تێپەڕ دەکرێن.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">هاوکاتی وەرگێڕانی API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">چەند پەڕە دەکرێت بەهاوکاتی وەرگێڕدرێن. بە وریاوە زیاد بکە بۆ ئەوەی دوور بکەویتەوە لە سنووردارکردنی خێرایی.</string>
     <string name="reader_translation_api_model">مۆدێلی وەرگێڕانی ئۆنلاین</string>
     <string name="reader_translation_api_model_summary">ناوی مۆدێل بۆ گفتوگۆ/تەواوکاری گونجاو لەگەڵ OpenAI، بۆ نموونە gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">سەرنووسە تایبەتەکان (JSON)</string>
@@ -1903,7 +1886,6 @@
     <string name="config_reset_confirm">ڕێکخستنەکان بگەڕێنەوە بۆ بژاردە بنەڕەتییەکان؟ ئەم کردارە ناگەڕێنرێتەوە.</string>
     <string name="use_two_pages_landscape">بەکارهێنانی ڕووکاری دوو پەڕە لە دۆخی ئاسۆیدا (بێتا)</string>
     <string name="auto_double_foldable">دوو پەڕەی خۆکار لەسەر قاتبوو</string>
-    <string name="two_page_scroll_sensitivity">هەستیاری خلیسکانی دوو پەڕە</string>
     <string name="default_webtoon_zoom_out">نزمنەکردنەوەی بنەڕەتی وەبتوون</string>
     <string name="webtoon_volume_key_scroll_distance">دووری خلیسکانی کلیلی دەنگ</string>
     <string name="webtoon_volume_key_scroll_distance_summary">ڕێژەی سەدی شاشەکە کە بە هەر جارێک پەنان بە کلیلی دەنگ لە دۆخی وەبتووندا دەخلیسکێت</string>
@@ -2211,12 +2193,7 @@
     <string name="backup_tg_check">پشکنینی ئایا API کار دەکات</string>
     <string name="backup_tg_echo">پەیامی تاقیکردنەوە</string>
     <string name="backup_tg_id_not_set">ناسنامەی چات دیاری نەکراوە</string>
-    <string name="telegram_chat_id">ناسنامەی چاتی Telegram</string>
-    <string name="open_telegram_bot">کردنەوەی بۆتی Telegram</string>
-    <string name="send_backups_telegram">ناردنی یەدەگەکان لە Telegram</string>
     <string name="test_connection">تاقیکردنەوەی پەیوەندی</string>
-    <string name="telegram_chat_id_summary">ناسنامەی چات بنووسە کە دەبێت یەدەگەکانی بۆ بنێردرێت</string>
-    <string name="open_telegram_bot_summary">کرتە بکە بۆ کردنەوەی چات لەگەڵ بۆتی یەدەگی Kototoro</string>
     <string name="clear_database">پاککردنەوەی بنکەدراوە</string>
     <string name="clear_database_summary">سڕینەوەی زانیاری دەربارەی مانگای کە بەکارناهێنرێت</string>
     <string name="enable_all_sources">چالاککردنی هەموو سەرچاوەکانی ناوەڕۆک</string>
@@ -2337,7 +2314,6 @@
     <string name="manga_restricted_description">ئەم مانگایە لەم سەرچاوەیەدا بەردەست نییە بۆ خوێندنەوە. هەوڵبدە لە سەرچاوەی تردا بگەڕێیت یان لە وێبگەڕدا بکەیتەوە بۆ زانیاری زیاتر</string>
     <string name="no_chapters_in_manga">ئەم مانگایە هیچ بەشێکی تێدا نییە</string>
     <string name="chapters_load_failed">هەڵە لە بارکردنی لیستی بەشەکان</string>
-    <string name="telegram_integration">تێکەڵکردنی تلگرام</string>
     <string name="webdav_integration">پاشەکەوتی WebDAV</string>
     <string name="sync_webdav_enable">چالاککردنی پاشەکەوتی WebDAV</string>
     <string name="sync_webdav_enable_summary">بارکردن و گەڕاندنەوەی پاکێجەکانی پاشەکەوتی تەواو بە دەستی یان لە کاتی ئەركی پاشەکەوتی ڕۆژانە.</string>
@@ -2374,7 +2350,6 @@
     <string name="sync_freq_12h">هەموو ١٢ کاتژمێرێک</string>
     <string name="sync_freq_daily">ڕۆژانە</string>
     <string name="sync_freq_weekly">هەفتانە</string>
-    <string name="send_backups_webdav">بارکردنی پاشەکەوتەکان بۆ WebDAV</string>
     <string name="webdav_server_url">URLی ڕاژەکاری WebDAV</string>
     <string name="webdav_username">ناوی بەکارهێنەری WebDAV</string>
     <string name="webdav_password">تێپەڕەوشەی WebDAV</string>
@@ -2612,9 +2587,7 @@
     <string name="native_sources">سەرچاوە ڕەسەنەکان</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">پێوەکراوەکانی Mihon</string>
     <string name="mihon_extensions_summary">بەڕێوەبردنی سەرچاوە پێوەکراوەکانی Mihon</string>
-    <string name="aniyomi_extensions">پێوەکراوەکانی Aniyomi</string>
     <string name="aniyomi_extensions_summary">بەڕێوەبردنی سەرچاوە پێوەکراوەکانی Aniyomi</string>
     <string name="extensions">پێوەکراوی APK</string>
     <string name="extension_management">بەڕێوەبردنی پێوەکراوەکان</string>
@@ -2652,7 +2625,6 @@
     <string name="update_all_packages">نوێکردنەوەی هەموو</string>
     <string name="cancel_update_all_packages">پاشگەزبوونەوە لە نوێکردنەوە</string>
     <string name="import_local_jar">هاوردەکردنی JARی خۆجێیی</string>
-    <string name="local_apk_hot_reload">بارکردنەوەی خێرای APKی خۆجێیی</string>
     <string name="extension_install_mode_system">دۆخی دامەزراندن: سیستەم</string>
     <string name="extension_install_mode_local_apk">دۆخی دامەزراندن: APKی خۆجێیی</string>
     <string name="sideload_extension">بارکردن</string>
@@ -2857,7 +2829,6 @@
     <string name="welcome_plugins_disclaimer">ئەم کۆگایانەی پاشکۆ لەلایەن کۆمەڵگە ئۆنلاینە سەربەخۆکانەوە بەڕێوەدەبرێن. پەرەپێدەرانی Kototoro هیچ پەیوەندی، کۆنتڕۆڵ یان هاوبەشییەکیان لەگەڵ ئەم کۆگایانەی لایەنی سێیەمدا نییە. من دان بەوەدا دەنێم کە ئەم سەرچاوەکانە لەسەر بەرپرسیارێتی خۆم ڕێکدەخەم.</string>
     <string name="welcome_plugins_start_btn">ڕێکخستنی کۆگاکان</string>
     <string name="welcome_plugins_configured">%1$d جۆری سەرچاوە/کۆگای نوێ ڕێکخران: %2$s. پاکەتەکان هێشتا دابەزێنراون — ئەوانەی گونجاون لە هەنگاوی داهاتوودا دابمەزرێنە.</string>
-    <string name="welcome_plugins_configured_none">هیچ سەرچاوە یان کۆگایەک نەتوانرا ڕێکبخرێت. تۆڕەکەت پشکنە یان کۆگای جیاواز هەڵبژێرە و دووبارە هەوڵ بدەرەوە.</string>
     <string name="welcome_repos_configured_title">کۆگاکان ڕێکخران</string>
     <string name="welcome_repos_configured_message">%1$d جۆری کۆگا ڕێکخران: %2$s.\n\nدواتر، هەڵبژێرە کامیان بە کۆمەڵ دابمەزرێنرێن: پاکەتەکانی JAR / APK / Cloudstream دابەزێنراون و دەنێژرێن، و سەرچاوەکانی Legado / TVBox / LNReader بە خۆکارانە هاوردە دەکرێن.\n\nهەروەها دەتوانیت دامەزراندن تێپەڕێنیت و هەموو شتێک دواتر لە بەڕێوەبردنی پاشکۆکان ئەنجام بدەیت.</string>
     <string name="welcome_repos_configured_next">دواتر</string>
@@ -2920,8 +2891,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d هەڵبژێردراون</string>
     <string name="welcome_mirror_summary">تێپەڕێنراوە بۆ یەدەگی GitHub و بەستەرەکانی دابەزاندن.</string>
     <string name="welcome_status_reading_repos">ڕێکخستنی یەدەگەکان…</string>
-    <string name="welcome_repo_fetch_failed">هێنانی سەرنەکەوت</string>
-    <string name="welcome_config_cancelled">ڕێکخستنی یەدەگ هەڵوەشایەوە</string>
     <string name="welcome_languages_summary_more">%1$s و %2$d زیاتر</string>
     <string name="welcome_languages_edit">هەڵبژاردنی زمانەکان</string>
     <string name="welcome_languages_dialog_title">دیاریکردنی زمانەکان</string>
@@ -3048,7 +3017,6 @@
     <string name="reader_translation_ocr_detector_models_title">مۆدێلەکانی دۆزینەوەی دەق</string>
     <string name="reader_translation_ocr_recognizer_models_title">مۆدێلەکانی ناسینەوەی دەق</string>
     <string name="reader_translation_ocr_recognizer_model_selection">مۆدێلی ناسینەوەی دەق</string>
-    <string name="reader_translation_ocr_pipeline_strategy">ستراتیژی هێڵی کاری OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">دەقی پەڕە سەرەتا</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">دۆزەرەوەی بڵق سەرەتا</string>
     <string name="reader_translation_ocr_pipeline_hybrid">تێکەڵ</string>
@@ -3494,7 +3462,6 @@
     <string name="reader_settings_group_controls">Controls</string>
     <string name="reader_settings_group_display">پیشاندان و زانیاری</string>
     <string name="reader_settings_group_performance">کارایی و تۆڕ</string>
-    <string name="periodical_backup_group_schedule">خشتەی یەدەگ</string>
     <string name="network_group_proxy_mirrors">پرۆکسی و ئاوێنەکان</string>
     <string name="network_group_security">ئاسایش و پاڵاوتن</string>
     <string name="settings_section_reading_interface">خوێندنەوە و ڕوکار</string>
@@ -4335,7 +4302,6 @@
     <string name="reader_translation_edit_bubble">دەستکاریکردنی دەقی دۆزراوەی بڵق</string>
     <string name="reader_translation_retranslate_bubble">دووبارە وەرگێڕانەوەی بڵق</string>
     <string name="remote_translation_consent_confirm">بەردەوامبوون و ناردن</string>
-    <string name="remote_translation_consent_data_e2e_image">وێنەی تەواوی پەڕە و زاراوەکانی فەرهەنگۆکی تایبەت بە زنجیرەکە</string>
     <string name="remote_translation_consent_data_label">دراوەی نێردراو</string>
     <string name="remote_translation_consent_data_novel_text">پەرەگرافەکانی دەقی بەشەکە و زاراوەکانی فەرهەنگۆکی تایبەت بە زنجیرەکە</string>
     <string name="remote_translation_consent_data_ocr_text">دەقی ناسراوەی OCR و زاراوەکانی فەرهەنگۆکی تایبەت بە زنجیرەکە</string>

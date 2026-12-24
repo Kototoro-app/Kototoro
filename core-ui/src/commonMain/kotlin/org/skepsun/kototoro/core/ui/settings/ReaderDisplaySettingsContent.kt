@@ -13,7 +13,8 @@ import org.skepsun.kototoro.core.ui.text.uiString
 /** The display preferences both hosts already persist; device-specific controls stay in the host. */
 data class ReaderDisplaySettingsUiState(
     val chapterTitleAtBottom: Boolean,
-    val pageNumbers: Boolean,
+    /** Null on hosts whose reader draws no page number (Android). */
+    val pageNumbers: Boolean? = null,
     val liveSeek: Boolean = false,
     val hideMenuBlur: Boolean = false,
 )
@@ -30,7 +31,7 @@ data class ReaderDisplaySettingsIcons(
 fun ReaderDisplaySettingsContent(
     state: ReaderDisplaySettingsUiState,
     onChapterTitleAtBottomChange: (Boolean) -> Unit,
-    onPageNumbersChange: (Boolean) -> Unit,
+    onPageNumbersChange: (Boolean) -> Unit = {},
     onHideMenuBlurChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -62,11 +63,13 @@ fun ReaderDisplaySettingsContent(
                 enabled, onChapterTitleAtBottomChange, testTag = "reader-setting-chapter-title-bottom",
                 leadingIcon = icons.chapterTitleAtBottom,
                 modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
-            SettingsRowDivider()
-            SettingsSwitchRow(uiString("show_pages_numbers"), pageNumbersSummary,
-                state.pageNumbers, enabled, onPageNumbersChange, testTag = "reader-setting-page-numbers",
-                leadingIcon = icons.pageNumbers,
-                modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            if (state.pageNumbers != null) {
+                SettingsRowDivider()
+                SettingsSwitchRow(uiString("show_pages_numbers"), pageNumbersSummary,
+                    state.pageNumbers, enabled, onPageNumbersChange, testTag = "reader-setting-page-numbers",
+                    leadingIcon = icons.pageNumbers,
+                    modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            }
             SettingsRowDivider()
             SettingsSwitchRow(uiString("reader_hide_menu_blur"), uiString("reader_hide_menu_blur_summary"),
                 state.hideMenuBlur, enabled, onHideMenuBlurChange, testTag = "reader-setting-hide-menu-blur",
