@@ -407,7 +407,15 @@ class VideoLocalCacheProxy @Inject constructor(
     }
 
     private inner class ProxyServer : NanoHTTPD("0.0.0.0", 0) {
-        override fun serve(session: IHTTPSession): Response {
+        // An exception escaping serve() makes NanoHTTPD drop the connection without any response.
+        override fun serve(session: IHTTPSession): Response = try {
+            handle(session)
+        } catch (e: Exception) {
+            Log.w(TAG, "proxy request failed uri=${session.uri}", e)
+            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "Proxy error")
+        }
+
+        private fun handle(session: IHTTPSession): Response {
             if (session.method != Method.GET && session.method != Method.HEAD) {
                 return newFixedLengthResponse(
                     Response.Status.METHOD_NOT_ALLOWED,

@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import androidx.core.net.toFile
 import androidx.media3.common.MimeTypes
 import io.ktor.client.HttpClient
 import org.skepsun.kototoro.core.net.subtitle.OnlineSubtitleService
@@ -7164,10 +7166,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             showPlayerMessage(R.string.no_video_loaded)
             return
         }
-        val headers = currentMediaHeaders.orEmpty()
-        val proxyUrl = videoLocalCacheProxy.getProxyUrl(url, headers, currentVideoSource)
+        // The proxy only forwards http(s); downloaded files are shared with the other app directly (#1118).
+        val uri = Uri.parse(url)
+        val playableUri = when (uri.scheme?.lowercase()) {
+            "file" -> FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.files", uri.toFile())
+            "content" -> uri
+            else -> Uri.parse(
+                videoLocalCacheProxy.getProxyUrl(url, currentMediaHeaders.orEmpty(), currentVideoSource),
+            )
+        }
         val title = composeControlState.title
-        if (!ExternalPlayerHelper.openInExternalPlayer(this, proxyUrl, title)) {
+        if (!ExternalPlayerHelper.openInExternalPlayer(this, playableUri, title)) {
             showPlayerMessage(R.string.no_external_player)
         }
     }
