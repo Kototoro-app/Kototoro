@@ -106,7 +106,7 @@ class CharSpotOcrDeviceTest {
                 drawColor(Color.WHITE)
                 draw()
             }
-        }
+        }.copy(Bitmap.Config.HARDWARE, false) // What the app gets when it decodes a page file.
 
     /** Draws vertical text whose first column is the rightmost one. */
     private fun drawColumns(canvas: Canvas, left: Int, top: Int, columns: List<String>) {

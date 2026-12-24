@@ -55,22 +55,24 @@ class CharSpotOcrReaderTextRecognizer @Inject constructor(
         return inferenceLock.withLock {
             val current = ensureRuntime() ?: return@withLock emptyList()
             withContext(Dispatchers.Default) {
-                regions.mapNotNull { region ->
-                    ensureActive()
-                    if (region.rect.width() < MIN_CROP_SIZE || region.rect.height() < MIN_CROP_SIZE) {
-                        return@mapNotNull null
+                bitmap.useReadablePixels { readable ->
+                    regions.mapNotNull { region ->
+                        ensureActive()
+                        if (region.rect.width() < MIN_CROP_SIZE || region.rect.height() < MIN_CROP_SIZE) {
+                            return@mapNotNull null
+                        }
+                        val text = decode(preprocess(readable, region.rect), current).trim()
+                        if (text.isBlank()) null else OcrTextBlock(
+                            text = text,
+                            boundingBox = region.rect,
+                            confidence = region.confidence,
+                            directionHint = region.directionHint,
+                            angleHintDegrees = region.angleHintDegrees,
+                            isAxisAligned = region.isAxisAligned,
+                            quadPoints = region.quadPoints,
+                            detectorId = region.detectorId,
+                        )
                     }
-                    val text = decode(preprocess(bitmap, region.rect), current).trim()
-                    if (text.isBlank()) null else OcrTextBlock(
-                        text = text,
-                        boundingBox = region.rect,
-                        confidence = region.confidence,
-                        directionHint = region.directionHint,
-                        angleHintDegrees = region.angleHintDegrees,
-                        isAxisAligned = region.isAxisAligned,
-                        quadPoints = region.quadPoints,
-                        detectorId = region.detectorId,
-                    )
                 }
             }
         }
@@ -152,5 +154,16 @@ class CharSpotOcrReaderTextRecognizer @Inject constructor(
         private val OUTPUT_NAMES = setOf(OUTPUT_IDS, OUTPUT_ORDER)
         private const val INTRA_OP_THREADS = 2
         private const val MIN_CROP_SIZE = 16
+    }
+}
+
+/** Page images are often decoded into GPU memory, where their pixels cannot be read directly. */
+internal inline fun <T> Bitmap.useReadablePixels(block: (Bitmap) -> T): T {
+    if (config != Bitmap.Config.HARDWARE) return block(this)
+    val copy = checkNotNull(copy(Bitmap.Config.ARGB_8888, false)) { "Cannot read the page image" }
+    return try {
+        block(copy)
+    } finally {
+        copy.recycle()
     }
 }
