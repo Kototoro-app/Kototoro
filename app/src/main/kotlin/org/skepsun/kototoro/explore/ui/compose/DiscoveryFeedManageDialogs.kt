@@ -863,7 +863,7 @@ private fun DiscoveryFeedCustomFilterDialog(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-            color = MaterialTheme.colorScheme.background,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
         ) {
             FilterSheetRoute(
                 filter = coordinator,

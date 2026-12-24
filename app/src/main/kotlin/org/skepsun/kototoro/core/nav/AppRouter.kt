@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1180,7 +1181,10 @@ class AppRouter(
             val modalKey = FILTER_SHEET_MODAL_KEY
             composeActivity.showComposeModal(key = modalKey) {
                 val filter = filterOwner.filterCoordinator
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
+                ) {
                     Box(modifier = Modifier.safeDrawingPadding()) {
                         FilterSheetRoute(
                             filter = filter,

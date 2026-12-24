@@ -178,7 +178,7 @@ private fun LanSyncDialog(onClose: () -> Unit, viewModel: LanSyncSettingsViewMod
     val focus = remember { FocusRequester() }
     val first = if (isTv) Modifier.focusRequester(focus) else Modifier
     Dialog(onDismissRequest = onClose, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
-        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large) {
+        Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 1f), shape = MaterialTheme.shapes.large) {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
