@@ -25,6 +25,73 @@ class LNReaderCompatTest {
     }
 
     @Test
+    fun htmlParserCanStopAtChapterBoundary() = assertScript(
+        expected = "chapter text|false",
+        script = """
+            const Parser = require('htmlparser2').Parser;
+            let reading = false;
+            let text = '';
+            let ended = false;
+            const parser = new Parser({
+                onopentag(name, attrs) {
+                    if (attrs.id === 'chapter-content') reading = true;
+                },
+                ontext(value) { if (reading) text += value; },
+                onclosetag(name) {
+                    if (!parser.isVoidElement(name) && name === 'div' && reading) parser.pause();
+                },
+                onend() { ended = true; }
+            });
+            parser.write('<div id="chapter-content"><p>chapter text</p></div><p>unrelated footer</p>');
+            parser.end();
+            return text + '|' + ended;
+        """,
+    )
+
+    @Test
+    fun htmlParserResumesAtTheNextEventAndDefersEnd() = assertScript(
+        expected = "+p|text|+br/-br|-p|+b|tail|-b|end",
+        script = """
+            const Parser = require('htmlparser2').Parser;
+            const seen = [];
+            const parser = new Parser({
+                onopentag(name) {
+                    seen.push('+' + name);
+                    if (name === 'br') parser.pause();
+                },
+                ontext(value) { seen.push(value); },
+                onclosetag(name) { seen.push('-' + name); },
+                onend() { seen.push('end'); }
+            });
+            parser.write('<p>text<br></p>');
+            parser.write('<b>tail</b>');
+            parser.end();
+            const before = seen.join('|');
+            parser.resume();
+            parser.resume();
+            return before + '/' + seen.slice(3).join('|');
+        """,
+    )
+
+    @Test
+    fun htmlParserWithoutPauseRetainsCallbackOrder() = assertScript(
+        expected = "+div|hello|+br|-br|world|-div|end",
+        script = """
+            const Parser = require('htmlparser2').Parser;
+            const seen = [];
+            const parser = new Parser({
+                onopentag(name) { seen.push('+' + name); },
+                ontext(value) { seen.push(value); },
+                onclosetag(name) { seen.push('-' + name); },
+                onend() { seen.push('end'); }
+            });
+            parser.write('<div>hello<br>world</div>');
+            parser.end();
+            return seen.join('|');
+        """,
+    )
+
+    @Test
     fun contentsPreservesTextCommentsAndOuterHtml() = assertScript(
         expected = "5|text:Hello |<b>world</b>|<br>|comment",
         script = """
