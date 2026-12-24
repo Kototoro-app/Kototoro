@@ -8,10 +8,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
+import org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException
 import org.skepsun.kototoro.core.jsonsource.JsonContentSource
+import org.skepsun.kototoro.core.network.CommonHeaders
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
 import org.skepsun.kototoro.core.util.MultiMutex
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.lnreader.LNReaderPluginContext
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -417,7 +421,18 @@ class LNReaderContentRepository(
             val parts = chapter.url.split(CHAPTER_SEPARATOR, limit = 2)
             val chapterPath = if (parts.size == 2) parts[1] else chapter.url
             val htmlContent = executeInPluginContext { bridge ->
-                bridge.parseChapter(chapterPath)
+                try {
+                    bridge.parseChapter(chapterPath)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Only a failed chapter needs its web page, so a successful load costs no extra plugin call.
+                    val chapterWebUrl = runCatchingCancellable { bridge.resolveUrl(chapterPath, isNovel = false) }
+                        .getOrNull()
+                        ?: publicUrlFor(chapterPath.substringBefore("~~"))
+                            .takeIf { it.startsWith("http", ignoreCase = true) }
+                    throw rewriteChapterVerificationError(e, source, chapterWebUrl)
+                }
             }
             if (htmlContent.isNotBlank()) {
                 synchronized(chapterHtmlCache) {
@@ -448,4 +463,48 @@ class LNReaderContentRepository(
             source = source
         )
     }
+}
+
+internal fun isBrowserVerificationMessage(message: String?): Boolean {
+    if (message.isNullOrBlank()) return false
+    val lower = message.lowercase()
+    return "open this chapter in webview" in lower ||
+        "open in webview" in lower ||
+        "verify in webview" in lower ||
+        "browser verification" in lower ||
+        "cloudflare turnstile" in lower
+}
+
+internal fun rewriteChapterVerificationError(
+    error: Throwable,
+    source: ContentSource,
+    chapterBrowserUrl: String?,
+): Throwable {
+    val targetUrl = chapterBrowserUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
+        ?: return error
+    val verification = lnReaderVerificationOf(error)
+    if (verification is CloudFlareProtectedException) {
+        val isSubApiChallenge = verification.method.equals("POST", ignoreCase = true) ||
+            verification.originalUrl.contains("/api/", ignoreCase = true)
+        if (isSubApiChallenge) {
+            return InteractiveActionRequiredException(
+                source = source,
+                url = targetUrl,
+                userAgent = verification.headers[CommonHeaders.USER_AGENT],
+                bypassAdBlock = true,
+            )
+        }
+        return verification
+    }
+    if (verification != null) return verification
+    val hasVerificationMessage = generateSequence(error) { it.cause }
+        .any { isBrowserVerificationMessage(it.message) }
+    if (hasVerificationMessage) {
+        return InteractiveActionRequiredException(
+            source = source,
+            url = targetUrl,
+            bypassAdBlock = true,
+        )
+    }
+    return error
 }

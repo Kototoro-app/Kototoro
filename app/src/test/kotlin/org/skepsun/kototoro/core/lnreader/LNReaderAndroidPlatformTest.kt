@@ -16,10 +16,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
+import org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.lnreader.InMemoryLNReaderStorage
 import org.skepsun.kototoro.lnreader.LNReaderHttpRequest
 import org.skepsun.kototoro.lnreader.LNReaderHttpResponse
+import org.skepsun.kototoro.lnreader.LNReaderJsException
 import org.skepsun.kototoro.lnreader.LNReaderPluginContext
 import org.skepsun.kototoro.parsers.model.ContentSource as ParserContentSource
 
@@ -190,5 +192,55 @@ class LNReaderAndroidPlatformTest {
         assertEquals(listOf("chapter 1"), chapters)
         assertEquals(listOf(1, 2, 2, 2), attempts)
         assertEquals(listOf(300L, 1000L, 2000L), pauses)
+    }
+
+    @Test
+    fun `post api cloudflare challenge rewrites to interactive chapter browser url`() {
+        val source = ContentSource("LNREADER_TEST")
+        val cf = CloudFlareProtectedException(
+            url = "https://fenrirealm.com/api/read-token",
+            source = source,
+            headers = okhttp3.Headers.Builder().add("User-Agent", "TestUA/1.0").build(),
+            method = "POST",
+            originalUrl = "https://fenrirealm.com/api/read-token",
+        )
+        val chapterUrl = "https://fenrirealm.com/series/absolute-regression/1"
+        val rewritten = rewriteChapterVerificationError(cf, source, chapterUrl)
+        assertTrue(rewritten is InteractiveActionRequiredException)
+        rewritten as InteractiveActionRequiredException
+        assertEquals(chapterUrl, rewritten.url)
+        assertEquals("TestUA/1.0", rewritten.userAgent)
+        assertSame(source, rewritten.source)
+        assertTrue(rewritten.bypassAdBlock)
+    }
+
+    @Test
+    fun `browser verification js error rewrites to interactive chapter browser url`() {
+        val source = ContentSource("LNREADER_TEST")
+        val error = LNReaderJsException(
+            "parseChapter failed: Fenrir Realm requires browser verification (Cloudflare Turnstile).",
+        )
+        val chapterUrl = "https://fenrirealm.com/series/absolute-regression/1"
+        val rewritten = rewriteChapterVerificationError(error, source, chapterUrl)
+        assertTrue(rewritten is InteractiveActionRequiredException)
+        assertEquals(chapterUrl, (rewritten as InteractiveActionRequiredException).url)
+        assertTrue(rewritten.bypassAdBlock)
+    }
+
+    @Test
+    fun `get chapter cloudflare challenge and ordinary errors are unchanged`() {
+        val source = ContentSource("LNREADER_TEST")
+        val chapterUrl = "https://example.com/chapter-1"
+        val getCf = CloudFlareProtectedException(
+            url = chapterUrl,
+            source = source,
+            headers = okhttp3.Headers.Builder().build(),
+            method = "GET",
+            originalUrl = chapterUrl,
+        )
+        assertSame(getCf, rewriteChapterVerificationError(getCf, source, chapterUrl))
+
+        val ordinary = LNReaderJsException("parseChapter failed: Chapter not found")
+        assertSame(ordinary, rewriteChapterVerificationError(ordinary, source, chapterUrl))
     }
 }

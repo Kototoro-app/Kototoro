@@ -9,4 +9,6 @@ class InteractiveActionRequiredException(
     val userAgent: String? = null,
     val successCookieUrl: String? = null,
     val successCookieName: String? = null,
+    /** Turns off AdBlock on the verification page, for challenges whose scripts it would block. */
+    val bypassAdBlock: Boolean = false,
 ) : IOException("Interactive action is required for ${source.name}")
