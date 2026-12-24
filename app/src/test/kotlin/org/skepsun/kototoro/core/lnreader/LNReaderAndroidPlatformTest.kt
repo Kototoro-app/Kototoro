@@ -211,6 +211,7 @@ class LNReaderAndroidPlatformTest {
         assertEquals(chapterUrl, rewritten.url)
         assertEquals("TestUA/1.0", rewritten.userAgent)
         assertSame(source, rewritten.source)
+        assertTrue(rewritten.bypassAdBlock)
     }
 
     @Test
@@ -223,6 +224,7 @@ class LNReaderAndroidPlatformTest {
         val rewritten = rewriteChapterVerificationError(error, source, chapterUrl)
         assertTrue(rewritten is InteractiveActionRequiredException)
         assertEquals(chapterUrl, (rewritten as InteractiveActionRequiredException).url)
+        assertTrue(rewritten.bypassAdBlock)
     }
 
     @Test

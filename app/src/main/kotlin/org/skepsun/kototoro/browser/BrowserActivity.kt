@@ -279,7 +279,9 @@ class BrowserActivity : BaseBrowserActivity() {
             source = input.source,
             title = null,
         ).apply {
-            putExtra(AppRouter.KEY_BYPASS_ADBLOCK, true)
+            if (input.bypassAdBlock) {
+                putExtra(AppRouter.KEY_BYPASS_ADBLOCK, true)
+            }
             input.userAgent?.let {
                 putExtra(AppRouter.KEY_USER_AGENT, it)
             }

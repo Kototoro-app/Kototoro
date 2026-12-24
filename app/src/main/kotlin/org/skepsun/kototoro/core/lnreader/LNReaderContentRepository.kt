@@ -15,6 +15,7 @@ import org.skepsun.kototoro.core.network.CommonHeaders
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
 import org.skepsun.kototoro.core.util.MultiMutex
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.lnreader.LNReaderPluginContext
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -420,14 +421,16 @@ class LNReaderContentRepository(
             val parts = chapter.url.split(CHAPTER_SEPARATOR, limit = 2)
             val chapterPath = if (parts.size == 2) parts[1] else chapter.url
             val htmlContent = executeInPluginContext { bridge ->
-                val chapterWebUrl = runCatching { bridge.resolveUrl(chapterPath, isNovel = false) }
-                    .getOrNull()
-                    ?: publicUrlFor(chapterPath.substringBefore("~~")).takeIf { it.startsWith("http", ignoreCase = true) }
                 try {
                     bridge.parseChapter(chapterPath)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    // Only a failed chapter needs its web page, so a successful load costs no extra plugin call.
+                    val chapterWebUrl = runCatchingCancellable { bridge.resolveUrl(chapterPath, isNovel = false) }
+                        .getOrNull()
+                        ?: publicUrlFor(chapterPath.substringBefore("~~"))
+                            .takeIf { it.startsWith("http", ignoreCase = true) }
                     throw rewriteChapterVerificationError(e, source, chapterWebUrl)
                 }
             }
@@ -488,6 +491,7 @@ internal fun rewriteChapterVerificationError(
                 source = source,
                 url = targetUrl,
                 userAgent = verification.headers[CommonHeaders.USER_AGENT],
+                bypassAdBlock = true,
             )
         }
         return verification
@@ -499,6 +503,7 @@ internal fun rewriteChapterVerificationError(
         return InteractiveActionRequiredException(
             source = source,
             url = targetUrl,
+            bypassAdBlock = true,
         )
     }
     return error
