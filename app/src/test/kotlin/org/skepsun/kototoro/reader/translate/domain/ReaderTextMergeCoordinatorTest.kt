@@ -51,6 +51,18 @@ class ReaderTextMergeCoordinatorTest {
     }
 
     @Test
+    fun `uneven gaps between touching columns do not split a block`() {
+        // Column gaps of 1, 4 and 1 px: the middle one is over the pruning ratio but still tiny.
+        val columns = listOf(
+            rect(200, 100, 230, 300), rect(169, 100, 199, 300), rect(135, 100, 165, 300), rect(104, 100, 134, 300),
+        )
+
+        assertEquals(1, coordinator.mergeRegions(columns.map { TextRegion(it) }).size)
+        // Line recognizers keep their existing grouping.
+        assertEquals(2, coordinator.merge(columns.map { TextFragment(it, "x") }, "ja").size)
+    }
+
+    @Test
     fun `a single rotated line keeps its quad`() {
         val quad = TextQuad(listOf(10f to 0f, 40f to 5f, 30f to 90f, 0f to 85f))
         val region = TextRegion(rect(0, 0, 40, 90), detectorId = "dbnet", isAxisAligned = false, quadPoints = quad)

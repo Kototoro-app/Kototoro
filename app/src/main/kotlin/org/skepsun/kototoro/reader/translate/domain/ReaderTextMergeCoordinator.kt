@@ -46,7 +46,7 @@ internal class ReaderTextMergeCoordinator(
                 detectorId = region.detectorId,
             )
         }
-        return group(fragments).mapNotNull { indices ->
+        return group(fragments, keepDistance = TOUCHING_LINE_DISTANCE).mapNotNull { indices ->
             val first = regions[indices.first()]
             val detectorId = TEXT_BLOCK_DETECTOR_ID_PREFIX + first.detectorId
             if (indices.size == 1) return@mapNotNull first.copy(detectorId = detectorId)
@@ -64,8 +64,11 @@ internal class ReaderTextMergeCoordinator(
         }
     }
 
-    /** Returns the indices of each group, ordered by their first fragment. */
-    private fun group(fragments: List<TextFragment>): List<List<Int>> {
+    /**
+     * Returns the indices of each group, ordered by their first fragment. Edges up to [keepDistance] are
+     * never pruned: the ratio between two near-zero distances says nothing about separate blocks.
+     */
+    private fun group(fragments: List<TextFragment>, keepDistance: Float = 0f): List<List<Int>> {
         val parent = IntArray(fragments.size) { it }
         val edgeDistances = linkedMapOf<Pair<Int, Int>, Float>()
 
@@ -94,7 +97,7 @@ internal class ReaderTextMergeCoordinator(
             }
         }
 
-        applyEdgeDistancePruning(edgeDistances, fragments.size)
+        applyEdgeDistancePruning(edgeDistances, fragments.size, keepDistance)
 
         for ((edge, _) in edgeDistances) {
             union(edge.first, edge.second)
@@ -122,6 +125,7 @@ internal class ReaderTextMergeCoordinator(
     private fun applyEdgeDistancePruning(
         edgeDistances: MutableMap<Pair<Int, Int>, Float>,
         nodeCount: Int,
+        keepDistance: Float,
     ) {
         if (edgeDistances.isEmpty() || nodeCount < 3) return
         // Each edge only needs the closest neighbor distance at either end.
@@ -133,8 +137,10 @@ internal class ReaderTextMergeCoordinator(
         edgeDistances.entries.removeAll { (edge, distance) ->
             val a = nearest[edge.first]
             val b = nearest[edge.second]
-            (a > 0f && distance / a > EDGE_RATIO_THRESHOLD) ||
-                (b > 0f && distance / b > EDGE_RATIO_THRESHOLD)
+            distance > keepDistance && (
+                (a > 0f && distance / a > EDGE_RATIO_THRESHOLD) ||
+                    (b > 0f && distance / b > EDGE_RATIO_THRESHOLD)
+                )
         }
     }
 
@@ -201,6 +207,9 @@ internal class ReaderTextMergeCoordinator(
 
     private companion object {
         const val EDGE_RATIO_THRESHOLD = 2.5f
+
+        // Tuned on real and synthetic pages: larger values start joining separate bubbles.
+        const val TOUCHING_LINE_DISTANCE = 0.1f
     }
 }
 
