@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.video.player.STREAMING_QUALITY_CHOICES
-import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.prefs.VideoDecoderMode
 import org.skepsun.kototoro.core.prefs.VideoOrientation
 import org.skepsun.kototoro.core.prefs.observeAsState
@@ -33,19 +32,13 @@ fun PlaybackSettingsScreen(
     onAiSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val background by settings.observeAsState(AppSettings.KEY_VIDEO_BACKGROUND) { videoBackground }
     val decoderMode by settings.observeAsState(AppSettings.KEY_VIDEO_DECODER_MODE) { videoDecoderMode }
-    val controlsAlpha by settings.observeAsState(AppSettings.KEY_VIDEO_CONTROLS_ALPHA) { videoControlsAlpha }
-    val gradientAlpha by settings.observeAsState(AppSettings.KEY_VIDEO_GRADIENT_ALPHA) { videoGradientAlpha }
     val glassControls by settings.observeAsState(AppSettings.KEY_VIDEO_GLASS_CONTROLS) { isVideoGlassControlsEnabled }
     val orientation by settings.observeAsState(AppSettings.KEY_VIDEO_ORIENTATION) { videoOrientation }
     val watchedThreshold by settings.observeAsState(AppSettings.KEY_VIDEO_WATCHED_THRESHOLD) { videoWatchedThreshold }
     val streamingQuality by settings.observeAsState(AppSettings.KEY_VIDEO_STREAMING_QUALITY) { videoStreamingQuality }
 
-    // The array order matches ReaderBackground/VideoDecoderMode/VideoOrientation; the values stay the persisted enum names.
-    val backgroundOptions = stringArrayResource(R.array.video_backgrounds).mapIndexed { index, label ->
-        PreferenceChoice(ReaderBackground.entries[index].name, label)
-    }
+    // The array order matches VideoDecoderMode/VideoOrientation; the values stay the persisted enum names.
     val decoderOptions = stringArrayResource(R.array.video_decoder_modes).mapIndexed { index, label ->
         PreferenceChoice(VideoDecoderMode.entries[index].name, label)
     }
@@ -58,27 +51,15 @@ fun PlaybackSettingsScreen(
     }
 
     PlaybackSettingsContent(
-        state = PlaybackSettingsUiState(
-            background = background.name,
-            decoderMode = decoderMode.name,
-            controlsAlpha = (controlsAlpha * 100f).toInt(),
-            gradientAlpha = (gradientAlpha * 100f).toInt(),
-        ),
-        backgroundOptions = backgroundOptions,
+        state = PlaybackSettingsUiState(background = null, decoderMode = decoderMode.name),
         decoderOptions = decoderOptions,
-        onBackgroundChange = { settings.videoBackground = ReaderBackground.valueOf(it) },
         onDecoderChange = { settings.videoDecoderMode = VideoDecoderMode.valueOf(it) },
-        onControlsAlphaChange = { settings.videoControlsAlpha = it / 100f },
-        onGradientAlphaChange = { settings.videoGradientAlpha = it / 100f },
         modifier = modifier.fillMaxSize()
             .padding(top = settingsContentTopInset())
             .padding(horizontal = SettingsContentHorizontalPadding, vertical = 20.dp),
         enabled = true,
         icons = PlaybackSettingsRowIcons(
-            background = painterResource(R.drawable.ic_images),
             decoderMode = painterResource(R.drawable.ic_services),
-            controlsAlpha = painterResource(R.drawable.ic_eye),
-            gradientAlpha = painterResource(R.drawable.ic_bar_chart),
             aiSettings = painterResource(R.drawable.ic_auto_fix),
             orientation = painterResource(R.drawable.ic_screen_rotation),
             watchedThreshold = painterResource(R.drawable.ic_eye_check),

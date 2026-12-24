@@ -60,7 +60,7 @@ class ReaderSettingsProducerDirectionTest {
     private lateinit var listenerRegistered: CompletableDeferred<Unit>
     private lateinit var initialRepublicationProcessed: CompletableDeferred<Unit>
     private var isReversedPref = false
-    private var isPagesNumbersPref = false
+    private var isOptimizationPref = false
 
     private val producerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -78,7 +78,7 @@ class ReaderSettingsProducerDirectionTest {
         every { preferences.getBoolean(any(), any()) } answers {
             when (firstArg<String>()) {
                 AppSettings.KEY_READER_CONTINUOUS_HORIZONTAL_REVERSED -> isReversedPref
-                AppSettings.KEY_PAGES_NUMBERS -> isPagesNumbersPref
+                AppSettings.KEY_READER_OPTIMIZE -> isOptimizationPref
                 else -> secondArg()
             }
         }
@@ -118,9 +118,9 @@ class ReaderSettingsProducerDirectionTest {
         try {
             withTimeout(5.seconds) {
                 listenerRegistered.await()
-                isPagesNumbersPref = true
-                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_PAGES_NUMBERS)
-                producer.first { it.isPagesNumbersEnabled }
+                isOptimizationPref = true
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_OPTIMIZE)
+                producer.first { it.isReaderOptimizationEnabled }
 
                 val modelKey = AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID
                 every { preferences.getString(modelKey, any()) } returns "nllb_rtranslator_2_0_0"
@@ -149,18 +149,18 @@ class ReaderSettingsProducerDirectionTest {
         initialRepublicationProcessed = CompletableDeferred()
         // Hold the producer active for the whole test, exactly like the open reader screen does.
         // StateFlow conflation swallows equal-value republications, so the barrier key changes an
-        // observable field (page numbers) to make the republication visible to this collector.
+        // observable field (optimization) to make the republication visible to this collector.
         val keepAlive = launch {
             producer.collect { value ->
-                if (value.isPagesNumbersEnabled) initialRepublicationProcessed.complete(Unit)
+                if (value.isReaderOptimizationEnabled) initialRepublicationProcessed.complete(Unit)
             }
         }
         listenerRegistered.await()
 
         // Barrier: an already-observed key must flow through and flip a visible field. Once this
         // completes, the producer's initial republication has been fully processed.
-        isPagesNumbersPref = true
-        listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_PAGES_NUMBERS)
+        isOptimizationPref = true
+        listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_OPTIMIZE)
         withTimeout(5.seconds) {
             initialRepublicationProcessed.await()
         }
@@ -189,9 +189,9 @@ class ReaderSettingsProducerDirectionTest {
         try {
             withTimeout(5.seconds) {
                 listenerRegistered.await()
-                isPagesNumbersPref = true
-                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_PAGES_NUMBERS)
-                producer.first { it.isPagesNumbersEnabled }
+                isOptimizationPref = true
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_OPTIMIZE)
+                producer.first { it.isReaderOptimizationEnabled }
 
                 every { preferences.getString(AppSettings.KEY_READER_E2E_API_ENDPOINT, any()) } returns "https://e2e.example/v1"
                 listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_E2E_API_ENDPOINT)

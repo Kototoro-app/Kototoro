@@ -140,7 +140,6 @@ import org.skepsun.kototoro.settings.about.AppUpdateActivity
 import org.skepsun.kototoro.settings.override.OverrideConfigActivity
 import org.skepsun.kototoro.settings.reader.ReaderTapGridConfigActivity
 import org.skepsun.kototoro.settings.sources.auth.SourceAuthActivity
-import org.skepsun.kototoro.settings.sources.catalog.SourcesCatalogActivity
 import org.skepsun.kototoro.settings.sources.unified.UnifiedSourceKind
 import org.skepsun.kototoro.settings.storage.ContentDirectorySelectRoute
 import org.skepsun.kototoro.settings.storage.ContentDirectorySelectViewModel
@@ -633,8 +632,6 @@ class AppRouter(
     fun openAppUpdate() = startActivity(AppUpdateActivity::class.java)
 
 
-
-    fun openSourcesCatalog() = startActivity(SourcesCatalogActivity::class.java)
 
     fun openDownloads() = startActivity(DownloadsActivity::class.java)
 

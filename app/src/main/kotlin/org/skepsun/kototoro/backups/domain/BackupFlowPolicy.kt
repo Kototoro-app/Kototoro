@@ -36,15 +36,6 @@ class BackupFlowPolicy @Inject constructor(
         }
     }
 
-    fun autoSyncUploadDecision(): FlowDecision {
-        return when {
-            !settings.isBackupWebDavAutoSyncEnabled || !settings.isBackupWebDavUploadEnabled ->
-                FlowDecision(false, "feature_disabled")
-            !hasCompleteWebDavConfig() -> FlowDecision(false, "incomplete_config")
-            else -> FlowDecision(true)
-        }
-    }
-
     fun periodicalBackupPlan(telegramAvailable: Boolean): PeriodicalBackupPlan {
         val destinations = PeriodicalBackupDestinations(
             hasLocalCopyDestination = settings.isBackupWebDavKeepLocalCopyEnabled &&
