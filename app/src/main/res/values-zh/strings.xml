@@ -6,11 +6,6 @@
     <string name="periodic_backups_enable">启用周期性备份</string>
     <string name="backups_output_directory">备份输出目录</string>
     <string name="last_successful_backup">上次成功备份：%s</string>
-    <string name="telegram_integration">Telegram 集成</string>
-    <string name="send_backups_telegram">上传备份到 Telegram</string>
-    <string name="telegram_chat_id">Telegram 聊天 ID</string>
-    <string name="open_telegram_bot">打开 Telegram 机器人</string>
-    <string name="open_telegram_bot_summary">在 Telegram 应用中打开备份机器人</string>
     <string name="test_connection">测试连接</string>
     <string name="browse_tracking_recommendations">显示追踪网站推荐</string>
     <string name="browse_tracking_recommendations_summary">在浏览页显示来自追踪网站的推荐内容。关闭后，浏览页只显示内容源。</string>
@@ -24,7 +19,6 @@
     <string name="details_playback_chapters">播放章节</string>
 
     <string name="webdav_integration">WebDAV 备份</string>
-    <string name="send_backups_webdav">上传备份到 WebDAV</string>
     <string name="webdav_server_url">WebDAV 服务器 URL</string>
     <string name="webdav_username">WebDAV 用户名</string>
     <string name="webdav_password">WebDAV 密码</string>
@@ -257,7 +251,6 @@
     
     <!-- Mihon 扩展源 -->
     <string name="mihon_sources">Mihon</string>
-    <string name="mihon_extensions">Mihon 扩展</string>
     <string name="mihon_extensions_summary">管理 Mihon 扩展源</string>
     <string name="no_mihon_extensions">未安装 Mihon 扩展</string>
     <string name="no_mihon_extensions_text">从 Keiyoushi 仓库安装 Mihon 扩展 APK 以添加源</string>
@@ -282,7 +275,6 @@
     <string name="use_setup_wizard_languages">使用向导语言</string>
     <string name="show_extensions_in_grid">插件以双列显示</string>
     <string name="show_extensions_in_list">插件以单列显示</string>
-    <string name="local_apk_hot_reload">本地 APK 热加载</string>
     <string name="extension_install_mode_system">安装模式：系统安装</string>
     <string name="extension_install_mode_local_apk">安装模式：本地 APK</string>
     <string name="sideload_extension">侧载</string>
@@ -428,7 +420,6 @@
     <string name="aniyomi_available_extensions">Aniyomi 可用扩展</string>
     <string name="aniyomi_extension_count">已加载 %d 个扩展</string>
     <string name="aniyomi_extension_repositories">Aniyomi 仓库</string>
-    <string name="aniyomi_extensions">Aniyomi 扩展</string>
     <string name="aniyomi_extensions_summary">管理 Aniyomi 扩展源</string>
     <string name="aniyomi_source_count">%d 个源可用</string>
     <string name="aniyomi_sources">Aniyomi</string>
@@ -1410,9 +1401,6 @@
     <string name="no_fix_required">没有修复 \"%s\" 的请求</string>
     <string name="no_local_content_deleted">未删除任何本地内容</string>
     <string name="no_manga_sources">暂无内容源</string>
-    <string name="no_manga_sources_catalog_text">此页面暂无可用源，或可能已添加所有可用源。
-\n敬请期待后续更新</string>
-    <string name="no_manga_sources_found">未搜索到可用源</string>
     <string name="no_manga_sources_text">启用任意内容源即可在线阅读作品</string>
     <string name="no_novel_sources">暂无小说源</string>
     <string name="no_novel_sources_text">启用小说源即可在线浏览小说</string>
@@ -1835,7 +1823,6 @@
     <string name="reader_settings_group_reading_progress">阅读进度</string>
     <string name="auto_mark_completed">读完自动标记为已完成</string>
     <string name="auto_mark_completed_summary">读到最后一页或点击「标记为已读」时把阅读状态改为「已读完」；你自己选过的「搁置」「弃坑」「重读」「已读完」不会被改动。</string>
-    <string name="periodical_backup_group_schedule">备份计划</string>
     <string name="network_group_proxy_mirrors">代理与镜像</string>
     <string name="network_group_security">安全与过滤</string>
     <string name="settings_section_reading_interface">阅读与界面</string>
@@ -1910,7 +1897,6 @@
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
     <string name="reader_translation_api_provider_preset">LLM 提供商预置</string>
-    <string name="reader_translation_api_provider_preset_summary">为常见 OpenAI 兼容提供商自动填充 endpoint 和默认 model</string>
     <string name="reader_translation_api_provider_zhipu">智谱 AI</string>
     <string name="reader_translation_bubble_detector_enabled">将气泡检测作为 OCR 后辅助</string>
     <string name="reader_translation_bubble_detector_enabled_summary">在整页 OCR 完成后运行可选检测模型，用于辅助把文本块归入气泡并服务渲染，而不是作为 OCR 主入口。</string>
@@ -1929,14 +1915,7 @@
     <string name="reader_translation_debug_logs">翻译调试日志</string>
     <string name="reader_translation_debug_logs_summary">在 Logcat 输出 OCR/翻译调试信息</string>
     <string name="reader_translation_det_download_success">检测模型下载完成</string>
-    <string name="reader_translation_e2e_api_concurrency">API 并行翻译并发数</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">允许同时并行翻译的页面数。请谨慎提高，避免触发限流。</string>
-    <string name="reader_translation_e2e_api_intro_summary">通过单次多模态请求同时完成 OCR 理解与翻译。启用后会绕过本地 OCR 模型和两阶段翻译流水线。</string>
-    <string name="reader_translation_e2e_api_intro_title">端到端 API</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
     <string name="reader_translation_e2e_api_settings_summary">配置多模态 OCR + 翻译所需的接口地址、密钥、模型和并发数</string>
-    <string name="reader_translation_e2e_api_settings_title">端到端 API 设置</string>
     <string name="reader_translation_enabled">自动翻译页面</string>
     <string name="reader_translation_enabled_summary">使用本地 OCR + 本地翻译，可按需回退到 API</string>
     <string name="reader_translation_languages_swapped">语言已交换：%1$s → %2$s</string>
@@ -1995,7 +1974,6 @@
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">气泡优先</string>
     <string name="reader_translation_ocr_pipeline_hybrid">混合</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">页级优先</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR 管线策略</string>
     <string name="reader_translation_ocr_rec_model_auto">自动（根据漫画语言选择）</string>
     <string name="reader_translation_ocr_rec_model_auto_summary">优先根据漫画翻译语言选择，其次使用源语言：日语使用 MangaOCR，韩语使用 PP-OCRv5 Korean，泰语使用 PP-OCRv5 Thai，拉丁字母语言使用 PP-OCRv5 Latin，其他语言使用多语言 PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_recognizer_model_selection">文字识别模型</string>
@@ -2021,7 +1999,6 @@
     <string name="reader_translation_paddle_download_failed">下载失败：%1$s</string>
     <string name="reader_translation_paddle_download_failed_toast">本地 OCR 模型下载失败</string>
     <string name="reader_translation_paddle_download_missing">请先选择模型并填写 URL/版本</string>
-    <string name="reader_translation_paddle_download_now">立即下载本地 OCR 模型</string>
     <string name="reader_translation_paddle_download_now_summary">点击下载并准备本地文字检测识别所需的模型文件</string>
     <string name="reader_translation_paddle_download_progress_bytes">下载中… %1$d KB</string>
     <string name="reader_translation_paddle_download_progress_percent">下载中… %1$d%%</string>
@@ -2039,7 +2016,6 @@
     <string name="reader_translation_paddle_model_version">本地 OCR 模型版本</string>
     <string name="reader_translation_paddle_model_version_default">v4_mobile</string>
     <string name="reader_translation_paddle_model_version_summary">用于区分本地缓存版本，例如 ppocrv4-20260306</string>
-    <string name="reader_translation_paddle_ocr_only">仅显示 OCR 模型</string>
     <string name="reader_translation_paddle_ocr_only_summary">仅筛选官方列表中的 OCR 模型（推荐）</string>
     <string name="reader_translation_paddle_official_model_id">官方识别模型列表</string>
     <string name="reader_translation_paddle_official_model_id_summary">从官方模型列表中选择，自动填充下载地址和版本</string>
@@ -2062,7 +2038,6 @@
     <string name="reader_translation_rec_download_failed">下载失败：%1$s</string>
     <string name="reader_translation_rec_download_failed_toast">识别模型下载失败</string>
     <string name="reader_translation_rec_download_missing">请先填写模型 URL</string>
-    <string name="reader_translation_rec_download_now">立即下载识别模型</string>
     <string name="reader_translation_rec_download_now_summary">点击下载所选识别模型，用于离线漫画翻译</string>
     <string name="reader_translation_rec_download_progress_bytes">下载中… %1$d KB</string>
     <string name="reader_translation_rec_download_progress_percent">下载中… %1$d%%</string>
@@ -2414,7 +2389,6 @@
     <string name="source_type_native">内置源</string>
     <string name="source_type_tvbox_json">TVBox JSON</string>
     <string name="source_unpinned">图源置顶已取消</string>
-    <string name="sources_catalog">内容源目录</string>
     <string name="sources_disabled">图源已禁用</string>
     <string name="sources_pinned">图源已置顶</string>
     <string name="sources_reorder_tip">点击并按住项目排序</string>
@@ -2533,7 +2507,6 @@
     <string name="tags_warnings_summary">将可能会对大部分用户不友善的类别高亮</string>
     <string name="tap_action">点按操作</string>
     <string name="tap_to_try_again">点击重试</string>
-    <string name="telegram_chat_id_summary">输入接收备份的 Telegram 聊天 ID</string>
     <string name="telegram_group">Telegram 群组</string>
     <string name="test_parser">测试图源</string>
     <string name="text_clear_cookies_prompt">会导致退出所有已登录图源</string>
@@ -2629,7 +2602,6 @@
     <string name="tts_audio_cache">TTS 音频缓存</string>
     <string name="tts_audio_cache_limit">TTS 音频缓存限制</string>
     <string name="tts_clipboard_empty">剪贴板为空</string>
-    <string name="tts_enable">启用 TTS 系统</string>
     <string name="tts_engine_legado">Legado 网络 TTS</string>
     <string name="tts_engine_system">系统 TTS（原生）</string>
     <string name="tts_engine_type">TTS 引擎类型</string>
@@ -2688,7 +2660,6 @@
     <string name="tvbox_support_status_spider">该 TVBox 站点依赖 spider 或 csp 运行时。</string>
     <string name="tvbox_support_status_spider_bridge">该 TVBox 站点依赖 spider、jar 或 csp。当前本地运行时支持仍是部分能力；加载失败时请结合运行时诊断判断。</string>
     <string name="tvbox_support_status_title">支持状态</string>
-    <string name="two_page_scroll_sensitivity">双页滚动灵敏度</string>
     <string name="type">类型</string>
     <string name="unavailable">不可用</string>
     <string name="undo">撤销</string>
@@ -2876,7 +2847,6 @@
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next（Vulkan）</string>
     <string name="video_renderer_mediacodec_embed">MediaCodec 嵌入</string>
-    <string name="video_renderer_mode">视频输出</string>
     <string name="video_rewind_time">快退 %1$s 秒</string>
     <string name="video_save_location">视频下载目录</string>
     <string name="video_screen_lock">锁定</string>
@@ -2939,7 +2909,6 @@
     <string name="webtoon_zoom_summary">允许在条漫模式下使用缩放手势</string>
     <string name="week">周</string>
     <string name="welcome">欢迎</string>
-    <string name="welcome_jar_install_failed">Kototoro: 解析器网络装载失败 (%1$s)，请重试或前往设置切换加速镜像</string>
     <string name="welcome_jar_install_success">Kototoro: 成功从云端网络抓取并挂载了 %1$d 个最新解析器引擎！</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: 云端校验完成，本地解析器已是最新版本！(总计载入: %1$d 个源)</string>
     <string name="welcome_plugins_disclaimer">这些扩展仓库由独立的在线社区维护。Kototoro 开发者与这些第三方仓库没有任何控制或关联关系。我知晓并同意，配置这些来源的风险由我自己承担。</string>
@@ -3818,7 +3787,6 @@
     <string name="mirror_sync_url_default">默认：%1$s</string>
     <string name="welcome_sources_kinds_title">图源类型</string>
     <string name="welcome_plugins_configured">已配置 %1$d 个新的图源/仓库类型：%2$s。软件包尚未下载 — 请在下一步中安装匹配的包。</string>
-    <string name="welcome_plugins_configured_none">未能配置任何图源或仓库。请检查网络或选择其他仓库重试。</string>
     <string name="welcome_repos_configured_title">已配置的仓库</string>
     <string name="welcome_repos_configured_message">已配置 %1$d 个仓库类型：%2$s。\n\n接下来，选择要批量安装的图源类型：将下载并安装 JAR / APK / Cloudstream 软件包，并自动导入 Legado / TVBox / LNReader 图源。\n\n你也可以跳过安装，稍后在“扩展管理”中完成所有操作。</string>
     <string name="welcome_repos_configured_next">下一步</string>
@@ -3881,8 +3849,6 @@
     <string name="welcome_repos_selected_count">已选择 %1$d / %2$d</string>
     <string name="welcome_mirror_summary">应用于 GitHub 仓库和下载链接。</string>
     <string name="welcome_status_reading_repos">正在配置仓库…</string>
-    <string name="welcome_repo_fetch_failed">获取失败</string>
-    <string name="welcome_config_cancelled">仓库配置已取消</string>
     <string name="welcome_languages_summary_more">%1$s 及其他 %2$d 个</string>
     <string name="welcome_languages_edit">选择语言</string>
     <string name="welcome_languages_dialog_title">选择语言</string>
@@ -4515,7 +4481,6 @@
     <string name="reader_translation_edit_bubble">编辑识别出的气泡文本</string>
     <string name="reader_translation_retranslate_bubble">重新翻译气泡</string>
     <string name="remote_translation_consent_confirm">继续并发送</string>
-    <string name="remote_translation_consent_data_e2e_image">整页图像和按系列划分的术语表</string>
     <string name="remote_translation_consent_data_label">发送的数据</string>
     <string name="remote_translation_consent_data_novel_text">章节文本段落和按系列划分的术语表</string>
     <string name="remote_translation_consent_data_ocr_text">识别出的 OCR 文本和按系列划分的术语表</string>

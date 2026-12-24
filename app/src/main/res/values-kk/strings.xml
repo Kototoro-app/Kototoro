@@ -483,19 +483,16 @@
     <string name="this_month">Осы ай</string>
     <string name="proxy">Прокси</string>
     <string name="error_no_space_left">Жадта бос орын қалмады</string>
-    <string name="sources_catalog">Дереккөз каталогы</string>
     <string name="content_type_manga">Маңга</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="content_type_hentai">Хентай</string>
     <string name="content_type_comics">Комикс</string>
     <string name="catalog">Каталог</string>
     <string name="manage_sources">Маңга дереккөзі</string>
-    <string name="no_manga_sources_found">Іздеуіңіз бойынша дереккөз табылмады</string>
     <string name="lock_screen_rotation">Экран бұрылуын бұғаттау</string>
     <string name="manual">Қолмен реттеу</string>
     <string name="source_enabled">Дереккөз қосылған-ды</string>
     <string name="disable_nsfw_summary">ҰЯТСЫЗ маңга дереккөзін өшіріп, тізімнен жасырып тастау</string>
-    <string name="no_manga_sources_catalog_text">Әзірге мына жерде қолжетімді дереккөз жоқ.\nЖаңарту күтіңіз</string>
     <string name="available_d">Қолжетімді: %1$d</string>
     <string name="content_type_other">Басқа</string>
     <string name="skip">Өткізіп жіберу</string>
@@ -814,7 +811,6 @@
     <string name="welcome_ready_summary">Баптау аяқталды. Kototoro таңдалған тілдер мен форматтарға сәйкес келетін дереккөздерді қосады. Бұл шеберді Параметрлер › Контент көздері › Баптау шебері арқылы қайта іске қосуға болады.</string>
     <string name="welcome_jar_install_success">Kototoro: Бұлттық желіден соңғы %1$d талдағыш қозғалтқышы сәтті алынып, орнатылды!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Бұлтты тексеру аяқталды, жергілікті талдағыштар жаңартылған! (Барлығы %1$d дереккөз жүктелді)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Талдағыш желісін жүктеу сәтсіз аяқталды (%1$s), қайталап көріңіз немесе прокси айналарын ауыстыру үшін параметрлерге өтіңіз</string>
     <string name="home_placeholder_title">Оқу бақылау тақтасы</string>
     <string name="home_placeholder_subtitle">Жақында оқығаныңызды, жаңартуларды, кітапхананы, синхрондауды және дереккөздерді бір жерден көріңіз.</string>
     <string name="home_hero_local_subtitle">Тоқтаған жеріңізден жалғастырыңыз немесе жақында ашқан нәрсеге қайта оралыңыз.</string>
@@ -1481,7 +1477,6 @@
     <string name="video_decoder_hardware_only">Тек аппараттық</string>
     <string name="video_decoder_hardware_preferred">Аппараттық құпталды (ұсынылады)</string>
     <string name="video_decoder_software_preferred">Бағдарламалық құпталды</string>
-    <string name="video_renderer_mode">Видео рендерері</string>
     <string name="video_renderer_auto">Авто (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1608,7 +1603,6 @@
     <string name="reader_translation_ocr_engine_paddle">Жергілікті үлгі OCR</string>
     <string name="reader_translation_paddle_model_path">Жергілікті OCR үлгісінің каталогы</string>
     <string name="reader_translation_paddle_model_path_summary">Үлгі файлдары жергілікті жерде бұрыннан болған кезде пайдаланыңыз, мысалы /sdcard/... немесе models/ch_PP-OCRv4 сияқты assets жолы</string>
-    <string name="reader_translation_paddle_ocr_only">Тек OCR үлгілерін көрсету</string>
     <string name="reader_translation_paddle_ocr_only_summary">Ресми тізімді тек OCR-ге бағытталған үлгілермен шектеу (ұсынылады)</string>
     <string name="reader_translation_paddle_official_model_id">Ресми тану үлгілерінің тізімі</string>
     <string name="reader_translation_paddle_official_model_id_summary">Жүктеу URL мекенжайы мен нұсқасын автоматты түрде толтыру үшін ресми тізімнен таңдаңыз</string>
@@ -1630,7 +1624,6 @@
     <string name="reader_translation_paddle_cls_model_version">Бағдар жіктеуіші үлгісінің нұсқасы</string>
     <string name="reader_translation_paddle_cls_model_sha256">Бағдар жіктеуіші үлгісінің SHA256 хэші</string>
     <string name="reader_translation_paddle_model_components_summary">Жергілікті OCR әдетте анықтау және тану үлгілерін, сондай-ақ қосымша бағдар жіктеуішін қажет етеді. Бұл өрістер толтырылса, олар жоғарыдағы бірыңғай топтаманың URL мекенжайын алмастырады.</string>
-    <string name="reader_translation_paddle_download_now">Жергілікті OCR үлгілерін қазір жүктеу</string>
     <string name="reader_translation_paddle_download_now_summary">Жергілікті мәтінді анықтау және тану үшін қажет үлгі файлдарын жүктеп алу және дайындау үшін түртіңіз</string>
     <string name="reader_translation_paddle_download_starting">Жүктеу басталуда…</string>
     <string name="reader_translation_paddle_download_progress_percent">Жүктелуде… %1$d%%</string>
@@ -1640,7 +1633,6 @@
     <string name="reader_translation_paddle_download_missing">Алдымен үлгіні және URL/нұсқаны таңдаңыз</string>
     <string name="reader_translation_paddle_download_success">Жергілікті OCR үлгілері жүктелді</string>
     <string name="reader_translation_paddle_download_failed_toast">Жергілікті OCR үлгісін жүктеу сәтсіз аяқталды</string>
-    <string name="reader_translation_rec_download_now">Тану үлгісін қазір жүктеу</string>
     <string name="reader_translation_rec_download_now_summary">Манганы офлайн аудару үшін таңдалған тану үлгісін жүктеп алу үшін түртіңіз</string>
     <string name="reader_translation_rec_download_starting">Тану үлгісін жүктеу басталуда…</string>
     <string name="reader_translation_rec_download_progress_percent">Жүктелуде… %1$d%%</string>
@@ -1704,7 +1696,6 @@
     <string name="tts_settings_title">Дауыс параметрлері</string>
     <string name="tts_settings_summary">Дауыстап оқу қозғалтқыштарын, дауыстарды және импортталған веб-дереккөздерді баптау</string>
     <string name="tts_section_voice_subtitle">Дауыс және субтитр (дауыстап оқу)</string>
-    <string name="tts_enable">Дауыстап оқу жүйесін қосу</string>
     <string name="tts_engine_type">Дауыстап оқу қозғалтқышы</string>
     <string name="tts_speed">Сөйлеу жылдамдығы</string>
     <string name="tts_pitch">Дауыс ырғағы</string>
@@ -1781,7 +1772,6 @@
     <string name="reader_translation_api_key">Аударма API кілті</string>
     <string name="reader_translation_api_key_summary">Қосымша, Authorization және X-API-Key тақырыптарын қолдайды</string>
     <string name="reader_translation_api_provider_preset">LLM провайдер пресеті</string>
-    <string name="reader_translation_api_provider_preset_summary">Жиі қолданылатын OpenAI үйлесімді провайдерлер үшін соңғы нүктені автотолтыру</string>
     <string name="reader_translation_api_provider_custom">Арнайы (қолмен)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1793,14 +1783,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Толық циклді API параметрлері</string>
     <string name="reader_translation_e2e_api_settings_summary">Мультимодальды OCR + аударма үшін соңғы нүкте, кілт, модель және қатар жұмысты баптау</string>
-    <string name="reader_translation_e2e_api_intro_title">Толық циклді API</string>
-    <string name="reader_translation_e2e_api_intro_summary">OCR түсіну және аударманы бір мультимодальды сұрауда орындайды. Жергілікті OCR модельдері мен екі кезеңді аударма конвейері айналып өтіледі.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API параллель аударма легі</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Қанша бетті параллель аударуға болатыны. Лимиттерден аспас үшін абайлап арттырыңыз.</string>
     <string name="reader_translation_api_model">Онлайн аударма моделі</string>
     <string name="reader_translation_api_model_summary">OpenAI-үйлесімді chat/completions үшін модель атауы, мысалы gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Арнайы тақырыптар (JSON)</string>
@@ -1906,7 +1889,6 @@
     <string name="reader_navigation_inverted_summary">Дыбыс деңгейі түймелері мен аппараттық бағыт пернелерінің (солға/жоғары/төмен/оңға) бағытын ауыстыру</string>
     <string name="use_two_pages_landscape">Көлденең режимде қос бетті макетті қолдану (бета)</string>
     <string name="auto_double_foldable">Бүктелетінге екі бет</string>
-    <string name="two_page_scroll_sensitivity">Екі бетті айналдыру сезімталдығы</string>
     <string name="default_webtoon_zoom_out">Webtoon әдепкі кішірейтуі</string>
     <string name="webtoon_volume_key_scroll_distance">Дыбыс пернесімен айналдыру қашықтығы</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Webtoon режимінде дыбыс пернесін әр басқан сайын экранның айналдырылатын пайызы</string>
@@ -2216,12 +2198,7 @@
     <string name="backup_tg_check">API жұмысын тексеру</string>
     <string name="backup_tg_echo">Тест хабарламасы</string>
     <string name="backup_tg_id_not_set">Чат ID орнатылмаған</string>
-    <string name="telegram_chat_id">Telegram чат ID</string>
-    <string name="open_telegram_bot">Telegram ботын ашу</string>
-    <string name="send_backups_telegram">Telegram-ға сақтық көшірме жіберу</string>
     <string name="test_connection">Байланысты тексеру</string>
-    <string name="telegram_chat_id_summary">Сақтық көшірмелер жіберілетін чат ID енгізіңіз</string>
-    <string name="open_telegram_bot_summary">Kototoro Backup Bot чатын ашу үшін басыңыз</string>
     <string name="clear_database">Дерекқорды тазарту</string>
     <string name="clear_database_summary">Пйдаланылмайтын манга туралы ақпаратты жою</string>
     <string name="enable_all_sources">Барлық мазмұн көзін қосу</string>
@@ -2342,7 +2319,6 @@
     <string name="manga_restricted_description">Бұл манга осы дереккөзде қолжетімсіз. Оны басқа дереккөздерден іздеп көріңіз немесе қосымша ақпарат алу үшін браузерде ашыңыз</string>
     <string name="no_chapters_in_manga">Бұл мангада тараулар жоқ</string>
     <string name="chapters_load_failed">Тараулар тізімін жүктеу сәтсіз аяқталды</string>
-    <string name="telegram_integration">Telegram интеграциясы</string>
     <string name="webdav_integration">WebDAV көшірмесі</string>
     <string name="sync_webdav_enable">WebDAV сақтық көшірмесін қосу</string>
     <string name="sync_webdav_enable_summary">Толық сақтық көшірме бумаларын қолмен немесе күнделікті тапсырма кезінде жүктеп салу және қалпына келтіру.</string>
@@ -2379,7 +2355,6 @@
     <string name="sync_freq_12h">Әр 12 сағат сайын</string>
     <string name="sync_freq_daily">Күн сайын</string>
     <string name="sync_freq_weekly">Апта сайын</string>
-    <string name="send_backups_webdav">WebDAV жүйесіне жүктеу</string>
     <string name="webdav_server_url">WebDAV сервер URL-і</string>
     <string name="webdav_username">WebDAV пайдаланушы аты</string>
     <string name="webdav_password">WebDAV паролі</string>
@@ -2617,9 +2592,7 @@
     <string name="native_sources">Жергілікті көздер</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon кеңейтімдері</string>
     <string name="mihon_extensions_summary">Mihon кеңейтім көздерін басқару</string>
-    <string name="aniyomi_extensions">Aniyomi кеңейтімдері</string>
     <string name="aniyomi_extensions_summary">Aniyomi кеңейтім көздерін басқару</string>
     <string name="extensions">APK кеңейтімі</string>
     <string name="extension_management">Кеңейтімдерді басқару</string>
@@ -2657,7 +2630,6 @@
     <string name="update_all_packages">Барлығын жаңарту</string>
     <string name="cancel_update_all_packages">Жаңартуды болдырмау</string>
     <string name="import_local_jar">Жергілікті JAR импорттау</string>
-    <string name="local_apk_hot_reload">Жергілікті APK лезде жаңарту</string>
     <string name="extension_install_mode_system">Орнату режимі: жүйелік</string>
     <string name="extension_install_mode_local_apk">Орнату режимі: жергілікті APK</string>
     <string name="sideload_extension">Қолдан орнату</string>
@@ -2862,7 +2834,6 @@
     <string name="welcome_plugins_disclaimer">Бұл кеңейтім репозиторийлерін тәуелсіз онлайн қауымдастықтар басқарады. Kototoro әзірлеушілерінің бұл үшінші тарап репозиторийлеріне ешқандай қатысы жоқ және оларды басқармайды. Бұл көздерді өз тәуекеліммен баптап жатқанымды растаймын.</string>
     <string name="welcome_plugins_start_btn">Репозиторийлерді баптау</string>
     <string name="welcome_plugins_configured">%1$d жаңа көз/репозиторий түрі бапталды: %2$s. Пакеттер әлі жүктелген жоқ — келесі қадамда сәйкестерін орнатыңыз.</string>
-    <string name="welcome_plugins_configured_none">Ешқандай көз немесе репозиторий бапталмады. Желіні тексеріңіз немесе басқа репозиторийлерді таңдап көріңіз.</string>
     <string name="welcome_repos_configured_title">Репозиторийлер бапталды</string>
     <string name="welcome_repos_configured_message">%1$d репозиторий түрі бапталды: %2$s.\n\nӘрі қарай топтама түрінде орнатылатын көз түрлерін таңдаңыз: JAR / APK / Cloudstream пакеттері жүктеліп орнатылады, ал Legado / TVBox / LNReader көздері автоматты түрде импортталады.\n\nСонымен қатар орнатуды өткізіп жіберіп, барлығын кейін кеңейтімдерді басқару бөлімінде жасай аласыз.</string>
     <string name="welcome_repos_configured_next">Келесі</string>
@@ -2925,8 +2896,6 @@
     <string name="welcome_repos_selected_count">Таңдалғаны: %1$d / %2$d</string>
     <string name="welcome_mirror_summary">GitHub репозиторийіне және жүктеу сілтемелеріне қолданылды.</string>
     <string name="welcome_status_reading_repos">Репозиторийлер бапталуда…</string>
-    <string name="welcome_repo_fetch_failed">Жүктелмеді</string>
-    <string name="welcome_config_cancelled">Репозиторийді баптау болдырылмады</string>
     <string name="welcome_languages_summary_more">Және тағы %2$d: %1$s</string>
     <string name="welcome_languages_edit">Тілдерді таңдау</string>
     <string name="welcome_languages_dialog_title">Тілдерді таңдаңыз</string>
@@ -3054,7 +3023,6 @@
     <string name="reader_translation_ocr_detector_models_title">Мәтінді анықтау модельдері</string>
     <string name="reader_translation_ocr_recognizer_models_title">Мәтінді тану модельдері</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Мәтінді тану моделі</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR конвейерінің стратегиясы</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Алдымен бет мәтіні</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Алдымен бұлтша анықтағышы</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Гибридті</string>
@@ -3498,7 +3466,6 @@
     <string name="reader_settings_group_controls">Басқару</string>
     <string name="reader_settings_group_display">Көрсету және ақпарат</string>
     <string name="reader_settings_group_performance">Өнімділік пен желі</string>
-    <string name="periodical_backup_group_schedule">Сақтық кестесі</string>
     <string name="network_group_proxy_mirrors">Прокси мен айналар</string>
     <string name="network_group_security">Қауіпсіздік және сүзгілеу</string>
     <string name="settings_section_reading_interface">Оқу және интерфейс</string>
@@ -4155,7 +4122,6 @@
     <string name="remote_translation_consent_data_label">Жіберілетін деректер</string>
     <string name="remote_translation_consent_data_ocr_text">Танылған OCR мәтіні және әр серияның глоссарий терминдері</string>
     <string name="remote_translation_consent_data_novel_text">Тарау мәтінінің абзацтары және әр серияның глоссарий терминдері</string>
-    <string name="remote_translation_consent_data_e2e_image">Беттің толық суреті және әр серияның глоссарий терминдері</string>
     <string name="remote_translation_consent_remember_note">Таңдауыңыз осы провайдер мен хост үшін есте сақталады. Басқа провайдерге немесе хостқа ауысқанда қайта сұралады.</string>
     <string name="remote_translation_consent_confirm">Жалғастыру және жіберу</string>
     <string name="reader_options_scope_note">Өзгерістер бірден қолданылады. Оқу режимі мен тарау реті әр атау үшін есте сақталады; қалған опциялар әдепкі мәніңіз ретінде сақталады, ал түс сүзгісін осы атау үшін де сақтауға болады.</string>

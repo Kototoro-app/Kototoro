@@ -30,12 +30,10 @@ fun RemoteTranslationConsentDialog(
     val usageSummary = when (request.usageMode) {
         RemoteTranslationUsageMode.API_ONLY -> uiString("ai_api_usage_summary_api_only")
         RemoteTranslationUsageMode.LOCAL_FIRST -> uiString("ai_api_usage_summary_local_first")
-        RemoteTranslationUsageMode.END_TO_END_API -> uiString("reader_translation_e2e_api_intro_summary")
     }
     val dataSummary = when (request.payloadKind) {
         RemoteTranslationPayloadKind.OCR_TEXT_AND_GLOSSARY -> uiString("remote_translation_consent_data_ocr_text")
         RemoteTranslationPayloadKind.NOVEL_TEXT_AND_GLOSSARY -> uiString("remote_translation_consent_data_novel_text")
-        RemoteTranslationPayloadKind.FULL_PAGE_IMAGE_AND_GLOSSARY -> uiString("remote_translation_consent_data_e2e_image")
     }
     val hostDisplay = request.normalizedHost.ifBlank { uiString("remote_translation_consent_host_invalid") }
 

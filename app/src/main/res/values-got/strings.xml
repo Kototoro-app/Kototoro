@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">Setup ist fulgins. Kototoro skal usstohjan brunnos gands þaim razdom jah skabelons. Mag gataujan þata galaiba aftra us Stelains → Brunos → Setup galaiba.</string>
     <string name="welcome_jar_install_success">Kototoro: Gagalubja jah usgat ga %1$d aftumist parsers us cloud net!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Cloud prooba fulgins, stadis parsers sind niujai! (Usgaba %1$d brunnos samin)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Parser net uslagja afsat (%1$s), wileis roþjan aftra oþþe gaggan stelains du andwizan proxy</string>
     <string name="home_placeholder_title">Lagjands dashboard</string>
     <string name="home_placeholder_subtitle">Saihws þana niujans lagjands, niujiza, libra, sync, jah brunnos in ainata stadi.</string>
     <string name="home_hero_local_subtitle">Nim þar þu bileibtos, oþþe ufarsteig aftra in þata þu usgaba niujis.</string>
@@ -1371,7 +1370,6 @@
     <string name="video_decoder_hardware_only">Ainata hardu</string>
     <string name="video_decoder_hardware_preferred">Galeiks hardu</string>
     <string name="video_decoder_software_preferred">Galeiks waursta</string>
-    <string name="video_renderer_mode">Usgaggja vidjos</string>
     <string name="video_renderer_auto">Sjelf (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Neþ (Vulkan)</string>
@@ -1482,10 +1480,7 @@
     <string name="content_type_comics">Komiks</string>
     <string name="content_type_other">Anþar</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Brunno talz</string>
     <string name="source_enabled">Brunna gatil</string>
-    <string name="no_manga_sources_catalog_text">Ni ist brunno her, aþþan alla aukana sind.\nBeida</string>
-    <string name="no_manga_sources_found">Ni fundon brunnos biizos sokne</string>
     <string name="catalog">Talz</string>
     <string name="manual">Handubeun</string>
     <string name="available_d">Naha: %1$d</string>
@@ -1534,7 +1529,6 @@
     <string name="reader_translation_ocr_engine_paddle">Lokal OCR</string>
     <string name="reader_translation_paddle_model_path">Lokal staþ</string>
     <string name="reader_translation_paddle_model_path_summary">Niuk</string>
-    <string name="reader_translation_paddle_ocr_only">Aino OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Saihwan</string>
     <string name="reader_translation_paddle_official_model_id">Ambahta</string>
     <string name="reader_translation_paddle_official_model_id_summary">Gawil</string>
@@ -1556,7 +1550,6 @@
     <string name="reader_translation_paddle_cls_model_version">Ussweis niuhja tniuris</string>
     <string name="reader_translation_paddle_cls_model_sha256">Ussweis niuhja SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Sameris OCR þaurfti gasatips jah ufkannips, miþ wileiginai ussweiseinai. Jabai þjos gibada, ufarstigiþ ainagja URL.</string>
-    <string name="reader_translation_paddle_download_now">Atlagei OCR ussweis nu</string>
     <string name="reader_translation_paddle_download_now_summary">Rurtjan atlagjan jah managjan ussweismatans þaurfteins du framis OCR</string>
     <string name="reader_translation_paddle_download_starting">Frabigith atlagns…</string>
     <string name="reader_translation_paddle_download_progress_percent">Atlaga… %1$d%%</string>
@@ -1566,7 +1559,6 @@
     <string name="reader_translation_paddle_download_missing">Gakor ussweis jah URL</string>
     <string name="reader_translation_paddle_download_success">OCR ussweis atlagida</string>
     <string name="reader_translation_paddle_download_failed_toast">OCR ussweis atlagns usgaleiht</string>
-    <string name="reader_translation_rec_download_now">Atlagei ufkannips nu</string>
     <string name="reader_translation_rec_download_now_summary">Rurtjan atlagjan ufkannip ussweis du gawandiskaleinai</string>
     <string name="reader_translation_rec_download_starting">Frabigith ufkannips atlaga…</string>
     <string name="reader_translation_rec_download_progress_percent">Atlaga… %1$d%%</string>
@@ -1630,7 +1622,6 @@
     <string name="tts_settings_title">TTS Gasetinas</string>
     <string name="tts_settings_summary">Gagatja TTS waurstwjam, stibnos, jah atgagangos web stadiuns</string>
     <string name="tts_section_voice_subtitle">Stibna &amp; undarwaurd (TTS)</string>
-    <string name="tts_enable">Gatimrai TTS ker</string>
     <string name="tts_engine_type">TTS waurstwis kuni</string>
     <string name="tts_speed">Rodjins hraidei</string>
     <string name="tts_pitch">Stibna hauh</string>
@@ -1707,7 +1698,6 @@
     <string name="reader_translation_api_key">Nutilagga API</string>
     <string name="reader_translation_api_key_summary">Unlibis, gataihaið Authorization jah X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Gaman LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Fulli andanagja jah frumiskapan ligan faura OpenAI</string>
     <string name="reader_translation_api_provider_custom">Skeiand (saiws)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1719,14 +1709,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Stosne API End-to-End</string>
     <string name="reader_translation_e2e_api_settings_summary">Gaweigi andanagja, nutilagga, ligan jah managduzuh faura OCR</string>
-    <string name="reader_translation_e2e_api_intro_title">API End-to-End</string>
-    <string name="reader_translation_e2e_api_intro_summary">Gawerkid fraqiþ OCR jah 𐌿𐌱𐌰𐌹𐍂𐍃𐌰𐍄𐌹.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Managduzuh waurstweis API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Qae seida managa wairþand waursta.</string>
     <string name="reader_translation_api_model">Ligan ubilarsatis</string>
     <string name="reader_translation_api_model_summary">Namn ligis faura OpenAI, þ.i. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Skalkans Skeis (JSON)</string>
@@ -1866,7 +1849,6 @@
     <string name="config_reset_confirm">Aftra-sati stiwiga du fruman? Þata ni mag gawandjan.</string>
     <string name="use_two_pages_landscape">Brūk twōs sidōs ana laggaba (lata)</string>
     <string name="auto_double_foldable">Sjelfa twōs sidōs ana falþaba</string>
-    <string name="two_page_scroll_sensitivity">Twōs sidōs skalkis fraiw</string>
     <string name="default_webtoon_zoom_out">Fruma webtoon laggaba</string>
     <string name="webtoon_volume_key_scroll_distance">Hnuþa skalkis fairra</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Drustaba skalkis fram hnuþam ana webtoon</string>
@@ -2166,12 +2148,7 @@
     <string name="backup_tg_check">Kusnan API waurkei</string>
     <string name="backup_tg_echo">Kostos waurd</string>
     <string name="backup_tg_id_not_set">Chat ID ni gasatit</string>
-    <string name="telegram_chat_id">Telegram chat ID</string>
-    <string name="open_telegram_bot">Galuknan Telegram bot</string>
-    <string name="send_backups_telegram">Insandjan in Telegram</string>
     <string name="test_connection">Kostos tandjan</string>
-    <string name="telegram_chat_id_summary">Innliggjan chat ID hwar fasatans skuld insandjan</string>
-    <string name="open_telegram_bot_summary">Taujan galuknan chat miþ Kototoro Backup Bot</string>
     <string name="clear_database">Hrainjan grundu</string>
     <string name="clear_database_summary">Nasaidjan waurda bi bokos þatei ni brujats</string>
     <string name="enable_all_sources">Usstojan allos mahtos</string>
@@ -2292,7 +2269,6 @@
     <string name="manga_restricted_description">So boka nist habanda du lisan in þamma brunna. Sokja aftra in anþara brunnam aiththau galukja in brokar faura managara waurda</string>
     <string name="no_chapters_in_manga">So boka ni habaith ainans kapitulans</string>
     <string name="chapters_load_failed">Nis skop atbairan kapitulans talz</string>
-    <string name="telegram_integration">Telegram gagawjan</string>
     <string name="webdav_integration">WebDAV gahramjan</string>
     <string name="sync_webdav_enable">Gatwija WebDAV gahramjan</string>
     <string name="sync_webdav_enable_summary">Usletan jah aftraatbairan alls gahramjanis pakans handuwaba aiththau in daga gahramjan waurstwa.</string>
@@ -2329,7 +2305,6 @@
     <string name="sync_freq_12h">12 hweilom</string>
     <string name="sync_freq_daily">Dagaliko</string>
     <string name="sync_freq_weekly">Wekiko</string>
-    <string name="send_backups_webdav">Atbaigan gagabaidu du WebDAV</string>
     <string name="webdav_server_url">WebDAV server URL</string>
     <string name="webdav_username">WebDAV namo</string>
     <string name="webdav_password">WebDAV runa</string>
@@ -2567,9 +2542,7 @@
     <string name="native_sources">Kunja ganda</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Auknái Mihon</string>
     <string name="mihon_extensions_summary">Stiura auknáins gande Mihon</string>
-    <string name="aniyomi_extensions">Auknái Aniyomi</string>
     <string name="aniyomi_extensions_summary">Stiura auknáins gande Aniyomi</string>
     <string name="extensions">APK aukna</string>
     <string name="extension_management">Stiura auknáins</string>
@@ -2607,7 +2580,6 @@
     <string name="update_all_packages">Niujain all</string>
     <string name="cancel_update_all_packages">Afletan niujain all</string>
     <string name="import_local_jar">Innibrigan JAR</string>
-    <string name="local_apk_hot_reload">Lokala APK niujain</string>
     <string name="extension_install_mode_system">Satjan: skeirs</string>
     <string name="extension_install_mode_local_apk">Satjan: lokala APK</string>
     <string name="sideload_extension">Ufarbaig</string>
@@ -2812,7 +2784,6 @@
     <string name="welcome_plugins_disclaimer">Þôs auktoðê gaqussjands wisand faura silbanum þiudum haldand. Þái Kototoro waurstwjans ni haband þaurn, waldand, naub samana miþ þaim anþar-silda leikstaþam. Witands þatei ik gawiþa þans brunna mit meinata faurhtei.</string>
     <string name="welcome_plugins_start_btn">Gawiþ gaqussjan</string>
     <string name="welcome_plugins_configured">Gawiþ %1$d niujis brunna/gaqussjans kungi: %2$s. Kustans ni niþarlagans nu — lagjands gamotanins ana aftumist stega.</string>
-    <string name="welcome_plugins_configured_none">Ni brunna naur gaqussjan gawiþa mag. Sai net izwar naur gawiþ anþara gaqussjans jah roids.</string>
     <string name="welcome_repos_configured_title">Gaqussjans gawiþos</string>
     <string name="welcome_repos_configured_message">Gawiþ %1$d gaqussjan kungi: %2$s.\n\nAftra, gajukis haband brunna kungi samasetein: JAR / APK / Cloudstream kustans niþarlagans jah lagjans, jah Legado / TVBox / LNReader brunna innwinnands silbun.\n\nMagis jah afsatjan lagjands jah gataujan allana aftra in Auktoðê Managinista.</string>
     <string name="welcome_repos_configured_next">Aftra</string>
@@ -2875,8 +2846,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d ussatiþ</string>
     <string name="welcome_mirror_summary">Gagoda du GitHub faurimamma jah niþarlaude hleibis.</string>
     <string name="welcome_status_reading_repos">Gasatide faurimamma…</string>
-    <string name="welcome_repo_fetch_failed">Niþarlauda usw</string>
-    <string name="welcome_config_cancelled">Gasatide faurimamma andnəma</string>
     <string name="welcome_languages_summary_more">%1$s jah %2$d anþara</string>
     <string name="welcome_languages_edit">Kaus razdos</string>
     <string name="welcome_languages_dialog_title">Kaus razdos</string>
@@ -3004,7 +2973,6 @@
     <string name="reader_translation_ocr_detector_models_title">Bokos Gasaihwan Modilis</string>
     <string name="reader_translation_ocr_recognizer_models_title">Bokos Kennen Modilis</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Bokos faurēinis</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR gaitis gaskapja</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Seida bokos fruma</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Mundryōdi fruma</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Blandi</string>
@@ -3448,7 +3416,6 @@
     <string name="reader_settings_group_controls">Stiuira</string>
     <string name="reader_settings_group_display">Augiba jah fauraƤwis</string>
     <string name="reader_settings_group_performance">Waurst jah net</string>
-    <string name="periodical_backup_group_schedule">Ganaþri galeiki</string>
     <string name="network_group_proxy_mirrors">Proksi jah skina</string>
     <string name="network_group_security">Gaskirjuns jah frawaurhta</string>
     <string name="settings_section_reading_interface">Lisan &amp; andwairþi</string>

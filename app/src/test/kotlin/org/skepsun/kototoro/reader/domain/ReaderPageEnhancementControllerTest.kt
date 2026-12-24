@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
@@ -34,7 +33,6 @@ class ReaderPageEnhancementControllerTest {
     private val settings = mockk<AppSettings>(relaxed = true) {
         every { isReaderTranslationEnabled } returns true
         every { readerTranslationOcrEngine } returns ReaderOcrEngine.PADDLE
-        every { readerTranslationPipelineMode } returns ReaderTranslationPipelineMode.TWO_STAGE
         every { readerTranslationMode } returns ReaderTranslationMode.API_ONLY
         every { readerTranslationApiProviderPreset } returns "CUSTOM"
         every { readerTranslationApiEndpoint } answers { apiEndpoint }
@@ -217,33 +215,21 @@ class ReaderPageEnhancementControllerTest {
     @Test
     fun `work signature ignores unused backend settings for the active translation mode`() {
         var mode = ReaderTranslationMode.API_ONLY
-        var pipelineMode = ReaderTranslationPipelineMode.TWO_STAGE
         var onnx = "nllb_rtranslator_2_0_0"
         var preset = "CUSTOM"
         var model = "gpt-4o-mini"
-        var e2ePreset = "GEMINI"
-        var e2eEndpoint = "https://e2e.invalid/v1"
-        var e2eModel = "gemini-2.0-flash"
         var ocrEngine = ReaderOcrEngine.PADDLE
         var apiKey = "secret-std-key"
-        var e2eKey = "secret-e2e-key"
-        every { settings.readerTranslationPipelineMode } answers { pipelineMode }
         every { settings.readerTranslationMode } answers { mode }
         every { settings.readerTranslationOnnxModelId } answers { onnx }
         every { settings.readerTranslationApiProviderPreset } answers { preset }
         every { settings.readerTranslationApiModel } answers { model }
         every { settings.readerTranslationApiKey } answers { apiKey }
-        every { settings.readerE2eApiProviderPreset } answers { e2ePreset }
-        every { settings.readerE2eApiEndpoint } answers { e2eEndpoint }
-        every { settings.readerE2eApiModel } answers { e2eModel }
-        every { settings.readerE2eApiKey } answers { e2eKey }
         every { settings.readerTranslationOcrEngine } answers { ocrEngine }
 
         val apiBaseline = controller.currentWorkSignature()
         apiBaseline.contains(apiKey) shouldBe false
         apiKey = "secret-std-key-changed"
-        controller.currentWorkSignature() shouldBe apiBaseline
-        e2eEndpoint = "https://e2e-unused.invalid/v1"
         controller.currentWorkSignature() shouldBe apiBaseline
         onnx = "hy_mt_v1_0_0_beta"
         controller.currentWorkSignature() shouldBe apiBaseline
@@ -266,28 +252,6 @@ class ReaderPageEnhancementControllerTest {
         val afterEndpoint = controller.currentWorkSignature()
         onnx = "hy_mt_v1_0_0_beta"
         controller.currentWorkSignature() shouldNotBe afterEndpoint
-
-        pipelineMode = ReaderTranslationPipelineMode.END_TO_END_API
-        consentedEndpoints = setOf("GEMINI|e2e-unused.invalid")
-        val e2eBaseline = controller.currentWorkSignature()
-        e2eBaseline shouldNotBe afterEndpoint
-        e2eBaseline.contains(e2eKey) shouldBe false
-        e2eKey = "secret-e2e-key-changed"
-        controller.currentWorkSignature() shouldBe e2eBaseline
-        // Unrelated TWO_STAGE backend and OCR settings must not change the E2E work signature.
-        mode = ReaderTranslationMode.API_ONLY
-        onnx = "unrelated_onnx"
-        preset = "OTHER"
-        apiEndpoint = "https://unrelated.invalid/v1"
-        model = "unrelated-model"
-        ocrEngine = ReaderOcrEngine.MLKIT
-        controller.currentWorkSignature() shouldBe e2eBaseline
-        // Actual E2E fields must invalidate the work signature.
-        e2eModel = "gemini-2.5-pro"
-        controller.currentWorkSignature() shouldNotBe e2eBaseline
-        val afterE2eModel = controller.currentWorkSignature()
-        e2eEndpoint = "https://e2e-new.invalid/v1"
-        controller.currentWorkSignature() shouldNotBe afterE2eModel
     }
 
     @Test

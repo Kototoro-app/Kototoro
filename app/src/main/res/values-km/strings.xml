@@ -466,7 +466,6 @@
     <string name="welcome_ready_summary">ការរៀបចំបានរួចរាល់។ Kototoro នឹងបើកប្រភពត្រូវនឹងភាសា និងទម្រង់របស់អ្នក។ អ្នកអាចរៀបចំម្ដងទៀតនៅ ការកំណត់ &gt; ប្រភពមាតិកា &gt; ជំនួយការរៀបចំ។</string>
     <string name="welcome_jar_install_success">Kototoro៖ បាន ទាញយក និង ដំឡើង ម៉ាស៊ីនញែក %1$d ចុងក្រោយ ពី បណ្ដាញ ពពក ដោយ ជោគជ័យ!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro៖ ការផ្ទៀងផ្ទាត់ ពពក បាន ចប់សព្វគ្រប់ ម៉ាស៊ីនញែក មូលដ្ឋាន គឺ ទាន់សម័យ! (បានផ្ទុក %1$d ប្រភព សរុប)</string>
-    <string name="welcome_jar_install_failed">Kototoro៖ ការផ្ទុក បណ្ដាញ ម៉ាស៊ីនញែក បាន បរាជ័យ (%1$s) សូម ព្យាយាម ម្ដងទៀត ឬ ចូលទៅ ការកំណត់ ដើម្បី ប្ដូរ ប្រូកស៊ី ម័ររ័រ</string>
     <string name="home_placeholder_title">ផ្ទាំងគ្រប់គ្រង ការអាន</string>
     <string name="home_placeholder_subtitle">មើល ការអាន ថ្មីៗ ការអាប់ដេត បណ្ណាល័យ សមកាលកម្ម និង ប្រភព របស់អ្នក នៅ កន្លែង តែមួយ។</string>
     <string name="home_hero_local_subtitle">បន្ត អាន កន្លែង ដែល បាន កត់ទុក ឬ លោត ចូល របស់ ដែល បាន បើក ថ្មីៗ។</string>
@@ -1423,7 +1422,6 @@
     <string name="video_decoder_hardware_only">ផ្នែករឹងប៉ុណ្ណោះ</string>
     <string name="video_decoder_hardware_preferred">ចូលចិត្តផ្នែករឹង (បានណែនាំ)</string>
     <string name="video_decoder_software_preferred">ចូលចិត្តផ្នែកទន់</string>
-    <string name="video_renderer_mode">កម្មវិធីបង្ហាញវីដេអូ</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
     <string name="video_renderer_mediacodec_embed">MediaCodec Embed</string>
@@ -1532,10 +1530,7 @@
     <string name="content_type_comics">រឿងកំប្លែង</string>
     <string name="content_type_other">ផ្សេងៗ</string>
     <string name="content_type_video">វីដេអូ</string>
-    <string name="sources_catalog">កាតាឡុកប្រភព</string>
     <string name="source_enabled">បានបើកប្រភព</string>
-    <string name="no_manga_sources_catalog_text">មិនមានប្រភពនៅក្នុងផ្នែកនេះទេ ឬអាចត្រូវបានបន្ថែមរួចរាល់ហើយ។\nសូមរង់ចាំតាមដានបន្តទៀត</string>
-    <string name="no_manga_sources_found">រកមិនឃើញប្រភពមាតិកាដែលបានស្វែងរកទេ</string>
     <string name="catalog">កាតាឡុក</string>
     <string name="manual">ដោយដៃ</string>
     <string name="available_d">មាន៖ %1$d</string>
@@ -1584,7 +1579,6 @@
     <string name="reader_translation_ocr_engine_paddle">ម៉ូដែល OCR មូលដ្ឋាន</string>
     <string name="reader_translation_paddle_model_path">ថតម៉ូដែល OCR មូលដ្ឋាន</string>
     <string name="reader_translation_paddle_model_path_summary">ប្រើវា នៅពេលដែលឯកសារម៉ូដែល មានស្រាប់ក្នុងឧបករណ៍រួចហើយ ឧទាហរណ៍ /sdcard/... ឬផ្លូវ assets ដូចជា models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">បង្ហាញតែម៉ូដែល OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">ត្រងបញ្ជីផ្លូវការទៅលើម៉ូដែល OCR តែប៉ុណ្ណោះ (បានណែនាំ)</string>
     <string name="reader_translation_paddle_official_model_id">បញ្ជីម៉ូដែលស្គាល់ផ្លូវការ</string>
     <string name="reader_translation_paddle_official_model_id_summary">ជ្រើសរើសពីបញ្ជីម៉ូដែលផ្លូវការ ដើម្បីបំពេញ URL ទាញយក និងកំណែស្វ័យប្រវត្តិ</string>
@@ -1606,7 +1600,6 @@
     <string name="reader_translation_paddle_cls_model_version">កំណែម៉ូដែលចំណាត់ថ្នាក់ទិសដៅ</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 ម៉ូដែលចំណាត់ថ្នាក់ទិសដៅ</string>
     <string name="reader_translation_paddle_model_components_summary">OCR មូលដ្ឋានជាទូទៅត្រូវការម៉ូដែលរកឃើញ និងស្គាល់ រួមទាំងម៉ូដែលចំណាត់ថ្នាក់ទិសដៅជាជម្រើស។ ប្រសិនបើប្រអប់ទាំងនេះត្រូវបានបំពេញ វានឹងជំនួស URL កញ្ចប់តែមួយខាងលើ។</string>
-    <string name="reader_translation_paddle_download_now">ទាញយកម៉ូដែល OCR មូលដ្ឋានឥឡូវនេះ</string>
     <string name="reader_translation_paddle_download_now_summary">ចុចដើម្បីទាញយក និងរៀបចំឯកសារម៉ូដែលដែលត្រូវការសម្រាប់ការរកឃើញ និងស្គាល់អត្ថបទក្នុងមូលដ្ឋាន</string>
     <string name="reader_translation_paddle_download_starting">កំពុងចាប់ផ្តើមទាញយក...</string>
     <string name="reader_translation_paddle_download_progress_percent">កំពុងទាញយក… %1$d%%</string>
@@ -1616,7 +1609,6 @@
     <string name="reader_translation_paddle_download_missing">សូមជ្រើសរើសម៉ូដែល និង URL/កំណែជាមុនសិន</string>
     <string name="reader_translation_paddle_download_success">បានទดาวน์โหลดម៉ូเดែល OCR មូលដ្ឋាន</string>
     <string name="reader_translation_paddle_download_failed_toast">ការទាញយកម៉ូដេែល OCR មولដ្ឋានបានបរាជ័យ</string>
-    <string name="reader_translation_rec_download_now">ទាញយកម៉ូដេែលសម្គាល់ឥឡូវនេះ</string>
     <string name="reader_translation_rec_download_now_summary">ប៉ះដើម្បីទាញយកម៉ូដេែលសម្គាល់ដែលបានជ្រើសរើសសម្រាប់ការបកប្រែ manga ក្រៅបណ្ដាញ</string>
     <string name="reader_translation_rec_download_starting">កំពុងចាប់ផ្តើមទាញយកម៉ូដេែលសម្គាល់...</string>
     <string name="reader_translation_rec_download_progress_percent">កំពុងទាញយក... %1$d%%</string>
@@ -1679,7 +1671,6 @@
     <string name="tts_settings_title">ការកំណត់ TTS</string>
     <string name="tts_settings_summary">កំណត់រចនាសម្ព័ន្ធម៉ាស៊ីន TTS សំឡេង និងប្រភពបណ្ដាញដែលបាននាំចូល</string>
     <string name="tts_section_voice_subtitle">សំឡេង និងអត្ថបទរង (TTS)</string>
-    <string name="tts_enable">បើកប្រព័ន្ធ TTS</string>
     <string name="tts_engine_type">ប្រភេទម៉ាស៊ីន TTS</string>
     <string name="tts_speed">ល្បឿននិយាយ</string>
     <string name="tts_pitch">កម្ពស់សំឡេងនិយាយ</string>
@@ -1756,7 +1747,6 @@
     <string name="reader_translation_api_key">សោ API បកប្រែ</string>
     <string name="reader_translation_api_key_summary">ជាជម្រើស គាំទ្របឋមកថា Authorization និង X-API-Key</string>
     <string name="reader_translation_api_provider_preset">ការកំណត់ជាមុនរបស់ភ្នាក់ងារ LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">បំពេញចំនុចបញ្ចប់ និងម៉ូដែលលំនាំដើមដោយស្វ័យប្រវត្តិសម្រាប់ភ្នាក់ងារដែលឆបគ្នាជាមួយ OpenAI ទូទៅ</string>
     <string name="reader_translation_api_provider_custom">ផ្ទាល់ខ្លួន (ដោយដៃ)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1768,14 +1758,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">ការកំណត់ API បپارចុងដល់ចុង</string>
     <string name="reader_translation_e2e_api_settings_summary">កំណត់រចនាសម្ព័ន្ធចំណុចប្រទាក់ គន្លឹះ ម៉ូដែល និងការដំណើរការស្របគ្នាសម្រាប់ OCR ពហុវិធីសាស្ត្រ + ការបកប្រែ</string>
-    <string name="reader_translation_e2e_api_intro_title">API ចុងដល់ចុង</string>
-    <string name="reader_translation_e2e_api_intro_summary">ដំណើរការការយល់ដឹង OCR និងការបកប្រែក្នុងការស្នើសុំពហុវិធីសាស្ត្រតែមួយ។ ម៉ូដែល OCR មូលដ្ឋាន និងបំពង់បង្ហូរការបកប្រែពីរដំណាក់កាលត្រូវបានរំលង។</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">ការបកប្រែស្របគ្នារបស់ API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">ចំនួនទំព័រដែលអាចបកប្រែក្នុងពេលដំណាលគ្នា។ បង្កើនដោយប្រុងប្រយ័ត្នដើម្បីជៀសវាងការដាក់កម្រិតអត្រា។</string>
     <string name="reader_translation_api_model">ម៉ូដែលបកប្រែអនឡាញ</string>
     <string name="reader_translation_api_model_summary">ឈ្មោះម៉ូដែលសម្រាប់ chat/completions ដែលត្រូវគ្នាជាមួយ OpenAI ឧ. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">ក្បាលផ្ទាល់ខ្លួន (JSON)</string>
@@ -1915,7 +1898,6 @@
     <string name="config_reset_confirm">កំណត់ការកំណត់ឡើងវិញទៅតម្លៃលំនាំដើម? សកម្មភាពនេះមិនអាចមិនធ្វើវិញបានទេ។</string>
     <string name="use_two_pages_landscape">ប្រើប្លង់ទំព័រពីរពេលផ្ដេក (ቤតា)</string>
     <string name="auto_double_foldable">ទំព័រពីរស្វ័យប្រវត្តិលើឧបករណ៍បត់</string>
-    <string name="two_page_scroll_sensitivity">ភាពងាយរំកិលទំព័រពីរ</string>
     <string name="default_webtoon_zoom_out">ពង្រីកចេញ Webtoon ដើម</string>
     <string name="webtoon_volume_key_scroll_distance">ចម្ងាយរំកិលគ្រាប់ចុចសំឡេង</string>
     <string name="webtoon_volume_key_scroll_distance_summary">ភាគរយនៃអេក្រង់ដែលត្រូវរំកិលពេលចុចគ្រាប់ចុចសំឡេងម្ដងៗក្នុងរបៀប Webtoon</string>
@@ -2212,12 +2194,7 @@
     <string name="backup_tg_check">ពិនិត្យមើល API ដំណើរការ</string>
     <string name="backup_tg_echo">សារសាកល្បង</string>
     <string name="backup_tg_id_not_set">អត់មាន Chat ID</string>
-    <string name="telegram_chat_id">លេខសម្គាល់ការជជែក Telegram</string>
-    <string name="open_telegram_bot">បើក μποត Telegram</string>
-    <string name="send_backups_telegram">ផ្ញើបម្រុងទុកក្នុង Telegram</string>
     <string name="test_connection">សាកល្បងការតភ្ជាប់</string>
-    <string name="telegram_chat_id_summary">បញ្ចូលលេខសម្គាល់ការជជែកដែលត្រូវផ្ញើការបម្រុងទុក</string>
-    <string name="open_telegram_bot_summary">ចុចដើម្បីបើកការជជែកជាមួយ Kototoro Backup Bot</string>
     <string name="clear_database">សម្អាតមូលដ្ឋានទិន្នន័យ</string>
     <string name="clear_database_summary">លុបព័ត៌មានអំពី manga ដែលមិនត្រូវបានប្រើ</string>
     <string name="enable_all_sources">បើកប្រភពមាតិកាទាំងអស់</string>
@@ -2338,7 +2315,6 @@
     <string name="manga_restricted_description">מאנג៉א นี้ไม่สามารถอ่านได้ในแหล่งนี้ ลองค้นหาในแหล่งอื่นหรือเปิดในเบราว์เซอร์เพื่อดูข้อมูลเพิ่มเติม</string>
     <string name="no_chapters_in_manga">מאנג៉א นี้ไม่มีบทใดๆ</string>
     <string name="chapters_load_failed">ไม่สามารถโหลดรายการบทได้</string>
-    <string name="telegram_integration">ការរួមបញ្ចូល Telegram</string>
     <string name="webdav_integration">បម្រុងទុក WebDAV</string>
     <string name="sync_webdav_enable">បើកការបម្រុងទុក WebDAV</string>
     <string name="sync_webdav_enable_summary">ផ្ទុកឡើង និងស្តារកញ្ចប់បម្រុងទុកពេញលេញដោយដៃ ឬក្នុងអំឡុងពេលកិច្ចការបម្រុងទុកប្រចាំថ្ងៃ។</string>
@@ -2375,7 +2351,6 @@
     <string name="sync_freq_12h">រៀងរាល់ ១២ ម៉ោង</string>
     <string name="sync_freq_daily">ប្រចាំថ្ងៃ</string>
     <string name="sync_freq_weekly">ប្រចាំសប្តាហ៍</string>
-    <string name="send_backups_webdav">ផ្ទុកការបម្រុងទុកឡើងទៅ WebDAV</string>
     <string name="webdav_server_url">URL ម៉ាស៊ីនបម្រើ WebDAV</string>
     <string name="webdav_username">ឈ្មោះអ្នកប្រើ WebDAV</string>
     <string name="webdav_password">ពាក្យសម្ងាត់ WebDAV</string>
@@ -2613,9 +2588,7 @@
     <string name="native_sources">ប្រភពដើម</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon</string>
     <string name="mihon_extensions_summary">គ្រប់គ្រងប្រភពផ្នែកបន្ថែម Mihon</string>
-    <string name="aniyomi_extensions">Aniyomi</string>
     <string name="aniyomi_extensions_summary">គ្រប់គ្រងប្រភពផ្នែកបន្ថែម Aniyomi</string>
     <string name="extensions">ផ្នែកបន្ថែម APK</string>
     <string name="extension_management">ការគ្រប់គ្រងផ្នែកបន្ថែម</string>
@@ -2653,7 +2626,6 @@
     <string name="update_all_packages">អាប់ដេតទាំងអស់</string>
     <string name="cancel_update_all_packages">បោះបង់អាប់ដេត</string>
     <string name="import_local_jar">នាំចូល JAR ក្នុងស្រុក</string>
-    <string name="local_apk_hot_reload">ផ្ទុក APK ក្នុងស្រុកឡើងវិញភ្លាមៗ</string>
     <string name="extension_install_mode_system">របៀបដំឡើង៖ ប្រព័ន្ធ</string>
     <string name="extension_install_mode_local_apk">របៀបដំឡើង៖ APK ក្នុងស្រុក</string>
     <string name="sideload_extension">ផ្ទុកចូល</string>
@@ -2858,7 +2830,6 @@
     <string name="welcome_plugins_disclaimer">ឃ្លាំងផ្នែកបន្លែមទាំងនេះត្រូវបានថែទាំដោយសហគមន៍អនឡាញឯករាជ្យ។ អ្នកអភិវឌ្ឍន៍ Kototoro គ្មានទំនាក់ទំនង ការគ្រប់គ្រង ឬការផ្សារភ្ជាប់ជាមួយឃ្លាំងភាគីទីបីទាំងនេះទេ។ ខ្ញុំទទួលស្គាល់ថាខ្ញុំកំពុងកំណត់រចនាសម្ព័ន្ធប្រភពទាំងនេះដោយប្រឈមមុខនឹងហានិភ័យផ្ទាល់ខ្លួន។</string>
     <string name="welcome_plugins_start_btn">កំណត់រចនាសម្ព័ន្ធឃ្លាំង</string>
     <string name="welcome_plugins_configured">បានកំណត់រចនាសម្ព័ន្ធ %1$d ប្រភព/ប្រភេទឃ្លាំងថ្មី៖ %2$s។ កញ្ចប់មិនទាន់ត្រូវបានទាញយកនៅឡើយទេ — សូមដំឡើងកញ្ចប់ដែលត្រូវគ្នានៅជំហានបន្ទាប់។</string>
-    <string name="welcome_plugins_configured_none">មិនអាចកំណត់រចនាសម្ព័ន្ធប្រភព ឬឃ្លាំងទេ។ សូមពិនិត្យមើលបណ្តាញរបស់អ្នក ឬជ្រើសរើសឃ្លាំងផ្សេងហើយព្យាយាមម្តងទៀត។</string>
     <string name="welcome_repos_configured_title">បានកំណត់រចនាសម្ព័ន្ធឃ្លាំង</string>
     <string name="welcome_repos_configured_message">បានកំណត់រចនាសម្ព័ន្ធ %1$d ប្រភេទឃ្លាំង៖ %2$s。\n\nបន្ទាប់មក ជ្រើសរើសប្រភេទប្រភពដែលត្រូវដំឡើងជាបាច់៖ កញ្ចប់ JAR / APK / Cloudstream ត្រូវបានទាញយក និងដំឡើង ហើយប្រភព Legado / TVBox / LNReader ត្រូវបាននាំចូលដោយស្វ័យប្រវត្តិ。\n\nអ្នកក៏អាចរំលងការដំឡើង ហើយធ្វើអ្វីៗគ្រប់យ៉ាងនៅពេលក្រោយក្នុង ការគ្រប់គ្រងផ្នែកបន្ថែម។</string>
     <string name="welcome_repos_configured_next">បន្ទាប់</string>
@@ -2921,8 +2892,6 @@
     <string name="welcome_repos_selected_count">เลือกแล้ว %1$d / %2$d</string>
     <string name="welcome_mirror_summary">ใช้กับที่เก็บ GitHub และลิงก์ดาวน์โหลด</string>
     <string name="welcome_status_reading_repos">กำลังกำหนดค่าที่เก็บข้อมูล…</string>
-    <string name="welcome_repo_fetch_failed">ดึงข้อมูลล้มเหลว</string>
-    <string name="welcome_config_cancelled">ยกเลิกการกำหนดค่าที่เก็บข้อมูลแล้ว</string>
     <string name="welcome_languages_summary_more">%1$s และอื่นๆ อีก %2$d</string>
     <string name="welcome_languages_edit">เลือกภาษา</string>
     <string name="welcome_languages_dialog_title">เลือกภาษา</string>
@@ -3050,7 +3019,6 @@
     <string name="reader_translation_ocr_detector_models_title">ម៉ូដែលរកឃើញអត្ថបទ</string>
     <string name="reader_translation_ocr_recognizer_models_title">ម៉ូដែលស្គាល់អត្ថបទ</string>
     <string name="reader_translation_ocr_recognizer_model_selection">ម៉ូដែលស្គាល់អត្ថបទ</string>
-    <string name="reader_translation_ocr_pipeline_strategy">យុទ្ធសាស្ត្រដំណើរការ OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">អត្ថបទទំព័រមុនគេ</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">ឧបករណ៍រកឃើញពពុះមុនគេ</string>
     <string name="reader_translation_ocr_pipeline_hybrid">កូនកាត់</string>
@@ -3494,7 +3462,6 @@
     <string name="reader_settings_group_controls">ការបញ្ជា</string>
     <string name="reader_settings_group_display">ការបង្ហាញ និងព័ត៌មាន</string>
     <string name="reader_settings_group_performance">ដំណើរការ និងបណ្តាញ</string>
-    <string name="periodical_backup_group_schedule">កាលវិភាគបម្រรองទុក</string>
     <string name="network_group_proxy_mirrors">ប្រុកស៊ី និងមីរ័រ</string>
     <string name="network_group_security">សុវត្ថិភាព និងការត្រង</string>
     <string name="settings_section_reading_interface">ការអាន និងចំណុចប្រទាក់</string>
@@ -4153,7 +4120,6 @@
     <string name="remote_translation_consent_data_label">ទិន្នន័យដែលបានផ្ញើ</string>
     <string name="remote_translation_consent_data_ocr_text">អត្ថបទ OCR ដែលបានស្គាល់ និងពាក្យបច្ចេកទេសរបស់ស៊េរីនីមួយៗ</string>
     <string name="remote_translation_consent_data_novel_text">កថាខណ្ឌអត្ថបទជំពូក និងពាក្យបច្ចេកទេសរបស់ស៊េរីនីមួយៗ</string>
-    <string name="remote_translation_consent_data_e2e_image">រូបភាពទំព័រពេញ និងពាក្យបច្ចេកទេសរបស់ស៊េរីនីមួយៗ</string>
     <string name="remote_translation_consent_remember_note">ជម្រើសរបស់អ្នកត្រូវបានចងចាំសម្រាប់អ្នកផ្តល់សេវា និងម៉ាស៊ីននេះ។ ការប្តូរទៅអ្នកផ្តល់សេវា ឬម៉ាស៊ីនផ្សេងនឹងសួរឡើងវិញ។</string>
     <string name="remote_translation_consent_confirm">បន្ត និងផ្ញើ</string>
     <string name="reader_options_scope_note">ការផ្លាស់ប្តូរមានប្រសិទ្ធភាពភ្លាមៗ។ របៀបអាន និងលំដាប់ជំពូកត្រូវបានចងចាំតាមស្នាដៃ; ជម្រើសផ្សេងទៀតត្រូវបានរក្សាទុកជាលំនាំដើមរបស់អ្នក ហើយតម្រងពណ៌ក៏អាចរក្សាទុកសម្រាប់ស្នាដៃនេះបានដែរ។</string>

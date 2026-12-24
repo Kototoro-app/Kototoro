@@ -50,7 +50,6 @@ import org.skepsun.kototoro.core.prefs.ReaderControl
 import org.skepsun.kototoro.core.prefs.ReaderInfoBarLayout
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.prefs.observeAsStateFlow
@@ -577,13 +576,10 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun hasTranslationEngineConfigured(): Boolean {
-        return when (settings.readerTranslationPipelineMode) {
-            ReaderTranslationPipelineMode.END_TO_END_API -> settings.readerE2eApiEndpoint.isNotBlank()
-            ReaderTranslationPipelineMode.TWO_STAGE -> when (settings.readerTranslationMode) {
-                ReaderTranslationMode.API_ONLY -> settings.readerTranslationApiEndpoint.isNotBlank()
-                ReaderTranslationMode.LOCAL_ONLY,
-                ReaderTranslationMode.LOCAL_FIRST -> true
-            }
+        return when (settings.readerTranslationMode) {
+            ReaderTranslationMode.API_ONLY -> settings.readerTranslationApiEndpoint.isNotBlank()
+            ReaderTranslationMode.LOCAL_ONLY,
+            ReaderTranslationMode.LOCAL_FIRST -> true
         }
     }
 

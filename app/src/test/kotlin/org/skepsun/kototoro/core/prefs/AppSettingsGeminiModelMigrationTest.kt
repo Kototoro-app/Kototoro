@@ -48,25 +48,26 @@ class AppSettingsGeminiModelMigrationTest {
     }
 
     @Test
-    fun `retired models saved for Google are replaced`() {
+    fun `a retired model saved for Google is replaced`() {
         stored[AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET] = "GEMINI"
         stored[AppSettings.KEY_READER_TRANSLATION_API_MODEL] = "gemini-2.0-flash-lite"
-        stored[AppSettings.KEY_READER_E2E_API_ENDPOINT] = google
-        stored[AppSettings.KEY_READER_E2E_API_MODEL] = "gemini-2.0-flash"
 
-        val settings = AppSettings(context)
-
-        settings.readerTranslationApiModel shouldBe "gemini-3.1-flash-lite"
-        settings.readerE2eApiModel shouldBe "gemini-3.6-flash"
-        settings.readerE2eApiEndpoint shouldBe google
+        AppSettings(context).readerTranslationApiModel shouldBe "gemini-3.1-flash-lite"
     }
 
     @Test
-    fun `other models and other hosts are kept`() {
+    fun `a retired model on Google's address is replaced without the preset`() {
+        stored[AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET] = "CUSTOM"
+        stored[AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT] = google
+        stored[AppSettings.KEY_READER_TRANSLATION_API_MODEL] = "gemini-2.0-flash"
+
+        AppSettings(context).readerTranslationApiModel shouldBe "gemini-3.6-flash"
+    }
+
+    @Test
+    fun `a model that is still served is kept`() {
         stored[AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET] = "GEMINI"
         stored[AppSettings.KEY_READER_TRANSLATION_API_MODEL] = "gemini-2.5-flash"
-        stored[AppSettings.KEY_READER_E2E_API_ENDPOINT] = "https://proxy.example/v1"
-        stored[AppSettings.KEY_READER_E2E_API_MODEL] = "gemini-2.0-flash"
         val before = stored.toMap()
 
         AppSettings(context)
@@ -75,8 +76,14 @@ class AppSettingsGeminiModelMigrationTest {
     }
 
     @Test
-    fun `an unset end-to-end model uses the current default`() {
-        AppSettings(context).readerE2eApiModel shouldBe "gemini-3.6-flash"
-        stored shouldBe emptyMap()
+    fun `a retired name on another host is kept`() {
+        stored[AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET] = "CUSTOM"
+        stored[AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT] = "https://proxy.example/v1"
+        stored[AppSettings.KEY_READER_TRANSLATION_API_MODEL] = "gemini-2.0-flash"
+        val before = stored.toMap()
+
+        AppSettings(context)
+
+        stored shouldBe before
     }
 }

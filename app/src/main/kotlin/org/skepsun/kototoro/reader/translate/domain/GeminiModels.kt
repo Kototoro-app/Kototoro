@@ -20,21 +20,11 @@ internal object GeminiModels {
         "gemini-2.0-flash-lite-001" to FLASH_LITE_REPLACEMENT,
     )
 
-    private val modelInPath = Regex("(?<=/models/)[^/:?]+")
-
     /** Other hosts may still serve the old names, so only Google's own endpoint is matched. */
     fun isOfficialEndpoint(endpoint: String): Boolean =
         endpoint.trim().toHttpUrlOrNull()?.host == OFFICIAL_HOST
 
     fun replacementFor(model: String): String? = retiredModels[model.trim().removePrefix("models/")]
-
-    /** Replaces a retired model named in a native `models/<name>:generateContent` address. */
-    fun replaceRetiredModelInEndpoint(endpoint: String): String =
-        if (isOfficialEndpoint(endpoint)) {
-            modelInPath.replace(endpoint) { replacementFor(it.value) ?: it.value }
-        } else {
-            endpoint
-        }
 
     /** Gemini 3 thinks at a medium level by default, which slows translation and uses up the output limit. */
     fun isThinkingModel(endpoint: String, model: String): Boolean =

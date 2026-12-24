@@ -467,11 +467,7 @@
     <string name="reader_zoom_buttons">ズームボタンを表示</string>
     <string name="zoom_out">ズームアウト</string>
     <string name="retry">リトライ</string>
-    <string name="open_telegram_bot">Telegramボットを開く</string>
-    <string name="send_backups_telegram">Telegramにバックアップを送信</string>
     <string name="test_connection">テスト接続</string>
-    <string name="telegram_chat_id_summary">バックアップを送信するチャットIDを入力してください</string>
-    <string name="open_telegram_bot_summary">タップしてKototoroバックアップボットを開く</string>
     <string name="clear_database">データベース消去</string>
     <string name="clear_database_summary">使われていないマンガの情報を削除する</string>
     <string name="enable_all_sources">すべての漫画ソースを有効にする</string>
@@ -509,10 +505,7 @@
     <string name="content_type_hentai">ヘンタイ</string>
     <string name="content_type_comics">コミック</string>
     <string name="content_type_other">その他</string>
-    <string name="sources_catalog">ソースカタログ</string>
     <string name="source_enabled">ソースの有効化</string>
-    <string name="no_manga_sources_catalog_text">このセクションには利用可能なソースがありません。あるいは、すでにすべて追加済みである可能性があります。\n続報をお待ちください</string>
-    <string name="no_manga_sources_found">お探しの漫画が見つかりませんでした</string>
     <string name="catalog">カタログ</string>
     <string name="disable_nsfw_summary">NSFWを無効化し、可能であれば成人向け漫画をリストから非表示にする</string>
     <string name="state_paused">ポーズ</string>
@@ -682,7 +675,6 @@
     <string name="available_pattern">%1$sが有効</string>
     <string name="no_chapters_in_manga">この漫画には利用可能なチャプターが含まれていません</string>
     <string name="chapters_load_failed">チャプターリストの読み込みに失敗</string>
-    <string name="telegram_integration">Telegramで連携</string>
     <string name="test_parser">漫画のソースをテストする</string>
     <string name="rename">リネーム</string>
     <string name="save_filter">フィルターを保存</string>
@@ -795,7 +787,6 @@
     <string name="last_read">最近の投稿</string>
     <string name="reader_actions">リーダーの動作</string>
     <string name="none">なし</string>
-    <string name="two_page_scroll_sensitivity">2ページスクロール感度</string>
     <string name="ask_for_dest_dir_every_time">毎回、目的のディレクトリを指定してください</string>
     <string name="default_page_save_dir">デフォルトページ保存ディレクトリ</string>
     <string name="location">アクセス</string>
@@ -909,7 +900,6 @@
     <string name="aniyomi_available_extensions">Aniyomi 利用可能な拡張機能</string>
     <string name="aniyomi_extension_count">%d 個の拡張機能が読み込まれました</string>
     <string name="aniyomi_extension_repositories">Aniyomi リポジトリ</string>
-    <string name="aniyomi_extensions">Aniyomi 拡張機能</string>
     <string name="aniyomi_extensions_summary">Aniyomi 拡張機能ソースを管理</string>
     <string name="aniyomi_source_count">%d 個のソースが利用可能</string>
     <string name="aniyomi_sources">Aniyomi</string>
@@ -1402,7 +1392,6 @@
     <string name="loading_circle_style_thin_straight">細字ストレート</string>
     <string name="loading_circle_style_thin_wavy">細字ウェーブ</string>
     <string name="loading_mihon_extensions">Mihon拡張機能を読み込み中…</string>
-    <string name="local_apk_hot_reload">ローカルAPKホットリロード</string>
     <string name="local_content_deleted_pattern">%1$sを消去: %2$s、%3$sを解放</string>
     <string name="local_file">ローカルファイル</string>
     <string name="local_manga_storage">ローカル漫画</string>
@@ -1444,7 +1433,6 @@
     <string name="mihon_extension_count">%d個の拡張機能が読み込まれました</string>
     <string name="mihon_extension_error">拡張機能の読み込みに失敗しました: %s</string>
     <string name="mihon_extension_repositories">Mihonリポジトリ</string>
-    <string name="mihon_extensions">Mihon拡張機能</string>
     <string name="mihon_extensions_summary">Mihon拡張機能ソースを管理</string>
     <string name="mihon_source_count">%d個のソースが利用可能</string>
     <string name="mihon_sources">Mihon</string>
@@ -1700,7 +1688,6 @@
     <string name="reader_translation_api_provider_openai">OpenAI：/v1 chat（gpt-4o-mini）</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter OpenAI互換（openai/gpt-4o-mini）</string>
     <string name="reader_translation_api_provider_preset">LLMプロバイダープリセット</string>
-    <string name="reader_translation_api_provider_preset_summary">一般的なOpenAI互換プロバイダーのエンドポイントとデフォルトモデルを自動入力</string>
     <string name="reader_translation_api_provider_zhipu">Zhipu AI：GLM-4 / GLM-5</string>
     <string name="reader_translation_bubble_detector_enabled">OCR後処理として吹き出し検出を使用</string>
     <string name="reader_translation_bubble_detector_enabled_summary">ページOCR後にオプションの検出器を実行し、テキストブロックを吹き出しに割り当てて翻訳・レンダリングを支援します。これは主要なOCRエントリポイントではありません。</string>
@@ -1719,14 +1706,7 @@
     <string name="reader_translation_debug_logs">翻訳デバッグログ</string>
     <string name="reader_translation_debug_logs_summary">簡潔なOCR/翻訳ログをLogcatに出力</string>
     <string name="reader_translation_det_download_success">検出モデルをダウンロードしました</string>
-    <string name="reader_translation_e2e_api_concurrency">API並列翻訳同時実行数</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">同時に翻訳できるページ数。レート制限を避けるため、慎重に増やしてください。</string>
-    <string name="reader_translation_e2e_api_intro_summary">OCR認識と翻訳を1つのマルチモーダルリクエストで実行します。ローカルOCRモデルと2段階翻訳パイプラインはバイパスされます。</string>
-    <string name="reader_translation_e2e_api_intro_title">エンドツーエンドAPI</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
     <string name="reader_translation_e2e_api_settings_summary">マルチモーダルOCR＋翻訳のエンドポイント、キー、モデル、同時実行数を設定</string>
-    <string name="reader_translation_e2e_api_settings_title">エンドツーエンドAPI設定</string>
     <string name="reader_translation_enabled">ページの自動翻訳</string>
     <string name="reader_translation_enabled_summary">デバイス上のOCRと翻訳を使用し、必要に応じてAPIにフォールバック</string>
     <string name="reader_translation_languages_swapped">言語が入れ替わりました: %1$s → %2$s</string>
@@ -1773,7 +1753,6 @@
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">吹き出し検出を優先</string>
     <string name="reader_translation_ocr_pipeline_hybrid">ハイブリッド</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">ページテキストを優先</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCRパイプライン戦略</string>
     <string name="reader_translation_ocr_rec_model_auto">自動（作品の言語で選択）</string>
     <string name="reader_translation_ocr_rec_model_auto_summary">作品の翻訳言語を優先し、次に原文言語を使用：韓国語は PP-OCRv5 Korean、タイ語は PP-OCRv5 Thai、ラテン文字言語は PP-OCRv5 Latin、その他は多言語 PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_recognizer_model_selection">テキスト認識モデル</string>
@@ -1799,7 +1778,6 @@
     <string name="reader_translation_paddle_download_failed">ダウンロード失敗: %1$s</string>
     <string name="reader_translation_paddle_download_failed_toast">ローカルOCRモデルのダウンロードに失敗しました</string>
     <string name="reader_translation_paddle_download_missing">先にモデルとURL/バージョンを選択してください</string>
-    <string name="reader_translation_paddle_download_now">今すぐローカルOCRモデルをダウンロード</string>
     <string name="reader_translation_paddle_download_now_summary">タップして、ローカルでのテキスト検出・認識に必要なモデルファイルをダウンロード・準備します</string>
     <string name="reader_translation_paddle_download_progress_bytes">ダウンロード中… %1$d KB</string>
     <string name="reader_translation_paddle_download_progress_percent">ダウンロード中… %1$d%%</string>
@@ -1817,7 +1795,6 @@
     <string name="reader_translation_paddle_model_version">ローカルOCRモデルのバージョン</string>
     <string name="reader_translation_paddle_model_version_default">v4_mobile</string>
     <string name="reader_translation_paddle_model_version_summary">ローカルキャッシュに使用するバージョンタグ。例: ppocrv4-20260306</string>
-    <string name="reader_translation_paddle_ocr_only">OCRモデルのみ表示</string>
     <string name="reader_translation_paddle_ocr_only_summary">公式リストをOCR特化モデルのみにフィルタリング（推奨）</string>
     <string name="reader_translation_paddle_official_model_id">公式認識モデルリスト</string>
     <string name="reader_translation_paddle_official_model_id_summary">公式モデルリストから選択して、ダウンロードURLとバージョンを自動入力します</string>
@@ -1843,7 +1820,6 @@
     <string name="reader_translation_rec_download_failed">ダウンロード失敗: %1$s</string>
     <string name="reader_translation_rec_download_failed_toast">認識モデルのダウンロードに失敗しました</string>
     <string name="reader_translation_rec_download_missing">先にモデルURLを入力してください</string>
-    <string name="reader_translation_rec_download_now">今すぐ認識モデルをダウンロード</string>
     <string name="reader_translation_rec_download_now_summary">タップして、選択した認識モデルをダウンロードし、オフラインでの漫画翻訳に使用します</string>
     <string name="reader_translation_rec_download_progress_bytes">ダウンロード中… %1$d KB</string>
     <string name="reader_translation_rec_download_progress_percent">ダウンロード中… %1$d%%</string>
@@ -2019,7 +1995,6 @@
     <string name="select_file_or_enter_url">ファイルを選択するか、ソースURLを入力してください</string>
     <string name="selected_content_languages">選択したコンテンツの言語</string>
     <string name="selected_count">%d件選択済み</string>
-    <string name="send_backups_webdav">バックアップをWebDAVにアップロード</string>
     <string name="setup_wizard">セットアップウィザード</string>
     <string name="setup_wizard_summary">コンテンツの言語と種類を選択します。これにより、有効なソースのリストがリセットされます。</string>
     <string name="share_sources">ソースを共有</string>
@@ -2140,7 +2115,6 @@
     <string name="tablet_ui_mode_relaxed">緩やか（ワイドポートレートも対象）</string>
     <string name="tablet_ui_mode_strict">厳格（オリジナルKotatsu）</string>
     <string name="tags">タグ</string>
-    <string name="telegram_chat_id">TelegramチャットID</string>
     <string name="telegram_group">Telegramグループ</string>
     <string name="test">テスト</string>
     <string name="test_failed">テスト失敗：%s</string>
@@ -2177,7 +2151,6 @@
     <string name="tts_audio_cache">TTS音声キャッシュ</string>
     <string name="tts_audio_cache_limit">TTS音声キャッシュ上限</string>
     <string name="tts_clipboard_empty">クリップボードが空です</string>
-    <string name="tts_enable">TTSシステムを有効化</string>
     <string name="tts_engine_legado">LegadoネットワークTTS</string>
     <string name="tts_engine_system">システムTTS（ネイティブ）</string>
     <string name="tts_engine_type">TTSエンジンタイプ</string>
@@ -2389,7 +2362,6 @@
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next（Vulkan）</string>
     <string name="video_renderer_mediacodec_embed">MediaCodec埋め込み</string>
-    <string name="video_renderer_mode">ビデオレンダラー</string>
     <string name="video_rewind_time">%1$s秒巻き戻し</string>
     <string name="video_save_location">ビデオダウンロードフォルダ</string>
     <string name="video_screen_lock">ロック</string>
@@ -2465,7 +2437,6 @@
     <string name="webdav_upload_now">今すぐバックアップをアップロード</string>
     <string name="webdav_upload_success">WebDAVにバックアップをアップロードしました</string>
     <string name="webdav_username">WebDAVユーザー名</string>
-    <string name="welcome_jar_install_failed">Kototoro：パーサーネットワークの読み込みに失敗しました（%1$s）。もう一度お試しいただくか、設定でプロキシミラーを切り替えてください。</string>
     <string name="welcome_jar_install_success">Kototoro：クラウドネットワークから最新のパーサーエンジン%1$d個の取得とマウントに成功しました！</string>
     <string name="welcome_jar_install_up_to_date">Kototoro：クラウド検証完了、ローカルパーサーは最新です！（合計%1$d個のソースを読み込みました）</string>
     <string name="welcome_plugins_disclaimer">これらの拡張リポジトリは独立したオンラインコミュニティによって管理されています。Kototoro開発者はこれらのサードパーティリポジトリと一切の関係、管理、関連性を持ちません。これらのソースは自己責任で設定することを了承します。</string>
@@ -3238,7 +3209,6 @@
     <string name="welcome_sources_kinds_title">ソースの種類</string>
     <string name="welcome_plugins_repo_uma">UMA (Tsuki Parsers)</string>
     <string name="welcome_plugins_configured">%1$d件の新しいソース/リポジトリタイプを設定しました: %2$s。パッケージはまだダウンロードされていません。次の手順で一致するものをインストールしてください。</string>
-    <string name="welcome_plugins_configured_none">設定できるソースまたはリポジトリがありません。ネットワークを確認するか、別のリポジトリを選択してやり直してください。</string>
     <string name="welcome_repos_configured_title">設定済みリポジトリ</string>
     <string name="welcome_repos_configured_message">%1$d件のリポジトリタイプを設定しました: %2$s。\n\n次に、一括インストールするソースの種類を選択します。JAR / APK / Cloudstreamパッケージがダウンロードおよびインストールされ、Legado / TVBox / LNReaderソースが自動的にインポートされます。\n\nインストールをスキップし、後から拡張機能管理ですべて行うこともできます。</string>
     <string name="welcome_repos_configured_next">次へ</string>
@@ -3301,8 +3271,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d 選択中</string>
     <string name="welcome_mirror_summary">GitHubリポジトリとダウンロードリンクに適用されます。</string>
     <string name="welcome_status_reading_repos">リポジトリを設定中…</string>
-    <string name="welcome_repo_fetch_failed">取得に失敗しました</string>
-    <string name="welcome_config_cancelled">リポジトリの設定がキャンセルされました</string>
     <string name="welcome_languages_summary_more">他 %2$d 件（%1$sなど）</string>
     <string name="welcome_languages_edit">言語を選択</string>
     <string name="welcome_languages_dialog_title">言語を選択</string>
@@ -3543,7 +3511,6 @@
     <string name="reader_settings_group_controls">操作</string>
     <string name="reader_settings_group_display">表示と情報</string>
     <string name="reader_settings_group_performance">パフォーマンスとネットワーク</string>
-    <string name="periodical_backup_group_schedule">バックアップスケジュール</string>
     <string name="network_group_proxy_mirrors">プロキシとミラー</string>
     <string name="network_group_security">セキュリティとフィルタリング</string>
     <string name="settings_section_reading_interface">リーダー &amp; インターフェース</string>
@@ -4391,7 +4358,6 @@
     <string name="reader_translation_edit_bubble">認識した吹き出しのテキストを編集</string>
     <string name="reader_translation_retranslate_bubble">吹き出しを再翻訳</string>
     <string name="remote_translation_consent_confirm">続行して送信</string>
-    <string name="remote_translation_consent_data_e2e_image">ページ全体の画像とシリーズごとの用語</string>
     <string name="remote_translation_consent_data_label">送信するデータ</string>
     <string name="remote_translation_consent_data_novel_text">話の本文の段落とシリーズごとの用語</string>
     <string name="remote_translation_consent_data_ocr_text">認識した OCR テキストとシリーズごとの用語</string>

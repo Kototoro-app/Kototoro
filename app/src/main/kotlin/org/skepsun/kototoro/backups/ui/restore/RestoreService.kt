@@ -151,7 +151,6 @@ class RestoreService : BaseBackupRestoreService() {
 
     private fun disableWebDavSync() {
         settings.isBackupWebDavUploadEnabled = false
-        settings.isBackupWebDavAutoSyncEnabled = false
         settings.isBackupWebDavAutoRestoreEnabled = false
     }
 

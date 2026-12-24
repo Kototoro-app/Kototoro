@@ -503,10 +503,7 @@
     <string name="content_type_comics">Komik</string>
     <string name="content_type_hentai">matang</string>
     <string name="content_type_other">Yang lain</string>
-    <string name="sources_catalog">Sumber Katalog</string>
     <string name="source_enabled">Sumber didayakan</string>
-    <string name="no_manga_sources_catalog_text">Tidak ada sumber yang terdapat di bahagian ini, atau semuanya mungkin telah ditambah.\nTinggal</string>
-    <string name="no_manga_sources_found">Tiada sumber manga yang ada yang dijumpai oleh pertanyaan anda</string>
     <string name="catalog">Katalog</string>
     <string name="manage_sources">Menguruskan sumber</string>
     <string name="manual">Manual</string>
@@ -766,12 +763,7 @@
     <string name="backup_tg_check">Periksa sama ada API berfungsi</string>
     <string name="backup_tg_echo">Mesej ujian</string>
     <string name="backup_tg_id_not_set">ID sembang tidak ditetapkan</string>
-    <string name="telegram_chat_id">ID sembang telegram</string>
-    <string name="open_telegram_bot">Buka bot Telegram</string>
-    <string name="send_backups_telegram">Hantar sandaran di Telegram</string>
     <string name="test_connection">Sambungan ujian</string>
-    <string name="telegram_chat_id_summary">Masukkan ID sembang di mana sandaran harus dihantar</string>
-    <string name="open_telegram_bot_summary">Tekan untuk membuka sembang dengan bot sandaran Kototoro</string>
     <string name="clear_database">Pangkalan data yang jelas</string>
     <string name="clear_database_summary">Padamkan maklumat mengenai manga yang tidak digunakan</string>
     <string name="enable_all_sources">Dayakan semua sumber manga</string>
@@ -858,7 +850,6 @@
     <string name="manga_restricted_description">Manga ini tidak tersedia untuk dibaca dalam sumber ini. Cuba cari di sumber lain atau membukanya dalam penyemak imbas untuk maklumat lanjut</string>
     <string name="no_chapters_in_manga">Manga ini tidak mengandungi sebarang bab</string>
     <string name="chapters_load_failed">Gagal memuatkan senarai bab</string>
-    <string name="telegram_integration">Telegram integrasi</string>
     <string name="test_parser">Ujian manga sumber</string>
     <string name="quick_access">Akses pantas</string>
     <string name="home">Utama</string>
@@ -1133,7 +1124,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings &gt; Content sources &gt; Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: Berjaya mengambil dan melekap %1$d enjin penganalisis terkini daripada rangkaian awan!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Pengesahan awan selesai, penganalisis tempatan adalah terkini! (Memuatkan %1$d sumber kesemuanya)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Pemuatan rangkaian penganalisis gagal (%1$s), sila cuba lagi atau pergi ke tetapan untuk menukar cermin proksi</string>
     <string name="home_placeholder_title">Papan pemuka bacaan</string>
     <string name="home_placeholder_subtitle">Lihat bacaan terkini, kemas kini, pustaka, penyegerakan, dan sumber anda di satu tempat.</string>
     <string name="home_hero_local_subtitle">Sambung dari tempat anda berhenti, atau lompat kembali kepada apa yang anda buka baru-baru ini.</string>
@@ -1794,7 +1784,6 @@
     <string name="video_decoder_hardware_only">Perkakasan sahaja</string>
     <string name="video_decoder_hardware_preferred">Utamakan perkakasan (disyorkan)</string>
     <string name="video_decoder_software_preferred">Utamakan perisian</string>
-    <string name="video_renderer_mode">Papar semula video</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1921,7 +1910,6 @@
     <string name="reader_translation_ocr_engine_paddle">OCR model tempatan</string>
     <string name="reader_translation_paddle_model_path">Direktori model OCR tempatan</string>
     <string name="reader_translation_paddle_model_path_summary">Gunakan ini apabila fail model sudah wujud secara tempatan, contohnya /sdcard/... atau laluan asset seperti models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Hanya tunjukkan model OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Tapis senarai rasmi kepada model tumpuan OCR sahaja (disyorkan)</string>
     <string name="reader_translation_paddle_official_model_id">Senarai model pengecaman rasmi</string>
     <string name="reader_translation_paddle_official_model_id_summary">Pilih daripada senarai model rasmi untuk isi automatik URL muat turun dan versi</string>
@@ -1943,7 +1931,6 @@
     <string name="reader_translation_paddle_cls_model_version">Versi model pengelasan orientasi</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 model pengelasan orientasi</string>
     <string name="reader_translation_paddle_model_components_summary">OCR tempatan biasanya memerlukan model pengesanan dan pengecaman, berserta pengelasan orientasi pilihan. Jika medan ini diisi, ia akan mengabaikan URL pakej tunggal di atas.</string>
-    <string name="reader_translation_paddle_download_now">Muat turun model OCR tempatan sekarang</string>
     <string name="reader_translation_paddle_download_now_summary">Ketik untuk muat turun dan sediakan fail model yang diperlukan untuk pengesanan dan pengecaman teks tempatan</string>
     <string name="reader_translation_paddle_download_starting">Memulakan muat turun…</string>
     <string name="reader_translation_paddle_download_progress_percent">Memuat turun… %1$d%%</string>
@@ -1953,7 +1940,6 @@
     <string name="reader_translation_paddle_download_missing">Sila pilih model dan URL/versi dahulu</string>
     <string name="reader_translation_paddle_download_success">Model OCR tempatan dimuat turun</string>
     <string name="reader_translation_paddle_download_failed_toast">Muat turun model OCR tempatan gagal</string>
-    <string name="reader_translation_rec_download_now">Muat turun model pengecaman sekarang</string>
     <string name="reader_translation_rec_download_now_summary">Ketik untuk memuat turun model pengecaman terpilih untuk terjemahan manga luar talian</string>
     <string name="reader_translation_rec_download_starting">Memulakan muat turun model pengecaman…</string>
     <string name="reader_translation_rec_download_progress_percent">Memuat turun… %1$d%%</string>
@@ -2017,7 +2003,6 @@
     <string name="tts_settings_title">Tetapan TTS</string>
     <string name="tts_settings_summary">Konfigurasikan enjin TTS, suara, dan sumber web yang diimport</string>
     <string name="tts_section_voice_subtitle">Suara &amp; subtajuk (TTS)</string>
-    <string name="tts_enable">Dayakan sistem TTS</string>
     <string name="tts_engine_type">Jenis enjin TTS</string>
     <string name="tts_speed">Kelajuan ucapan</string>
     <string name="tts_pitch">Nada ucapan</string>
@@ -2094,7 +2079,6 @@
     <string name="reader_translation_api_key">Kunci API terjemahan</string>
     <string name="reader_translation_api_key_summary">Pilihan, menyokong pengepala Authorization dan X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Pratetap penyedia LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Isi automatik titik akhir dan model lalai untuk penyedia serasi OpenAI biasa</string>
     <string name="reader_translation_api_provider_custom">Tersuai (manual)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2106,14 +2090,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Tetapan API Hujung-ke-Hujung</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfigurasikan titik akhir, kunci, model, dan ke Serentakan untuk OCR + terjemahan multimodal</string>
-    <string name="reader_translation_e2e_api_intro_title">API Hujung-ke-Hujung</string>
-    <string name="reader_translation_e2e_api_intro_summary">Menjalankan pemahaman OCR dan terjemahan dalam satu permintaan multimodal. Model OCR tempatan dan saluran paip terjemahan dua peringkat dilangkau.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Keserentakan terjemahan selari API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Berapa banyak halaman boleh diterjemahkan secara selari. Tingkatkan dengan berhati-hati untuk mengelakkan had kadar.</string>
     <string name="reader_translation_api_model">Model terjemahan dalam talian</string>
     <string name="reader_translation_api_model_summary">Nama model untuk sembang/penyiapan serasi OpenAI, cth. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Pengepala Tersuai (JSON)</string>
@@ -2201,7 +2178,6 @@
     <string name="reader_translation_bubble_yolo_url">URL tersuai model YOLO</string>
     <string name="reader_translation_bubble_yolo_url_summary">Pautan muat turun tersuai untuk model ONNX pengesan gelembung</string>
     <string name="auto_double_foldable">Auto Dua Halaman Pada Peranti Lipat</string>
-    <string name="two_page_scroll_sensitivity">Sensitiviti Tatal Dua Halaman</string>
     <string name="webtoon_volume_key_scroll_distance">Jarak tatal kekunci volum</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Peratusan paparan ditatal oleh setiap tekanan kekunci volum dalam mod webtoon</string>
     <string name="pref_nav_labels_always_visible">Sentiasa tunjukkan label navigasi</string>
@@ -2379,7 +2355,6 @@
     <string name="sync_freq_12h">Setiap 12 jam</string>
     <string name="sync_freq_daily">Harian</string>
     <string name="sync_freq_weekly">Mingguan</string>
-    <string name="send_backups_webdav">Muat naik sandaran ke WebDAV</string>
     <string name="webdav_server_url">URL pelayan WebDAV</string>
     <string name="webdav_username">Nama pengguna WebDAV</string>
     <string name="webdav_password">Kata laluan WebDAV</string>
@@ -2616,9 +2591,7 @@
     <string name="native_sources">Sumber Asli</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Sambungan Mihon</string>
     <string name="mihon_extensions_summary">Urus sumber sambungan Mihon</string>
-    <string name="aniyomi_extensions">Sambungan Aniyomi</string>
     <string name="aniyomi_extensions_summary">Urus sumber sambungan Aniyomi</string>
     <string name="extensions">Sambungan APK</string>
     <string name="extension_management">Pengurusan sambungan</string>
@@ -2656,7 +2629,6 @@
     <string name="update_all_packages">Kemas kini semua</string>
     <string name="cancel_update_all_packages">Batal kemas kini semua</string>
     <string name="import_local_jar">Import JAR tempatan</string>
-    <string name="local_apk_hot_reload">Muat semula pantas APK tempatan</string>
     <string name="extension_install_mode_system">Mod pasang: sistem</string>
     <string name="extension_install_mode_local_apk">Mod pasang: APK tempatan</string>
     <string name="sideload_extension">Muat sisi</string>
@@ -2861,7 +2833,6 @@
     <string name="welcome_plugins_disclaimer">Repositori sambungan ini diselenggara oleh komuniti dalam talian bebas. Pembangun Kototoro tidak mempunyai gabungan, kawalan atau kaitan dengan repositori pihak ketiga ini. Saya mengakui bahawa saya mengkonfigurasikan sumber ini atas risiko saya sendiri.</string>
     <string name="welcome_plugins_start_btn">Konfigurasikan repositori</string>
     <string name="welcome_plugins_configured">Mengkonfigurasikan %1$d jenis sumber/repositori baharu: %2$s. Pakej belum dimuat turun lagi — pasang pakej sepadan pada langkah seterusnya.</string>
-    <string name="welcome_plugins_configured_none">Tiada sumber atau repositori boleh dikonfigurasikan. Semak rangkaian anda atau pilih repositori lain dan cuba lagi.</string>
     <string name="welcome_repos_configured_title">Repositori dikonfigurasikan</string>
     <string name="welcome_repos_configured_message">Mengkonfigurasikan %1$d jenis repositori: %2$s.\n\nSeterusnya, pilih jenis sumber untuk dipasang kelompok: pakej JAR / APK / Cloudstream dimuat turun dan dipasang, manakala sumber Legado / TVBox / LNReader diimport secara automatik.\n\nAnda juga boleh melangkau pemasangan dan melakukan semuanya kemudian dalam Pengurusan Sambungan.</string>
     <string name="welcome_repos_configured_next">Seterusnya</string>
@@ -2924,8 +2895,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d dipilih</string>
     <string name="welcome_mirror_summary">Digunakan pada repositori GitHub dan pautan muat turun.</string>
     <string name="welcome_status_reading_repos">Mengkonfigurasikan repositori…</string>
-    <string name="welcome_repo_fetch_failed">Pengambilan gagal</string>
-    <string name="welcome_config_cancelled">Konfigurasi repositori dibatalkan</string>
     <string name="welcome_languages_summary_more">%1$s dan %2$d lagi</string>
     <string name="welcome_languages_edit">Pilih bahasa</string>
     <string name="welcome_languages_dialog_title">Pilih bahasa</string>
@@ -3053,7 +3022,6 @@
     <string name="reader_translation_ocr_detector_models_title">Model Pengesanan Teks</string>
     <string name="reader_translation_ocr_recognizer_models_title">Model Pengecaman Teks</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Model pengecaman teks</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Strategi saluran paip OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Teks Halaman Dahulu</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Pengesan Gelembung Dahulu</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibrid</string>
@@ -3497,7 +3465,6 @@
     <string name="reader_settings_group_controls">Kawalan</string>
     <string name="reader_settings_group_display">Paparan dan maklumat</string>
     <string name="reader_settings_group_performance">Prestasi dan rangkaian</string>
-    <string name="periodical_backup_group_schedule">Jadual sandaran</string>
     <string name="network_group_proxy_mirrors">Proksi dan cermin</string>
     <string name="network_group_security">Keselamatan &amp; penapisan</string>
     <string name="settings_section_reading_interface">Bacaan &amp; antara muka</string>
@@ -4154,7 +4121,6 @@
     <string name="remote_translation_consent_data_label">Data dihantar</string>
     <string name="remote_translation_consent_data_ocr_text">Teks OCR yang dikenali dan istilah glosari setiap siri</string>
     <string name="remote_translation_consent_data_novel_text">Perenggan teks bab dan istilah glosari setiap siri</string>
-    <string name="remote_translation_consent_data_e2e_image">Imej halaman penuh dan istilah glosari setiap siri</string>
     <string name="remote_translation_consent_remember_note">Pilihan anda diingati untuk penyedia dan hos ini. Bertukar kepada penyedia atau hos lain akan bertanya semula.</string>
     <string name="remote_translation_consent_confirm">Teruskan &amp; hantar</string>
     <string name="reader_options_scope_note">Perubahan digunakan serta-merta. Mod bacaan dan susunan bab diingati setiap karya; pilihan lain disimpan sebagai lalai anda, dan penapis warna juga boleh disimpan untuk karya ini.</string>
