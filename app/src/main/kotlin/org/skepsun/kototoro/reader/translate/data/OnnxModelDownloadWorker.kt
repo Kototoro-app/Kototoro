@@ -139,6 +139,8 @@ class OnnxModelDownloadWorker @AssistedInject constructor(
         const val KEY_DOWNLOADED_BYTES = "downloaded_bytes"
         const val KEY_TOTAL_BYTES = "total_bytes"
         private const val CHANNEL_ID = "onnx_model_downloads"
+        /** Shared by all model downloads, so that a list can follow them together. */
+        const val WORK_TAG = "onnx_model_download"
         private const val UNIQUE_WORK_PREFIX = "onnx_model_download:"
         private const val PROGRESS_MAX = 10_000
 
@@ -156,6 +158,7 @@ class OnnxModelDownloadWorker @AssistedInject constructor(
                 )
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .addTag(WORK_TAG)
                 .addTag(uniqueWorkName(modelId))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
@@ -163,6 +166,13 @@ class OnnxModelDownloadWorker @AssistedInject constructor(
                 ExistingWorkPolicy.KEEP,
                 request,
             )
+        }
+
+        /** Progress in percent, or null while the size is unknown. */
+        fun progressPercent(workInfo: WorkInfo): Int? {
+            val total = workInfo.progress.getLong(KEY_TOTAL_BYTES, 0L)
+            if (total <= 0L) return null
+            return (workInfo.progress.getLong(KEY_DOWNLOADED_BYTES, 0L) * 100L / total).toInt().coerceIn(0, 100)
         }
 
         fun cancel(context: Context, modelId: String) {

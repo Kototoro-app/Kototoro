@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -12,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkManager
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
 import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
@@ -50,35 +51,44 @@ fun OcrModelsRoute(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val transientStateByModelId = remember { mutableStateMapOf<String, ModelTransientState>() }
     var refreshKey by remember { mutableStateOf(0) }
     var modelPendingDeletion by remember { mutableStateOf<OnnxOfficialModel?>(null) }
 
-    fun updateTransientState(modelId: String, state: ModelTransientState?) {
-        if (state == null) {
-            transientStateByModelId.remove(modelId)
-        } else {
-            transientStateByModelId[modelId] = state
-        }
-        refreshKey += 1
+    val workManager = remember(context) { WorkManager.getInstance(context) }
+    val downloads by remember(workManager) {
+        workManager.getWorkInfosByTagFlow(OnnxModelDownloadWorker.WORK_TAG)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val packDownloads by remember(workManager) {
+        workManager.getWorkInfosForUniqueWorkFlow(AdvancedOcrModelPackWorker.UNIQUE_WORK_NAME)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val finishedDownloads = downloads.filter { it.state.isFinished }.map { it.id to it.state }
+    val packStage = packDownloads.map { it.state to it.progress.getInt(AdvancedOcrModelPackWorker.KEY_MODEL_INDEX, -1) }
+    // Checks files on disk, so refresh only when a download has finished or a model was deleted.
+    val downloadedModelIds = remember(refreshKey, finishedDownloads, packStage, onnxModelManager) {
+        OnnxOfficialModelCatalog.models.map { it.id }.filterTo(HashSet(), onnxModelManager::isModelDownloaded)
     }
 
-    val sections = remember(refreshKey, context, onnxModelManager) {
+    val sections = remember(downloadedModelIds, downloads, context) {
         fun buildItemState(model: OnnxOfficialModel): OcrModelItemUiState {
-            val transient = transientStateByModelId[model.id]
-            val downloaded = onnxModelManager.isModelDownloaded(model.id)
-            val statusText = transient?.progressText
-                ?: transient?.errorText
-                ?: context.getString(
-                    if (downloaded) R.string.reader_translation_ocr_model_status_downloaded
+            val activeDownload = downloads.firstOrNull {
+                !it.state.isFinished && OnnxModelDownloadWorker.uniqueWorkName(model.id) in it.tags
+            }
+            val statusText = if (activeDownload != null) {
+                OnnxModelDownloadWorker.progressPercent(activeDownload)
+                    ?.let { context.getString(R.string.reader_translation_model_downloading_percent, it) }
+                    ?: context.getString(R.string.reader_translation_paddle_download_starting)
+            } else {
+                context.getString(
+                    if (model.id in downloadedModelIds) R.string.reader_translation_ocr_model_status_downloaded
                     else R.string.reader_translation_ocr_model_status_not_downloaded,
                 ) + " (${model.version})"
+            }
 
             return OcrModelItemUiState(
                 id = model.id,
                 title = model.title,
                 summary = "${model.description}\n$statusText",
-                enabled = transient?.isBusy != true,
+                enabled = activeDownload == null,
             )
         }
 
@@ -180,7 +190,7 @@ fun OcrModelsRoute(
                             if (model.id in AdvancedOcrModelPackWorker.REQUIRED_MODEL_IDS) {
                                 settings.readerTranslationOcrMode = ReaderOcrMode.BASIC
                             }
-                            updateTransientState(model.id, null)
+                            refreshKey += 1
                             Toast.makeText(
                                 context,
                                 context.getString(R.string.reader_translation_model_deleted, model.title),
@@ -199,9 +209,3 @@ fun OcrModelsRoute(
         )
     }
 }
-
-private data class ModelTransientState(
-    val isBusy: Boolean = false,
-    val progressText: String? = null,
-    val errorText: String? = null,
-)

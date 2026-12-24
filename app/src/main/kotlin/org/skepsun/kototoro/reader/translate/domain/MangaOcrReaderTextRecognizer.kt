@@ -252,7 +252,7 @@ class MangaOcrReaderTextRecognizer @Inject constructor(
         return try {
             val trace = recognizeCrop(crop, runtime)
             val text = trace.decodedText.trim()
-            if (text.isBlank() || isHallucinatedNoiseText(text)) {
+            if (text.isBlank() || isMangaOcrNoise(text)) {
                 logDecodeTrace(rect, crop, trace, success = false)
                 null
             } else {
@@ -271,26 +271,6 @@ class MangaOcrReaderTextRecognizer @Inject constructor(
         } finally {
             crop.recycle()
         }
-    }
-
-    /**
-     * Detects MangaOCR hallucinations on noise crops: pure dots/ellipsis,
-     * a single repeated character, or very short interjections from tiny regions.
-     */
-    private fun isHallucinatedNoiseText(text: String): Boolean {
-        // Pure dots/ellipsis: "......", "...", "・・・・・・"
-        val stripped = text.replace(".", "").replace("…", "").replace("・", "")
-            .replace("。", "").replace("、", "").replace("!", "").replace("！", "")
-            .replace("?", "").replace("？", "").replace("ー", "").replace("～", "")
-            .replace("ッ", "").replace("っ", "")
-            .trim()
-        if (stripped.isEmpty()) return true
-        // Single unique character repeated: "ああああああ", "ハハハ"
-        val uniqueChars = stripped.toSet()
-        if (uniqueChars.size == 1 && stripped.length <= 8) return true
-        // Very short text (1-2 meaningful chars) is likely noise from tiny crops
-        if (stripped.length <= 1) return true
-        return false
     }
 
     private fun recognizeCrop(bitmap: Bitmap, runtime: Runtime): DecodeTrace {
@@ -526,4 +506,17 @@ class MangaOcrReaderTextRecognizer @Inject constructor(
         const val MIN_CROP_SIZE = 16
         const val MAX_REGIONS_PER_PAGE = 150
     }
+}
+
+private const val MANGA_OCR_NOISE_SYMBOLS = ".…・。、!！?？ー—―─～〜ッっ"
+private val MANGA_OCR_NOISE_RUN = 5..8
+
+/**
+ * Detects what MangaOCR makes up for crops without text: symbols only, or a run of one character.
+ * One- and two-letter results are kept, because regions come from a text detector and most of them
+ * are real, such as 「今」, 「あっ…」 or the last character of a sentence.
+ */
+internal fun isMangaOcrNoise(text: String): Boolean {
+    val letters = text.filterNot { it.isWhitespace() || it in MANGA_OCR_NOISE_SYMBOLS }
+    return letters.isEmpty() || (letters.length in MANGA_OCR_NOISE_RUN && letters.toSet().size == 1)
 }
