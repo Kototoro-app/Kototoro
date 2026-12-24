@@ -54,6 +54,16 @@ class CharSpotOcrDeviceTest {
     }
 
     @Test
+    fun baberuReadsColumn() = runBlocking {
+        val bitmap = page(160, 400) { drawColumns(this, 50, 30, listOf("わかりました")) }
+
+        val block = BaberuOcrReaderTextRecognizer(modelManager)
+            .recognize(bitmap, listOf(TextRegion(Rect(30, 20, 120, 360)))).single()
+
+        assertEquals("わかりました", block.text)
+    }
+
+    @Test
     fun groupsDetectedLinesPerBubbleBeforeReading() = runBlocking {
         val bitmap = page(1000, 1400) {
             drawColumns(this, 640, 100, listOf("明日の朝は", "早く起きて", "ください"))
