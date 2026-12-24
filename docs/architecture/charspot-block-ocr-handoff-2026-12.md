@@ -2,8 +2,8 @@
 
 分支 `feat/charspot-block-ocr`，基于 `devel` 的 `1890aa868`。
 
-**现状：只有这份文档，还没有任何实现代码，也没有跑过对比。** 原开发机磁盘不足，转到 Linux 上继续。
-下文“代码事实”读自当前源码；“外部数据”来自模型作者或公开榜单，未在本项目复现；“建议”尚未验证。
+**现状：代码、单测和离线对比已完成，默认模型未改；真机结果见“真机验证”。**
+“外部数据”来自模型作者或公开榜单；“对比结果”是本项目自测。“建议实现”保留为设计依据，实际差异见“实现结果”。
 
 ## 目标
 
@@ -37,7 +37,8 @@ CharSpot 与评测集是同一作者；评测框来自紧贴文字的检测器�
 - 建议文件：
   - `base/model_q8_fast.onnx`，49,812,847 字节，SHA-256
     `1dd79d9ca25ee512a9791627fdf5844383055282177679cb6462046e34715175`（作者标注为 ARM64 CPU 最快）
-  - `base/vocab.json`，62,244 字节；SHA-256 还没算，接入时补上（与仓库根目录的 `vocab.json` 内容相同）
+  - `base/vocab.json`，62,244 字节，SHA-256
+    `9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5`（与仓库根目录的 `vocab.json` 内容相同）
   - 备选 `base/model_q8.onnx`，SHA-256 `89cd5b46c519749e9413de33ae666d7137e228228fc09f309154a8f8b2f47076`，
     无级联，JMB-Hard 上 EM 高约 0.5 个百分点
 - 输入 `img`：`[1, 3, H, W]` float32，**原始 0–255 RGB，不归一化**，H/W 是 16 的倍数。
@@ -102,12 +103,73 @@ revision 且带哈希。参考 `app/src/test/kotlin/org/skepsun/kototoro/reader/
 
 决定是否改默认：CharSpot 整块在合成页和真实页上都不输 MangaOCR，且真机耗时可接受，再考虑把日语 AUTO 切过去。
 
+## 实现结果
+
+- 分组：`ReaderTextMergeCoordinator.mergeRegions()` 与 `merge()` 共用同一分组，几何规则抽到 `ReaderTextMergeRules`。
+- 识别：`CharSpotOcrReaderTextRecognizer` + 纯 Kotlin 的 `CharSpotOcrModel`；预处理与参考实现（Pillow）逐字节一致。
+- 整块结果的 `detectorId` 带 `text_block:` 前缀，识别后和命中缓存时都不再合并。
+- 日语页“至少 3 块才算成功”是按行计的，整块识别只要求 1 块；与 ML Kit 兜底结果比较时只比字数，不比块数。
+- 取消 OCR 时直接结束，不再被当成识别失败而去跑 ML Kit。
+- `OnnxModelManager`：已安装且版本一致的模型不再联网核对；其余核对请求限时 15 秒。
+  原代码每次加载都要联网核对且没有超时，网络停滞时会一直等待（读代码发现，没有实际复现）。
+
+## 对比结果（2026-12-24，x86 CPU）
+
+`JMangaBench_Read` 固定种子抽 400 框，EM / CER 单位为 %。
+
+直接裁图：
+
+| 模型 | EM（95% CI） | CER |
+|---|---|---|
+| CharSpot base q8_fast | 95.0（92.4–96.7） | 1.07 |
+| CharSpot base q8 | 94.75（92.1–96.5） | 1.16 |
+| Baberu INT4 | 84.5（80.6–87.7） | 4.52 |
+| MangaOCR，不过滤噪声 | 79.0（74.7–82.7） | 6.06 |
+| MangaOCR，含应用的噪声过滤 | 75.25（70.8–79.2） | 7.11 |
+
+合成页（DBNet → 分组 → 识别），两列是裁图间距，单位像素：
+
+| 流程 | 间距 60 | 间距 24 |
+|---|---|---|
+| MangaOCR 逐行（现状） | 57.0 / 22.62 | 45.0 / 33.67 |
+| MangaOCR 整块 | 60.75 / 19.75 | 47.75 / 30.18 |
+| Baberu 逐行 | 60.0 / 20.48 | 47.5 / 31.25 |
+| Baberu 整块 | 63.5 / 18.42 | 51.75 / 27.24 |
+| CharSpot 逐行 | 70.5 / 18.25 | 57.0 / 29.66 |
+| CharSpot 整块 | 70.5 / 15.74 | 58.0 / 26.0 |
+
+- 提升主要来自模型。整块流程让 MangaOCR 和 Baberu 的 EM 提高约 3–4 个点；CharSpot 的 EM 基本不变，但 CER 更低，
+  识别次数约减半（间距 60 时 647 行 → 340 块）。
+- 间距 60 时没有误合并，间距 24 时有 27 组误合并，涉及 60 个裁图。
+- 约 17% 的裁图没有被 DBNet 检出，这是合成页最大的损失。合成页是白底且字号混杂，不能外推到真实漫画页。
+- `MangaOcrReaderTextRecognizer` 的噪声过滤会误删真实短句，直接裁图的 EM 因此低 3.75 个点，值得单独处理。
+- 整块外扩 8 像素时 EM 为 72.25 / 59.0，差距在抽样误差以内，暂不采用。
+
+## 真机验证
+
+2026-12-24，SM8750（arm64，Android 17），debug 包，应用内的识别器，2 线程 CPU。同一批 400 个裁图，每图按一整块识别：
+
+| 模型 | EM | CER | 平均 / p50 / p90 耗时 | 与 x86 结果一致 |
+|---|---|---|---|---|
+| CharSpot q8_fast | 94.75 | 1.16 | 107 / 68 / 299 ms | 399 / 400 |
+| MangaOCR（含噪声过滤） | 75.75 | 7.22 | 249 / 200 / 416 ms | 393 / 400 |
+
+- 耗时含预处理，不含首次加载模型；先跑完 CharSpot 再跑 MangaOCR，机身由 37.3°C 升到 40.0°C，后者可能略受影响。
+- 量化图（`MatMulNBits`、`If`）在 ORT 1.24.3 上能建会话；空白图返回空结果，不报错。
+- 自绘两气泡整页：DBNet 检出 5 行 → 合并成 2 块 → 文字全对。
+- 未验证：真实漫画页目测、中低端手机、在应用内从设置页下载模型。
+
 ## 验证命令
 
 ```bash
 ./gradlew :app:compileDebugKotlin
 ./gradlew :app:testDebugUnitTest --tests "org.skepsun.kototoro.reader.translate.domain.*" --no-daemon
 ```
+
+真机测试 `CharSpotOcrDeviceTest` 默认跳过，需要 `-e ocrModels true`；`-e ocrCrops <目录>` 会逐张识别目录里的 PNG 并写出耗时。
+用 `adb install -r` 加 `am instrument` 运行；`connectedDebugAndroidTest` 结束后会卸载应用并清除数据。
+小米系统会冻结没有前台界面的测试进程，表现为 CPU 为 0、一直不结束。测试启动后先打开一个空白页保持前台：
+`adb shell am start -n org.skepsun.kototoro.debug/androidx.compose.ui.tooling.PreviewActivity`。
 
 `local.properties` 不在仓库里，新机器要自己配置 SDK 路径；国内网络按 `CLAUDE.md` 加代理参数。
 
