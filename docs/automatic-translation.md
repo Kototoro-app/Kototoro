@@ -81,7 +81,7 @@ The built-in presets are:
 | Alibaba | `dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` | qwen3.6-flash |
 | Moonshot | `api.moonshot.ai/v1/chat/completions` | kimi-k2.5 |
 | Anthropic | `api.anthropic.com/v1/chat/completions` | claude-sonnet-5 |
-| Gemini | `generativelanguage.googleapis.com/v1beta/openai/chat/completions` | gemini-3.5-flash |
+| Gemini | `generativelanguage.googleapis.com/v1beta/openai/chat/completions` | gemini-3.6-flash |
 | OpenRouter | `openrouter.ai/api/v1/chat/completions` | openai/gpt-5.4-mini |
 
 Provider presets supply the endpoint and default model. `Custom` exposes the endpoint and JSON custom-header fields.

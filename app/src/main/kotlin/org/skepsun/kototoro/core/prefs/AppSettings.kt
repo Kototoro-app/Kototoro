@@ -40,6 +40,7 @@ import org.skepsun.kototoro.core.github.AppUpdateSource
 import org.skepsun.kototoro.core.model.SourceNsfwOverrides
 import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.reader.core.ZoomMode
+import org.skepsun.kototoro.reader.translate.domain.GeminiModels
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.core.network.DoHProvider
 import org.skepsun.kototoro.core.ui.compose.PanoramaAnimationSpeedMaxPercent
@@ -232,6 +233,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.initialize(prefs)
         clearDeprecatedAllSourcesEnabledFlag()
         migrateLegacyAppearancePreferences()
+        migrateRetiredGeminiModels()
         SourceNsfwOverrides.update(sourceNsfwOverrides, sourceSfwOverrides)
     }
 
@@ -245,6 +247,31 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             if (shouldMigrateLayeredSurface) {
                 putBoolean(KEY_NAV_LAYERED_SURFACE, true)
             }
+        }
+    }
+
+    /** Selecting the Gemini preset stores its model name, so a new default alone would not reach existing users. */
+    private fun migrateRetiredGeminiModels() {
+        val changes = buildMap {
+            prefs.getString(KEY_READER_TRANSLATION_API_MODEL, null)?.let(GeminiModels::replacementFor)?.let {
+                if (readerTranslationApiProviderPreset == "GEMINI" ||
+                    GeminiModels.isOfficialEndpoint(readerTranslationApiEndpoint)
+                ) {
+                    put(KEY_READER_TRANSLATION_API_MODEL, it)
+                }
+            }
+            val e2eEndpoint = readerE2eApiEndpoint
+            if (GeminiModels.isOfficialEndpoint(e2eEndpoint)) {
+                prefs.getString(KEY_READER_E2E_API_MODEL, null)?.let(GeminiModels::replacementFor)?.let {
+                    put(KEY_READER_E2E_API_MODEL, it)
+                }
+                GeminiModels.replaceRetiredModelInEndpoint(e2eEndpoint).takeIf { it != e2eEndpoint }?.let {
+                    put(KEY_READER_E2E_API_ENDPOINT, it)
+                }
+            }
+        }
+        if (changes.isNotEmpty()) {
+            prefs.edit { changes.forEach { (key, value) -> putString(key, value) } }
         }
     }
 
@@ -2241,7 +2268,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getString(KEY_READER_E2E_API_KEY, "") ?: ""
 
     val readerE2eApiModel: String
-        get() = prefs.getString(KEY_READER_E2E_API_MODEL, "gemini-2.0-flash") ?: "gemini-2.0-flash"
+        get() = prefs.getString(KEY_READER_E2E_API_MODEL, GeminiModels.DEFAULT) ?: GeminiModels.DEFAULT
 
     val readerE2eApiProviderPreset: String
         get() = prefs.getString(KEY_READER_E2E_API_PROVIDER_PRESET, "GEMINI") ?: "GEMINI"
@@ -3350,6 +3377,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             putAll(local)
         }
         migrateLegacyUiPreferences()
+        migrateRetiredGeminiModels()
     }
 
     private fun migrateLegacyUiPreferences() {

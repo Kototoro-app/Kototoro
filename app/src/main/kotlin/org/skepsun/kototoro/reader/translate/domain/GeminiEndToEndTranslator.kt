@@ -13,6 +13,7 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.reader.translate.domain.GeminiModels.limitGeminiThinking
 import java.io.ByteArrayOutputStream
 
 internal class GeminiEndToEndTranslator(
@@ -33,7 +34,7 @@ internal class GeminiEndToEndTranslator(
         }
         val endpoint = settings.readerE2eApiEndpoint.trim()
         val apiKey = settings.readerE2eApiKey.trim()
-        val model = settings.readerE2eApiModel.trim().ifBlank { "gemini-2.0-flash" }
+        val model = settings.readerE2eApiModel.trim().ifBlank { GeminiModels.DEFAULT }
 
         if (endpoint.isBlank() || apiKey.isBlank()) {
             log { "GeminiEndToEndTranslator: endpoint or api key is empty" }
@@ -66,7 +67,10 @@ internal class GeminiEndToEndTranslator(
         if (isOpenAiFormat) {
             payload.put("model", model)
             payload.put("temperature", 0.1) // Avoid boundary 0 which some proxies reject
-            payload.put("max_tokens", 4096)
+            // Thinking tokens count towards the limit, so 4096 could cut the JSON short.
+            val isThinkingModel = GeminiModels.isThinkingModel(endpoint, model)
+            payload.put("max_tokens", if (isThinkingModel) 16384 else 4096)
+            payload.limitGeminiThinking(endpoint, model)
             // Avoid response_format setting as some proxy APIs strictly reject it for Gemini models.
 
             // Combine system and user prompts to avoid routing crashes on proxies that don't support system instructions with vision payloads

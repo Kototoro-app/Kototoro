@@ -27,7 +27,7 @@ struct AITranslationProvider: Identifiable, Equatable {
         .init(id: "MOONSHOT", name: "Moonshot AI", base: "https://api.moonshot.ai/v1", model: "kimi-k2-turbo-preview", keyURL: "https://platform.moonshot.ai/console/api-keys"),
         .init(id: "MOONSHOT_CN", name: "Moonshot AI (China)", base: "https://api.moonshot.cn/v1", model: "kimi-k2-turbo-preview", keyURL: "https://platform.moonshot.cn/console/api-keys"),
         .init(id: "ANTHROPIC", name: "Anthropic", base: "https://api.anthropic.com/v1", model: "claude-3-5-haiku-latest", keyURL: "https://console.anthropic.com/settings/keys"),
-        .init(id: "GEMINI", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.0-flash", keyURL: "https://aistudio.google.com/apikey"),
+        .init(id: "GEMINI", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-3.6-flash", keyURL: "https://aistudio.google.com/apikey"),
         .init(id: "OPENROUTER", name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openai/gpt-4o-mini", keyURL: "https://openrouter.ai/settings/keys"),
         .init(id: "NANOGPT", name: "NanoGPT", base: "https://nano-gpt.com/api/v1", model: "gpt-4o-mini", keyURL: "https://nano-gpt.com/api"),
         .init(id: "OPENCODE", name: "OpenCode Zen", base: "https://opencode.ai/zen/v1", model: "big-pickle", keyURL: "https://opencode.ai/auth"),
@@ -115,7 +115,21 @@ enum AITranslationSettings {
     static var enabled: Bool { defaults.bool(forKey: enabledKey) && defaults.bool(forKey: consentKey) }
     static var customEndpoint: String { defaults.string(forKey: customEndpointKey) ?? "" }
 
+    /// Gemini models Google shut down on 2026-06-01, with its recommended replacements.
+    private static let retiredGeminiModels = [
+        "gemini-2.0-flash": "gemini-3.6-flash", "gemini-2.0-flash-001": "gemini-3.6-flash",
+        "gemini-2.0-flash-lite": "gemini-3.1-flash-lite", "gemini-2.0-flash-lite-001": "gemini-3.1-flash-lite",
+    ]
+
+    /// The settings page stores the model name, so a new default alone would not reach existing users.
+    static func replaceRetiredModel(_ provider: String) {
+        guard provider == "GEMINI", let stored = defaults.string(forKey: modelKey(provider)),
+              let replacement = retiredGeminiModels[stored.trimmingCharacters(in: .whitespaces)] else { return }
+        defaults.set(replacement, forKey: modelKey(provider))
+    }
+
     static func model(_ provider: String) -> String {
+        replaceRetiredModel(provider)
         let stored = defaults.string(forKey: modelKey(provider))?.trimmingCharacters(in: .whitespaces) ?? ""
         return stored.isEmpty ? (AITranslationProvider.find(provider)?.model ?? "") : stored
     }
@@ -363,6 +377,10 @@ struct AITranslationClient {
             "messages": [["role": "system", "content": system], ["role": "user", "content": user]],
         ]
         if configuration.url.host?.contains("deepseek") == true { body["thinking"] = ["type": "disabled"] }
+        // Gemini 3 thinks at a medium level by default, which slows translation.
+        if configuration.url.host == "generativelanguage.googleapis.com", configuration.model.hasPrefix("gemini-3") {
+            body["reasoning_effort"] = "low"
+        }
         var request = URLRequest(url: configuration.url, timeoutInterval: 120)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

@@ -24,6 +24,7 @@ import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.reader.translate.domain.GeminiModels.limitGeminiThinking
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.util.ext.awaitCancellable
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
@@ -607,6 +608,7 @@ internal class ReaderTranslationCoordinator(
         val payload = JSONObject().apply {
             put("model", model)
             put("temperature", promptOptions?.temperature ?: 0.0)
+            limitGeminiThinking(endpoint, model)
             if (isDeepSeekEndpoint(endpoint)) {
                 put("thinking", JSONObject().put("type", "disabled"))
             }
@@ -684,6 +686,7 @@ internal class ReaderTranslationCoordinator(
         val payload = JSONObject().apply {
             put("model", model)
             put("temperature", promptOptions?.temperature ?: 0.0)
+            limitGeminiThinking(endpoint, model)
             if (isDeepSeekEndpoint(endpoint)) {
                 put("thinking", JSONObject().put("type", "disabled"))
             }

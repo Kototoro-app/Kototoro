@@ -45,7 +45,7 @@ object TranslationApiProviderCatalog {
         provider("MOONSHOT", "Moonshot AI", "moonshotai", "https://api.moonshot.ai/v1", "kimi-k2-turbo-preview", "https://platform.moonshot.ai/console/api-keys", "https://platform.moonshot.ai/docs/api/chat"),
         provider("MOONSHOT_CN", "Moonshot AI (China)", "moonshotai-cn", "https://api.moonshot.cn/v1", "kimi-k2-turbo-preview", "https://platform.moonshot.cn/console/api-keys", "https://platform.moonshot.cn/docs/api/chat"),
         provider("ANTHROPIC", "Anthropic", "anthropic", "https://api.anthropic.com/v1", "claude-3-5-haiku-latest", "https://console.anthropic.com/settings/keys", "https://docs.anthropic.com/en/api/openai-sdk"),
-        provider("GEMINI", "Google Gemini", "google", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash", "https://aistudio.google.com/apikey", "https://ai.google.dev/gemini-api/docs/openai"),
+        provider("GEMINI", "Google Gemini", "google", "https://generativelanguage.googleapis.com/v1beta/openai", GeminiModels.DEFAULT, "https://aistudio.google.com/apikey", "https://ai.google.dev/gemini-api/docs/openai"),
         provider("OPENROUTER", "OpenRouter", "openrouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini", "https://openrouter.ai/settings/keys", "https://openrouter.ai/docs/api-reference/overview"),
         provider("NANOGPT", "NanoGPT", "nanogpt", "https://nano-gpt.com/api/v1", "gpt-4o-mini", "https://nano-gpt.com/api", "https://docs.nano-gpt.com/api-reference/chat-completions"),
         provider("OPENCODE", "OpenCode Zen", "opencode", "https://opencode.ai/zen/v1", "big-pickle", "https://opencode.ai/auth", "https://opencode.ai/docs/zen"),

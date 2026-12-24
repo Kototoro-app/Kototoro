@@ -86,7 +86,7 @@ data class ReaderSettings(
     val translationPipelineMode: ReaderTranslationPipelineMode = ReaderTranslationPipelineMode.TWO_STAGE,
     val translationE2eApiProviderPreset: String = "GEMINI",
     val translationE2eApiEndpoint: String = "",
-    val translationE2eApiModel: String = "gemini-2.0-flash",
+    val translationE2eApiModel: String = "gemini-3.6-flash",
     val isSuperResolutionEnabled: Boolean,
     val superResolutionEngine: String,
     val superResolutionAnime4kMode: String,
