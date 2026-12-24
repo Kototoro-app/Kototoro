@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -200,6 +201,9 @@ internal fun SourceChipRowContent(
     }
 }
 
+// The theme's error color is a pale pink in dark themes and disappears into glass over artwork (#1237).
+private val EmptySourceTint = Color(0xFFE53935)
+
 @Composable
 private fun sourceChipTitleStyle(gridScale: Float) = MaterialTheme.typography.labelLarge.copy(
     fontSize = resolveSourceQuickAccessTitleTextSize(gridScale),
@@ -302,8 +306,8 @@ private fun SourceChip(
         .tvFocusable(shape = shape, borderWidth = 2.dp, addFocusTarget = false)
     // Draw above either glass or solid surfaces without taking space from the title or pin.
     val marker = if (entry.emptyMarker == EmptySourceMarker.TINT) {
-        Modifier.border(1.dp, colors.error, shape)
-            .then(if (isSelected) Modifier else Modifier.background(colors.error.copy(alpha = 0.12f), shape))
+        Modifier.border(2.dp, EmptySourceTint, shape)
+            .then(if (isSelected) Modifier else Modifier.background(EmptySourceTint.copy(alpha = 0.28f), shape))
     } else {
         Modifier
     }
