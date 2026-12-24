@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.cloudstream.ios
 
-import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import kotlinx.coroutines.withContext
@@ -16,6 +15,7 @@ import org.skepsun.kototoro.core.source.SourceFilter
 import org.skepsun.kototoro.core.source.SourceInvalidArgumentException
 import org.skepsun.kototoro.core.source.SourceOperationUnsupportedException
 import org.skepsun.kototoro.core.source.SourcePage
+import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
 import org.skepsun.kototoro.core.source.SourceUnavailableException
@@ -176,6 +176,9 @@ class CloudstreamPluginHost(
         override suspend fun describe(sourceName: String) = live(sourceName).describe(sourceName)
         override suspend fun getFilterOptions(sourceName: String) = live(sourceName).getFilterOptions(sourceName)
         override suspend fun getPreferences(sourceName: String) = live(sourceName).getPreferences(sourceName)
+        override suspend fun updatePreference(
+            sourceName: String, revision: String, nodeId: String, value: SourcePreferenceValue,
+        ) = live(sourceName).updatePreference(sourceName, revision, nodeId, value)
         override suspend fun getList(sourceName: String, offset: Int, order: String?, filter: SourceFilter?) =
             surfacing(sourceName, { it.isEmpty() }) { live(sourceName).getList(sourceName, offset, order, filter) }
         override suspend fun getDetails(content: SourceContent, fetchMode: SourceDetailsFetchMode) =
@@ -194,13 +197,13 @@ class CloudstreamPluginHost(
          */
         override suspend fun browserSession(sourceName: String): SourceBrowserSession {
             live(sourceName)
+            val plugins = registry ?: throw SourceUnavailableException(sourceName)
             val url = challenges.originOf(sourceName)
-                ?: registry?.source(sourceName)?.api?.mainUrl?.takeIf(String::isNotBlank)
+                ?: plugins.source(sourceName).api.mainUrl.takeIf(String::isNotBlank)
                 ?: throw SourceOperationUnsupportedException()
             val session = challengeSession(url)
-            val userAgent = session?.userAgent?.takeIf(String::isNotBlank)
-                ?: challenges.userAgentOf(url)
-                ?: USER_AGENT
+            val observed = session?.userAgent?.takeIf(String::isNotBlank) ?: challenges.userAgentOf(url)
+            val userAgent = plugins.userAgents.forBrowser(sourceName, observed)
             return session?.copy(userAgent = userAgent) ?: SourceBrowserSession(url, userAgent)
         }
 

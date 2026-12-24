@@ -6,6 +6,7 @@ import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamRequestScope
 
 /**
  * Cloudstream's Cloudflare interceptor on the Windows host. Plugins create one (`CloudflareKiller()`) and pass it to
@@ -25,7 +26,7 @@ class CloudflareKiller : Interceptor {
 
 	/** The user agent and the platform's cookies for [url], for requests that do not go through the interceptor. */
 	fun getCookieHeaders(url: String): Headers {
-		val builder = Headers.Builder().set("user-agent", USER_AGENT)
+		val builder = Headers.Builder().set("user-agent", CloudstreamRequestScope.resolveUserAgent(USER_AGENT, CloudstreamRequestScope.current()) ?: USER_AGENT)
 		val cookies = loadCookies(url)
 		if (cookies.isNotEmpty()) {
 			builder["Cookie"] = cookies.entries.joinToString("; ") { (name, value) -> "$name=$value" }

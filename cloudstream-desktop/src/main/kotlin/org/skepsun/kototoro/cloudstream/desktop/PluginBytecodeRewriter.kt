@@ -23,12 +23,13 @@ import java.util.zip.ZipOutputStream
  *   as the compatibility runtime's class is a stub that throws.
  * - a Compose stability field (`$stable`) a plugin reads from a host class that does not declare it is read as
  *   unstable, as Compose itself does for classes it knows nothing about.
+ * - preferences open through [CloudstreamPluginSettings], which notes the settings a plugin reads.
  *
  * Only plugins are rewritten: Android's classes stay as they are for everything else in the process.
  */
 object PluginBytecodeRewriter {
 	/** Bump when the rewrite changes: rewritten jars are cached under it. */
-	const val VERSION = 4
+	const val VERSION = 5
 
 	private const val COMPOSE_STABILITY_FIELD = "\$stable"
 	private const val COMPOSE_UNSTABLE = 8
@@ -36,6 +37,19 @@ object PluginBytecodeRewriter {
 	private val exits = internalName(PluginExits::class.java)
 	private val activityManager = internalName(DesktopActivityManager::class.java)
 	private val memoryInfo = internalName(DesktopMemoryInfo::class.java)
+
+	/** `getSharedPreferences` on any host context (an activity, the application, …): the plugin's own classes keep theirs. */
+	private fun preferencesTarget(opcode: Int, owner: String, name: String, descriptor: String): Target? {
+		val opens = opcode == Opcodes.INVOKEVIRTUAL && name == "getSharedPreferences" &&
+			descriptor == "(Ljava/lang/String;I)Landroid/content/SharedPreferences;" &&
+			(owner.startsWith("android/") || owner.startsWith("androidx/") || owner.startsWith("com/lagradost/cloudstream3/"))
+		return if (opens) openPreferences else null
+	}
+
+	private val openPreferences = Target(
+		internalName(CloudstreamPluginSettings::class.java), "open",
+		"(Landroid/content/Context;Ljava/lang/String;I)Landroid/content/SharedPreferences;",
+	)
 
 	/** Android types a plugin's classes see as the host's stand-ins. */
 	private val types = mapOf("android/app/ActivityManager\$MemoryInfo" to memoryInfo)
@@ -154,6 +168,7 @@ object PluginBytecodeRewriter {
 
 				override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
 					val target = this@PluginBytecodeRewriter.calls[Call(owner, name, descriptor, opcode)]
+						?: preferencesTarget(opcode, owner, name, descriptor)
 					if (target == null) {
 						super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
 					} else {

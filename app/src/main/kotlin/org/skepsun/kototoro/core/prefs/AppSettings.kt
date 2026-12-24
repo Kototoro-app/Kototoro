@@ -42,15 +42,12 @@ import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.core.network.DoHProvider
-import org.skepsun.kototoro.core.ui.compose.PanoramaAnimationSpeedMaxPercent
-import org.skepsun.kototoro.core.ui.compose.PanoramaAnimationSpeedMinPercent
 import org.skepsun.kototoro.core.ui.glass.GlassTuning
 import org.skepsun.kototoro.core.ui.glass.GlassTuningScope
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.list.ui.ListDisplaySection
 import org.skepsun.kototoro.core.prefs.VideoSuperResolutionMode
-import org.skepsun.kototoro.core.prefs.VideoSuperResolutionShader
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy
@@ -105,12 +102,6 @@ private fun SharedPreferences.getSafeLong(key: String, defValue: Long): Long {
     }
 }
 
-enum class TrackingMetadataSourceStrategy {
-    LOCAL_THEN_API,
-    API_THEN_LOCAL,
-    LOCAL_ONLY,
-    API_ONLY,
-}
 
 enum class AppFontPreset {
     SYSTEM,
@@ -574,11 +565,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_NAV_ACCENT_SAMPLE_BLUE, false)
         set(value) = prefs.edit { putBoolean(KEY_NAV_ACCENT_SAMPLE_BLUE, value) }
 
-    @Deprecated("Use interfaceStyle instead")
-    var isMaterialExpressiveComponentsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_MATERIAL_EXPRESSIVE_COMPONENTS, false)
-        set(value) = prefs.edit { putBoolean(KEY_MATERIAL_EXPRESSIVE_COMPONENTS, value) }
-
     var interfaceStyle: InterfaceStyle
         get() = prefs.getEnumValue(
             KEY_INTERFACE_STYLE,
@@ -738,38 +724,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var isPanoramaCoverAnimationEnabled: Boolean
         get() = prefs.getBoolean(KEY_PANORAMA_ANIMATION_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_PANORAMA_ANIMATION_ENABLED, value) }
-
-    var panoramaAnimationSpeed: Int
-        get() = prefs.getSafeInt(KEY_PANORAMA_ANIMATION_SPEED, 100).coerceIn(
-            PanoramaAnimationSpeedMinPercent,
-            PanoramaAnimationSpeedMaxPercent,
-        )
-        set(value) = prefs.edit {
-            putInt(
-                KEY_PANORAMA_ANIMATION_SPEED,
-                value.coerceIn(
-                    PanoramaAnimationSpeedMinPercent,
-                    PanoramaAnimationSpeedMaxPercent,
-                ),
-            )
-        }
-
-    var panoramaCoverExtraHeight: Int
-        get() = prefs.getSafeInt(KEY_PANORAMA_EXTRA_HEIGHT, 0).coerceIn(0, 100)
-        set(value) = prefs.edit { putInt(KEY_PANORAMA_EXTRA_HEIGHT, value.coerceIn(0, 100)) }
-
-    var browsePanoramaBottomGradientAlpha: Int
-        get() = prefs.getSafeInt(KEY_BROWSE_PANORAMA_BOTTOM_GRADIENT_ALPHA, 100)
-            .coerceIn(0, 100)
-        set(value) = prefs.edit { putInt(KEY_BROWSE_PANORAMA_BOTTOM_GRADIENT_ALPHA, value.coerceIn(0, 100)) }
-
-    var browsePanoramaBlendHeight: Int
-        get() = prefs.getSafeInt(KEY_BROWSE_PANORAMA_BLEND_HEIGHT, 220).coerceIn(48, 220)
-        set(value) = prefs.edit { putInt(KEY_BROWSE_PANORAMA_BLEND_HEIGHT, value.coerceIn(48, 220)) }
-
-    var isPanoramaDownsampleEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PANORAMA_DOWNSAMPLE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PANORAMA_DOWNSAMPLE, value) }
 
     var isDetailsPanoramaLimitedToInfoCardMidpoint: Boolean
         get() = prefs.getBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, false)
@@ -1068,10 +1022,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         extensionInstallPolicies = updated
     }
 
-    var isLocalApkHotReloadEnabled: Boolean
-        get() = prefs.getBoolean(KEY_LOCAL_APK_HOT_RELOAD, false)
-        set(value) = prefs.edit { putBoolean(KEY_LOCAL_APK_HOT_RELOAD, value) }
-
     /**
      * Updates of system-installed APK extensions use the app-managed local APK flow instead of the system installer.
      * Only updates of already-installed APK extensions are affected; the system copy is kept and validated.
@@ -1127,11 +1077,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var isReaderSplitPagesEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_SPLIT_PAGES, false)
         set(value) = prefs.edit { putBoolean(KEY_READER_SPLIT_PAGES, value) }
-
-    @get:FloatRange(0.0, 1.0)
-    var readerDoublePagesSensitivity: Float
-        get() = prefs.getSafeFloat(KEY_READER_DOUBLE_PAGES_SENSITIVITY, 0.5f)
-        set(@FloatRange(0.0, 1.0) value) = prefs.edit { putFloat(KEY_READER_DOUBLE_PAGES_SENSITIVITY, value) }
 
     val readerScreenOrientation: Int
         get() = prefs.getString(KEY_READER_ORIENTATION, null)?.toIntOrNull()
@@ -1305,10 +1250,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_PREFERRED_TRACKING_SITE, ScrobblerService.BANGUMI)
         set(value) = prefs.edit { putEnumValue(KEY_PREFERRED_TRACKING_SITE, value) }
 
-    var trackingMetadataSourceStrategy: TrackingMetadataSourceStrategy
-        get() = prefs.getEnumValue(KEY_TRACKING_METADATA_SOURCE_STRATEGY, TrackingMetadataSourceStrategy.LOCAL_THEN_API)
-        set(value) = prefs.edit { putEnumValue(KEY_TRACKING_METADATA_SOURCE_STRATEGY, value) }
-
     /** Leaves titles their source marks as finished out of background and full new-chapter checks. */
     var isTrackerSkipCompleted: Boolean
         get() = prefs.getBoolean(KEY_TRACKER_SKIP_COMPLETED, false)
@@ -1372,10 +1313,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_READER_BACKGROUND, ReaderBackground.AUTO)
         set(value) = prefs.edit { putEnumValue(KEY_READER_BACKGROUND, value) }
 
-    var videoBackground: ReaderBackground
-        get() = prefs.getEnumValue(KEY_VIDEO_BACKGROUND, ReaderBackground.DEFAULT)
-        set(value) = prefs.edit { putEnumValue(KEY_VIDEO_BACKGROUND, value) }
-
     var videoDecoderMode: VideoDecoderMode
         get() = prefs.getEnumValue(KEY_VIDEO_DECODER_MODE, VideoDecoderMode.HARDWARE_PREFERRED)
         set(value) = prefs.edit { putEnumValue(KEY_VIDEO_DECODER_MODE, value) }
@@ -1383,26 +1320,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var videoSuperResolutionMode: VideoSuperResolutionMode
         get() = prefs.getEnumValue(KEY_VIDEO_SUPER_RES_MODE, VideoSuperResolutionMode.BALANCED)
         set(value) = prefs.edit { putEnumValue(KEY_VIDEO_SUPER_RES_MODE, value) }
-
-    var videoSuperResolutionShader: VideoSuperResolutionShader
-        get() = prefs.getEnumValue(KEY_VIDEO_SUPER_RES_SHADER, VideoSuperResolutionShader.MODE_A)
-        set(value) = prefs.edit { putEnumValue(KEY_VIDEO_SUPER_RES_SHADER, value) }
-
-    var videoSuperResolutionQualityShader: VideoSuperResolutionShader
-        get() = prefs.getEnumValue(KEY_VIDEO_SUPER_RES_QUALITY_SHADER, VideoSuperResolutionShader.MODE_A)
-        set(value) = prefs.edit { putEnumValue(KEY_VIDEO_SUPER_RES_QUALITY_SHADER, value) }
-
-    var videoSuperResolutionBalancedShader: VideoSuperResolutionShader
-        get() = prefs.getEnumValue(KEY_VIDEO_SUPER_RES_BALANCED_SHADER, VideoSuperResolutionShader.MODE_B)
-        set(value) = prefs.edit { putEnumValue(KEY_VIDEO_SUPER_RES_BALANCED_SHADER, value) }
-
-    var videoSuperResolutionPerformanceShader: VideoSuperResolutionShader
-        get() = prefs.getEnumValue(KEY_VIDEO_SUPER_RES_PERFORMANCE_SHADER, VideoSuperResolutionShader.MODE_C)
-        set(value) = prefs.edit { putEnumValue(KEY_VIDEO_SUPER_RES_PERFORMANCE_SHADER, value) }
-
-    var videoSuperResolutionCustomShaders: String
-        get() = prefs.getString(KEY_VIDEO_SUPER_RES_CUSTOM_SHADERS, "") ?: ""
-        set(value) = prefs.edit { putString(KEY_VIDEO_SUPER_RES_CUSTOM_SHADERS, value) }
 
     var videoEnhancementAlgorithm: VideoEnhancementAlgorithm
         get() = prefs.getEnumValue(KEY_VIDEO_ENHANCEMENT_ALGORITHM, VideoEnhancementAlgorithm.ANIME4K)
@@ -1662,11 +1579,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getSafeInt(KEY_VIDEO_SUBTITLE_POSITION, 80)
         set(value) = prefs.edit { putInt(KEY_VIDEO_SUBTITLE_POSITION, value) }
 
-    @get:FloatRange(0.3, 1.0)
-    var videoControlsAlpha: Float
-        get() = prefs.getSafeInt(KEY_VIDEO_CONTROLS_ALPHA, 90) / 100f
-        set(@FloatRange(0.3, 1.0) value) = prefs.edit { putInt(KEY_VIDEO_CONTROLS_ALPHA, (value * 100).toInt()) }
-
     /**
      * Draws the video on a texture so the player's glass controls blur and refract it for real. Off by default: a
      * texture cannot show protected content, handles HDR worse and costs more power than the default surface.
@@ -1686,10 +1598,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getSafeInt(KEY_VIDEO_STREAMING_QUALITY, 0)
         set(value) = prefs.edit { putInt(KEY_VIDEO_STREAMING_QUALITY, value) }
 
-    var preferredVideoQuality: String
-        get() = prefs.getString(KEY_VIDEO_PREFERRED_QUALITY, "1080p, 720p, 480p") ?: "1080p, 720p, 480p"
-        set(value) = prefs.edit { putString(KEY_VIDEO_PREFERRED_QUALITY, value) }
-
     /**
      * Quality preference used only when resolving background video downloads.
      * It intentionally has its own key so playback quality changes do not silently
@@ -1707,11 +1615,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var isDownloadNovelImagesEnabled: Boolean
         get() = prefs.getBoolean(KEY_DOWNLOADS_NOVEL_IMAGES, true)
         set(value) = prefs.edit { putBoolean(KEY_DOWNLOADS_NOVEL_IMAGES, value) }
-
-    @get:FloatRange(0.0, 1.0)
-    var videoGradientAlpha: Float
-        get() = prefs.getSafeInt(KEY_VIDEO_GRADIENT_ALPHA, 70) / 100f
-        set(@FloatRange(0.0, 1.0) value) = prefs.edit { putInt(KEY_VIDEO_GRADIENT_ALPHA, (value * 100).toInt()) }
 
     val defaultReaderMode: ReaderMode
         get() = prefs.getEnumValue(KEY_READER_MODE, ReaderMode.STANDARD)
@@ -1750,10 +1653,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getStringSet(KEY_DISMISSED_FEED_ENTRIES, emptySet()).orEmpty()
         set(value) = prefs.edit { putStringSet(KEY_DISMISSED_FEED_ENTRIES, value) }
 
-    var feedLastOpenTime: Long
-        get() = prefs.getLong(KEY_FEED_LAST_OPEN_TIME, 0L)
-        set(value) = prefs.edit { putLong(KEY_FEED_LAST_OPEN_TIME, value) }
-
     var progressIndicatorMode: ProgressIndicatorMode
         get() = prefs.getEnumValue(KEY_PROGRESS_INDICATORS, ProgressIndicatorMode.PERCENT_READ)
         set(value) = prefs.edit { putEnumValue(KEY_PROGRESS_INDICATORS, value) }
@@ -1777,10 +1676,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var railAnimationIntensityPercent: Int
         get() = prefs.getSafeInt(KEY_RAIL_ANIMATION_INTENSITY, 100).coerceIn(0, 300)
         set(value) = prefs.edit { putInt(KEY_RAIL_ANIMATION_INTENSITY, value.coerceIn(0, 300)) }
-
-    var isVerticalListRailAnimationEnabled: Boolean
-        get() = prefs.getBoolean(KEY_VERTICAL_LIST_RAIL_ANIMATION, false)
-        set(value) = prefs.edit { putBoolean(KEY_VERTICAL_LIST_RAIL_ANIMATION, value) }
 
     var cornerRadius: Int
         get() = prefs.getString(KEY_POPUP_RADIUS, "-1")?.toIntOrNull()
@@ -2106,10 +2001,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getString(KEY_JAR_PRIORITY_ORDER, DEFAULT_JAR_PRIORITY_ORDER_VALUE).orEmpty()
         set(value) = prefs.edit { putString(KEY_JAR_PRIORITY_ORDER, value) }
 
-    var isExtensionsGridMode: Boolean
-        get() = prefs.getBoolean(KEY_EXTENSIONS_GRID, false)
-        set(value) = prefs.edit { putBoolean(KEY_EXTENSIONS_GRID, value) }
-
     /** The retired "show broken sources" switch; only read once to migrate broken source rows. */
     val isShowBrokenSources: Boolean
         get() = prefs.getBoolean(KEY_SHOW_BROKEN_SOURCES, false)
@@ -2133,10 +2024,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     val searchScopePrefs: org.skepsun.kototoro.search.domain.SearchScopePrefs
         get() = org.skepsun.kototoro.search.domain.SearchScopePrefs(prefs)
-
-    var isPagesNumbersEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PAGES_NUMBERS, false)
-        set(value) = prefs.edit { putBoolean(KEY_PAGES_NUMBERS, value) }
 
     var isReaderTranslationEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_TRANSLATION_ENABLED, false)
@@ -2190,9 +2077,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             else -> prefs.getEnumValue(KEY_READER_TRANSLATION_MODE, ReaderTranslationMode.LOCAL_ONLY)
         }
 
-    val readerTranslationPipelineMode: org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
-        get() = org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode.TWO_STAGE
-
     val readerTranslationRetryEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_TRANSLATION_RETRY_ENABLED, false)
 
@@ -2234,29 +2118,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
     }
 
-    val readerE2eApiEndpoint: String
-        get() = prefs.getString(KEY_READER_E2E_API_ENDPOINT, "") ?: ""
-
-    val readerE2eApiKey: String
-        get() = prefs.getString(KEY_READER_E2E_API_KEY, "") ?: ""
-
-    val readerE2eApiModel: String
-        get() = prefs.getString(KEY_READER_E2E_API_MODEL, "gemini-2.0-flash") ?: "gemini-2.0-flash"
-
-    val readerE2eApiProviderPreset: String
-        get() = prefs.getString(KEY_READER_E2E_API_PROVIDER_PRESET, "GEMINI") ?: "GEMINI"
-
-    val readerE2eApiCustomHeaders: String
-        get() = prefs.getString(KEY_READER_E2E_API_CUSTOM_HEADERS, "") ?: ""
-
-    val readerE2eApiConcurrency: Int
-        get() = prefs.getString(KEY_READER_E2E_API_CONCURRENCY, "3")?.toIntOrNull() ?: 3
-
     val readerTranslationBubbleGroupingTuning: String
         get() = prefs.getString(KEY_READER_TRANSLATION_BUBBLE_GROUPING_TUNING, "BALANCED") ?: "BALANCED"
-
-    val readerTranslationOcrPipelineStrategy: String
-        get() = prefs.getString(KEY_READER_TRANSLATION_OCR_PIPELINE_STRATEGY, "PAGE_TEXT_FIRST") ?: "PAGE_TEXT_FIRST"
 
     var isReaderTranslationBubbleDetectorEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_TRANSLATION_BUBBLE_DETECTOR_ENABLED, true)
@@ -2547,14 +2410,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var preferredDownloadFormat: DownloadFormat
         get() = prefs.getEnumValue(KEY_DOWNLOADS_FORMAT, DownloadFormat.AUTOMATIC)
         set(value) = prefs.edit { putEnumValue(KEY_DOWNLOADS_FORMAT, value) }
-
-    var isDownloadAlignedWithReader: Boolean
-        get() = prefs.getBoolean(KEY_DOWNLOADS_ALIGN_READER, false)
-        set(value) = prefs.edit { putBoolean(KEY_DOWNLOADS_ALIGN_READER, value) }
-
-    var isDownloadAutoRetryOnNetworkError: Boolean
-        get() = prefs.getBoolean(KEY_DOWNLOADS_AUTO_RETRY, false)
-        set(value) = prefs.edit { putBoolean(KEY_DOWNLOADS_AUTO_RETRY, value) }
 
     var downloadThreads: Int
         get() = DownloadPolicy.threads(prefs.getSafeInt(KEY_DOWNLOADS_THREADS, DOWNLOADS_THREADS_DEFAULT))
@@ -3127,10 +2982,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putString(KEY_BACKUP_WEBDAV_PATH, value?.trim()?.nullIfEmpty()) }
 
     // 是否启用数据自动同步（监听数据变更并自动上传至 WebDAV）
-    var isBackupWebDavAutoSyncEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BACKUP_WEBDAV_AUTO_SYNC, false)
-        set(value) = prefs.edit { putBoolean(KEY_BACKUP_WEBDAV_AUTO_SYNC, value) }
-
     // 数据版本号（用于版本化命名与兼容性判断）
     var backupWebDavDataVersion: Int
         get() = prefs.getSafeInt(KEY_BACKUP_WEBDAV_DATA_VERSION, 1)
@@ -3385,10 +3236,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             putInt(KEY_PANORAMA_BLUR, panoramaCoverBlur)
             putInt(KEY_PANORAMA_TRANSITION_INTENSITY, panoramaTransitionRange)
             putInt(KEY_PANORAMA_TOP_OPACITY, panoramaTopOpacity)
-            putInt(KEY_PANORAMA_ANIMATION_SPEED, panoramaAnimationSpeed)
-            putInt(KEY_PANORAMA_EXTRA_HEIGHT, panoramaCoverExtraHeight)
-            putInt(KEY_BROWSE_PANORAMA_BOTTOM_GRADIENT_ALPHA, browsePanoramaBottomGradientAlpha)
-            putInt(KEY_BROWSE_PANORAMA_BLEND_HEIGHT, browsePanoramaBlendHeight)
             putBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, isDetailsPanoramaLimitedToInfoCardMidpoint)
             putBoolean(KEY_DETAILS_PANORAMA_SCROLL_LINKED, isDetailsPanoramaScrollLinkedEnabled)
             putString(KEY_POPUP_RADIUS, popupRadius.toString())
@@ -3586,7 +3433,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_EXPRESSIVE_APP_FONT_PRESET = "expressive_app_font_preset"
         const val KEY_TABLET_UI_MODE = "tablet_ui_mode"
         const val KEY_UI_PRESENTATION_MODE = "ui_presentation_mode"
-        const val KEY_PRESENTATION_MODE = KEY_UI_PRESENTATION_MODE
         const val KEY_TABLET_LIST_PREVIEW = "tablet_list_preview"
         const val KEY_TABLET_LIST_PREVIEW_MODE = "tablet_list_preview_mode"
         const val KEY_TABLET_PREVIEW_CARD_STYLE = "tablet_preview_card_style"
@@ -3619,8 +3465,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_PAGE_THUMBNAIL_ASPECT_RATIO = "page_thumbnail_aspect_ratio"
         const val KEY_PAGE_THUMBNAILS_FIT_PREVIEW = "page_thumbnails_fit_preview"
         const val KEY_RAIL_ANIMATION_INTENSITY = "rail_animation_intensity"
-        const val KEY_VERTICAL_LIST_RAIL_ANIMATION = "vertical_list_rail_animation"
-        const val KEY_REMOTE_SOURCES = "remote_sources"
         const val KEY_LOCAL_STORAGE = "local_storage"
         const val KEY_LOCAL_NOVEL_STORAGE = "local_novel_storage"
         const val KEY_LOCAL_VIDEO_STORAGE = "local_video_storage"
@@ -3630,7 +3474,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_LOCAL_NOVEL_DIR_URIS = "local_novel_dir_uris"
         const val KEY_LOCAL_VIDEO_DIR_URIS = "local_video_dir_uris"
         const val KEY_READER_DOUBLE_PAGES = "reader_double_pages"
-        const val KEY_READER_DOUBLE_PAGES_SENSITIVITY = "reader_double_pages_sensitivity_2"
         const val KEY_READER_DOUBLE_FOLDABLE = "reader_double_foldable"
         const val KEY_READER_DOUBLE_COVER_PAGE = "reader_double_cover_page"
         const val KEY_READER_SPLIT_PAGES = "reader_split_pages"
@@ -3645,8 +3488,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_TRACKER_WIFI_ONLY = "tracker_wifi"
         const val KEY_TRACKER_FREQUENCY = "tracker_freq"
         const val KEY_TRACK_SOURCES = "track_sources"
-        const val KEY_TRACK_CATEGORIES = "track_categories"
-        const val KEY_TRACK_WARNING = "track_warning"
         const val KEY_TRACKER_NOTIFICATIONS = "tracker_notifications"
         const val KEY_TRACKER_WEBHOOK_ENABLED = "tracker_webhook_enabled"
         const val KEY_TRACKER_WEBHOOK_URL = "tracker_webhook_url"
@@ -3663,11 +3504,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_TRACKER_SKIP_UNREAD = "tracker_skip_unread"
         const val KEY_TRACKER_MARK_DUPLICATES_READ = "tracker_mark_duplicates_read"
         const val KEY_TRACKER_DOWNLOAD = "tracker_download"
-        const val KEY_NOTIFICATIONS_SETTINGS = "notifications_settings"
         const val KEY_NOTIFICATIONS_SOUND = "notifications_sound"
         const val KEY_NOTIFICATIONS_VIBRATE = "notifications_vibrate"
         const val KEY_NOTIFICATIONS_LIGHT = "notifications_light"
-        const val KEY_NOTIFICATIONS_INFO = "tracker_notifications_info"
         const val KEY_READER_ANIMATION = "reader_animation2"
         const val KEY_EINK_MODE = "eink_mode"
         const val KEY_EINK_REFRESH = "eink_refresh"
@@ -3695,17 +3534,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
         const val KEY_APP_PASSWORD = "app_password"
         const val KEY_APP_PASSWORD_NUMERIC = "app_password_num"
-        const val KEY_PROTECT_APP = "protect_app"
         const val KEY_PROTECT_APP_BIOMETRIC = "protect_app_bio"
         const val KEY_ZOOM_MODE = "zoom_mode"
-        const val KEY_BACKUP = "backup"
-        const val KEY_RESTORE = "restore"
-        const val KEY_BACKUP_PERIODICAL_ENABLED = "backup_periodic"
         const val KEY_BACKUP_PERIODICAL_FREQUENCY = "backup_periodic_freq"
         const val KEY_BACKUP_PERIODICAL_TRIM = "backup_periodic_trim"
         const val KEY_BACKUP_PERIODICAL_COUNT = "backup_periodic_count"
         const val KEY_BACKUP_PERIODICAL_OUTPUT = "backup_periodic_output"
-        const val KEY_BACKUP_PERIODICAL_LAST = "backup_periodic_last"
         const val KEY_HISTORY_GROUPING = "history_grouping"
         const val KEY_UPDATED_GROUPING = "updated_grouping"
         const val KEY_PROGRESS_INDICATORS = "progress_indicators"
@@ -3718,7 +3552,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_CHAPTER_TRANSLATE_BUTTON = "chapter_translate_button"
         const val KEY_CHAPTER_THUMBNAILS = "chapter_thumbnails"
         const val KEY_INCOGNITO_NSFW = "incognito_nsfw"
-        const val KEY_PAGES_NUMBERS = "pages_numbers"
         const val KEY_READER_TRANSLATION_ENABLED = "reader_translation_enabled"
         const val KEY_READER_TRANSLATION_SHOW_TRANSLATED = "reader_translation_show_translated"
         const val KEY_READER_TRANSLATION_DEBUG_LOGS = "reader_translation_debug_logs"
@@ -3734,24 +3567,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_API_MODEL = "reader_translation_api_model"
         const val KEY_READER_TRANSLATION_API_PROVIDER_PRESET = "reader_translation_api_provider_preset"
         const val KEY_READER_TRANSLATION_API_CUSTOM_HEADERS = "reader_translation_api_custom_headers"
-        const val KEY_READER_TRANSLATION_API_FETCH_MODELS = "reader_translation_api_fetch_models"
         const val KEY_REMOTE_TRANSLATION_CONSENTED_ENDPOINTS = "remote_translation_consented_endpoints"
 
-        const val KEY_READER_E2E_API_ENDPOINT = "reader_e2e_api_endpoint"
-        const val KEY_READER_E2E_API_KEY = "reader_e2e_api_key"
-        const val KEY_READER_E2E_API_MODEL = "reader_e2e_api_model"
-        const val KEY_READER_E2E_API_PROVIDER_PRESET = "reader_e2e_api_provider_preset"
-        const val KEY_READER_E2E_API_CUSTOM_HEADERS = "reader_e2e_api_custom_headers"
-        const val KEY_READER_E2E_API_FETCH_MODELS = "reader_e2e_api_fetch_models"
-        const val KEY_READER_E2E_API_CONCURRENCY = "reader_e2e_api_concurrency"
-        const val KEY_READER_TRANSLATION_OCR_PIPELINE_STRATEGY = "reader_translation_ocr_pipeline_strategy"
         const val KEY_READER_TRANSLATION_BUBBLE_GROUPING_TUNING = "reader_translation_bubble_grouping_tuning"
         const val KEY_READER_TRANSLATION_BUBBLE_DETECTOR_ENABLED = "reader_translation_bubble_detector_enabled"
         const val KEY_READER_TRANSLATION_BUBBLE_GROUPING_ENABLED = "reader_translation_bubble_grouping_enabled"
         const val KEY_READER_TRANSLATION_OVERLAY_COMPACTNESS = "reader_translation_overlay_compactness"
         const val KEY_READER_TRANSLATION_RENDER_STYLE = "reader_translation_render_style"
         const val KEY_READER_TRANSLATION_PADDLE_MODEL_PATH = "reader_translation_paddle_model_path"
-        const val KEY_READER_TRANSLATION_PADDLE_OCR_ONLY = "reader_translation_paddle_ocr_only"
         const val KEY_READER_TRANSLATION_OCR_QUALITY = "reader_translation_ocr_quality"
         const val KEY_READER_TRANSLATION_OCR_MODE = "reader_translation_ocr_mode"
         const val KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID = "reader_translation_paddle_official_model_id"
@@ -3773,8 +3596,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_PADDLE_CLS_MODEL_URL = "reader_translation_paddle_cls_model_url"
         const val KEY_READER_TRANSLATION_PADDLE_CLS_MODEL_VERSION = "reader_translation_paddle_cls_model_version"
         const val KEY_READER_TRANSLATION_PADDLE_CLS_MODEL_SHA256 = "reader_translation_paddle_cls_model_sha256"
-        const val KEY_READER_TRANSLATION_PADDLE_DOWNLOAD_NOW = "reader_translation_paddle_download_now"
-        const val KEY_READER_TRANSLATION_REC_DOWNLOAD_NOW = "reader_translation_rec_download_now"
         const val KEY_READER_TRANSLATION_ONNX_MODEL_ID = "reader_translation_onnx_model_id"
         const val KEY_READER_TRANSLATION_BUBBLE_DETECTOR_MODEL_ID = "reader_translation_bubble_detector_model_id"
         const val KEY_READER_TRANSLATION_BUBBLE_YOLO_URL = "reader_translation_bubble_yolo_url"
@@ -3798,17 +3619,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SUGGESTIONS_GENERATED_AT = "suggestions_generated_at"
         const val KEY_SUGGESTIONS_DISABLED_SOURCES = "suggestions_disabled_sources"
         const val KEY_SUGGESTIONS_NOTIFICATIONS = "suggestions_notifications"
-        const val KEY_SHIKIMORI = "shikimori"
-        const val KEY_ANILIST = "anilist"
-        const val KEY_MAL = "mal"
-        const val KEY_KITSU = "kitsu"
-        const val KEY_BANGUMI = "bangumi"
-        const val KEY_MANGAUPDATES = "mangaupdates"
-        const val KEY_TRACKING_METADATA_SOURCE_STRATEGY = "tracking_metadata_source_strategy"
         const val KEY_DOWNLOADS_METERED_NETWORK = "downloads_metered_network"
         const val KEY_DOWNLOADS_FORMAT = "downloads_format"
-        const val KEY_DOWNLOADS_ALIGN_READER = "downloads_align_reader"
-        const val KEY_DOWNLOADS_AUTO_RETRY = "downloads_auto_retry"
         const val KEY_DOWNLOADS_THREADS = "downloads_threads"
         const val KEY_DOWNLOADS_MAX_ACTIVE_SERIES = "downloads_max_active_series"
         const val UNLIMITED_SERIES = DownloadPolicy.MAX_ACTIVE_SERIES_UNLIMITED
@@ -3827,8 +3639,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_EXIT_CONFIRM = "exit_confirm"
         const val KEY_INCOGNITO_MODE = "incognito"
         const val KEY_READER_MULTITASK = "reader_multitask"
-        const val KEY_SYNC = "sync"
-        const val KEY_SYNC_SETTINGS = "sync_settings"
         const val KEY_READER_BAR = "reader_bar"
         const val KEY_READER_BAR_TRANSPARENT = "reader_bar_transparent"
         const val KEY_READER_BAR_LAYOUT = "reader_bar_layout"
@@ -3855,16 +3665,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_SUPER_RESOLUTION_OUTPUT_QUALITY = "reader_super_resolution_output_quality"
         const val KEY_READER_BACKGROUND = "reader_background"
         const val KEY_VIDEO_DECODER_MODE = "video_decoder_mode"
-        const val KEY_VIDEO_RENDERER_MODE = "video_renderer_mode"
-        const val KEY_VIDEO_BACKGROUND = "video_background"
-        const val KEY_VIDEO_PREFERRED_QUALITY = "video_preferred_quality"
         const val KEY_VIDEO_STREAMING_QUALITY = "video_streaming_quality"
         const val KEY_VIDEO_SUPER_RES_MODE = "video_super_resolution_mode"
-        const val KEY_VIDEO_SUPER_RES_SHADER = "video_super_resolution_shader"
-        const val KEY_VIDEO_SUPER_RES_QUALITY_SHADER = "video_super_resolution_quality_shader"
-        const val KEY_VIDEO_SUPER_RES_BALANCED_SHADER = "video_super_resolution_balanced_shader"
-        const val KEY_VIDEO_SUPER_RES_PERFORMANCE_SHADER = "video_super_resolution_performance_shader"
-        const val KEY_VIDEO_SUPER_RES_CUSTOM_SHADERS = "video_super_resolution_custom_shaders"
         const val KEY_VIDEO_ENHANCEMENT_ALGORITHM = "video_enhancement_algorithm"
         const val KEY_VIDEO_ANIME4K_PRESET = "video_anime4k_preset"
         const val KEY_VIDEO_FSR_SHARPNESS = "video_fsr_sharpness"
@@ -3926,16 +3728,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_VIDEO_ASPECT_RATIO = "video_aspect_ratio"
         const val KEY_VIDEO_DOUBLE_TAP_SEEK_ENABLED = "video_double_tap_seek_enabled"
         const val KEY_VIDEO_SWIPE_SEEK_RANGE_SEC = "video_swipe_seek_range_sec"
-        const val KEY_VIDEO_CONTROLS_ALPHA = "video_controls_alpha"
         const val KEY_VIDEO_GLASS_CONTROLS = "video_glass_controls"
-        const val KEY_VIDEO_GRADIENT_ALPHA = "video_gradient_alpha"
         const val KEY_VIDEO_WATCHED_THRESHOLD = "video_watched_threshold"
         const val KEY_READER_SCREEN_ON = "reader_screen_on"
         const val KEY_READING_BREAK_REMINDER = "reading_break_reminder"
         const val KEY_READER_LIVE_SEEK = "reader_live_seek"
         const val KEY_READER_SLIDER_PREVIEW = "reader_slider_preview"
         const val KEY_SHORTCUTS = "dynamic_shortcuts"
-        const val KEY_READER_TAP_ACTIONS = "reader_tap_actions"
         const val KEY_READER_OPTIMIZE = "reader_optimize"
         const val KEY_READER_REDUCE_PRELOAD = "reader_reduce_offscreen_quality"
         const val KEY_AVIF_ANIMATION_MEMORY_LIMIT = "avif_animation_memory_limit_mb"
@@ -3969,7 +3768,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_EXTENSION_LANGUAGES = "extension_languages"
         const val KEY_STRICT_EXTENSION_LANGUAGE_FILTER = "strict_extension_language_filter"
         const val KEY_EXTENSION_INSTALL_POLICIES = "extension_install_policies"
-        const val KEY_LOCAL_APK_HOT_RELOAD = "local_apk_hot_reload"
         const val KEY_SIDELOAD_SYSTEM_APK_UPDATES = "sideload_system_apk_updates"
         const val KEY_GITHUB_MIRROR = "github_mirror"
         const val KEY_APP_UPDATE_MIRROR = "app_update_mirror"
@@ -4026,11 +3824,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_AUTOSCROLL_FAB = "as_fab"
         const val KEY_READER_AUTOSCROLL_PAUSE_ON_UI = "as_pause_ui"
         const val KEY_MIRROR_SWITCHING = "mirror_switching"
-        const val KEY_PROXY = "proxy"
         const val KEY_PROXY_TYPE = "proxy_type_2"
         const val KEY_PROXY_ADDRESS = "proxy_address"
         const val KEY_PROXY_PORT = "proxy_port"
-        const val KEY_PROXY_AUTH = "proxy_auth"
         const val KEY_PROXY_LOGIN = "proxy_login"
         const val KEY_PROXY_PASSWORD = "proxy_password"
         const val KEY_IMAGES_PROXY = "images_proxy_2"
@@ -4081,7 +3877,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_DETAILS_PANORAMA_SCROLL_LINKED = "details_panorama_scroll_linked"
         const val KEY_32BIT_COLOR = "enhanced_colors"
         const val KEY_SOURCES_ORDER = "sources_sort_order"
-        const val KEY_SOURCES_CATALOG = "sources_catalog"
         const val KEY_CF_BRIGHTNESS = "cf_brightness"
         const val KEY_CF_CONTRAST = "cf_contrast"
         const val KEY_CF_INVERTED = "cf_inverted"
@@ -4110,11 +3905,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_DISMISSED_FEED_ENTRIES = "dismissed_feed_entries"
         const val KEY_FEED_HEADER = "feed_header"
         const val KEY_FEED_LIMIT = "feed_limit"
-        const val KEY_FEED_LAST_OPEN_TIME = "feed_last_open_time"
         const val KEY_SEARCH_SUGGESTION_TYPES = "search_suggest_types"
         const val KEY_SOURCES_VERSION = "sources_version"
         const val KEY_SOURCES_ENABLED_ALL = "sources_enabled_all"
-        const val KEY_EXTENSIONS_GRID = "extensions_grid"
         const val KEY_SHOW_BROKEN_SOURCES = "show_broken_sources"
         const val KEY_BROKEN_SOURCE_VISIBILITY_MIGRATED = "broken_source_visibility_migrated"
         const val KEY_LEGACY_LATER_CATEGORY_RENAMED = "legacy_later_category_renamed"
@@ -4128,10 +3921,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SEARCH_SCOPE_HIDE_EMPTY = "search_scope_hide_empty"
         const val KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID = "search_scope_language_preset_id"
         const val KEY_JAR_PRIORITY_ORDER = "jar_priority_order"
-        const val KEY_EXTENSIONS = "extensions"
-        const val KEY_JSON_SOURCES = "json_sources"
-        const val KEY_MIHON_EXTENSIONS = "mihon_extensions"
-        const val KEY_ANIYOMI_EXTENSIONS = "aniyomi_extensions"
         const val KEY_QUICK_FILTER = "quick_filter"
         const val KEY_COLLAPSE_DESCRIPTION = "description_collapse"
         const val KEY_DETAILS_SUMMARY_CARDS = "details_summary_cards"
@@ -4140,26 +3929,17 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_PANORAMA_TRANSITION_INTENSITY = "panorama_transition_intensity"
         const val KEY_PANORAMA_TOP_OPACITY = "panorama_top_opacity"
         const val KEY_PANORAMA_ANIMATION_ENABLED = "panorama_animation_enabled"
-        const val KEY_PANORAMA_ANIMATION_SPEED = "panorama_animation_speed"
-        const val KEY_PANORAMA_EXTRA_HEIGHT = "panorama_extra_height"
-        const val KEY_BROWSE_PANORAMA_BOTTOM_GRADIENT_ALPHA = "browse_panorama_bottom_gradient_alpha"
-        const val KEY_BROWSE_PANORAMA_BLEND_HEIGHT = "browse_panorama_blend_height"
-        const val KEY_PANORAMA_DOWNSAMPLE = "panorama_downsample"
         const val KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT = "details_panorama_limit_to_info_card_midpoint"
 
         const val KEY_BACKUP_TG_ENABLED = "backup_periodic_tg_enabled"
         const val KEY_BACKUP_TG_CHAT = "backup_periodic_tg_chat_id"
         // WebDAV backup keys
-        const val KEY_BACKUP_WEBDAV = "backup_periodic_webdav"
         const val KEY_BACKUP_WEBDAV_ENABLED = "backup_periodic_webdav_enabled"
         const val KEY_BACKUP_WEBDAV_URL = "backup_periodic_webdav_server_url"
         const val KEY_BACKUP_WEBDAV_USERNAME = "backup_periodic_webdav_username"
         const val KEY_BACKUP_WEBDAV_PASSWORD = "backup_periodic_webdav_password"
         const val KEY_BACKUP_WEBDAV_PATH = "backup_periodic_webdav_remote_path"
         const val KEY_BACKUP_WEBDAV_KEEP_LOCAL_COPY = "backup_periodic_webdav_keep_local_copy"
-        const val KEY_BACKUP_WEBDAV_TEST = "backup_periodic_webdav_test"
-        const val KEY_BACKUP_WEBDAV_UPLOAD_NOW = "backup_periodic_webdav_upload_now"
-        const val KEY_BACKUP_WEBDAV_RESTORE_NOW = "backup_periodic_webdav_restore_now"
         const val KEY_BACKUP_WEBDAV_AUTO_RESTORE = "backup_periodic_webdav_auto_restore"
         const val KEY_BACKUP_WEBDAV_LAST_RESTORE_TIME = "backup_periodic_webdav_last_restore_time"
         const val KEY_BACKUP_WEBDAV_LAST_UPLOAD_TIME = "backup_periodic_webdav_last_upload_time"
@@ -4173,14 +3953,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             "backup_periodic_webdav_last_imported_semantic_schema_version"
         const val KEY_BACKUP_WEBDAV_LAST_AUTHORITATIVE_SEMANTIC_SCHEMA_VERSION =
             "backup_periodic_webdav_last_authoritative_semantic_schema_version"
-        const val KEY_BACKUP_WEBDAV_LAST_ACTIONS = "backup_periodic_webdav_last_actions"
 
         // WebDAV 自动同步与数据版本
-        const val KEY_BACKUP_WEBDAV_AUTO_SYNC = "backup_periodic_webdav_auto_sync"
         const val KEY_BACKUP_WEBDAV_DATA_VERSION = "backup_periodic_webdav_data_version"
         const val KEY_BACKUP_DEVICE_ID = "backup_device_id"
 
-        const val KEY_BACKUP_WEBDAV_POLICY_NOTE = "backup_periodic_webdav_policy_note"
         const val KEY_MANGA_LIST_BADGES = "manga_list_badges"
         const val KEY_CARD_PROGRESS_STYLE = "card_progress_style"
         const val KEY_TOP_BAR_STYLE = "top_bar_style"
@@ -4204,22 +3981,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
         // keys for non-persistent preferences
         const val KEY_APP_VERSION = "app_version"
-        const val KEY_IGNORE_DOZE = "ignore_dose"
-        const val KEY_TRACKER_DEBUG = "tracker_debug"
         const val KEY_LINK_WEBLATE = "about_app_translation"
         const val KEY_LINK_DISCORD = "about_discord"
         const val KEY_LINK_GITHUB = "about_github"
         const val KEY_LINK_DONATE = "about_donate"
         const val KEY_LINK_AFDIAN = "about_donate_afdian"
         const val KEY_LINK_MANUAL = "about_help"
-        const val KEY_PROXY_TEST = "proxy_test"
         const val KEY_OPEN_BROWSER = "open_browser"
-        const val KEY_HANDLE_LINKS = "handle_links"
-        const val KEY_BACKUP_TG = "backup_periodic_tg"
-        const val KEY_BACKUP_TG_OPEN = "backup_periodic_tg_open"
-        const val KEY_BACKUP_TG_TEST = "backup_periodic_tg_test"
         const val KEY_CLEAR_MANGA_DATA = "manga_data_clear"
-        const val KEY_STORAGE_USAGE = "storage_usage"
         const val KEY_WEBVIEW_CLEAR = "webview_clear"
 
         // old keys are for migration only
@@ -4229,9 +3998,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         private const val READER_CROP_PAGED = 1
         private const val READER_CROP_WEBTOON = 2
 
-        const val KEY_FILTER_PILL_DEFAULT = "filter_pill_default"
-        const val KEY_FILTER_PILL_LEFT = "filter_pill_left"
-        const val KEY_FILTER_PILL_RIGHT = "filter_pill_right"
         const val KEY_ACTIVE_SPACE = "entity_space_active"
         const val KEY_ENTITY_SPACE_ENABLED = "entity_space_enabled"
         const val KEY_SPACE_SWITCHER_ENABLED = "entity_space_switcher_enabled"
@@ -4295,27 +4061,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     }
 
     // ==================== Filter Pill Settings ====================
-
-    var filterPillDefaultType: org.skepsun.kototoro.parsers.model.ContentType
-        get() {
-            val name = prefs.getString(KEY_FILTER_PILL_DEFAULT, org.skepsun.kototoro.parsers.model.ContentType.MANGA.name) ?: org.skepsun.kototoro.parsers.model.ContentType.MANGA.name
-            return try { enumValueOf(name) } catch (e: Exception) { org.skepsun.kototoro.parsers.model.ContentType.MANGA }
-        }
-        set(value) = prefs.edit { putString(KEY_FILTER_PILL_DEFAULT, value.name) }
-
-    var filterPillSwipeLeftType: org.skepsun.kototoro.parsers.model.ContentType
-        get() {
-            val name = prefs.getString(KEY_FILTER_PILL_LEFT, org.skepsun.kototoro.parsers.model.ContentType.VIDEO.name) ?: org.skepsun.kototoro.parsers.model.ContentType.VIDEO.name
-            return try { enumValueOf(name) } catch (e: Exception) { org.skepsun.kototoro.parsers.model.ContentType.VIDEO }
-        }
-        set(value) = prefs.edit { putString(KEY_FILTER_PILL_LEFT, value.name) }
-
-    var filterPillSwipeRightType: org.skepsun.kototoro.parsers.model.ContentType
-        get() {
-            val name = prefs.getString(KEY_FILTER_PILL_RIGHT, org.skepsun.kototoro.parsers.model.ContentType.NOVEL.name) ?: org.skepsun.kototoro.parsers.model.ContentType.NOVEL.name
-            return try { enumValueOf(name) } catch (e: Exception) { org.skepsun.kototoro.parsers.model.ContentType.NOVEL }
-        }
-        set(value) = prefs.edit { putString(KEY_FILTER_PILL_RIGHT, value.name) }
 
     var activeSpaceId: String
         get() = prefs.getString(KEY_ACTIVE_SPACE, "builtin:manga") ?: "builtin:manga"

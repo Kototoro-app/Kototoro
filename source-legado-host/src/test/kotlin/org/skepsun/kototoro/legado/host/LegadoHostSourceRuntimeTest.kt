@@ -19,6 +19,8 @@ import org.skepsun.kototoro.core.javascript.RhinoJavaScriptEngine
 import org.skepsun.kototoro.core.model.jsonsource.LegadoSourceCatalog
 import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
 import org.skepsun.kototoro.core.source.SourceFilter
+import org.skepsun.kototoro.core.source.SourceHostSettings
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourcePreferenceEdit
 import org.skepsun.kototoro.core.source.SourcePreferenceListener
@@ -137,6 +139,69 @@ class LegadoHostSourceRuntimeTest {
         Thread.sleep(5)
         LegadoSourceFile.write(file, emptyList())
         assertEquals(emptyList<String>(), runtime.getSources().map { it.name })
+    }
+
+    @Test
+    fun `a moved source is read at its new address with the chosen agent, under its old identity`() = runBlocking {
+        val old = "http://old.example"
+        val sent = java.util.Collections.synchronizedList(mutableListOf<okhttp3.Request>())
+        val pages = mapOf(
+            "/latest" to """<div class="book"><a href="https://new.example/book/1">小说</a><img src="/1.jpg"></div>""",
+            "/api" to """ok""",
+            "/book/1" to """<p class="intro">简介</p><li class="chapter"><a href="https://new.example/c/1">第一章</a></li>""",
+            "/c/1" to """<div class="content">正文</div>""",
+        )
+        val client = OkHttpClient.Builder().cookieJar(jar).addInterceptor { chain ->
+            val request = chain.request()
+            sent += request
+            check(request.url.host == "new.example") { "old address: ${request.url}" }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(okhttp3.ResponseBody.create(null, pages.getValue(request.url.encodedPath))).build()
+        }.build()
+        val stored = requireNotNull(LegadoSourceCatalog.read("""[{"bookSourceName":"搬家书源","bookSourceUrl":"$old#tag",
+            "header":"{\"User-Agent\":\"Rule/1\",\"X-Own\":\"kept\"}",
+            "exploreUrl":"<js>java.ajax('$old/api') == 'ok' ? '最新::$old/latest' : ''</js>",
+            "ruleExplore":{"bookList":"class.book","name":"tag.a@text","bookUrl":"tag.a@href","coverUrl":"tag.img@src"},
+            "ruleBookInfo":{"intro":"class.intro@text"},
+            "ruleToc":{"chapterList":"class.chapter","chapterName":"tag.a@text","chapterUrl":"tag.a@href"},
+            "ruleContent":{"content":"class.content@text"}}]""")).sources.single()
+        val source = requireNotNull(LegadoHostSourceRuntime.source(stored))
+        val platform = LegadoHostScriptPlatform(client, directory.resolve("legado"), MemoryPreferences.stores(), platformName = "iOS")
+        val overrides = LegadoHostOverrides(SourceHostSettings.over(MemoryPreferences()))
+        val runtime = LegadoHostSourceRuntime(
+            sources = { listOf(source) },
+            createEngine = { RhinoJavaScriptEngine(platform.forSource(it, overrides)) },
+            createExecutor = { legadoHostExecutor(overrides.client(client, it), it.config, null, { "Default/1" }, "iOS") },
+            cookieJar = jar,
+            overrides = overrides,
+        )
+        val screen = runtime.getPreferences(source.id)
+        assertEquals(listOf("host:user_agent", "host:domain"), screen.nodes.takeLast(2).map { it.id })
+        suspend fun set(node: String, value: String) =
+            runtime.updatePreference(source.id, screen.revision, node, SourcePreferenceValue.Text(value)).status
+        assertEquals(SourcePreferenceUpdateStatus.REJECTED, set("host:domain", "http://new.example"))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, set("host:domain", "new.example"))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, set("host:user_agent", "Chosen/1"))
+        runtime.importCookies(source.id, "https://new.example/", listOf("cf_clearance=ok; Path=/"))
+
+        val work = runtime.getList(source.id, 0, null, null).single()
+        assertEquals("$old/book/1", work.url)
+        assertEquals("https://new.example/1.jpg", work.coverUrl)
+        val details = runtime.getDetails(work, SourceDetailsFetchMode.FORCE_REFRESH)
+        val chapter = requireNotNull(details.chapters).single()
+        assertEquals("$old/c/1", chapter.url)
+        assertEquals("正文", runtime.getChapterContent(chapter, null)?.html)
+        assertEquals(setOf("Chosen/1"), sent.map { it.header("User-Agent") }.toSet())
+        assertTrue(sent.any { it.url.encodedPath == "/api" })
+        val page = sent.last()
+        assertEquals("kept", page.header("X-Own"))
+        assertTrue(page.header("Cookie").orEmpty().contains("cf_clearance=ok"), page.headers.toString())
+        val session = runtime.browserSession(source.id)
+        assertEquals("https://new.example#tag" to "Chosen/1", session.url to session.userAgent)
+
+        set("host:domain", "")
+        set("host:user_agent", "")
+        assertEquals("$old#tag" to "Rule/1", runtime.browserSession(source.id).let { it.url to it.userAgent })
     }
 
     @Test

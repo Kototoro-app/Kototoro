@@ -484,19 +484,15 @@
     <string name="backups_output_directory">Вихідний каталог резервних копій</string>
     <string name="speed_value">x%.1f</string>
     <string name="lock_screen_rotation">Блокування повороту екрану</string>
-    <string name="sources_catalog">Каталог джерел</string>
     <string name="content_type_manga">Манґа</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="content_type_hentai">Хентай</string>
     <string name="content_type_comics">Комікси</string>
     <string name="catalog">Каталог</string>
     <string name="manage_sources">Керування джерелами</string>
-    <string name="no_manga_sources_found">За вашим запитом не знайдено доступних джерел манґи</string>
     <string name="manual">Вручну</string>
     <string name="source_enabled">Джерело включено</string>
     <string name="disable_nsfw_summary">Вимкніть джерела NSFW і приховайте манґу для дорослих зі списку, якщо можливо</string>
-    <string name="no_manga_sources_catalog_text">У цьому розділі немає доступних джерел, або всі вони могли бути додані.
-\nСлідкуйте за оновленнями</string>
     <string name="available_d">Доступно: %1$d</string>
     <string name="content_type_other">Інший</string>
     <string name="state_paused">Призупинено</string>
@@ -765,12 +761,7 @@
     <string name="backup_tg_check">Перевірте, чи працює API</string>
     <string name="backup_tg_echo">Тестове повідомлення</string>
     <string name="backup_tg_id_not_set">ID чату не встановлено</string>
-    <string name="telegram_chat_id">ID чату Telegram</string>
-    <string name="open_telegram_bot">Відкрийте Telegram-бота</string>
-    <string name="send_backups_telegram">Надсилати резервні копії до Telegram</string>
     <string name="test_connection">Тестове з\'єднання</string>
-    <string name="telegram_chat_id_summary">Введіть ID чату, куди слід надсилати резервні копії</string>
-    <string name="open_telegram_bot_summary">Натисніть, щоб відкрити чат з Kototoro Backup Bot</string>
     <string name="clear_database">Очистити базу даних</string>
     <string name="clear_database_summary">Видалити інформацію про мангу, яка не використовується</string>
     <string name="enable_all_sources">Включити всі джерела манги</string>
@@ -858,7 +849,6 @@
     <string name="manga_restricted_description">Ця манга недоступна для читання в цьому джерелі. Спробуйте знайти її в інших джерелах або відкрити в браузері, щоб отримати додаткову інформацію</string>
     <string name="no_chapters_in_manga">Ця манга не містить жодних розділів</string>
     <string name="chapters_load_failed">Не вдалося завантажити список розділів</string>
-    <string name="telegram_integration">Інтеграція з Telegram</string>
     <string name="test_parser">Джерело тестової манги</string>
     <string name="pull_to_prev_chapter">Відпустіть, щоб відкрити попередній розділ</string>
     <string name="pull_to_next_chapter">Відпустіть, щоб відкрити наступний розділ</string>
@@ -866,7 +856,6 @@
     <string name="pull_bottom_no_next">Немає наступного розділу</string>
     <string name="enable_pull_gesture_title">Увімкнути жест потягування</string>
     <string name="enable_pull_gesture_summary">Використовуйте жест потягування для перемикання розділів у вебтуні</string>
-    <string name="two_page_scroll_sensitivity">Чутливість прокручування на дві сторінки</string>
     <string name="saved_filters">Збережені фільтри</string>
     <string name="enter_name">Введіть ім\'я</string>
     <string name="reader_chapter_toast">Показати спливаюче вікно зміни розділу</string>
@@ -1159,7 +1148,6 @@
     <string name="welcome_ready_summary">Налаштування завершено. Kototoro ввімкне джерела, що відповідають вибраним мовам і форматам. Ви можете запустити цей майстер знову в меню Налаштування &gt; Джерела &gt; Майстер налаштування.</string>
     <string name="welcome_jar_install_success">Kototoro: успішно завантажено та підключено %1$d нових парсерів із хмарної мережі!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: перевірку хмари завершено, локальні парсери актуальні! (Загалом завантажено %1$d джерел)</string>
-    <string name="welcome_jar_install_failed">Kototoro: не вдалося завантажити парсери (%1$s), спробуйте ще раз або змініть проксі-дзеркало в налаштуваннях</string>
     <string name="home_placeholder_title">Панель читання</string>
     <string name="home_placeholder_subtitle">Переглядайте нещодавнє читання, оновлення, бібліотеку, синхронізацію та джерела в одному місці.</string>
     <string name="home_hero_local_subtitle">Продовжте з того місця, де зупинилися, або поверніться до нещодавно відкритих.</string>
@@ -1836,7 +1824,6 @@
     <string name="video_decoder_hardware_only">Лише апаратне</string>
     <string name="video_decoder_hardware_preferred">Бажано апаратне (рекомендовано)</string>
     <string name="video_decoder_software_preferred">Бажано програмне</string>
-    <string name="video_renderer_mode">Відеорендерер</string>
     <string name="video_renderer_auto">Авто (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1962,7 +1949,6 @@
     <string name="reader_translation_ocr_engine_paddle">Локальна модель OCR</string>
     <string name="reader_translation_paddle_model_path">Директорія локальної моделі OCR</string>
     <string name="reader_translation_paddle_model_path_summary">Використовуйте це, якщо файли моделі вже є локально, наприклад /sdcard/... або шлях до assets, як-от models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Показувати лише моделі OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Фільтрувати офіційний список лише до моделей OCR (рекомендовано)</string>
     <string name="reader_translation_paddle_official_model_id">Офіційний список моделей розпізнавання</string>
     <string name="reader_translation_paddle_official_model_id_summary">Виберіть з офіційного списку моделей для автозаповнення URL завантаження та версії</string>
@@ -1984,7 +1970,6 @@
     <string name="reader_translation_paddle_cls_model_version">Версія моделі класифікатора орієнтації</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 моделі класифікатора орієнтації</string>
     <string name="reader_translation_paddle_model_components_summary">Для локального OCR зазвичай потрібні моделі виявлення та розпізнавання, а також необов\'язковий класифікатор орієнтації. Якщо ці поля заповнено, вони замінюють URL єдиного пакета вище.</string>
-    <string name="reader_translation_paddle_download_now">Завантажити локальні моделі OCR зараз</string>
     <string name="reader_translation_paddle_download_now_summary">Торкніться, щоб завантажити та підготувати файли моделей, необхідні для локального виявлення та розпізнавання тексту</string>
     <string name="reader_translation_paddle_download_starting">Початок завантаження…</string>
     <string name="reader_translation_paddle_download_progress_percent">Завантаження… %1$d%%</string>
@@ -1994,7 +1979,6 @@
     <string name="reader_translation_paddle_download_missing">Спочатку виберіть модель та URL / версію</string>
     <string name="reader_translation_paddle_download_success">Локальні моделі OCR завантажено</string>
     <string name="reader_translation_paddle_download_failed_toast">Не вдалося завантажити локальну модель OCR</string>
-    <string name="reader_translation_rec_download_now">Завантажити модель розпізнавання</string>
     <string name="reader_translation_rec_download_now_summary">Торкніться, щоб завантажити вибрану модель розпізнавання для офлайн-перекладу манґи</string>
     <string name="reader_translation_rec_download_starting">Початок завантаження моделі розпізнавання…</string>
     <string name="reader_translation_rec_download_progress_percent">Завантаження… %1$d%%</string>
@@ -2058,7 +2042,6 @@
     <string name="tts_settings_title">Параметри TTS</string>
     <string name="tts_settings_summary">Налаштування рушіїв TTS, голосів та імпортованих вебджерел</string>
     <string name="tts_section_voice_subtitle">Голос і субтитри (TTS)</string>
-    <string name="tts_enable">Увімкнути систему TTS</string>
     <string name="tts_engine_type">Тип рушія TTS</string>
     <string name="tts_speed">Швидкість мовлення</string>
     <string name="tts_pitch">Висота мовлення</string>
@@ -2135,7 +2118,6 @@
     <string name="reader_translation_api_key">Ключ API перекладу</string>
     <string name="reader_translation_api_key_summary">Необов\'язково, підтримує заголовки Authorization та X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Пресет провайдера LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Автозаповнення кінцевої точки та моделі для популярних провайдерів</string>
     <string name="reader_translation_api_provider_custom">Власний (вручну)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2147,14 +2129,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Налаштуванняскладового API</string>
     <string name="reader_translation_e2e_api_settings_summary">Налаштування кінцевої точки, ключа, моделі та паралельності для OCR + перекладу</string>
-    <string name="reader_translation_e2e_api_intro_title">Складовий API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Виконує розуміння OCR та переклад в одному мультимодальному запиті. Локальні моделі OCR та двоступеневий конвеєр перекладу пропускаються.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Паралельність перекладу через API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Скільки сторінок можна перекладати одночасно. Збільшуйте обережно.</string>
     <string name="reader_translation_api_model">Модель онлайн-перекладу</string>
     <string name="reader_translation_api_model_summary">Назва моделі для OpenAI-сумісного чату, напр. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Власні заголовки (JSON)</string>
@@ -2416,7 +2391,6 @@
     <string name="sync_freq_12h">Кожні 12 годин</string>
     <string name="sync_freq_daily">Щодня</string>
     <string name="sync_freq_weekly">Щотижня</string>
-    <string name="send_backups_webdav">Вивантажувати резервні копії на WebDAV</string>
     <string name="webdav_server_url">URL сервера WebDAV</string>
     <string name="webdav_username">Ім\'я користувача WebDAV</string>
     <string name="webdav_password">Пароль WebDAV</string>
@@ -2641,9 +2615,7 @@
     <string name="native_sources">Власні джерела</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Розширення Mihon</string>
     <string name="mihon_extensions_summary">Керувати джерелами розширень Mihon</string>
-    <string name="aniyomi_extensions">Розширення Aniyomi</string>
     <string name="aniyomi_extensions_summary">Керувати джерелами розширень Aniyomi</string>
     <string name="extensions">APK розширення</string>
     <string name="extension_management">Керування розширеннями</string>
@@ -2681,7 +2653,6 @@
     <string name="update_all_packages">Оновити все</string>
     <string name="cancel_update_all_packages">Скасувати оновлення всіх</string>
     <string name="import_local_jar">Імпортувати локальний JAR</string>
-    <string name="local_apk_hot_reload">Гаряче оновлення локального APK</string>
     <string name="extension_install_mode_system">Режим встановлення: системний</string>
     <string name="extension_install_mode_local_apk">Режим встановлення: локальний APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2886,7 +2857,6 @@
     <string name="welcome_plugins_disclaimer">Ці репозиторії розширень підтримуються незалежними онлайн-спільнотами. Розробники Kototoro не пов\'язані з цими сторонніми репозиторіями та не контролюють їх. Я підтверджую, що налаштовую ці джерела на власний ризик.</string>
     <string name="welcome_plugins_start_btn">Налаштувати репозиторії</string>
     <string name="welcome_plugins_configured">Налаштовано нових типів джерел/репозиторіїв: %1$d (%2$s). Пакети ще не завантажено — встановіть відповідні на наступному кроці.</string>
-    <string name="welcome_plugins_configured_none">Не вдалося налаштувати жодного джерела чи репозиторію. Перевірте мережу або виберіть інші репозиторії та спробуйте знову.</string>
     <string name="welcome_repos_configured_title">Репозиторії налаштовано</string>
     <string name="welcome_repos_configured_message">Налаштовано типів репозиторіїв: %1$d (%2$s).\n\nДалі виберіть типи джерел для пакетного встановлення: пакети JAR / APK / Cloudstream завантажуються й встановлюються, а джерела Legado / TVBox / LNReader імпортуються автоматично.\n\nВи також можете пропустити встановлення та зробити все пізніше в Керуванні розширеннями.</string>
     <string name="welcome_repos_configured_next">Далі</string>
@@ -2949,8 +2919,6 @@
     <string name="welcome_repos_selected_count">Вибрано: %1$d / %2$d</string>
     <string name="welcome_mirror_summary">Застосовано до репозиторію GitHub і посилань для завантаження.</string>
     <string name="welcome_status_reading_repos">Налаштування репозиторіїв…</string>
-    <string name="welcome_repo_fetch_failed">Помилка завантаження</string>
-    <string name="welcome_config_cancelled">Налаштування репозиторію скасовано</string>
     <string name="welcome_languages_summary_more">%1$s та ще %2$d</string>
     <string name="welcome_languages_edit">Вибрати мови</string>
     <string name="welcome_languages_dialog_title">Виберіть мови</string>
@@ -3078,7 +3046,6 @@
     <string name="reader_translation_ocr_detector_models_title">Моделі виявлення тексту</string>
     <string name="reader_translation_ocr_recognizer_models_title">Моделі розпізнавання тексту</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Модель розпізнавання тексту</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Стратегія конвеєра OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Спочатку текст сторінки</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Спочатку детектор бульбашок</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Гібридний</string>
@@ -3520,7 +3487,6 @@
     <string name="reader_settings_group_controls">Керування</string>
     <string name="reader_settings_group_display">Відображення та інформація</string>
     <string name="reader_settings_group_performance">Швидкодія та мережа</string>
-    <string name="periodical_backup_group_schedule">Розклад бекапів</string>
     <string name="network_group_proxy_mirrors">Проксі та дзеркала</string>
     <string name="network_group_security">Безпека та фільтрація</string>
     <string name="settings_section_reading_interface">Читання та інтерфейс</string>
@@ -4197,7 +4163,6 @@
     <string name="remote_translation_consent_data_label">Надіслані дані</string>
     <string name="remote_translation_consent_data_ocr_text">Розпізнаний текст OCR і глосарій для серії</string>
     <string name="remote_translation_consent_data_novel_text">Абзаци тексту розділу й глосарій для серії</string>
-    <string name="remote_translation_consent_data_e2e_image">Повне зображення сторінки й глосарій для серії</string>
     <string name="remote_translation_consent_remember_note">Ваш вибір запам\'ятовується для цього постачальника й хоста. Перехід до іншого постачальника або хоста запитає знову.</string>
     <string name="remote_translation_consent_confirm">Продовжити й надіслати</string>
     <string name="reader_options_scope_note">Зміни застосовуються одразу. Режим читання й порядок розділів запам\'ятовуються для кожного тайтлу; інші параметри зберігаються як типові, а кольоровий фільтр можна також зберегти для цього тайтлу.</string>

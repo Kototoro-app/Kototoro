@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">設置既畢。Kototoro將啟符所選語言與格式之源。汝可自「設定 → 內容源 → 設置向導」復行此向導。</string>
     <string name="welcome_jar_install_success">Kototoro：自雲端成功擷取並掛載 %1$d 個最新解析引擎！</string>
     <string name="welcome_jar_install_up_to_date">Kototoro：雲端校驗既畢，本地解析器皆屬最新！(共載 %1$d 源)</string>
-    <string name="welcome_jar_install_failed">Kototoro：解析器網路載入失敗 (%1$s)，請復試或往設定以切換代理鏡像</string>
     <string name="home_placeholder_title">閱讀儀表板</string>
     <string name="home_placeholder_subtitle">一覽近讀、更新、書庫、同步與源。</string>
     <string name="home_hero_local_subtitle">接續前讀，或重返近啟之物。</string>
@@ -1371,7 +1370,6 @@
     <string name="video_decoder_hardware_only">僅硬件</string>
     <string name="video_decoder_hardware_preferred">尚硬件（宜）</string>
     <string name="video_decoder_software_preferred">尚軟件</string>
-    <string name="video_renderer_mode">視頻渲染</string>
     <string name="video_renderer_auto">自動（圖形卡）</string>
     <string name="video_renderer_gpu">圖形卡</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1482,10 +1480,7 @@
     <string name="content_type_comics">繪本</string>
     <string name="content_type_other">他者</string>
     <string name="content_type_video">影像</string>
-    <string name="sources_catalog">源目</string>
     <string name="source_enabled">源流啟用</string>
-    <string name="no_manga_sources_catalog_text">此處無源，或皆已增。\n請拭目以待</string>
-    <string name="no_manga_sources_found">未得所求之內容源</string>
     <string name="catalog">目錄</string>
     <string name="manual">手冊</string>
     <string name="available_d">可用：%1$d</string>
@@ -1534,7 +1529,6 @@
     <string name="reader_translation_ocr_engine_paddle">本地模型OCR</string>
     <string name="reader_translation_paddle_model_path">本地OCR模型目錄</string>
     <string name="reader_translation_paddle_model_path_summary">模型檔案已存本地時用此，如 /sdcard/... 或資產路徑 models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">僅示OCR模型</string>
     <string name="reader_translation_paddle_ocr_only_summary">過濾官方清單以僅留OCR專用模型（薦）</string>
     <string name="reader_translation_paddle_official_model_id">官方識別模型清單</string>
     <string name="reader_translation_paddle_official_model_id_summary">自官方清單選取以自動填入下載網址及版本</string>
@@ -1556,7 +1550,6 @@
     <string name="reader_translation_paddle_cls_model_version">方向分類模型版本</string>
     <string name="reader_translation_paddle_cls_model_sha256">方向分類模型SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">本地OCR通常需檢測與識別模型，可選配方向分類模型。若填此諸欄，則覆蓋上述單一模型包網址。</string>
-    <string name="reader_translation_paddle_download_now">即刻下載本地OCR模型</string>
     <string name="reader_translation_paddle_download_now_summary">輕觸以下載並備妥本地文字檢測與識別所需之模型檔案</string>
     <string name="reader_translation_paddle_download_starting">開載…</string>
     <string name="reader_translation_paddle_download_progress_percent">下載中… %1$d%%</string>
@@ -1566,7 +1559,6 @@
     <string name="reader_translation_paddle_download_missing">請先選取模型及網址或版本</string>
     <string name="reader_translation_paddle_download_success">本地OCR模型已下載</string>
     <string name="reader_translation_paddle_download_failed_toast">本地OCR模型下載失敗</string>
-    <string name="reader_translation_rec_download_now">即刻下載識別模型</string>
     <string name="reader_translation_rec_download_now_summary">輕觸以下載所選之離線漫畫翻譯識別模型</string>
     <string name="reader_translation_rec_download_starting">開載識別模型…</string>
     <string name="reader_translation_rec_download_progress_percent">下載中… %1$d%%</string>
@@ -1630,7 +1622,6 @@
     <string name="tts_settings_title">語音合成設定</string>
     <string name="tts_settings_summary">配置語音引擎、聲道及所引之網源</string>
     <string name="tts_section_voice_subtitle">聲道與字幕 (TTS)</string>
-    <string name="tts_enable">啟用語音合成系統</string>
     <string name="tts_engine_type">語音引擎類型</string>
     <string name="tts_speed">語速</string>
     <string name="tts_pitch">音高</string>
@@ -1707,7 +1698,6 @@
     <string name="reader_translation_api_key">翻譯 API 金鑰</string>
     <string name="reader_translation_api_key_summary">選用，支援 Authorization 及 X-API-Key 標頭</string>
     <string name="reader_translation_api_provider_preset">LLM 供應者預設</string>
-    <string name="reader_translation_api_provider_preset_summary">為常見相容 OpenAI 之供應者自動填入終端與預設模型</string>
     <string name="reader_translation_api_provider_custom">自訂（手動）</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1719,14 +1709,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">端對端 API 設定</string>
     <string name="reader_translation_e2e_api_settings_summary">設定多模態 OCR 兼翻譯之終端、金鑰、模型與併發</string>
-    <string name="reader_translation_e2e_api_intro_title">端對端 API</string>
-    <string name="reader_translation_e2e_api_intro_summary">於單一多模態請求中執行 OCR 理解與翻譯。略過地端 OCR 模型及兩階段翻譯管線。</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">介面併譯同功</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">可同時譯頁之數。慎增之以避限速。</string>
     <string name="reader_translation_api_model">線上譯模</string>
     <string name="reader_translation_api_model_summary"> OpenAI 相容對話模名，如 gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">自定標頭 (JSON)</string>
@@ -1866,7 +1849,6 @@
     <string name="config_reset_confirm">復原設定至初值乎？此舉不可逆。</string>
     <string name="use_two_pages_landscape">橫屏用雙頁版式（試用）</string>
     <string name="auto_double_foldable">摺屏自動雙頁</string>
-    <string name="two_page_scroll_sensitivity">雙頁滾動靈敏度</string>
     <string name="default_webtoon_zoom_out">預設條漫縮小</string>
     <string name="webtoon_volume_key_scroll_distance">音量鍵滾動距</string>
     <string name="webtoon_volume_key_scroll_distance_summary">條漫模式下每按音量鍵所滾視窗之百分比</string>
@@ -2166,12 +2148,7 @@
     <string name="backup_tg_check">驗 API 效</string>
     <string name="backup_tg_echo">試言</string>
     <string name="backup_tg_id_not_set">談話 ID 未設</string>
-    <string name="telegram_chat_id">Telegram 談話 ID</string>
-    <string name="open_telegram_bot">啟 Telegram 機器人</string>
-    <string name="send_backups_telegram">以 Telegram 遺備</string>
     <string name="test_connection">試連線</string>
-    <string name="telegram_chat_id_summary">入遺備所宜寄之談話 ID</string>
-    <string name="open_telegram_bot_summary">按以啟 Kototoro 遺備機器人之談</string>
     <string name="clear_database">清數據庫</string>
     <string name="clear_database_summary">刪無用之漫畫資訊</string>
     <string name="enable_all_sources">Enable all content sources</string>
@@ -2292,7 +2269,6 @@
     <string name="manga_restricted_description">此源不載此漫畫。宜求諸他源或以瀏覽器開之以得詳情</string>
     <string name="no_chapters_in_manga">此漫畫無章節</string>
     <string name="chapters_load_failed">載章節表失敗</string>
-    <string name="telegram_integration">Telegram融通</string>
     <string name="webdav_integration">WebDAV備份</string>
     <string name="sync_webdav_enable">啟WebDAV備份</string>
     <string name="sync_webdav_enable_summary">或手動或於日課備份時，上載並還原全備份包。</string>
@@ -2329,7 +2305,6 @@
     <string name="sync_freq_12h">每十二小時</string>
     <string name="sync_freq_daily">日日</string>
     <string name="sync_freq_weekly">週週</string>
-    <string name="send_backups_webdav">上載備份至WebDAV</string>
     <string name="webdav_server_url">WebDAV伺服器URL</string>
     <string name="webdav_username">WebDAV用戶名</string>
     <string name="webdav_password">WebDAV密碼</string>
@@ -2567,9 +2542,7 @@
     <string name="native_sources">本源</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon外掛</string>
     <string name="mihon_extensions_summary">理Mihon外掛源</string>
-    <string name="aniyomi_extensions">Aniyomi外掛</string>
     <string name="aniyomi_extensions_summary">理Aniyomi外掛源</string>
     <string name="extensions">APK外掛</string>
     <string name="extension_management">外掛理</string>
@@ -2607,7 +2580,6 @@
     <string name="update_all_packages">悉更新</string>
     <string name="cancel_update_all_packages">輟悉更新</string>
     <string name="import_local_jar">引本地JAR</string>
-    <string name="local_apk_hot_reload">本地APK熱載</string>
     <string name="extension_install_mode_system">裝式：系統</string>
     <string name="extension_install_mode_local_apk">裝式：本地APK</string>
     <string name="sideload_extension">側載</string>
@@ -2812,7 +2784,6 @@
     <string name="welcome_plugins_disclaimer">此等擴充庫乃獨立網絡社群所維護。Kototoro開發者與此等第三方庫無涉、無控、無關。吾知之而自擔其責。</string>
     <string name="welcome_plugins_start_btn">設定倉庫</string>
     <string name="welcome_plugins_configured">已設 %1$d 新源庫類別：%2$s。套件尚末載 — 於次步裝其合者。</string>
-    <string name="welcome_plugins_configured_none">未能設定源或庫。察網絡或擇他庫再試。</string>
     <string name="welcome_repos_configured_title">倉庫已設</string>
     <string name="welcome_repos_configured_message">已設 %1$d 倉庫類別：%2$s。\n\n次者，擇欲批量安裝之源類：JAR / APK / Cloudstream套件將下載安裝，Legado / TVBox / LNReader源將自動引入。\n\n亦可略過安裝，後於擴充管理任之。</string>
     <string name="welcome_repos_configured_next">次步</string>
@@ -2875,8 +2846,6 @@
     <string name="welcome_repos_selected_count">已選 %1$d / %2$d</string>
     <string name="welcome_mirror_summary">施於 GitHub 藏處及下載鏈。</string>
     <string name="welcome_status_reading_repos">倉庫配置中…</string>
-    <string name="welcome_repo_fetch_failed">擷取失利</string>
-    <string name="welcome_config_cancelled">倉庫配置已罷</string>
     <string name="welcome_languages_summary_more">%1$s及他%2$d種</string>
     <string name="welcome_languages_edit">擇其言語</string>
     <string name="welcome_languages_dialog_title">選取言語</string>
@@ -3004,7 +2973,6 @@
     <string name="reader_translation_ocr_detector_models_title">文字檢測模型</string>
     <string name="reader_translation_ocr_recognizer_models_title">文字識別模型</string>
     <string name="reader_translation_ocr_recognizer_model_selection">文字識別模型</string>
-    <string name="reader_translation_ocr_pipeline_strategy">光學辨識管線策略</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">頁面文字優先</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">對話框檢測優先</string>
     <string name="reader_translation_ocr_pipeline_hybrid">混合</string>
@@ -3448,7 +3416,6 @@
     <string name="reader_settings_group_controls">操縱</string>
     <string name="reader_settings_group_display">顯示與資訊</string>
     <string name="reader_settings_group_performance">效能與網路</string>
-    <string name="periodical_backup_group_schedule">備份日程</string>
     <string name="network_group_proxy_mirrors">代理與鏡像</string>
     <string name="network_group_security">安全與過濾</string>
     <string name="settings_section_reading_interface">閲讀與介面</string>

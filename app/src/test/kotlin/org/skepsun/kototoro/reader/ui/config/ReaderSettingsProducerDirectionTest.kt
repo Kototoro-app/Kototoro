@@ -28,7 +28,6 @@ import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
 import kotlin.time.Duration.Companion.seconds
 
@@ -60,7 +59,7 @@ class ReaderSettingsProducerDirectionTest {
     private lateinit var listenerRegistered: CompletableDeferred<Unit>
     private lateinit var initialRepublicationProcessed: CompletableDeferred<Unit>
     private var isReversedPref = false
-    private var isPagesNumbersPref = false
+    private var isOptimizationPref = false
 
     private val producerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -78,7 +77,7 @@ class ReaderSettingsProducerDirectionTest {
         every { preferences.getBoolean(any(), any()) } answers {
             when (firstArg<String>()) {
                 AppSettings.KEY_READER_CONTINUOUS_HORIZONTAL_REVERSED -> isReversedPref
-                AppSettings.KEY_PAGES_NUMBERS -> isPagesNumbersPref
+                AppSettings.KEY_READER_OPTIMIZE -> isOptimizationPref
                 else -> secondArg()
             }
         }
@@ -118,9 +117,9 @@ class ReaderSettingsProducerDirectionTest {
         try {
             withTimeout(5.seconds) {
                 listenerRegistered.await()
-                isPagesNumbersPref = true
-                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_PAGES_NUMBERS)
-                producer.first { it.isPagesNumbersEnabled }
+                isOptimizationPref = true
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_OPTIMIZE)
+                producer.first { it.isReaderOptimizationEnabled }
 
                 val modelKey = AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID
                 every { preferences.getString(modelKey, any()) } returns "nllb_rtranslator_2_0_0"
@@ -149,18 +148,18 @@ class ReaderSettingsProducerDirectionTest {
         initialRepublicationProcessed = CompletableDeferred()
         // Hold the producer active for the whole test, exactly like the open reader screen does.
         // StateFlow conflation swallows equal-value republications, so the barrier key changes an
-        // observable field (page numbers) to make the republication visible to this collector.
+        // observable field (optimization) to make the republication visible to this collector.
         val keepAlive = launch {
             producer.collect { value ->
-                if (value.isPagesNumbersEnabled) initialRepublicationProcessed.complete(Unit)
+                if (value.isReaderOptimizationEnabled) initialRepublicationProcessed.complete(Unit)
             }
         }
         listenerRegistered.await()
 
         // Barrier: an already-observed key must flow through and flip a visible field. Once this
         // completes, the producer's initial republication has been fully processed.
-        isPagesNumbersPref = true
-        listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_PAGES_NUMBERS)
+        isOptimizationPref = true
+        listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_OPTIMIZE)
         withTimeout(5.seconds) {
             initialRepublicationProcessed.await()
         }
@@ -180,7 +179,7 @@ class ReaderSettingsProducerDirectionTest {
     }
 
     @Test
-    fun `producer observes E2E backend and bubble grouping keys and signatures exclude API keys`() = runBlocking<Unit> {
+    fun `producer observes backend and bubble grouping keys and signatures ignore unused backend`() = runBlocking<Unit> {
         val repository = mockk<ContentDataRepository> {
             every { observeColorFilter(any()) } returns flowOf(null)
         }
@@ -189,42 +188,25 @@ class ReaderSettingsProducerDirectionTest {
         try {
             withTimeout(5.seconds) {
                 listenerRegistered.await()
-                isPagesNumbersPref = true
-                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_PAGES_NUMBERS)
-                producer.first { it.isPagesNumbersEnabled }
+                isOptimizationPref = true
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_OPTIMIZE)
+                producer.first { it.isReaderOptimizationEnabled }
 
-                every { preferences.getString(AppSettings.KEY_READER_E2E_API_ENDPOINT, any()) } returns "https://e2e.example/v1"
-                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_E2E_API_ENDPOINT)
-                val withEndpoint = producer.first { it.translationE2eApiEndpoint == "https://e2e.example/v1" }
-
-                every { preferences.getString(AppSettings.KEY_READER_E2E_API_MODEL, any()) } returns "gemini-2.5-pro"
-                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_E2E_API_MODEL)
-                val withModel = producer.first { it.translationE2eApiModel == "gemini-2.5-pro" }
-
-                every { preferences.getString(AppSettings.KEY_READER_E2E_API_PROVIDER_PRESET, any()) } returns "CUSTOM"
-                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_E2E_API_PROVIDER_PRESET)
-                val withPreset = producer.first { it.translationE2eApiProviderPreset == "CUSTOM" }
+                every { preferences.getString(AppSettings.KEY_READER_TRANSLATION_API_MODEL, any()) } returns "other-model"
+                listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_TRANSLATION_API_MODEL)
+                val withModel = producer.first { it.translationApiModel == "other-model" }
 
                 every { preferences.getBoolean(AppSettings.KEY_READER_TRANSLATION_BUBBLE_GROUPING_ENABLED, any()) } returns false
                 listenerSlot.captured.onSharedPreferenceChanged(preferences, AppSettings.KEY_READER_TRANSLATION_BUBBLE_GROUPING_ENABLED)
                 val groupingOff = producer.first { !it.isTranslationBubbleGroupingEnabled }
 
-                // In TWO_STAGE, E2E changes must not alter translationContentSignature.
-                (withEndpoint.translationContentSignature() == withModel.translationContentSignature()) shouldBe true
-                // In END_TO_END_API, E2E fields change signature while OCR/standard backend do not.
-                val e2eBase = withPreset.copy(
-                    translationPipelineMode = ReaderTranslationPipelineMode.END_TO_END_API,
-                )
-                val e2eWithOtherOcr = e2eBase.copy(
-                    translationOcrEngine = ReaderOcrEngine.MLKIT,
-                    translationMode = ReaderTranslationMode.API_ONLY,
-                    translationApiEndpoint = "https://unused-std.example/v1",
-                    translationOnnxModelId = "unused-onnx",
-                    isTranslationBubbleGroupingEnabled = false,
-                )
-                (e2eBase.translationContentSignature() == e2eWithOtherOcr.translationContentSignature()) shouldBe true
-                val e2eWithNewModel = e2eBase.copy(translationE2eApiModel = "gemini-2.5-flash")
-                (e2eBase.translationContentSignature() == e2eWithNewModel.translationContentSignature()) shouldBe false
+                val apiOnly = withModel.copy(translationMode = ReaderTranslationMode.API_ONLY)
+                val otherOnnx = apiOnly.copy(translationOnnxModelId = "unused-onnx")
+                (apiOnly.translationContentSignature() == otherOnnx.translationContentSignature()) shouldBe true
+                val otherOcr = apiOnly.copy(translationOcrEngine = ReaderOcrEngine.PADDLE)
+                (apiOnly.translationContentSignature() == otherOcr.translationContentSignature()) shouldBe false
+                val otherApi = apiOnly.copy(translationApiModel = "third-model")
+                (apiOnly.translationContentSignature() == otherApi.translationContentSignature()) shouldBe false
                 groupingOff.isTranslationBubbleGroupingEnabled shouldBe false
             }
         } finally {

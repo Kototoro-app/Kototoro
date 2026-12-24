@@ -225,6 +225,11 @@ struct SourceSettingsView: View {
         }
     }
 
+    /// Ecosystems whose User-Agent and address rows are the app's own, with the same meaning everywhere.
+    private var hasSharedHostRows: Bool {
+        ["CLOUDSTREAM", "LEGADO", "LNREADER", "IREADER"].contains(source.ecosystem)
+    }
+
     private func displayTitle(_ node: IosPreferenceNode) -> String {
         switch node.id {
         case "legado:vars": return String(localized: "源变量")
@@ -236,6 +241,10 @@ struct SourceSettingsView: View {
         case "legado:loginRun": return String(localized: "登录")
         case "legado:loginCheck": return String(localized: "检测登录状态")
         case "legado:loginClear": return String(localized: "清理登录信息")
+        case "cloudstream:settings": return String(localized: "Cloudstream 插件设置")
+        case "host:domain": return String(localized: "源地址")
+        case "cloudstream:settings:empty", "cloudstream:settings:listed":
+            return String(localized: "插件自带的设置界面无法在此显示")
         default: return node.title
         }
     }
@@ -254,6 +263,17 @@ struct SourceSettingsView: View {
         case "legado:sourceVariable": return String(localized: "书源脚本通过 source.getVariable / setVariable 读写的值。留空表示不设置。")
         case "legado:bookDefaultCustom": return String(localized: "用于限制章节加载上限（聚合源常用）。-1 表示不限制；留空表示不设置。")
         case "legado:loginClear": return String(localized: "清空该源的 sourceVariable、loginInfo、loginHeader 与登录表单缓存")
+        case "host:domain" where hasSharedHostRows && node.enabled:
+            return String(localized: "网站换域名时填写新地址（仅支持 https）。留空使用插件默认地址，收藏和阅读记录不受影响。")
+        case "cloudstream:settings:empty":
+            return String(localized: "还没有记录到插件读取的设置；先浏览、搜索或播放一次，再回来查看。")
+        case "cloudstream:settings:listed":
+            return String(localized: "下面是插件读取过的设置，名称是插件内部的键名。多用几个功能，列出的会更全；部分修改在重启应用后生效。")
+        case let id where id.hasPrefix("plugin-set:"): return String(localized: "每行一个值")
+        case "host:user_agent" where ["LEGADO", "LNREADER", "IREADER"].contains(source.ecosystem):
+            return String(localized: "留空使用默认值。脚本或插件为某个请求单独指定的 User-Agent 不受影响。")
+        case "host:user_agent" where source.ecosystem == "CLOUDSTREAM":
+            return String(localized: "留空使用 Cloudstream 默认值。插件为某个请求单独指定的 User-Agent 不受影响。")
         default: return node.summary
         }
     }

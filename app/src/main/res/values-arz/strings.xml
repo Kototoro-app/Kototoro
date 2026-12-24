@@ -450,7 +450,6 @@
     <string name="welcome_ready_summary">الإعداد خلص. Kototoro هيشغل المصادر اللي بتطابق اللغات والصيغ اللي اخترتها. تقدر تشغل المعالج ده تاني من الإعدادات &gt; مصادر المحتوى &gt; معالج الإعداد.</string>
     <string name="welcome_jar_install_success">Kototoro: تم جلب وتحميل أحدث محركات التحليل %1$d بنجاح من الشبكة السحابية!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: اكتمل التحقق السحابي، المحاليل المحلية محدثة! (تم تحميل %1$d مصدراً بالإجمالي)</string>
-    <string name="welcome_jar_install_failed">Kototoro: فشل تحميل شبكة المحللات (%1$s)، يرجى المحاولة مجدداً أو الذهاب للإعدادات لتغيير خوادم الوسيط</string>
     <string name="home_placeholder_title">لوحة القراءة</string>
     <string name="home_placeholder_subtitle">شوف قراءتك الأخيرة، التحديثات، المكتبة، المزامنة، والمصادر في مكان واحد.</string>
     <string name="home_hero_local_subtitle">كمل من حيث وقفت، أو ارجع للي فتحته قريب.</string>
@@ -1408,7 +1407,6 @@
     <string name="video_decoder_hardware_only">هاردوير فقط</string>
     <string name="video_decoder_hardware_preferred">تفضيل الهاردوير (مُوصى به)</string>
     <string name="video_decoder_software_preferred">تفضيل السوفتوير</string>
-    <string name="video_renderer_mode">عارض الفيديو</string>
     <string name="video_renderer_auto">تلقائي (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1519,10 +1517,7 @@
     <string name="content_type_comics">كوميكس</string>
     <string name="content_type_other">تانيين</string>
     <string name="content_type_video">فيديو</string>
-    <string name="sources_catalog">كتالوج المصادر</string>
     <string name="source_enabled">المصدر مفعل</string>
-    <string name="no_manga_sources_catalog_text">مفيش مصادر متاحة فى القسم دا، أو يمكن كلها اتضافت خلاص.\nتابعونا</string>
-    <string name="no_manga_sources_found">ملقيناش مصادر محتوى متاحة للبحث بتاعك</string>
     <string name="catalog">الكتالوج</string>
     <string name="manual">يدوي</string>
     <string name="available_d">متاح: %1$d</string>
@@ -1571,7 +1566,6 @@
     <string name="reader_translation_ocr_engine_paddle">OCR محلي</string>
     <string name="reader_translation_paddle_model_path">مسجل مجلد نموذج التعرف المحلي</string>
     <string name="reader_translation_paddle_model_path_summary">استخدم هذا عندما تكون ملفات النموذج موجودة محليًا بالفعل، مثل /sdcard/... أو مسار الأصول مثل models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">إظهار نماذج التعرف البصري فقط</string>
     <string name="reader_translation_paddle_ocr_only_summary">تصفية القائمة الرسمية للنماذج الخاصة بالتعرف البصري فقط (موصى به)</string>
     <string name="reader_translation_paddle_official_model_id">قائمة نماذج التعرف الرسمية</string>
     <string name="reader_translation_paddle_official_model_id_summary">اختر من القائمة الرسمية للنماذج لملء رابط التحميل والإصدار تلقائيًا</string>
@@ -1593,7 +1587,6 @@
     <string name="reader_translation_paddle_cls_model_version">إصدار نموذج تصنيف الاتجاه</string>
     <string name="reader_translation_paddle_cls_model_sha256">رمز التحقق SHA256 لنموذج تصنيف الاتجاه</string>
     <string name="reader_translation_paddle_model_components_summary">يحتاج التعرف البصري المحلي عادةً إلى نماذج اكتشاف وتمييز، مع نموذج اختياري لتصنيف الاتجاه. إذا تم ملء هذه الحقول، فإنها تتجاوز رابط الحزمة الفردي أعلاه.</string>
-    <string name="reader_translation_paddle_download_now">تحميل نماذج التعرف المحلي الآن</string>
     <string name="reader_translation_paddle_download_now_summary">انقر للتحميل وإعداد ملفات النموذج اللازمة لاكتشاف النصوص وتمييزها محليًا</string>
     <string name="reader_translation_paddle_download_starting">جاري بدء التحميل...</string>
     <string name="reader_translation_paddle_download_progress_percent">جاري التحميل… %1$d%%</string>
@@ -1603,7 +1596,6 @@
     <string name="reader_translation_paddle_download_missing">من فضلك اختر النموذج والـ URL/النسخة الأول</string>
     <string name="reader_translation_paddle_download_success">تم تحميل نماذج الـ OCR المحلية</string>
     <string name="reader_translation_paddle_download_failed_toast">فشل تحميل نموذج الـ OCR المحلي</string>
-    <string name="reader_translation_rec_download_now">تحميل نموذج التعرف دلوقتي</string>
     <string name="reader_translation_rec_download_now_summary">اضغط لتحميل نموذج التعرف المختار عشان ترجمة المانجا بدون إنترنت</string>
     <string name="reader_translation_rec_download_starting">جاري بدء تحميل نموذج التعرف…</string>
     <string name="reader_translation_rec_download_progress_percent">جاري التحميل… %1$d%%</string>
@@ -1667,7 +1659,6 @@
     <string name="tts_settings_title">إعدادات TTS</string>
     <string name="tts_settings_summary">ضبط محركات TTS، الأصوات، والمصادر الويب المستوردة</string>
     <string name="tts_section_voice_subtitle">الصوت والترجمة (TTS)</string>
-    <string name="tts_enable">تفعيل نظام TTS</string>
     <string name="tts_engine_type">نوع محرك TTS</string>
     <string name="tts_speed">سرعة الكلام</string>
     <string name="tts_pitch">نبرة الكلام</string>
@@ -1744,7 +1735,6 @@
     <string name="reader_translation_api_key">مفتاح ترجمة الـ API</string>
     <string name="reader_translation_api_key_summary">اختياري، بيدعم ترويسات Authorization و X-API-Key</string>
     <string name="reader_translation_api_provider_preset">إعداد مزود LLM المسبق</string>
-    <string name="reader_translation_api_provider_preset_summary">املأ أوتوماتيك النقطة الطرفية والموديل الافتراضي للمزودين الشغالين مع OpenAI</string>
     <string name="reader_translation_api_provider_custom">مخصص (يدوي)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1756,14 +1746,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">إعدادات API المتكاملة</string>
     <string name="reader_translation_e2e_api_settings_summary">ضبط نقطة النهاية والمفتاح والنموذج والتزامن للتعرف الضوئي المتعدد والترجمة</string>
-    <string name="reader_translation_e2e_api_intro_title">API متكامل</string>
-    <string name="reader_translation_e2e_api_intro_summary">بيشغل فهم التعرف الضوئي والترجمة في طلب متعدد الوسائط واحد. بيتم تجاوز نماذج التعرف الضوئي المحلية وخط أنابيب الترجمة المرحلي.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">تزامن الترجمة المتوازية لـ API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">عدد الصفحات اللي ممكن تترجم بالتوازي. زودها بحرص عشان تتجنب حدود الاستخدام.</string>
     <string name="reader_translation_api_model">نموذج الترجمة الافتراضي</string>
     <string name="reader_translation_api_model_summary">اسم النموذج للمحادثة المتوافقة مع OpenAI، مثلاً gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">رؤوس مخصصة (JSON)</string>
@@ -1903,7 +1886,6 @@
     <string name="config_reset_confirm">إعادة ضبط الإعدادات للوضع الافتراضي؟ مش هتقدر تتراجع عن الخطوة دي.</string>
     <string name="use_two_pages_landscape">استخدام عرض صفحتين في وضع العرض (تجريبي)</string>
     <string name="auto_double_foldable">صفحتين تلقائي في الأجهزة القابلة للطي</string>
-    <string name="two_page_scroll_sensitivity">حساسية التمرير لصفحتين</string>
     <string name="default_webtoon_zoom_out">تصغير الويب توبون الافتراضي</string>
     <string name="webtoon_volume_key_scroll_distance">مسافة التمرير بمفتاح الصوت</string>
     <string name="webtoon_volume_key_scroll_distance_summary">نسبة الشاشة اللي بتتحرك مع كل ضغطة زر صوت في وضع الويب توبون</string>
@@ -2212,12 +2194,7 @@
     <string name="backup_tg_check">اتأكد إن API شغال</string>
     <string name="backup_tg_echo">رسالة تجريبية</string>
     <string name="backup_tg_id_not_set">مُعرف المحادثة مش متظبط</string>
-    <string name="telegram_chat_id">مُعرف محادثة Telegram</string>
-    <string name="open_telegram_bot">فتح بوت Telegram</string>
-    <string name="send_backups_telegram">إرسال النسخ الاحتياطية في Telegram</string>
     <string name="test_connection">اختبار الاتصال</string>
-    <string name="telegram_chat_id_summary">دخل مُعرف المحادثة اللي المفروض النسخ الاحتياطية تتبعت عليها</string>
-    <string name="open_telegram_bot_summary">اضغط عشان تفتح المحادثة مع بوت Kototoro Backup Bot</string>
     <string name="clear_database">مسح قاعدة البيانات</string>
     <string name="clear_database_summary">حذف معلومات المانجا اللي مش مستخدمة</string>
     <string name="enable_all_sources">تفعيل كل مصادر المحتوى</string>
@@ -2338,7 +2315,6 @@
     <string name="manga_restricted_description">المانجا دي مش متاحة للقراءة في المصدر ده. جرب تبحث عنها في مصادر تانية أو افتحها في متصفح عشان تفاصيل أكتر</string>
     <string name="no_chapters_in_manga">المانجا دي مش فيها أي فصول</string>
     <string name="chapters_load_failed">فشل تحميل قائمة الفصول</string>
-    <string name="telegram_integration">تكامل تليجرام</string>
     <string name="webdav_integration">نسخ احتياطي WebDAV</string>
     <string name="sync_webdav_enable">تفعيل نسخ WebDAV الاحتياطي</string>
     <string name="sync_webdav_enable_summary">ارفع واستعد حزم النسخ الاحتياطي الكاملة يدويًا أو وقت مهمة النسخ الاحتياطي اليومي.</string>
@@ -2375,7 +2351,6 @@
     <string name="sync_freq_12h">كل 12 ساعة</string>
     <string name="sync_freq_daily">يومياً</string>
     <string name="sync_freq_weekly">أسبوعياً</string>
-    <string name="send_backups_webdav">رفع النسخ الاحتياطية لـ WebDAV</string>
     <string name="webdav_server_url">رابط سيرفر WebDAV</string>
     <string name="webdav_username">اسم مستخدم WebDAV</string>
     <string name="webdav_password">كلمة مرور WebDAV</string>
@@ -2613,9 +2588,7 @@
     <string name="native_sources">المصادر الأصلية</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">إضافات Mihon</string>
     <string name="mihon_extensions_summary">إدارة مصادر إضافات Mihon</string>
-    <string name="aniyomi_extensions">إضافات Aniyomi</string>
     <string name="aniyomi_extensions_summary">إدارة مصادر إضافات Aniyomi</string>
     <string name="extensions">إضافة APK</string>
     <string name="extension_management">إدارة الإضافات</string>
@@ -2653,7 +2626,6 @@
     <string name="update_all_packages">تحديث الكل</string>
     <string name="cancel_update_all_packages">الغاء تحديث الكل</string>
     <string name="import_local_jar">استيراد JAR محلي</string>
-    <string name="local_apk_hot_reload">اعادة تحميل APK المحلي</string>
     <string name="extension_install_mode_system">وضع التثبيت: النظام</string>
     <string name="extension_install_mode_local_apk">وضع التثبيت: APK محلي</string>
     <string name="sideload_extension">تثبيت خارجي</string>
@@ -2858,7 +2830,6 @@
     <string name="welcome_plugins_disclaimer">تتم صيانة مستودعات الإضافات هذه بواسطة مجتمعات عبر الإنترنت مستقلة. مطورو Kototoro ليس لهم أي ارتباط أو سيطرة أو صلة بهذه المستودعات الخارجية. أنا أقر بأنني أقوم بتهيئة هذه المصادر على مسؤوليتي الخاصة.</string>
     <string name="welcome_plugins_start_btn">تهيئة المستودعات</string>
     <string name="welcome_plugins_configured">تم تهيئة %1$d نوع/أنواع مصادر ومستودعات جديدة: %2$s. لم يتم تنزيل الحزم بعد - قم بتثبيت الحزم المتوافقة في الخطوة التالية.</string>
-    <string name="welcome_plugins_configured_none">تعذر تهيئة أي مصدر أو مستودع. تحقق من اتصالك بالإنترنت أو اختر مستودعات أخرى وحاول مرة أخرى.</string>
     <string name="welcome_repos_configured_title">تم تهيئة المستودعات</string>
     <string name="welcome_repos_configured_message">تم تهيئة %1$d نوع/أنواع مستودعات: %2$s.\n\nبعد ذلك، اختر أنواع المصادر المراد تثبيتها دفعة واحدة: يتم تنزيل وتثبيت حزم JAR / APK / Cloudstream، ويتم استيراد مصادر Legado / TVBox / LNReader تلقائياً.\n\nيمكنك أيضاً تخطي التثبيت والقيام بكل شيء لاحقاً في إدارة الإضافات.</string>
     <string name="welcome_repos_configured_next">التالي</string>
@@ -2921,8 +2892,6 @@
     <string name="welcome_repos_selected_count">تم تحديد %1$d / %2$d</string>
     <string name="welcome_mirror_summary">مُطبّق على مخزن GitHub وروابط التحميل.</string>
     <string name="welcome_status_reading_repos">جاري إعداد المخازن…</string>
-    <string name="welcome_repo_fetch_failed">فشل الجلب</string>
-    <string name="welcome_config_cancelled">اتلغى إعداد المخزن</string>
     <string name="welcome_languages_summary_more">و%2$d تانيين %1$s</string>
     <string name="welcome_languages_edit">اختار اللغات</string>
     <string name="welcome_languages_dialog_title">اختار اللغات</string>
@@ -3050,7 +3019,6 @@
     <string name="reader_translation_ocr_detector_models_title">نماذج كشف النصوص</string>
     <string name="reader_translation_ocr_recognizer_models_title">نماذج التعرف على النصوص</string>
     <string name="reader_translation_ocr_recognizer_model_selection">نموذج التعرف على النصوص</string>
-    <string name="reader_translation_ocr_pipeline_strategy">استراتيجية مسار OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">نص الصفحة أولا</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">كاشف الفقاعات أولا</string>
     <string name="reader_translation_ocr_pipeline_hybrid">هجين</string>
@@ -3492,7 +3460,6 @@
     <string name="reader_settings_group_controls">التحكم</string>
     <string name="reader_settings_group_display">العرض والمعلومات</string>
     <string name="reader_settings_group_performance">الأداء والشبكة</string>
-    <string name="periodical_backup_group_schedule">جدول النسخ</string>
     <string name="network_group_proxy_mirrors">البروكسي والميرورز</string>
     <string name="network_group_security">الأمان والفلترة</string>
     <string name="settings_section_reading_interface">القراءة والواجهة</string>

@@ -79,9 +79,6 @@ fun TtsSettingsRoute(
     var isImportUrlDialogVisible by rememberSaveable { mutableStateOf(false) }
     var importUrl by rememberSaveable { mutableStateOf("") }
 
-    val enabled = settings.observeAsState(TtsSettingsCoordinator.KEY_TTS_ENABLED) {
-        prefs.getBoolean(TtsSettingsCoordinator.KEY_TTS_ENABLED, true)
-    }.value
     val engineType = settings.observeAsState(TtsSettingsCoordinator.KEY_TTS_ENGINE_TYPE) {
         prefs.getString(TtsSettingsCoordinator.KEY_TTS_ENGINE_TYPE, TtsSettingsCoordinator.ENGINE_SYSTEM)
             ?: TtsSettingsCoordinator.ENGINE_SYSTEM
@@ -110,7 +107,6 @@ fun TtsSettingsRoute(
 
     TtsSettingsScreen(
         state = TtsSettingsUiState(
-            enabled = enabled,
             engineType = engineType,
             speed = speed,
             pitch = pitch,
@@ -123,9 +119,6 @@ fun TtsSettingsRoute(
             legadoConfigCount = legadoConfigCount,
             isTestRunning = isTestRunning,
         ),
-        onEnabledChange = { checked ->
-            settings.prefs.edit { putBoolean(TtsSettingsCoordinator.KEY_TTS_ENABLED, checked) }
-        },
         onEngineTypeChange = { value ->
             settings.prefs.edit { putString(TtsSettingsCoordinator.KEY_TTS_ENGINE_TYPE, value) }
         },
@@ -619,7 +612,6 @@ class TtsSettingsCoordinator(
     }
 
     companion object {
-        const val KEY_TTS_ENABLED = "tts_enabled"
         const val KEY_TTS_ENGINE_TYPE = "tts_engine_type"
         const val KEY_TTS_SYSTEM_VOICE = "tts_system_voice"
         const val KEY_TTS_LEGADO_VOICE = "tts_legado_voice"

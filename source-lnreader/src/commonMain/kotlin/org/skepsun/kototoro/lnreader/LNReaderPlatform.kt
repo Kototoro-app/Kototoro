@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.lnreader
 
 import org.skepsun.kototoro.core.source.SourceChallengeException
+import org.skepsun.kototoro.core.source.SourceHostSettings
+import org.skepsun.kototoro.core.source.SourceSite
 
 /**
  * One JavaScript global context. Calls come from one coroutine at a time (a plugin session never overlaps itself),
@@ -116,6 +118,28 @@ class InMemoryLNReaderStorage : LNReaderStorage {
         val prefix = storageKey(pluginId, "")
         return values.keys.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
     }
+}
+
+/**
+ * The host's User-Agent and address settings per plugin (keyed by source name), in the same storage under a name of
+ * their own, so a plugin neither lists nor clears them.
+ */
+fun lnReaderHostSettings(storage: LNReaderStorage): SourceHostSettings = SourceHostSettings(
+    read = { storage.get(HOST_SETTINGS_ID, it) },
+    write = { key, value ->
+        if (value == null) storage.delete(HOST_SETTINGS_ID, key) else storage.set(HOST_SETTINGS_ID, key, value)
+        true
+    },
+)
+
+private const val HOST_SETTINGS_ID = "kototoro_host"
+
+/** [view] for a plugin whose site was moved: it loads pages from the new address and returns them as the old one's. */
+internal class LNReaderSiteWebView(private val view: LNReaderWebView, private val site: SourceSite) : LNReaderWebView {
+    override suspend fun render(
+        url: String, waitForSelector: String?, timeoutMillis: Long, settleMillis: Long, userAgent: String?,
+    ): String? = view.render(site.toSiteUrl(url), waitForSelector, timeoutMillis, settleMillis, userAgent)
+        ?.let(site::toOriginal)
 }
 
 /** The preference key Android's `LNReaderPluginStorage` uses for [key] of [pluginId]. */

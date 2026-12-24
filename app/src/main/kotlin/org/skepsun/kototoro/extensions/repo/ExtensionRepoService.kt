@@ -892,7 +892,6 @@ class ExtensionRepoService @Inject constructor(
             versionCode = id,
             libVersion = 0.0,
             lang = "all",
-            // Resolved from DEX class names by JarExtensionMetadataProbe before wizard filtering.
             languageCodes = emptySet(),
             includesUniversalLanguage = false,
             isLanguageMetadataKnown = false,

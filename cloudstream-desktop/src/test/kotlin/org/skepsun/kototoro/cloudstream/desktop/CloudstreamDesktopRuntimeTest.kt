@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.cloudstream.desktop
 
+import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.network.WebViewResolver
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.sun.net.httpserver.HttpServer
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
 import org.skepsun.kototoro.core.source.SourceFilter
+import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
+import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.desktop.compat.MihonDesktopPlatform
 import org.skepsun.kototoro.source.host.FileSourcePreferenceStore
 import org.skepsun.kototoro.source.host.SourceImageStore
@@ -103,6 +106,68 @@ class CloudstreamDesktopRuntimeTest {
         val audio = stream.externalAudioTracks.single()
         assertEquals("https://fixture.invalid/audio/episode-1.m4a", audio.url)
         assertEquals(mapOf("Referer" to "https://fixture.invalid/audio", "User-Agent" to "Fixture audio"), audio.headers)
+
+        // The User-Agent row: stored per source, applied to the streams, and blank restores Cloudstream's own.
+        val screen = runtime.getPreferences(name)
+        assertEquals(listOf("host:user_agent", "host:domain", "cloudstream:settings"), screen.nodes.map { it.id })
+        suspend fun choose(agent: String) = runtime.updatePreference(name, screen.revision, "host:user_agent",
+            SourcePreferenceValue.Text(agent))
+        suspend fun streamAgent() = runtime.getPages(details.chapters!!.first(), null).single().headers!!
+            .entries.single { it.key.equals("User-Agent", true) }.value
+        assertEquals(SourcePreferenceUpdateStatus.REJECTED, choose("坏值").status)
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, choose("Chosen/2.0").status)
+        assertEquals("Chosen/2.0", streamAgent())
+        assertEquals("Chosen/2.0", CloudstreamUserAgents(platform.preferenceContext() as android.content.Context).of(name))
+        assertEquals("Chosen/2.0", registry.userAgents.forBrowser(name, USER_AGENT))
+        assertEquals("PluginApp/3.0", registry.userAgents.forBrowser(name, "PluginApp/3.0"))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, choose("").status)
+        assertEquals(USER_AGENT, streamAgent())
+        assertEquals(USER_AGENT, registry.userAgents.forBrowser(name, "Chosen/2.0"))
+
+        // The address row: the plugin and its streams move, saved titles and episodes keep their identity.
+        suspend fun move(address: String) =
+            runtime.updatePreference(name, screen.revision, "host:domain", SourcePreferenceValue.Text(address)).status
+        for (invalid in listOf("http://mirror.example", "https://mirror.example/path", "not a host")) {
+            assertEquals(SourcePreferenceUpdateStatus.REJECTED, move(invalid))
+        }
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, move("mirror.example"))
+        assertEquals("https://mirror.example", runtime.describe(name).homepage)
+        val movedShow = runtime.getList(name, 0, null, null).first()
+        assertEquals(show.id to show.url, movedShow.id to movedShow.url)
+        val movedDetails = runtime.getDetails(show, SourceDetailsFetchMode.FORCE_REFRESH)
+        assertEquals(details.chapters!!.map { it.id to it.url }, movedDetails.chapters!!.map { it.id to it.url })
+        val movedStream = runtime.getPages(details.chapters!!.first(), null).single()
+        assertEquals("https://mirror.example/streams/episode-1.m3u8", movedStream.url)
+        assertEquals("https://mirror.example", movedStream.headers!!.entries.single { it.key.equals("Referer", true) }.value)
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, move(""))
+        assertEquals("https://fixture.invalid", runtime.describe(name).homepage)
+        assertEquals(stream.url, runtime.getPages(details.chapters!!.first(), null).single().url)
+
+        // The settings the plugin read while loading, editable by key; its working data is left out.
+        suspend fun rows() = runtime.getPreferences(name).nodes.last().children.drop(1).associateBy { it.key }
+        suspend fun edit(key: String, value: SourcePreferenceValue) =
+            runtime.updatePreference(name, screen.revision, rows().getValue(key).id, value).status
+        assertEquals(listOf("domain", "fixture_limit", "fixture_token", "enabled"), rows().keys.toList())
+        assertEquals(SourcePreferenceValue.Text("https://fixture.invalid"), rows().getValue("domain").value)
+        assertTrue(rows().getValue("fixture_token").isSecret)
+        assertEquals(SourcePreferenceUpdateStatus.REJECTED, edit("fixture_limit", SourcePreferenceValue.Text("many")))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, edit("fixture_limit", SourcePreferenceValue.Text("50")))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, edit("domain", SourcePreferenceValue.Text("https://mirror.invalid")))
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, edit("fixture_token", SourcePreferenceValue.Text("a \"b\"")))
+        val context = platform.preferenceContext() as android.content.Context
+        assertEquals(50, context.getSharedPreferences("cloudstream_default_preferences", 0).getInt("fixture_limit", 0))
+        assertEquals("https://mirror.invalid", context.getSharedPreferences("fixture_stream", 0).getString("domain", null))
+        assertEquals("a \"b\"", com.lagradost.cloudstream3.CloudStreamApp.getKeyClass("fixture_token", String::class.java))
+        assertEquals(SourcePreferenceValue.Text("a \"b\""), rows().getValue("fixture_token").value)
+        // Back to the default is no stored value at all.
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, edit("domain", SourcePreferenceValue.Text("https://fixture.invalid")))
+        assertFalse(context.getSharedPreferences("fixture_stream", 0).contains("domain"))
+        // The plugin acts on an edit when it loads again, and the list outlives it.
+        assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, edit("enabled", SourcePreferenceValue.Toggle(false)))
+        assertTrue(registry.load(plugin, "FixtureRepo", loaded.sha256).sources.isEmpty())
+        context.getSharedPreferences("fixture_stream", 0).edit().clear().commit()
+        registry.load(plugin, "FixtureRepo", loaded.sha256)
+        assertEquals(4, rows().size)
 
         assertTrue(registry.unload("FixtureRepo"))
         assertFalse(registry.owns(name))

@@ -386,10 +386,6 @@
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="content_type_other">अन्य</string>
     <string name="source_enabled">स्रोत सक्षम</string>
-    <string name="sources_catalog">स्रोत कैटलॉग</string>
-    <string name="no_manga_sources_catalog_text">इस अनुभाग में कोई स्रोत उपलब्ध नहीं है, या यह सब पहले ही जोड़ा जा चुका होगा।
-\nहमारे साथ बने रहें</string>
-    <string name="no_manga_sources_found">आपकी क्वेरी से कोई उपलब्ध मंगा स्रोत नहीं मिला</string>
     <string name="manual">हस्तचालित</string>
     <string name="available_d">उपलब्ध: %1$d</string>
     <string name="disable_nsfw_summary">यदि संभव हो तो NSFW स्रोतों को अक्षम करें और वयस्क मंगा को सूची से छिपाएं</string>
@@ -940,7 +936,6 @@
     <string name="welcome_spaces_summary">स्पेस मंगा, नॉवेल और एनीमे को स्वतंत्र नेविगेशन, ब्राउज़िंग प्राथमिकताएं और पढ़ने या प्लेबैक संदर्भ देते हैं। उन्नत विकल्प और कस्टम स्पेस बाद में Settings &gt; User &gt; Spaces में उपलब्ध हैं।</string>
     <string name="welcome_jar_install_success">Kototoro: क्लाउड नेटवर्क से %1$d नवीनतम पार्सर इंजन सफलतापूर्वक प्राप्त और माउंट किए गए!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: क्लाउड सत्यापन पूर्ण, स्थानीय पार्सर अप टू डेट हैं! (कुल %1$d सोर्स लोड किए गए)</string>
-    <string name="welcome_jar_install_failed">Kototoro: पार्सर नेटवर्क लोड विफल (%1$s), कृपया पुनः प्रयास करें या प्रॉक्सी मिरर बदलने के लिए सेटिंग में जाएं</string>
     <string name="home_placeholder_title">रीडिंग डैशबोर्ड</string>
     <string name="home_placeholder_subtitle">अपनी हाल की रीडिंग, अपडेट, लाइब्रेरी, सिंक और सोर्स एक ही जगह देखें।</string>
     <string name="home_hero_local_subtitle">वहीं से शुरू करें जहाँ आपने छोड़ा था, या हाल ही में खोले गए पर वापस जाएं।</string>
@@ -1607,7 +1602,6 @@
     <string name="video_decoder_hardware_only">केवल हार्डवेयर</string>
     <string name="video_decoder_hardware_preferred">हार्डवेयर पसंद करें (सुझाया गया)</string>
     <string name="video_decoder_software_preferred">सॉफ़्टवेयर पसंद करें</string>
-    <string name="video_renderer_mode">वीडियो रेंडरर</string>
     <string name="video_renderer_auto">ऑटो (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1734,7 +1728,6 @@
     <string name="reader_translation_ocr_engine_paddle">स्थानीय मॉडल OCR</string>
     <string name="reader_translation_paddle_model_path">स्थानीय OCR मॉडल निर्देशिका</string>
     <string name="reader_translation_paddle_model_path_summary">जब मॉडल फ़ाइलें स्थानीय रूप से मौजूद हों, तो इसका उपयोग करें, जैसे /sdcard/... या models/ch_PP-OCRv4 जैसा एसेट्स पथ</string>
-    <string name="reader_translation_paddle_ocr_only">केवल OCR मॉडल दिखाएँ</string>
     <string name="reader_translation_paddle_ocr_only_summary">आधिकारिक सूची को केवल OCR-केंद्रित मॉडल तक फ़िल्टर करें (अनुशंसित)</string>
     <string name="reader_translation_paddle_official_model_id">आधिकारिक पहचान मॉडल सूची</string>
     <string name="reader_translation_paddle_official_model_id_summary">डाउनलोड URL और संस्करण को स्वतः भरने के लिए आधिकारिक मॉडल सूची से चुनें</string>
@@ -1756,7 +1749,6 @@
     <string name="reader_translation_paddle_cls_model_version">अभिमुखीकरण क्लासिफायर मॉडल संस्करण</string>
     <string name="reader_translation_paddle_cls_model_sha256">अभिमुखीकरण क्लासिफायर मॉडल SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">स्थानीय OCR को आमतौर पर पहचान मॉडल की आवश्यकता होती है, साथ ही एक वैकल्पिक अभिमुखीकरण क्लासिफायर भी। यदि ये फ़ील्ड भरे गए हैं, तो वे ऊपर दिए गए एकल पैकेज URL को ओवरराइड कर देते हैं।</string>
-    <string name="reader_translation_paddle_download_now">स्थानीय OCR मॉडल अभी डाउनलोड करें</string>
     <string name="reader_translation_paddle_download_now_summary">स्थानीय टेक्स्ट पहचान के लिए आवश्यक मॉडल फ़ाइलें डाउनलोड करने और तैयार करने के लिए टैप करें</string>
     <string name="reader_translation_paddle_download_starting">डाउनलोड शुरू हो रहा है…</string>
     <string name="reader_translation_paddle_download_progress_percent">डाउनलोड हो रहा है… %1$d%%</string>
@@ -1766,7 +1758,6 @@
     <string name="reader_translation_paddle_download_missing">कृपया पहले मॉडल और URL/संस्करण चुनें</string>
     <string name="reader_translation_paddle_download_success">स्थानीय OCR मॉडल डाउनलोड हो गए</string>
     <string name="reader_translation_paddle_download_failed_toast">स्थानीय OCR मॉडल डाउनलोड विफल</string>
-    <string name="reader_translation_rec_download_now">मान्यता मॉडल अभी डाउनलोड करें</string>
     <string name="reader_translation_rec_download_now_summary">ऑफ़लाइन मंगा अनुवाद के लिए चयनित मान्यता मॉडल डाउनलोड करने हेतु टैप करें</string>
     <string name="reader_translation_rec_download_starting">मान्यता मॉडल डाउनलोड शुरू हो रहा है…</string>
     <string name="reader_translation_rec_download_progress_percent">डाउनलोड हो रहा है… %1$d%%</string>
@@ -1830,7 +1821,6 @@
     <string name="tts_settings_title">TTS सेटिंग</string>
     <string name="tts_settings_summary">TTS इंजन, आवाज़ और आयातित वेब स्रोत कॉन्फ़िगर करें</string>
     <string name="tts_section_voice_subtitle">आवाज़ और उपशीर्षक (TTS)</string>
-    <string name="tts_enable">TTS सिस्टम सक्षम करें</string>
     <string name="tts_engine_type">TTS इंजन प्रकार</string>
     <string name="tts_speed">बोलने की गति</string>
     <string name="tts_pitch">बोलने की पिच</string>
@@ -1907,7 +1897,6 @@
     <string name="reader_translation_api_key">अनुवाद API की</string>
     <string name="reader_translation_api_key_summary">वैकल्पिक, Authorization और X-API-Key हेडर का समर्थन करता है</string>
     <string name="reader_translation_api_provider_preset">LLM प्रदाता प्रीसेट</string>
-    <string name="reader_translation_api_provider_preset_summary">सामान्य OpenAI-संगत प्रदाताओं के लिए एंडपॉइंट और डिफ़ॉल्ट मॉडल स्वतः भरें</string>
     <string name="reader_translation_api_provider_custom">कस्टम (मैनुअल)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1919,14 +1908,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">एंड-टू-एंड API सेटिंग्स</string>
     <string name="reader_translation_e2e_api_settings_summary">मल्टीमॉडल OCR + अनुवाद के लिए एंडपॉइंट, की, मॉडल और समवर्तीता कॉन्फ़िगर करें</string>
-    <string name="reader_translation_e2e_api_intro_title">एंड-टू-एंड API</string>
-    <string name="reader_translation_e2e_api_intro_summary">एक ही मल्टीमॉडल अनुरोध में OCR समझ और अनुवाद चलाता है। स्थानीय OCR मॉडल और दो-चरण अनुवाद पाइपलाइन को बायपास किया जाता है।</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API समानांतर अनुवाद समवर्तीता</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">एक साथ कितने पृष्ठों का अनुवाद किया जा सकता है। रेट लिमिट से बचने के लिए इसे सावधानी से बढ़ाएं।</string>
     <string name="reader_translation_api_model">ऑनलाइन अनुवाद मॉडल</string>
     <string name="reader_translation_api_model_summary">OpenAI-compatible चैट/कम्प्लीशन के लिए मॉडल का नाम, जैसे gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">कस्टम हेडर्स (JSON)</string>
@@ -2016,7 +1998,6 @@
     <string name="reader_navigation_inverted">नेविगेशन नियंत्रण उलटें</string>
     <string name="reader_navigation_inverted_summary">वॉल्यूम बटन और दिशात्मक हार्डवेयर कुंजी नेविगेशन (बाएँ/ऊपर/नीचे/दाएँ) की दिशा बदलें</string>
     <string name="auto_double_foldable">फोल्ड करने योग्य पर ऑटो दो-पेज</string>
-    <string name="two_page_scroll_sensitivity">दो-पेज स्क्रॉल संवेदनशीलता</string>
     <string name="webtoon_volume_key_scroll_distance">वॉल्यूम कुंजी स्क्रॉल दूरी</string>
     <string name="webtoon_volume_key_scroll_distance_summary">वेबटून मोड में प्रत्येक वॉल्यूम कुंजी दबाए जाने पर स्क्रॉल किया गया व्यूपोर्ट का प्रतिशत</string>
     <string name="pref_nav_labels_always_visible">हमेशा नेविगेशन लेबल दिखाएं</string>
@@ -2221,12 +2202,7 @@
     <string name="backup_tg_check">जाँचें कि API काम करता है</string>
     <string name="backup_tg_echo">परीक्षण संदेश</string>
     <string name="backup_tg_id_not_set">चैट ID सेट नहीं है</string>
-    <string name="telegram_chat_id">Telegram चैट ID</string>
-    <string name="open_telegram_bot">Telegram बॉट खोलें</string>
-    <string name="send_backups_telegram">Telegram में बैकअप भेजें</string>
     <string name="test_connection">कनेक्शन परीक्षण करें</string>
-    <string name="telegram_chat_id_summary">वह चैट ID दर्ज करें जहाँ बैकअप भेजे जाने चाहिए</string>
-    <string name="open_telegram_bot_summary">Kototoro Backup Bot के साथ चैट खोलने के लिए दबाएँ</string>
     <string name="clear_database">डेटाबेस साफ़ करें</string>
     <string name="clear_database_summary">ऐसी मंगा की जानकारी हटाएं जो उपयोग में नहीं है</string>
     <string name="enable_all_sources">सभी सामग्री स्रोत सक्षम करें</string>
@@ -2347,7 +2323,6 @@
     <string name="manga_restricted_description">यह मंगा इस स्रोत पर पढ़ने के लिए उपलब्ध नहीं है। अधिक जानकारी के लिए इसे अन्य स्रोतों में खोजने का प्रयास करें या ब्राउज़र में खोलें</string>
     <string name="no_chapters_in_manga">इस मंगा में कोई अध्याय नहीं है</string>
     <string name="chapters_load_failed">अध्याय सूची लोड करने में विफल</string>
-    <string name="telegram_integration">Telegram एकीकरण</string>
     <string name="webdav_integration">WebDAV बैकअप</string>
     <string name="sync_webdav_enable">WebDAV बैकअप सक्षम करें</string>
     <string name="sync_webdav_enable_summary">मैन्युअल रूप से या दैनिक बैकअप कार्य के दौरान पूर्ण बैकअप पैकेज अपलोड और पुनर्स्थापित करें।</string>
@@ -2384,7 +2359,6 @@
     <string name="sync_freq_12h">हर 12 घंटे में</string>
     <string name="sync_freq_daily">दैनिक</string>
     <string name="sync_freq_weekly">साप्ताहिक</string>
-    <string name="send_backups_webdav">WebDAV पर बैकअप अपलोड करें</string>
     <string name="webdav_server_url">WebDAV सर्वर URL</string>
     <string name="webdav_username">WebDAV उपयोगकर्ता नाम</string>
     <string name="webdav_password">WebDAV पासवर्ड</string>
@@ -2621,9 +2595,7 @@
     <string name="native_sources">मूल स्रोत</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon एक्सटेंशन</string>
     <string name="mihon_extensions_summary">Mihon एक्सटेंशन स्रोत प्रबंधित करें</string>
-    <string name="aniyomi_extensions">Aniyomi एक्सटेंशन</string>
     <string name="aniyomi_extensions_summary">Aniyomi एक्सटेंशन स्रोत प्रबंधित करें</string>
     <string name="extensions">APK एक्सटेंशन</string>
     <string name="extension_management">एक्सटेंशन प्रबंधन</string>
@@ -2661,7 +2633,6 @@
     <string name="update_all_packages">सभी अपडेट करें</string>
     <string name="cancel_update_all_packages">सभी अपडेट रद्द करें</string>
     <string name="import_local_jar">स्थानीय JAR आयात करें</string>
-    <string name="local_apk_hot_reload">स्थानीय APK हॉट रीलोड</string>
     <string name="extension_install_mode_system">इंस्टॉल मोड: सिस्टम</string>
     <string name="extension_install_mode_local_apk">इंस्टॉल मोड: स्थानीय APK</string>
     <string name="sideload_extension">साइडलोड</string>
@@ -2866,7 +2837,6 @@
     <string name="welcome_plugins_disclaimer">ये एक्सटेंशन रिपॉजिटरी स्वतंत्र ऑनलाइन समुदायों द्वारा बनाए रखी जाती हैं। Kototoro डेवलपर्स का इन तृतीय-पक्ष रिपॉजिटरी के साथ कोई संबंध, नियंत्रण या जुड़ाव नहीं है। मैं स्वीकार करता हूँ कि मैं इन स्रोतों को अपने जोखिम पर कॉन्फ़िगर कर रहा हूँ।</string>
     <string name="welcome_plugins_start_btn">रिपॉजिटरी कॉन्फ़िगर करें</string>
     <string name="welcome_plugins_configured">%1$d नए स्रोत/रिपॉजिटरी प्रकार कॉन्फ़िगर किए गए: %2$s। पैकेज अभी डाउनलोड नहीं हुए हैं — अगले चरण में मेल खाते पैकेज इंस्टॉल करें।</string>
-    <string name="welcome_plugins_configured_none">कोई भी स्रोत या रिपॉजिटरी कॉन्फ़िगर नहीं की जा सकी। अपना नेटवर्क जांचें या अलग रिपॉजिटरी चुनें और पुनः प्रयास करें।</string>
     <string name="welcome_repos_configured_title">रिपॉजिटरी कॉन्फ़िगर की गईं</string>
     <string name="welcome_repos_configured_message">%1$d रिपॉजिटरी प्रकार कॉन्फ़िगर किए गए: %2$s।\n\nइसके बाद, बैच-इंस्टॉल करने के लिए स्रोत प्रकार चुनें: JAR / APK / Cloudstream पैकेज डाउनलोड और इंस्टॉल किए जाते हैं, और Legado / TVBox / LNReader स्रोत स्वचालित रूप से आयात किए जाते हैं।\n\nआप इंस्टॉलेशन छोड़ भी सकते हैं और एक्सटेंशन प्रबंधन में सब कुछ बाद में कर सकते हैं।</string>
     <string name="welcome_repos_configured_next">आगे</string>
@@ -2929,8 +2899,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d चयनित</string>
     <string name="welcome_mirror_summary">GitHub रिपॉजिटरी और डाउनलोड लिंक पर लागू।</string>
     <string name="welcome_status_reading_repos">रिपॉजिटरी कॉन्फ़िगर हो रही हैं…</string>
-    <string name="welcome_repo_fetch_failed">फ़ेच विफल</string>
-    <string name="welcome_config_cancelled">रिपॉजिटरी कॉन्फ़िगरेशन रद्द किया गया</string>
     <string name="welcome_languages_summary_more">%1$s और %2$d अधिक</string>
     <string name="welcome_languages_edit">भाषाएँ चुनें</string>
     <string name="welcome_languages_dialog_title">भाषाएँ चुनें</string>
@@ -3058,7 +3026,6 @@
     <string name="reader_translation_ocr_detector_models_title">टेक्स्ट डिटेक्शन मॉडल</string>
     <string name="reader_translation_ocr_recognizer_models_title">टेक्स्ट रिकग्निशन मॉडल</string>
     <string name="reader_translation_ocr_recognizer_model_selection">टेक्स्ट रिकग्निशन मॉडल</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR पाइपलाइन रणनीति</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">पेज टेक्स्ट पहले</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">बबल डिटेक्टर पहले</string>
     <string name="reader_translation_ocr_pipeline_hybrid">हाइब्रिड</string>
@@ -3503,7 +3470,6 @@
     <string name="reader_settings_group_controls">नियंत्रण</string>
     <string name="reader_settings_group_display">प्रदर्शन और जानकारी</string>
     <string name="reader_settings_group_performance">प्रदर्शन और नेटवर्क</string>
-    <string name="periodical_backup_group_schedule">बैकअप शेड्यूल</string>
     <string name="network_group_proxy_mirrors">प्रॉक्सी और मिरर</string>
     <string name="network_group_security">सुरक्षा और फ़िल्टरिंग</string>
     <string name="settings_section_reading_interface">रीडिंग और इंटरफ़ेस</string>
@@ -4342,7 +4308,6 @@
     <string name="reader_translation_edit_bubble">पहचाना गया बबल टेक्स्ट संपादित करें</string>
     <string name="reader_translation_retranslate_bubble">बबल का पुनः अनुवाद करें</string>
     <string name="remote_translation_consent_confirm">जारी रखें और भेजें &amp; send</string>
-    <string name="remote_translation_consent_data_e2e_image">पूर्ण पृष्ठ छवि और प्रति-श्रृंखला शब्दावली शर्तें</string>
     <string name="remote_translation_consent_data_label">भेजा गया डेटा</string>
     <string name="remote_translation_consent_data_novel_text">अध्याय पाठ अनुच्छेद और प्रति-श्रृंखला शब्दावली शर्तें</string>
     <string name="remote_translation_consent_data_ocr_text">पहचाना गया OCR पाठ और प्रति-श्रृंखला शब्दावली शर्तें</string>

@@ -24,6 +24,7 @@ def cloudstreamLibrary = rootProject.file('app/libs/cloudstream3-library-jvm-1.0
 dependencies {
 	compileOnly files(cloudstreamLibrary)
 	compileOnly project(':parser-api')
+	compileOnly project(':core-source')
 	compileOnly libs.okhttp
 	compileOnly libs.newpipe.extractor
 	implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"

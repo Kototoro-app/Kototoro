@@ -484,19 +484,15 @@
     <string name="backups_output_directory">Вывадны каталог рэзервовых копій</string>
     <string name="speed_value">x%.1f</string>
     <string name="lock_screen_rotation">Блакаванне павароту экрана</string>
-    <string name="sources_catalog">Каталог крыніц</string>
     <string name="content_type_manga">Манга</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="content_type_hentai">Хентай</string>
     <string name="content_type_comics">Коміксы</string>
     <string name="catalog">Каталог</string>
     <string name="manage_sources">Кіраванне крыніцамі</string>
-    <string name="no_manga_sources_found">Па вашаму запыту не знойдзена даступных крыніц мангі</string>
     <string name="manual">Уручную</string>
     <string name="source_enabled">Крыніца ўключана</string>
     <string name="disable_nsfw_summary">Адключыць крыніцы NSFW і схавайць мангу для дарослых са спісу, калі гэта магчыма</string>
-    <string name="no_manga_sources_catalog_text">У гэтым раздзеле няма даступных крыніц, ці ўсе яны маглі быць ужо дададзены.
-\nСачыце за абнаўленнямі</string>
     <string name="available_d">Даступна: %1$d</string>
     <string name="content_type_other">Іншае</string>
     <string name="state_paused">Прыпынена</string>
@@ -761,9 +757,7 @@
     <string name="reader_info_bar_transparent">Празрыстая інфармацыйная панэль чытання</string>
     <string name="restoring_backup">Аднаўленне рэзервовай копіі</string>
     <string name="backup_tg_check">Праверце, ці працуе API</string>
-    <string name="telegram_chat_id">ID чата Telegram</string>
     <string name="backup_tg_echo">Тэставое паведамленне</string>
-    <string name="open_telegram_bot">Адкрыйце Telegram-бота</string>
     <string name="backup_tg_id_not_set">ID чата не ўсталяваны</string>
     <string name="search_disabled_sources">Пошук па адключаных крыніцах</string>
     <string name="captcha_required_message">Гэтая крыніца патрабуе рашэння капчы, каб працягнуць</string>
@@ -773,9 +767,6 @@
     <string name="unnamed_chapter">Безназоўны раздзел</string>
     <string name="chapter_number">Раздзел %s</string>
     <string name="simple">Просты</string>
-    <string name="send_backups_telegram">Адпраўляць рэзервовыя копіі ў Telegram</string>
-    <string name="telegram_chat_id_summary">Увядзіце ID чата, куды трэба адпраўляць рэзервовыя копіі</string>
-    <string name="open_telegram_bot_summary">Націсніце, каб адкрыць чат з Kototoro Backup Bot</string>
     <string name="test_connection">Тэставое злучэнне</string>
     <string name="delete_old_backups_summary">Аўтаматычна выдаляць старыя рэзервовыя копіі, каб вызваліць месца для дадзеных</string>
     <string name="delete_old_backups">Выдаліць старыя рэзервовыя копіі</string>
@@ -858,7 +849,6 @@
     <string name="manga_restricted_description">Гэтая манга недаступная для чытання на гэтай крыніцы. Паспрабуйце знайсці яе на іншых крыніцах або адкрыйце ў браўзеры для атрымання дадатковай інфармацыі</string>
     <string name="no_chapters_in_manga">Гэтая манга не ўтрымлівае раздзелаў</string>
     <string name="chapters_load_failed">Не атрымалася загрузіць спіс раздзелаў</string>
-    <string name="telegram_integration">Інтэграцыя з Telegram</string>
     <string name="pull_top_no_prev">Няма папярэдняй главы</string>
     <string name="pull_bottom_no_next">Няма наступнай главы</string>
     <string name="enable_pull_gesture_title">Уключыць жэст перацягвання</string>
@@ -1137,7 +1127,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings › Content sources › Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: паспяхова загружана і падключана апошніх рухавічкоў парсераў: %1$d з воблачнай сеткі!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: воблачная праверка завершана, лакальныя парсеры актуальныя! (Загружана крыніц: %1$d)</string>
-    <string name="welcome_jar_install_failed">Kototoro: не ўдалося загрузіць сетку парсераў (%1$s), паўтарыце спробу або перайдзіце ў налады, каб змяніць прораксі-зеркалы</string>
     <string name="home_placeholder_title">Панэль чытання</string>
     <string name="home_placeholder_subtitle">Глядзіце нядаўняе чытанне, абнаўленні, бібліятэку, сінхранізацыю і крыніцы ў адным месцы.</string>
     <string name="home_hero_local_subtitle">Працягніце з таго месца, дзе спыніліся, або вярніцеся да нядаўна адкрытага.</string>
@@ -1818,7 +1807,6 @@
     <string name="video_decoder_hardware_only">Толькі апаратнае</string>
     <string name="video_decoder_hardware_preferred">Лепш апаратнае (рэкамендуецца)</string>
     <string name="video_decoder_software_preferred">Лепш праграмнае</string>
-    <string name="video_renderer_mode">Відэарэндэрых</string>
     <string name="video_renderer_auto">Аўта (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1945,7 +1933,6 @@
     <string name="reader_translation_ocr_engine_paddle">Лакальная мадэль OCR</string>
     <string name="reader_translation_paddle_model_path">Каталог лакальнай мадэлі OCR</string>
     <string name="reader_translation_paddle_model_path_summary">Выкарыстоўвайце, калі файлы мадэлі ўжо ёсць на прыладзе, напрыклад /sdcard/... або шлях да актываў, напрыклад models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Паказваць толькі мадэлі OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Фільтраваць афіцыйны спіс толькі мадэлямі для OCR (рэкамендуецца)</string>
     <string name="reader_translation_paddle_official_model_id">Спіс афіцыйных мадэляў распазнавання</string>
     <string name="reader_translation_paddle_official_model_id_summary">Выберыце з афіцыйнага спісу для аўтазапаўнення URL і версіі спампоўвання</string>
@@ -1967,7 +1954,6 @@
     <string name="reader_translation_paddle_cls_model_version">Версія класіфікатара арыентацыі</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 класіфікатара арыентацыі</string>
     <string name="reader_translation_paddle_model_components_summary">Для лакальнага OCR звычайна патрэбныя мадэлі выяўлення і распазнавання, а таксама неабавязковы класіфікатар арыентацыі. Калі гэтыя палі запоўненыя, яны перазапісваюць URL адзінага пакета вышэй.</string>
-    <string name="reader_translation_paddle_download_now">Спампаваць лакальныя мадэлі OCR зараз</string>
     <string name="reader_translation_paddle_download_now_summary">Націсніце для спампоўвання і падрыхтоўкі файлаў мадэляў, неабходных для лакальнага выяўлення і распазнавання тэксту</string>
     <string name="reader_translation_paddle_download_starting">Пачатак спампоўвання…</string>
     <string name="reader_translation_paddle_download_progress_percent">Спампоўванне… %1$d%%</string>
@@ -1977,7 +1963,6 @@
     <string name="reader_translation_paddle_download_missing">Калі ласка, спачатку выберыце мадэль і URL/версію</string>
     <string name="reader_translation_paddle_download_success">Лакальныя мадэлі OCR спампаваны</string>
     <string name="reader_translation_paddle_download_failed_toast">Не ўдалося спампаваць лакальную мадэль OCR</string>
-    <string name="reader_translation_rec_download_now">Спампаваць мадэль распазнавання зараз</string>
     <string name="reader_translation_rec_download_now_summary">Націсніце для спампоўвання выбранай мадэлі распазнавання для афлайн-перакладу мангі</string>
     <string name="reader_translation_rec_download_starting">Пачатак спампоўвання мадэлі распазнавання…</string>
     <string name="reader_translation_rec_download_progress_percent">Спампоўванне… %1$d%%</string>
@@ -2041,7 +2026,6 @@
     <string name="tts_settings_title">Налады TTS</string>
     <string name="tts_settings_summary">Наладжванне рухавікоў TTS, галасоў і імпартаваных вэб-крыніц</string>
     <string name="tts_section_voice_subtitle">Голас і субтытры (TTS)</string>
-    <string name="tts_enable">Уключыць сістэму TTS</string>
     <string name="tts_engine_type">Тып рухавіка TTS</string>
     <string name="tts_speed">Хуткасць гаворкі</string>
     <string name="tts_pitch">Вышыня голасу</string>
@@ -2118,7 +2102,6 @@
     <string name="reader_translation_api_key">Ключ API перакладу</string>
     <string name="reader_translation_api_key_summary">Неабавязкова, падтрымлівае загалоўкі Authorization і X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Перадустаноўка пастаўшчыка LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Аўтазапаўненне кропкі і мадэлі па змаўчанні для папулярных сумяшчальных з OpenAI пастаўшчыкоў</string>
     <string name="reader_translation_api_provider_custom">Адвольны (у ручную)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2130,14 +2113,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Налады сквознога API</string>
     <string name="reader_translation_e2e_api_settings_summary">Наладзіць кропку, ключ, мадэль і паралельнасць для мультымадальнага OCR + перакладу</string>
-    <string name="reader_translation_e2e_api_intro_title">Сквозны API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Выконвае разуменне OCR і пераклад у адным мультымадальным запыце. Лакальныя мадэлі OCR і двухэтапны канвеер перакладу абмінаюцца.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Паралельнасць перакладу праз API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Колькі старонак можна перакладаць паралельна. Павялічвайце асцярожна, каб пазбегнуць лімітаў хуткасці.</string>
     <string name="reader_translation_api_model">Мадэль анлайн-перакладу</string>
     <string name="reader_translation_api_model_summary">Назва мадэлі для чата/дапаўненняў, сумяшчальных з OpenAI, напр. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Адрасныя загалоўкі (JSON)</string>
@@ -2225,7 +2201,6 @@
     <string name="reader_translation_bubble_yolo_url">Карыстальніцкі URL мадэлі YOLO</string>
     <string name="reader_translation_bubble_yolo_url_summary">Карыстальніцкая спасылка для спампоўвання ONNX-мадэлі дэтэктара бурбалак</string>
     <string name="auto_double_foldable">Аўтаматычна дзве старонкі на складным</string>
-    <string name="two_page_scroll_sensitivity">Адчувальнасць пракруткі двух старонак</string>
     <string name="webtoon_volume_key_scroll_distance">Адлегласць пракруткі клавішамі гучнасці</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Працэнт вокна, што пракручваецца націскам клавішы гучнасці ў рэжыме вэбтуна</string>
     <string name="pref_nav_labels_always_visible">Заўсёды паказваць падпісы навігацыі</string>
@@ -2403,7 +2378,6 @@
     <string name="sync_freq_12h">Кожныя 12 гадзін</string>
     <string name="sync_freq_daily">Штодзённа</string>
     <string name="sync_freq_weekly">Штотыднёва</string>
-    <string name="send_backups_webdav">Загружаць копіі на WebDAV</string>
     <string name="webdav_server_url">URL-адрас сервера WebDAV</string>
     <string name="webdav_username">Імя карыстальніка WebDAV</string>
     <string name="webdav_password">setPassword</string>
@@ -2640,9 +2614,7 @@
     <string name="native_sources">Уласныя крыніцы</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Пашырэнні Mihon</string>
     <string name="mihon_extensions_summary">Кіраванне крыніцамі пашырэнняў Mihon</string>
-    <string name="aniyomi_extensions">Пашырэнні Aniyomi</string>
     <string name="aniyomi_extensions_summary">Кіраванне крыніцамі пашырэнняў Aniyomi</string>
     <string name="extensions">Пашырэнне APK</string>
     <string name="extension_management">Кіраванне пашырэннямі</string>
@@ -2680,7 +2652,6 @@
     <string name="update_all_packages">Абнавіць усе</string>
     <string name="cancel_update_all_packages">Скасаваць абнаўленне ўсіх</string>
     <string name="import_local_jar">Імпартаваць лакальны JAR</string>
-    <string name="local_apk_hot_reload">Гарачы перазапуск лакальнага APK</string>
     <string name="extension_install_mode_system">Рэжым усталёўкі: сістэмны</string>
     <string name="extension_install_mode_local_apk">Рэжым усталёўкі: лакальны APK</string>
     <string name="sideload_extension">З боку</string>
@@ -2885,7 +2856,6 @@
     <string name="welcome_plugins_disclaimer">Гэтыя рэпазіторыі пашырэнняў абслугоўваюцца незалежнымі онлайн-супольнасцямі. Распрацоўшчыкі Kototoro не маюць дачынення да гэтых старонніх рэпазітарыяў і не кантралююць іх. Я пацвярджаю, што наладжваю гэтыя крыніцы на свой страх і рызыку.</string>
     <string name="welcome_plugins_start_btn">Наладзіць рэпазіторыі</string>
     <string name="welcome_plugins_configured">Наладжана новых тыпаў крыніц/рэпазітарыяў: %1$d (%2$s). Пакеты яшчэ не спампаваныя — усталюйце падыходныя на наступным кроку.</string>
-    <string name="welcome_plugins_configured_none">Не ўдалося наладзіць ніводную крыніцу ці рэпазіторый. Праверце сетку або выберыце іншыя рэпазіторыі і паспрабуйце зноў.</string>
     <string name="welcome_repos_configured_title">Рэпазіторыі наладжаныя</string>
     <string name="welcome_repos_configured_message">Наладжана тыпаў рэпазітарыяў: %1$d (%2$s).\n\nЦяпер выберыце тыпы крыніц для масавай усталёўкі: пакеты JAR / APK / Cloudstream спампоўваюцца і ўсталёўваюцца аўтаматычна, а крыніцы Legado / TVBox / LNReader імпартуюцца аўтаматычна.\n\nВы таксама можаце прапусціць усталёўку і зрабіць усё пазней у кіраванні пашырэннямі.</string>
     <string name="welcome_repos_configured_next">Далей</string>
@@ -2948,8 +2918,6 @@
     <string name="welcome_repos_selected_count">Абрана: %1$d / %2$d</string>
     <string name="welcome_mirror_summary">Ужыта да рэпазітарыя GitHub і спасылак на спампоўку.</string>
     <string name="welcome_status_reading_repos">Наладжванне рэпазітарыяў…</string>
-    <string name="welcome_repo_fetch_failed">Памылка атрымання</string>
-    <string name="welcome_config_cancelled">Наладжванне рэпазітарыя скасавана</string>
     <string name="welcome_languages_summary_more">%1$s і яшчэ %2$d</string>
     <string name="welcome_languages_edit">Абраць мовы</string>
     <string name="welcome_languages_dialog_title">Абраць мовы</string>
@@ -3077,7 +3045,6 @@
     <string name="reader_translation_ocr_detector_models_title">Мадэлі выяўлення тэксту</string>
     <string name="reader_translation_ocr_recognizer_models_title">Мадэлі распазнавання тэксту</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Мадэль распазнавання тэксту</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Стратэгія канвеера OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Спачатку тэкст старонкі</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Спачатку дэтэктар бурбалак</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Гбрыдны</string>
@@ -3519,7 +3486,6 @@
     <string name="reader_settings_group_controls">Кіраванне</string>
     <string name="reader_settings_group_display">Выгляд і інфармацыя</string>
     <string name="reader_settings_group_performance">Прадукцыйнасць і сетка</string>
-    <string name="periodical_backup_group_schedule">Расклад копій</string>
     <string name="network_group_proxy_mirrors">Проксі і люстэркі</string>
     <string name="network_group_security">Бяспека і фільтрацыя</string>
     <string name="settings_section_reading_interface">Чытаньне і інтэрфэйс</string>
@@ -4178,7 +4144,6 @@
     <string name="remote_translation_consent_data_label">Даныя, якія адпраўляюцца</string>
     <string name="remote_translation_consent_data_ocr_text">Распазнаны тэкст OCR і глёсарыйныя тэрміны серыі</string>
     <string name="remote_translation_consent_data_novel_text">Абзацы тэксту раздзела і глёсарыйныя тэрміны серыі</string>
-    <string name="remote_translation_consent_data_e2e_image">Поўная выява старонкі і глёсарыйныя тэрміны серыі</string>
     <string name="remote_translation_consent_remember_note">Ваш выбар запомніцца для гэтага правайдара і хоста. Пры пераключэнні на іншы правайдар або хост запытаюць зноў.</string>
     <string name="remote_translation_consent_confirm">Працягнуць і адправіць</string>
     <string name="reader_options_scope_note">Змены ўжываюцца адразу. Рэжым чытання і парадак раздзелаў запомніваюцца для кожнага твора; астатнія параметры захоўваюцца як вашыя прадвызначаныя, а каляровы фільтр таксама можна захаваць для гэтага твора.</string>

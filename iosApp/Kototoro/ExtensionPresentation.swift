@@ -178,6 +178,8 @@ struct ExtensionSummary: Identifiable {
     var permitsInstallation: Bool {
         available != nil
     }
+    /// Extensions shipped inside the app can only have their sources switched off.
+    var isUninstallable: Bool { installed.map { !$0.bundled } ?? false }
     var symbol: String { ExtensionEcosystem(rawValue: ecosystem)?.symbol ?? "shippingbox" }
     var ecosystemTitle: String { ExtensionEcosystem(rawValue: ecosystem)?.title ?? ecosystem }
     var languageDescription: String { languages.map(ExtensionLanguage.title).joined(separator: "、") }

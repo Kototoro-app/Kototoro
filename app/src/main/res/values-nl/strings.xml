@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">De instelling is voltooid. Kototoro schakelt bronnen in die overeenkomen met je talen en formaten. Je kunt dit opnieuw starten via Instellingen - Bronnen - Installatiewizard.</string>
     <string name="welcome_jar_install_success">Kototoro: %1$d nieuwste parserengines succesvol opgehaald en geladen vanaf de clouchnetwerk!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Cloudverificatie voltooid, lokale parsers zijn up-to-date! (%1$d bronnen geladen in totaal)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Laden van parsernetwerk mislukt (%1$s). Probeer het opnieuw of ga naar instellingen om proxymirrors te wisselen</string>
     <string name="home_placeholder_title">Leesoverzicht</string>
     <string name="home_placeholder_subtitle">Bekijk je recente leesgedrag, updates, bibliotheek, synchronisatie en bronnen op één plek.</string>
     <string name="home_hero_local_subtitle">Ga verder waar je gebleven was of open je recent bekeken items opnieuw.</string>
@@ -1408,7 +1407,6 @@
     <string name="video_decoder_hardware_only">Alleen hardware</string>
     <string name="video_decoder_hardware_preferred">Voorkeur voor hardware (aanbevolen)</string>
     <string name="video_decoder_software_preferred">Voorkeur voor software</string>
-    <string name="video_renderer_mode">Videorenderer</string>
     <string name="video_renderer_auto">Auto (gpu)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1519,10 +1517,7 @@
     <string name="content_type_comics">Stripboeken</string>
     <string name="content_type_other">Overig</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Bronnencatalogus</string>
     <string name="source_enabled">Bron ingeschakeld</string>
-    <string name="no_manga_sources_catalog_text">Er zijn geen bronnen beschikbaar in dit gedeelte, of ze zijn mogelijk allemaal al toegevoegd.\nBlijf op de hoogte</string>
-    <string name="no_manga_sources_found">Geen beschikbare bronnen gevonden voor je zoekopdracht</string>
     <string name="catalog">Catalogus</string>
     <string name="manual">Handmatig</string>
     <string name="available_d">Beschikbaar: %1$d</string>
@@ -1571,7 +1566,6 @@
     <string name="reader_translation_ocr_engine_paddle">Lokaal model-OCR</string>
     <string name="reader_translation_paddle_model_path">Map met lokale OCR-modellen</string>
     <string name="reader_translation_paddle_model_path_summary">Gebruik dit wanneer modelbestanden lokaal aanwezig zijn, bijvoorbeeld /sdcard/... of een assetpad zoals models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Toon alleen OCR-modellen</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filter officiële lijst alleen op OCR-gerichte modellen (aanbevolen)</string>
     <string name="reader_translation_paddle_official_model_id">Officiële erkenningsmodellijst</string>
     <string name="reader_translation_paddle_official_model_id_summary">Kies uit de officiële modellijst om download-URL en versie automatisch in te vullen</string>
@@ -1593,7 +1587,6 @@
     <string name="reader_translation_paddle_cls_model_version">Versie van oriëntatieclassificatiemodel</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 van oriëntatieclassificatiemodel</string>
     <string name="reader_translation_paddle_model_components_summary">Lokale OCR heeft meestal detectie- en herkenningsmodellen nodig, met een optionele oriëntatieclassificatie. Als deze velden zijn ingevuld, overschrijven ze de enkele pakket-URL hierboven.</string>
-    <string name="reader_translation_paddle_download_now">Lokale OCR-modellen nu downloaden</string>
     <string name="reader_translation_paddle_download_now_summary">Tik om de modelbestanden te downloaden en voor te bereiden die nodig zijn voor lokale tekstdetectie en -herkenning</string>
     <string name="reader_translation_paddle_download_starting">Download starten…</string>
     <string name="reader_translation_paddle_download_progress_percent">Downloaden… %1$d%%</string>
@@ -1603,7 +1596,6 @@
     <string name="reader_translation_paddle_download_missing">Selecteer eerst model en URL/versie</string>
     <string name="reader_translation_paddle_download_success">Lokale OCR-modellen gedownload</string>
     <string name="reader_translation_paddle_download_failed_toast">Download van lokaal OCR-model mislukt</string>
-    <string name="reader_translation_rec_download_now">Herkenningsmodel nu downloaden</string>
     <string name="reader_translation_rec_download_now_summary">Tik om het geselecteerde herkenningsmodel te downloaden voor offline mangatranslatie</string>
     <string name="reader_translation_rec_download_starting">Starten met downloaden herkenningsmodel…</string>
     <string name="reader_translation_rec_download_progress_percent">Downloaden… %1$d%%</string>
@@ -1667,7 +1659,6 @@
     <string name="tts_settings_title">TTS-instellingen</string>
     <string name="tts_settings_summary">Configureer TTS-engines, stemmen en geïmporteerde webbronnen</string>
     <string name="tts_section_voice_subtitle">Stem &amp; ondertiteling (TTS)</string>
-    <string name="tts_enable">TTS-systeem inschakelen</string>
     <string name="tts_engine_type">TTS-enginetype</string>
     <string name="tts_speed">Spraaksnelheid</string>
     <string name="tts_pitch">Spraakhoogte</string>
@@ -1744,7 +1735,6 @@
     <string name="reader_translation_api_key">Vertaal-API-sleutel</string>
     <string name="reader_translation_api_key_summary">Optioneel, ondersteunt Authorization- en X-API-Key-headers</string>
     <string name="reader_translation_api_provider_preset">LLM-providervoorinstelling</string>
-    <string name="reader_translation_api_provider_preset_summary">Vul automatisch eindpunt en standaardmodel in voor veelvoorkomende OpenAI-compatibele providers</string>
     <string name="reader_translation_api_provider_custom">Aangepast (handmatig)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1756,14 +1746,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">End-to-end API-instellingen</string>
     <string name="reader_translation_e2e_api_settings_summary">Configureer endpoint, sleutel, model en gelijktijdigheid voor multimodale OCR + vertaling</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-end API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Voert OCR-begrip en vertaling uit in één multimodale aanvraag. Lokale OCR-modellen en de vertaalketen in twee fasen worden omzeild.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Gelijktijdigheid voor parallelle API-vertaling</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Hoeveel pagina\'s tegelijk kunnen worden vertaald. Verhoog voorzichtig om snelheidslimieten te vermijden.</string>
     <string name="reader_translation_api_model">Online vertaalmodel</string>
     <string name="reader_translation_api_model_summary">Modelnaam voor OpenAI-compatibele chat/completions, bijv. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Aangepaste headers (JSON)</string>
@@ -1903,7 +1886,6 @@
     <string name="config_reset_confirm">Instellingen herstellen naar standaardwaarden? Dit kan niet ongedaan worden gemaakt.</string>
     <string name="use_two_pages_landscape">Indeling met twee pagina\'s in landschap (bèta)</string>
     <string name="auto_double_foldable">Automatisch twee pagina\'s op opvouwbaar</string>
-    <string name="two_page_scroll_sensitivity">Scrollgevoeligheid dubbele pagina</string>
     <string name="default_webtoon_zoom_out">Standaard uitzoomen voor webtoon</string>
     <string name="webtoon_volume_key_scroll_distance">Scrollafstand voor volumetoetsen</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Percentage van het weergavevenster dat scrolled bij elke druk op de volumetoets in webtoon-modus</string>
@@ -2212,12 +2194,7 @@
     <string name="backup_tg_check">API controleren</string>
     <string name="backup_tg_echo">Testbericht</string>
     <string name="backup_tg_id_not_set">Chat-ID is niet ingesteld</string>
-    <string name="telegram_chat_id">Telegram-chat-ID</string>
-    <string name="open_telegram_bot">Open de Telegram-bot</string>
-    <string name="send_backups_telegram">Stuur back-ups via Telegram</string>
     <string name="test_connection">Verbinding testen</string>
-    <string name="telegram_chat_id_summary">Voer de chat-ID in waar back-ups naar moeten worden verzonden</string>
-    <string name="open_telegram_bot_summary">Tik om de chat met Kototoro Backup Bot te openen</string>
     <string name="clear_database">Database wissen</string>
     <string name="clear_database_summary">Verwijder ongebruikte informatie over manga</string>
     <string name="enable_all_sources">Alle bronnen inschakelen</string>
@@ -2338,7 +2315,6 @@
     <string name="manga_restricted_description">Deze manga is niet beschikbaar in deze bron. Probeer te zoeken in andere bronnen of open deze in een browser voor meer informatie</string>
     <string name="no_chapters_in_manga">Deze manga bevat geen hoofdstukken</string>
     <string name="chapters_load_failed">Laden van hoofdstukken mislukt</string>
-    <string name="telegram_integration">Telegram-integratie</string>
     <string name="webdav_integration">WebDAV-back-up</string>
     <string name="sync_webdav_enable">WebDAV-back-up inschakelen</string>
     <string name="sync_webdav_enable_summary">Volledige back-uppakketten handmatig of tijdens de dagelijkse back-uptaak uploaden en herstellen.</string>
@@ -2375,7 +2351,6 @@
     <string name="sync_freq_12h">Elke 12 uur</string>
     <string name="sync_freq_daily">Dagelijks</string>
     <string name="sync_freq_weekly">Wekelijks</string>
-    <string name="send_backups_webdav">Back-ups uploaden naar WebDAV</string>
     <string name="webdav_server_url">WebDAV-server-URL</string>
     <string name="webdav_username">WebDAV-gebruikersnaam</string>
     <string name="webdav_password">WebDAV-wachtwoord</string>
@@ -2613,9 +2588,7 @@
     <string name="native_sources">Lokale bronnen</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon-extensies</string>
     <string name="mihon_extensions_summary">Mihon-extensiebronnen beheren</string>
-    <string name="aniyomi_extensions">Aniyomi-extensies</string>
     <string name="aniyomi_extensions_summary">Aniyomi-extensiebronnen beheren</string>
     <string name="extensions">APK-extensie</string>
     <string name="extension_management">Extensiebeheer</string>
@@ -2653,7 +2626,6 @@
     <string name="update_all_packages">Alles bijwerken</string>
     <string name="cancel_update_all_packages">Bijwerken annuleren</string>
     <string name="import_local_jar">Lokale JAR importeren</string>
-    <string name="local_apk_hot_reload">Lokaal APK-hot-reload</string>
     <string name="extension_install_mode_system">Installatiemodus: systeem</string>
     <string name="extension_install_mode_local_apk">Installatiemodus: lokaal APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2858,7 +2830,6 @@
     <string name="welcome_plugins_disclaimer">Deze extensieopslagplaatsen worden onderhouden door onafhankelijke online gemeenschappen. De ontwikkelaars van Kototoro hebben geen enkele band, controle of associatie met deze opslagplaatsen van derden. Ik erken dat ik deze bronnen op eigen risico configureer.</string>
     <string name="welcome_plugins_start_btn">Opslagplaatsen configureren</string>
     <string name="welcome_plugins_configured">%1$d nieuw(e) brontype(n)/opslagplaats(en) geconfigureerd: %2$s. Pakketten zijn nog niet gedownload — installeer overeenkomende pakketten in de volgende stap.</string>
-    <string name="welcome_plugins_configured_none">Er kon geen bron of opslagplaats worden geconfigureerd. Controleer je netwerk of kies andere opslagplaatsen en probeer het opnieuw.</string>
     <string name="welcome_repos_configured_title">Opslagplaatsen geconfigureerd</string>
     <string name="welcome_repos_configured_message">%1$d opslagplaatstype(n) geconfigureerd: %2$s.\n\nKies hierna welke brontypen je in batch wilt installeren: JAR-, APK- en Cloudstream-pakketten worden gedownload en geïnstalleerd, en Legado-, TVBox- en LNReader-bronnen worden automatisch geïmporteerd.\n\nJe kunt de installatie ook overslaan en later alles doen in Extensiebeheer.</string>
     <string name="welcome_repos_configured_next">Volgende</string>
@@ -2921,8 +2892,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d geselecteerd</string>
     <string name="welcome_mirror_summary">Toegepast op GitHub-opslagplaats en downloadlinks.</string>
     <string name="welcome_status_reading_repos">Opslagplaatsen configureren…</string>
-    <string name="welcome_repo_fetch_failed">Ophalen mislukt</string>
-    <string name="welcome_config_cancelled">Configuratie van opslagplaats geannuleerd</string>
     <string name="welcome_languages_summary_more">%1$s en %2$d meer</string>
     <string name="welcome_languages_edit">Talen kiezen</string>
     <string name="welcome_languages_dialog_title">Selecteer talen</string>
@@ -3050,7 +3019,6 @@
     <string name="reader_translation_ocr_detector_models_title">Tekstdetectiemodellen</string>
     <string name="reader_translation_ocr_recognizer_models_title">Tekstherkenningsmodellen</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Tekstherkenningsmodel</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR-pipelinestrategie</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Paginatekst eerst</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Bubbeldetector eerst</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybride</string>
@@ -3491,7 +3459,6 @@
     <string name="reader_settings_group_controls">Bediening</string>
     <string name="reader_settings_group_display">Weergave en informatie</string>
     <string name="reader_settings_group_performance">Prestaties en netwerk</string>
-    <string name="periodical_backup_group_schedule">Backupschema</string>
     <string name="network_group_proxy_mirrors">Proxy en mirrors</string>
     <string name="network_group_security">Beveiliging en filtering</string>
     <string name="settings_section_reading_interface">Lezen en interface</string>
@@ -4359,7 +4326,6 @@
     <string name="reader_translation_retranslate_bubble">Ballon opnieuw vertalen</string>
     <string name="remaining_time_pattern">%1$s %2$s</string>
     <string name="remote_translation_consent_confirm">Doorgaan &amp; verzenden</string>
-    <string name="remote_translation_consent_data_e2e_image">Volledige pagina-afbeelding en woordenlijsttermen per serie</string>
     <string name="remote_translation_consent_data_label">Verzonden gegevens</string>
     <string name="remote_translation_consent_data_novel_text">Alinea\'s van de hoofdstuktekst en woordenlijsttermen per serie</string>
     <string name="remote_translation_consent_data_ocr_text">Herkende OCR-tekst en woordenlijsttermen per serie</string>

@@ -23,6 +23,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.skepsun.kototoro.core.source.SourceSite
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -477,8 +478,11 @@ class LNReaderPluginContext private constructor(
             log: (level: String, message: String) -> Unit = { _, _ -> },
             web: LNReaderWebView? = null,
             timeoutMillis: Long = TIMEOUT_MILLIS,
+            userAgent: String? = http.userAgent,
+            site: SourceSite? = null,
         ): LNReaderPluginContext {
-            val context = LNReaderPluginContext(engine, pluginId, LNReaderFetch(http, cookies), http.userAgent, timeoutMillis, log)
+            val fetch = LNReaderFetch(http, cookies, userAgent, site)
+            val context = LNReaderPluginContext(engine, pluginId, fetch, userAgent, timeoutMillis, log)
             try {
                 val cheerio = LNReaderCheerio()
                 engine.defineFunction("__nativeFetchStart") { args ->

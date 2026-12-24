@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings → Content sources → Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: Sospedely fet and set %1$d newe parser engynes from cloude wolk!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Cloude provinge ydo, here parsers ben up to date! (Laded %1$d wellis in al)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Parser wolk lodinge failde (%1$s), biseche eft or wende to ordinaunces to chaunge proxy mirours</string>
     <string name="home_placeholder_title">Lerking boorde</string>
     <string name="home_placeholder_subtitle">Se thin late lerking, newes, library, sync, and welles in oon stede.</string>
     <string name="home_hero_local_subtitle">Tak up where thow laft, or lepe eft into that thow late opned.</string>
@@ -1371,7 +1370,6 @@
     <string name="video_decoder_hardware_only">Hardware oonly</string>
     <string name="video_decoder_hardware_preferred">Leuer hardware (radde)</string>
     <string name="video_decoder_software_preferred">Leuer software</string>
-    <string name="video_renderer_mode">Video yeldere</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1482,10 +1480,7 @@
     <string name="content_type_comics">Comics</string>
     <string name="content_type_other">Oper</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Well-springs rolle</string>
     <string name="source_enabled">Well-spring yif</string>
-    <string name="no_manga_sources_catalog_text">No well-springs be here-inne, or alle be al-ready y-put togidere.\nBydeth a whyle</string>
-    <string name="no_manga_sources_found">No getely matere well-springs y-found by pi seke</string>
     <string name="catalog">Rolle</string>
     <string name="manual">Handy</string>
     <string name="available_d">Y-getely: %1$d</string>
@@ -1534,7 +1529,6 @@
     <string name="reader_translation_ocr_engine_paddle">Stede OCR forme</string>
     <string name="reader_translation_paddle_model_path">Stede OCR forme stede</string>
     <string name="reader_translation_paddle_model_path_summary">Use this whanne forme files already ben stede, for ensaumple /sdcard/... or an asset path lyk models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Onlich schewe OCR formes</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filter offisial rolle to OCR-focused formes onlich (biddid)</string>
     <string name="reader_translation_paddle_official_model_id">Offisial knowyng forme rolle</string>
     <string name="reader_translation_paddle_official_model_id_summary">Chese fro offisial forme rolle to self-fill the down-laden URL and version</string>
@@ -1556,7 +1550,6 @@
     <string name="reader_translation_paddle_cls_model_version">Versioun del model de directioun</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 del model de directioun</string>
     <string name="reader_translation_paddle_model_components_summary">Local OCR nedeth descovery and recognicioun, with a possible directioun cler. Yf þise places ben fulled, þei passe þe single pakke URL aboue.</string>
-    <string name="reader_translation_paddle_download_now">Download local OCR models now</string>
     <string name="reader_translation_paddle_download_now_summary">Tap to download and prepare þe model files neded for local text descovery and recognicioun</string>
     <string name="reader_translation_paddle_download_starting">Beginnynge download…</string>
     <string name="reader_translation_paddle_download_progress_percent">Downloading… %1$d%%</string>
@@ -1566,7 +1559,6 @@
     <string name="reader_translation_paddle_download_missing">Preye cheese model and URL/version first</string>
     <string name="reader_translation_paddle_download_success">Local OCR models downloaded</string>
     <string name="reader_translation_paddle_download_failed_toast">Local OCR model download yfailed</string>
-    <string name="reader_translation_rec_download_now">Download recognicioun model now</string>
     <string name="reader_translation_rec_download_now_summary">Tap to download þe chosen recognicioun model for offline manga translatioun</string>
     <string name="reader_translation_rec_download_starting">Beginnynge recognicioun model download…</string>
     <string name="reader_translation_rec_download_progress_percent">Downloading… %1$d%%</string>
@@ -1630,7 +1622,6 @@
     <string name="tts_settings_title">TTS Ordinances</string>
     <string name="tts_settings_summary">Ordeyne TTS engynes, voyces, and y-imported web sources</string>
     <string name="tts_section_voice_subtitle">Voyce &amp; subtytle (TTS)</string>
-    <string name="tts_enable">Enable TTS system</string>
     <string name="tts_engine_type">TTS engyne kynde</string>
     <string name="tts_speed">Speche spede</string>
     <string name="tts_pitch">Speche pych</string>
@@ -1707,7 +1698,6 @@
     <string name="reader_translation_api_key">Translacioun API key</string>
     <string name="reader_translation_api_key_summary">Lustful, susteyneth Authorizacioun and X-API-Key hevedes</string>
     <string name="reader_translation_api_provider_preset">LLM purveyour preset</string>
-    <string name="reader_translation_api_provider_preset_summary">Auto-fulfil ende and defaute model for comoun OpenAI-acordant purveyours</string>
     <string name="reader_translation_api_provider_custom">Custom (manual)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1719,14 +1709,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Heved-to-Heved API Settings</string>
     <string name="reader_translation_e2e_api_settings_summary">Ordeyn ende, key, model, and somounynge for muyltimodal OCR + translacioun</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Rynneth OCR undirstondynge and translacioun in oon muyltimodal askynge. Local OCR modeles and the tweyn-stape translacioun pipeline beth forsaken.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API evene translacioun somounynge</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Hou manye pagedes mowe be translated evenly. Eeke warliche to eschewe rate lymes.</string>
     <string name="reader_translation_api_model">Web translacioun model</string>
     <string name="reader_translation_api_model_summary">Model name for OpenAI-acordant chat/completions, v.g. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Custom Hevedes (JSON)</string>
@@ -1866,7 +1849,6 @@
     <string name="config_reset_confirm">Reduize regules al regule de kynde? Ceste faicte ne may essere undone.</string>
     <string name="use_two_pages_landscape">Usa duo paginas en paisage (beta)</string>
     <string name="auto_double_foldable">Auto duo-pagina en plicable</string>
-    <string name="two_page_scroll_sensitivity">Duo-pagina rode sensibilitate</string>
     <string name="default_webtoon_zoom_out">Kynde webtoon de-zoom</string>
     <string name="webtoon_volume_key_scroll_distance">Volume clive rode distaunce</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Partie de vista rode per chascun volume clive tappe en webtoon kynde</string>
@@ -2166,12 +2148,7 @@
     <string name="backup_tg_check">Prova if API wircheth</string>
     <string name="backup_tg_echo">Assay message</string>
     <string name="backup_tg_id_not_set">Chat-ID is nought set</string>
-    <string name="telegram_chat_id">Telegram chat-ID</string>
-    <string name="open_telegram_bot">Opene the Telegram bot</string>
-    <string name="send_backups_telegram">Sende backup in Telegram</string>
     <string name="test_connection">Assay knytting</string>
-    <string name="telegram_chat_id_summary">Enter the chat-ID where backups schulde be ysent</string>
-    <string name="open_telegram_bot_summary">Presse to opene chat with Kototoro Backup Bot</string>
     <string name="clear_database">Clense database</string>
     <string name="clear_database_summary">Do away informacioun of manga that is nought used</string>
     <string name="enable_all_sources">Yive leve to alle welles</string>
@@ -2292,7 +2269,6 @@
     <string name="manga_restricted_description">This manga is nat had to rede in this welle. Assay sechen it in othere welles or opene it in a browser for more lore</string>
     <string name="no_chapters_in_manga">This manga hath no chapitres</string>
     <string name="chapters_load_failed">Failed to lade chapitres liste</string>
-    <string name="telegram_integration">Telegram accouplynge</string>
     <string name="webdav_integration">WebDAV backup</string>
     <string name="sync_webdav_enable">Yive WebDAV backup</string>
     <string name="sync_webdav_enable_summary">Upberhe and restore alþoar pakkes manualle oþer bi þe daillie backup taske.</string>
@@ -2329,7 +2305,6 @@
     <string name="sync_freq_12h">Eche 12 houres</string>
     <string name="sync_freq_daily">Daillie</string>
     <string name="sync_freq_weekly">Wikele</string>
-    <string name="send_backups_webdav">Upberhe backupes to WebDAV</string>
     <string name="webdav_server_url">WebDAV server URL</string>
     <string name="webdav_username">WebDAV manname</string>
     <string name="webdav_password">WebDAV pryvete</string>
@@ -2567,9 +2542,7 @@
     <string name="native_sources">Kinde Origins</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon Ekesensions</string>
     <string name="mihon_extensions_summary">Wisse Mihon ekesension origins</string>
-    <string name="aniyomi_extensions">Aniyomi Ekesensions</string>
     <string name="aniyomi_extensions_summary">Wisse Aniyomi ekesension origins</string>
     <string name="extensions">APK ekesension</string>
     <string name="extension_management">Ekesension wissel</string>
@@ -2607,7 +2580,6 @@
     <string name="update_all_packages">Renouvele al</string>
     <string name="cancel_update_all_packages">Cancele renovacion al</string>
     <string name="import_local_jar">Importe JAR local</string>
-    <string name="local_apk_hot_reload">Hot-reload de APK local</string>
     <string name="extension_install_mode_system">Manere de set: system</string>
     <string name="extension_install_mode_local_apk">Manere de set: APK local</string>
     <string name="sideload_extension">Sideload</string>
@@ -2812,7 +2784,6 @@
     <string name="welcome_plugins_disclaimer">These extension repositories are maintained by independent online communities. The Kototoro developers have no affiliation, control, or association with these third-party repositories. I acknowledge that I am configuring these sources at my own risk.</string>
     <string name="welcome_plugins_start_btn">Configurer repositories</string>
     <string name="welcome_plugins_configured">Configured %1$d new source/repository type(s): %2$s. Packages are not downloaded yet — install matchings ones on the next step.</string>
-    <string name="welcome_plugins_configured_none">No source or repository could be configured. Check your network or pick different repositories and try again.</string>
     <string name="welcome_repos_configured_title">Repositories configured</string>
     <string name="welcome_repos_configured_message">Configured %1$d repository type(s): %2$s.\n\nNext, pick which source types to batch-install: JAR / APK / Cloudstream packages are downloaded and installed, and Legado / TVBox / LNReader sources are imported automatically.\n\nYou can also skip installation and do everything later in Extension Management.</string>
     <string name="welcome_repos_configured_next">Forward</string>
@@ -2875,8 +2846,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d chosen</string>
     <string name="welcome_mirror_summary">Applied to GitHub repository and downlood lokes.</string>
     <string name="welcome_status_reading_repos">Ordrynge repositories…</string>
-    <string name="welcome_repo_fetch_failed">Fette failled</string>
-    <string name="welcome_config_cancelled">Repository ordynaunce left</string>
     <string name="welcome_languages_summary_more">%1$s and %2$d moore</string>
     <string name="welcome_languages_edit">Chees langages</string>
     <string name="welcome_languages_dialog_title">Chees langages</string>
@@ -3004,7 +2973,6 @@
     <string name="reader_translation_ocr_detector_models_title">Littere-aspiering Models</string>
     <string name="reader_translation_ocr_recognizer_models_title">Littere-knawyng Models</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Littere-knawyng model</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR path-craft</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Page-Littere First</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Bladdres-Aspier First</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Melle</string>
@@ -3448,7 +3416,6 @@
     <string name="reader_settings_group_controls">Gouernance</string>
     <string name="reader_settings_group_display">Visage and tiþings</string>
     <string name="reader_settings_group_performance">Spede and web</string>
-    <string name="periodical_backup_group_schedule">Recovring tyme</string>
     <string name="network_group_proxy_mirrors">Proxie and specula</string>
     <string name="network_group_security">Sekirnesse and clensing</string>
     <string name="settings_section_reading_interface">Reding &amp; forme</string>

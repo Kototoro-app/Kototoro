@@ -16,11 +16,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.AppSettings
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
 import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.model.ContentPage
+import org.skepsun.kototoro.reader.translate.data.TWO_STAGE_PIPELINE_ID
 import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
 import org.skepsun.kototoro.reader.translate.domain.ReaderPageTranslationProcessor
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
@@ -75,7 +75,6 @@ class ReaderPageEnhancementController @Inject constructor(
 
     fun currentWorkSignature(): String {
         val backend = settings.resolveEffectiveTranslationBackend()
-        val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
         return buildString {
             append(settings.isReaderTranslationEnabled)
             append('|')
@@ -85,11 +84,11 @@ class ReaderPageEnhancementController @Inject constructor(
             append('|')
             append(settings.readerRenderSignature)
             append('|')
-            append(if (usesOcr) settings.readerTranslationOcrEngine.name else "")
+            append(settings.readerTranslationOcrEngine.name)
             append('|')
-            append(backend.pipelineMode.name)
+            append(TWO_STAGE_PIPELINE_ID)
             append('|')
-            append(if (usesOcr) "page_det_rec" else "")
+            append("page_det_rec")
             append('|')
             append(backend.modeName)
             append('|')
@@ -103,9 +102,9 @@ class ReaderPageEnhancementController @Inject constructor(
             append('|')
             append(backend.onnxModelId)
             append('|')
-            append(if (usesOcr) settings.readerTranslationPaddleOfficialModelId else "")
+            append(settings.readerTranslationPaddleOfficialModelId)
             append('|')
-            append(if (usesOcr) settings.readerTranslationPaddleDetModelId else "")
+            append(settings.readerTranslationPaddleDetModelId)
             append('|')
             append(translatedLanguage.orEmpty())
             append('|')
@@ -115,23 +114,23 @@ class ReaderPageEnhancementController @Inject constructor(
             append('|')
             append(bookKey.orEmpty())
             append('|')
-            append(if (usesOcr) settings.readerTranslationOcrDetectionMaxSide else 0)
+            append(settings.readerTranslationOcrDetectionMaxSide)
             append('|')
-            append(if (usesOcr) settings.readerTranslationOcrDetectionThreshold else 0f)
+            append(settings.readerTranslationOcrDetectionThreshold)
             append('|')
-            append(if (usesOcr) settings.readerTranslationOcrMinBoxSize else 0)
+            append(settings.readerTranslationOcrMinBoxSize)
             append('|')
-            append(if (usesOcr) settings.readerTranslationOcrRecognitionThreshold else 0f)
+            append(settings.readerTranslationOcrRecognitionThreshold)
             append('|')
-            append(if (usesOcr) settings.readerTranslationOcrRecognitionMaxWidth else 0)
+            append(settings.readerTranslationOcrRecognitionMaxWidth)
             append('|')
-            append(if (usesOcr) settings.readerTranslationOcrRecognitionBatchSize else 0)
+            append(settings.readerTranslationOcrRecognitionBatchSize)
             append('|')
-            append(if (usesOcr) settings.readerTranslationPaddleRecModelUrl else "")
+            append(settings.readerTranslationPaddleRecModelUrl)
             append('|')
-            append(if (usesOcr) settings.readerTranslationPaddleRecModelVersion else "")
+            append(settings.readerTranslationPaddleRecModelVersion)
             append('|')
-            append(if (usesOcr) settings.readerTranslationPaddleRecModelSha256 else "")
+            append(settings.readerTranslationPaddleRecModelSha256)
         }
     }
 

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
 import org.skepsun.kototoro.cloudstream.runtime.CloudstreamRequestScope
+import org.skepsun.kototoro.core.source.SourceSite
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -59,5 +60,53 @@ class CloudstreamRequestScopeTest {
             client.newCall(Request.Builder().url(server.url("/plain")).build()).await().close()
             assertNull(server.takeRequest().getHeader("Referer"))
         }
+    }
+
+    @Test
+    fun `a chosen User-Agent replaces the default one but not a plugin's own`() = runBlocking {
+        val scope = CloudstreamRequestScope
+        val before = scope.userAgent
+        scope.userAgent = "Library/1.0"
+        scope.userAgentOverride = { if (it.name == source.name) "Chosen/2.0" else null }
+        try {
+            MockWebServer().use { server ->
+                repeat(4) { server.enqueue(MockResponse().setBody("ok")) }
+                suspend fun sent(agent: String?): String? {
+                    val request = Request.Builder().url(server.url("/")).apply { agent?.let { header("User-Agent", it) } }
+                    scope.withSource(source) { client.newCall(request.build()).await().close() }
+                    return server.takeRequest().getHeader("User-Agent")
+                }
+                assertEquals("Chosen/2.0", sent(null))
+                assertEquals("Chosen/2.0", sent("Library/1.0"))
+                assertEquals("PluginApp/3.0", sent("PluginApp/3.0"))
+                scope.userAgentOverride = { null }
+                assertEquals("Library/1.0", sent(null))
+            }
+        } finally {
+            scope.userAgent = before
+            scope.userAgentOverride = { null }
+        }
+    }
+
+    @Test
+    fun `requests naming a moved source's old address go to the new one`() {
+        val site = SourceSite.of("https://scoped.example/en", "new.example:8443")!!
+        CloudstreamRequestScope.siteOverride = { site }
+        try {
+            val request = Request.Builder().url("https://scoped.example/show?id=1")
+                .header("Referer", "https://scoped.example/").build()
+            val sent = CloudstreamRequestScope.withSourceHeaders(request, source).build()
+            assertEquals("https://new.example:8443/show?id=1", sent.url.toString())
+            assertEquals("https://new.example:8443/", sent.header("Referer"))
+            val other = Request.Builder().url("https://cdn.scoped.example/a").build()
+            assertEquals(other.url, CloudstreamRequestScope.withSourceHeaders(other, source).build().url)
+        } finally {
+            CloudstreamRequestScope.siteOverride = { null }
+        }
+        // Episode data is often JSON; other hosts that merely contain this one stay.
+        val data = """{"url":"https:\/\/scoped.example\/e\/1","cdn":"https://scoped.example.net/x"}"""
+        val moved = site.toSite(data)
+        assertEquals("""{"url":"https:\/\/new.example:8443\/e\/1","cdn":"https://scoped.example.net/x"}""", moved)
+        assertEquals(data, site.toOriginal(moved))
     }
 }

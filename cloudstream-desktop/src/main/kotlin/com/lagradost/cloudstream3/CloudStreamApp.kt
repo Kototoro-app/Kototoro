@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import org.skepsun.kototoro.cloudstream.desktop.CloudstreamPluginSettings
 import java.awt.Desktop
 import java.lang.ref.WeakReference
 import java.net.URI
@@ -13,7 +14,7 @@ import java.net.URI
  */
 class CloudStreamApp {
 	companion object {
-		private const val PREFS_NAME = "cloudstream_app_compat"
+		private const val PREFS_NAME = CloudstreamPluginSettings.APP_STORE
 
 		@PublishedApi
 		internal val gson = Gson()
@@ -96,6 +97,7 @@ class CloudStreamApp {
 
 		@PublishedApi
 		internal fun read(path: String): String? {
+			CloudstreamPluginSettings.onAppKeyRead(path)
 			return prefs()?.getString(path, null)
 		}
 

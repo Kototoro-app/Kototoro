@@ -450,7 +450,6 @@
     <string name="welcome_ready_summary">စနစ်ထည့်သွင်းမှု ပြီးပါပြီ။ Kototoro သည် သင်ရွေးချယ်ထားသော ဘာသာစကားများနှင့် ကိုက်ညီသော ရင်းမြစ်များကို ဖွင့်ပေးမည်။ ဤဝီဇာတ်ကို ဆက်တင်များ &gt; အကြောင်းအရာ ရင်းမြစ်များ &gt; စနစ်ထည့်သွင်းမှု ဝီဇာတ် မှတစ်ဆင့် ထပ်လုပ်နိုင်သည်။</string>
     <string name="welcome_jar_install_success">Kototoro- အတိမ်အနက် ကွန်ရက်မှ နောက်ဆုံးပေါ် ပာ်ဆာ အင်ဂျင် %1$d ခုကို အောင်မြင်စွာ ရယူပြီး တပ်ဆင်ပြီးပါပြီ။</string>
     <string name="welcome_jar_install_up_to_date">Kototoro- ကလောက် အတည်ပြုခြင်း ပြီးပါပြီ၊ ဒေသတွင်း ပာ်ဆာများ နောက်ဆုံးပေါ် ဖြစ်နေပါပြီ။ (ရင်းမြစ် စုစုပေါင်း %1$d ခု ဖွင့်ထားသည်)</string>
-    <string name="welcome_jar_install_failed">Kototoro- ပာ်ဆာ ကွန်ရက် တင်ဆောင်ခြင်း မအောင်မြင်ပါ (%1$s)၊ ကျေးဇူးပြု၍ ထပ်ကြိုးစားပါ သို့မဟုတ် ပရောက်စီ မိရ်များကို ပြောင်းရန် ဆက်တင်များသို့ သွားပါ။</string>
     <string name="home_placeholder_title">ဖတ်ရှုခြင်း ဒိုင်ခွက်</string>
     <string name="home_placeholder_subtitle">သင်၏ မကြာသေးမီက ဖတ်ရှုမှု၊ အပ်ဒိတ်များ၊ စာကြည့်တိုက်၊ စင့်ခ်နှင့် ရရင်းမြစ်များကို တစ်နေရာတည်းတွင် ကြည့်ပါ။</string>
     <string name="home_hero_local_subtitle">သင်ရပ်ထားခဲ့သည့်နေရာမှ ဆက်လုပ်ပါ သို့မဟုတ် မကြာသေးမီက ဖွင့်ခဲ့သည့်အရာသို့ ပြန်သွားပါ။</string>
@@ -1408,7 +1407,6 @@
     <string name="video_decoder_hardware_only">ဟာ့ဒ်ဝဲ သက်သက်</string>
     <string name="video_decoder_hardware_preferred">ဟာ့ဒ်ဝဲကို ပိုနှစ်သက်သည် (အကြံပြုထားသည်)</string>
     <string name="video_decoder_software_preferred">ဆော့ဖ်ဝဲကို ပိုနှစ်သက်သည်</string>
-    <string name="video_renderer_mode">ဗီဒီယို ရန်ဒါ</string>
     <string name="video_renderer_auto">အလိုအလျောက် (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1519,10 +1517,7 @@
     <string name="content_type_comics">ရုပ်ပြများ</string>
     <string name="content_type_other">အခြား</string>
     <string name="content_type_video">ဗီဒီယို</string>
-    <string name="sources_catalog">ရင်းမြစ် ကတ်တလောက်</string>
     <string name="source_enabled">ရင်းမြစ် ဖွင့်ထားသည်</string>
-    <string name="no_manga_sources_catalog_text">ဤကဏ္ဍတွင် ရင်းမြစ်များ မရှိပါ၊ သို့မဟုတ် အားလုံးကို ထည့်ပြီးသား ဖြစ်နိုင်ပါသည်။\nစောင့်မျှော်နေပေးပါ</string>
-    <string name="no_manga_sources_found">သင်၏ ရှာဖွေမှုနှင့် ကိုက်ညီသော ရင်းမြစ်များ မတွေ့ပါ</string>
     <string name="catalog">ကတ်တလောက်</string>
     <string name="manual">လက်စွဲ</string>
     <string name="available_d">ရရှိနိုင်သည်: %1$d</string>
@@ -1571,7 +1566,6 @@
     <string name="reader_translation_ocr_engine_paddle">စက်တွင်း မော်ဒယ် OCR</string>
     <string name="reader_translation_paddle_model_path">စက်တွင်း OCR မော်ဒယ် ဖိုဒါလမ်းကြောင်း</string>
     <string name="reader_translation_paddle_model_path_summary">မော်ဒယ်ဖိုင်များ စက်တွင်း၌ ရှိပြီးဖြစ်သောအခါ ဥပမာ /sdcard/... သို့မဟုတ် models/ch_PP-OCRv4 ကဲ့သို့သော assets လမ်းကြောင်းအတွက် ဤအရာကို အသုံးပြုပါ</string>
-    <string name="reader_translation_paddle_ocr_only">OCR မော်ဒယ်များကိုသာ ပြရန်</string>
     <string name="reader_translation_paddle_ocr_only_summary">တရားဝင်စာရင်းကို OCR အဓိကမော်ဒယ်များသာ ဖြစ်အောင် စစ်ထုတ်ရန် (အကြံပြုသည်)</string>
     <string name="reader_translation_paddle_official_model_id">တရားဝင် အသိအမှတ်ပြု မော်ဒယ်စာရင်း</string>
     <string name="reader_translation_paddle_official_model_id_summary">ဒေါင်းလုဒ် URL နှင့် ဗားရှင်းကို အလိုအလျောက်ဖြည့်ရန် တရားဝင် မော်ဒယ်စာရင်းမှ ရွေးပါ</string>
@@ -1593,7 +1587,6 @@
     <string name="reader_translation_paddle_cls_model_version">အမျိုးအစားခွဲခြားရေး မော်ဒယ် ဗားရှင်း</string>
     <string name="reader_translation_paddle_cls_model_sha256">အမျိုးအစားခွဲခြားရေး မော်ဒယ် SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">စက်တွင်း OCR တွင် အနေအထား ခွဲခြားပေးသည့် မော်ဒယ် ရွေးချယ်စရာပါရှိသော ရှာဖွေမှုနှင့် အသိအမှတ်ပြု မော်ဒယ်များ ပုံမှန်အားဖြင့် လိုအပ်သည်။ ဤနေရာများကို ဖြည့်ထားပါက အထက်ပါ တစ်ခုတည်းသော ပက်ကေ့ဂျ် URL ကို ကျော်လွန်သွားပါမည်။</string>
-    <string name="reader_translation_paddle_download_now">စက်တွင်း OCR မော်ဒယ်များကို ယခု ဒေါင်းလုဒ်လုပ်</string>
     <string name="reader_translation_paddle_download_now_summary">စက်တွင်း စာသားရှာဖွေခြင်းနှင့် အသိအမှတ်ပြုခြင်းအတွက် လိုအပ်သော မော်ဒယ်ဖိုင်များကို ဒေါင်းလုဒ်လုပ်ပြီး ပြင်ဆင်ရန် နှိပ်ပါ</string>
     <string name="reader_translation_paddle_download_starting">ဒေါင်းလုဒ်လုပ်နေသည်...</string>
     <string name="reader_translation_paddle_download_progress_percent">ဒေါင်းလုဒ်လုပ်နေသည်... %1$d%%</string>
@@ -1603,7 +1596,6 @@
     <string name="reader_translation_paddle_download_missing">ကျေးဇူးပြု၍ မော်ဒယ်နှင့် URL/ဗားရှင်းကို ဦးစွာရွေးချယ်ပါ</string>
     <string name="reader_translation_paddle_download_success">စက်တွင်း OCR မော်ဒယ်များ ဒေါင်းလုဒ်ပြီး</string>
     <string name="reader_translation_paddle_download_failed_toast">ဒေသတွင်း OCR မော်ဒယ် ဒေါင်းလုဒ်လုပ်၍မရပါ</string>
-    <string name="reader_translation_rec_download_now">အသိအမှတ်ပြု မော်ဒယ်ကို ယခု ဒေါင်းလုဒ်လုပ်ပါ</string>
     <string name="reader_translation_rec_download_now_summary">အော့ဖ်လိုင်း မန်ဂါဘာသာပြန်အတွက် ရွေးချယ်ထားသော အသိအမှတ်ပြု မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ရန် တို့ပါ</string>
     <string name="reader_translation_rec_download_starting">အသိအမှတ်ပြု မော်ဒယ် ဒေါင်းလုဒ်လုပ်နေသည်...</string>
     <string name="reader_translation_rec_download_progress_percent">ဒေါင်းလုဒ်လုပ်နေသည်... %1$d%%</string>
@@ -1667,7 +1659,6 @@
     <string name="tts_settings_title">TTS ဆက်တင်များ</string>
     <string name="tts_settings_summary">TTS အင်ဂျင်များ၊ အသံများနှင့် တင်သွင်းထားသော ဝဘ်ရင်းမြစ်များကို စီစဉ်သတ်မှတ်ပါ</string>
     <string name="tts_section_voice_subtitle">အသံနှင့် စာတန်းထိုး (TTS)</string>
-    <string name="tts_enable">TTS စနစ်ကို ဖွင့်ပါ</string>
     <string name="tts_engine_type">TTS အင်ဂျင်အမျိုးအစား</string>
     <string name="tts_speed">အသံထွက် အမြန်နှုန်း</string>
     <string name="tts_pitch">အသံအနိမ့်အမြင့်</string>
@@ -1744,7 +1735,6 @@
     <string name="reader_translation_api_key">ဘာသာပြန် API သော့ချက်</string>
     <string name="reader_translation_api_key_summary"> விருப்பရှိသည်၊ Authorization နှင့် X-API-Key ခေါင်းစဉ်များကို ပံ့ပိုးသည်</string>
     <string name="reader_translation_api_provider_preset">LLM ပံ့ပိုးသူ ကြိုတင်သတ်မှတ်</string>
-    <string name="reader_translation_api_provider_preset_summary">သာမန် OpenAI နှင့် ကိုက်ညီသော ပံ့ပိုးပေးသူများအတွက် အဆုံးမှတ်နှင့် မူလမော်ဒယ်ကို အလိုအလျောက် ဖြည့်ပေးသည်</string>
     <string name="reader_translation_api_provider_custom">စိတ်ကြိုက် (ကိုယ်တိုင်)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1756,14 +1746,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">End-to-End API ဆက်တင်များ</string>
     <string name="reader_translation_e2e_api_settings_summary">multimodal OCR + μετάφραση အတွက် endpoint၊ key၊ model နှင့် concurrency ကို ဖွဲ့စည်းပါ</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">OCR နားလည်မှုနှင့် ဘာသာပြန်ခြင်းကို multimodal တောင်းဆိုချက်တစ်ခုတည်းတွင် လုပ်ဆောင်သည်။</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API အပြိုင်ဘာသာပြန်ဆိုမှု များပြားမှု</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">စာမျက်နှာမည်မျှကို တစ်ပြိုင်နက် ဘာသာပြန်နိုင်မည်နည်း။</string>
     <string name="reader_translation_api_model">အွန်လိုင်း ဘာသာပြန် မော်ဒယ်</string>
     <string name="reader_translation_api_model_summary">OpenAI နှင့် ကိုက်ညီသော ချတ်/ပြီးမြောက်မှုများအတွက် မော်ဒယ်အမည်</string>
     <string name="reader_translation_api_custom_headers">စိတ်ကြိုက် ခေါင်းစဉ်များ (JSON)</string>
@@ -1903,7 +1886,6 @@
     <string name="config_reset_confirm">ဆက်တင်များကို ပုံသُمေန်သို့ ပြန်လည်သတ်မှတ်မည်လား။ ဤလုပ်ဆောင်ချက်ကို ပြန်မလုပ်နိုင်ပါ။</string>
     <string name="use_two_pages_landscape">မျက်နှာပြင် အသလိုက်တွင် စာမျက်နှာနှစ်ခု အပြင်အဆင်ကို သုံးရန် (ဘီတာ)</string>
     <string name="auto_double_foldable">ခေါက်ဖုန်းတွင် နှစ်မျက်နှာပြ</string>
-    <string name="two_page_scroll_sensitivity">စာမျက်နှာနှစ်ခု ရွှေ့ခြင်း အာရုံခံမှု</string>
     <string name="default_webtoon_zoom_out">ဝဘ်တูน ပုံစံထုတ်ခြင်း မူရင်း</string>
     <string name="webtoon_volume_key_scroll_distance">ဘော်ကျူးခလုတ် ရွှေ့သည့် အကွာအဝေး</string>
     <string name="webtoon_volume_key_scroll_distance_summary">ဝဘ်တูน မုဒ်တွင် ဘော်ကျူးခလုတ် တစ်ချက်နှိပ်တိုင်း ရွှေ့သွားမည့် မျက်နှာပြင် ရာခိုင်နှုန်း</string>
@@ -2212,12 +2194,7 @@
     <string name="backup_tg_check">API အလုပ်လုပ်မလုပ် စစ်ဆေးရန်</string>
     <string name="backup_tg_echo">စမ်းသပ် မက်ဆေ့ချ်</string>
     <string name="backup_tg_id_not_set">ချတ် ID ကို မသတ်မှတ်ထားပါ</string>
-    <string name="telegram_chat_id">Telegram ချတ် ID</string>
-    <string name="open_telegram_bot">Telegram μποᴛ ကို ဖွင့်ရန်</string>
-    <string name="send_backups_telegram">Telegram သို့ အရန်ပို့ရန်</string>
     <string name="test_connection">ချိတ်ဆက်မှု စမ်းသပ်ရန်</string>
-    <string name="telegram_chat_id_summary">အရန်သိမ်းဆည်းမှုများ ပေးပို့ရမည့် ချတ် ID ကို ထည့်ပါ</string>
-    <string name="open_telegram_bot_summary">Kototoro Backup Bot နှင့် ချတ်ကို ဖွင့်ရန် နှိပ်ပါ</string>
     <string name="clear_database">ဒေတာဘေ့စ် ရှင်းလင်းရန်</string>
     <string name="clear_database_summary">မသုံးတော့သော မန်ဂါအကြောင်း အချက်အလက်များကို ဖျက်ပါ</string>
     <string name="enable_all_sources">မာတိကာ ရင်းမြစ်အားလုံးကို ဖွင့်ရန်</string>
@@ -2337,7 +2314,6 @@
     <string name="manga_restricted_description">ဤရင်းမြစ်တွင် ဤမန်ဂါကို ဖတ်၍မရပါ။ အခြားရင်းမြစ်များတွင် ရှာဖွေကြည့်ပါ သို့မဟုတ် ပိုမိုသိရှိရန် ဘရောက်ဇာတွင် ဖွင့်ကြည့်ပါ</string>
     <string name="no_chapters_in_manga">ဤမန်ဂါတွင် အပိုင်း တစ်ခုမှ မရှိပါ</string>
     <string name="chapters_load_failed">အခန်းစာရင်းကို ဖွင့်၍မရပါ</string>
-    <string name="telegram_integration">တယ်လီဂရမ် ပေါင်းစပ်မှု</string>
     <string name="webdav_integration">WebDAV အရန်သိမ်း</string>
     <string name="sync_webdav_enable">WebDAV အရန်သိမ်းရန် ဖွင့်</string>
     <string name="sync_webdav_enable_summary">အရန်ဖိုင်များကို ကိုယ်တိုင် သို့မဟုတ် နေ့စဥ် အပ်လုဒ်လုပ်ပြီး ပြန်ယူပါ။</string>
@@ -2373,7 +2349,6 @@
     <string name="sync_freq_12h">12 နာရီတိုင်း</string>
     <string name="sync_freq_daily">နေ့စဥ်</string>
     <string name="sync_freq_weekly">အပတ်စဉ်</string>
-    <string name="send_backups_webdav">WebDAV သို့ အရန်များ အပ်လုဒ်</string>
     <string name="webdav_server_url">WebDAV ဆာဗာ URL</string>
     <string name="webdav_username">WebDAV အသုံးပြုသူအမည်</string>
     <string name="webdav_password">WebDAV စကားဝှက်</string>
@@ -2609,9 +2584,7 @@
     <string name="native_sources">ပင်ရင်းရင်းမြစ်များ</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon တိုးချဲ့မှုများ</string>
     <string name="mihon_extensions_summary">Mihon တိုးချဲ့မှု ရင်းမြစ်များကို စီမံပါ</string>
-    <string name="aniyomi_extensions">Aniyomi တိုးချဲ့မှုများ</string>
     <string name="aniyomi_extensions_summary">Aniyomi တိုးချဲ့မှု ရင်းမြစ်များကို စီမံပါ</string>
     <string name="extensions">APK တိုးချဲ့မှု</string>
     <string name="extension_management">တိုးချဲ့မှု စီမံခန့်ခွဲမှု</string>
@@ -2649,7 +2622,6 @@
     <string name="update_all_packages">အားလုံး အပ်ဒိတ်</string>
     <string name="cancel_update_all_packages">အားလုံး အပ်ဒိတ် ဖျက်မည်</string>
     <string name="import_local_jar">ဒေသတွင်း JAR တင်သွင်းရန်</string>
-    <string name="local_apk_hot_reload">ဒေသတွင်း APK ဟော့ ရီလိုဒ်</string>
     <string name="extension_install_mode_system">ထည့်သွင်းသည့် မုဒ်- စနစ်</string>
     <string name="extension_install_mode_local_apk">ထည့်သွင်းသည့် မုဒ်- ဒေသတွင်း APK</string>
     <string name="sideload_extension">ဘေးတင်သွင်းရန်</string>
@@ -2853,7 +2825,6 @@
     <string name="welcome_plugins_disclaimer">ဤတိုးချဲ့မှု ရင်းမြစ်များကို လွတ်လပ်သော အွန်လိုင်းအသိုင်းအဝိုင်းများက ထိန်းသိမ်းထားခြင်း ဖြစ်သည်။ Kototoro တည်ဆောက်သူများသည် ဤပြင်ပရင်းမြစ်များနှင့် မည်သို့မျှ မသက်ဆိုင်ပါ။ ဤရင်းမြစ်များကို ကိုယ်ပိုင်တာဝန်ဖြင့် အသုံးပြုမည်ဖြစ်ကြောင်း သဘောတူပါသည်။</string>
     <string name="welcome_plugins_start_btn">ရင်းမြစ်များကို ပြင်ဆင်မည်</string>
     <string name="welcome_plugins_configured">အသစ် ပြင်ဆင်ပြီးသော ရင်းမြစ်အမျိုးအစား %1$d ခု: %2$s။ පැကေ့ချ်များကို မဒေါင်းလုဒ်ဆွဲရသေးပါ - နောက်အဆင့်တွင် ကိုက်ညီသည်များကို ထည့်သွင်းပါ။</string>
-    <string name="welcome_plugins_configured_none">ရင်းမြစ် သို့မဟုတ် သိုလှောင်မှုကို ပြင်ဆင်၍မရပါ။ သင်၏ အင်တာနက်ကို စစ်ဆေးပါ သို့မဟုတ် အခြားရင်းမြစ်များကို ရွေးချယ်ပြီး ထပ်ကြိုးစားပါ။</string>
     <string name="welcome_repos_configured_title">ရင်းမြစ်များကို ပြင်ဆင်ပြီးပါပြီ</string>
     <string name="welcome_repos_configured_message">ပြင်ဆင်ပြီးသော ရင်းမြစ်အမျိုးအစား %1$d ခု: %2$s။\n\nနောက်တစ်ဆင့်အနေဖြင့် အစုလိုက်ထည့်သွင်းမည့် ရင်းမြစ်အမျိုးအစားများကို ရွေးပါ- JAR / APK / Cloudstream පැကေ့ချ်များကို ဒေါင်းလုဒ်ဆွဲကာ ထည့်သွင်းမည်ဖြစ်ပြီး Legado / TVBox / LNReader ရင်းမြစ်များကို အလိုအလျောက် တင်သွင်းပါမည်။\n\nထည့်သွင်းမှုကို ကျော်လွန်ပြီး Extension Management တွင် နောက်မှလည်း အားလုံးကို လုပ်ဆောင်နိုင်ပါသည်။</string>
     <string name="welcome_repos_configured_next">ရှေ့သို့</string>
@@ -2916,8 +2887,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d ရွေးချယ်ပြီး</string>
     <string name="welcome_mirror_summary">GitHub သိမ်းဆည်းရာနေရာနှင့် ဒေါင်းလုပ်လင့်ခ်များတွင် အသုံးပြုထားသည်။</string>
     <string name="welcome_status_reading_repos">သိမ်းဆည်းရာနေရာများကို ပြင်ဆင်နေသည်…</string>
-    <string name="welcome_repo_fetch_failed">ဆွဲယူ၍မရပါ</string>
-    <string name="welcome_config_cancelled">သိမ်းဆည်းရာနေရာ ပြင်ဆင်မှုကို ဖျက်သိမ်းလိုက်သည်</string>
     <string name="welcome_languages_summary_more">%1$s နှင့် အခြား %2$d ခု</string>
     <string name="welcome_languages_edit">ဘာသာစကား ရွေးချယ်ရန်</string>
     <string name="welcome_languages_dialog_title">ဘာသာစကားများကို ရွေးချယ်ပါ</string>
@@ -3039,7 +3008,6 @@
     <string name="reader_translation_ocr_detector_models_title">စာသား ရှာဖွေခြင်း မော်ဒယ်များ</string>
     <string name="reader_translation_ocr_recognizer_models_title">စာသား အသိအမှတ်ပြုခြင်း မော်ဒယ်များ</string>
     <string name="reader_translation_ocr_recognizer_model_selection">စာသား အသိအမှတ်ပြုခြင်း မော်ဒယ်</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR ပိုက်လိုင်း နည်းဗျူဟာ</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">စာမျက်နှာ စာသား ဦးစားပေး</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">ပူဖောင်း ရှာဖွေစက်ကို ဦးစားပေးရန်</string>
     <string name="reader_translation_ocr_pipeline_hybrid">ဟိုက်ဘရစ်</string>
@@ -3486,7 +3454,6 @@
     <string name="reader_settings_group_controls">การควบคุม</string>
     <string name="reader_settings_group_display">การแสดงผลและข้อมูล</string>
     <string name="reader_settings_group_performance">ประสิทธิภาพและเครือข่าย</string>
-    <string name="periodical_backup_group_schedule">အရန်အချိန်ဇယား</string>
     <string name="network_group_proxy_mirrors">ပရောက်စီနှင့်နာနာ</string>
     <string name="network_group_security">လုံခြုံရေးနှင့် စစ်ထုတ်မှု</string>
     <string name="settings_section_reading_interface">ဖတ်ရှုခြင်းနှင့် မျက်နှာပြင်</string>
@@ -4153,7 +4120,6 @@
     <string name="remote_translation_consent_data_label">ပို့သော ဒေတာ</string>
     <string name="remote_translation_consent_data_ocr_text">ဖော်ထုတ်ထားသော OCR စာသားနှင့် ဇာတ်လမ်းတွဲတစ်ခုစီ၏ ဝေါဟာရများ</string>
     <string name="remote_translation_consent_data_novel_text">အခန်းစာသား ပိုဒ်များနှင့် ဇာတ်လမ်းတွဲတစ်ခုစီ၏ ဝေါဟာရများ</string>
-    <string name="remote_translation_consent_data_e2e_image">စာမျက်နှာအပြည့် ပုံနှင့် ဇာတ်လမ်းတွဲတစ်ခုစီ၏ ဝေါဟာရများ</string>
     <string name="remote_translation_consent_remember_note">သင့်ရွေးချယ်မှုကို ဤပံ့ပိုးသူနှင့် host အတွက် မှတ်ထားမည်။ အခြားပံ့ပိုးသူ သို့မဟုတ် host သို့ ပြောင်းပါက ထပ်မေးမည်။</string>
     <string name="remote_translation_consent_confirm">ဆက်လက်၍ ပို့ရန်</string>
     <string name="reader_options_scope_note">အပြောင်းအလဲများ ချက်ချင်း သက်ရောက်သည်။ ဖတ်နည်းနှင့် အခန်းအစီအစဉ်ကို လက်ရာအလိုက် မှတ်ထားသည်; အခြားရွေးချယ်စရာများကို သင့်မူရင်းအဖြစ် သိမ်းသည်၊ အရောင်စစ်ထုတ်ခြင်းကိုလည်း ဤလက်ရာအတွက် သိမ်းနိုင်သည်။</string>

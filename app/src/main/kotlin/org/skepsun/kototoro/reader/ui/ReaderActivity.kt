@@ -479,18 +479,10 @@ class ReaderActivity :
                         composeReaderController.updateOptions { copy(splitPages = enabled) }
                         onSplitModeChanged(enabled)
                     },
-                    onDoublePageSensitivityChanged = { value ->
-                        settings.readerDoublePagesSensitivity = value
-                        composeReaderController.updateOptions { copy(doublePageSensitivity = value) }
-                    },
                     onFullscreenChanged = { enabled ->
                         settings.isReaderFullscreenEnabled = enabled
                         composeReaderController.updateOptions { copy(fullscreen = enabled) }
                         setUiIsVisible(areControlsVisible)
-                    },
-                    onPageNumbersChanged = { enabled ->
-                        settings.isPagesNumbersEnabled = enabled
-                        composeReaderController.updateOptions { copy(pageNumbers = enabled) }
                     },
                     onCropPagesChanged = { enabled ->
                         settings.setPagesCropEnabled(composeReaderController.readerMode, enabled)
@@ -1380,9 +1372,7 @@ class ReaderActivity :
                 doublePageFoldable = settings.isReaderDoubleOnFoldable,
                 doublePageCover = settings.isReaderDoubleCoverPage,
                 splitPages = settings.isReaderSplitPagesEnabled,
-                doublePageSensitivity = settings.readerDoublePagesSensitivity,
                 fullscreen = settings.isReaderFullscreenEnabled,
-                pageNumbers = settings.isPagesNumbersEnabled,
                 cropPages = settings.isPagesCropEnabled(composeReaderController.readerMode),
                 optimization = settings.isReaderOptimizationEnabled,
                 preloadReduction = settings.isReaderPreloadReductionEnabled,

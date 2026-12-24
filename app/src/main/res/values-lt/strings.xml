@@ -450,7 +450,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings &gt; Content sources &gt; Setup wizard.</string>
     <string name="welcome_jar_install_success">„Kototoro“: sėkmingai gauti ir įkelti %1$d naujausi jaskavimo varikliai iš debesies tinklo!</string>
     <string name="welcome_jar_install_up_to_date">„Kototoro“: debesies patvirtinimas baigtas, vietiniai jaskeriai yra naujausios versijos! (Iš viso įkelta %1$d šaltinių)</string>
-    <string name="welcome_jar_install_failed">„Kototoro“: nepavyko įkelti jaskerių tinklo (%1$s), bandykite dar kartą arba eikite į nustatymus, kad pakeistumėte tarpinio serverio veidrodžius</string>
     <string name="home_placeholder_title">Skaitymo skydelis</string>
     <string name="home_placeholder_subtitle">Vienoje vietoje matykite savo neseną skaitymą, atnaujinimus, biblioteką, sinchronizavimą ir šaltinius.</string>
     <string name="home_hero_local_subtitle">Tęskite ten, kur baigėte, arba grįžkite prie neseniai atidarytų dalykų.</string>
@@ -1426,7 +1425,6 @@
     <string name="video_decoder_hardware_only">Tik aparatinis</string>
     <string name="video_decoder_hardware_preferred">Pirmen. aparātiniam (rekomenduojama)</string>
     <string name="video_decoder_software_preferred">Pirmen. programiniam</string>
-    <string name="video_renderer_mode">Vaizdo atvaizdavimas</string>
     <string name="video_renderer_auto">Autom. (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1537,10 +1535,7 @@
     <string name="content_type_comics">Komiksai</string>
     <string name="content_type_other">Kita</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Šaltinių katalogas</string>
     <string name="source_enabled">Šaltinis įjungtas</string>
-    <string name="no_manga_sources_catalog_text">Šiame skyriuje šaltinių nėra arba visi jie jau pridėti.\nSekite naujienas</string>
-    <string name="no_manga_sources_found">Pagal jūsų užklausą nerasta jokių turinio šaltinių</string>
     <string name="catalog">Katalogas</string>
     <string name="manual">Rankinis</string>
     <string name="available_d">Yra: %1$d</string>
@@ -1589,7 +1584,6 @@
     <string name="reader_translation_ocr_engine_paddle">Vietinis OCR modelis</string>
     <string name="reader_translation_paddle_model_path">Vietinio OCR modelio katalogas</string>
     <string name="reader_translation_paddle_model_path_summary">Naudokite, kai modelio failai jau yra vietinėje saugykloje, pvz., /sdcard/... arba išteklių keliu, pvz., models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Rodyti tik OCR modelius</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtruoti oficialų sąrašą paliekant tik OCR modelius (rekomenduojama)</string>
     <string name="reader_translation_paddle_official_model_id">Oficialus atpažinimo modelių sąrašas</string>
     <string name="reader_translation_paddle_official_model_id_summary">Pasirinkite iš oficialaus sąrašo, kad automatiškai užpildytumėte atsisiuntimo URL ir versiją</string>
@@ -1611,7 +1605,6 @@
     <string name="reader_translation_paddle_cls_model_version">Orientacijos klasifikatoriaus versija</string>
     <string name="reader_translation_paddle_cls_model_sha256">Orientacijos klasifikatoriaus SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Vietiniam OCR paprastai reikia aptikimo ir atpažinimo modelių bei pasirenkamo orientacijos klasifikatoriaus. Jei šie laukai užpildyti, jie pakeičia aukščiau nurodytą bendrą paketo URL.</string>
-    <string name="reader_translation_paddle_download_now">Atsisiųsti vietinius OCR modelius</string>
     <string name="reader_translation_paddle_download_now_summary">Spustelėkite, kad atsisiųstumėte ir paruoštumėte vietiniam teksto aptikimui ir atpažinimui reikalingus modelio failus</string>
     <string name="reader_translation_paddle_download_starting">Pradedamas atsisiuntimas…</string>
     <string name="reader_translation_paddle_download_progress_percent">Atsisiunčiama… %1$d%%</string>
@@ -1621,7 +1614,6 @@
     <string name="reader_translation_paddle_download_missing">Pirmiausia pasirinkite modelį ir URL / versiją</string>
     <string name="reader_translation_paddle_download_success">Vietiniai OCR modeliai atsisiųsti</string>
     <string name="reader_translation_paddle_download_failed_toast">Vietinio OCR modelio atsisiųsti nepavyko</string>
-    <string name="reader_translation_rec_download_now">Atsisiųsti atpažinimo modelį dabar</string>
     <string name="reader_translation_rec_download_now_summary">Palieskite, kad atsisiųstumėte pasirinktą atpažinimo modelį manga vertimui neprisijungus</string>
     <string name="reader_translation_rec_download_starting">Pradedamas atpažinimo modelio atsisiuntimas…</string>
     <string name="reader_translation_rec_download_progress_percent">Atsisiunčiama… %1$d%%</string>
@@ -1685,7 +1677,6 @@
     <string name="tts_settings_title">TTS nustatymai</string>
     <string name="tts_settings_summary">Konfigūruokite TTS variklius, balsus ir importuotus žiniatinklio šaltinius</string>
     <string name="tts_section_voice_subtitle">Balsas ir subtitrai (TTS)</string>
-    <string name="tts_enable">Įjungti TTS sistemą</string>
     <string name="tts_engine_type">TTS variklio tipas</string>
     <string name="tts_speed">Kalbėjimo greitis</string>
     <string name="tts_pitch">Balsio aukštis</string>
@@ -1762,7 +1753,6 @@
     <string name="reader_translation_api_key">Vertimo API raktas</string>
     <string name="reader_translation_api_key_summary">Nebūtina, palaiko Authorization ir X-API-Key antraštes</string>
     <string name="reader_translation_api_provider_preset">LLM tiekėjo išankstinė nuostata</string>
-    <string name="reader_translation_api_provider_preset_summary">Automatiškai užpildyti galinį punktą ir numatytąjį modelį dažniems OpenAI suderinamiems tiekėjams</string>
     <string name="reader_translation_api_provider_custom">Pasirinktinis (rankinis)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1774,14 +1764,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Pilnam. API nustatymai</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfigūruoti galinį punktą, raktą, modelį ir lygiagretumą multimod. OCR + vertimui</string>
-    <string name="reader_translation_e2e_api_intro_title">Pilnametis API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Atlieka OCR supratimą ir vertimą vienoje multimodalinėje užklausoje. Vietiniai OCR modeliai ir dviejų etapų vertimo konvejeris praleidžiami.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Lygiagrečių API vertimų skaičius</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Kiek puslapių galima versti lygiagrečiai. Didinkite atsargiai, kad nepasiektumėte ribų.</string>
     <string name="reader_translation_api_model">Internetinis vertimo modelis</string>
     <string name="reader_translation_api_model_summary">Modelio pavadinimas OpenAI suderinamiems pokalbiams, pvz., gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Pasirinktinės antraštės (JSON)</string>
@@ -1921,7 +1904,6 @@
     <string name="config_reset_confirm">Atstatyti numatytuosius nustatymus? Šio veiksmo negalėsite anuliuoti.</string>
     <string name="use_two_pages_landscape">Dviejų puslapių maketas gulsčiame režime (beta)</string>
     <string name="auto_double_foldable">Automatinis dviejų puslapių lankstomuose</string>
-    <string name="two_page_scroll_sensitivity">Dviejų puslapių slinkimo jautrumas</string>
     <string name="default_webtoon_zoom_out">Numatytasis webtoon mastelio keitimas</string>
     <string name="webtoon_volume_key_scroll_distance">Garsumo klavišų slinkimo atstumas</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Erano dalis, per kiek slenkama paspaudus garsumo klavišą webtoon režimu</string>
@@ -2230,12 +2212,7 @@
     <string name="backup_tg_check">Tikrinti, ar API veikia</string>
     <string name="backup_tg_echo">Bandomoji žinutė</string>
     <string name="backup_tg_id_not_set">Pokalbio ID nenustatytas</string>
-    <string name="telegram_chat_id">Telegram pokalbio ID</string>
-    <string name="open_telegram_bot">Atidaryti Telegram botą</string>
-    <string name="send_backups_telegram">Siųsti atsargines kopijas į Telegram</string>
     <string name="test_connection">Tikrinti ryšį</string>
-    <string name="telegram_chat_id_summary">Įveskite pokalbio ID, kur turi būti siunčiamos atsarginės kopijos</string>
-    <string name="open_telegram_bot_summary">Paspauskite, kad atidarytumėte pokalbį su Kototoro Backup Bot</string>
     <string name="clear_database">Išvalyti duomenų bazę</string>
     <string name="clear_database_summary">Ištrinti nenaudojamą mangos informaciją</string>
     <string name="enable_all_sources">Įjungti visus turinio šaltinius</string>
@@ -2356,7 +2333,6 @@
     <string name="manga_restricted_description">Šios mangos skaityti iš šio šaltinio negalima. Pabandykite ieškoti kituose šaltiniuose arba atidaryti naršyklėje, jei reikia daugiau informacijos</string>
     <string name="no_chapters_in_manga">Šioje mangoje nėra skyrių</string>
     <string name="chapters_load_failed">Nepavyko įkelti skyrių sąrašo</string>
-    <string name="telegram_integration">Telegram integravimas</string>
     <string name="webdav_integration">WebDAV kopija</string>
     <string name="sync_webdav_enable">Įjungti WebDAV atsarginę kopiją</string>
     <string name="sync_webdav_enable_summary">Įkelkite ir atkurkite visus atsarginių kopijų paketus rankiniu būdu arba vykdydami kasdienės atsarginės kopijos užduotį.</string>
@@ -2393,7 +2369,6 @@
     <string name="sync_freq_12h">Kas 12 valandų</string>
     <string name="sync_freq_daily">Kasdien</string>
     <string name="sync_freq_weekly">Kas savaitę</string>
-    <string name="send_backups_webdav">Įkelti atsargines kopijas į WebDAV</string>
     <string name="webdav_server_url">WebDAV serverio URL</string>
     <string name="webdav_username">WebDAV naudotojo vardas</string>
     <string name="webdav_password">WebDAV slaptažodis</string>
@@ -2630,9 +2605,7 @@
     <string name="native_sources">Vietiniai šaltiniai</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon plėtiniai</string>
     <string name="mihon_extensions_summary">Tvarkyti Mihon plėtinių šaltinius</string>
-    <string name="aniyomi_extensions">Aniyomi plėtiniai</string>
     <string name="aniyomi_extensions_summary">Tvarkyti Aniyomi plėtinių šaltinius</string>
     <string name="extensions">APK plėtinys</string>
     <string name="extension_management">Plėtinių valdymas</string>
@@ -2670,7 +2643,6 @@
     <string name="update_all_packages">Atnaujinti viską</string>
     <string name="cancel_update_all_packages">Atšaukti visų atnaujinimą</string>
     <string name="import_local_jar">Importuoti vietinį JAR</string>
-    <string name="local_apk_hot_reload">Vietinio APK spartusis įkėlimas</string>
     <string name="extension_install_mode_system">Diegimo režimas: sistema</string>
     <string name="extension_install_mode_local_apk">Diegimo režimas: vietinis APK</string>
     <string name="sideload_extension">Įkelti</string>
@@ -2875,7 +2847,6 @@
     <string name="welcome_plugins_disclaimer">Šias plėtinių saugyklas palaiko nepriklausomos bendruomenės. Kototoro kūrėjai niekaip nesusiję su šiomis trečiųjų šalių saugyklomis ir jų nekontroliuoja. Patvirtinu, kad šiuos šaltinius konfigūruoju savo rizika.</string>
     <string name="welcome_plugins_start_btn">Konfigūruoti saugyklas</string>
     <string name="welcome_plugins_configured">Sukonfigūruoti %1$d nauji šaltiniai / saugyklos: %2$s. Paketai dar neatsisiųsti — atitinkamus įdiekite kitame žingsnyje.</string>
-    <string name="welcome_plugins_configured_none">Nepavyko sukonfigūruoti jokių šaltinių ar saugyklų. Patikrinkite ryšį, pasirinkite kitas saugyklas ir bandykite dar kartą.</string>
     <string name="welcome_repos_configured_title">Saugyklos sukonfigūruotos</string>
     <string name="welcome_repos_configured_message">Sukonfigūruoti %1$d saugyklų tipai: %2$s.\n\nTada pasirinkite, kuriuos šaltinių tipus diegti paketais: JAR / APK / Cloudstream paketai atsisiunčiami ir diegiami, o Legado / TVBox / LNReader šaltiniai importuojami automatiškai.\n\nTaip pat galite praleisti diegimą ir viską atlikti vėliau plėtinių tvarkytuvėje.</string>
     <string name="welcome_repos_configured_next">Kitas</string>
@@ -2938,8 +2909,6 @@
     <string name="welcome_repos_selected_count">Pažymėta: %1$d / %2$d</string>
     <string name="welcome_mirror_summary">Taikoma GitHub saugyklai ir atsisiuntimo nuorodoms.</string>
     <string name="welcome_status_reading_repos">Konfigūruojamos saugyklos…</string>
-    <string name="welcome_repo_fetch_failed">Gavimas nepavyko</string>
-    <string name="welcome_config_cancelled">Saugyklos konfigūravimas atšauktas</string>
     <string name="welcome_languages_summary_more">%1$s ir dar %2$d</string>
     <string name="welcome_languages_edit">Pasirinkti kalbas</string>
     <string name="welcome_languages_dialog_title">Pasirinkti kalbas</string>
@@ -3067,7 +3036,6 @@
     <string name="reader_translation_ocr_detector_models_title">Teksto aptikimo modeliai</string>
     <string name="reader_translation_ocr_recognizer_models_title">Teksto atpažinimo modeliai</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Teksto atpažinimo modelis</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR konvejerio strategija</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Pusl. tekstas pirmiau</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Pirmiausia balionų detektorius</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibridinis</string>
@@ -3501,7 +3469,6 @@
     <string name="reader_settings_group_controls">Valdikliai</string>
     <string name="reader_settings_group_display">Rodymas ir informacija</string>
     <string name="reader_settings_group_performance">Našumas ir tinklas</string>
-    <string name="periodical_backup_group_schedule">Atsarg. grafikas</string>
     <string name="network_group_proxy_mirrors">Proksi ir veidrodžiai</string>
     <string name="network_group_security">Saugumas ir filtravimas</string>
     <string name="settings_section_reading_interface">Skaitymas ir sąsaja</string>
@@ -4171,7 +4138,6 @@
     <string name="remote_translation_consent_data_label">Siunčiami duomenys</string>
     <string name="remote_translation_consent_data_ocr_text">Atpažintas OCR tekstas ir kiekvienos serijos žodyno terminai</string>
     <string name="remote_translation_consent_data_novel_text">Skyriaus teksto pastraipos ir kiekvienos serijos žodyno terminai</string>
-    <string name="remote_translation_consent_data_e2e_image">Viso puslapio vaizdas ir kiekvienos serijos žodyno terminai</string>
     <string name="remote_translation_consent_remember_note">Jūsų pasirinkimas įsimenamas šiam teikėjui ir serveriui. Pakeitus teikėją ar serverį, bus klausiama iš naujo.</string>
     <string name="remote_translation_consent_confirm">Tęsti ir siųsti</string>
     <string name="reader_options_scope_note">Pakeitimai taikomi iš karto. Skaitymo režimas ir skyrių tvarka įsimenami kiekvienam kūriniui; kitos parinktys išsaugomos kaip numatytosios, o spalvų filtras taip pat gali būti išsaugotas šiam kūriniui.</string>

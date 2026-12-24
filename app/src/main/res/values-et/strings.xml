@@ -513,7 +513,6 @@
     <string name="restore">Taasta</string>
     <string name="source_enabled">Andmeallikas on kasutusel</string>
     <string name="this_manga">See manga</string>
-    <string name="sources_catalog">Andmeallikate kataloog</string>
     <string name="backup_date_">Varukoopia kuupäev: %s</string>
     <string name="content_rating">Hinnang sisule</string>
     <string name="pages_saved">Lehed on salvestatud</string>
@@ -812,7 +811,6 @@
     <string name="welcome_ready_summary">Häälestus on valmis. Kototoro lubab valitud keeltele ja vormingutele vastavad allikad. Saate viisardi uuesti avada seadetest.</string>
     <string name="welcome_jar_install_success">Kototoro: Viimased %1$d parseri mootorit on pilvevõrgust edukalt alla laaditud ja rakendatud!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Pilvekontroll on valmis, kohalikud parserid on ajakohased! (Laaditud kokku %1$d allikat)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Parseri võrgu laadimine ebaõnnestus (%1$s), proovi uuesti või mine sätetesse, et vahetada puhverserveri peegleid</string>
     <string name="home_placeholder_title">Lugemise juhtpaneel</string>
     <string name="home_placeholder_subtitle">Vaata oma viimast lugemist, värskendusi, teeki, sünkroonimist ja allikaid ühes kohas.</string>
     <string name="home_hero_local_subtitle">Jätka pooleli jäänud kohast või hüppa tagasi hiljuti avatud sisu juurde.</string>
@@ -1479,7 +1477,6 @@
     <string name="video_decoder_hardware_only">Ainult riistvara</string>
     <string name="video_decoder_hardware_preferred">Eelista riistvara (soovitatav)</string>
     <string name="video_decoder_software_preferred">Eelista tarkvara</string>
-    <string name="video_renderer_mode">Videorenderer</string>
     <string name="video_renderer_auto">Automaatne (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1565,8 +1562,6 @@
     <string name="content_type_hentai_novel">Täisk. romaan</string>
     <string name="content_type_hentai_video">Täiskasvanute video</string>
     <string name="content_type_video">Video</string>
-    <string name="no_manga_sources_catalog_text">Selles jaotises pole allikaid saadaval või need on juba lisatud.\nPüsi lainel</string>
-    <string name="no_manga_sources_found">Sinu päringule vastavaid sisuallikaid ei leitud</string>
     <string name="manual">Käsitsi</string>
     <string name="disable_nsfw_summary">Keela NSFW allikad ja peida võimalusel täiskasvanute manga loendist</string>
     <string name="adult_content_filtering">Täiskasvanute sisu filtreerimine</string>
@@ -1610,7 +1605,6 @@
     <string name="reader_translation_ocr_engine_paddle">Kohalik mudeli OCR</string>
     <string name="reader_translation_paddle_model_path">Kohaliku OCR-mudeli kaust</string>
     <string name="reader_translation_paddle_model_path_summary">Kasuta seda siis, kui mudelid on juba seadmes olemas, nt /sdcard/... või varade rada nagu models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Kuva ainult OCR-mudeleid</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtreeri ametlik loend ainult OCR-põhistele mudelitele (soovitatav)</string>
     <string name="reader_translation_paddle_official_model_id">Ametlik tuvastusmudelite loend</string>
     <string name="reader_translation_paddle_official_model_id_summary">Vali ametlikust loendist, et täita allalaadimise URL ja versioon automaatselt</string>
@@ -1632,7 +1626,6 @@
     <string name="reader_translation_paddle_cls_model_version">Suuna klassifitseerija mudeli versioon</string>
     <string name="reader_translation_paddle_cls_model_sha256">Suuna klassifitseerija mudeli SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Kohalik OCR vajab tavaliselt tuvastus- ja tundmismudeleid ning valikulist suuna klassifitseerijat. Nende väljade täitmisel eiratakse ülaltoodud paketi URL-i.</string>
-    <string name="reader_translation_paddle_download_now">Laadi kohalikud OCR-mudelid alla</string>
     <string name="reader_translation_paddle_download_now_summary">Puuduta kohaliku tekstituvastuse ja -tundmise jaoks vajalike mudelifailide allalaadimiseks ja ettevalmistamiseks</string>
     <string name="reader_translation_paddle_download_starting">Allalaadimise alustamine…</string>
     <string name="reader_translation_paddle_download_progress_percent">Allalaadimine… %1$d%%</string>
@@ -1642,7 +1635,6 @@
     <string name="reader_translation_paddle_download_missing">Vali esmalt mudel ning URL või versioon</string>
     <string name="reader_translation_paddle_download_success">Kohalikud OCR-mudelid on alla laaditud</string>
     <string name="reader_translation_paddle_download_failed_toast">Kohaliku OCR-mudeli allalaadimine ebaõnnestus</string>
-    <string name="reader_translation_rec_download_now">Laadi tundmismudel kohe alla</string>
     <string name="reader_translation_rec_download_now_summary">Puuduta valitud tundmismudeli allalaadimiseks mangade võrguühenduseta tõlkimiseks</string>
     <string name="reader_translation_rec_download_starting">Tundmismudeli allalaadimise alustamine…</string>
     <string name="reader_translation_rec_download_progress_percent">Allalaadimine… %1$d%%</string>
@@ -1706,7 +1698,6 @@
     <string name="tts_settings_title">TTS-i seaded</string>
     <string name="tts_settings_summary">Konfigureeri TTS-mootoreid, hääli ja imporditud veebiallikaid</string>
     <string name="tts_section_voice_subtitle">Hääl ja subtiitrid (TTS)</string>
-    <string name="tts_enable">Luba TTS-süsteem</string>
     <string name="tts_engine_type">TTS-mootori tüüp</string>
     <string name="tts_speed">Kõnekiirus</string>
     <string name="tts_pitch">Kõnekõrgus</string>
@@ -1783,7 +1774,6 @@
     <string name="reader_translation_api_key">Tõlke API-võti</string>
     <string name="reader_translation_api_key_summary">Valikuline, toetab päiseid Authorization ja X-API-Key</string>
     <string name="reader_translation_api_provider_preset">LLM pakkuja eelseadistus</string>
-    <string name="reader_translation_api_provider_preset_summary">Täida automaatselt lõpppunkt ja vaemudel levinud OpenAI-ühilduvate pakkujate jaoks</string>
     <string name="reader_translation_api_provider_custom">Kohandatud (käsitsi)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1795,14 +1785,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Lõpp-lõpuni API seaded</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfigureeri lõpppunkt, võti, mudel ja samaaegsus multimeaalse OCR + tõlke jaoks</string>
-    <string name="reader_translation_e2e_api_intro_title">Lõpp-lõpuni API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Teostab OCR-tuvastuse ja tõlke ühe mitmeliigilise päringuga. Kohalikud OCR-mudelid ja kaheastmeline tõlketorustik jäetakse vahele.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API paralleeltõlgete arv</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Mitut lehte saab paralleelselt tõlkida. Suurenda ettevaatlikult, et vältida päringupiiranguid.</string>
     <string name="reader_translation_api_model">Veebipõhine tõlkemudel</string>
     <string name="reader_translation_api_model_summary">OpenAI-ga ühilduva vestluse/lõpetuste mudeli nimi, nt gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Kohandatud päised (JSON)</string>
@@ -1923,7 +1906,6 @@
     <string name="config_reset_confirm">Lähtestada sätted vaikeväärtustele? Seda toimingut ei saa tagasi võtta.</string>
     <string name="use_two_pages_landscape">Kasuta rõhtpaigutuses kahe lehe paigutust (beeta)</string>
     <string name="auto_double_foldable">Automaatne kaks lehte volditaval</string>
-    <string name="two_page_scroll_sensitivity">Kahe lehe kerimistundlikkus</string>
     <string name="default_webtoon_zoom_out">Veebikoomiksi vaikevähendus</string>
     <string name="webtoon_volume_key_scroll_distance">Helitugevuse nupu kerimiskaugus</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Protsent vaateaknast, mille võrra iga helitugevuse nupu vajutus veebikoomiksi režiimis kerib</string>
@@ -2220,12 +2202,7 @@
     <string name="backup_tg_check">Kontrolli API tööd</string>
     <string name="backup_tg_echo">Testteade</string>
     <string name="backup_tg_id_not_set">Vestluse ID on määratmata</string>
-    <string name="telegram_chat_id">Telegrami vestluse ID</string>
-    <string name="open_telegram_bot">Ava Telegrami bot</string>
-    <string name="send_backups_telegram">Saada varukoopiad Telegrami</string>
     <string name="test_connection">Testi ühendust</string>
-    <string name="telegram_chat_id_summary">Sisesta vestluse ID, kuhu varukoopiad saadetakse</string>
-    <string name="open_telegram_bot_summary">Puuduta, et avada vestlus botiga Kototoro Backup Bot</string>
     <string name="clear_database">Tühjenda andmebaas</string>
     <string name="clear_database_summary">Kustuta kasutuseta manga teave</string>
     <string name="enable_all_sources">Luba kõik sisuallikad</string>
@@ -2342,7 +2319,6 @@
     <string name="manga_restricted_description">Seda mangat ei saa sellest allikast lugeda. Proovige seda otsida teistest allikatest või avada lisateabe saamiseks brauseris</string>
     <string name="no_chapters_in_manga">See manga ei sisalda ühtegi peatükki</string>
     <string name="chapters_load_failed">Peatükkide loendi laadimine ebaõnnestus</string>
-    <string name="telegram_integration">Telegrami integratsioon</string>
     <string name="webdav_integration">WebDAV varukoopia</string>
     <string name="sync_webdav_enable">Lubage WebDAV varukoopia</string>
     <string name="sync_webdav_enable_summary">Laadige üles ja taastage täielikud varukoopia paketid käsitsi või igapäevase varundustöö ajal.</string>
@@ -2379,7 +2355,6 @@
     <string name="sync_freq_12h">Iga 12 tunni järel</string>
     <string name="sync_freq_daily">Iga päev</string>
     <string name="sync_freq_weekly">Kord nädalas</string>
-    <string name="send_backups_webdav">Laadi varukoopiad üles WebDAV-i</string>
     <string name="webdav_server_url">WebDAV serveri URL</string>
     <string name="webdav_username">WebDAV kasutajanimi</string>
     <string name="webdav_password">WebDAV parool</string>
@@ -2617,9 +2592,7 @@
     <string name="native_sources">Kohalikud allikad</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihoni laiendid</string>
     <string name="mihon_extensions_summary">Halda Mihoni laiendite allikaid</string>
-    <string name="aniyomi_extensions">Aniyomi laiendid</string>
     <string name="aniyomi_extensions_summary">Halda Aniyomi laiendite allikaid</string>
     <string name="extensions">APK laiend</string>
     <string name="extension_management">Laiendite haldus</string>
@@ -2657,7 +2630,6 @@
     <string name="update_all_packages">Värskenda kõiki</string>
     <string name="cancel_update_all_packages">Tühista kõigi värskendamine</string>
     <string name="import_local_jar">Impordi kohalik JAR</string>
-    <string name="local_apk_hot_reload">Kohaliku APK kiirlaadimine</string>
     <string name="extension_install_mode_system">Paigaldusrežiim: süsteem</string>
     <string name="extension_install_mode_local_apk">Paigaldusrežiim: kohalik APK</string>
     <string name="sideload_extension">Küljelaadi</string>
@@ -2862,7 +2834,6 @@
     <string name="welcome_plugins_disclaimer">Neid laienduste hoidlaid haldavad sõltumatud veebikogukonnad. Kototoro arendajatel puudub nende kolmanda osapoole hoidlatega seos, kontroll või ühendus. Kinnitan, et konfigureerin neid allikaid omal vastutusel.</string>
     <string name="welcome_plugins_start_btn">Konfigureeri hoidlad</string>
     <string name="welcome_plugins_configured">Konfigureeriti %1$d uut allika-/hoidlatüüpi: %2$s. Pakette pole veel alla laaditud — installi sobivad järgmises etapis.</string>
-    <string name="welcome_plugins_configured_none">Ühtegi allikat ega hoidlat ei saanud konfigureerida. Kontrolli võrguühendust või vali teised hoidlad ja proovi uuesti.</string>
     <string name="welcome_repos_configured_title">Hoidlad on konfigureeritud</string>
     <string name="welcome_repos_configured_message">Konfigureeriti %1$d hoidlatüüpi: %2$s.\n\nJärgmisena vali, millised allikatüübid paketipõhiselt installida: JAR-, APK- ja Cloudstreami paketid laaditakse alla ja installitakse ning Legado-, TVBoxi ja LNReaderi allikad imporditakse automaatselt.\n\nSamuti võid installimise vahele jätta ja teha kõike hiljem laienduste halduses.</string>
     <string name="welcome_repos_configured_next">Järgmine</string>
@@ -2925,8 +2896,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d valitud</string>
     <string name="welcome_mirror_summary">Rakendatud GitHubi hoidlale ja allalaadimislinkidele.</string>
     <string name="welcome_status_reading_repos">Hoidlate konfigureerimine…</string>
-    <string name="welcome_repo_fetch_failed">Toomine ebaõnnestus</string>
-    <string name="welcome_config_cancelled">Hoidla konfigureerimine tühistatud</string>
     <string name="welcome_languages_summary_more">%1$s ja %2$d veel</string>
     <string name="welcome_languages_edit">Vali keeled</string>
     <string name="welcome_languages_dialog_title">Vali keeled</string>
@@ -3054,7 +3023,6 @@
     <string name="reader_translation_ocr_detector_models_title">Teksti tuvastamise mudelid</string>
     <string name="reader_translation_ocr_recognizer_models_title">Teksti äratundmise mudelid</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Tekstituvastuse mudel</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR torujuhtme strateegia</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Lehe tekst esimesena</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Mullituvastaja esimesena</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hübriid</string>
@@ -3495,7 +3463,6 @@
     <string name="reader_settings_group_controls">Juhtimine</string>
     <string name="reader_settings_group_display">Kuva ja teave</string>
     <string name="reader_settings_group_performance">Jõudlus ja võrk</string>
-    <string name="periodical_backup_group_schedule">Varundusgraafik</string>
     <string name="network_group_proxy_mirrors">Proksi ja peeglid</string>
     <string name="network_group_security">Turve ja filtreerimine</string>
     <string name="settings_section_reading_interface">Lugemine ja liides</string>
@@ -4339,7 +4306,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">Tõlgi mull uuesti</string>
     <string name="remote_translation_consent_confirm">Jätka ja saada</string>
-    <string name="remote_translation_consent_data_e2e_image">Terve lehe pilt ja seeria tõlkesõnastiku terminid</string>
     <string name="remote_translation_consent_data_label">Saadetavad andmed</string>
     <string name="remote_translation_consent_data_novel_text">Peatüki tekstilõigud ja seeria tõlkesõnastiku terminid</string>
     <string name="remote_translation_consent_data_ocr_text">OCR-iga tuvastatud tekst ja seeria tõlkesõnastiku terminid</string>

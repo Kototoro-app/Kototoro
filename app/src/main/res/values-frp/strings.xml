@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">Configuracion acabada. Kototoro activarà las fonts de vòstras lengas. Podètz lo refar dins Reglatges / Fonts de contengut / Assistent.</string>
     <string name="welcome_jar_install_success">Kototoro : %1$d motors d\'analisi recuperats e montats amb succès dempuèi lo ret !</string>
     <string name="welcome_jar_install_up_to_date">Kototoro : Verificacion pel ret acabada, los analizaires locals son a jorn ! (%1$d fonts cargadas en tot)</string>
-    <string name="welcome_jar_install_failed">Kototoro : Fracàs del cargament pel ret dels analizaires (%1$s), tornatz ensajar o anatz dins los reglatges per cambiar de miralh de proxy</string>
     <string name="home_placeholder_title">Tableau de lèktur</string>
     <string name="home_placeholder_subtitle">Vèyè le lèktur réçant, le mizajou, la bibliotèk, la sinkronizasyon é le sours an un sèl lèv.</string>
     <string name="home_hero_local_subtitle">Repran la oou tu l\'a lésé, ou rètoun anou su se ki tu a wè réçaman.</string>
@@ -1406,7 +1405,6 @@
     <string name="video_decoder_hardware_only">Matèrièl solament</string>
     <string name="video_decoder_hardware_preferred">Prèfèrir lo matèrièl (recommandâ)</string>
     <string name="video_decoder_software_preferred">Prèfèrir lo logiciel</string>
-    <string name="video_renderer_mode">Rendu vidéo</string>
     <string name="video_renderer_auto">Oto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1517,10 +1515,7 @@
     <string name="content_type_comics">Bandes-dess.</string>
     <string name="content_type_other">Ôtro</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Catâlogo des sôrses</string>
     <string name="source_enabled">Sôrsa ativa</string>
-    <string name="no_manga_sources_catalog_text">Nole sourde n\' est veyou dins ç\' boket ci, u ele sont dedja totes radjoutêyes.\nS\' aclevans</string>
-    <string name="no_manga_sources_found">Gn at pou de sôrses de contegnu disponiblas por ceta recerca</string>
     <string name="catalog">Catâlogo</string>
     <string name="manual">Manuel</string>
     <string name="available_d">Disponibla : %1$d</string>
@@ -1569,7 +1564,6 @@
     <string name="reader_translation_ocr_engine_paddle">OCR avec modèle local</string>
     <string name="reader_translation_paddle_model_path">Dossier du modèle OCR local</string>
     <string name="reader_translation_paddle_model_path_summary">À utiliser si les fichiers existent déjà, ex. /sdcard/... ou un chemin d\'assets comme models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Modèles OCR seulement</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtrer la liste officielle pour ne garder que les modèles OCR (recommandé)</string>
     <string name="reader_translation_paddle_official_model_id">Liste officielle des modèles</string>
     <string name="reader_translation_paddle_official_model_id_summary">Choisir dans la liste officielle pour remplir l\'URL et la version</string>
@@ -1591,7 +1585,6 @@
     <string name="reader_translation_paddle_cls_model_version">Version du classifieur d\'orientation</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 du classifieur d\'orientation</string>
     <string name="reader_translation_paddle_model_components_summary">L\'OCR local requiert des modèles de détection et reconnaissance, avec un classifieur optionnel. Si remplis, ils remplacent l\'URL unique ci-dessus.</string>
-    <string name="reader_translation_paddle_download_now">Télécharger les modèles OCR</string>
     <string name="reader_translation_paddle_download_now_summary">Appuyer pour télécharger et préparer les fichiers nécessaires à la détection et reconnaissance</string>
     <string name="reader_translation_paddle_download_starting">Téléchargement en cours…</string>
     <string name="reader_translation_paddle_download_progress_percent">Téléchargement… %1$d%%</string>
@@ -1601,7 +1594,6 @@
     <string name="reader_translation_paddle_download_missing">Veu dëcher modèl èt URL/vèrsion d\'aprù</string>
     <string name="reader_translation_paddle_download_success">Modèls OCR lokał tchargiê</string>
     <string name="reader_translation_paddle_download_failed_toast">Lo tchargement du modèl OCR lokał at falyu</string>
-    <string name="reader_translation_rec_download_now">Tchargiér lo modèl de rèconèssance</string>
     <string name="reader_translation_rec_download_now_summary">Putchî po tcherdjî li môde d\'arconoxhance choûté por ratournaedje di manga</string>
     <string name="reader_translation_rec_download_starting">Emisscion du tchargement du modèl de rèconèssance…</string>
     <string name="reader_translation_rec_download_progress_percent">Tchargement… %1$d%%</string>
@@ -1665,7 +1657,6 @@
     <string name="tts_settings_title">Paramètres TTS</string>
     <string name="tts_settings_summary">Configurar los motors TTS, las voses e las fonts web importadas</string>
     <string name="tts_section_voice_subtitle">Votz e sostítol (TTS)</string>
-    <string name="tts_enable">Activar lo sistèma TTS</string>
     <string name="tts_engine_type">Tipe de motor TTS</string>
     <string name="tts_speed">Velocitat de paraula</string>
     <string name="tts_pitch">Nautor de la votz</string>
@@ -1742,7 +1733,6 @@
     <string name="reader_translation_api_key">Clâf API de traduccion</string>
     <string name="reader_translation_api_key_summary">Opcional, sorpôrte los en-tètas Authorization e X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Prèset de fornissor LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Emplir u tôr lo punt d\'èrt et lo modèl per dèfôt pels fornissors compatibles OpenAI corants</string>
     <string name="reader_translation_api_provider_custom">Personaligiê (manuèl)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1754,14 +1744,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Paramètj yo API de bout an bout</string>
     <string name="reader_translation_e2e_api_settings_summary">Agwiyé pwen fin, kle, modèl é konkürans pou OCR miltimodal + tradiksyon</string>
-    <string name="reader_translation_e2e_api_intro_title">API de bout an bout</string>
-    <string name="reader_translation_e2e_api_intro_summary">Ka fè konpwann OCR é tradiksyon nan yon sèl demann miltimodal. Modèl OCR lokal yo é chèn tradiksyon an de etap pase anba.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Konkürans tradiksyon paralèl API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Konbyen paj ou kapab tradui an paralèl. Ogmanté ak atansyon pou evite limit yo.</string>
     <string name="reader_translation_api_model">Modèl tradiksyon anliy</string>
     <string name="reader_translation_api_model_summary">Non modèl pou chat/konpletman konpatib OpenAI, pa egzanp gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Antèt pèsonalize (JSON)</string>
@@ -1901,7 +1884,6 @@
     <string name="config_reset_confirm">Réinitialiser les réglages ? Cette action est irréversible.</string>
     <string name="use_two_pages_landscape">Utiliser deux pages en mode paysage (bêta)</string>
     <string name="auto_double_foldable">Deux pages auto sur les pliables</string>
-    <string name="two_page_scroll_sensitivity">Sensibilité du défilement à deux pages</string>
     <string name="default_webtoon_zoom_out">Zoom arrière webtoon par défaut</string>
     <string name="webtoon_volume_key_scroll_distance">Distance botes volume</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Pourcentage de l\'écran défilé par appui sur les touches de volume en mode webtoon</string>
@@ -2211,12 +2193,7 @@
     <string name="backup_tg_check">Verificar se l\'API fonciona</string>
     <string name="backup_tg_echo">Missatge de tèst</string>
     <string name="backup_tg_id_not_set">L\'ID del chat es pas definit</string>
-    <string name="telegram_chat_id">ID chat Telegram</string>
-    <string name="open_telegram_bot">Dobrir lo bòt Telegram</string>
-    <string name="send_backups_telegram">Enviar las dobluras sus Telegram</string>
     <string name="test_connection">Testar la connexion</string>
-    <string name="telegram_chat_id_summary">Entratz l\'ID del chat ont cal enviar las dobluras</string>
-    <string name="open_telegram_bot_summary">Quetz per dobrir lo chat amb Kototoro Backup Bot</string>
     <string name="clear_database">Netejar la banca</string>
     <string name="clear_database_summary">Suprimir las informacions suls mangas pas utilizats</string>
     <string name="enable_all_sources">Activar totas las sorsas de contengut</string>
@@ -2337,7 +2314,6 @@
     <string name="manga_restricted_description"> iste manga non es disponibile pro le lectura in iste fonte. Tenta cercar lo in altere fontes o aperir lo in un navigator pro plus information</string>
     <string name="no_chapters_in_manga">Iste manga non contine capitulos</string>
     <string name="chapters_load_failed">Falleva a cargar le lista de capitulos</string>
-    <string name="telegram_integration">Integration con Telegram</string>
     <string name="webdav_integration">Copia WebDAV</string>
     <string name="sync_webdav_enable">Activar copia WebDAV</string>
     <string name="sync_webdav_enable_summary">Kargar e restabilir pacchettos de copia de securitate manualmente o durante le zafiro quotidian.</string>
@@ -2374,7 +2350,6 @@
     <string name="sync_freq_12h">Cata 12 horas</string>
     <string name="sync_freq_daily">Quotidian</string>
     <string name="sync_freq_weekly">Ebdomadari</string>
-    <string name="send_backups_webdav">Kargar copias de securitate a WebDAV</string>
     <string name="webdav_server_url">URL du servidor WebDAV</string>
     <string name="webdav_username">Non d\'utilisateur WebDAV</string>
     <string name="webdav_password">Mot de pass WebDAV</string>
@@ -2612,9 +2587,7 @@
     <string name="native_sources">Sôrs natifs</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Èxtensions Mihon</string>
     <string name="mihon_extensions_summary">Gèlar les sôrs d\'èxtensions Mihon</string>
-    <string name="aniyomi_extensions">Èxtensions Aniyomi</string>
     <string name="aniyomi_extensions_summary">Gèlar les sôrs d\'èxtensions Aniyomi</string>
     <string name="extensions">Èxtension APK</string>
     <string name="extension_management">Gestion de les èxtensions</string>
@@ -2652,7 +2625,6 @@
     <string name="update_all_packages">Mete a djoû tot</string>
     <string name="cancel_update_all_packages">Anullar mesa a jorn</string>
     <string name="import_local_jar">Apôrtî d\' un JAR locå</string>
-    <string name="local_apk_hot_reload">Rafrexhixhmint tchôd do APK locå</string>
     <string name="extension_install_mode_system">Môde di monté : sistinme</string>
     <string name="extension_install_mode_local_apk">Môde di monté : APK locå</string>
     <string name="sideload_extension">Cargar</string>
@@ -2857,7 +2829,6 @@
     <string name="welcome_plugins_disclaimer">Repozitwa ekstansyon sa yo antretyen pa kominote an liy endepandan. Devlopè Kototoro yo pa gen okenn afilyasyon, kontwòl, oswa asosyasyon ak repozitwa twazyèm pati sa yo. Mwen rekonèt ke m ap konfigure sous sa yo sou pwòp ris mwen.</string>
     <string name="welcome_plugins_start_btn">Konfigure repozitwa yo</string>
     <string name="welcome_plugins_configured">Configurat %1$d tipe(s): %2$s. Installatz los compatibles a l\'etapa seguenta.</string>
-    <string name="welcome_plugins_configured_none">Okenn sous oswa repozitwa nèt pa t kapab konfigure. Tcheke rezo ou oswa chwazi lòt repozitwa epi eseye ankò.</string>
     <string name="welcome_repos_configured_title">Repozitwa konfigirasyon yo</string>
     <string name="welcome_repos_configured_message">Te konfigure %1$d kalite repo: %2$s.\n\nEpitou, chwazi ki kalite sous pou enstale an pakèt: pakè JAR / APK / Cloudstream yo telechaje epi enstale, epi sous Legado / TVBox / LNReader yo enpòte otomatikman.\n\nOu ka sote enstalasyon an tou epi fè tout bagay pita nan Jesyon Ekstansyon.</string>
     <string name="welcome_repos_configured_next">Swivan</string>
@@ -2920,8 +2891,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d seleksyone</string>
     <string name="welcome_mirror_summary">Aplike nan repozitwa GitHub ak lyen telechajman.</string>
     <string name="welcome_status_reading_repos">Konfigirasyon repozitwa yo...</string>
-    <string name="welcome_repo_fetch_failed">Rekipere echwe</string>
-    <string name="welcome_config_cancelled">Konfigirasyon repozitwa a anile</string>
     <string name="welcome_languages_summary_more">%1$s ak %2$d anplis</string>
     <string name="welcome_languages_edit">Chwazi lang</string>
     <string name="welcome_languages_dialog_title">Chwazi lang yo</string>
@@ -3049,7 +3018,6 @@
     <string name="reader_translation_ocr_detector_models_title">Modèles d’tèctecion de tèxto</string>
     <string name="reader_translation_ocr_recognizer_models_title">Modèles d’arconèssance de tèxto</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Modèl d’arconèssance de tèxto</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Stratègia d’la chaîne OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Tèxto de pâge d’abôrd</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Dètèctor de bula d’abôrd</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibrido</string>
@@ -3453,7 +3421,6 @@
     <string name="reader_settings_group_controls">Comandas</string>
     <string name="reader_settings_group_display">Afichatge e informacion</string>
     <string name="reader_settings_group_performance">Perfomanças e ret</string>
-    <string name="periodical_backup_group_schedule">Orari d sédula</string>
     <string name="network_group_proxy_mirrors">Proxy i mirûrs</string>
     <string name="network_group_security">Sécuritât i filtrâjo</string>
     <string name="settings_section_reading_interface">Lèktura &amp; entèrface</string>

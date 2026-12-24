@@ -422,7 +422,6 @@
     <string name="advanced">Avancerat</string>
     <string name="lock_screen_rotation">Lås skärmens rotation</string>
     <string name="order_added">Tillagd</string>
-    <string name="no_manga_sources_catalog_text">Det finns inga källor tillgängliga i denna sektion eller så har alla redan lagts till.\nHåll utkik</string>
     <string name="source_enabled">Källa aktiverad</string>
     <string name="manage_sources">Hantera källor</string>
     <string name="download_started">Nedladdning påbörjades</string>
@@ -485,8 +484,6 @@
     <string name="reader_zoom_buttons">Visa zoomknappar</string>
     <string name="categories">Kategorier</string>
     <string name="content_type_other">Annat</string>
-    <string name="sources_catalog">Källkatalog</string>
-    <string name="no_manga_sources_found">Inga tillgängliga mangakällor hittades med din sökning</string>
     <string name="error_filter_locale_genre_not_supported">Filtrering efter både genre och språk stöds inte av denna källa</string>
     <string name="genres_search_hint">Börja skriva in namnet på genren</string>
     <string name="color_correction_apply_text">De här inställningarna kan verkställas globalt eller endast för den aktuella mangan. Om du väljer globalt kommer individuella inställningar inte att överskuggas.</string>
@@ -543,8 +540,6 @@
     <string name="backup_tg_check">Kontrollera om API:n fungerar</string>
     <string name="backup_tg_echo">Testmeddelande</string>
     <string name="backup_tg_id_not_set">Chatt-ID är inte inställt</string>
-    <string name="telegram_chat_id">Telegram chatt-ID</string>
-    <string name="open_telegram_bot">Öppna Telegram-botten</string>
     <string name="hours_short">%d t</string>
     <string name="reading_time_estimation_summary">Den beräknade lästiden kan vara inexakt</string>
     <string name="pages_saving">Sparar sidor</string>
@@ -643,8 +638,6 @@
     <string name="no_alternatives_found">Inga alternativ funnits för \"%s\"</string>
     <string name="clear_database">Rensa databas</string>
     <string name="clear_database_summary">Radera information om manga som inte används</string>
-    <string name="send_backups_telegram">Skicka säkerhetskopior via Telegram</string>
-    <string name="telegram_chat_id_summary">Ange chatt-ID:t som säkerhetskopior ska skickas till</string>
     <string name="delete_old_backups">Radera gamla säkerhetskopior</string>
     <string name="delete_old_backups_summary">Radera gamla säkerhetskopior automatiskt för att spara lagringsutrymme</string>
     <string name="error_image_format">Bildformat saknar stöd: %s</string>
@@ -1008,7 +1001,6 @@
     <string name="welcome_ready_summary">Konfigurationen är klar. Kototoro aktiverar källor som matchar dina valda språk och format. Du kan köra den här guiden igen från Inställningar &gt; Innehållskällor &gt; Installationsguide.</string>
     <string name="welcome_jar_install_success">Kototoro: Hämtade och montera %1$d senaste tolkmotorer från molnnätverket!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Molnverifiering klar, lokala tolkar är uppdaterade! (Laddade %1$d källor totalt)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Det gick inte att läsa in tolknätverket (%1$s), försök igen eller gå till inställningarna för att byta proxyspeglar</string>
     <string name="home_placeholder_title">Läsöversikt</string>
     <string name="home_placeholder_subtitle">Se din senaste läsning, uppdateringar, bibliotek, synk och källor på ett ställe.</string>
     <string name="home_hero_local_subtitle">Fortsätt där du slutade, eller hoppa tillbaka till det du öppnade nyligen.</string>
@@ -1675,7 +1667,6 @@
     <string name="video_decoder_hardware_only">Endast hårdvara</string>
     <string name="video_decoder_hardware_preferred">Föredra hårdvara (rekommenderas)</string>
     <string name="video_decoder_software_preferred">Föredra mjukvara</string>
-    <string name="video_renderer_mode">Videorendererare</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1803,7 +1794,6 @@
     <string name="reader_translation_ocr_engine_paddle">Lokal modell-OCR</string>
     <string name="reader_translation_paddle_model_path">Katalog för lokal OCR-modell</string>
     <string name="reader_translation_paddle_model_path_summary">Använd detta när modellfiler redan finns lokalt, till exempel /sdcard/... eller en sökväg som models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Visa endast OCR-modeller</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtrera den officiella listan till endast OCR-fokuserade modeller (rekommenderas)</string>
     <string name="reader_translation_paddle_official_model_id">Officiell lista över igenkänningsmodeller</string>
     <string name="reader_translation_paddle_official_model_id_summary">Välj från den officiella modellistan för att automatiskt fylla i nedladdnings-URL och version</string>
@@ -1825,7 +1815,6 @@
     <string name="reader_translation_paddle_cls_model_version">Version av orienteringsklassificerarmodell</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 för orienteringsklassificerarmodell</string>
     <string name="reader_translation_paddle_model_components_summary">Lokal OCR behöver oftast detekterings- och igenkänningsmodeller samt en valfri orienteringsklassificerare. Om dessa fält fylls i åsidosätter de URL:en för enskilda paket ovan.</string>
-    <string name="reader_translation_paddle_download_now">Ladda ner lokala OCR-modeller nu</string>
     <string name="reader_translation_paddle_download_now_summary">Tryck för att ladda ner och förbereda de modellfiler som krävs för lokal textdetektering och igenkänning</string>
     <string name="reader_translation_paddle_download_starting">Startar nedladdning…</string>
     <string name="reader_translation_paddle_download_progress_percent">Laddar ner… %1$d%%</string>
@@ -1835,7 +1824,6 @@
     <string name="reader_translation_paddle_download_missing">Välj modell och URL/version först</string>
     <string name="reader_translation_paddle_download_success">Lokala OCR-modeller har laddats ner</string>
     <string name="reader_translation_paddle_download_failed_toast">Nedladdning av lokal OCR-modell misslyckades</string>
-    <string name="reader_translation_rec_download_now">Ladda ner igenkänningsmodell nu</string>
     <string name="reader_translation_rec_download_now_summary">Tryck för att ladda ner den valda igenkänningsmodellen för offlineträsköversättning</string>
     <string name="reader_translation_rec_download_starting">Startar nedladdning av igenkänningsmodell…</string>
     <string name="reader_translation_rec_download_progress_percent">Laddar ner… %1$d%%</string>
@@ -1899,7 +1887,6 @@
     <string name="tts_settings_title">TTS-inställningar</string>
     <string name="tts_settings_summary">Konfigurera TTS-motorer, röster och importerade webbkällor</string>
     <string name="tts_section_voice_subtitle">Röst och undertext (TTS)</string>
-    <string name="tts_enable">Aktivera TTS-system</string>
     <string name="tts_engine_type">Typ av TTS-motor</string>
     <string name="tts_speed">Talhastighet</string>
     <string name="tts_pitch">Tonhöjd</string>
@@ -1976,7 +1963,6 @@
     <string name="reader_translation_api_key">API-nyckel för översättning</string>
     <string name="reader_translation_api_key_summary">Valfri, stöder rubrikerna Authorization och X-API-Key</string>
     <string name="reader_translation_api_provider_preset">LLM-leverantörsförinställning</string>
-    <string name="reader_translation_api_provider_preset_summary">Fyll i slutpunkt och standardmodell automatiskt för vanliga OpenAI-kompatibla leverantörer</string>
     <string name="reader_translation_api_provider_custom">Anpassad (manuell)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1988,14 +1974,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">API-inställningar från ände till ände</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfigurera slutpunkt, nyckel, modell och samtidighet för multimodal OCR + översättning</string>
-    <string name="reader_translation_e2e_api_intro_title">API från ände till ände</string>
-    <string name="reader_translation_e2e_api_intro_summary">Kör OCR-förståelse och översättning i en enda multimodal begäran. Lokala OCR-modeller och översättningspipelinen i två steg kringgås.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Samtidighet för parallell API-översättning</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Antal sidor som kan översättas parallellt. Öka varsamt för att undvika begränsningar.</string>
     <string name="reader_translation_api_model">Onlinetöversättningsmodell</string>
     <string name="reader_translation_api_model_summary">Modellnamn för OpenAI-kompatibel chatt/slutföranden, t.ex. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Anpassade huvuden (JSON)</string>
@@ -2091,7 +2070,6 @@
     <string name="none">Ingen</string>
     <string name="config_reset_confirm">Återställ inställningarna till standardvärden? Denna åtgärd kan inte ångras.</string>
     <string name="auto_double_foldable">Automatiskt dubbelsidigt på vikbar</string>
-    <string name="two_page_scroll_sensitivity">Rullningskänslighet för två sidor</string>
     <string name="default_webtoon_zoom_out">Standardutzoomning för webtoon</string>
     <string name="webtoon_volume_key_scroll_distance">Rullningsavstånd för volymknappar</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Procentandel av vyn som rullas per volymknapptryckning i webtoon-läge</string>
@@ -2235,7 +2213,6 @@
     <string name="details_recommendations">Rekommendationer</string>
     <string name="show_slider">Visa reglage</string>
     <string name="test_connection">Testa anslutning</string>
-    <string name="open_telegram_bot_summary">Tryck för att öppna chatt med Kototoro Backup Bot</string>
     <string name="reader_chapter_toast">Visa popup för kapitelbyte</string>
     <string name="reader_chapter_toast_summary">Visa ett popup-meddelande med kapitelnamn när det ändras</string>
     <string name="reader_chapter_title_at_bottom_summary">Flyttar verks- och kapitelnamnet från översta fältet till ovanför förloppsindikatorn, inom tumavstånd</string>
@@ -2340,7 +2317,6 @@
     <string name="manga_restricted_description">Denna manga är inte tillgänglig för läsning i den här källan. Försök söka efter den i andra källor eller öppna den i en webbläsare för mer information</string>
     <string name="no_chapters_in_manga">Denna manga innehåller inga kapitel</string>
     <string name="chapters_load_failed">Det gick inte att läsa in kapitelistan</string>
-    <string name="telegram_integration">Telegram-integrering</string>
     <string name="webdav_integration">WebDAV-säkerhetskopia</string>
     <string name="sync_webdav_enable">Aktivera WebDAV-säkerhetskopia</string>
     <string name="sync_webdav_enable_summary">Ladda upp och återställ fullständiga säkerhetskopior manuellt eller via det dagliga säkerhetskopieringsschemat.</string>
@@ -2377,7 +2353,6 @@
     <string name="sync_freq_12h">Varje 12:e timme</string>
     <string name="sync_freq_daily">Dagligen</string>
     <string name="sync_freq_weekly">Veckovis</string>
-    <string name="send_backups_webdav">Ladda upp säkerhetskopior till WebDAV</string>
     <string name="webdav_server_url">WebDAV-server-URL</string>
     <string name="webdav_username">WebDAV-användarnamn</string>
     <string name="webdav_password">WebDAV-lösenord</string>
@@ -2615,9 +2590,7 @@
     <string name="native_sources">Inbyggda källor</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon-tillägg</string>
     <string name="mihon_extensions_summary">Hantera källor för Mihon-tillägg</string>
-    <string name="aniyomi_extensions">Aniyomi-tillägg</string>
     <string name="aniyomi_extensions_summary">Hantera källor för Aniyomi-tillägg</string>
     <string name="extensions">APK-tillägg</string>
     <string name="extension_management">Tilläggshantering</string>
@@ -2655,7 +2628,6 @@
     <string name="update_all_packages">Uppdatera alla</string>
     <string name="cancel_update_all_packages">Avbryt alla uppdateringar</string>
     <string name="import_local_jar">Importera lokal JAR</string>
-    <string name="local_apk_hot_reload">Direktuppdatering av lokal APK</string>
     <string name="extension_install_mode_system">Installationsläge: system</string>
     <string name="extension_install_mode_local_apk">Installationsläge: lokal APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2860,7 +2832,6 @@
     <string name="welcome_plugins_disclaimer">Dessa tilläggsrepositorier underhålls av oberoende onlinegemenskaper. Utvecklarna av Kototoro har ingen koppling till, kontroll över eller samhörighet med dessa tredjepartsrepositorier. Jag bekräftar att jag konfigurerar dessa källor på egen risk.</string>
     <string name="welcome_plugins_start_btn">Konfigurera repositorier</string>
     <string name="welcome_plugins_configured">Konfigurerade %1$d nya käll-/repositorietyp(er): %2$s. Paketen har inte laddats ned än – installera matchande i nästa steg.</string>
-    <string name="welcome_plugins_configured_none">Ingen källa eller inget repositorium kunde konfigureras. Kontrollera nätverket eller välj andra repositorier och försök igen.</string>
     <string name="welcome_repos_configured_title">Repositorier konfigurerade</string>
     <string name="welcome_repos_configured_message">Konfigurerade %1$d repositorietyp(er): %2$s.\n\nVälj sedan vilka källtyper som ska batchinstalleras: JAR-/APK-/Cloudstream-paket laddas ned och installeras, och Legado-/TVBox-/LNReader-källor importeras automatiskt.\n\nDu kan också hoppa över installationen och göra allt senare under Tilläggshantering.</string>
     <string name="welcome_repos_configured_next">Nästa</string>
@@ -2923,8 +2894,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d valda</string>
     <string name="welcome_mirror_summary">Tillämpas på GitHub-förråd och nedladdningslänkar.</string>
     <string name="welcome_status_reading_repos">Konfigurerar förråd…</string>
-    <string name="welcome_repo_fetch_failed">Gick ej att hämta</string>
-    <string name="welcome_config_cancelled">Förrådskonfigurationen avbröts</string>
     <string name="welcome_languages_summary_more">%1$s och %2$d till</string>
     <string name="welcome_languages_edit">Välj språk</string>
     <string name="welcome_languages_dialog_title">Välj språk</string>
@@ -3052,7 +3021,6 @@
     <string name="reader_translation_ocr_detector_models_title">Textdetekteringsmodeller</string>
     <string name="reader_translation_ocr_recognizer_models_title">Textigenkänningsmodeller</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Textigenkänningsmodell</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Strategi för OCR-flöde</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Sidtext först</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Bubbeldetektor först</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybrid</string>
@@ -3496,7 +3464,6 @@
     <string name="reader_settings_group_controls">Kontroller</string>
     <string name="reader_settings_group_display">Skärm och information</string>
     <string name="reader_settings_group_performance">Prestanda och nätverk</string>
-    <string name="periodical_backup_group_schedule">Säkerhetskopiering</string>
     <string name="network_group_proxy_mirrors">Proxy och speglar</string>
     <string name="network_group_security">Säkerhet och filtrering</string>
     <string name="settings_section_reading_interface">Läsning och gränssnitt</string>
@@ -4359,7 +4326,6 @@
     <string name="reader_translation_retranslate_bubble">Översätt bubblan igen</string>
     <string name="remaining_time_pattern">%1$s %2$s</string>
     <string name="remote_translation_consent_confirm">Fortsätt &amp; skicka</string>
-    <string name="remote_translation_consent_data_e2e_image">Hel sidbild och ordlistetermer per serie</string>
     <string name="remote_translation_consent_data_label">Data som skickas</string>
     <string name="remote_translation_consent_data_novel_text">Kapiteltextstycken och ordlistetermer per serie</string>
     <string name="remote_translation_consent_data_ocr_text">Igenkänd OCR-text och ordlistetermer per serie</string>

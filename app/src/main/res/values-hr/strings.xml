@@ -353,11 +353,7 @@
     <string name="content_type_hentai">Hentai</string>
     <string name="content_type_comics">Stripovi</string>
     <string name="content_type_other">Ostalo</string>
-    <string name="sources_catalog">Katalog izvora</string>
     <string name="source_enabled">Izvor omogućen</string>
-    <string name="no_manga_sources_catalog_text">U ovom odjeljku nema dostupnih izvora ili su svi možda već dodani.
-\nBudite u toku</string>
-    <string name="no_manga_sources_found">Vašim upitom nisu pronađeni dostupni izvori mangi</string>
     <string name="catalog">Katalog</string>
     <string name="disable_nsfw_summary">Onemogućite NSFW izvore i sakrijte mangu za odrasle s popisa ako je moguće</string>
     <string name="state_paused">Pauzirano</string>
@@ -750,20 +746,15 @@
     <string name="backup_tg_echo">Probna poruka</string>
     <string name="backup_tg_id_not_set">Chat ID nije postavljen</string>
     <string name="backup_tg_check">Provjeri je li API radi</string>
-    <string name="open_telegram_bot">Otvori Telegram bot</string>
     <string name="captcha_required_message">Ovaj izvor zahtijeva rješavanje captcha zadatka za nastavljanje</string>
     <string name="email">E-mail</string>
     <string name="clear_database">Izbriši bazu podataka</string>
     <string name="clear_database_summary">Izbriši informacije o mangama koje se ne koriste</string>
     <string name="test_connection">Provjeri vezu</string>
-    <string name="send_backups_telegram">Pošalji sigurnosne kopije u Telegram</string>
-    <string name="telegram_chat_id_summary">Upiši ID chata na koji treba slati sigurnosne kopije</string>
-    <string name="open_telegram_bot_summary">Pritisni za otvaranje chata s Kototoro Backup Bot</string>
     <string name="translation">Prijevod</string>
     <string name="rating">Ocjena</string>
     <string name="source">Izvor</string>
     <string name="author">Autor</string>
-    <string name="telegram_chat_id">ID Telegram chata</string>
     <string name="backup_restored_background">Sigurnosna kopija će se obnoviti u pozadini</string>
     <string name="restoring_backup">Obnavljanje sigurnosne kopije</string>
     <string name="disable_captcha_notifications_summary">Nećeš primati obavijesti o rješavanju CAPTCHA za ovaj izvor, ali to može prouzročiti prekid pozadinskih operacija (provjeravanje novih poglavlja, dobivanje preporuka itd.)</string>
@@ -858,7 +849,6 @@
     <string name="manga_restricted_description">Ovaj manga nije dostupan za čitanje na ovom izvoru. Pokušaj ga potražiti u drugim izvorima ili otvoriti u pregledniku za više informacija</string>
     <string name="no_chapters_in_manga">Ovaj manga ne sadrži nijedno poglavlje</string>
     <string name="chapters_load_failed">Neuspjelo učitavanje popisa poglavlja</string>
-    <string name="telegram_integration">Telegram integracija</string>
     <string name="test_parser">Testiraj izvor mange</string>
     <string name="discord_rpc">Discord obogaćena prisutnost</string>
     <string name="discord_token_summary">Unesi svoj Discord token za uključivanje Rich Presence podataka</string>
@@ -868,7 +858,6 @@
     <string name="rename">Preimenuj</string>
     <string name="save_filter">Spremi filtar</string>
     <string name="reader_chapter_toast">Prikaži skočnu poruku za promijenjeno poglavlje</string>
-    <string name="two_page_scroll_sensitivity">Osjetljivost pomicanja dviju stranica</string>
     <string name="frequency_every_6_hours">Svakih 6 sati</string>
     <string name="overwrite">Prepiši</string>
     <string name="filter_overwrite_confirm">Filtar s imenom „%s” već postoji. Želiš li ga prepisati?</string>
@@ -1154,7 +1143,6 @@
     <string name="welcome_ready_summary">Postavljanje je dovršeno. Kototoro će omogućiti izvore koji odgovaraju odabranim jezicima i formatima. Ovaj čarobnjak možeš ponovno pokrenuti iz Postavke &gt; Izvori sadržaja &gt; Čarobnjak za postavljanje.</string>
     <string name="welcome_jar_install_success">Kototoro: Uspješno dohvaćeno i montirano %1$d najnovijih mehanizama raspršivača s oblaka!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Provjera oblaka dovršena, lokalni su raspršivači ažurirani! (Učitano ukupno %1$d izvora)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Učitavanje mreže raspršivača nije uspjelo (%1$s), pokušaj ponovno ili idi u postavke za promjenu proxy zrcala</string>
     <string name="home_placeholder_title">Nadzorna ploča za čitanje</string>
     <string name="home_placeholder_subtitle">Pregledaj nedavno čitanje, ažuriranja, biblioteku, sinkronizaciju i izvore na jednom mjestu.</string>
     <string name="home_hero_local_subtitle">Nastavi tamo gdje si stao ili se vrati na ono što si nedavno otvorio.</string>
@@ -1821,7 +1809,6 @@
     <string name="video_decoder_hardware_only">Samo hardverski</string>
     <string name="video_decoder_hardware_preferred">Preferiraj hardver (preporučeno)</string>
     <string name="video_decoder_software_preferred">Preferiraj softver</string>
-    <string name="video_renderer_mode">Video render</string>
     <string name="video_renderer_auto">Automatski (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1947,7 +1934,6 @@
     <string name="reader_translation_ocr_engine_paddle">Lokalni model OCR-a</string>
     <string name="reader_translation_paddle_model_path">Direktorij lokalnih OCR modela</string>
     <string name="reader_translation_paddle_model_path_summary">Koristite ovo kada datoteke modela već postoje lokalno, npr. /sdcard/... ili putanja do resursa poput models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Prikaži samo OCR modele</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtriraj službeni popis samo na modele usmjerene na OCR (preporučeno)</string>
     <string name="reader_translation_paddle_official_model_id">Službeni popis modela prepoznavanja</string>
     <string name="reader_translation_paddle_official_model_id_summary">Odaberite s popisa službenih modela za automatsko popunjavanje URL-a i verzije preuzimanja</string>
@@ -1969,7 +1955,6 @@
     <string name="reader_translation_paddle_cls_model_version">Verzija modela klasifikatora orijentacije</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 modela klasifikatora orijentacije</string>
     <string name="reader_translation_paddle_model_components_summary">Lokalnom OCR-u obično trebaju modeli detekcije i prepoznavanja te opcionalni klasifikator orijentacije. Ako su ova polja ispunjena, ona nadjačavaju gore navedeni URL pojedinačnog paketa.</string>
-    <string name="reader_translation_paddle_download_now">Preuzmi lokalne OCR modele sada</string>
     <string name="reader_translation_paddle_download_now_summary">Dodirnite za preuzimanje i pripremu datoteka modela potrebnih za lokalnu detekciju i prepoznavanje teksta</string>
     <string name="reader_translation_paddle_download_starting">Pokretanje preuzimanja...</string>
     <string name="reader_translation_paddle_download_progress_percent">Preuzimanje... %1$d%%</string>
@@ -1979,7 +1964,6 @@
     <string name="reader_translation_paddle_download_missing">Prvo odaberite model i URL/verziju</string>
     <string name="reader_translation_paddle_download_success">Lokalni OCR modeli su preuzeti</string>
     <string name="reader_translation_paddle_download_failed_toast">Preuzimanje lokalnog OCR modela nije uspjelo</string>
-    <string name="reader_translation_rec_download_now">Preuzmi model prepoznavanja sada</string>
     <string name="reader_translation_rec_download_now_summary">Dodirnite za preuzimanje odabranog modela prepoznavanja za izvanmrežno prevođenje mange</string>
     <string name="reader_translation_rec_download_starting">Pokretanje preuzimanja modela prepoznavanja...</string>
     <string name="reader_translation_rec_download_progress_percent">Preuzimanje... %1$d%%</string>
@@ -2043,7 +2027,6 @@
     <string name="tts_settings_title">TTS postavke</string>
     <string name="tts_settings_summary">Konfigurirajte TTS mehanizme, glasove i uvezene mrežne izvore</string>
     <string name="tts_section_voice_subtitle">Glas i titl (TTS)</string>
-    <string name="tts_enable">Omogući TTS sustav</string>
     <string name="tts_engine_type">Vrsta TTS mehanizma</string>
     <string name="tts_speed">Brzina govora</string>
     <string name="tts_pitch">Visina glasa</string>
@@ -2120,7 +2103,6 @@
     <string name="reader_translation_api_key">API ključ za prijevod</string>
     <string name="reader_translation_api_key_summary">Izborno, podržava zaglavlja Authorization i X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Predložak LLM pružatelja</string>
-    <string name="reader_translation_api_provider_preset_summary">Automatski ispuni krajnju točku i zadani model za uobičajene pružatelje</string>
     <string name="reader_translation_api_provider_custom">Prilagođeno (ručno)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2132,14 +2114,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Postavke End-to-End API-ja</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfiguriraj krajnju točku, ključ, model i paralelnost za multimodalni OCR + prijevod</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Izvodi OCR razumijevanje i prijevod u jednom multimodalnom zahtjevu. Lokalni OCR modeli i dvofazni cjevovod za prijevod se preskaču.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Paralelnost API prijevoda</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Koliko se stranica može paralelno prevoditi. Povećaj oprezno kako bi izbjegao ograničenja.</string>
     <string name="reader_translation_api_model">Model mrežnog prijevoda</string>
     <string name="reader_translation_api_model_summary">Naziv modela za chat/completions kompatibilne s OpenAI, npr. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Prilagođena zaglavlja (JSON)</string>
@@ -2402,7 +2377,6 @@
     <string name="sync_freq_12h">Svakih 12 sati</string>
     <string name="sync_freq_daily">Dnevno</string>
     <string name="sync_freq_weekly">Tjedno</string>
-    <string name="send_backups_webdav">Prenesi sigurnosne kopije na WebDAV</string>
     <string name="webdav_server_url">URL WebDAV poslužitelja</string>
     <string name="webdav_username">WebDAV korisničko ime</string>
     <string name="webdav_password">WebDAV lozinka</string>
@@ -2627,9 +2601,7 @@
     <string name="native_sources">Izvorni izvori</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon proširenja</string>
     <string name="mihon_extensions_summary">Upravljaj izvorima Mihon proširenja</string>
-    <string name="aniyomi_extensions">Aniyomi proširenja</string>
     <string name="aniyomi_extensions_summary">Upravljaj izvorima Aniyomi proširenja</string>
     <string name="extensions">APK proširenje</string>
     <string name="extension_management">Upravljanje proširenjima</string>
@@ -2667,7 +2639,6 @@
     <string name="update_all_packages">Ažuriraj sve</string>
     <string name="cancel_update_all_packages">Otkaži ažuriranje svih</string>
     <string name="import_local_jar">Uvezi lokalni JAR</string>
-    <string name="local_apk_hot_reload">Lokalno ponovno učitavanje APK-a</string>
     <string name="extension_install_mode_system">Način instalacije: sustav</string>
     <string name="extension_install_mode_local_apk">Način instalacije: lokalni APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2872,7 +2843,6 @@
     <string name="welcome_plugins_disclaimer">Ova spremišta proširenja održavaju neovisne mrežne zajednice. Programeri aplikacije Kototoro nemaju nikakvu povezanost, kontrolu ili suradnju s tim spremištima trećih strana. Potvrđujem da ove izvore konfiguriram na vlastitu odgovornost.</string>
     <string name="welcome_plugins_start_btn">Konfiguriraj spremišta</string>
     <string name="welcome_plugins_configured">Konfigurirano novih vrsta izvora/spremišta: %1$d: %2$s. Paketi još nisu preuzeti — instalirajte odgovarajuće u sljedećem koraku.</string>
-    <string name="welcome_plugins_configured_none">Nije moguće konfigurirati nijedan izvor ili spremište. Provjerite mrežu ili odaberite druga spremišta i pokušajte ponovno.</string>
     <string name="welcome_repos_configured_title">Konfigurirana spremišta</string>
     <string name="welcome_repos_configured_message">Konfigurirano vrsta spremišta: %1$d: %2$s.\n\nZatim odaberite koje vrste izvora želite skupno instalirati: JAR / APK / Cloudstream paketi se preuzimaju i instaliraju, a Legado / TVBox / LNReader izvori uvoze se automatski.\n\nTakođer možete preskočiti instalaciju i sve učiniti kasnije u Upravljanju proširenjima.</string>
     <string name="welcome_repos_configured_next">Sljedeće</string>
@@ -2935,8 +2905,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d odabrano</string>
     <string name="welcome_mirror_summary">Primijenjeno na GitHub repozitorij i veze za preuzimanje.</string>
     <string name="welcome_status_reading_repos">Konfiguriranje repozitorija…</string>
-    <string name="welcome_repo_fetch_failed">Dohvat nije uspio</string>
-    <string name="welcome_config_cancelled">Konfiguracija repozitorija otkazana</string>
     <string name="welcome_languages_summary_more">%1$s i još %2$d</string>
     <string name="welcome_languages_edit">Odaberi jezike</string>
     <string name="welcome_languages_dialog_title">Odaberite jezike</string>
@@ -3064,7 +3032,6 @@
     <string name="reader_translation_ocr_detector_models_title">Modeli za otkrivanje teksta</string>
     <string name="reader_translation_ocr_recognizer_models_title">Modeli za prepoznavanje teksta</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Model za prepoznavanje teksta</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Strategija OCR cjevovoda</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Prvo tekst stranice</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Prvo detektor oblačića</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybrid</string>
@@ -3502,7 +3469,6 @@
     <string name="reader_settings_group_controls">Kontrole</string>
     <string name="reader_settings_group_display">Prikaz i informacije</string>
     <string name="reader_settings_group_performance">Performanse i mreža</string>
-    <string name="periodical_backup_group_schedule">Raspored kopiranja</string>
     <string name="network_group_proxy_mirrors">Proxy i zrcala</string>
     <string name="network_group_security">Sigurnost i filtriranje</string>
     <string name="settings_section_reading_interface">Čitanje i sučelje</string>
@@ -4165,7 +4131,6 @@
     <string name="remote_translation_consent_data_label">Podaci koji se šalju</string>
     <string name="remote_translation_consent_data_ocr_text">Prepoznati OCR tekst i pojmovi pojmovnika za svaku seriju</string>
     <string name="remote_translation_consent_data_novel_text">Odlomci teksta poglavlja i pojmovi pojmovnika za svaku seriju</string>
-    <string name="remote_translation_consent_data_e2e_image">Cijela slika stranice i pojmovi pojmovnika za svaku seriju</string>
     <string name="remote_translation_consent_remember_note">Tvoj izbor pamti se za ovog pružatelja i host. Prelazak na drugog pružatelja ili host ponovno će pitati.</string>
     <string name="remote_translation_consent_confirm">Nastavi i pošalji</string>
     <string name="reader_options_scope_note">Promjene vrijede odmah. Način čitanja i redoslijed poglavlja pamte se po naslovu; ostale se opcije spremaju kao tvoje zadano, a filtar boje može se spremiti i za ovaj naslov.</string>

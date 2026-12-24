@@ -461,7 +461,6 @@
     <string name="zoom_out">Réduire</string>
     <string name="manga_list">Liste des mangas</string>
     <string name="to_top">En haut</string>
-    <string name="sources_catalog">Sources catalogue</string>
     <string name="frequency_every_day">Tous les jours</string>
     <string name="categories">Catégories</string>
     <string name="list_options">Options de liste</string>
@@ -478,7 +477,6 @@
     <string name="frequency_every_2_days">Tous les 2 jours</string>
     <string name="reader_optimize">Réduire la consommation de mémoire (bêta)</string>
     <string name="manage_sources">Gérer les sources</string>
-    <string name="no_manga_sources_found">Aucune source de manga disponible trouvée par votre requête</string>
     <string name="frequency_once_per_week">Une fois par semaine</string>
     <string name="periodic_backups">Sauvegardes périodiques</string>
     <string name="frequency_twice_per_month">Deux fois par mois</string>
@@ -497,8 +495,6 @@
     <string name="disable_nsfw_summary">Désactiver les sources explicites et masquer les mangas pour adultes de la liste si possible</string>
     <string name="speed_value">x%.1f</string>
     <string name="keep_screen_on_summary">Ne pas désactiver l\'écran pendant que vous lisez des mangas</string>
-    <string name="no_manga_sources_catalog_text">Il n\'y a pas de sources disponibles dans cette section, ou tout cela aurait pu être ajouté.
-\nRestez à l\'écoute</string>
     <string name="available_d">Disponible : %1$d</string>
     <string name="state">État</string>
     <string name="last_successful_backup">Dernière sauvegarde réussie : %s</string>
@@ -754,16 +750,11 @@
     <string name="source">Source</string>
     <string name="translation">Traduction</string>
     <string name="backup_tg_check">Vérifier si l\'API fonctionne</string>
-    <string name="open_telegram_bot">Ouvrir le bot Telegram</string>
     <string name="incognito">Mode Incognito</string>
-    <string name="telegram_chat_id">ID de chat Telegram</string>
     <string name="backup_tg_echo">Message de test</string>
     <string name="test_connection">Tester la connexion</string>
-    <string name="open_telegram_bot_summary">Appuyez pour ouvrir le chat avec le bot de sauvegarde Kototoro</string>
     <string name="error_connection_reset">Connexion réinitialisée par l\'hôte distant</string>
     <string name="backup_tg_id_not_set">L\'ID du chat n\'est pas défini</string>
-    <string name="telegram_chat_id_summary">Entrez l\'ID du chat où les sauvegardes doivent être envoyées</string>
-    <string name="send_backups_telegram">Envoyer les sauvegardes sur Telegram</string>
     <string name="show_slider">Afficher le curseur</string>
     <string name="clear_database">Effacer la base de données</string>
     <string name="clear_database_summary">Supprimer les informations sur les mangas qui ne sont pas utilisées</string>
@@ -856,7 +847,6 @@
     <string name="manga_restricted_description">Ce manga n’est pas disponible à la lecture sur cette source. Essaie de le chercher dans d’autres sources ou ouvre-le dans un navigateur pour plus d’informations</string>
     <string name="no_chapters_in_manga">Ce manga ne contient aucun chapitre</string>
     <string name="chapters_load_failed">Échec du chargement de la liste des chapitres</string>
-    <string name="telegram_integration">Intégration Telegram</string>
     <string name="pull_to_prev_chapter">Relâchez pour ouvrir le chapitre précédent</string>
     <string name="pull_to_next_chapter">Relâchez pour ouvrir le chapitre suivant</string>
     <string name="pull_top_no_prev">Pas de chapitre précédent</string>
@@ -946,7 +936,6 @@
     <string name="aniyomi_available_extensions">Extensions disponibles pour Aniyomi</string>
     <string name="aniyomi_extension_count">%d extension(s) chargée(s)</string>
     <string name="aniyomi_extension_repositories">Dépôts Aniyomi</string>
-    <string name="aniyomi_extensions">Extensions Aniyomi</string>
     <string name="aniyomi_extensions_summary">Gérer les sources d\'extensions Aniyomi</string>
     <string name="aniyomi_source_count">%d source(s) disponible(s)</string>
     <string name="aniyomi_sources">Aniyomi</string>
@@ -1418,7 +1407,6 @@
     <string name="loading_circle_style_thin_straight">Fin et raide</string>
     <string name="loading_circle_style_thin_wavy">Fin et ondulé</string>
     <string name="loading_mihon_extensions">Chargement des extensions Mihon…</string>
-    <string name="local_apk_hot_reload">Rechargement à chaud de l\'APK local</string>
     <string name="local_content_deleted_pattern">%1$s vidé : %2$s, %3$s libéré(s)</string>
     <string name="local_file">Fichier local</string>
     <string name="local_manga_storage">Manga local</string>
@@ -1458,7 +1446,6 @@
     <string name="mihon_extension_count">%d extension(s) chargée(s)</string>
     <string name="mihon_extension_error">Échec du chargement de l\'extension : %s</string>
     <string name="mihon_extension_repositories">Dépôts Mihon</string>
-    <string name="mihon_extensions">Extensions Mihon</string>
     <string name="mihon_extensions_summary">Gérer les sources d\'extensions Mihon</string>
     <string name="mihon_source_count">%d source(s) disponible(s)</string>
     <string name="mihon_sources">Mihon</string>
@@ -1691,7 +1678,6 @@
     <string name="reader_translation_api_provider_openai">OpenAI : /v1 chat (gpt-4o-mini)</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter : Compatible OpenAI (openai/gpt-4o-mini)</string>
     <string name="reader_translation_api_provider_preset">Préréglage du fournisseur LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Remplissage automatique du point d\'accès et du modèle par défaut pour les fournisseurs compatibles OpenAI courants</string>
     <string name="reader_translation_api_provider_zhipu">Zhipu AI : GLM-4 / GLM-5</string>
     <string name="reader_translation_bubble_detector_enabled">Utiliser le détecteur de bulles comme assistant post-OCR</string>
     <string name="reader_translation_bubble_detector_enabled_summary">Exécuter le détecteur optionnel après l\'OCR de la page pour aider à attribuer les blocs de texte dans les bulles pour la traduction et le rendu. Ce n\'est pas le point d\'entrée principal de l\'OCR.</string>
@@ -1710,14 +1696,7 @@
     <string name="reader_translation_debug_logs">Journaux de débogage de traduction</string>
     <string name="reader_translation_debug_logs_summary">Afficher des journaux OCR/traduction concis dans Logcat</string>
     <string name="reader_translation_det_download_success">Modèle de détection téléchargé</string>
-    <string name="reader_translation_e2e_api_concurrency">Parallélisme des requêtes API de traduction</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Nombre de pages pouvant être traduites en parallèle. Augmentez prudemment pour éviter les limites de débit.</string>
-    <string name="reader_translation_e2e_api_intro_summary">Exécute la compréhension OCR et la traduction en une seule requête multimodale. Les modèles OCR locaux et le pipeline de traduction en deux étapes sont contournés.</string>
-    <string name="reader_translation_e2e_api_intro_title">API de bout en bout</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
     <string name="reader_translation_e2e_api_settings_summary">Configurer le point d\'accès, la clé, le modèle et le parallélisme pour l\'OCR + traduction multimodale</string>
-    <string name="reader_translation_e2e_api_settings_title">Paramètres de l\'API de bout en bout</string>
     <string name="reader_translation_enabled">Traduction automatique des pages</string>
     <string name="reader_translation_enabled_summary">Utiliser l\'OCR et la traduction sur l\'appareil, avec repli API optionnel</string>
     <string name="reader_translation_languages_swapped">Langues échangées : %1$s → %2$s</string>
@@ -1764,7 +1743,6 @@
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Détecteur de bulles en premier</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybride</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Texte de la page en premier</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Stratégie du pipeline OCR</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (sélection selon la langue du manga)</string>
     <string name="reader_translation_ocr_rec_model_auto_summary">Choisit d’abord selon la langue de traduction du manga, puis sa langue source : coréen avec PP-OCRv5 Korean, thaï avec PP-OCRv5 Thai, langues latines avec PP-OCRv5 Latin, autres langues avec PP-OCRv6 Medium multilingue</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Modèle de reconnaissance de texte</string>
@@ -1790,7 +1768,6 @@
     <string name="reader_translation_paddle_download_failed">Échec du téléchargement : %1$s</string>
     <string name="reader_translation_paddle_download_failed_toast">Échec du téléchargement du modèle OCR local</string>
     <string name="reader_translation_paddle_download_missing">Veuillez d\'abord sélectionner le modèle, l\'URL et la version</string>
-    <string name="reader_translation_paddle_download_now">Télécharger les modèles OCR locaux maintenant</string>
     <string name="reader_translation_paddle_download_now_summary">Appuyez pour télécharger et préparer les fichiers de modèle nécessaires à la détection et à la reconnaissance de texte locales</string>
     <string name="reader_translation_paddle_download_progress_bytes">Téléchargement… %1$d Ko</string>
     <string name="reader_translation_paddle_download_progress_percent">Téléchargement… %1$d%%</string>
@@ -1808,7 +1785,6 @@
     <string name="reader_translation_paddle_model_version">Version du modèle OCR local</string>
     <string name="reader_translation_paddle_model_version_default">v4_mobile</string>
     <string name="reader_translation_paddle_model_version_summary">Étiquette de version utilisée pour le cache local, par exemple ppocrv4-20260306</string>
-    <string name="reader_translation_paddle_ocr_only">Afficher uniquement les modèles OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtrer la liste officielle pour n\'afficher que les modèles axés sur l\'OCR (recommandé)</string>
     <string name="reader_translation_paddle_official_model_id">Liste officielle des modèles de reconnaissance</string>
     <string name="reader_translation_paddle_official_model_id_summary">Choisissez dans la liste officielle des modèles pour remplir automatiquement l\'URL de téléchargement et la version</string>
@@ -1834,7 +1810,6 @@
     <string name="reader_translation_rec_download_failed">Échec du téléchargement : %1$s</string>
     <string name="reader_translation_rec_download_failed_toast">Échec du téléchargement du modèle de reconnaissance</string>
     <string name="reader_translation_rec_download_missing">Veuillez d\'abord saisir l\'URL du modèle</string>
-    <string name="reader_translation_rec_download_now">Télécharger le modèle de reconnaissance maintenant</string>
     <string name="reader_translation_rec_download_now_summary">Appuyez pour télécharger le modèle de reconnaissance sélectionné pour la traduction de mangas hors ligne</string>
     <string name="reader_translation_rec_download_progress_bytes">Téléchargement en cours… %1$d Ko</string>
     <string name="reader_translation_rec_download_progress_percent">Téléchargement en cours… %1$d%%</string>
@@ -2004,7 +1979,6 @@
     <string name="select_file_or_enter_url">Veuillez sélectionner un fichier ou saisir une URL source</string>
     <string name="selected_content_languages">Langues de contenu sélectionnées</string>
     <string name="selected_count">%d sélectionné(s)</string>
-    <string name="send_backups_webdav">Télécharger les sauvegardes vers WebDAV</string>
     <string name="setup_wizard">Assistant de configuration</string>
     <string name="setup_wizard_summary">Sélectionnez les langues et types de contenu. Cela réinitialisera la liste des sources activées.</string>
     <string name="share_sources">Partager les sources</string>
@@ -2154,7 +2128,6 @@
     <string name="tts_audio_cache">Cache audio TTS</string>
     <string name="tts_audio_cache_limit">Limite du cache audio TTS</string>
     <string name="tts_clipboard_empty">Le presse-papiers est vide</string>
-    <string name="tts_enable">Activer le système TTS</string>
     <string name="tts_engine_legado">TTS réseau Legado</string>
     <string name="tts_engine_system">TTS système (Natif)</string>
     <string name="tts_engine_type">Type de moteur TTS</string>
@@ -2213,7 +2186,6 @@
     <string name="tvbox_support_status_spider">Ce site TVBox dépend d\'un environnement d\'exécution spider ou csp.</string>
     <string name="tvbox_support_status_spider_bridge">Ce site TVBox dépend de spider, jar ou csp. La prise en charge locale actuelle est partielle ; vérifiez les diagnostics d\'exécution en cas d\'échec de chargement.</string>
     <string name="tvbox_support_status_title">Statut de prise en charge</string>
-    <string name="two_page_scroll_sensitivity">Sensibilité du défilement sur deux pages</string>
     <string name="unified_sources_cannot_import_json">Impossible d\'importer le contenu JSON pour %1$s</string>
     <string name="unified_sources_cannot_open_repository_file">Impossible d\'ouvrir le fichier du dépôt</string>
     <string name="unified_sources_cannot_open_selected_file">Impossible d\'ouvrir le fichier sélectionné</string>
@@ -2365,7 +2337,6 @@
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
     <string name="video_renderer_mediacodec_embed">MediaCodec Embed</string>
-    <string name="video_renderer_mode">Rendu vidéo</string>
     <string name="video_rewind_time">Retour arrière de %1$s s</string>
     <string name="video_save_location">Dossier de téléchargement des vidéos</string>
     <string name="video_screen_lock">Verrouiller</string>
@@ -2441,7 +2412,6 @@
     <string name="webdav_upload_now">Télécharger la sauvegarde maintenant</string>
     <string name="webdav_upload_success">Sauvegarde téléchargée vers WebDAV</string>
     <string name="webdav_username">Nom d\'utilisateur WebDAV</string>
-    <string name="welcome_jar_install_failed">Kototoro : Échec du chargement réseau de l\'analyseur (%1$s), veuillez réessayer ou accéder aux paramètres pour changer de miroir proxy.</string>
     <string name="welcome_jar_install_success">Kototoro : %1$d derniers moteurs d\'analyse ont été récupérés et montés avec succès depuis le réseau cloud !</string>
     <string name="welcome_jar_install_up_to_date">Kototoro : Vérification cloud terminée, les analyseurs locaux sont à jour ! (%1$d sources chargées au total)</string>
     <string name="welcome_plugins_disclaimer">Ces dépôts d\'extensions sont maintenus par des communautés en ligne indépendantes. Les développeurs de Kototoro n\'ont aucune affiliation, contrôle ou association avec ces dépôts tiers. Je reconnais configurer ces sources à mes propres risques.</string>
@@ -3222,7 +3192,6 @@
     <string name="welcome_sources_kinds_title">Types de sources</string>
     <string name="welcome_plugins_repo_uma">UMA (Tsuki Parsers)</string>
     <string name="welcome_plugins_configured">%1$d type(s) de source/dépôt configuré(s) : %2$s. Les paquets ne sont pas encore téléchargés — installez les correspondants à l\'étape suivante.</string>
-    <string name="welcome_plugins_configured_none">Aucune source ou dépôt n\'a pu être configuré. Vérifiez votre réseau ou choisissez d\'autres dépôts et réessayez.</string>
     <string name="welcome_repos_configured_title">Dépôts configurés</string>
     <string name="welcome_repos_configured_message">%1$d type(s) de dépôt configuré(s) : %2$s.\n\nEnsuite, choisissez les types de sources à installer en lot : les paquets JAR / APK / Cloudstream sont téléchargés et installés, et les sources Legado / TVBox / LNReader sont importées automatiquement.\n\nVous pouvez aussi ignorer l\'installation et tout faire plus tard dans la gestion des extensions.</string>
     <string name="welcome_repos_configured_next">Suivant</string>
@@ -3285,8 +3254,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d sélectionnés</string>
     <string name="welcome_mirror_summary">Appliqué au dépôt GitHub et aux liens de téléchargement.</string>
     <string name="welcome_status_reading_repos">Configuration des dépôts…</string>
-    <string name="welcome_repo_fetch_failed">Échec chargement</string>
-    <string name="welcome_config_cancelled">Configuration des dépôts annulée</string>
     <string name="welcome_languages_summary_more">%1$s et %2$d de plus</string>
     <string name="welcome_languages_edit">Choisir les langues</string>
     <string name="welcome_languages_dialog_title">Sélectionner les langues</string>
@@ -3510,7 +3477,6 @@
     <string name="reader_settings_group_controls">Commandes</string>
     <string name="reader_settings_group_display">Affichage et informations</string>
     <string name="reader_settings_group_performance">Performances et réseau</string>
-    <string name="periodical_backup_group_schedule">Fréquence</string>
     <string name="network_group_proxy_mirrors">Proxy et miroirs</string>
     <string name="network_group_security">Sécurité et filtrage</string>
     <string name="settings_section_reading_interface">Lecture et interface</string>
@@ -4183,7 +4149,6 @@
     <string name="remote_translation_consent_data_label">Données envoyées</string>
     <string name="remote_translation_consent_data_ocr_text">Texte OCR reconnu et termes du glossaire de la série</string>
     <string name="remote_translation_consent_data_novel_text">Paragraphes du texte du chapitre et termes du glossaire de la série</string>
-    <string name="remote_translation_consent_data_e2e_image">Image complète de la page et termes du glossaire de la série</string>
     <string name="remote_translation_consent_remember_note">Votre choix est mémorisé pour ce fournisseur et cet hôte. Changer de fournisseur ou d\'hôte posera à nouveau la question.</string>
     <string name="remote_translation_consent_confirm">Continuer et envoyer</string>
     <string name="reader_options_scope_note">Les changements s\'appliquent immédiatement. Le mode de lecture et l\'ordre des chapitres sont mémorisés par titre ; les autres options sont enregistrées comme valeurs par défaut, et le filtre de couleur peut aussi être enregistré pour ce titre.</string>

@@ -173,6 +173,53 @@ class IReaderSourceRuntimeTest {
     }
 
     @Test
+    fun `a moved site is read at its new address with the chosen agent, under its old identity`() = runBlocking {
+        val base = System.getProperty("kototoro.ireader.fixture.base")
+        val sent = java.util.Collections.synchronizedList(mutableListOf<okhttp3.Request>())
+        // Stands in for the new site: only it answers, naming itself in its pages.
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            sent += request
+            check(request.url.host == "new.example") { "old address: ${request.url}" }
+            val path = request.url.encodedPath
+            val body = when (path) {
+                "/list" -> "https://new.example/n/one|Novel One|https://new.example/1.jpg"
+                "/details" -> "Novel One Full\nAuthor A\nA story."
+                "/chapters" -> "1\nhttps://new.example/c/1|Chapter 1"
+                else -> "Première page\nimg:$base/2.jpg"
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(okhttp3.ResponseBody.create(null, body)).build()
+        }.build()
+        val store = FileSourcePreferenceStore(root.resolve("prefs"))
+        IReaderHostRuntimes.open(listOf(plugin()), client, store).use { host ->
+            val runtime = host.runtime()
+            val revision = runtime.getPreferences(expectedName).revision
+            suspend fun set(node: String, value: String) =
+                runtime.updatePreference(expectedName, revision, node, SourcePreferenceValue.Text(value)).status
+            assertEquals(SourcePreferenceUpdateStatus.REJECTED, set("host:domain", "http://new.example"))
+            assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, set("host:domain", "new.example"))
+            assertEquals(SourcePreferenceUpdateStatus.ACCEPTED, set("host:user_agent", "Chosen/1"))
+            assertEquals("https://new.example", runtime.describe(expectedName).homepage)
+
+            val work = runtime.getList(expectedName, 0, null, null).single()
+            assertEquals("$base/n/one", work.url)
+            assertEquals("$base/n/one".hashCode().toLong(), work.id)
+            assertEquals("https://new.example/1.jpg", work.coverUrl)
+            val chapter = requireNotNull(runtime.getDetails(work, SourceDetailsFetchMode.ALLOW_CACHE).chapters).single()
+            assertEquals("$base/c/1", chapter.url)
+            val text = requireNotNull(runtime.getChapterContent(chapter, null))
+            assertTrue("Première page" in text.html, text.html)
+            assertEquals("https://new.example/2.jpg", text.images.single().url)
+            assertEquals("https://new.example/", text.images.single().headers["Referer"])
+            assertEquals("Chosen/1", text.images.single().headers["User-Agent"])
+            assertEquals("Chosen/1", runtime.browserSession(expectedName).userAgent)
+        }
+        assertEquals(setOf("Chosen/1"), sent.map { it.header("User-Agent") }.toSet())
+        assertTrue(sent.none { it.header(IReaderCallSettings.HEADER) != null })
+    }
+
+    @Test
     fun `a changed artifact is rejected and unknown names are unavailable`() = runBlocking {
         assertThrows(Exception::class.java) {
             IReaderJarRegistry(IReaderHttpClients(OkHttpClient())).use { it.load(plugin(sha256 = "0".repeat(64))) }
@@ -229,7 +276,8 @@ class IReaderSourceRuntimeTest {
             runtimes(store).use { host ->
                 val runtime = host.runtime()
                 val screen = runtime.getPreferences(expectedName)
-                assertEquals(setOf("opened", "site_tag", "adult_mode"), screen.nodes.mapNotNull { it.key }.toSet())
+                assertEquals(setOf("opened", "site_tag", "adult_mode", "user_agent", "domain_override"),
+                    screen.nodes.mapNotNull { it.key }.toSet())
                 val adult = screen.nodes.single { it.key == "adult_mode" }
                 assertEquals(SourcePreferenceKind.TOGGLE, adult.kind)
                 assertEquals(false, (adult.value as SourcePreferenceValue.Toggle).value)

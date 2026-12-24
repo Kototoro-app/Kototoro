@@ -19,6 +19,8 @@ java {
 dependencies {
 	implementation project(':core-source')
 	implementation project(':dex-convert')
+	// HostSites only: the runtimes that use it bring their own client.
+	compileOnly libs.okhttp
 	implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.8.2'
 	// Browser cookie import is reflective over the source's own OkHttp; tests drive a real client.

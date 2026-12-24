@@ -133,6 +133,7 @@ internal fun ComposeReaderOptionsPanel(
         )
     val optionsFeatures = remember(sceneScalingActive) {
         ReaderOptionsFeatures(
+            pageNumbers = false,
             chaptersReversed = true,
             imageScaling = sceneScalingActive,
         )
@@ -415,7 +416,6 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     doublePageLandscape = stringResource(R.string.double_page_landscape),
     doublePageFoldable = stringResource(R.string.double_page_foldable),
     doublePageCoverPage = stringResource(R.string.double_page_cover_page),
-    twoPageScrollSensitivity = stringResource(R.string.two_page_scroll_sensitivity),
     cropPages = stringResource(R.string.crop_pages),
     splitDoublePages = stringResource(R.string.split_double_pages),
     fullscreenMode = stringResource(R.string.fullscreen_mode),

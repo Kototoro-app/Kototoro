@@ -498,10 +498,7 @@
     <string name="content_type_hentai">هنتای</string>
     <string name="content_type_comics">کامیک بوک</string>
     <string name="content_type_other">دیگر</string>
-    <string name="sources_catalog">کاتالوگ منابع</string>
     <string name="source_enabled">منبع فعال شد</string>
-    <string name="no_manga_sources_catalog_text">هیچ منبع فعالی در این بخش وجود ندارد، یا همه آنها قبلا اضافه شده اند.\nبا ما همراه باشید</string>
-    <string name="no_manga_sources_found">هیچ منبع فعال بر اساس جستجوی شما یافت نشد</string>
     <string name="catalog">کاتالوگ</string>
     <string name="manage_sources">مدیریت منابع</string>
     <string name="manual">دستی</string>
@@ -882,7 +879,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings &gt; Content sources &gt; Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: دریافت و بارگذاری موفقیت‌آمیز %1$d موتور تجزیه‌کننده جدید از شبکه ابری!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: تأیید ابری کامل شد، تجزیه‌کننده‌های محلی به‌روز هستند! (%1$d منبع در کل بارگذاری شد)</string>
-    <string name="welcome_jar_install_failed">Kototoro: بارگذاری شبکه تجزیه‌کننده ناموفق بود (%1$s)، لطفاً دوباره تلاش کنید یا برای تغییر پروکسی به تنظیمات بروید</string>
     <string name="home_placeholder_title">داشبورد مطالعه</string>
     <string name="home_placeholder_subtitle">مطالعه اخیر، به‌روزرسانی‌ها، کتابخانه، همگام‌سازی و منابع خود را در یک جا ببینید.</string>
     <string name="home_hero_local_subtitle">از همان جایی که رها کردید ادامه دهید، یا به موارد اخیراً باز شده برگردید.</string>
@@ -1550,7 +1546,6 @@
     <string name="video_decoder_hardware_only">فقط سخت‌افزار</string>
     <string name="video_decoder_hardware_preferred">ترجیح سخت‌افزار (توصیه می‌شود)</string>
     <string name="video_decoder_software_preferred">ترجیح نرم‌افزار</string>
-    <string name="video_renderer_mode">رندرکننده ویدیو</string>
     <string name="video_renderer_auto">خودکار (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1678,7 +1673,6 @@
     <string name="reader_translation_ocr_engine_paddle">مدل محلی OCR</string>
     <string name="reader_translation_paddle_model_path">مسیر پوشه مدل محلی OCR</string>
     <string name="reader_translation_paddle_model_path_summary">هنگامی که فایل‌های مدل از قبل به‌طور محلی وجود دارند از این استفاده کنید، مثلا /sdcard/... یا یک مسیر asset مانند models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">فقط نمایش مدل‌های OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">فیلتر کردن فهرست رسمی فقط به مدل‌های متمرکز بر OCR (پیشنهادی)</string>
     <string name="reader_translation_paddle_official_model_id">فهرست رسمی مدل‌های تشخیص</string>
     <string name="reader_translation_paddle_official_model_id_summary">برای پر کردن خودکار URL دانلود و نسخه، از فهرست رسمی مدل‌ها انتخاب کنید</string>
@@ -1700,7 +1694,6 @@
     <string name="reader_translation_paddle_cls_model_version">نسخه مدل دسته‌بندی جهت</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 مدل دسته‌بندی جهت</string>
     <string name="reader_translation_paddle_model_components_summary">OCR محلی معمولاً به مدل‌های تشخیص و شناسایی به همراه یک دسته‌بندی‌کننده جهت اختیاری نیاز دارد. اگر این فیلدها پر شوند، جایگزین URL بسته تکی بالا می‌شوند.</string>
-    <string name="reader_translation_paddle_download_now">دانلود مدل‌های محلی OCR اکنون</string>
     <string name="reader_translation_paddle_download_now_summary">برای دانلود و آماده‌سازی فایل‌های مدل مورد نیاز برای تشخیص و شناسایی متن محلی ضربه بزنید</string>
     <string name="reader_translation_paddle_download_starting">شروع دانلود…</string>
     <string name="reader_translation_paddle_download_progress_percent">در حال دانلود… %1$d%%</string>
@@ -1710,7 +1703,6 @@
     <string name="reader_translation_paddle_download_missing">لطفاً ابتدا مدل و URL/نسخه را انتخاب کنید</string>
     <string name="reader_translation_paddle_download_success">مدل‌های محلی OCR دانلود شدند</string>
     <string name="reader_translation_paddle_download_failed_toast">دانلود مدل محلی OCR ناموفق بود</string>
-    <string name="reader_translation_rec_download_now">دانلود مدل شناسایی اکنون</string>
     <string name="reader_translation_rec_download_now_summary">برای دانلود مدل شناسایی انتخاب‌شده برای ترجمه آفلاین مانگا ضربه بزنید</string>
     <string name="reader_translation_rec_download_starting">شروع دانلود مدل شناسایی…</string>
     <string name="reader_translation_rec_download_progress_percent">در حال دانلود… %1$d%%</string>
@@ -1774,7 +1766,6 @@
     <string name="tts_settings_title">تنظیمات متن‌به‌گفتار</string>
     <string name="tts_settings_summary">پیکربندی موتورهای متن‌به‌گفتار، صداها و منابع وب واردشده</string>
     <string name="tts_section_voice_subtitle">صدا و زیرنویس (TTS)</string>
-    <string name="tts_enable">فعال‌سازی سیستم متن‌به‌گفتار</string>
     <string name="tts_engine_type">نوع موتور متن‌به‌گفتار</string>
     <string name="tts_speed">سرعت گفتار</string>
     <string name="tts_pitch">لحن گفتار</string>
@@ -1851,7 +1842,6 @@
     <string name="reader_translation_api_key">کلید ای‌پی‌آی ترجمه</string>
     <string name="reader_translation_api_key_summary">اختیاری، از هیدرهای Authorization و X-API-Key پشتیبانی می‌کند</string>
     <string name="reader_translation_api_provider_preset">پیش‌فرض ارائه‌دهنده LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">تکمیل خودکار نقطه پایانی و مدل پیش‌فرض برای ارائه‌دهندگان رایج سازگار با OpenAI</string>
     <string name="reader_translation_api_provider_custom">سفارشی (دستی)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1863,14 +1853,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">تنظیمات ای‌پی‌آی سرتاسری</string>
     <string name="reader_translation_e2e_api_settings_summary">پیکربندی نقطه پایانی، کلید، مدل و همزمانی برای تشخیص متن چندوجهی و ترجمه</string>
-    <string name="reader_translation_e2e_api_intro_title">ای‌پی‌آی سرتاسری</string>
-    <string name="reader_translation_e2e_api_intro_summary">درک تشخیص متن و ترجمه را در یک درخواست چندوجهی واحد اجرا می‌کند. مدل‌های تشخیص متن محلی و خط لوله ترجمه دو مرحله‌ای دور زده می‌شوند.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">همزمانی ترجمه موازی ای‌پی‌آی</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">تعداد صفحاتی که می‌توان به صورت موازی ترجمه کرد. برای جلوگیری از محدودیت نرخ درخواست، با احتیاط افزایش دهید.</string>
     <string name="reader_translation_api_model">مدل ترجمه آنلاین</string>
     <string name="reader_translation_api_model_summary">نام مدل برای چت/تکمیل سازگار با OpenAI، مثلاً gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">هدرهای سفارشی (JSON)</string>
@@ -1958,7 +1941,6 @@
     <string name="reader_translation_bubble_yolo_url">URL سفارشی مدل YOLO</string>
     <string name="reader_translation_bubble_yolo_url_summary">لینک بارگیری سفارشی برای مدل تشخیص حباب ONNX</string>
     <string name="auto_double_foldable">دو صفحه خودکار در دستگاه تاشو</string>
-    <string name="two_page_scroll_sensitivity">حساسیت پیمایش دوصفحه‌ای</string>
     <string name="webtoon_volume_key_scroll_distance">مسافت پیمایش کلید صدا</string>
     <string name="webtoon_volume_key_scroll_distance_summary">درصد نمای پیمایش‌شده با هر بار فشردن کلید صدا در حالت وب‌تون</string>
     <string name="pref_nav_labels_always_visible">همیشه نمایش برچسب‌های ناوبری</string>
@@ -2214,12 +2196,7 @@
     <string name="backup_tg_check">بررسی کارکرد API</string>
     <string name="backup_tg_echo">پیام آزمایشی</string>
     <string name="backup_tg_id_not_set">شناسهٔ گفتگو تنظیم نشده است</string>
-    <string name="telegram_chat_id">شناسهٔ گفتگوی Telegram</string>
-    <string name="open_telegram_bot">باز کردن ربات Telegram</string>
-    <string name="send_backups_telegram">ارسال پشتیبان‌ها در Telegram</string>
     <string name="test_connection">تست اتصال</string>
-    <string name="telegram_chat_id_summary">شناسهٔ گفتگویی که باید پشتیبان‌ها به آن ارسال شوند را وارد کنید</string>
-    <string name="open_telegram_bot_summary">برای باز کردن گفتگو با ربات پشتیبان Kototoro ضربه بزنید</string>
     <string name="clear_database">پاکسازی پایگاه داده</string>
     <string name="clear_database_summary">حذف اطلاعات مربوط به مانگاهایی که استفاده نمی‌شوند</string>
     <string name="enable_all_sources">فعال‌سازی همهٔ منابع محتوا</string>
@@ -2340,7 +2317,6 @@
     <string name="manga_restricted_description">این مانگا در این منبع قابل مطالعه نیست. برای اطلاعات بیشتر آن را در منابع دیگر جستجو کنید یا در مرورگر باز کنید</string>
     <string name="no_chapters_in_manga">این مانگا هیچ فصلی ندارد</string>
     <string name="chapters_load_failed">بارگذاری فهرست فصل‌ها ناموفق بود</string>
-    <string name="telegram_integration">یکپارچه‌سازی با تلگرام</string>
     <string name="webdav_integration">پشتیبان‌گیری WebDAV</string>
     <string name="sync_webdav_enable">فعال‌سازی پشتیبان‌گیری WebDAV</string>
     <string name="sync_webdav_enable_summary">بارگذاری و بازیابی بسته‌های پشتیبان کامل به صورت دستی یا در وظیفه پشتیبان‌گیری روزانه.</string>
@@ -2377,7 +2353,6 @@
     <string name="sync_freq_12h">هر ۱۲ ساعت</string>
     <string name="sync_freq_daily">روزانه</string>
     <string name="sync_freq_weekly">هفتگی</string>
-    <string name="send_backups_webdav">بارگذاری پشتیبان‌ها در WebDAV</string>
     <string name="webdav_server_url">آدرس سرور WebDAV</string>
     <string name="webdav_username">نام کاربری WebDAV</string>
     <string name="webdav_password">رمز عبور WebDAV</string>
@@ -2615,9 +2590,7 @@
     <string name="native_sources">منابع بومی</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">افزونه‌های Mihon</string>
     <string name="mihon_extensions_summary">مدیریت منابع افزونه Mihon</string>
-    <string name="aniyomi_extensions">افزونه‌های Aniyomi</string>
     <string name="aniyomi_extensions_summary">مدیریت منابع افزونه Aniyomi</string>
     <string name="extensions">افزونه APK</string>
     <string name="extension_management">مدیریت افزونه‌ها</string>
@@ -2655,7 +2628,6 @@
     <string name="update_all_packages">بروزرسانی همه</string>
     <string name="cancel_update_all_packages">لغو بروزرسانی همه</string>
     <string name="import_local_jar">وارد کردن JAR محلی</string>
-    <string name="local_apk_hot_reload">بارگذاری مجدد آنی APK محلی</string>
     <string name="extension_install_mode_system">حالت نصب: سیستمی</string>
     <string name="extension_install_mode_local_apk">حالت نصب: APK محلی</string>
     <string name="sideload_extension">نصب جانبی</string>
@@ -2860,7 +2832,6 @@
     <string name="welcome_plugins_disclaimer">این مخازن افزونه توسط جوامع آنلاین مستقل نگهداری می‌شوند. توسعه‌دهندگان Kototoro هیچ‌گونه وابستگی، کنترل یا ارتباطی با این مخازن شخص ثالث ندارند. تأیید می‌کنم که پیکربندی این منابع با مسئولیت خودم انجام می‌شود.</string>
     <string name="welcome_plugins_start_btn">پیکربندی مخازن</string>
     <string name="welcome_plugins_configured">%1$d نوع منبع/مخزن جدید پیکربندی شد: %2$s. بسته‌ها هنوز دانلود نشده‌اند — موارد منطبق را در مرحله بعد نصب کنید.</string>
-    <string name="welcome_plugins_configured_none">هیچ منبع یا مخزنی پیکربندی نشد. شبکه خود را بررسی کنید یا مخازن دیگری را انتخاب کرده و دوباره امتحان کنید.</string>
     <string name="welcome_repos_configured_title">مخازن پیکربندی شدند</string>
     <string name="welcome_repos_configured_message">%1$d نوع مخزن پیکربندی شد: %2$s.\n\nدر ادامه، انواع منابع را برای نصب دسته‌جمعی انتخاب کنید: بسته‌های JAR / APK / Cloudstream دانلود و نصب می‌شوند و منابع Legado / TVBox / LNReader به صورت خودکار وارد می‌شوند.\n\nهمچنین می‌توانید نصب را رد کرده و همه‌چیز را بعدها در مدیریت افزونه‌ها انجام دهید.</string>
     <string name="welcome_repos_configured_next">بعدی</string>
@@ -2923,8 +2894,6 @@
     <string name="welcome_repos_selected_count">%1$d از %2$d انتخاب شده</string>
     <string name="welcome_mirror_summary">اعمال‌شده روی مخزن GitHub و لینک‌های دانلود.</string>
     <string name="welcome_status_reading_repos">در حال پیکربندی مخازن…</string>
-    <string name="welcome_repo_fetch_failed">دریافت ناموفق بود</string>
-    <string name="welcome_config_cancelled">پیکربندی مخزن لغو شد</string>
     <string name="welcome_languages_summary_more">%1$s و %2$d مورد دیگر</string>
     <string name="welcome_languages_edit">انتخاب زبان‌ها</string>
     <string name="welcome_languages_dialog_title">انتخاب زبان‌ها</string>
@@ -3052,7 +3021,6 @@
     <string name="reader_translation_ocr_detector_models_title">مدل‌های شناسایی متن</string>
     <string name="reader_translation_ocr_recognizer_models_title">مدل‌های تشخیص متن</string>
     <string name="reader_translation_ocr_recognizer_model_selection">مدل تشخیص متن</string>
-    <string name="reader_translation_ocr_pipeline_strategy">استراتژی پایپ‌لاین OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">اول متن صفحه</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">اول تشخیص‌دهنده حباب</string>
     <string name="reader_translation_ocr_pipeline_hybrid">ترکیبی</string>
@@ -3495,7 +3463,6 @@
     <string name="reader_settings_group_controls">کنترل‌ها</string>
     <string name="reader_settings_group_display">نمایش و اطلاعات</string>
     <string name="reader_settings_group_performance">عملکرد و شبکه</string>
-    <string name="periodical_backup_group_schedule">زمان‌بندی پشتیبان</string>
     <string name="network_group_proxy_mirrors">پراکسی و آینه‌ها</string>
     <string name="network_group_security">امنیت و فیلترینگ</string>
     <string name="settings_section_reading_interface">مطالعه و رابط کاربری</string>
@@ -4336,7 +4303,6 @@
     <string name="reader_translation_edit_bubble">ویرایش متن شناخته‌شده حباب</string>
     <string name="reader_translation_retranslate_bubble">ترجمه مجدد حباب</string>
     <string name="remote_translation_consent_confirm">ادامه و ارسال</string>
-    <string name="remote_translation_consent_data_e2e_image">تصویر تمام صفحه و اصطلاحات واژه‌نامه هر مجموعه</string>
     <string name="remote_translation_consent_data_label">داده‌های ارسالی</string>
     <string name="remote_translation_consent_data_novel_text">پاراگراف‌های متن فصل و اصطلاحات واژه‌نامه هر مجموعه</string>
     <string name="remote_translation_consent_data_ocr_text">متن OCR شناسایی‌شده و اصطلاحات واژه‌نامه هر سری</string>

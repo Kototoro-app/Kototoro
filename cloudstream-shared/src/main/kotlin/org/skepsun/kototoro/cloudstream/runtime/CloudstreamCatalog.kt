@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import okhttp3.Interceptor
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
+import org.skepsun.kototoro.core.source.SourceSite
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentExternalTrack
@@ -93,7 +94,7 @@ class CloudstreamCatalog(
 
     suspend fun getDetails(manga: Content): Content {
         val response = executeWithChallenge(manga.url, "load") {
-            gateway.load(manga.url)
+            gateway.load(toSite(manga.url))
         } ?: error("Cloudstream load returned null: source=${source.displayName} url=${manga.url}")
         val chapters = mapCloudstreamChapters(response, source)
         platform.debug(
@@ -159,20 +160,28 @@ class CloudstreamCatalog(
     fun getRecommendations(seed: Content): List<Content> =
         CloudstreamMetadataCodec.decodeContent(seed.sourceData)?.recommendations.orEmpty().map { it.toKotoContent() }
 
+    private fun site(): SourceSite? = CloudstreamRequestScope.siteOverride(source)
+
+    /** An address (or episode data) as the plugin should get it, and as it is saved; see [SourceSite]. */
+    private fun toSite(text: String): String = site()?.toSite(text) ?: text
+
+    private fun toOriginal(text: String): String = site()?.toOriginal(text) ?: text
+
     private fun SearchResponse.toKotoContent(
         mainPageRequest: MainPageRequest? = null,
         homeRowName: String? = null,
         horizontalImages: Boolean? = null,
     ): Content {
         val type = type ?: TvType.Movie
+        val savedUrl = toOriginal(url)
         CloudstreamArtworkHeaders.remember(source.name, posterUrl, posterHeaders)
         return Content(
-            id = cloudstreamStableId("${source.name}|content|$url"),
+            id = cloudstreamStableId("${source.name}|content|$savedUrl"),
             title = name,
             altTitles = buildSet {
                 if (this@toKotoContent is AnimeSearchResponse) otherName?.takeIf { it.isNotBlank() }?.let(::add)
             },
-            url = url,
+            url = savedUrl,
             publicUrl = url,
             rating = score.toKotoRating() ?: RATING_UNKNOWN,
             contentRating = null,
@@ -201,11 +210,12 @@ class CloudstreamCatalog(
 
     private fun CloudstreamRecommendationMetadata.toKotoContent(): Content {
         CloudstreamArtworkHeaders.remember(source.name, posterUrl, posterHeaders)
+        val savedUrl = toOriginal(url)
         return Content(
-            id = cloudstreamStableId("${source.name}|content|$url"),
+            id = cloudstreamStableId("${source.name}|content|$savedUrl"),
             title = name,
             altTitles = emptySet(),
-            url = url,
+            url = savedUrl,
             publicUrl = url,
             rating = score ?: RATING_UNKNOWN,
             contentRating = null,
@@ -273,7 +283,8 @@ class CloudstreamCatalog(
             return listOf(link)
         }
         // Chapter IDs are scoped to a title, while this cache is shared across all titles.
-        val cacheKey = Triple(source.name, chapter.id, chapter.url)
+        // Links found at one address of the source are no use at another.
+        val cacheKey = Triple(source.name, chapter.id, chapter.url + site()?.address.orEmpty())
         val snapshot = playbackCache.prepare(cacheKey, clearCache)
         val subtitles = LinkedHashMap<String, SubtitleFile>().apply { snapshot.subtitles.forEach { put(it.url, it) } }
         val links = LinkedHashMap<String, ExtractorLink>().apply {
@@ -283,7 +294,7 @@ class CloudstreamCatalog(
         // still arrive after loadLinks returns, so every read and write of these two maps holds this lock.
         val callbackLock = Any()
         fun playableLinks() = synchronized(callbackLock) { links.values.filter { it.type in PLAYABLE_LINK_TYPES } }
-        fun SubtitleFile.toTrack() = ContentExternalTrack(url = url, lang = lang, headers = headers)
+        fun SubtitleFile.toTrack() = ContentExternalTrack(url = toSite(url), lang = lang, headers = headers)
         fun ExtractorLink.resolveVideoInterceptor(): Interceptor? = runCatching {
             APIHolder.getApiFromNameNull(source)?.getVideoInterceptor(this)
                 ?: this@CloudstreamCatalog.source.api.getVideoInterceptor(this)
@@ -298,9 +309,10 @@ class CloudstreamCatalog(
         fun ExtractorLink.toPlaybackLink() = CloudstreamPlaybackEvent.Link(
             page = ContentPage(
                 id = cloudstreamStableId("${chapter.id}|$name|$url"),
-                url = url,
+                url = toSite(url),
                 preview = null,
-                headers = getAllHeaders().withDefaultUserAgent(),
+                headers = getAllHeaders().withUserAgent(this@CloudstreamCatalog.source)
+                    .mapValues { (name, value) -> if (name.lowercase() in SITE_HEADERS) toSite(value) else value },
                 externalSubtitleTracks = synchronized(callbackLock) { subtitles.values.map { it.toTrack() } },
                 playbackLabel = name.takeIf(String::isNotBlank) ?: source.takeIf(String::isNotBlank),
                 playbackQuality = quality.takeIf { it > 0 && it != Qualities.Unknown.value },
@@ -309,7 +321,7 @@ class CloudstreamCatalog(
             ),
             type = type,
             audioTracks = audioTracks.filterNot { it.url.isMissingCloudstreamUrl() }.map {
-                ContentExternalTrack(url = it.url, lang = "", headers = it.headers.orEmpty().withDefaultUserAgent())
+                ContentExternalTrack(url = toSite(it.url), lang = "", headers = it.headers.orEmpty().withUserAgent(this@CloudstreamCatalog.source))
             },
             videoInterceptor = resolveVideoInterceptor(),
         )
@@ -323,7 +335,7 @@ class CloudstreamCatalog(
         var detectedChallenge: Throwable? = null
         suspend fun loadLinksOnce(): Boolean {
             val result = gateway.loadLinks(
-                data = chapter.url,
+                data = toSite(chapter.url),
                 isCasting = false,
                 subtitleCallback = { subtitle ->
                     if (subtitle.url.isBlank() || !playbackCache.addSubtitle(cacheKey, subtitle.url, subtitle)) {
@@ -508,13 +520,16 @@ class CloudstreamCatalog(
             ExtractorLinkType.TORRENT,
             ExtractorLinkType.MAGNET,
         )
+        private val SITE_HEADERS = setOf("referer", "origin")
         private val playbackCache =
             CloudstreamLinkSessionCache<Triple<String, Long, String>, ExtractorLink, SubtitleFile>(PLAYBACK_CACHE_TTL_MILLIS)
     }
 }
 
 fun mapCloudstreamChapters(response: LoadResponse, source: CloudstreamSource): List<ContentChapter> {
-    val (singleLocator, singleLinkType) = when (response) {
+    val site = CloudstreamRequestScope.siteOverride(source)
+    fun saved(locator: String) = site?.toOriginal(locator) ?: locator
+    val (locator, singleLinkType) = when (response) {
         is MovieLoadResponse -> response.dataUrl to null
         is LiveStreamLoadResponse -> response.dataUrl to null
         is TorrentLoadResponse -> response.torrent?.takeIf { it.isNotBlank() }
@@ -523,6 +538,7 @@ fun mapCloudstreamChapters(response: LoadResponse, source: CloudstreamSource): L
             ?: (null to null)
         else -> null to null
     }
+    val singleLocator = locator?.let(::saved)
     if (singleLocator != null) {
         if (singleLocator.isBlank()) return emptyList()
         return listOf(
@@ -556,13 +572,13 @@ fun mapCloudstreamChapters(response: LoadResponse, source: CloudstreamSource): L
             val displaySeason = (response as? EpisodeResponse)?.seasonNames
                 ?.firstOrNull { it.season == episode.season }
                 ?.displaySeason
-            val identity = episode.episode?.let { "${episode.season}|$it" } ?: episode.data
+            val identity = episode.episode?.let { "${episode.season}|$it" } ?: saved(episode.data)
             ContentChapter(
                 id = cloudstreamStableId("${source.name}|episode|${dubStatus.name}|$identity"),
                 title = resolveCloudstreamEpisodeTitle(episode.name, episodeNumber),
                 number = episodeNumber.toFloat(),
                 volume = displaySeason ?: episode.season ?: 0,
-                url = episode.data,
+                url = saved(episode.data),
                 scanlator = null,
                 uploadDate = episode.date ?: 0L,
                 branch = dubStatus.takeUnless { it == DubStatus.None }?.name,
@@ -595,8 +611,11 @@ sealed interface CloudstreamPlaybackEvent {
     data class Subtitle(val track: ContentExternalTrack) : CloudstreamPlaybackEvent
 }
 
-private fun Map<String, String>.withDefaultUserAgent(): Map<String, String> = toMutableMap().apply {
-    if (keys.none { it.equals("User-Agent", ignoreCase = true) }) put("User-Agent", USER_AGENT)
+private fun Map<String, String>.withUserAgent(source: CloudstreamSource): Map<String, String> = toMutableMap().apply {
+    val name = keys.firstOrNull { it.equals("User-Agent", ignoreCase = true) } ?: "User-Agent"
+    // The library's constant counts as undeclared: plugins copy it into their links.
+    val declared = get(name)?.takeIf { it != USER_AGENT }
+    put(name, CloudstreamRequestScope.resolveUserAgent(declared, source) ?: USER_AGENT)
 }
 
 fun resolveCloudstreamEpisodeTitle(name: String?, episodeNumber: Int): String {

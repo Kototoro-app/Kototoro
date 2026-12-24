@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamRequestScope
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -55,7 +56,12 @@ class WebViewResolver(
 
 	override fun intercept(chain: Interceptor.Chain): Response {
 		val request = chain.request()
-		val resolved = runBlocking { resolveUsingWebView(request).first }
+		// An enqueued call's interceptors run outside the plugin's source scope; the call knows its source.
+		val source = CloudstreamRequestScope.sourceOf(chain.call()) ?: CloudstreamRequestScope.current()
+		val resolved = runBlocking {
+			if (source == null) resolveUsingWebView(request).first
+			else CloudstreamRequestScope.withSource(source) { resolveUsingWebView(request).first }
+		}
 		return chain.proceed(resolved ?: request)
 	}
 
@@ -83,6 +89,11 @@ class WebViewResolver(
 		request: Request,
 		requestCallBack: (Request) -> Boolean = { false },
 	): Pair<Request?, List<Request>> {
+		// The page must carry the User-Agent the source's requests do: Cloudflare ties its clearance to it.
+		val agent = userAgent?.let { CloudstreamRequestScope.resolveUserAgent(it, CloudstreamRequestScope.current()) }
+		val address = request.url.toString().let { url ->
+			CloudstreamRequestScope.current()?.let(CloudstreamRequestScope.siteOverride)?.toSite(url) ?: url
+		}
 		val main = Handler(Looper.getMainLooper())
 		val fixedRequest = AtomicReference<Request?>()
 		val extraRequests = CopyOnWriteArrayList<Request>()
@@ -107,7 +118,7 @@ class WebViewResolver(
 				webView.set(view)
 				view.settings.javaScriptEnabled = true
 				view.settings.domStorageEnabled = true
-				userAgent?.let { view.settings.userAgentString = it }
+				agent?.let { view.settings.userAgentString = it }
 				webViewUserAgent = view.settings.userAgentString
 				view.webViewClient = object : WebViewClient() {
 					override fun shouldInterceptRequest(
@@ -133,7 +144,7 @@ class WebViewResolver(
 						return null
 					}
 				}
-				view.loadUrl(request.url.toString(), request.headers.toMap())
+				view.loadUrl(address, request.headers.toMap())
 				started.complete(true)
 			} catch (error: Throwable) {
 				// No browser on this platform (or it failed to start): resolve nothing, as the JVM library does.

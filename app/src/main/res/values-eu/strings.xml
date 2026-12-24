@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">Konfigurazioa osatu da. Kototoro-k hautatutako hizkuntza eta formatuekin bat datozen iturriak aktibatuko ditu. Sorgailua berriro exekutatu dezakezu Ezarpenak &gt; Eduki-iturriak &gt; Konfigurazioa ataletik.</string>
     <string name="welcome_jar_install_success">Kototoro: %1$d analizatzaile-motor berriren eskuratzea eta muntatzea arrakastatsua izan da hodeiko saretik!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Hodeiko egiaztapena osatuta, tokiko analizatzaileak eguneratuta daude! (%1$d iturri kargatu dira guztira)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Analizatzaileen sare-kargatzeak huts egin du (%1$s), saiatu berriro edo joan ezarpenetara proxy-ispiluak aldatzeko</string>
     <string name="home_placeholder_title">Irakurketa-arbela</string>
     <string name="home_placeholder_subtitle">Ikusi zure azken irakurketak, eguneraketak, liburutegia, sinkronizazioa eta iturriak leku bakarrean.</string>
     <string name="home_hero_local_subtitle">Jarraitu utzi duzun lekutik, edo itzuli berriki ireki dituzunetara.</string>
@@ -1408,7 +1407,6 @@
     <string name="video_decoder_hardware_only">Hardwarea soilik</string>
     <string name="video_decoder_hardware_preferred">Hobetsi hardwarea (gomendatua)</string>
     <string name="video_decoder_software_preferred">Hobetsi softwarea</string>
-    <string name="video_renderer_mode">Bideo-errendatzailea</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1519,10 +1517,7 @@
     <string name="content_type_comics">Komikiak</string>
     <string name="content_type_other">Bestelakoak</string>
     <string name="content_type_video">Bideoa</string>
-    <string name="sources_catalog">Iturrien katalogoa</string>
     <string name="source_enabled">Iturria gaituta</string>
-    <string name="no_manga_sources_catalog_text">Ez dago iturri erabilgarririk atal honetan, edo agian denak gehituta daude.\nEgon adi</string>
-    <string name="no_manga_sources_found">Ez da edukiaren iturririk aurkitu zure kontsultarekin</string>
     <string name="catalog">Katalogoa</string>
     <string name="manual">Eskuzkoa</string>
     <string name="available_d">Erabilgarri: %1$d</string>
@@ -1571,7 +1566,6 @@
     <string name="reader_translation_ocr_engine_paddle">Tokiko modeloaren OCR-a</string>
     <string name="reader_translation_paddle_model_path">Tokiko OCR modeloaren direktorioa</string>
     <string name="reader_translation_paddle_model_path_summary">Erabili hau modelo-fitxategiak lehendik lokalean daudenean, adibidez /sdcard/... edo assets bide bat models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Erakutsi OCR modeloak soilik</string>
     <string name="reader_translation_paddle_ocr_only_summary">Iragazi zerrenda ofiziala OCR modeloetara soilik (gomendatua)</string>
     <string name="reader_translation_paddle_official_model_id">Aintzatetsi modelo ofizialen zerrenda</string>
     <string name="reader_translation_paddle_official_model_id_summary">Hautatu modelo-zerrenda ofizialetik deskarga-URLa eta bertsioa auto-betetzeko</string>
@@ -1593,7 +1587,6 @@
     <string name="reader_translation_paddle_cls_model_version">Orientazio-sailkatzailearen modeloaren bertsioa</string>
     <string name="reader_translation_paddle_cls_model_sha256">Orientazio-sailkatzailearen modeloaren SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Tokiko OCR-ak atzemate eta ezagutze modeloak behar ditu normalean, aukerako orientazio-sailkatzaile batekin. Eremu hauek beteta badaude, goiko pakete bakarraren URLa ordezkatuko dute.</string>
-    <string name="reader_translation_paddle_download_now">Deskargatu tokiko OCR modeloak orain</string>
     <string name="reader_translation_paddle_download_now_summary">Sakatu tokiko testua atzemateko eta ezagutzeko behar diren modelo-fitxategiak deskargatu eta prestatzeko</string>
     <string name="reader_translation_paddle_download_starting">Deskarga abiarazten…</string>
     <string name="reader_translation_paddle_download_progress_percent">Deskargatzen… %1$d%%</string>
@@ -1603,7 +1596,6 @@
     <string name="reader_translation_paddle_download_missing">Hautatu modeloa eta URLa/bertsioa lehenbizi</string>
     <string name="reader_translation_paddle_download_success">Tokiko OCR modeloak deskargatu dira</string>
     <string name="reader_translation_paddle_download_failed_toast">Tokiko OCR modeloaren deskargak huts egin du</string>
-    <string name="reader_translation_rec_download_now">Deskargatu ezagutze-modeloa orain</string>
     <string name="reader_translation_rec_download_now_summary">Sakatu hautatutako ezagutze-modelooa deskargatzeko lineaz kanpoko mangen itzulpenerako</string>
     <string name="reader_translation_rec_download_starting">Ezagutze-modeloaren deskarga abiarazten…</string>
     <string name="reader_translation_rec_download_progress_percent">Deskargatzen… %1$d%%</string>
@@ -1666,7 +1658,6 @@
     <string name="tts_settings_title">TTS ezarpenak</string>
     <string name="tts_settings_summary">Konfiguratu TTS motorrak, ahotsak eta inportatutako web-iturriak</string>
     <string name="tts_section_voice_subtitle">Ahotsa eta azpititulua (TTS)</string>
-    <string name="tts_enable">Gaitu TTS sistema</string>
     <string name="tts_engine_type">TTS motor mota</string>
     <string name="tts_speed">Ahoskera-abiadura</string>
     <string name="tts_pitch">Ahotsaren tonua</string>
@@ -1743,7 +1734,6 @@
     <string name="reader_translation_api_key">Itzulpenaren API gakoa</string>
     <string name="reader_translation_api_key_summary">Aukerakoa, Authorization eta X-API-Key goiburukoak onartzen ditu</string>
     <string name="reader_translation_api_provider_preset">LLM hornitzaile-aurrezarpena</string>
-    <string name="reader_translation_api_provider_preset_summary">Bete automatikoki amaierako puntua eta eredu lehenetsia OpenAIrekin bateragarriak diren hornitzaile arruntentzat</string>
     <string name="reader_translation_api_provider_custom">Pertsonalizatua (eskuz)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1755,14 +1745,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Muturreko API ezarpenak</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfiguratu amaierako puntua, gakoa, modeloa eta aldiberekotasuna OCR multimodalerako + itzulpena</string>
-    <string name="reader_translation_e2e_api_intro_title">Muturreko APIa</string>
-    <string name="reader_translation_e2e_api_intro_summary">OCR ulermena eta itzulpena eskaera multimodal bakar batean exekutatzen ditu. Tokiko OCR modeloak eta bi faseko itzulpen-katea saihestu egiten dira.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">APIaren aldiberekotasun-itzulpena</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Zenbat orrialde itzul daitezkeen aldiberean. Handitu kontu handiz mugak ez gainditzeko.</string>
     <string name="reader_translation_api_model">Lineako itzulpen-modeloa</string>
     <string name="reader_translation_api_model_summary">OpenAIrekin bateragarriak diren txat/osapenetarako modelo-izena, adib. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Goiburu pertsonalizatuak (JSON)</string>
@@ -1902,7 +1885,6 @@
     <string name="config_reset_confirm">Berrezarri ezarpenak balio lehenetsietara? Ekintza hau ezin da deuseztatu.</string>
     <string name="use_two_pages_landscape">Erabili bi orrialdeko diseinua horizontalki (beta)</string>
     <string name="auto_double_foldable">Bi orrialde automatikoa tolesgarrietan</string>
-    <string name="two_page_scroll_sensitivity">Bi orrialdeko korritze-sentsibilitatea</string>
     <string name="default_webtoon_zoom_out">Webtoon-en zoom-out lehenetsia</string>
     <string name="webtoon_volume_key_scroll_distance">Bolumen-tekle bidezko korritze-distantzia</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Webtoon moduan bolumen-tekla bakoitzak korritzen duen pantaila-zatiaren ehunekoa</string>
@@ -2212,12 +2194,7 @@
     <string name="backup_tg_check">APIak funtzionatzen du?</string>
     <string name="backup_tg_echo">Probako mezua</string>
     <string name="backup_tg_id_not_set">Txataren IDa ez da ezarri</string>
-    <string name="telegram_chat_id">Telegram txataren IDa</string>
-    <string name="open_telegram_bot">Ireki Telegram bot-a</string>
-    <string name="send_backups_telegram">Bidali babeskopiak Telegramen</string>
     <string name="test_connection">Probatu konexioa</string>
-    <string name="telegram_chat_id_summary">Idatzi babeskopiak bidali behar diren txataren IDa</string>
-    <string name="open_telegram_bot_summary">Sakatu Kototoro Backup Bot-ekin txata irekitzeko</string>
     <string name="clear_database">Garbitu datu-basea</string>
     <string name="clear_database_summary">Ezabatu erabiltzen ez den mangari buruzko informazioa</string>
     <string name="enable_all_sources">Gaitu eduki-iturri guztiak</string>
@@ -2338,7 +2315,6 @@
     <string name="manga_restricted_description">Manga hau ez dago irakurgai iturri honetan. Saiatu beste iturri batzuetan bilatzen edo nabigatzaile batean irekitzen argibide gehiago lortzeko</string>
     <string name="no_chapters_in_manga">Manga honek ez du kapitulurik</string>
     <string name="chapters_load_failed">Ezin izan dira kapituluak kargatu</string>
-    <string name="telegram_integration">Telegram integrazioa</string>
     <string name="webdav_integration">WebDAV babeskopia</string>
     <string name="sync_webdav_enable">Gaitu WebDAV babeskopia</string>
     <string name="sync_webdav_enable_summary">Igo eta leheneratu babeskopia-pakete osoak eskuz edo eguneroko babeskopia-atazarekin.</string>
@@ -2375,7 +2351,6 @@
     <string name="sync_freq_12h">12 orduro</string>
     <string name="sync_freq_daily">Egunero</string>
     <string name="sync_freq_weekly">Astero</string>
-    <string name="send_backups_webdav">Igo babeskopiak WebDAV-era</string>
     <string name="webdav_server_url">WebDAV zerbitzariaren URLa</string>
     <string name="webdav_username">WebDAV erabiltzaile-izena</string>
     <string name="webdav_password">WebDAV pasahitza</string>
@@ -2613,9 +2588,7 @@
     <string name="native_sources">Jatorrizko Iturriak</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon Luzapenak</string>
     <string name="mihon_extensions_summary">Kudeatu Mihon luzapen iturriak</string>
-    <string name="aniyomi_extensions">Aniyomi Luzapenak</string>
     <string name="aniyomi_extensions_summary">Kudeatu Aniyomi luzapen iturriak</string>
     <string name="extensions">APK luzapena</string>
     <string name="extension_management">Luzapenen kudeaketa</string>
@@ -2653,7 +2626,6 @@
     <string name="update_all_packages">Eguneratu denak</string>
     <string name="cancel_update_all_packages">Utzi denak eguneratzea</string>
     <string name="import_local_jar">Inportatu tokiko JAR</string>
-    <string name="local_apk_hot_reload">Tokiko APK-aren birkarga azkarra</string>
     <string name="extension_install_mode_system">Instalazio-modua: sistema</string>
     <string name="extension_install_mode_local_apk">Instalazio-modua: tokiko APK</string>
     <string name="sideload_extension">Alboko karga</string>
@@ -2858,7 +2830,6 @@
     <string name="welcome_plugins_disclaimer">Luzapenen biltegi hauek lineako komunitate independenteek mantentzen dituzte. Kototoro-ren garatzaileek ez dute inolako loturarik, kontrolik edo kidetasunik hirugarrenen biltegi horiekin. Onartzen dut iturri hauek nire ardurapean konfiguratzen ari naizela.</string>
     <string name="welcome_plugins_start_btn">Konfiguratu biltegiak</string>
     <string name="welcome_plugins_configured">%1$d iturri/biltegi mota berri konfiguratu dira: %2$s. Paketeak ez dira oraindik deskargatu; instalatu bat datozenak hurrengo urratsean.</string>
-    <string name="welcome_plugins_configured_none">Ezin izan da iturri edo biltegirik konfiguratu. Egiaztatu sarea edo aukeratu beste biltegi batzuk eta saiatu berriro.</string>
     <string name="welcome_repos_configured_title">Konfiguratutako biltegiak</string>
     <string name="welcome_repos_configured_message">%1$d biltegi mota konfiguratu dira: %2$s.\n\nOndoren, aukeratu zein iturri mota instalatu nahi dituzun sortaka: JAR / APK / Cloudstream paketeak deskargatu eta instalatu egiten dira, eta Legado / TVBox / LNReader iturriak automatikoki inportatzen dira.\n\nInstalazioa saltatu eta geroago dena egin dezakezu Luzapenen kudeaketan.</string>
     <string name="welcome_repos_configured_next">Hurrengoa</string>
@@ -2921,8 +2892,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d hautatuta</string>
     <string name="welcome_mirror_summary">GitHub biltegira eta deskarga-estekei aplikatuta.</string>
     <string name="welcome_status_reading_repos">Biltegiak konfiguratzen…</string>
-    <string name="welcome_repo_fetch_failed">Huts egin du</string>
-    <string name="welcome_config_cancelled">Biltegiaren konfigurazioa bertan behera utzi da</string>
     <string name="welcome_languages_summary_more">%1$s eta beste %2$d</string>
     <string name="welcome_languages_edit">Aukeratu hizkuntzak</string>
     <string name="welcome_languages_dialog_title">Hautatu hizkuntzak</string>
@@ -3050,7 +3019,6 @@
     <string name="reader_translation_ocr_detector_models_title">Testua Detektatzeko Ereduak</string>
     <string name="reader_translation_ocr_recognizer_models_title">Testua Aintzatetsi Ereduak</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Testua aintzatetsi eredua</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR fluxu-estrategia</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Testua lehenengo</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Bozkarioen detektorea lehenengo</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibridoa</string>
@@ -3857,7 +3825,6 @@
     <string name="appearance_group_list_interaction">Zerrend. elk. eta mugim.</string>
     <string name="appearance_group_list_information">Zerrendaren inf.</string>
     <string name="reader_settings_group_reading_mode">Irakur-modua</string>
-    <string name="periodical_backup_group_schedule">Babeskaien eguteg.</string>
     <string name="appearance_badges_group_summary">Konfiguratu txartelen bazter bakoitzean agertzen den informazioa</string>
     <string name="appearance_group_content_display">Edukia bistaratu</string>
     <string name="appearance_lists_summary">Zerrend. diseinua, elk., adierazleak eta txapak</string>
@@ -4336,7 +4303,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">Itzuli globoa berriro</string>
     <string name="remote_translation_consent_confirm">Jarraitu eta bidali</string>
-    <string name="remote_translation_consent_data_e2e_image">Orri osoaren irudia eta seriearen glosario-terminoak</string>
     <string name="remote_translation_consent_data_label">Bidaltzen diren datuak</string>
     <string name="remote_translation_consent_data_novel_text">Kapituluaren testu-paragrafoak eta seriearen glosario-terminoak</string>
     <string name="remote_translation_consent_data_ocr_text">OCR bidez ezagututako testua eta seriearen glosario-terminoak</string>

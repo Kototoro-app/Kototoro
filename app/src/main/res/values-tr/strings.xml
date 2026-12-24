@@ -483,7 +483,6 @@
     <string name="backups_output_directory">Yedekleme konumu</string>
     <string name="speed_value">x%.1f</string>
     <string name="last_successful_backup">Son başarılı yedekleme: %s</string>
-    <string name="sources_catalog">Kaynak kataloğu</string>
     <string name="content_type_manga">Manga</string>
     <string name="content_type_hentai">Hentai</string>
     <string name="catalog">Katalog</string>
@@ -491,14 +490,11 @@
     <string name="manage_sources">Kaynakları yönet</string>
     <string name="reader_optimize_summary">Daha az bellek kullanımı için ekran dışı sayfaların çözünürlüğünü düşür</string>
     <string name="source_enabled">Kaynak etkin</string>
-    <string name="no_manga_sources_catalog_text">Bu bölümde kullanılabilir kaynak yok ya da hepsi zaten eklenmiş olabilir.
-\nTakipte kalın</string>
     <string name="state_paused">Durduruldu</string>
     <string name="content_type_other">Diğer</string>
     <string name="error_multiple_states_not_supported">Birden çok durumla filtreleme bu kaynakta desteklenmiyor</string>
     <string name="source_summary_pattern">%1$s,%2$s</string>
     <string name="content_type_comics">Karikatür</string>
-    <string name="no_manga_sources_found">Sorgunuza göre mevcut manga kaynağı bulunamadı</string>
     <string name="error_multiple_genres_not_supported">Birden çok türle filtreleme bu kaynakta desteklenmiyor</string>
     <string name="lock_screen_rotation">Döndürmeyi kilitle</string>
     <string name="error_search_not_supported">Arama bu manga kaynağında desteklenmiyor</string>
@@ -760,16 +756,11 @@
     <string name="incognito">Gizli Mod</string>
     <string name="error_connection_reset">Bağlantı sıfırlandı</string>
     <string name="backup_tg_echo">Mesaj testi</string>
-    <string name="telegram_chat_id">Telegram Sohbet Kimliği</string>
-    <string name="open_telegram_bot">Telegram botunu aç</string>
     <string name="clear_database">Veritabanı sil</string>
     <string name="clear_database_summary">Kullanılmayan mangalar hakkındaki bilgileri sil</string>
     <string name="backup_tg_check">API\'yi kontrol et</string>
     <string name="backup_tg_id_not_set">Chat ID yok</string>
-    <string name="send_backups_telegram">Telegram\'a yedekle</string>
     <string name="test_connection">Bağlantıyı sına</string>
-    <string name="telegram_chat_id_summary">Yedeklerin gönderileceği sohbet ID\'sini girin</string>
-    <string name="open_telegram_bot_summary">Kototoro Backup Bot ile sohbet aç</string>
     <string name="enable_all_sources">Tüm kaynakları aç</string>
     <string name="enable_all_sources_summary">Tüm içerik kaynakları kalıcı olarak açılacak</string>
     <string name="all_sources_enabled">Tüm kaynaklar açık</string>
@@ -858,7 +849,6 @@
     <string name="manga_restricted_description">Bu manga, okumak için bu kaynakta mevcut değil. Başka kaynaklarda aramayı ya da daha fazla bilgi için tarayıcıda açmayı deneyin</string>
     <string name="no_chapters_in_manga">Bu manga bölüm içermiyor</string>
     <string name="chapters_load_failed">Bölüm listesi yüklenemedi</string>
-    <string name="telegram_integration">Telegram sync</string>
     <string name="test_parser">Test source</string>
     <string name="pull_to_prev_chapter">Önceki bölümü açmak için bırakın</string>
     <string name="pull_to_next_chapter">Sonraki bölüm için bırak</string>
@@ -866,7 +856,6 @@
     <string name="pull_bottom_no_next">Sonraki bölüm yok</string>
     <string name="enable_pull_gesture_title">Çekme hareketini aç</string>
     <string name="enable_pull_gesture_summary">Webtoon\'da bölüm için çekme hareketi kullan</string>
-    <string name="two_page_scroll_sensitivity">Çift Sayfa Hassasiyeti</string>
     <string name="saved_filters">Kaydedilenler</string>
     <string name="enter_name">Ad girin</string>
     <string name="reader_chapter_toast">Bölüm açılır penceresi</string>
@@ -1431,7 +1420,6 @@
     <string name="reverse_landscape">Ters yatay</string>
     <string name="reverse_portrait">Ters dikey</string>
     <string name="video_decoder_hardware_preferred">Donanım tercih et (önerilen)</string>
-    <string name="video_renderer_mode">Video işleyici</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
     <string name="video_renderer_mediacodec_embed">MediaCodec Gömülü</string>
@@ -1513,7 +1501,6 @@
     <string name="reader_translation_paddle_download_done">İndirildi: %1$s</string>
     <string name="reader_translation_paddle_download_missing">Lütfen önce model ve URL/sürüm seçin</string>
     <string name="reader_translation_paddle_download_failed_toast">Yerel OCR modeli indirilemedi</string>
-    <string name="reader_translation_rec_download_now">Tanıma modelini şimdi indir</string>
     <string name="reader_translation_rec_download_progress_percent">İndiriliyor… %1$d%%</string>
     <string name="reader_translation_rec_download_progress_bytes">İndiriliyor… %1$d KB</string>
     <string name="reader_translation_rec_download_done">İndirildi: %1$s</string>
@@ -1601,12 +1588,6 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Uçtan Uca API Ayarları</string>
-    <string name="reader_translation_e2e_api_intro_title">Uçtan Uca API</string>
-    <string name="reader_translation_e2e_api_intro_summary">OCR anlama ve çeviriyi tek bir çok modlu istekte çalıştırır. Yerel OCR modelleri ve iki aşamalı çeviri boru hattı atlanır.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API paralel çeviri eşzamanlılığı</string>
     <string name="reader_translation_api_model">Çevrimiçi çeviri modeli</string>
     <string name="reader_translation_api_model_summary">OpenAI uyumlu sohbet/tamamlama için model adı, örn. gpt-4o-mini</string>
     <string name="reader_translation_api_models_fetch">Bağlantıyı test et ve model seç</string>
@@ -1845,8 +1826,6 @@
     <string name="search_only_badge">S</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon Uzantıları</string>
-    <string name="aniyomi_extensions">Aniyomi Uzantıları</string>
     <string name="extensions">APK uzantısı</string>
     <string name="extensions_summary_pattern">Mihon %1$d · Aniyomi %2$d · IReader %3$d</string>
     <string name="filter_extensions_by_language">Uzantıları dile göre filtrele</string>
@@ -1988,7 +1967,6 @@
     <string name="welcome_plugins_disclaimer">Bu eklenti depoları bağımsız çevrimiçi topluluklar tarafından sürdürülmektedir. Kototoro geliştiricilerinin bu üçüncü taraf depolarla hiçbir bağı, kontrolü veya ilişkisi yoktur. Bu kaynakları kendi sorumluluğumda yapılandırdığımı kabul ediyorum.</string>
     <string name="welcome_plugins_start_btn">Depoları yapılandır</string>
     <string name="welcome_plugins_configured">%1$d yeni kaynak/depo türü yapılandırıldı: %2$s. Paketler henüz indirilmedi — sonraki adımda eşleşenleri yükleyin.</string>
-    <string name="welcome_plugins_configured_none">Hiçbir kaynak veya depo yapılandırılamadı. Ağınızı kontrol edin veya farklı depolar seçip tekrar deneyin.</string>
     <string name="welcome_repos_configured_title">Depolar yapılandırıldı</string>
     <string name="welcome_repos_configured_next">İleri</string>
     <string name="welcome_install_mode_title">APK yükleme modu</string>
@@ -2026,7 +2004,6 @@
     <string name="welcome_action_cancel_install">Kurulumu iptal et</string>
     <string name="welcome_repos_selected_count">%1$d / %2$d seçildi</string>
     <string name="welcome_status_reading_repos">Depolar yapılandırılıyor…</string>
-    <string name="welcome_config_cancelled">Depo yapılandırması iptal edildi</string>
     <string name="welcome_languages_edit">Dilleri seç</string>
     <string name="welcome_languages_dialog_title">Dilleri seç</string>
     <string name="welcome_languages_search_hint">Dillerde ara</string>
@@ -2810,7 +2787,6 @@
     <string name="welcome_ecosystem_manga">Manga: JAR, Mihon, IReader, LNReader</string>
     <string name="welcome_plugin_acknowledge">Bu üçüncü taraf depoların riskini kabul ediyorum.</string>
     <string name="welcome_preferences_summary">Dil ve içerik seçin. Sonradan değiştirebilirsiniz.</string>
-    <string name="welcome_jar_install_failed">Kototoro: Ağ yüklemesi başarısız (%1$s), tekrar deneyin veya proxy değiştirin</string>
     <string name="home_placeholder_subtitle">Okuduklarınızı, güncellemeleri ve kütüphaneyi tek yerde görün.</string>
     <string name="home_sync_status_auto">WebDAV Oto Senk</string>
     <string name="home_sync_status_ready">WebDAV Hazır</string>
@@ -3048,7 +3024,6 @@
     <string name="reader_translation_section_bubble">Baloncuk algılama ve kaplama</string>
     <string name="reader_translation_api_endpoint_summary">LibreTranslate uyumlu uç nokta, ör. https://example.com/translate</string>
     <string name="reader_translation_api_provider_preset">LLM şablonu</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Kaç sayfanın paralel çevrilebileceği. İstek sınırlarını aşmamak için dikkatli artırın.</string>
     <string name="reader_translation_api_custom_headers">Özel Başlıklar (JSON)</string>
     <string name="reader_translation_toggle_show_original">Orijinali göster</string>
     <string name="reader_translation_languages_swapped">Diller değişti: %1$s → %2$s</string>
@@ -3094,7 +3069,6 @@
     <string name="sync_delete_remote_data_confirm">Mevcut uzak Google Drive anlık görüntüsü silinsin mi? Yerel veriler ve eski anlık görüntüler değişmeden kalacaktır.</string>
     <string name="sync_import_legacy_remote_data">Import old GDrive sync</string>
     <string name="sync_import_legacy_remote_data_confirm">Yalnızca eski senkronizasyon anlık görüntüsünün eski bir uygulama sürümü tarafından kirletilmediğinden eminseniz devam edin.</string>
-    <string name="send_backups_webdav">Upload to WebDAV</string>
     <string name="webdav_auto_restore_summary">Her günün ilk uygulama başlangıcında, en son WebDAV yedeğini birleştirir ve ardından WebDAV\'a geri yükler.</string>
     <string name="webdav_auto_sync_summary">Tarifeli olmayan ağlarda, günde en fazla bir kez WebDAV\'a yedek paketi yükler.</string>
     <string name="webdav_sync_attention_title">Sync warning</string>
@@ -3234,7 +3208,6 @@
     <string name="welcome_done_summary_text">Başarılı %1$d · Başarısız %2$d · İptal %3$d. Eşleşen kaynaklar etkinleştirildi.</string>
     <string name="welcome_done_json_note">JSON tabanlı türler otomatik olarak içe aktarılır; başka depolar eklediyseniz eklenti yönetiminden içe aktarın.</string>
     <string name="welcome_done_body_finished">Kototoro kurulum sırasında hiçbir kaynak eklemedi. İstediğiniz zaman depolardan ekleyebilirsiniz.</string>
-    <string name="welcome_repo_fetch_failed">Alınamadı</string>
     <string name="welcome_languages_summary_more">%1$s ve %2$d diğer</string>
     <string name="welcome_status_analyzing">Mevcut diller ve içerik türleri analiz ediliyor…</string>
     <string name="welcome_status_building_plan">Kurulum planı kuruluyor…</string>
@@ -3604,7 +3577,6 @@
     <string name="reader_translation_debug_logs">Çeviri hata ayıklama</string>
     <string name="reader_translation_paddle_model_url">Yerel OCR paket URL\'si</string>
     <string name="reader_translation_paddle_det_model_url">Algılama model URL</string>
-    <string name="reader_translation_paddle_download_now">OCR modellerini şimdi indir</string>
     <string name="reader_translation_ocr_model_det_title">Metin Algılama Modeli</string>
     <string name="reader_translation_onnx_bubble_detector_models_title">Konuşma Balonu Modeli</string>
     <string name="reader_translation_onnx_super_resolution_models_title">Süper Çözünürlük Model</string>
@@ -3615,7 +3587,6 @@
     <string name="reader_translation_ocr_mode_basic_summary">Cihaz içi ML Kit tanımayı kurulumsuz kullanır</string>
     <string name="reader_translation_ocr_pack_title">Gelişmiş OCR indirilsin?</string>
     <string name="tts_settings_summary">TTS motorlarını, sesleri ve web kaynaklarını ayarla</string>
-    <string name="tts_enable">TTS sistemini aç</string>
     <string name="tts_test_failed">Test hata: %1$s</string>
     <string name="tts_test_phrase">Seçilen sesin doğru çalıştığını doğrulamak için kısa bir test cümlesi.</string>
     <string name="tts_legado_import_url">URL\'den aktar</string>
@@ -3632,7 +3603,6 @@
     <string name="ai_video_enhancement_summary_format">Mevcut mod: %1$s\nShader: %2$s</string>
     <string name="reader_translation_open_api_settings_summary">Uç nokta, API anahtarı ve çeviri modelini yapılandırın</string>
     <string name="reader_translation_api_key_summary">İsteğe bağlı, Authorization ve X-API-Key destekler</string>
-    <string name="reader_translation_api_provider_preset_summary">OpenAI uyumlu sağlayıcılar için varsayılanları doldur</string>
     <string name="reader_translation_e2e_api_settings_summary">Çok modlu OCR + çeviri için uç nokta ve model ayarla</string>
     <string name="reader_translation_api_custom_headers_summary">JSON formatında özel HTTP üst bilgileri ekle</string>
     <string name="reader_translation_api_models_fetch_summary">Anahtarı test edin ve listeden bir model seçin</string>
@@ -3772,7 +3742,6 @@
     <string name="paste_content">Yapıştır</string>
     <string name="cancel_update_all_packages">İptal et</string>
     <string name="import_local_jar">JAR içe aktar</string>
-    <string name="local_apk_hot_reload">APK sıcak yenileme</string>
     <string name="update_sideload_extension">Yüklemeyi günc.</string>
     <string name="unified_sources_imported_plugin">İçe aktarılan: %1$s</string>
     <string name="unified_sources_lnreader_repo_browser_managed">LNReader depoları eklenti tarayıcısında kullanılır</string>
@@ -3828,7 +3797,6 @@
     <string name="panorama_animation_off">Kapalı</string>
     <string name="pref_panorama_animation_summary">Animasyonlu kapak arkaları için hafif hareket</string>
     <string name="reader_translation_ocr_detector_models_title">Metin Algılama Modeli</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR akış stratejisi</string>
     <string name="reader_translation_pipeline_mode">İş akışı modu</string>
     <string name="reader_translation_bubble_detector_enabled">OCR sonrasında balon algılayıcı kullan</string>
     <string name="reader_translation_bubble_grouping_tuning_summary">Çeviri öncesi yakın OCR bloklarının birleşmesini ayarlar</string>
@@ -3920,7 +3888,6 @@
     <string name="pref_tablet_list_preview_card">Dokunarak önizle</string>
     <string name="preview_details_unavailable">Detaylar geçici olarak yok.</string>
     <string name="reader_settings_group_zoom_scroll">Yakınlaştır/kaydır</string>
-    <string name="periodical_backup_group_schedule">Yedek sıklığı</string>
     <string name="appearance_badges_group_summary">Liste kartı köşelerindeki bilgileri ayarla</string>
     <string name="pref_glass_presets_imported">%1$d ön ayar aktarıldı</string>
     <string name="pref_glass_delete_preset_message">Sil: %1$s?</string>
@@ -4010,7 +3977,6 @@
     <string name="adult_content_filtering">Yetişkin içerik filtresi</string>
     <string name="reader_scene_renderer_paged">Sayfalı sahne işleyici</string>
     <string name="reader_translation_enabled">Sayfaları çevir</string>
-    <string name="reader_translation_paddle_ocr_only">Yalnızca OCR modelleri</string>
     <string name="reader_translation_ocr_model_det_autodetect">Otomatik Bul</string>
     <string name="reader_translation_mode_api_only">Yalnız API</string>
     <string name="tts_legado_voice_unavailable">Önce bir Legado yapılandırması yükle</string>
@@ -4226,7 +4192,6 @@
     <string name="remote_translation_consent_data_label">Gönderilen veriler</string>
     <string name="remote_translation_consent_data_ocr_text">Tanınan OCR metni ve seriye özel sözlük terimleri</string>
     <string name="remote_translation_consent_data_novel_text">Bölüm metni paragrafları ve seriye özel sözlük terimleri</string>
-    <string name="remote_translation_consent_data_e2e_image">Tam sayfa görseli ve seriye özel sözlük terimleri</string>
     <string name="remote_translation_consent_remember_note">Seçiminiz bu sağlayıcı ve sunucu için hatırlanır. Farklı bir sağlayıcıya veya sunucuya geçerseniz tekrar sorulur.</string>
     <string name="remote_translation_consent_confirm">Devam et ve gönder</string>
     <string name="reader_options_scope_note">Değişiklikler hemen uygulanır. Okuma modu ve bölüm sırası her eser için hatırlanır; diğer seçenekler varsayılanınız olarak kaydedilir ve renk filtresi bu eser için de kaydedilebilir.</string>

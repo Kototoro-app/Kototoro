@@ -226,12 +226,8 @@ class SettingsSearchHelper @Inject constructor(
         val playbackBreadcrumbs = listOf(context.getString(R.string.playback_settings))
         val playbackKeys = listOf(
             "video_decoder_mode" to R.string.video_decoder_mode,
-            "video_renderer_mode" to R.string.video_renderer_mode,
-            "video_background" to R.string.video_background,
             "playback_ai_video_settings_entry" to R.string.ai_settings,
-            "video_controls_alpha" to R.string.video_controls_alpha,
             "video_glass_controls" to R.string.video_glass_controls,
-            "video_gradient_alpha" to R.string.video_gradient_alpha,
             "video_watched_threshold" to R.string.video_watched_threshold,
         )
         playbackKeys.forEach { (key, titleRes) ->
@@ -299,7 +295,6 @@ class SettingsSearchHelper @Inject constructor(
         }
         val ttsBreadcrumbs = listOf(context.getString(R.string.ai_settings), context.getString(R.string.tts_settings_title))
         val ttsKeys = listOf(
-            "tts_enabled" to R.string.tts_enable,
             "tts_engine_type" to R.string.tts_engine_type,
             "tts_test" to R.string.tts_test,
             "tts_system_voice" to R.string.tts_system_voice,
@@ -401,7 +396,6 @@ class SettingsSearchHelper @Inject constructor(
             AppSettings.KEY_READER_HIDE_MENU_BLUR to R.string.reader_hide_menu_blur,
             "reader_floating_controls_pinned" to R.string.reader_floating_controls_pinned,
             "reader_background" to R.string.background,
-            "pages_numbers" to R.string.show_pages_numbers,
             "pages_save_manga_title_length" to R.string.page_save_manga_title_length,
             "pages_preload" to R.string.preload_pages,
             "reader_threads" to R.string.reader_threads,

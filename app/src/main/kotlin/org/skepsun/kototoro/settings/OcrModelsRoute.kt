@@ -18,6 +18,7 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModel
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
+import org.skepsun.kototoro.reader.translate.domain.BaberuOcrReaderTextRecognizer
 import org.skepsun.kototoro.reader.translate.domain.DefaultDbNetTextDetector
 import org.skepsun.kototoro.reader.translate.domain.ComicTextDetectorOnnx
 import org.skepsun.kototoro.settings.compose.OcrModelItemUiState
@@ -34,7 +35,6 @@ import androidx.core.content.edit
 
 internal val READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS = linkedSetOf(
     "mangaocr_2025_onnx",
-    "baberu_ocr_int4",
     "charspot_base_q8_fast",
     "manga_48px_ctc_onnx",
     "ppocrv6_medium_rec_onnx",
@@ -111,7 +111,9 @@ fun OcrModelsRoute(
             buildSection(
                 title = context.getString(R.string.reader_translation_ocr_recognizer_models_title),
                 category = OnnxModelCategory.OCR_RECOGNIZER,
-                visibleModelIds = READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS,
+                // Baberu cannot be selected, so it is only listed where its files still need deleting.
+                visibleModelIds = READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS +
+                    listOf(BaberuOcrReaderTextRecognizer.MODEL_ID).filter(onnxModelManager::isModelDownloaded),
             ),
             buildSection(
                 title = context.getString(R.string.reader_translation_onnx_super_resolution_models_title),

@@ -457,7 +457,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings → Content sources → Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: Successfully fetched and mounted %1$d latest parser engines from cloud network!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Cloud verification complete, local parsers are up to date! (Loaded %1$d sources in total)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Parser network loading failed (%1$s), please try again or go to settings to switch proxy mirrors</string>
     <string name="home_placeholder_title">Reading dashboard</string>
     <string name="home_placeholder_subtitle">See your recent reading, updates, library, sync, and sources in one place.</string>
     <string name="home_hero_local_subtitle">Pick up where you left off, or jump back into what you opened recently.</string>
@@ -1374,7 +1373,6 @@
     <string name="video_decoder_hardware_only">Hardware only</string>
     <string name="video_decoder_hardware_preferred">Prefer hardware (recommended)</string>
     <string name="video_decoder_software_preferred">Prefer software</string>
-    <string name="video_renderer_mode">Video renderer</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1485,10 +1483,7 @@
     <string name="content_type_comics">Comics</string>
     <string name="content_type_other">Other</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Sources catalogue</string>
     <string name="source_enabled">Source enabled</string>
-    <string name="no_manga_sources_catalog_text">There are no sources available in this section, or all of it might have been already added.\nStay tuned</string>
-    <string name="no_manga_sources_found">No available content sources found by your query</string>
     <string name="catalog">Catalogue</string>
     <string name="manual">Manual</string>
     <string name="available_d">Available: %1$d</string>
@@ -1537,7 +1532,6 @@
     <string name="reader_translation_ocr_engine_paddle">Local model OCR</string>
     <string name="reader_translation_paddle_model_path">Local OCR model directory</string>
     <string name="reader_translation_paddle_model_path_summary">Use this when model files already exist locally, for example /sdcard/... or an assets path like models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Only show OCR models</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filter official list to OCR-focused models only (recommended)</string>
     <string name="reader_translation_paddle_official_model_id">Official recognition model list</string>
     <string name="reader_translation_paddle_official_model_id_summary">Pick from the official model list to auto-fill the download URL and version</string>
@@ -1559,7 +1553,6 @@
     <string name="reader_translation_paddle_cls_model_version">Orientation classifier model version</string>
     <string name="reader_translation_paddle_cls_model_sha256">Orientation classifier model SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Local OCR usually needs detection and recognition models, with an optional orientation classifier. If these fields are filled, they override the single package URL above.</string>
-    <string name="reader_translation_paddle_download_now">Download local OCR models now</string>
     <string name="reader_translation_paddle_download_now_summary">Tap to download and prepare the model files needed for local text detection and recognition</string>
     <string name="reader_translation_paddle_download_starting">Starting download…</string>
     <string name="reader_translation_paddle_download_progress_percent">Downloading… %1$d%%</string>
@@ -1569,7 +1562,6 @@
     <string name="reader_translation_paddle_download_missing">Please select model and URL/version first</string>
     <string name="reader_translation_paddle_download_success">Local OCR models downloaded</string>
     <string name="reader_translation_paddle_download_failed_toast">Local OCR model download failed</string>
-    <string name="reader_translation_rec_download_now">Download recognition model now</string>
     <string name="reader_translation_rec_download_now_summary">Tap to download the selected recognition model for offline manga translation</string>
     <string name="reader_translation_rec_download_starting">Starting recognition model download…</string>
     <string name="reader_translation_rec_download_progress_percent">Downloading… %1$d%%</string>
@@ -1633,7 +1625,6 @@
     <string name="tts_settings_title">TTS Settings</string>
     <string name="tts_settings_summary">Configure TTS engines, voices, and imported web sources</string>
     <string name="tts_section_voice_subtitle">Voice &amp; subtitle (TTS)</string>
-    <string name="tts_enable">Enable TTS system</string>
     <string name="tts_engine_type">TTS engine type</string>
     <string name="tts_speed">Speech speed</string>
     <string name="tts_pitch">Speech pitch</string>
@@ -1710,7 +1701,6 @@
     <string name="reader_translation_api_key">Translation API key</string>
     <string name="reader_translation_api_key_summary">Optional, supports Authorisation and X-API-Key headers</string>
     <string name="reader_translation_api_provider_preset">LLM provider preset</string>
-    <string name="reader_translation_api_provider_preset_summary">Auto-fill endpoint and default model for common OpenAI-compatible providers</string>
     <string name="reader_translation_api_provider_custom">Custom (manual)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1722,14 +1712,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">End-to-End API Settings</string>
     <string name="reader_translation_e2e_api_settings_summary">Configure endpoint, key, model, and concurrency for multimodal OCR + translation</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Runs OCR understanding and translation in a single multimodal request. Local OCR models and the two-stage translation pipeline are bypassed.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API parallel translation concurrency</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">How many pages can be translated in parallel. Increase carefully to avoid rate limits.</string>
     <string name="reader_translation_api_model">Online translation model</string>
     <string name="reader_translation_api_model_summary">Model name for OpenAI-compatible chat/completions, e.g. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Custom Headers (JSON)</string>
@@ -1869,7 +1852,6 @@
     <string name="config_reset_confirm">Reset settings to default values? This action cannot be undone.</string>
     <string name="use_two_pages_landscape">Use two-page layout in landscape orientation (beta)</string>
     <string name="auto_double_foldable">Auto two-page on foldable</string>
-    <string name="two_page_scroll_sensitivity">Two-page scroll sensitivity</string>
     <string name="default_webtoon_zoom_out">Default webtoon zoom out</string>
     <string name="webtoon_volume_key_scroll_distance">Volume key scroll distance</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Percentage of the viewport scrolled by each volume key press in webtoon mode</string>
@@ -2167,12 +2149,7 @@
     <string name="backup_tg_check">Check if API works</string>
     <string name="backup_tg_echo">Test message</string>
     <string name="backup_tg_id_not_set">Chat ID is not set</string>
-    <string name="telegram_chat_id">Telegram chat ID</string>
-    <string name="open_telegram_bot">Open the Telegram bot</string>
-    <string name="send_backups_telegram">Send backups in Telegram</string>
     <string name="test_connection">Test connection</string>
-    <string name="telegram_chat_id_summary">Enter the chat ID where backups should be sent</string>
-    <string name="open_telegram_bot_summary">Press to open chat with Kototoro Backup Bot</string>
     <string name="clear_database">Clear database</string>
     <string name="clear_database_summary">Delete information about manga that is not used</string>
     <string name="enable_all_sources">Enable all content sources</string>
@@ -2293,7 +2270,6 @@
     <string name="manga_restricted_description">This manga is not available to read in this source. Try searching for it in other sources or opening it in a browser for more information</string>
     <string name="no_chapters_in_manga">This manga does not contain any chapters</string>
     <string name="chapters_load_failed">Failed to load chapter list</string>
-    <string name="telegram_integration">Telegram integration</string>
     <string name="webdav_integration">WebDAV backup</string>
     <string name="sync_webdav_enable">Enable WebDAV backup</string>
     <string name="sync_webdav_enable_summary">Upload and restore full backup packages manually or during the daily backup task.</string>
@@ -2330,7 +2306,6 @@
     <string name="sync_freq_12h">Every 12 hours</string>
     <string name="sync_freq_daily">Daily</string>
     <string name="sync_freq_weekly">Weekly</string>
-    <string name="send_backups_webdav">Upload backups to WebDAV</string>
     <string name="webdav_server_url">WebDAV server URL</string>
     <string name="webdav_username">WebDAV username</string>
     <string name="webdav_password">WebDAV password</string>
@@ -2568,9 +2543,7 @@
     <string name="native_sources">Native Sources</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon Extensions</string>
     <string name="mihon_extensions_summary">Manage Mihon extension sources</string>
-    <string name="aniyomi_extensions">Aniyomi Extensions</string>
     <string name="aniyomi_extensions_summary">Manage Aniyomi extension sources</string>
     <string name="extensions">APK extension</string>
     <string name="extension_management">Extension management</string>
@@ -2608,7 +2581,6 @@
     <string name="update_all_packages">Update all</string>
     <string name="cancel_update_all_packages">Cancel update all</string>
     <string name="import_local_jar">Import local JAR</string>
-    <string name="local_apk_hot_reload">Local APK hot reload</string>
     <string name="extension_install_mode_system">Install mode: system</string>
     <string name="extension_install_mode_local_apk">Install mode: local APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2813,7 +2785,6 @@
     <string name="welcome_plugins_disclaimer">These extension repositories are maintained by independent online communities. The Kototoro developers have no affiliation, control, or association with these third-party repositories. I acknowledge that I am configuring these sources at my own risk.</string>
     <string name="welcome_plugins_start_btn">Configure repositories</string>
     <string name="welcome_plugins_configured">Configured %1$d new source/repository type(s): %2$s. Packages are not downloaded yet — install matching ones on the next step.</string>
-    <string name="welcome_plugins_configured_none">No source or repository could be configured. Check your network or pick different repositories and try again.</string>
     <string name="welcome_repos_configured_title">Repositories configured</string>
     <string name="welcome_repos_configured_message">Configured %1$d repository type(s): %2$s.\n\nNext, pick which source types to batch-install: JAR / APK / Cloudstream packages are downloaded and installed, and Legado / TVBox / LNReader sources are imported automatically.\n\nYou can also skip installation and do everything later in Extension Management.</string>
     <string name="welcome_repos_configured_next">Next</string>
@@ -2876,8 +2847,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d selected</string>
     <string name="welcome_mirror_summary">Applied to GitHub repository and download links.</string>
     <string name="welcome_status_reading_repos">Configuring repositories…</string>
-    <string name="welcome_repo_fetch_failed">Fetch failed</string>
-    <string name="welcome_config_cancelled">Repository configuration cancelled</string>
     <string name="welcome_languages_summary_more">%1$s and %2$d more</string>
     <string name="welcome_languages_edit">Choose languages</string>
     <string name="welcome_languages_dialog_title">Select languages</string>
@@ -3005,7 +2974,6 @@
     <string name="reader_translation_ocr_detector_models_title">Text Detection Models</string>
     <string name="reader_translation_ocr_recognizer_models_title">Text Recognition Models</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Text recognition model</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR pipeline strategy</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Page Text First</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Bubble Detector First</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybrid</string>
@@ -3449,7 +3417,6 @@
     <string name="reader_settings_group_controls">Controls</string>
     <string name="reader_settings_group_display">Display and information</string>
     <string name="reader_settings_group_performance">Performance and network</string>
-    <string name="periodical_backup_group_schedule">Backup schedule</string>
     <string name="network_group_proxy_mirrors">Proxy and mirrors</string>
     <string name="network_group_security">Security and filtering</string>
     <string name="settings_section_reading_interface">Reading &amp; interface</string>
@@ -4336,7 +4303,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string><!-- Empty SHA to skip verification by default -->
     <string name="reader_translation_retranslate_bubble">Retranslate bubble</string>
     <string name="remote_translation_consent_confirm">Continue &amp; send</string>
-    <string name="remote_translation_consent_data_e2e_image">Full page image and per-series glossary terms</string>
     <string name="remote_translation_consent_data_label">Data sent</string>
     <string name="remote_translation_consent_data_novel_text">Chapter text paragraphs and per-series glossary terms</string>
     <string name="remote_translation_consent_data_ocr_text">Recognized OCR text and per-series glossary terms</string>

@@ -269,7 +269,6 @@ class GoogleDriveSyncSettingsViewModel @Inject constructor(
     private fun setWebDavEnabled(value: Boolean) {
         appSettings.isBackupWebDavUploadEnabled = value
         if (!value) {
-            appSettings.isBackupWebDavAutoSyncEnabled = false
             appSettings.isBackupWebDavAutoRestoreEnabled = false
         }
     }

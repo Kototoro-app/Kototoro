@@ -16,6 +16,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 
 /**
@@ -183,14 +184,16 @@ object IReaderBrowserBridge {
         userAgent: String,
     ): BrowserResult {
         val owner = clients[engine] ?: return engine.fetch(url, selector, headers, timeout, userAgent)
-        val agent = userAgent.takeUnless { it.isBlank() || it == DEFAULT_USER_AGENT } ?: owner.platform.userAgent
-            ?: userAgent.ifBlank { DEFAULT_USER_AGENT }
-        owner.platform.render(url, headers, agent, selector, timeout)?.let { page ->
+        val settings = coroutineContext[IReaderCallSettings]
+        val agent = userAgent.takeUnless { it.isBlank() || it == DEFAULT_USER_AGENT } ?: settings?.userAgent
+            ?: owner.platform.userAgent ?: userAgent.ifBlank { DEFAULT_USER_AGENT }
+        val address = settings?.site?.toSiteUrl(url) ?: url
+        owner.platform.render(address, headers, agent, selector, timeout)?.let { page ->
             if (IReaderChallenges.isChallengeHtml(page.html)) {
-                owner.challenges.record(url, agent)
-                throw SourceChallengeException(url)
+                owner.challenges.record(address, agent)
+                throw SourceChallengeException(address)
             }
-            return BrowserResult(page.html, statusCode = page.statusCode)
+            return BrowserResult(settings?.site?.toOriginal(page.html) ?: page.html, statusCode = page.statusCode)
         }
         val response = owner.default.get(url) {
             headers.forEach { (name, value) -> header(name, value) }

@@ -425,7 +425,6 @@
     <string name="download_option_manual_selection">Vyberte kapitoly manuálně</string>
     <string name="description">Popis</string>
     <string name="state_upcoming">Již brzy</string>
-    <string name="no_manga_sources_found">Na Váš dotaz nebyly nalezeny žádné zdroje mang</string>
     <string name="downloads_settings_info">Pokud máte problémy s blokováním ze strany serveru, můžete v nastavení zdrojů povolit zpomalení stahování pro jednotlivé zdroje mang</string>
     <string name="content_rating">Klasifikace obsahu</string>
     <string name="rating_safe">Bezpečný</string>
@@ -478,7 +477,6 @@
     <string name="last_successful_backup">Poslední úspěšná záloha: %s</string>
     <string name="lock_screen_rotation">Uzamknout otáčení obrazovky</string>
     <string name="content_type_other">Jiné</string>
-    <string name="sources_catalog">Katalog zdrojů</string>
     <string name="source_summary_pattern">%1$s, %2$s</string>
     <string name="source_enabled">Zdroj povolen</string>
     <string name="catalog">Katalog</string>
@@ -523,8 +521,6 @@
     <string name="tracker_wifi_only_summary">Nevyhledávejte nové kapitoly pomocí síťových připojení s účtovaným objemem dat</string>
     <string name="color_correction_apply_text">Tato nastavení lze použít globálně nebo pouze pro aktuální manga. Pokud bude použito globálně, individuální nastavení nebudou přepsána.</string>
     <string name="content_type_comics">Komiks</string>
-    <string name="no_manga_sources_catalog_text">V této sekci nejsou k dispozici žádné zdroje, případně již byly všechny přidány.
-\nZůstaňte v kontaktu</string>
     <string name="content_type_manga">Manga</string>
     <string name="disable_battery_optimization_summary_downloads">Mohlo by to pomoci se zahájením stahování, pokud s tím máte nějaké problémy</string>
     <string name="genres_exclude">Vyloučit žánry</string>
@@ -696,7 +692,6 @@
     <string name="backup_tg_echo">Testovací zpráva</string>
     <string name="content_type_novel">Román</string>
     <string name="error_not_image">Neplatný formát: očekávan obrázek, ale získán %s</string>
-    <string name="telegram_chat_id_summary">Zadejte ID chatu, kam by měly být odeslány zálohy</string>
     <string name="destination_directory">Cílový adresář</string>
     <string name="manga_replaced">Manga \"%1$s\" (%2$s) nahrazena \"%3$s\" (%4$s)</string>
     <string name="manga_fix_prompt">Tato funkce bude hledat alternativní zdroje pro vybranou mangu. Tento proces potrvá nějaký čas a bude pokračovat na pozadí</string>
@@ -715,7 +710,6 @@
     <string name="content_type_one_shot">Jednorázově</string>
     <string name="backup_tg_check">Zkontrolovat, jestli API funguje</string>
     <string name="backup_tg_id_not_set">Chat ID není nastaveno</string>
-    <string name="open_telegram_bot">Otevřít Telegram bota</string>
     <string name="not_in_favorites">Není v oblíbených</string>
     <string name="unpopular">Nepopulární</string>
     <string name="low_rating">Nízké hodnocení</string>
@@ -760,9 +754,7 @@
     <string name="clear_database">Vyčistit databázi</string>
     <string name="clear_database_summary">Odstranění nepoužívaných informací o manze</string>
     <string name="demographic_kodomo">Kodomo</string>
-    <string name="send_backups_telegram">Poslat zálohy do Telegramu</string>
     <string name="test_connection">Zkontrolovat připojení</string>
-    <string name="open_telegram_bot_summary">Klikněte pro otevření chatu s Kototoro Zálohovacím botem</string>
     <string name="error_image_format">Formát obrázku není podporován %s</string>
     <string name="translation">Překlad</string>
     <string name="reader_controls_in_bottom_bar">Ovládací prvky čtečky na spodním panelu</string>
@@ -780,7 +772,6 @@
     <string name="author">Autor</string>
     <string name="dont_allow">Nepovolit</string>
     <string name="scrobbler_auth_intro">Přihlaste se do %s a nastavte integraci. To vám umožní sledovat postup a stav čtení mangy</string>
-    <string name="telegram_chat_id">ID Telegram chatu</string>
     <string name="error_disclaimer_report">Můžete poslat hlášení o chybě vývojářům. Tímto nám pomůžete vyřešit tento problém.</string>
     <string name="search_disabled_sources">Vyhledat ve vypnutých zdrojích</string>
     <string name="chapter_volume_number">Svazek %1$s Kapitola %2$s</string>
@@ -822,7 +813,6 @@
     <string name="frequency_every_6_hours">Každých 6 hodin</string>
     <string name="reader_navigation_inverted">Převrátit navigační prvky</string>
     <string name="reader_navigation_inverted_summary">Vyměňit směr tlačítka hlasitosti a šipek na klávesnici (vlevo/nahoru/dolů/vpravo)</string>
-    <string name="two_page_scroll_sensitivity">Dvoustranná citlivost posouvání</string>
     <string name="enable_pull_gesture_title">Povolit tahová gesta</string>
     <string name="enable_pull_gesture_summary">Použijte tahová gesta pro přepínání kapitol v režimu webtoon</string>
     <string name="reader_chapter_toast">Zobrazit změnu kapitoly pomocí pop-upu</string>
@@ -869,7 +859,6 @@
     <string name="manga_restricted_description">Tato manga není k dispozici od tohoto zdroje. Zkuste ji vyhledat v jiných zdrojích nebo otevřít v prohlížeči pro více informací</string>
     <string name="no_chapters_in_manga">Tato manga neobsahuje žádné kapitoly</string>
     <string name="chapters_load_failed">Načítání kapitol selhalo</string>
-    <string name="telegram_integration">Integrace Telegramu</string>
     <string name="test_parser">Vyzkoušet zdroje mang</string>
     <string name="rename">Přejmenovat</string>
     <string name="save_filter">Uložit filtr</string>
@@ -1155,7 +1144,6 @@
     <string name="welcome_ready_summary">Setup is complete. Kototoro will enable sources matching your selected languages and formats. You can run this wizard again from Settings &gt; Content sources &gt; Setup wizard.</string>
     <string name="welcome_jar_install_success">Kototoro: Úspěšně staženo a připojeno %1$d nejnovějších parserů ze sítě!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Ověření v cloudu dokončeno, místní parsery jsou aktuální! (Načteno celkem %1$d zdrojů)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Načítání parserů ze sítě selhalo (%1$s), zkuste to prosím znovu nebo v nastavení přepněte proxy zrcadla</string>
     <string name="home_placeholder_title">Nástěnka čtení</string>
     <string name="home_placeholder_subtitle">Prohlédněte si nedávné čtení, aktualizace, knihovnu, synchronizaci a zdroje na jednom místě.</string>
     <string name="home_hero_local_subtitle">Pokračujte tam, kde jste skončili, nebo se vraťte k tomu, co jste nedávno otevřeli.</string>
@@ -1833,7 +1821,6 @@
     <string name="video_decoder_hardware_only">Pouze hardware</string>
     <string name="video_decoder_hardware_preferred">Upřednostnit hardware (doporučeno)</string>
     <string name="video_decoder_software_preferred">Upřednostnit software</string>
-    <string name="video_renderer_mode">Vykreslovač videa</string>
     <string name="video_renderer_auto">Auto (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1958,7 +1945,6 @@
     <string name="reader_translation_ocr_engine_paddle">Místní model OCR</string>
     <string name="reader_translation_paddle_model_path">Adresář lokálního modelu OCR</string>
     <string name="reader_translation_paddle_model_path_summary">Použijte, pokud soubory modelu již lokálně existují, např. /sdcard/... nebo cesta k assetům jako models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Zobrazit pouze modely OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtrovat oficiální seznam pouze na modely zaměřené na OCR (doporučeno)</string>
     <string name="reader_translation_paddle_official_model_id">Seznam oficiálních modelů rozpoznávání</string>
     <string name="reader_translation_paddle_official_model_id_summary">Vyberte z oficiálního seznamu modelů pro automatické vyplnění URL stahování a verze</string>
@@ -1980,7 +1966,6 @@
     <string name="reader_translation_paddle_cls_model_version">Verze modelu klasifikátoru orientace</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 modelu klasifikátoru orientace</string>
     <string name="reader_translation_paddle_model_components_summary">Lokální OCR obvykle potřebuje detekční a rozpoznávací modely s volitelným klasifikátorem orientace. Pokud jsou tato pole vyplněna, přepisují výše uvedenou URL jednoho balíčku.</string>
-    <string name="reader_translation_paddle_download_now">Stáhnout lokální modely OCR</string>
     <string name="reader_translation_paddle_download_now_summary">Klepnutím stáhnete a připravíte soubory modelů potřebné pro lokální detekci a rozpoznávání textu</string>
     <string name="reader_translation_paddle_download_starting">Spouští se stahování…</string>
     <string name="reader_translation_paddle_download_progress_percent">Stahování… %1$d%%</string>
@@ -1990,7 +1975,6 @@
     <string name="reader_translation_paddle_download_missing">Nejprve vyberte model a URL/verzi</string>
     <string name="reader_translation_paddle_download_success">Lokální modely OCR staženy</string>
     <string name="reader_translation_paddle_download_failed_toast">Stahování lokálního modelu OCR selhalo</string>
-    <string name="reader_translation_rec_download_now">Stáhnout model rozpoznávání</string>
     <string name="reader_translation_rec_download_now_summary">Klepnutím stáhnete vybraný model rozpoznávání pro offline překlad mangy</string>
     <string name="reader_translation_rec_download_starting">Spouští se stahování modelu rozpoznávání…</string>
     <string name="reader_translation_rec_download_progress_percent">Stahování… %1$d%%</string>
@@ -2054,7 +2038,6 @@
     <string name="tts_settings_title">Nastavení TTS</string>
     <string name="tts_settings_summary">Konfigurace TTS strojů, hlasů a importovaných webových zdrojů</string>
     <string name="tts_section_voice_subtitle">Hlas a titulky (TTS)</string>
-    <string name="tts_enable">Povolit systém TTS</string>
     <string name="tts_engine_type">Typ TTS stroje</string>
     <string name="tts_speed">Rychlost řeči</string>
     <string name="tts_pitch">Výška hlasu</string>
@@ -2131,7 +2114,6 @@
     <string name="reader_translation_api_key">Klíč překladového API</string>
     <string name="reader_translation_api_key_summary">Volitelné, podporuje hlavičky Authorization a X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Předvolba poskytovatele LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Automaticky vyplnit koncový bod a výchozí model pro běžné poskytovatele kompatibilní s OpenAI</string>
     <string name="reader_translation_api_provider_custom">Vlastní (ruční)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -2143,14 +2125,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Nastavení End-to-End API</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfigurace koncového bodu, klíče, modelu a souběžnosti pro multimodální OCR + překlad</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Spouští porozumění OCR a překlad v jediném multimodálním požadavku. Lokální modely OCR a dvoustupňový překladový kanál jsou obcházeny.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Souběžnost paralelního překladu API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Kolik stránek lze překládat paralelně. Zvyšujte opatrně, abyste se vyhnuli omezením rychlosti.</string>
     <string name="reader_translation_api_model">Model online překladu</string>
     <string name="reader_translation_api_model_summary">Název modelu pro chat/completions kompatibilní s OpenAI, např. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Vlastní hlavičky (JSON)</string>
@@ -2412,7 +2387,6 @@
     <string name="sync_freq_12h">Každých 12 hodin</string>
     <string name="sync_freq_daily">Denně</string>
     <string name="sync_freq_weekly">Týdně</string>
-    <string name="send_backups_webdav">Nahrávat zálohy na WebDAV</string>
     <string name="webdav_server_url">URL serveru WebDAV</string>
     <string name="webdav_username">Uživatelské jméno WebDAV</string>
     <string name="webdav_password">Heslo WebDAV</string>
@@ -2636,9 +2610,7 @@
     <string name="native_sources">Nativní zdroje</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Rozšíření Mihon</string>
     <string name="mihon_extensions_summary">Správa zdrojů rozšíření Mihon</string>
-    <string name="aniyomi_extensions">Rozšíření Aniyomi</string>
     <string name="aniyomi_extensions_summary">Správa zdrojů rozšíření Aniyomi</string>
     <string name="extensions">APK rozšíření</string>
     <string name="extension_management">Správa rozšíření</string>
@@ -2676,7 +2648,6 @@
     <string name="update_all_packages">Aktualizovat vše</string>
     <string name="cancel_update_all_packages">Zrušit aktualizaci všeho</string>
     <string name="import_local_jar">Importovat místní JAR</string>
-    <string name="local_apk_hot_reload">Hot reload místního APK</string>
     <string name="extension_install_mode_system">Režim instalace: systémový</string>
     <string name="extension_install_mode_local_apk">Režim instalace: místní APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2880,7 +2851,6 @@
     <string name="welcome_plugins_disclaimer">Tyto repozitáře rozšíření spravují nezávislé online komunity. Vývojáři aplikace Kototoro nejsou s těmito repozitáři třetích stran nijak spřízněni ani je nekontrolují. Beru na vědomí, že tyto zdroje konfiguroval na vlastní nebezpečí.</string>
     <string name="welcome_plugins_start_btn">Konfigurovat repozitáře</string>
     <string name="welcome_plugins_configured">Nakonfigurován %1$d nový typ zdroje/repozitáře: %2$s. Balíčky ještě nebyly staženy – v dalším kroku nainstalujte odpovídající.</string>
-    <string name="welcome_plugins_configured_none">Nepodařilo se konfigurovat žádný zdroj ani repozitář. Zkontrolujte síť nebo vyberte jiné repozitáře a zkuste to znovu.</string>
     <string name="welcome_repos_configured_title">Repozitáře nakonfigurovány</string>
     <string name="welcome_repos_configured_message">Nakonfigurováno %1$d typů repozitářů: %2$s.\n\nDále vyberte typy zdrojů pro hromadnou instalaci: balíčky JAR / APK / Cloudstream se stáhnou a nainstalují a zdroje Legado / TVBox / LNReader se importují automaticky.\n\nInstalaci můžete také přeskočit a provést ji později ve správě rozšíření.</string>
     <string name="welcome_repos_configured_next">Další</string>
@@ -2943,8 +2913,6 @@
     <string name="welcome_repos_selected_count">Vybráno %1$d / %2$d</string>
     <string name="welcome_mirror_summary">Aplikováno na GitHub repozitář a odkazy ke stažení.</string>
     <string name="welcome_status_reading_repos">Konfigurují se repozitáře…</string>
-    <string name="welcome_repo_fetch_failed">Načtení selhalo</string>
-    <string name="welcome_config_cancelled">Konfigurace repozitáře byla zrušena</string>
     <string name="welcome_languages_summary_more">%1$s a %2$d další</string>
     <string name="welcome_languages_edit">Vybrat jazyky</string>
     <string name="welcome_languages_dialog_title">Vyberte jazyky</string>
@@ -3072,7 +3040,6 @@
     <string name="reader_translation_ocr_detector_models_title">Modely detekce textu</string>
     <string name="reader_translation_ocr_recognizer_models_title">Modely pro rozpoznávání textu</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Model pro rozpoznávání textu</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Strategie OCR kanálu</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Nejprve text stránky</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Nejprve detektor bublin</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybridní</string>
@@ -3521,7 +3488,6 @@
     <string name="reader_settings_group_controls">Ovládání</string>
     <string name="reader_settings_group_display">Zobrazení a informace</string>
     <string name="reader_settings_group_performance">Výkon a síť</string>
-    <string name="periodical_backup_group_schedule">Plán záloh</string>
     <string name="network_group_proxy_mirrors">Proxy a zrcadla</string>
     <string name="network_group_security">Zabezpečení a filtrování</string>
     <string name="settings_section_reading_interface">Čtení a rozhraní</string>
@@ -4194,7 +4160,6 @@
     <string name="remote_translation_consent_data_label">Odesílaná data</string>
     <string name="remote_translation_consent_data_ocr_text">Rozpoznaný text OCR a glosář série</string>
     <string name="remote_translation_consent_data_novel_text">Odstavce textu kapitoly a glosář série</string>
-    <string name="remote_translation_consent_data_e2e_image">Celý obrázek stránky a glosář série</string>
     <string name="remote_translation_consent_remember_note">Vaše volba se pamatuje pro tohoto poskytovatele a hostitele. Při přepnutí na jiného poskytovatele nebo hostitele se aplikace zeptá znovu.</string>
     <string name="remote_translation_consent_confirm">Pokračovat a odeslat</string>
     <string name="reader_options_scope_note">Změny platí hned. Režim čtení a pořadí kapitol se pamatují pro každý titul; ostatní volby se ukládají jako výchozí a barevný filtr lze uložit i pro tento titul.</string>

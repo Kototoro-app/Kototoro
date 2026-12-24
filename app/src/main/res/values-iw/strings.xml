@@ -450,7 +450,6 @@
     <string name="welcome_ready_summary">ההגדרה הושלמה. Kototoro תפעיל מקורות התואמים לשפות ולפורמטים שבחרת. תוכל להריץ אשף זה שוב מתוך הגדרות ‹ מקורות תוכן ‹ אשף הגדרה.</string>
     <string name="welcome_jar_install_success">Kototoro: מנועי הניתוח העדכניים %1$d הובאו ונטענו בהצלחה מהענן!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: אימות הענן הושלם, המנתחים המקומיים מעודכנים! (נטענו %1$d מקורות בסך הכל)</string>
-    <string name="welcome_jar_install_failed">Kototoro: טעינת מנועי הניתוח מהרשת נכשלה (%1$s), נסה שוב או עבור בהגדרות להחלפת שרתי פרוקסי חלופיים</string>
     <string name="home_placeholder_title">לוח בקרה של קריאה</string>
     <string name="home_placeholder_subtitle">הצגת הקריאה האחרונה, עדכונים, ספריה, סנכרון ומקורות במקום אחד.</string>
     <string name="home_hero_local_subtitle">להמשיך מאיפה שהפסקת, או לחזור למה שפתחת לאחרונה.</string>
@@ -1426,7 +1425,6 @@
     <string name="video_decoder_hardware_only">חומרה בלבד</string>
     <string name="video_decoder_hardware_preferred">עדיפות לחומרה (מומלץ)</string>
     <string name="video_decoder_software_preferred">עדיפות לתוכנה</string>
-    <string name="video_renderer_mode">מעבד וידאו</string>
     <string name="video_renderer_auto">אוטומטי (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1537,10 +1535,7 @@
     <string name="content_type_comics">קומיקס</string>
     <string name="content_type_other">אחר</string>
     <string name="content_type_video">וידאו</string>
-    <string name="sources_catalog">קטלוג מקורות</string>
     <string name="source_enabled">המקור מופעל</string>
-    <string name="no_manga_sources_catalog_text">אין מקורות זמינים בסעיף זה, או שכולם כבר נוספו.\nהישאר מעודכן</string>
-    <string name="no_manga_sources_found">לא נמצאו מקורות תוכן זמינים עבור החיפוש שלך</string>
     <string name="catalog">קטלוג</string>
     <string name="manual">ידני</string>
     <string name="available_d">זמין: %1$d</string>
@@ -1589,7 +1584,6 @@
     <string name="reader_translation_ocr_engine_paddle">מודל OCR מקומי</string>
     <string name="reader_translation_paddle_model_path">ספריית מודל OCR מקומי</string>
     <string name="reader_translation_paddle_model_path_summary">לשימוש כאשר קובצי המודל כבר קיימים מקומית, למשל /sdcard/... או נתיב assets כמו models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">הצגת מודלי OCR בלבד</string>
     <string name="reader_translation_paddle_ocr_only_summary">סינון הרשימה הרשמית למודלי OCR בלבד (מומלץ)</string>
     <string name="reader_translation_paddle_official_model_id">רשימת מודלי זיהוי רשמית</string>
     <string name="reader_translation_paddle_official_model_id_summary">בחירה מתוך רשימת המודלים הרשמית למילוי אוטומטי של כתובת ההורדה והגרסה</string>
@@ -1611,7 +1605,6 @@
     <string name="reader_translation_paddle_cls_model_version">גרסת מודל סיווג כיוון</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 של מודל סיווג כיוון</string>
     <string name="reader_translation_paddle_model_components_summary">מודל OCR מקומי דורש בדרך כלל מודלי זיהוי והיכר, עם מסווג כיוון אופציונלי. שדות אלו, אם מלאים, דורסים את כתובת החבילה הבודדת לעיל.</string>
-    <string name="reader_translation_paddle_download_now">הורדת מודלי OCR מקומיים כעת</string>
     <string name="reader_translation_paddle_download_now_summary">הקש כדי להוריד ולהכין את קובצי המודל הנדרשים לזיהוי והיכר טקסט מקומי</string>
     <string name="reader_translation_paddle_download_starting">מתחיל בהורדה...</string>
     <string name="reader_translation_paddle_download_progress_percent">מוריד... %1$d%%</string>
@@ -1621,7 +1614,6 @@
     <string name="reader_translation_paddle_download_missing">יש לבختار דגם וכתובת URL/גרסה תחילה</string>
     <string name="reader_translation_paddle_download_success">מודهלי OCR מקומיים הורדו</string>
     <string name="reader_translation_paddle_download_failed_toast">הורדת מודל OCR מקומי נכשלה</string>
-    <string name="reader_translation_rec_download_now">הורד מודל זיהוי כעת</string>
     <string name="reader_translation_rec_download_now_summary">הקש כדי להוריד את מודל הזיהוי שנבחר לתרגום מנגה לא מקוון</string>
     <string name="reader_translation_rec_download_starting">מתחיל בהורדת מודל הזיהוי…</string>
     <string name="reader_translation_rec_download_progress_percent">מוריד… %1$d%%</string>
@@ -1685,7 +1677,6 @@
     <string name="tts_settings_title">הגדרות TTS</string>
     <string name="tts_settings_summary">הגדרת מנועי TTS, קולות ומקורות רשת מיובאים</string>
     <string name="tts_section_voice_subtitle">קול וכתוביות (TTS)</string>
-    <string name="tts_enable">הפעלת מערכת TTS</string>
     <string name="tts_engine_type">סוג מנוע TTS</string>
     <string name="tts_speed">מהירות דיבור</string>
     <string name="tts_pitch">גובה צליל דיבור</string>
@@ -1762,7 +1753,6 @@
     <string name="reader_translation_api_key">מפתח API לתרגום</string>
     <string name="reader_translation_api_key_summary">אופציונלי, תומך בכותרות Authorization ו-X-API-Key</string>
     <string name="reader_translation_api_provider_preset">הגדרת ספק LLM מראש</string>
-    <string name="reader_translation_api_provider_preset_summary">מילוי אוטומטי של נקודת קצה ומודל ברירת מחדל עבור ספקים נפוצים התואמים ל-OpenAI</string>
     <string name="reader_translation_api_provider_custom">מותאם אישית (ידני)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1774,14 +1764,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">הגדרות API מקצה לקצה</string>
     <string name="reader_translation_e2e_api_settings_summary">הגדרת נקודת קצה, מפתח, מודל וריבוי משימות עבור OCR מולטימודלי + תרגום</string>
-    <string name="reader_translation_e2e_api_intro_title">API מקצה לקצה</string>
-    <string name="reader_translation_e2e_api_intro_summary">מריץ הבנת OCR ותרגום בבקשה מולטימודלית אחת. מודלי OCR מקומיים וצינור התרגום הדו-שלבי נעקפים.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">מקבילות תרגום API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">כמה עמודים ניתן לתרגם במקביל. יש להגדיר בזהירות כדי להימנע ממגבלות קצב.</string>
     <string name="reader_translation_api_model">מודל תרגום מקוון</string>
     <string name="reader_translation_api_model_summary">שם המודל עבור צ\'אט/השלמות תואם OpenAI, למשל gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">כותרות מותאמות אישית (JSON)</string>
@@ -1921,7 +1904,6 @@
     <string name="config_reset_confirm">לאفסס את ההגדרות לברירת המחדל? פעולה זו היא בלתי הפיכה.</string>
     <string name="use_two_pages_landscape">השתמש בפריסת שני עמודים במצב לנדסקייפ (בטא)</string>
     <string name="auto_double_foldable">שני עמודים אוטומטי במתקפל</string>
-    <string name="two_page_scroll_sensitivity">רגישות גלילה לשני עמודים</string>
     <string name="default_webtoon_zoom_out">ברירת מחדל לתרשים רשת</string>
     <string name="webtoon_volume_key_scroll_distance">מרחק גלילה של מקשי עוצמת הקול</string>
     <string name="webtoon_volume_key_scroll_distance_summary">אחוז מתצוגה הגלילה שנסלל בכל לחיצה על מקש עוצמת קול במצב וובטון</string>
@@ -2230,12 +2212,7 @@
     <string name="backup_tg_check">בדוק אם ה-API עובד</string>
     <string name="backup_tg_echo">הודעת בדיקה</string>
     <string name="backup_tg_id_not_set">מזהה הצ\'אט לא מוגדר</string>
-    <string name="telegram_chat_id">מזהה צ\'אט ב-Telegram</string>
-    <string name="open_telegram_bot">פתח את הבוט ב-Telegram</string>
-    <string name="send_backups_telegram">שלח גיבויים ב-Telegram</string>
     <string name="test_connection">בדוק חיבור</string>
-    <string name="telegram_chat_id_summary">הזן את מזהה הצ\'אט שאליו יש לשלוח גיבויים</string>
-    <string name="open_telegram_bot_summary">לחץ לפתיחת צ\'אט עם Kototoro Backup Bot</string>
     <string name="clear_database">נקה מסד נתונים</string>
     <string name="clear_database_summary">מחק מידע על מנגה שאינו בשימוש</string>
     <string name="enable_all_sources">הפעל את כל מקורות התוכן</string>
@@ -2356,7 +2333,6 @@
     <string name="manga_restricted_description">מנגה זו אינה זמינה לקריאה במקור זה. נסה לחפש אותה במקורות אחרים או לפתוח אותה בדפדפן לקבלת מידע נוסף</string>
     <string name="no_chapters_in_manga">מנגה זו אינה מכילה פרקים</string>
     <string name="chapters_load_failed">טעינת רשימת הפרקים נכשלה</string>
-    <string name="telegram_integration">אינטגרציה עם Telegram</string>
     <string name="webdav_integration">גיבוי WebDAV</string>
     <string name="sync_webdav_enable">הפעל גיבוי WebDAV</string>
     <string name="sync_webdav_enable_summary">העלה ושחזר חבילות גיבוי מלאות ידנית או במהלך משימת הגיבוי היומית.</string>
@@ -2393,7 +2369,6 @@
     <string name="sync_freq_12h">כל 12 שעות</string>
     <string name="sync_freq_daily">יומי</string>
     <string name="sync_freq_weekly">שבועי</string>
-    <string name="send_backups_webdav">העלה גיבויים ל-WebDAV</string>
     <string name="webdav_server_url">כתובת שרת WebDAV</string>
     <string name="webdav_username">שם משתמש ל-WebDAV</string>
     <string name="webdav_password">סיסמת WebDAV</string>
@@ -2631,9 +2606,7 @@
     <string name="native_sources">מקורות מובנים</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">הרחבות Mihon</string>
     <string name="mihon_extensions_summary">ניהול מקורות הרחבה של Mihon</string>
-    <string name="aniyomi_extensions">הרחבות Aniyomi</string>
     <string name="aniyomi_extensions_summary">ניהול מקורות הרחבה של Aniyomi</string>
     <string name="extensions">הרחבת APK</string>
     <string name="extension_management">ניהול הרחבות</string>
@@ -2671,7 +2644,6 @@
     <string name="update_all_packages">עדכון הכל</string>
     <string name="cancel_update_all_packages">ביטול עדכון הכל</string>
     <string name="import_local_jar">ייבוא קובץ JAR מקומי</string>
-    <string name="local_apk_hot_reload">טעינה חמה ל-APK מקומי</string>
     <string name="extension_install_mode_system">מצב התקנה: מערכת</string>
     <string name="extension_install_mode_local_apk">מצב התקנה: APK מקומי</string>
     <string name="sideload_extension">התקנה צדדית</string>
@@ -2876,7 +2848,6 @@
     <string name="welcome_plugins_disclaimer">מאגרי הרחבות אלו מתוחזקים על ידי קהילות מקוונות עצמאיות. מפתחי Kototoro אינם קשורים, שולטים או משוייכים למאגרים צד שלישי אלו. אני מאשר שאני מגדיר מקורות אלו על אחריותי בלבד.</string>
     <string name="welcome_plugins_start_btn">הגדרת מאגרים</string>
     <string name="welcome_plugins_configured">הוגדרו %1$d סוגי מקור/מאגר חדשים: %2$s. החבילות עדיין לא הורידו — התקן את המתאימות בשלב הבא.</string>
-    <string name="welcome_plugins_configured_none">לא ניתן להגדיר מקור או מאגר. בדוק את הרשת שלך או בחר מאגרים אחרים ונסה שוב.</string>
     <string name="welcome_repos_configured_title">מאגרים הוגדרו</string>
     <string name="welcome_repos_configured_message">הוגדרו %1$d סוגי מאגרים: %2$s.\n\nלאחר מכן, בחר אילו סוגי מקורות להתקין באצווה: חבילות JAR / APK / Cloudstream מורדות ומותקנות, ומקורות Legado / TVBox / LNReader מיובאים אוטומטית.\n\nניתן גם לדלג על ההתקנה ולעשות הכל מאוחר יותר בניהול ההרחבות.</string>
     <string name="welcome_repos_configured_next">הבא</string>
@@ -2939,8 +2910,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d נבחרו</string>
     <string name="welcome_mirror_summary">חל על מאגר GitHub וקישורי הורדה.</string>
     <string name="welcome_status_reading_repos">מגדיר מאגרים…</string>
-    <string name="welcome_repo_fetch_failed">הטעינה נכשלה</string>
-    <string name="welcome_config_cancelled">הגדרת המאגר בוטלה</string>
     <string name="welcome_languages_summary_more">%1$s ועוד %2$d</string>
     <string name="welcome_languages_edit">בחר שפות</string>
     <string name="welcome_languages_dialog_title">בחר שפות</string>
@@ -3068,7 +3037,6 @@
     <string name="reader_translation_ocr_detector_models_title">מודלים לאיתור טקסט</string>
     <string name="reader_translation_ocr_recognizer_models_title">מודלים לזיהוי טקסט</string>
     <string name="reader_translation_ocr_recognizer_model_selection">מודל זיהוי טקסט</string>
-    <string name="reader_translation_ocr_pipeline_strategy">אסטרטגיית צנרת OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">טקסט עמוד קודם</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">איתור בועות קודם</string>
     <string name="reader_translation_ocr_pipeline_hybrid">היברידי</string>
@@ -3512,7 +3480,6 @@
     <string name="reader_settings_group_controls">בקרות</string>
     <string name="reader_settings_group_display">תצוגה ומידע</string>
     <string name="reader_settings_group_performance">ביצועים ורשת</string>
-    <string name="periodical_backup_group_schedule">תזמון גיבויים</string>
     <string name="network_group_proxy_mirrors">פרוקסי ומראות</string>
     <string name="network_group_security">אבטחה וסינון</string>
     <string name="settings_section_reading_interface">קריאה וממשק</string>
@@ -4353,7 +4320,6 @@
     <string name="reader_translation_edit_bubble">ערוך טקסט בועות מזוהה</string>
     <string name="reader_translation_retranslate_bubble">תרגם מחדש את הבועה</string>
     <string name="remote_translation_consent_confirm">המשך ושליחה</string>
-    <string name="remote_translation_consent_data_e2e_image">תמונת עמוד מלאה ומונחי מילון לכל סדרה</string>
     <string name="remote_translation_consent_data_label">נתונים נשלחים</string>
     <string name="remote_translation_consent_data_novel_text">פסקאות טקסט של פרקים ומונחי מילון מונחים לכל סדרה</string>
     <string name="remote_translation_consent_data_ocr_text">טקסט OCR מזוהה ומונחי מילון מונחים לכל סדרה</string>

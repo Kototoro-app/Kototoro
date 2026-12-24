@@ -20,12 +20,14 @@ import org.skepsun.kototoro.core.source.SourceDetailsFetchMode
 import org.skepsun.kototoro.core.source.SourceFilter
 import org.skepsun.kototoro.core.source.SourceFilterCapabilities
 import org.skepsun.kototoro.core.source.SourceFilterOptions
+import org.skepsun.kototoro.core.source.SourceHostSettings
 import org.skepsun.kototoro.core.source.SourceInvalidArgumentException
 import org.skepsun.kototoro.core.source.SourceOperationUnsupportedException
 import org.skepsun.kototoro.core.source.SourcePage
 import org.skepsun.kototoro.core.source.SourcePagingMode
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
+import org.skepsun.kototoro.core.source.SourceSite
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.skepsun.kototoro.core.source.SourceBrowserSession
@@ -39,6 +41,7 @@ import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceUnavailableException
 import java.util.Base64
+import kotlin.coroutines.coroutineContext
 
 /**
  * IReader catalogs through the shared source protocol, with the behaviour of Android's `IReaderMangaRepository`:
@@ -49,7 +52,19 @@ import java.util.Base64
 class IReaderSourceRuntime(
     private val registry: IReaderJarRegistry,
     private val clients: IReaderHttpClients? = null,
+    /** The host's own User-Agent and address settings; null leaves them out. */
+    private val hostSettings: SourceHostSettings? = null,
 ) : SourceRuntime {
+
+    private fun baseUrl(source: Source): String =
+        (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }.orEmpty()
+
+    private suspend fun site(): SourceSite? = coroutineContext[IReaderCallSettings]?.site
+
+    /** What the app loads itself (cover, web page) at the source's address; what identifies the work stays its own. */
+    private suspend fun SourceContent.atSite(): SourceContent = site()?.let { site ->
+        copy(publicUrl = site.toSiteUrl(publicUrl), coverUrl = coverUrl?.let(site::toSiteUrl))
+    } ?: this
 
     fun owns(sourceName: String): Boolean = registry.owns(sourceName)
 
@@ -75,7 +90,7 @@ class IReaderSourceRuntime(
             pagingMode = SourcePagingMode.PAGE_INDEX,
             isDynamicFilteringSupported = catalog != null,
             isChapterContentSupported = true,
-            homepage = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }?.takeIf { it.startsWith("http") },
+            homepage = baseUrl(source).takeIf { it.startsWith("http") }?.let { site()?.toSiteUrl(it) ?: it },
         )
     }
 
@@ -94,9 +109,8 @@ class IReaderSourceRuntime(
      * Those keys (type and default recorded when it reads them) are the extension's settings, persisted in the same
      * `ireader_<package>` namespace it reads from; an unread extension simply has no rows yet.
      */
-    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen = call(sourceName) { _, info ->
-        val store = registry.preferences(sourceName) ?: throw SourceOperationUnsupportedException()
-        preferenceScreen(info.source, store)
+    override suspend fun getPreferences(sourceName: String): SourcePreferenceScreen = call(sourceName) { source, info ->
+        preferenceScreen(info.source, source, registry.preferences(sourceName))
     }
 
     override suspend fun updatePreference(
@@ -104,7 +118,17 @@ class IReaderSourceRuntime(
         revision: String,
         nodeId: String,
         value: SourcePreferenceValue,
-    ): SourcePreferenceUpdate = call(sourceName) { _, info ->
+    ): SourcePreferenceUpdate = call(sourceName) { source, info ->
+        if (hostSettings != null && SourceHostSettings.owns(nodeId)) {
+            val base = baseUrl(source)
+            val status = hostSettings.update(sourceName, base, nodeId, value)
+            // A verification met with the old agent, or at the address left behind, is no longer this source's.
+            if (status == SourcePreferenceUpdateStatus.ACCEPTED) clients?.challenges?.run {
+                clear(base)
+                hostSettings.site(sourceName, base)?.let { clear(it.address) }
+            }
+            return@call SourcePreferenceUpdate(status, preferenceScreen(info.source, source, registry.preferences(sourceName)))
+        }
         val store = registry.preferences(sourceName) ?: throw SourceOperationUnsupportedException()
         if (revision != store.revisionId.toString()) throw SourceInvalidArgumentException()
         val key = nodeId.removePrefix(PREFERENCE_PREFIX)
@@ -127,15 +151,15 @@ class IReaderSourceRuntime(
         val saved = store.write(key, converted)
         SourcePreferenceUpdate(
             if (saved) SourcePreferenceUpdateStatus.ACCEPTED else SourcePreferenceUpdateStatus.PERSISTENCE_FAILED,
-            preferenceScreen(info.source, store),
+            preferenceScreen(info.source, source, store),
         )
     }
 
-    private fun preferenceScreen(source: SourceRef, store: IReaderPreferenceStore): SourcePreferenceScreen =
+    private fun preferenceScreen(source: SourceRef, live: Source, store: IReaderPreferenceStore?): SourcePreferenceScreen =
         SourcePreferenceScreen(
             source = source,
-            revision = store.revisionId.toString(),
-            nodes = store.declarations().map { declaration ->
+            revision = store?.revisionId.toString(),
+            nodes = store?.declarations()?.map { declaration ->
                 val secret = SECRET_KEY.containsMatchIn(declaration.key)
                 val current = when (declaration.type) {
                     "boolean" -> SourcePreferenceValue.Toggle(
@@ -181,7 +205,7 @@ class IReaderSourceRuntime(
                     },
                     isSecret = secret,
                 )
-            },
+            }.orEmpty() + hostSettings?.nodes(source.name, baseUrl(live)).orEmpty(),
         )
 
     /**
@@ -212,7 +236,7 @@ class IReaderSourceRuntime(
                 }
                 catalog.getMangaList(sort = listing, page = page)
             }
-            result.mangas.map { IReaderModelRules.content(it, info.source) }
+            result.mangas.map { IReaderModelRules.content(it, info.source).atSite() }
         }
 
     override suspend fun getDetails(content: SourceContent, fetchMode: SourceDetailsFetchMode): SourceContent =
@@ -224,7 +248,7 @@ class IReaderSourceRuntime(
                 IReaderModelRules.chapter(chapter, index, content.url, info.source)
             }
             if (details == null) content.copy(chapters = chapters)
-            else IReaderModelRules.content(details, info.source, content).copy(id = content.id, chapters = chapters)
+            else IReaderModelRules.content(details, info.source, content).copy(id = content.id, chapters = chapters).atSite()
         }
 
     /**
@@ -234,15 +258,17 @@ class IReaderSourceRuntime(
     override suspend fun getChapterContent(chapter: SourceChapter, nextChapterUrl: String?): SourceChapterContent? =
         call<SourceChapterContent?>(chapter.source.name, { it == null }) { source, _ ->
             val pages = source.getPageList(ChapterInfo(key = chapter.url, name = chapter.title.orEmpty()), emptyList())
-            val base = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }.orEmpty()
+            val site = site()
+            val base = baseUrl(source).let { site?.toSiteUrl(it) ?: it }
+            val agent = coroutineContext[IReaderCallSettings]?.userAgent ?: clients?.userAgent
             val headers = buildMap {
                 if (base.startsWith("http")) put("Referer", base.trimEnd('/') + "/")
-                clients?.let { put("User-Agent", it.userAgent) }
+                agent?.let { put("User-Agent", it) }
             }
             val parts = mutableListOf<String>()
             val images = LinkedHashMap<String, SourceContentImage>()
             for (page in pages) when (page) {
-                is Text -> page.text.takeIf(String::isNotBlank)?.let { text ->
+                is Text -> page.text.takeIf(String::isNotBlank)?.let { site?.toSite(it) ?: it }?.let { text ->
                     if (HTML_MARKUP.containsMatchIn(text)) {
                         parts += text
                         IMAGE_SOURCE.findAll(text).forEach { match ->
@@ -253,7 +279,7 @@ class IReaderSourceRuntime(
                         parts += "<p>${escapeHtml(text)}</p>"
                     }
                 }
-                is ImageUrl -> page.url.takeIf(String::isNotBlank)?.let { resolve(base, it) }?.let { url ->
+                is ImageUrl -> page.url.takeIf(String::isNotBlank)?.let { resolve(base, site?.toSiteUrl(it) ?: it) }?.let { url ->
                     images.getOrPut(url) { SourceContentImage(url, headers) }
                     parts += "<img src=\"${escapeHtml(url)}\"/>"
                 }
@@ -267,7 +293,7 @@ class IReaderSourceRuntime(
         val home = describe(sourceName).homepage ?: throw SourceOperationUnsupportedException()
         val clients = clients ?: return SourceBrowserSession(home)
         return clients.platform.challengeSession(home) ?: clients.challenges.session(home)
-            ?: SourceBrowserSession(home, clients.userAgent)
+            ?: SourceBrowserSession(home, hostSettings?.userAgent(sourceName) ?: clients.userAgent)
     }
 
     /**
@@ -293,8 +319,8 @@ class IReaderSourceRuntime(
             source.getPageList(ChapterInfo(key = chapter.url, name = chapter.title.orEmpty()), emptyList())
                 .mapIndexedNotNull { index, page ->
                     val url = when (page) {
-                        is ImageUrl -> page.url
-                        is PageUrl -> page.url
+                        is ImageUrl -> site()?.toSiteUrl(page.url) ?: page.url
+                        is PageUrl -> site()?.toSiteUrl(page.url) ?: page.url
                         is Text -> "data:text/html;base64," +
                             Base64.getEncoder().encodeToString("<p>${page.text}</p>".toByteArray(Charsets.UTF_8))
                         else -> return@mapIndexedNotNull null
@@ -344,9 +370,11 @@ class IReaderSourceRuntime(
         try {
             val result = try {
                 registry.withSource(sourceName) { source, info ->
-                    sourceHost = (source as? HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() }
-                        ?.toHttpUrlOrNull()?.host
-                    block(source, info)
+                    val base = baseUrl(source)
+                    val site = hostSettings?.site(sourceName, base)
+                    sourceHost = (site?.address ?: base).toHttpUrlOrNull()?.host
+                    val settings = IReaderCallSettings(hostSettings?.userAgent(sourceName), site)
+                    settings.use { withContext(settings) { block(source, info) } }
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel

@@ -38,24 +38,6 @@ class BackupFlowPolicyTest {
 	}
 
 	@Test
-	fun `auto sync decision requires feature and complete webdav config`() {
-		every { settings.isBackupWebDavAutoSyncEnabled } returns true
-		every { settings.isBackupWebDavUploadEnabled } returns true
-		every { settings.backupWebDavServerUrl } returns "https://example.com"
-		every { settings.backupWebDavUsername } returns "user"
-		every { settings.backupWebDavPassword } returns "pass"
-
-		assertTrue(policy.autoSyncUploadDecision().allowed)
-
-		every { settings.isBackupWebDavUploadEnabled } returns false
-		assertEquals("feature_disabled", policy.autoSyncUploadDecision().reason)
-
-		every { settings.isBackupWebDavUploadEnabled } returns true
-		every { settings.backupWebDavPassword } returns ""
-		assertEquals("incomplete_config", policy.autoSyncUploadDecision().reason)
-	}
-
-	@Test
 	fun `periodical backup plan reports destinations and missing destination reason`() {
 		every { settings.isPeriodicalBackupEnabled } returns true
 		every { settings.isBackupWebDavKeepLocalCopyEnabled } returns false

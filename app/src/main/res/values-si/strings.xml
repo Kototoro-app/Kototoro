@@ -448,7 +448,6 @@
     <string name="welcome_ready_summary">ස්ථාපනය සම්පූර්ණයි. ඔබ තෝරාගත් භාෂා සහ ආකෘතිවලට ගැළපෙන මූලාශ්‍ර Kototoro විසින් සක්‍රීය කරනු ඇත. Settings &gt; Content sources &gt; Setup wizard වෙතින් ඔබට මෙම විශාරදයා නැවත ක්‍රියාත්මක කළ හැක.</string>
     <string name="welcome_jar_install_success">Kototoro: වලාකුළු ජාලයෙන් නවතම පාර්සර් එන්ජින් %1$d ක් සාර්ථකව ලබාගෙන සවි කරන ලදී!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: වලාකුළු සත්‍යාපනය සම්පූර්ණයි, ප්‍රාදේශීය පාර්සර් යාවත්කාලීනයි! (මුළු මූලාශ්‍ර %1$d ක් පූරණය කර ඇත)</string>
-    <string name="welcome_jar_install_failed">Kototoro: පාර්සර් ජාලය පූරණය වීම අසාර්ථක විය (%1$s), කරුණාකර නැවත උත්සාහ කරන්න හෝ ප්‍රොক্সি මර්කර් වෙත මාරු වීමට සැකසුම් වෙත යන්න</string>
     <string name="home_placeholder_title">කියවීමේ උපකරණ පුවරුව</string>
     <string name="home_placeholder_subtitle">ඔබගේ මෑත කාලීන කියවීම්, යාවත්කාලීන කිරීම්, පුස්තකාලය, සමමුහුර්තකරණය සහ මූලාශ්‍ර එකම තැනකින් බලන්න.</string>
     <string name="home_hero_local_subtitle">නැවැත්වූ තැන සිට දිගටම කරගෙන යන්න, නැතහොත් මෑතකදී විවෘත කළ දේ වෙත ආපසු යන්න.</string>
@@ -1408,7 +1407,6 @@
     <string name="video_decoder_hardware_only">දෘඩාංග පමණි</string>
     <string name="video_decoder_hardware_preferred">දෘඩාංග වලට කැමැතිය (නිර්දේශිතයි)</string>
     <string name="video_decoder_software_preferred">මෘදුකාංග වලට කැමැතිය</string>
-    <string name="video_renderer_mode">ವೀಡಿಯೊ റെන්ഡറර්</string>
     <string name="video_renderer_auto">ස්වයංක්‍රීය (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1519,10 +1517,7 @@
     <string name="content_type_comics">කොමික්ස්</string>
     <string name="content_type_other">අන්ୟ</string>
     <string name="content_type_video">වීඩියෝ</string>
-    <string name="sources_catalog">මූලාශ්‍ර නාමාවලිය</string>
     <string name="source_enabled">මූලාශ්‍රය සක්‍රීය කර ඇත</string>
-    <string name="no_manga_sources_catalog_text">මෙම කොටසේ මූලාශ්‍ර නොමැත, නැතහොත් ඒවා සියල්ල දැනටමත් එකතු කර ඇත.\nරැඳී සිටින්න</string>
-    <string name="no_manga_sources_found">ඔබගේ විමසුමට ලබා ගත හැකි අන්තර්ගත මූලාශ්‍ර හමු නොවීය</string>
     <string name="catalog">නාමාවලිය</string>
     <string name="manual">අත්පොත</string>
     <string name="available_d">ලබා ගත හැක: %1$d</string>
@@ -1571,7 +1566,6 @@
     <string name="reader_translation_ocr_engine_paddle">ප්‍රාදේශීය ආදර්ශක OCR</string>
     <string name="reader_translation_paddle_model_path">ප්‍රාදේශීය OCR ආදර්ශක නාමාවලිය</string>
     <string name="reader_translation_paddle_model_path_summary">/sdcard/... වැනි ආදර්ශක ගොනු දැනටමත් දේශීයව පවතී නම් මෙය භාවිතා කරන්න</string>
-    <string name="reader_translation_paddle_ocr_only">OCR ආදර්ශක පමණක් පෙන්වන්න</string>
     <string name="reader_translation_paddle_ocr_only_summary">නිල ලැයිස්තුව OCR-केન્દ્રિત ආදර්ශක වෙත පමණක් පෙරන්න (නිර්දේශිතයි)</string>
     <string name="reader_translation_paddle_official_model_id">නිල හඳුනාගැනීමේ ආදර්ශක ලැයිස්තුව</string>
     <string name="reader_translation_paddle_official_model_id_summary">බාගැනීම් URL සහ අනුවාදය ස්වයංක්‍රීයව පිරවීමට නිල ආදර්ශක ලැයිස්තුවෙන් තෝරන්න</string>
@@ -1593,7 +1587,6 @@
     <string name="reader_translation_paddle_cls_model_version">දිශානති වර්ගීකාරක ආදර්ශක අනුවාදය</string>
     <string name="reader_translation_paddle_cls_model_sha256">දිශානති වර්ගීකාරක ආදර්ශක SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">දේශීය OCR සඳහා සාමාන්‍යයෙන් හඳුනාගැනීමේ සහ අභිඥාන ආදර්ශක අවශ්‍ය වන අතර, විකල්ප දිශානති වර්ගීකාරකයක් ද ඇත. මෙම ක්ෂේත්‍ර පුරවා ඇත්නම්, ඒවා ඉහත තනි පැකේජ URL එක අභිබවා යයි.</string>
-    <string name="reader_translation_paddle_download_now">දේශීය OCR ආදර්ශක දැන් බාගන්න</string>
     <string name="reader_translation_paddle_download_now_summary">දේශීය පෙළ හඳුනාගැනීමට අවශ්‍ය ආදර්ශක ගොනු බාගත කර සූදානම් කිරීමට තට්ටු කරන්න</string>
     <string name="reader_translation_paddle_download_starting">බාගැනීම ආරම්භ වෙමින් පවතී…</string>
     <string name="reader_translation_paddle_download_progress_percent">බාගත කරමින් පවතී… %1$d%%</string>
@@ -1603,7 +1596,6 @@
     <string name="reader_translation_paddle_download_missing">කරුණාකර පළමුව ආකෘතිය සහ URL/අංකය තෝරන්න</string>
     <string name="reader_translation_paddle_download_success">දේශීය OCR ආකෘති බාගත කරන ලදී</string>
     <string name="reader_translation_paddle_download_failed_toast">දේශීය OCR ආකෘතිය බාගත කිරීම අසාර්ථක විය</string>
-    <string name="reader_translation_rec_download_now">पहුනැඳුම් ආකෘතිය දැන් බාගන්න</string>
     <string name="reader_translation_rec_download_now_summary">නොබැඳි මැංගා පරිවර්තනය සඳහා තෝරාගත් හඳුනාගැනීමේ ආකෘතිය බාගත කිරීමට තට්ටු කරන්න</string>
     <string name="reader_translation_rec_download_starting">හඳුනාගැනීමේ ආකෘති බාගත කිරීම ආරම්භ කරමින්…</string>
     <string name="reader_translation_rec_download_progress_percent">බාගත කරමින්… %1$d%%</string>
@@ -1667,7 +1659,6 @@
     <string name="tts_settings_title">TTS සැකසුම්</string>
     <string name="tts_settings_summary">TTS යන්ත්‍ර, හඬ සහ ආනයනික වෙබ් මූලාශ්‍ර වින්‍යාස කරන්න</string>
     <string name="tts_section_voice_subtitle">හඬ සහ උපසිරැසි (TTS)</string>
-    <string name="tts_enable">TTS පද්ධතිය සක්‍රීය කරන්න</string>
     <string name="tts_engine_type">TTS යන්ත්‍ර වර්ගය</string>
     <string name="tts_speed">කථන වේගය</string>
     <string name="tts_pitch">කථන පිච් එක</string>
@@ -1744,7 +1735,6 @@
     <string name="reader_translation_api_key">පරිවර්තන API යතුර</string>
     <string name="reader_translation_api_key_summary">ಐಚ್ඡික, අවසර සහ X-API-Key ශීර්ෂ සඳහා සහය දක්වයි</string>
     <string name="reader_translation_api_provider_preset">LLM සපයන්නාගේ පෙරසැකසුම</string>
-    <string name="reader_translation_api_provider_preset_summary">පොදු OpenAI-අනුකූල සපයන්නන් සඳහා අවසාන ලක්ෂ්‍යය සහ පෙරනිමි ආකෘතිය ස්වයංක්‍රීයව පුරවන්න</string>
     <string name="reader_translation_api_provider_custom">අභිරුචි (අතින්)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1756,14 +1746,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">End-to-End API සැකසුම්</string>
     <string name="reader_translation_e2e_api_settings_summary">බහුමාධ්‍ය OCR + පරිවර්තනය සඳහා අවසාන ලක්ෂ්‍යය, යතුර, ආකෘතිය සහ සමගාමීත්වය වින්‍යාස කරන්න</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">තනි බහුමාධ්‍ය ඉල්ලීමක් තුළ OCR අවබෝධය සහ පරිවර්තනය ක්‍රියාත්මක කරයි. දේශීය OCR ආකෘති සහ අදියර දෙකක පරිවර්තන නල මාර්ගය මඟ හරිනු ලැබේ.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API සමාන්තර පරිවර්තන සමගාමීත්වය</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">පිටු කීයක් සමාන්තරව පරිවර්තනය කළ හැකිද. අනුපාත සීමාවන් මඟ හැරීමට ප්‍රවේශමෙන් වැඩි කරන්න.</string>
     <string name="reader_translation_api_model">මාර්ගගත පරිවර්තන ආකෘතිය</string>
     <string name="reader_translation_api_model_summary">OpenAI-අනුකූල කතාබස්/සම්පූර්ණ කිරීම් සඳහා ආකෘති නාමය, උදා. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">අභිරුචි ශීрෂ (JSON)</string>
@@ -1903,7 +1886,6 @@
     <string name="config_reset_confirm">සමස්ත සැකසුම් පෙරනිමි අගයන්ට යළි පිහිටුවන්න? මෙම ක්‍රියාව අහෝසි කළ නොහැක.</string>
     <string name="use_two_pages_landscape">තිරස් දිශානතියේදී පිටු දෙකක පිරිසැලසුම භාවිතා කරන්න (බීටා)</string>
     <string name="auto_double_foldable">නැමිය හැකි තිරවලදී ස්වයංක්‍රීය පිටු දෙක</string>
-    <string name="two_page_scroll_sensitivity">පිටු දෙකේ අනුචලන සංවේදීතාව</string>
     <string name="default_webtoon_zoom_out">පෙරනිමි වෙබ්ටූන් විශාලනය ඉවත් කිරීම</string>
     <string name="webtoon_volume_key_scroll_distance">ශබ්ද මාපක කුඩා යතුරු අනුචලන දුර</string>
     <string name="webtoon_volume_key_scroll_distance_summary">වෙබ්ටූන් ආකාරයේදී ශබ්ද මාපක කුඩා යතුර එබීමෙන් අනුචලනය වන දර්ශන පෙදෙසේ ප්‍රතිශතය</string>
@@ -2212,12 +2194,7 @@
     <string name="backup_tg_check">API ක්‍රියාත්මකද බලන්න</string>
     <string name="backup_tg_echo">පරීක්ෂණ පණිවිඩය</string>
     <string name="backup_tg_id_not_set">කතාබස් හැඳුනුම්පත සකසා නැත</string>
-    <string name="telegram_chat_id">Telegram කතාබස් හැඳුනුම්පත</string>
-    <string name="open_telegram_bot">Telegram බොට් විවෘත කරන්න</string>
-    <string name="send_backups_telegram">Telegram වෙත උපස්ථ යවන්න</string>
     <string name="test_connection">සම්බන්ධතාවය පරීක්ෂා කරන්න</string>
-    <string name="telegram_chat_id_summary">උපස්ථ යැවිය යුතු කතාබස් හැඳුනුම්පත ඇතුළත් කරන්න</string>
-    <string name="open_telegram_bot_summary">Kototoro Backup Bot සමඟ කතාබස් විවෘත කිරීමට ඔබන්න</string>
     <string name="clear_database">දත්ත සමුදාය හිස් කරන්න</string>
     <string name="clear_database_summary">භාවිතා නොවන මංගා පිළිබඳ තොරතුරු මකන්න</string>
     <string name="enable_all_sources">සියලු අන්තර්ගත මූලාශ්‍ර සක්‍රීය කරන්න</string>
@@ -2338,7 +2315,6 @@
     <string name="manga_restricted_description">මෙම මංගා මෙම මූලාශ්‍රයෙන් කියවිය නොහැක. වෙනත් මූලාශ්‍රවලින් සෙවීමට උත්සාහ කරන්න හෝ වැඩි විස්තර සඳහා බ්‍රව්සරයක විවෘත කරන්න</string>
     <string name="no_chapters_in_manga">මෙම මංගා හි පරිච්ඡේද කිසිවක් නොමැත</string>
     <string name="chapters_load_failed">පරිච්ඡේද ලැයිස්තුව පූරණය කිරීම අසමත් විය</string>
-    <string name="telegram_integration">ටෙලිග්‍රෑම් ඒකාබද්ධතාව</string>
     <string name="webdav_integration">WebDAV උපස්ථය</string>
     <string name="sync_webdav_enable">WebDAV උපස්ථය සක්‍රීය කරන්න</string>
     <string name="sync_webdav_enable_summary">දෛනික උපස්ථ කාර්යයේදී හෝ අතින් සම්පූර්ණ උපස්ථ පැකේජ උඩුගත කර ප්‍රතිස්ථාපනය කරන්න.</string>
@@ -2374,7 +2350,6 @@
     <string name="sync_freq_12h">පැය 12 කට වරක්</string>
     <string name="sync_freq_daily">දිනපතා</string>
     <string name="sync_freq_weekly">සතිපතා</string>
-    <string name="send_backups_webdav">උපස්ථ WebDAV වෙත උඩුගත කරන්න</string>
     <string name="webdav_server_url">WebDAV සේවාදායක URL</string>
     <string name="webdav_username">WebDAV පරිශීලක නාමය</string>
     <string name="webdav_password">WebDAV මුරපදය</string>
@@ -2610,9 +2585,7 @@
     <string name="native_sources">ස්වදේශීය මූලාශ්‍ර</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon විස්තාරණ</string>
     <string name="mihon_extensions_summary">Mihon විස්තාරණ මූලාශ්‍ර කළමනාකරණය කරන්න</string>
-    <string name="aniyomi_extensions">Aniyomi විස්තාරණ</string>
     <string name="aniyomi_extensions_summary">Aniyomi විස්තාරණ මූලාශ්‍ර කළමනාකරණය කරන්න</string>
     <string name="extensions">APK විස්තාරණය</string>
     <string name="extension_management">විස්තාරණ කළමනාකරණය</string>
@@ -2650,7 +2623,6 @@
     <string name="update_all_packages">සියල්ල යාවත්කාලීන</string>
     <string name="cancel_update_all_packages">යාවත්කාලීන අවලංගු කරන්න</string>
     <string name="import_local_jar">දේශීය JAR ආනයනය කරන්න</string>
-    <string name="local_apk_hot_reload">දේශීය APK හොට් රීලෝඩ්</string>
     <string name="extension_install_mode_system">ස්ථාපන ක්‍රමය: පද්ධතිය</string>
     <string name="extension_install_mode_local_apk">ස්ථාපන ක්‍රමය: දේශීය APK</string>
     <string name="sideload_extension">පැති පැටවීම</string>
@@ -2853,7 +2825,6 @@
     <string name="welcome_plugins_disclaimer">ಈ විස්තීරණ ගබඩා ස්වාධීන මාර්ගගත ප්‍රජාවන් විසින් පවත්වාගෙන යනු ලැබේ. Kototoro සංවර්ධකයින්ට මෙම තෙවන පාර්ශවීය ගබඩා සමඟ කිසිදු අනුබද්ධයක්, පාලනයක් හෝ සම්බන්ධයක් නැත. මම මෙම මූලාශ්‍ර මගේම අවදානම මත වින්‍යාස කරන බව පිළිගනිමි.</string>
     <string name="welcome_plugins_start_btn">ගබඩා වින්‍යාස කරන්න</string>
     <string name="welcome_plugins_configured">%1$d නව මූලාශ්‍ර/ගබඩා වර්ගයක් වින්‍යාස කරන ලදී: %2$s. පැකේජ තවමත් බාගත කර නැත — මීළඟ පියවරේදී ගැළපෙන ඒවා ස්ථාපනය කරන්න.</string>
-    <string name="welcome_plugins_configured_none">කිසිදු මූලාශ්‍රයක් හෝ ගබඩාවක් වින්‍යාස කිරීමට නොහැකි විය. ඔබේ ජාලය පරීක්ෂා කරන්න හෝ වෙනත් ගබඩා තෝරා නැවත උත්සාහ කරන්න.</string>
     <string name="welcome_repos_configured_title">ගබඩා වින්‍යාස කරන ලදී</string>
     <string name="welcome_repos_configured_message">ගබඩා වර්ග %1$d ක් වින්‍යාස කරන ලදී: %2$s.\n\nමීළඟට, කාණ්ඩ වශයෙන් ස්ථාපනය කළ යුතු මූලාශ්‍ර වර්ග තෝරන්න: JAR / APK / Cloudstream පැකේජ බාගත කර ස්ථාපනය කරනු ලබන අතර, Legado / TVBox / LNReader මූලාශ්‍ර ස්වයංක්‍රීයව ආනයනය කෙරේ.\n\nඔබට ස්ථාපනය මඟ හැර පසුව විස්තීරණ කළමනාකරණයෙන් සියල්ල කළ හැක.</string>
     <string name="welcome_repos_configured_next">මීළඟ</string>
@@ -2916,8 +2887,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d තෝරා ඇත</string>
     <string name="welcome_mirror_summary">GitHub ගබඩාවට සහ බාගත කිරීමේ සබැඳිවලට යොදන ලදී.</string>
     <string name="welcome_status_reading_repos">ගබඩා වින්‍යාස කරමින් පවතී…</string>
-    <string name="welcome_repo_fetch_failed">ගෙන ඒම අසාර්ථක විය</string>
-    <string name="welcome_config_cancelled">ගබඩා වින්‍යාසය අවලංගු කරන ලදී</string>
     <string name="welcome_languages_summary_more">%1$s සහ තවත් %2$d ක්</string>
     <string name="welcome_languages_edit">භාෂා තෝරන්න</string>
     <string name="welcome_languages_dialog_title">භාෂා තෝරන්න</string>
@@ -3045,7 +3014,6 @@
     <string name="reader_translation_ocr_detector_models_title">පෙළ හඳුනාගැනීමේ ආකෘති</string>
     <string name="reader_translation_ocr_recognizer_models_title">පෙළ හඳුනාගැනීමේ ආකෘති</string>
     <string name="reader_translation_ocr_recognizer_model_selection">පෙළ හඳුනාගැනීමේ ආකෘතිය</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR διοN නල උපාය මාර්ගය</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">පිටු පෙළ පළමුව</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">බුබුළු හඳුනාගැනීම පළමුව</string>
     <string name="reader_translation_ocr_pipeline_hybrid">දෙමුහුන්</string>
@@ -3494,7 +3462,6 @@
     <string name="reader_settings_group_controls">පාලනයන්</string>
     <string name="reader_settings_group_display">දර්ශනය සහ තොරතුරු</string>
     <string name="reader_settings_group_performance">කාර්ය සාධනය සහ ජාලය</string>
-    <string name="periodical_backup_group_schedule">oturim කාලසටහන</string>
     <string name="network_group_proxy_mirrors">Proxy සහ mirror</string>
     <string name="network_group_security">ආරක්ෂාව සහ පෙරීම</string>
     <string name="settings_section_reading_interface">කියවීම සහ අතුරුමුහුණත</string>
@@ -4153,7 +4120,6 @@
     <string name="remote_translation_consent_data_label">යවන දත්ත</string>
     <string name="remote_translation_consent_data_ocr_text">හඳුනාගත් OCR පෙළ සහ මාලාව අනුව පද</string>
     <string name="remote_translation_consent_data_novel_text">පරිච්ඡේද පෙළ ඡේද සහ මාලාව අනුව පද</string>
-    <string name="remote_translation_consent_data_e2e_image">සම්පූර්ණ පිටු රූපය සහ මාලාව අනුව පද</string>
     <string name="remote_translation_consent_remember_note">ඔබේ තේරීම මෙම සැපයුම්කරු සහ සත්කාරකය සඳහා මතක තබා ගැනේ. වෙනත් සැපයුම්කරුවෙකුට හෝ සත්කාරකයකට මාරු වුවහොත් නැවත අසනු ඇත.</string>
     <string name="remote_translation_consent_confirm">ඉදිරියට ගොස් යවන්න</string>
     <string name="reader_options_scope_note">වෙනස්කම් වහාම බලපායි. කියවීමේ ප්‍රකාරය සහ පරිච්ඡේද අනුපිළිවෙල එක් එක් මාතෘකාවට මතක තබා ගැනේ; අනෙකුත් විකල්ප ඔබේ පෙරනිමිය ලෙස සුරකිනු ලැබේ, වර්ණ පෙරහන මෙම මාතෘකාවටද සුරකිනු හැක.</string>
