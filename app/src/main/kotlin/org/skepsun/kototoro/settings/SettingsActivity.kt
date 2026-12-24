@@ -306,7 +306,6 @@ class SettingsActivity :
     private var ttsSettingsCoordinator: TtsSettingsCoordinator? = null
     private var isDataCleanupObserversBound = false
     private var translationApiFetchModelsJob: Job? = null
-    private var translationE2EApiFetchModelsJob: Job? = null
     private var proxyTestJob: Job? = null
     private val downloadsStorageTick = MutableStateFlow(0)
     private val downloadsDozeTick = MutableStateFlow(0)
@@ -556,7 +555,6 @@ class SettingsActivity :
 
     override fun onDestroy() {
         translationApiFetchModelsJob?.cancel()
-        translationE2EApiFetchModelsJob?.cancel()
         ttsSettingsCoordinator?.stop()
         ttsSettingsCoordinator = null
         super.onDestroy()
@@ -663,9 +661,6 @@ class SettingsActivity :
                 }
                 SettingsDestination.TranslationApiSettings -> {
                     outState.putString(STATE_COMPOSE_DESTINATION, COMPOSE_DESTINATION_TRANSLATION_API_SETTINGS)
-                }
-                SettingsDestination.TranslationE2EApiSettings -> {
-                    outState.putString(STATE_COMPOSE_DESTINATION, COMPOSE_DESTINATION_TRANSLATION_E2E_API_SETTINGS)
                 }
                 SettingsDestination.StorageAndNetworkSettings -> {
                     outState.putString(STATE_COMPOSE_DESTINATION, COMPOSE_DESTINATION_STORAGE_AND_NETWORK_SETTINGS)
@@ -809,7 +804,6 @@ class SettingsActivity :
             SettingsDestination.BackupsSettings,
             SettingsDestination.TranslationSettings,
             SettingsDestination.TranslationApiSettings,
-            SettingsDestination.TranslationE2EApiSettings,
             SettingsDestination.StorageAndNetworkSettings,
             SettingsDestination.CacheLimitsSettings,
             SettingsDestination.DataCleanupSettings,
@@ -990,7 +984,6 @@ class SettingsActivity :
             SettingsDestination.BackupsSettings -> COMPOSE_DESTINATION_BACKUPS_SETTINGS
             SettingsDestination.TranslationSettings -> COMPOSE_DESTINATION_TRANSLATION_SETTINGS
             SettingsDestination.TranslationApiSettings -> COMPOSE_DESTINATION_TRANSLATION_API_SETTINGS
-            SettingsDestination.TranslationE2EApiSettings -> COMPOSE_DESTINATION_TRANSLATION_E2E_API_SETTINGS
             SettingsDestination.StorageAndNetworkSettings -> COMPOSE_DESTINATION_STORAGE_AND_NETWORK_SETTINGS
             SettingsDestination.CacheLimitsSettings -> COMPOSE_DESTINATION_CACHE_LIMITS_SETTINGS
             SettingsDestination.DataCleanupSettings -> COMPOSE_DESTINATION_DATA_CLEANUP_SETTINGS
@@ -1040,7 +1033,6 @@ class SettingsActivity :
             SettingsDestination.BackupsSettings -> getString(R.string.backup_restore)
             SettingsDestination.TranslationSettings -> getString(R.string.translation_settings)
             SettingsDestination.TranslationApiSettings -> getString(R.string.ai_api_settings)
-            SettingsDestination.TranslationE2EApiSettings -> getString(R.string.reader_translation_e2e_api_settings_title)
             SettingsDestination.StorageAndNetworkSettings -> getString(R.string.storage_and_network)
             SettingsDestination.CacheLimitsSettings -> getString(R.string.cache_limits)
             SettingsDestination.DataCleanupSettings -> getString(R.string.data_removal)
@@ -1371,14 +1363,6 @@ class SettingsActivity :
                     settings = kototoroAppSettings,
                     onFetchModelsClick = ::fetchAndPickTranslationApiModel,
                     modifier = Modifier.fillMaxSize(),
-                )
-            }
-            SettingsDestination.TranslationE2EApiSettings -> RenderComposeSection(
-                title = getString(R.string.reader_translation_e2e_api_settings_title),
-            ) {
-                TranslationE2EApiSettingsRoute(
-                    settings = kototoroAppSettings,
-                    onFetchModelsClick = ::fetchAndPickTranslationE2EApiModel,
                 )
             }
             SettingsDestination.DownloadsSettings -> RenderComposeSection(title = getString(R.string.downloads)) {
@@ -1955,62 +1939,6 @@ class SettingsActivity :
         )
     }
 
-    private fun fetchAndPickTranslationE2EApiModel() {
-        if (translationE2EApiFetchModelsJob?.isActive == true) return
-
-        val endpoint = kototoroAppSettings.readerE2eApiEndpoint
-        val apiKey = kototoroAppSettings.readerE2eApiKey
-        if (endpoint.isEmpty() || apiKey.isEmpty()) {
-            Toast.makeText(this, R.string.reader_translation_api_endpoint_missing, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val modelsUrl = TranslationApiSettingsSupport.buildModelsUrl(endpoint)
-        if (modelsUrl.isBlank()) {
-            Toast.makeText(this, R.string.reader_translation_api_endpoint_missing, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val request = Request.Builder()
-            .url(modelsUrl)
-            .get()
-            .header("Authorization", "Bearer $apiKey")
-            .build()
-
-        translationE2EApiFetchModelsJob = lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val (isSuccessful, bodyStr) = TranslationApiRetry.executeWithRetry(okHttpClient, request).use { response ->
-                    response.isSuccessful to response.body?.string()
-                }
-                if (!isSuccessful || bodyStr == null) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(this@SettingsActivity, R.string.reader_translation_api_models_fetch_failed, Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-                val models = TranslationApiSettingsSupport.parseModelIds(bodyStr)
-                withContext(Dispatchers.Main) {
-                    if (models.isEmpty()) {
-                        Toast.makeText(this@SettingsActivity, R.string.reader_translation_api_models_fetch_failed, Toast.LENGTH_SHORT).show()
-                        return@withContext
-                    }
-                    pendingSettingsDialog = SettingsDialogState.ModelPicker(
-                        titleRes = R.string.reader_translation_api_models_fetch,
-                        models = models,
-                        onSelected = { chosen ->
-                            kototoroAppSettings.prefs.edit()
-                                .putString(AppSettings.KEY_READER_E2E_API_MODEL, chosen)
-                                .apply()
-                        },
-                    )
-                }
-            } catch (_: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@SettingsActivity, R.string.reader_translation_api_models_fetch_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
     private fun handleComposeNavigateUp() {
         val currentDestination = composeDestination ?: return
         val previousDestination = composeNavigationStack.lastOrNull()
@@ -2332,7 +2260,6 @@ class SettingsActivity :
         private const val COMPOSE_DESTINATION_BACKUPS_SETTINGS = "backups_settings"
         private const val COMPOSE_DESTINATION_TRANSLATION_SETTINGS = "translation_settings"
         private const val COMPOSE_DESTINATION_TRANSLATION_API_SETTINGS = "translation_api_settings"
-        private const val COMPOSE_DESTINATION_TRANSLATION_E2E_API_SETTINGS = "translation_e2e_api_settings"
         private const val COMPOSE_DESTINATION_STORAGE_AND_NETWORK_SETTINGS = "storage_and_network_settings"
         private const val COMPOSE_DESTINATION_CACHE_LIMITS_SETTINGS = "cache_limits_settings"
         private const val COMPOSE_DESTINATION_DATA_CLEANUP_SETTINGS = "data_cleanup_settings"
@@ -2410,7 +2337,6 @@ class SettingsActivity :
             COMPOSE_DESTINATION_BACKUPS_SETTINGS -> SettingsDestination.BackupsSettings
             COMPOSE_DESTINATION_TRANSLATION_SETTINGS -> SettingsDestination.TranslationSettings
             COMPOSE_DESTINATION_TRANSLATION_API_SETTINGS -> SettingsDestination.TranslationApiSettings
-            COMPOSE_DESTINATION_TRANSLATION_E2E_API_SETTINGS -> SettingsDestination.TranslationE2EApiSettings
             COMPOSE_DESTINATION_STORAGE_AND_NETWORK_SETTINGS -> SettingsDestination.StorageAndNetworkSettings
             COMPOSE_DESTINATION_CACHE_LIMITS_SETTINGS -> SettingsDestination.CacheLimitsSettings
             COMPOSE_DESTINATION_DATA_CLEANUP_SETTINGS -> SettingsDestination.DataCleanupSettings

@@ -537,7 +537,6 @@
     <string name="welcome_ready_summary">Asennus on valmis. Kototoro ottaa käyttöön valitsemiasi kieliä ja muotoja vastaavat lähteet. Voit suorittaa tämän ohjatun toiminnon uudelleen kohdasta Asetukset &gt; Sisältölähteet &gt; Ohjattu asennus.</string>
     <string name="welcome_jar_install_success">Kototoro: Noudettiin ja otettiin käyttöön %1$d uusinta jäsenninmoottoria pilviverkosta!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Pilvivarmennus valmis, paikalliset jäsennysmoottorit ovat ajan tasalla! (Ladattu %1$d lähdettä yhteensä)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Jäsenninverkon lataus epäonnistui (%1$s), yritä uudelleen tai vaihda välityspalvelinasetuksia asetuksissa</string>
     <string name="home_placeholder_title">Lukukojelauta</string>
     <string name="home_placeholder_subtitle">Näe viimeaikainen lukemisesi, päivitykset, kirjasto, synkronointi ja lähteet yhdessä paikassa.</string>
     <string name="home_hero_local_subtitle">Jatka siitä, mihin jäit, tai palaa äskettäin avaamaasi sisältöön.</string>
@@ -1410,7 +1409,6 @@
     <string name="video_decoder_hardware_only">Vain laitteisto</string>
     <string name="video_decoder_hardware_preferred">Suosi laitteistoa (suositus)</string>
     <string name="video_decoder_software_preferred">Suosi ohjelmistoa</string>
-    <string name="video_renderer_mode">Videorenderöinti</string>
     <string name="video_renderer_auto">Automaattinen</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1521,10 +1519,7 @@
     <string name="content_type_comics">Sarjakuvat</string>
     <string name="content_type_other">Muu</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Lähdeluettelo</string>
     <string name="source_enabled">Lähde käytössä</string>
-    <string name="no_manga_sources_catalog_text">Tässä osiossa ei ole saatavilla lähteitä tai ne kaikki on jo lisätty.\nPysy kuulolla</string>
-    <string name="no_manga_sources_found">Hakusi ei löytänyt saatavilla olevia sisällön lähteitä</string>
     <string name="catalog">Katalogi</string>
     <string name="manual">Manuaalinen</string>
     <string name="available_d">Saatavilla: %1$d</string>
@@ -1573,7 +1568,6 @@
     <string name="reader_translation_ocr_engine_paddle">Paikallinen OCR-malli</string>
     <string name="reader_translation_paddle_model_path">Paikallinen OCR-mallikansio</string>
     <string name="reader_translation_paddle_model_path_summary">Käytä tätä, kun mallitiedostot ovat jo paikallisesti, esim. /sdcard/... tai assets-polku kuten models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Näytä vain OCR-mallit</string>
     <string name="reader_translation_paddle_ocr_only_summary">Suodata virallinen luettelo vain OCR-keskeisiin malleihin (suositus)</string>
     <string name="reader_translation_paddle_official_model_id">Virallinen tunnistusmalliluettelo</string>
     <string name="reader_translation_paddle_official_model_id_summary">Valitse virallisesta malliluettelosta lataus-URL:n ja version täyttämiseksi automaattisesti</string>
@@ -1595,7 +1589,6 @@
     <string name="reader_translation_paddle_cls_model_version">Suunnan luokittelijan mallin versio</string>
     <string name="reader_translation_paddle_cls_model_sha256">Suunnan luokittelijan mallin SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Paikallinen OCR vaatii yleensä tunnistusmallit ja valinnaisen suunnan luokittelijan. Jos nämä kentät on täytetty, ne korvaavat yllä olevan yksittäisen paketin URL:n.</string>
-    <string name="reader_translation_paddle_download_now">Lataa paikalliset OCR-mallit nyt</string>
     <string name="reader_translation_paddle_download_now_summary">Napauta ladataksesi ja valmistellaksesi paikalliseen tekstintunnistukseen tarvittavat mallitiedostot</string>
     <string name="reader_translation_paddle_download_starting">Aloitetaan latausta…</string>
     <string name="reader_translation_paddle_download_progress_percent">Ladataan… %1$d %%</string>
@@ -1605,7 +1598,6 @@
     <string name="reader_translation_paddle_download_missing">Valitse malli ja URL/versio ensin</string>
     <string name="reader_translation_paddle_download_success">Paikalliset OCR-mallit ladattu</string>
     <string name="reader_translation_paddle_download_failed_toast">Paikallisen OCR-mallin lataus epäonnistui</string>
-    <string name="reader_translation_rec_download_now">Lataa tunnistusmalli nyt</string>
     <string name="reader_translation_rec_download_now_summary">Napauta ladataksesi valitun tunnistusmallin offline-mangakäännöstä varten</string>
     <string name="reader_translation_rec_download_starting">Aloitetaan tunnistusmallin latausta…</string>
     <string name="reader_translation_rec_download_progress_percent">Ladataan… %1$d%%</string>
@@ -1669,7 +1661,6 @@
     <string name="tts_settings_title">TTS-asetukset</string>
     <string name="tts_settings_summary">Määritä puhesynteesimoottorit, äänet ja tuodut verkkolähteet</string>
     <string name="tts_section_voice_subtitle">Ääni ja tekstitys (TTS)</string>
-    <string name="tts_enable">Ota puhesynteesi käyttöön</string>
     <string name="tts_engine_type">TTS-moottorin tyyppi</string>
     <string name="tts_speed">Puhenopeus</string>
     <string name="tts_pitch">Puhekorkeus</string>
@@ -1746,7 +1737,6 @@
     <string name="reader_translation_api_key">Käännös-API-avain</string>
     <string name="reader_translation_api_key_summary">Valinnainen, tukee Authorization- ja X-API-Key-otsikoita</string>
     <string name="reader_translation_api_provider_preset">LLM-palveluntarjoajan esiasetus</string>
-    <string name="reader_translation_api_provider_preset_summary">Täytä automaattisesti päätepiste ja oletusmalli yleisille OpenAI-yhteensopiville tarjoajille</string>
     <string name="reader_translation_api_provider_custom">Mukautettu (manuaalinen)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1758,14 +1748,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Päästä päähän -API-asetukset</string>
     <string name="reader_translation_e2e_api_settings_summary">Määritä päätepiste, avain, malli ja rinnakkaisuus multimodaaliselle OCR:lle ja käännökselle</string>
-    <string name="reader_translation_e2e_api_intro_title">Päästä päähän -API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Suorittaa OCR-tunnistuksen ja käännöksen yhtenä multimodaalisena pyyntönä. Paikalliset OCR-mallit ja kaksivaiheinen käännösputki ohitetaan.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Rinnakkaiset API-käännökset</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Montako sivua voidaan kääntää rinnakkain. Nosta varoen välttääksesi rajoituksia.</string>
     <string name="reader_translation_api_model">Verkkokäännösmalli</string>
     <string name="reader_translation_api_model_summary">OpenAI-yhteensopivan chat-/completions-mallin nimi, esim. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Muokatut otsikot (JSON)</string>
@@ -1905,7 +1888,6 @@
     <string name="config_reset_confirm">Palautetaanko asetukset oletusarvoihin? Tätä toimintoa ei voi perua.</string>
     <string name="use_two_pages_landscape">Käytä kaksisivuista asettelua vaakasuunnassa (beta)</string>
     <string name="auto_double_foldable">Automaattinen kaksi sivua taittuvilla</string>
-    <string name="two_page_scroll_sensitivity">Kaksisivuisen vierityksen herkkyys</string>
     <string name="default_webtoon_zoom_out">Webtoon-tilan oletusloitonnus</string>
     <string name="webtoon_volume_key_scroll_distance">Äänenvoimakkuuspainikkeen vieritysmatka</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Prosenttiosuus näkymästä, jonka äänenvoimakkuuspainike vierittää webtoon-tilassa</string>
@@ -2214,12 +2196,7 @@
     <string name="backup_tg_check">Tarkista, toimiiko API</string>
     <string name="backup_tg_echo">Testiviesti</string>
     <string name="backup_tg_id_not_set">Chat ID puuttuu</string>
-    <string name="telegram_chat_id">Telegram-chat-ID</string>
-    <string name="open_telegram_bot">Avaa Telegram-botti</string>
-    <string name="send_backups_telegram">Lähetä varmuuskopiot Telegramiin</string>
     <string name="test_connection">Testaa yhteyttä</string>
-    <string name="telegram_chat_id_summary">Anna chat ID, johon varmuuskopiot lähetetään</string>
-    <string name="open_telegram_bot_summary">Avaa keskustelu Kototoro Backup Botin kanssa</string>
     <string name="clear_database">Tyhjennä tietokanta</string>
     <string name="clear_database_summary">Poista käyttämättömät mangatiedot</string>
     <string name="enable_all_sources">Ota kaikki sisällön lähteet käyttöön</string>
@@ -2340,7 +2317,6 @@
     <string name="manga_restricted_description">Tätä mangaa ei voi lukea tästä lähteestä. Kokeile etsiä sitä muista lähteistä tai avata se selaimessa lisätietojen saamiseksi</string>
     <string name="no_chapters_in_manga">Tässä mangassa ei ole yhtään lukua</string>
     <string name="chapters_load_failed">Lukulistan lataus epäonnistui</string>
-    <string name="telegram_integration">Telegram-integraatio</string>
     <string name="webdav_integration">WebDAV-varmistus</string>
     <string name="sync_webdav_enable">Ota WebDAV-varmistus</string>
     <string name="sync_webdav_enable_summary">Lataa ja palauta täydelliset varmuuskopiot manuaalisesti tai päivittäisen varmuuskopiointitehtävän yhteydessä.</string>
@@ -2377,7 +2353,6 @@
     <string name="sync_freq_12h">12 tunnin välein</string>
     <string name="sync_freq_daily">Päivittäin</string>
     <string name="sync_freq_weekly">Viikoittain</string>
-    <string name="send_backups_webdav">Lataa varmuuskopiot WebDAV:iin</string>
     <string name="webdav_server_url">WebDAV-palvelimen URL</string>
     <string name="webdav_username">WebDAV-käyttäjätunnus</string>
     <string name="webdav_password">WebDAV-salasana</string>
@@ -2615,9 +2590,7 @@
     <string name="native_sources">Paikalliset lähteet</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon-lisäosat</string>
     <string name="mihon_extensions_summary">Hallitse Mihon-lisäosien lähteitä</string>
-    <string name="aniyomi_extensions">Aniyomi-lisäosat</string>
     <string name="aniyomi_extensions_summary">Hallitse Aniyomi-lisäosien lähteitä</string>
     <string name="extensions">APK-lisäosa</string>
     <string name="extension_management">Lisäosien hallinta</string>
@@ -2655,7 +2628,6 @@
     <string name="update_all_packages">Päivitä kaikki</string>
     <string name="cancel_update_all_packages">Peruuta kaikkien päivitys</string>
     <string name="import_local_jar">Tuo paikallinen JAR</string>
-    <string name="local_apk_hot_reload">Paikallisen APK:n pikapäivitys</string>
     <string name="extension_install_mode_system">Asennustila: järjestelmä</string>
     <string name="extension_install_mode_local_apk">Asennustila: paikallinen APK</string>
     <string name="sideload_extension">Sivulataus</string>
@@ -2860,7 +2832,6 @@
     <string name="welcome_plugins_disclaimer">Näitä laajennusvarastoja ylläpitävät itsenäiset verkkoyhteisöt. Kototoron kehittäjillä ei ole yhteyttä, hallintaa tai kumppanuutta näiden kolmansien osapuolten varastojen kanssa. Vahvistan määrittäväni nämä lähteet omalla vastuullani.</string>
     <string name="welcome_plugins_start_btn">Määritä varastot</string>
     <string name="welcome_plugins_configured">Määritetty %1$d uutta lähde-/varastotyyppiä: %2$s. Paketteja ei ole vielä ladattu – asenna vastaavat seuraavassa vaiheessa.</string>
-    <string name="welcome_plugins_configured_none">Mitään lähdettä tai varastoa ei voitu määrittää. Tarkista verkkoyhteys tai valitse toiset varastot ja yritä uudelleen.</string>
     <string name="welcome_repos_configured_title">Varastot määritetty</string>
     <string name="welcome_repos_configured_message">Määritetty %1$d varastotyyppiä: %2$s.\n\nValitse seuraavaksi asennettavat lähteet: JAR-, APK- ja Cloudstream-paketit ladataan ja asennetaan, ja Legado-, TVBox- sekä LNReader-lähteet tuodaan automaattisesti.\n\nVoit myös ohittaa asennuksen ja tehdä kaiken myöhemmin laajennusten hallinnassa.</string>
     <string name="welcome_repos_configured_next">Seuraava</string>
@@ -2923,8 +2894,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d valittu</string>
     <string name="welcome_mirror_summary">Käytetään GitHub-tietovarastoon ja latauslinkkeihin.</string>
     <string name="welcome_status_reading_repos">Määritetään tietovarastoja…</string>
-    <string name="welcome_repo_fetch_failed">Haku epäonnistui</string>
-    <string name="welcome_config_cancelled">Tietovaraston määritys peruutettu</string>
     <string name="welcome_languages_summary_more">%1$s ja %2$d muuta</string>
     <string name="welcome_languages_edit">Valitse kielet</string>
     <string name="welcome_languages_dialog_title">Valitse kielet</string>
@@ -3052,7 +3021,6 @@
     <string name="reader_translation_ocr_detector_models_title">Tekstintunnistusmallit</string>
     <string name="reader_translation_ocr_recognizer_models_title">Tekstin tunnistusmallit</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Tekstin tunnistusmalli</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR-putken strategia</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Sivun teksti ensin</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Puhekuplan tunnistin ensin</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hybridi</string>
@@ -4023,7 +3991,6 @@
     <string name="space_switcher_position_top_left">Ylävasen</string>
     <string name="space_switcher_position_center_left">Keskellä vas.</string>
     <string name="appearance_group_list_layout">Luettelon as.</string>
-    <string name="periodical_backup_group_schedule">Aikataulu</string>
     <string name="network_group_proxy_mirrors">Välityspalvelimet</string>
     <string name="appearance_group_interface">Käyttöl.</string>
     <string name="pref_glass_preview_backdrop_gray">Vaaleanharm.</string>
@@ -4337,7 +4304,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">Käännä puhekupla uudelleen</string>
     <string name="remote_translation_consent_confirm">Jatka ja lähetä</string>
-    <string name="remote_translation_consent_data_e2e_image">Koko sivun kuva ja sarjan sanaston termit</string>
     <string name="remote_translation_consent_data_label">Lähetettävät tiedot</string>
     <string name="remote_translation_consent_data_novel_text">Luvun tekstikappaleet ja sarjan sanaston termit</string>
     <string name="remote_translation_consent_data_ocr_text">OCR:llä tunnistettu teksti ja sarjan sanaston termit</string>

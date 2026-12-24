@@ -450,7 +450,6 @@
     <string name="welcome_ready_summary">Iestatīšana ir pabeigta. Kototoro iespējos avotus, kas atbilst izvēlētajām valodām. Vedni var palaist atkārtoti sadaļā Iestatīšanas vednis.</string>
     <string name="welcome_jar_install_success">Kototoro: Sekmīgi iegūti un iemontēti %1$d jaunākie parsētāja dzinņi no mākoņtīkla!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Mākoņa pārbaude pabeigta, lokālie parsētāji ir jaunākie! (Kopumā ielādēti %1$d avoti)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Parsētājtīkla ielāde neizdevās (%1$s), lūdzu, mēģiniet vēlreiz vai dodieties uz iestatījumiem, lai mainītu starpniekservera spoguļus</string>
     <string name="home_placeholder_title">Lasīšanas panelis</string>
     <string name="home_placeholder_subtitle">Skatiet neseno lasīto, atjauninājumus, bibliotēku, sinhronizāciju un avotus vienuviet.</string>
     <string name="home_hero_local_subtitle">Turpiniet no vietas, kur pārtraucāt, vai atgriezieties pie nesen atvērtā.</string>
@@ -1417,7 +1416,6 @@
     <string name="video_decoder_hardware_only">Tikai aparatūra</string>
     <string name="video_decoder_hardware_preferred">Ieteikt aparatūru (ieteicams)</string>
     <string name="video_decoder_software_preferred">Ieteikt programmatūru</string>
-    <string name="video_renderer_mode">Video renderētājs</string>
     <string name="video_renderer_auto">Automātiski (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1528,10 +1526,7 @@
     <string name="content_type_comics">Komiksi</string>
     <string name="content_type_other">Cits</string>
     <string name="content_type_video">Video</string>
-    <string name="sources_catalog">Avotu katalogs</string>
     <string name="source_enabled">Avots iespējots</string>
-    <string name="no_manga_sources_catalog_text">Šajā sadaļā nav pieejamu avotu vai visi no tiem jau ir pievienoti.\nSekojiet līdzi jaunumiem</string>
-    <string name="no_manga_sources_found">Pēc jūsu vaicājuma nav atrasti pieejami satura avoti</string>
     <string name="catalog">Katalogs</string>
     <string name="manual">Manuāli</string>
     <string name="available_d">Pieejams: %1$d</string>
@@ -1580,7 +1575,6 @@
     <string name="reader_translation_ocr_engine_paddle">Vietējā modeļa OCR</string>
     <string name="reader_translation_paddle_model_path">Vietējā OCR modeļa mape</string>
     <string name="reader_translation_paddle_model_path_summary">Izmantot, ja modeļa faili jau pastāv lokāli, piemēram, /sdcard/... vai resursu ceļš, piemēram, models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Rādīt tikai OCR modeļus</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtrēt oficiālo sarakstu tikai uz OCR modeļiem (ieteicams)</string>
     <string name="reader_translation_paddle_official_model_id">Oficiālais atpazīšanas modeļu saraksts</string>
     <string name="reader_translation_paddle_official_model_id_summary">Izvēlēties no oficiālā modeļu saraksta, lai automātiski aizpildītu lejupielādes URL un versiju</string>
@@ -1602,7 +1596,6 @@
     <string name="reader_translation_paddle_cls_model_version">Orientācijas klasifikatora modeļa versija</string>
     <string name="reader_translation_paddle_cls_model_sha256">Orientācijas klasifikatora modeļa SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Vietējam OCR parasti ir nepieciešami noteikšanas un atpazīšanas modeļi, kā arī papildu orientācijas klasifikators. Ja šie lauki ir aizpildīti, tie aizstāj iepriekšminēto vienas pakotnes URL.</string>
-    <string name="reader_translation_paddle_download_now">Lejupielādēt vietējos OCR modeļus tūlīt</string>
     <string name="reader_translation_paddle_download_now_summary">Pieskarieties, lai lejupielādētu un sagatavotu modeļa failus, kas nepieciešami vietējai teksta noteikšanai un atpazīšanai</string>
     <string name="reader_translation_paddle_download_starting">Sāk lejupielādi...</string>
     <string name="reader_translation_paddle_download_progress_percent">Lejupielādē… %1$d%%</string>
@@ -1612,7 +1605,6 @@
     <string name="reader_translation_paddle_download_missing">Vispirms atlasiet modeli un URL/versiju</string>
     <string name="reader_translation_paddle_download_success">Vietējie OCR modeļi lejupielādēti</string>
     <string name="reader_translation_paddle_download_failed_toast">Vietējā OCR modeļa lejupielāde neizdevās</string>
-    <string name="reader_translation_rec_download_now">Lejupielādēt atpazīšanas modeli</string>
     <string name="reader_translation_rec_download_now_summary">Pieskarieties, lai lejupielādētu atlasīto atpazīšanas modeli bezsaistes mangas tulkošanai</string>
     <string name="reader_translation_rec_download_starting">Sāk atpazīšanas modeļa lejupielādi…</string>
     <string name="reader_translation_rec_download_progress_percent">Lejupielādē… %1$d%%</string>
@@ -1676,7 +1668,6 @@
     <string name="tts_settings_title">TTS iestatījumi</string>
     <string name="tts_settings_summary">Konfigurēt TTS dzinējus, balsis un importētos tīmekļa avotus</string>
     <string name="tts_section_voice_subtitle">Balss un subtitri (TTS)</string>
-    <string name="tts_enable">Iespējot TTS sistēmu</string>
     <string name="tts_engine_type">TTS dzinēja tips</string>
     <string name="tts_speed">Runas ātrums</string>
     <string name="tts_pitch">Runas augstums</string>
@@ -1753,7 +1744,6 @@
     <string name="reader_translation_api_key">Tulkošanas API atslēga</string>
     <string name="reader_translation_api_key_summary">Neobligāti, atbalsta Authorization un X-API-Key galvenes</string>
     <string name="reader_translation_api_provider_preset">LLM nodrošinātāja sagatave</string>
-    <string name="reader_translation_api_provider_preset_summary">Automātiski aizpildīt galapunktu un noklusējuma modeli bieži lietotiem ar OpenAI saderīgiem pakalpojumiem</string>
     <string name="reader_translation_api_provider_custom">Pielāgots (manuāli)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1765,14 +1755,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Galīējā API iestatījumi</string>
     <string name="reader_translation_e2e_api_settings_summary">Konfigurēt galapunktu, atslēgu, modeli un vienlaicīgo uzdevumu skaitu multimodālam OCR un tulkojumam</string>
-    <string name="reader_translation_e2e_api_intro_title">Galīējā API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Veic OCR apstrādi un tulkojumu vienā multimodālā pieprasījumā. Vietējie OCR modeļi un divposmu tulkošanas cauruļvads tiek izlaisti.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API paralēlā tulkošanas vienlaicība</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Cik lapas var tulkot paralēli. Palieliniet uzmanīgi, lai izvairītos no iermiņiem.</string>
     <string name="reader_translation_api_model">Tiešsaistes tulkošanas modelis</string>
     <string name="reader_translation_api_model_summary">Modeļa nosaukums OpenAI saderīgām tērzēšanas/pabeigšanas prasībām, piem., gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Pielāgotie galvenes (JSON)</string>
@@ -1912,7 +1895,6 @@
     <string name="config_reset_confirm">Atiestatīt iestatījumus uz noklusējuma vērtībām? Šo darbību nevarēs atcelt.</string>
     <string name="use_two_pages_landscape">Divu lappušų izkārtojums ainavas orientācijā (beta)</string>
     <string name="auto_double_foldable">Autom. divas lappuses salokāmās ierīcēs</string>
-    <string name="two_page_scroll_sensitivity">Divu lappušu ritināšanas jutība</string>
     <string name="default_webtoon_zoom_out">Webtoon noklusējuma tālinājums</string>
     <string name="webtoon_volume_key_scroll_distance">Skaļuma taustiņu ritināšanas attālums</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Ekrāna daļa, par kādu pārvietojas saturs katrā skaļuma taustiņa nospiešanas reizē webtoon režīmā</string>
@@ -2221,12 +2203,7 @@
     <string name="backup_tg_check">Pārbaudīt API darbību</string>
     <string name="backup_tg_echo">Testa ziņojums</string>
     <string name="backup_tg_id_not_set">Tērzēšanas ID nav iestatīts</string>
-    <string name="telegram_chat_id">Telegram tērzēšanas ID</string>
-    <string name="open_telegram_bot">Atvērt Telegram botu</string>
-    <string name="send_backups_telegram">Sūtīt dublējumus Telegram</string>
     <string name="test_connection">Testēt savienojumu</string>
-    <string name="telegram_chat_id_summary">Ievadiet tērzēšanas ID, uz kuru sūtīt dublējumus</string>
-    <string name="open_telegram_bot_summary">Nospiediet, lai atvērtu tērzēšanu ar Kototoro Backup Bot</string>
     <string name="clear_database">Notīrīt datubāzi</string>
     <string name="clear_database_summary">Dzēst informāciju par neizmantotajām mangām</string>
     <string name="enable_all_sources">Iespējot visus satura avotus</string>
@@ -2344,7 +2321,6 @@
     <string name="manga_restricted_description">Šī manga nav pieejama lasīšanai šajā avotā. Mēģiniet to atrast citos avotos vai atvērt pārlūkprogrammā, lai iegūtu vairāk informācijas</string>
     <string name="no_chapters_in_manga">Šajā mangā nav nevienas nodaļas</string>
     <string name="chapters_load_failed">Neizdevās ielādēt nodaļu sarakstu</string>
-    <string name="telegram_integration">Telegram integrācija</string>
     <string name="webdav_integration">WebDAV dublējums</string>
     <string name="sync_webdav_enable">Iespējot WebDAV dublējumu</string>
     <string name="sync_webdav_enable_summary">Augšupielādējiet un atjaunojiet pilnus dublējuma komplektus manuāli vai ikdienas dublēšanas uzdevuma laikā.</string>
@@ -2375,7 +2351,6 @@
     <string name="sync_freq_12h">Ik pēc 12 stundām</string>
     <string name="sync_freq_daily">Katru dienu</string>
     <string name="sync_freq_weekly">Katru nedēļu</string>
-    <string name="send_backups_webdav">Augšupielādēt dublējumus WebDAV</string>
     <string name="webdav_server_url">WebDAV servera URL</string>
     <string name="webdav_username">WebDAV lietotājvārds</string>
     <string name="webdav_password">WebDAV parole</string>
@@ -2604,9 +2579,7 @@
     <string name="native_sources">Vietējie avoti</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon paplašinājumi</string>
     <string name="mihon_extensions_summary">Pārvaldīt Mihon paplašinājumu avotus</string>
-    <string name="aniyomi_extensions">Aniyomi paplašinājumi</string>
     <string name="aniyomi_extensions_summary">Pārvaldīt Aniyomi paplašinājumu avotus</string>
     <string name="extensions">APK paplašinājums</string>
     <string name="extension_management">Paplašinājumu pārvaldība</string>
@@ -2644,7 +2617,6 @@
     <string name="update_all_packages">Atjaunināt visu</string>
     <string name="cancel_update_all_packages">Atcelt visu atjaunināšanu</string>
     <string name="import_local_jar">Importēt vietējo JAR</string>
-    <string name="local_apk_hot_reload">Vietējā APK karstā pārlāde</string>
     <string name="extension_install_mode_system">Instalēšanas režīms: sistēmas</string>
     <string name="extension_install_mode_local_apk">Instalēšanas režīms: vietējais APK</string>
     <string name="sideload_extension">Sānu ielāde</string>
@@ -2816,7 +2788,6 @@
     <string name="welcome_plugins_disclaimer">Šīs paplašinājumu krātuves uztur neatkarīgas tiešsaistes kopienas. Kototoro izstrādātājiem nav nekādas saistības, kontroles vai asociācijas ar šīm trešo pušu krātuvēm. Es apstiprinu, ka konfigurēju šos avotus uz savu risku.</string>
     <string name="welcome_plugins_start_btn">Konfigurēt krātuves</string>
     <string name="welcome_plugins_configured">Konfigurēti %1$d jauni avota/krātuves veidi: %2$s. Pakotnes vēl nav lejupielādētas — instalējiet atbilstošās nākamajā solī.</string>
-    <string name="welcome_plugins_configured_none">Neizdevās konfigurēt nevienu avotu vai krātuvi. Pārbaudiet tīklu vai izvēlieties citas krātuves un mēģiniet vēlreiz.</string>
     <string name="welcome_repos_configured_title">Krātuves konfigurētas</string>
     <string name="welcome_repos_configured_message">Konfigurēti %1$d krātuves veidi: %2$s.\n\nNākamajā solī izvēlieties, kurus avotu veidus instalēt sērijveidā: JAR / APK / Cloudstream pakotnes tiek lejupielādētas un instalētas, bet Legado / TVBox / LNReader avoti tiek importēti automātiski.\n\nVarat arī izlaist instalēšanu un visu izdarīt vēlāk Paplašinājumu pārvaldībā.</string>
     <string name="welcome_repos_configured_next">Tālāk</string>
@@ -2879,8 +2850,6 @@
     <string name="welcome_repos_selected_count">Atlasīti %1$d / %2$d</string>
     <string name="welcome_mirror_summary">Piemērots GitHub krātuvei un lejupielādes saitēm.</string>
     <string name="welcome_status_reading_repos">Konfigurē krātuves…</string>
-    <string name="welcome_repo_fetch_failed">Iegūšana neizdevās</string>
-    <string name="welcome_config_cancelled">Krātuves konfigurēšana atcelta</string>
     <string name="welcome_languages_summary_more">%1$s un vēl %2$d</string>
     <string name="welcome_languages_edit">Izvēlēties valodas</string>
     <string name="welcome_languages_dialog_title">Atlasīt valodas</string>
@@ -3008,7 +2977,6 @@
     <string name="reader_translation_ocr_detector_models_title">Teksta noteikšanas modeļi</string>
     <string name="reader_translation_ocr_recognizer_models_title">Teksta atpazīšanas modeļi</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Teksta atpazīšanas modelis</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR konveijera stratēģija</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Vispirms lapas teksts</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Vispirms burbuļu noteicējs</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibrīds</string>
@@ -3495,7 +3463,6 @@
     <string name="reader_settings_group_controls">Vadīklas</string>
     <string name="reader_settings_group_display">Displejs un informācija</string>
     <string name="reader_settings_group_performance">Veiktspēja un tīkls</string>
-    <string name="periodical_backup_group_schedule">Dublēšanas grafiks</string>
     <string name="network_group_proxy_mirrors">Proxy un spoguļi</string>
     <string name="network_group_security">Drošība un filtrēšana</string>
     <string name="settings_section_reading_interface">Lasīšana un saskarne</string>
@@ -4162,7 +4129,6 @@
     <string name="remote_translation_consent_data_label">Nosūtītie dati</string>
     <string name="remote_translation_consent_data_ocr_text">Atpazītais OCR teksts un katras sērijas glosārija termini</string>
     <string name="remote_translation_consent_data_novel_text">Nodaļas teksta rindkopas un katras sērijas glosārija termini</string>
-    <string name="remote_translation_consent_data_e2e_image">Visas lapas attēls un katras sērijas glosārija termini</string>
     <string name="remote_translation_consent_remember_note">Jūsu izvēle tiek atcerēta šim nodrošinātājam un resursdatoram. Pārslēdzoties uz citu nodrošinātāju vai resursdatoru, tā tiks jautāta vēlreiz.</string>
     <string name="remote_translation_consent_confirm">Turpināt un nosūtīt</string>
     <string name="reader_options_scope_note">Izmaiņas stājas spēkā uzreiz. Lasīšanas režīms un nodaļu secība tiek atcerēta katram darbam; pārējās opcijas tiek saglabātas kā noklusējums, un krāsu filtru var saglabāt arī šim darbam.</string>

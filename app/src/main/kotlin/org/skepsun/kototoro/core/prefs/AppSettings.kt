@@ -2077,9 +2077,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             else -> prefs.getEnumValue(KEY_READER_TRANSLATION_MODE, ReaderTranslationMode.LOCAL_ONLY)
         }
 
-    val readerTranslationPipelineMode: org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
-        get() = org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode.TWO_STAGE
-
     val readerTranslationRetryEnabled: Boolean
         get() = prefs.getBoolean(KEY_READER_TRANSLATION_RETRY_ENABLED, false)
 
@@ -2120,24 +2117,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             remoteTranslationConsentedEndpoints = updated
         }
     }
-
-    val readerE2eApiEndpoint: String
-        get() = prefs.getString(KEY_READER_E2E_API_ENDPOINT, "") ?: ""
-
-    val readerE2eApiKey: String
-        get() = prefs.getString(KEY_READER_E2E_API_KEY, "") ?: ""
-
-    val readerE2eApiModel: String
-        get() = prefs.getString(KEY_READER_E2E_API_MODEL, "gemini-2.0-flash") ?: "gemini-2.0-flash"
-
-    val readerE2eApiProviderPreset: String
-        get() = prefs.getString(KEY_READER_E2E_API_PROVIDER_PRESET, "GEMINI") ?: "GEMINI"
-
-    val readerE2eApiCustomHeaders: String
-        get() = prefs.getString(KEY_READER_E2E_API_CUSTOM_HEADERS, "") ?: ""
-
-    val readerE2eApiConcurrency: Int
-        get() = prefs.getString(KEY_READER_E2E_API_CONCURRENCY, "3")?.toIntOrNull() ?: 3
 
     val readerTranslationBubbleGroupingTuning: String
         get() = prefs.getString(KEY_READER_TRANSLATION_BUBBLE_GROUPING_TUNING, "BALANCED") ?: "BALANCED"
@@ -3588,12 +3567,6 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_API_CUSTOM_HEADERS = "reader_translation_api_custom_headers"
         const val KEY_REMOTE_TRANSLATION_CONSENTED_ENDPOINTS = "remote_translation_consented_endpoints"
 
-        const val KEY_READER_E2E_API_ENDPOINT = "reader_e2e_api_endpoint"
-        const val KEY_READER_E2E_API_KEY = "reader_e2e_api_key"
-        const val KEY_READER_E2E_API_MODEL = "reader_e2e_api_model"
-        const val KEY_READER_E2E_API_PROVIDER_PRESET = "reader_e2e_api_provider_preset"
-        const val KEY_READER_E2E_API_CUSTOM_HEADERS = "reader_e2e_api_custom_headers"
-        const val KEY_READER_E2E_API_CONCURRENCY = "reader_e2e_api_concurrency"
         const val KEY_READER_TRANSLATION_BUBBLE_GROUPING_TUNING = "reader_translation_bubble_grouping_tuning"
         const val KEY_READER_TRANSLATION_BUBBLE_DETECTOR_ENABLED = "reader_translation_bubble_detector_enabled"
         const val KEY_READER_TRANSLATION_BUBBLE_GROUPING_ENABLED = "reader_translation_bubble_grouping_enabled"

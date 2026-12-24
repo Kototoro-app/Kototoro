@@ -38,7 +38,6 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
-import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
@@ -49,6 +48,7 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
+import org.skepsun.kototoro.reader.translate.data.TWO_STAGE_PIPELINE_ID
 import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
@@ -101,19 +101,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
 
     private val processingSemaphore = Semaphore(MAX_PARALLEL_TRANSLATION_PAGES)
 
-    @Volatile
-    private var currentE2eConcurrency = 3
-    @Volatile
-    private var e2eSemaphore = Semaphore(3)
-
-    private fun getE2eSemaphore(): Semaphore {
-        val target = settings.readerE2eApiConcurrency.coerceAtLeast(1)
-        if (currentE2eConcurrency != target) {
-            currentE2eConcurrency = target
-            e2eSemaphore = Semaphore(target)
-        }
-        return e2eSemaphore
-    }
     private val pageStateLock = Any()
     private val renderedSourceMap = LruCache<String, String>(512)
     private val editingPages = LruCache<Long, EditableTranslationPage>(24)
@@ -304,14 +291,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             buildTextCacheKeyWithGlossary = ::buildTextCacheKey,
         )
     }
-    private val endToEndTranslator by lazy(LazyThreadSafetyMode.NONE) {
-        GeminiEndToEndTranslator(
-            settings = settings,
-            okHttpClient = okHttpClient,
-            jsonMediaType = JSON_MEDIA_TYPE,
-            log = ::log,
-        )
-    }
     private val ocrPipelineCoordinator by lazy(LazyThreadSafetyMode.NONE) {
         ReaderOcrPipelineCoordinator(
             loadPageText = ::loadPageTextWithCache,
@@ -437,18 +416,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 "autoRecLang=${normalizedAutoRecognizerLanguage ?: "none"}"
         log { processStartLog }
 
-        val permitSemaphore = if (settings.readerTranslationPipelineMode == ReaderTranslationPipelineMode.END_TO_END_API) {
-            getE2eSemaphore()
-        } else {
-            processingSemaphore
-        }
         Log.d(LOG_TAG, "process debug: waiting permit page=${page.id}")
 
         return withContext(
             loggingPageId.asContextElement(page.id) +
                 automaticRecognizerLanguage.asContextElement(normalizedAutoRecognizerLanguage),
         ) {
-            permitSemaphore.withPermit {
+            processingSemaphore.withPermit {
                 Log.d(LOG_TAG, "process debug: permit acquired page=${page.id}")
                 appendPageLog(page.id, processStartLog)
                 if (!forceRefresh) findRendered(keys, page.id)?.let {
@@ -562,39 +536,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             pages.forEach { skippedPageIds += it.page.id }
             return ChapterTranslationOutcome(
                 sourceLang = resolveSourceLanguage(pages.first().page, normalizedAutoRecognizerLanguage),
-                targetLang = targetLang,
-                pagesTotal = pages.size,
-                renderedPageIds = renderedPageIds,
-                cachedPageIds = cachedPageIds,
-                textlessPageIds = textlessPageIds,
-                failedPageIds = failedPageIds,
-                skippedPageIds = skippedPageIds,
-                requestedTextCount = 0,
-                translatedTextCount = 0,
-            )
-        }
-
-        // End-to-end API models translate the whole page image, so there is no text to batch per chapter.
-        if (settings.readerTranslationPipelineMode == ReaderTranslationPipelineMode.END_TO_END_API) {
-            val e2eSourceLang = resolveSourceLanguage(pages.first().page, normalizedAutoRecognizerLanguage)
-            for ((index, item) in pages.withIndex()) {
-                onProgress(ChapterTranslationPhase.RENDER, index, pages.size)
-                val rendered = process(
-                    page = item.page,
-                    sourceUri = item.sourceUri,
-                    forceEnabled = true,
-                    forceRefresh = forceRefresh,
-                    autoRecognizerLanguage = normalizedAutoRecognizerLanguage,
-                    bookKey = bookKey,
-                )
-                if (rendered == item.sourceUri) {
-                    failedPageIds += item.page.id
-                } else {
-                    renderedPageIds += item.page.id
-                }
-            }
-            return ChapterTranslationOutcome(
-                sourceLang = e2eSourceLang,
                 targetLang = targetLang,
                 pagesTotal = pages.size,
                 renderedPageIds = renderedPageIds,
@@ -896,53 +837,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             }
         }
         try {
-            if (settings.readerTranslationPipelineMode == ReaderTranslationPipelineMode.END_TO_END_API) {
-                val bitmap = renderBitmap()
-                val canvas = Canvas(bitmap)
-                val bubblePairs = endToEndTranslator.processImage(bitmap, sourceLang, targetLang)
-                val inputs = bubblePairs.map { it.first }
-                val map = bubblePairs.associate { it.first.sourceText to it.second }
-
-                bubbleCount = inputs.size
-                val renderStartMs = SystemClock.elapsedRealtime()
-                val renderPreparation = bubbleRenderCoordinator.prepareBubbles(
-                    bubbleInputs = inputs,
-                    translatedMap = map,
-                    targetLang = targetLang,
-                    bitmap = bitmap,
-                )
-                val preparedBubbles = renderPreparation.preparedBubbles
-                val nonEmptyTranslatedCount = renderPreparation.nonEmptyTranslatedCount
-                for (bubble in preparedBubbles) {
-                    drawBubbleBackground(canvas, bubble)
-                }
-                for (bubble in preparedBubbles) {
-                    drawBubbleText(canvas, bubble)
-                }
-                if (settings.isReaderTranslationDebugLogsEnabled) {
-                    for (bubble in preparedBubbles) {
-                        drawBubbleDebugOverlay(canvas, bubble)
-                    }
-                }
-                log { "render done e2eBubbles=${preparedBubbles.size}" }
-                renderedBubbleCount = preparedBubbles.size
-                if (preparedBubbles.isEmpty()) {
-                    val failCode = if (nonEmptyTranslatedCount == 0) {
-                        ReaderTranslationFailCode.TRANSLATE_EMPTY
-                    } else {
-                        ReaderTranslationFailCode.RENDER_FILTERED
-                    }
-                    renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
-                    log { "fail_code=$failCode" }
-                    return sourceUri
-                }
-                val output = cache.setRendered(renderCacheKey, bitmap).toUri()
-                rememberRenderedSource(output, sourceUri)
-                renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
-                processResult = "rendered_e2e"
-                return output
-            }
-
             val ocrPipeline = ocrPipelineCoordinator.execute(
                 sourceUri = sourceUri,
                 sourceLang = sourceLang,
@@ -4178,7 +4072,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             sourceLang,
             settings.readerTranslationOcrEngine.name,
             settings.readerTranslationOcrQuality.name,
-            settings.readerTranslationPipelineMode.name,
+            TWO_STAGE_PIPELINE_ID,
             OCR_STRATEGY_PAGE_DET_REC,
             settings.readerTranslationPaddleOfficialModelId,
             automaticRecognizerLanguage.get().orEmpty(),
@@ -4562,28 +4456,25 @@ internal fun buildReaderTranslationPipelineCacheParts(
     autoRecognizerLanguage: String?,
 ): List<String> {
     val backend = settings.resolveEffectiveTranslationBackend()
-    val usesOcr = backend.pipelineMode == ReaderTranslationPipelineMode.TWO_STAGE
     return buildList {
         add(backend.modeName)
         add(backend.onnxModelId)
         add(backend.apiProviderPreset)
         add(backend.apiEndpoint)
         add(backend.apiModel)
-        add(if (usesOcr) settings.readerTranslationOcrEngine.name else "")
-        if (usesOcr) {
-            settings.readerTranslationOcrQuality.takeUnless { it == ReaderOcrQuality.BALANCED }?.let {
-                add("ocr:${it.name}")
-            }
+        add(settings.readerTranslationOcrEngine.name)
+        settings.readerTranslationOcrQuality.takeUnless { it == ReaderOcrQuality.BALANCED }?.let {
+            add("ocr:${it.name}")
         }
-        add(backend.pipelineMode.name)
-        add(if (usesOcr) READER_OCR_STRATEGY_PAGE_DET_REC else "")
+        add(TWO_STAGE_PIPELINE_ID)
+        add(READER_OCR_STRATEGY_PAGE_DET_REC)
         add(settings.isReaderTranslationQualityFilterEnabled.toString())
-        add(if (usesOcr) settings.readerTranslationPaddleOfficialModelId else "")
-        add(if (usesOcr) autoRecognizerLanguage.orEmpty() else "")
-        add(if (usesOcr) settings.readerTranslationPaddleDetModelId else "")
-        add(if (usesOcr) settings.readerTranslationPaddleRecModelUrl else "")
-        add(if (usesOcr) settings.readerTranslationPaddleRecModelVersion else "")
-        add(if (usesOcr) settings.readerTranslationPaddleRecModelSha256 else "")
+        add(settings.readerTranslationPaddleOfficialModelId)
+        add(autoRecognizerLanguage.orEmpty())
+        add(settings.readerTranslationPaddleDetModelId)
+        add(settings.readerTranslationPaddleRecModelUrl)
+        add(settings.readerTranslationPaddleRecModelVersion)
+        add(settings.readerTranslationPaddleRecModelSha256)
     }
 }
 

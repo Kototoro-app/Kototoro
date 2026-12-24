@@ -450,7 +450,6 @@
     <string name="welcome_ready_summary">Configuració enllestida. Kototoro activarà fonts compatibles amb els vostres idiomes. Podeu tornar a obrir-ho des d\'Ajustos &gt; Fonts &gt; Assistent.</string>
     <string name="welcome_jar_install_success">Kototoro: S\'han baixat i muntat correctament %1$d motors d\'anàlisi nous des del núvol!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Verificació al núvol completada, els analitzadors locals estan al dia! (%1$d fonts carregades en total)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Ha fallat la càrrega d\'analitzadors des del núvol (%1$s), torna-ho a provar o ves a la configuració per canviar de servidor intermediari</string>
     <string name="home_placeholder_title">Tauler de lectura</string>
     <string name="home_placeholder_subtitle">Consulta la teva lectura recent, actualitzacions, biblioteca, sincronització i fonts en un sol lloc.</string>
     <string name="home_hero_local_subtitle">Reprengues on ho has deixat o torna a obrir allò que has consultat fa poc.</string>
@@ -1408,7 +1407,6 @@
     <string name="video_decoder_hardware_only">Només maquinari</string>
     <string name="video_decoder_hardware_preferred">Preferix maquinari (recomanat)</string>
     <string name="video_decoder_software_preferred">Preferix programari</string>
-    <string name="video_renderer_mode">Renderitzador de vídeo</string>
     <string name="video_renderer_auto">Automàtic (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1519,10 +1517,7 @@
     <string name="content_type_comics">Còmics</string>
     <string name="content_type_other">Altres</string>
     <string name="content_type_video">Vídeo</string>
-    <string name="sources_catalog">Catàleg de fonts</string>
     <string name="source_enabled">Font activada</string>
-    <string name="no_manga_sources_catalog_text">No hi ha fonts disponibles en aquesta secció, o potser ja s\'han afegit totes.\nEstigueu atents</string>
-    <string name="no_manga_sources_found">No s\'ha trobat cap font de contingut amb la cerca</string>
     <string name="catalog">Catàleg</string>
     <string name="manual">Manual</string>
     <string name="available_d">Disponibles: %1$d</string>
@@ -1571,7 +1566,6 @@
     <string name="reader_translation_ocr_engine_paddle">OCR de model local</string>
     <string name="reader_translation_paddle_model_path">Directori del model d\'OCR local</string>
     <string name="reader_translation_paddle_model_path_summary">Utilitzeu-ho quan els fitxers del model ja existeixin localment, per exemple /sdcard/... o una ruta d\'actius com models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Mostra només models d\'OCR</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filtra la llista oficial només per a models centrats en OCR (recomanat)</string>
     <string name="reader_translation_paddle_official_model_id">Llista oficial de models de reconeixement</string>
     <string name="reader_translation_paddle_official_model_id_summary">Trieu de la llista oficial de models per omplir automàticament l\'URL de descàrrega i la versió</string>
@@ -1593,7 +1587,6 @@
     <string name="reader_translation_paddle_cls_model_version">Versió del model de classificació d\'orientació</string>
     <string name="reader_translation_paddle_cls_model_sha256">SHA256 del model de classificació d\'orientació</string>
     <string name="reader_translation_paddle_model_components_summary">L\'OCR local sol necessitar models de detecció i reconeixement, amb un classificador d\'orientació opcional. Si s\'emplenen aquests camps, anul·len l\'URL de paquet únic anterior.</string>
-    <string name="reader_translation_paddle_download_now">Descarrega els models d\'OCR local ara</string>
     <string name="reader_translation_paddle_download_now_summary">Toqueu per descarregar i preparar els fitxers de model necessaris per a la detecció i reconeixement de text local</string>
     <string name="reader_translation_paddle_download_starting">Baixant…</string>
     <string name="reader_translation_paddle_download_progress_percent">S\'està descarregant… %1$d%%</string>
@@ -1603,7 +1596,6 @@
     <string name="reader_translation_paddle_download_missing">Seleccioneu primer el model i l\'URL/versió</string>
     <string name="reader_translation_paddle_download_success">Models OCR locals descarregats</string>
     <string name="reader_translation_paddle_download_failed_toast">Ha fallat la descàrrega del model OCR local</string>
-    <string name="reader_translation_rec_download_now">Descarregar el model de reconeixement</string>
     <string name="reader_translation_rec_download_now_summary">Toqueu per descarregar el model de reconeixement seleccionat per a la traducció de manga fora de línia</string>
     <string name="reader_translation_rec_download_starting">Baixant model de reconeixement…</string>
     <string name="reader_translation_rec_download_progress_percent">S\'està descarregant… %1$d%%</string>
@@ -1667,7 +1659,6 @@
     <string name="tts_settings_title">Configuració de TTS</string>
     <string name="tts_settings_summary">Configura motors de TTS, veus i fonts web importades</string>
     <string name="tts_section_voice_subtitle">Veu i subtítols (TTS)</string>
-    <string name="tts_enable">Activa el sistema TTS</string>
     <string name="tts_engine_type">Tipus de motor TTS</string>
     <string name="tts_speed">Velocitat de la veu</string>
     <string name="tts_pitch">Tò de la veu</string>
@@ -1744,7 +1735,6 @@
     <string name="reader_translation_api_key">Clau d\'API de traducció</string>
     <string name="reader_translation_api_key_summary">Opcional, admet les capçaleres Authorization i X-API-Key</string>
     <string name="reader_translation_api_provider_preset">Preajust de proveïdor LLM</string>
-    <string name="reader_translation_api_provider_preset_summary">Omple automàticament el punt d\'extrem i el model predeterminat per a proveïdors habituals compatibles amb OpenAI</string>
     <string name="reader_translation_api_provider_custom">Personalitzat (manual)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1756,14 +1746,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">Configuració API E2E</string>
     <string name="reader_translation_e2e_api_settings_summary">Configura el punt d\'accés, la clau, el model i la concurrència per a l\'OCR multimodal i la traducció</string>
-    <string name="reader_translation_e2e_api_intro_title">API d\'extrem a extrem</string>
-    <string name="reader_translation_e2e_api_intro_summary">Executa la comprensió OCR i la traducció en una sola sol·licitud multimodal. S\'ometen els models OCR locals i el pipeline de traducció de dues etapes.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">Concurrència de traducció paral·lela de l\'API</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">Nombre de pàgines que es poden traduir en paral·lel. Augmenta-ho amb precaució per evitar límits d\'ús.</string>
     <string name="reader_translation_api_model">Model de traducció en línia</string>
     <string name="reader_translation_api_model_summary">Nom del model per a xat/completions compatible amb OpenAI, p. ex. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Capçaleres personalitzades (JSON)</string>
@@ -1903,7 +1886,6 @@
     <string name="config_reset_confirm">Vols restablir els valors per defecte? Aquesta acció no es pot desfer.</string>
     <string name="use_two_pages_landscape">Utilitza el disseny de dues pàgines en horitzontal (beta)</string>
     <string name="auto_double_foldable">Dues pàgines automàtiques en plegables</string>
-    <string name="two_page_scroll_sensitivity">Sensibilitat de doble pàgina</string>
     <string name="default_webtoon_zoom_out">Allunyament per defecte de webtoon</string>
     <string name="webtoon_volume_key_scroll_distance">Distància tecles volum</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Percentatge de la pantalla desplaçat per cada pulsació de tecla de volum en mode webtoon</string>
@@ -2212,12 +2194,7 @@
     <string name="backup_tg_check">Comprova si l\'API funciona</string>
     <string name="backup_tg_echo">Missatge de prova</string>
     <string name="backup_tg_id_not_set">L\'ID del xat no està definit</string>
-    <string name="telegram_chat_id">ID de xat de Telegram</string>
-    <string name="open_telegram_bot">Obre el bot de Telegram</string>
-    <string name="send_backups_telegram">Envia còpies de seguretat a Telegram</string>
     <string name="test_connection">Prova la connexió</string>
-    <string name="telegram_chat_id_summary">Introdueix l\'ID del xat on s\'han d\'enviar les còpies de seguretat</string>
-    <string name="open_telegram_bot_summary">Prem per obrir el xat amb el bot de còpies de seguretat de Kototoro</string>
     <string name="clear_database">Neteja la base de dades</string>
     <string name="clear_database_summary">Elimina la informació sobre manga que no s\'utilitza</string>
     <string name="enable_all_sources">Habilita totes les fonts de contingut</string>
@@ -2338,7 +2315,6 @@
     <string name="manga_restricted_description">Aquest manga no està disponible per llegir en aquesta font. Prova de buscar-lo en altres fonts o obre-ho al navegador per a més informació</string>
     <string name="no_chapters_in_manga">Aquest manga no conté cap capítol</string>
     <string name="chapters_load_failed">No s\'han pogut carregar</string>
-    <string name="telegram_integration">Integració de Telegram</string>
     <string name="webdav_integration">Còpia WebDAV</string>
     <string name="sync_webdav_enable">Activa còpia WebDAV</string>
     <string name="sync_webdav_enable_summary">Puja i restaura paquets de còpia de seguretat manualment o durant la tasca diària.</string>
@@ -2375,7 +2351,6 @@
     <string name="sync_freq_12h">Cada 12 hores</string>
     <string name="sync_freq_daily">Diàriament</string>
     <string name="sync_freq_weekly">Setmanalment</string>
-    <string name="send_backups_webdav">Puja les còpies a WebDAV</string>
     <string name="webdav_server_url">URL del servidor WebDAV</string>
     <string name="webdav_username">Usuari de WebDAV</string>
     <string name="webdav_password">Contrasenya de WebDAV</string>
@@ -2613,9 +2588,7 @@
     <string name="native_sources">Fonts natives</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Extensions de Mihon</string>
     <string name="mihon_extensions_summary">Gestiona les fonts d\'extensions de Mihon</string>
-    <string name="aniyomi_extensions">Extensions d\'Aniyomi</string>
     <string name="aniyomi_extensions_summary">Gestiona les fonts d\'extensions d\'Aniyomi</string>
     <string name="extensions">Extensió APK</string>
     <string name="extension_management">Gestió d\'extensions</string>
@@ -2653,7 +2626,6 @@
     <string name="update_all_packages">Actualitza-ho tot</string>
     <string name="cancel_update_all_packages">Cancel·la l\'actualització</string>
     <string name="import_local_jar">Importa un JAR local</string>
-    <string name="local_apk_hot_reload">Recàrrega ràpida d\'APK local</string>
     <string name="extension_install_mode_system">Mode d\'instal·lació: sistema</string>
     <string name="extension_install_mode_local_apk">Mode d\'instal·lació: APK local</string>
     <string name="sideload_extension">Instal·la APK</string>
@@ -2858,7 +2830,6 @@
     <string name="welcome_plugins_disclaimer">Aquests repositoris d\'extensions són mantinguts per comunitats en línia independents. Els desenvolupadors de Kototoro no tenen cap afiliació, control ni associació amb aquests repositoris de tercers. Reconec que configuro aquestes fonts sota la meva pròpia responsabilitat.</string>
     <string name="welcome_plugins_start_btn">Configura els repositoris</string>
     <string name="welcome_plugins_configured">S\'han configurat %1$d tipus de font/repositori nous: %2$s. Els paquets encara no s\'han baixat; instal·leu els coincidents al pas següent.</string>
-    <string name="welcome_plugins_configured_none">No s\'ha pogut configurar cap font ni repositori. Comproveu la xarxa o trieu repositoris diferents i torneu-ho a provar.</string>
     <string name="welcome_repos_configured_title">Repositoris configurats</string>
     <string name="welcome_repos_configured_message">S\'han configurat %1$d tipus de repositori: %2$s.\n\nA continuació, trieu quins tipus de font voleu instal·lar per lots: els paquets JAR / APK / Cloudstream es baixen i s\'instal·len, i les fonts de Legado / TVBox / LNReader s\'importen automàticament.\n\nTambé podeu ometre la instal·lació i fer-ho tot més tard a la gestió d\'extensions.</string>
     <string name="welcome_repos_configured_next">Següent</string>
@@ -2921,8 +2892,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d seleccionats</string>
     <string name="welcome_mirror_summary">S\'aplica al repositori de GitHub i als enllaços de descàrrega.</string>
     <string name="welcome_status_reading_repos">S\'estan configurant els repositoris…</string>
-    <string name="welcome_repo_fetch_failed">Error d\'obtenció</string>
-    <string name="welcome_config_cancelled">Configuració de repositoris cancel·lada</string>
     <string name="welcome_languages_summary_more">%1$s i %2$d més</string>
     <string name="welcome_languages_edit">Trieu els idiomes</string>
     <string name="welcome_languages_dialog_title">Seleccioneu els idiomes</string>
@@ -3050,7 +3019,6 @@
     <string name="reader_translation_ocr_detector_models_title">Models de detecció de text</string>
     <string name="reader_translation_ocr_recognizer_models_title">Models de reconeixement de text</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Model de reconeixement de text</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Estratègia de canonada OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Primer text de la pàgina</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Primer el detector de bafarades</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Híbrid</string>
@@ -3494,7 +3462,6 @@
     <string name="reader_settings_group_controls">Controls</string>
     <string name="reader_settings_group_display">Pantalla i informació</string>
     <string name="reader_settings_group_performance">Rendiment i xarxa</string>
-    <string name="periodical_backup_group_schedule">Planificació</string>
     <string name="network_group_proxy_mirrors">Servidor intermediari i rèpliques</string>
     <string name="network_group_security">Seguretat i filtratge</string>
     <string name="settings_section_reading_interface">Lectura i interfície</string>
@@ -4336,7 +4303,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">Torna a traduir el globus</string>
     <string name="remote_translation_consent_confirm">Continua i envia</string>
-    <string name="remote_translation_consent_data_e2e_image">Imatge de la pàgina sencera i termes del glossari de la sèrie</string>
     <string name="remote_translation_consent_data_label">Dades enviades</string>
     <string name="remote_translation_consent_data_novel_text">Paràgrafs de text del capítol i termes del glossari de la sèrie</string>
     <string name="remote_translation_consent_data_ocr_text">Text reconegut per OCR i termes del glossari de la sèrie</string>

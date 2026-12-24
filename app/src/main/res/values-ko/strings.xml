@@ -614,7 +614,6 @@
     <string name="welcome_ready_summary">설정이 완료되었습니다. Kototoro에서 선택한 언어 및 형식과 일치하는 소스가 활성화됩니다. 설정 ➔ 콘텐츠 소스 ➔ 설정 마법사에서 이 마법사를 다시 실행할 수 있습니다.</string>
     <string name="welcome_jar_install_success">Kototoro: 클라우드 네트워크에서 최신 파서 엔진 %1$d개를 성공적으로 가져와 마운트했습니다!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: 클라우드 확인 완료, 로컬 파서가 최신 버전입니다! (총 %1$d개 소스 로드됨)</string>
-    <string name="welcome_jar_install_failed">Kototoro: 파서 네트워크 로드 실패 (%1$s). 다시 시도하거나 설정에서 프록시 미러를 변경하세요.</string>
     <string name="home_placeholder_title">읽기 대시보드</string>
     <string name="home_placeholder_subtitle">최근 읽은 내용, 업데이트, 라이브러리, 동기화 및 소스를 한곳에서 확인하세요.</string>
     <string name="home_hero_local_subtitle">이어서 읽거나 최근에 연 항목으로 바로 이동하세요.</string>
@@ -1424,7 +1423,6 @@
     <string name="video_decoder_hardware_only">하드웨어 전용</string>
     <string name="video_decoder_hardware_preferred">하드웨어 우선 (권장)</string>
     <string name="video_decoder_software_preferred">소프트웨어 우선</string>
-    <string name="video_renderer_mode">비디오 렌더러</string>
     <string name="video_renderer_auto">자동 (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1537,10 +1535,7 @@
     <string name="content_type_comics">코믹스</string>
     <string name="content_type_other">기타</string>
     <string name="content_type_video">동영상</string>
-    <string name="sources_catalog">소스 카탈로그</string>
     <string name="source_enabled">소스 사용</string>
-    <string name="no_manga_sources_catalog_text">이 섹션에 사용 가능한 소스가 없거나 이미 모두 추가되었습니다.\n잠시만 기다려 주세요</string>
-    <string name="no_manga_sources_found">검색 결과에 해당하는 소스가 없습니다</string>
     <string name="catalog">카탈로그</string>
     <string name="manual">수동</string>
     <string name="available_d">사용 가능: %1$d개</string>
@@ -1589,7 +1584,6 @@
     <string name="reader_translation_ocr_engine_paddle">로컬 모델 OCR</string>
     <string name="reader_translation_paddle_model_path">로컬 OCR 모델 디렉터리</string>
     <string name="reader_translation_paddle_model_path_summary">모델 파일이 로컬에 이미 존재하는 경우(예: /sdcard/... 또는 models/ch_PP-OCRv4와 같은 assets 경로) 사용하세요</string>
-    <string name="reader_translation_paddle_ocr_only">OCR 모델만 표시</string>
     <string name="reader_translation_paddle_ocr_only_summary">공식 목록을 OCR 중심 모델로만 필터링합니다(권장)</string>
     <string name="reader_translation_paddle_official_model_id">공식 인식 모델 목록</string>
     <string name="reader_translation_paddle_official_model_id_summary">공식 모델 목록에서 선택하여 다운로드 URL과 버전을 자동으로 채웁니다</string>
@@ -1611,7 +1605,6 @@
     <string name="reader_translation_paddle_cls_model_version">방향 분류기 모델 버전</string>
     <string name="reader_translation_paddle_cls_model_sha256">방향 분류기 모델 SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">로컬 OCR은 일반적으로 감지 및 인식 모델이 필요하며, 선택적으로 방향 분류기가 사용됩니다. 이 필드를 채우면 위의 단일 패키지 URL보다 우선 적용됩니다.</string>
-    <string name="reader_translation_paddle_download_now">지금로컬OCR모델다운로드</string>
     <string name="reader_translation_paddle_download_now_summary">로컬 텍스트 감지 및 인식에 필요한 모델 파일을 다운로드하고 준비하려면 탭하세요</string>
     <string name="reader_translation_paddle_download_starting">다운로드 시작 중…</string>
     <string name="reader_translation_paddle_download_progress_percent">다운로드 중… %1$d%%</string>
@@ -1621,7 +1614,6 @@
     <string name="reader_translation_paddle_download_missing">모델과 URL/버전을 먼저 선택해 주세요</string>
     <string name="reader_translation_paddle_download_success">로컬 OCR 모델이 다운로드되었습니다</string>
     <string name="reader_translation_paddle_download_failed_toast">로컬 OCR 모델 다운로드 실패</string>
-    <string name="reader_translation_rec_download_now">지금 인식 모델 다운로드</string>
     <string name="reader_translation_rec_download_now_summary">오프라인 만화 번역을 위해 선택한 인식 모델을 다운로드하려면 탭하세요</string>
     <string name="reader_translation_rec_download_starting">인식 모델 다운로드 시작 중…</string>
     <string name="reader_translation_rec_download_progress_percent">다운로드 중… %1$d%%</string>
@@ -1685,7 +1677,6 @@
     <string name="tts_settings_title">TTS 설정</string>
     <string name="tts_settings_summary">TTS 엔진, 음성 및 가져온 웹 소스 구성</string>
     <string name="tts_section_voice_subtitle">음성 및 자막 (TTS)</string>
-    <string name="tts_enable">TTS 시스템 사용</string>
     <string name="tts_engine_type">TTS 엔진 유형</string>
     <string name="tts_speed">말하기 속도</string>
     <string name="tts_pitch">음성 피치</string>
@@ -1762,7 +1753,6 @@
     <string name="reader_translation_api_key">번역 API 키</string>
     <string name="reader_translation_api_key_summary">선택 사항, Authorization 및 X-API-Key 헤더 지원</string>
     <string name="reader_translation_api_provider_preset">LLM 공급자 프리셋</string>
-    <string name="reader_translation_api_provider_preset_summary">일반적인 OpenAI 호환 공급자의 엔드포인트 및 기본 모델 자동 채우기</string>
     <string name="reader_translation_api_provider_custom">사용자 지정 (수동)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1774,14 +1764,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">통합 API 설정</string>
     <string name="reader_translation_e2e_api_settings_summary">멀티모달 OCR + 번역을 위한 엔드포인트, 키, 모델 및 동시성 설정</string>
-    <string name="reader_translation_e2e_api_intro_title">통합 API</string>
-    <string name="reader_translation_e2e_api_intro_summary">단일 멀티모달 요청으로 OCR 이해와 번역을 실행합니다. 로컬 OCR 모델과 2단계 번역 파이프라인은 우회됩니다.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API 병렬 번역 동시성</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">동시에 번역할 페이지 수입니다. 요청 제한을 피하려면 주의해서 늘리세요.</string>
     <string name="reader_translation_api_model">온라인 번역 모델</string>
     <string name="reader_translation_api_model_summary">OpenAI 호환 chat/completions용 모델 이름 (예: gpt-4o-mini)</string>
     <string name="reader_translation_api_custom_headers">사용자 지정 헤더 (JSON)</string>
@@ -1921,7 +1904,6 @@
     <string name="config_reset_confirm">설정을 기본값으로 재설정하시겠습니까? 이 작업은 취소할 수 없습니다.</string>
     <string name="use_two_pages_landscape">가로 모드에서 2페이지 레이아웃 사용 (베타)</string>
     <string name="auto_double_foldable">접이식 기기 자동 2페이지</string>
-    <string name="two_page_scroll_sensitivity">2페이지 스크롤 민감도</string>
     <string name="default_webtoon_zoom_out">기본 웹툰 축소</string>
     <string name="webtoon_volume_key_scroll_distance">볼륨 키 스크롤 거리</string>
     <string name="webtoon_volume_key_scroll_distance_summary">웹툰 모드에서 볼륨 키를 누를 때 스크롤되는 뷰포트 백분율</string>
@@ -2230,12 +2212,7 @@
     <string name="backup_tg_check">API 작동 확인</string>
     <string name="backup_tg_echo">테스트 메시지</string>
     <string name="backup_tg_id_not_set">채팅 ID가 설정되지 않았습니다</string>
-    <string name="telegram_chat_id">Telegram 채팅 ID</string>
-    <string name="open_telegram_bot">Telegram 봇 열기</string>
-    <string name="send_backups_telegram">Telegram으로 백업 보내기</string>
     <string name="test_connection">연결 테스트</string>
-    <string name="telegram_chat_id_summary">백업을 전송할 채팅 ID를 입력하세요</string>
-    <string name="open_telegram_bot_summary">Kototoro Backup Bot과의 채팅을 열려면 누르세요</string>
     <string name="clear_database">데이터베이스 정리</string>
     <string name="clear_database_summary">사용되지 않는 만화 정보 삭제</string>
     <string name="enable_all_sources">모든 콘텐츠 소스 활성화</string>
@@ -2356,7 +2333,6 @@
     <string name="manga_restricted_description">이 소스에서는 이 만화를 읽을 수 없습니다. 다른 소스에서 검색하거나 브라우저에서 열어 자세한 정보를 확인하세요</string>
     <string name="no_chapters_in_manga">이 만화에는 챕터가 없습니다</string>
     <string name="chapters_load_failed">챕터 목록을 불러오지 못했습니다</string>
-    <string name="telegram_integration">텔레그램 연동</string>
     <string name="webdav_integration">WebDAV 백업</string>
     <string name="sync_webdav_enable">WebDAV 백업 사용</string>
     <string name="sync_webdav_enable_summary">수동으로 또는 일일 백업 작업 중에 전체 백업 패키지를 업로드하고 복원합니다.</string>
@@ -2393,7 +2369,6 @@
     <string name="sync_freq_12h">12시간마다</string>
     <string name="sync_freq_daily">매일</string>
     <string name="sync_freq_weekly">매주</string>
-    <string name="send_backups_webdav">WebDAV에 백업 업로드</string>
     <string name="webdav_server_url">WebDAV 서버 URL</string>
     <string name="webdav_username">WebDAV 사용자 이름</string>
     <string name="webdav_password">WebDAV 비밀번호</string>
@@ -2631,9 +2606,7 @@
     <string name="native_sources">기본 소스</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon 확장 프로그램</string>
     <string name="mihon_extensions_summary">Mihon 확장 프로그램 소스 관리</string>
-    <string name="aniyomi_extensions">Aniyomi 확장 프로그램</string>
     <string name="aniyomi_extensions_summary">Aniyomi 확장 프로그램 소스 관리</string>
     <string name="extensions">APK 확장 프로그램</string>
     <string name="extension_management">확장 프로그램 관리</string>
@@ -2671,7 +2644,6 @@
     <string name="update_all_packages">모두 업데이트</string>
     <string name="cancel_update_all_packages">모두 업데이트 취소</string>
     <string name="import_local_jar">로컬 JAR 가져오기</string>
-    <string name="local_apk_hot_reload">로컬 APK 핫 리로드</string>
     <string name="extension_install_mode_system">설치 모드: 시스템</string>
     <string name="extension_install_mode_local_apk">설치 모드: 로컬 APK</string>
     <string name="sideload_extension">사이드로드</string>
@@ -2876,7 +2848,6 @@
     <string name="welcome_plugins_disclaimer">이 확장 기능 저장소는 독립된 온라인 커뮤니티에서 유지 관리합니다. Kototoro 개발자는 이러한 타사 저장소와 어떠한 제휴, 제어 또는 연관도 없습니다. 본인은 이에 대한 책임이 본인에게 있음을 인지하고 이 소스들을 구성합니다.</string>
     <string name="welcome_plugins_start_btn">저장소 구성</string>
     <string name="welcome_plugins_configured">%1$d개의 새 소스/저장소 유형이 구성되었습니다: %2$s. 패키지가 아직 다운로드되지 않았습니다. 다음 단계에서 일치하는 패키지를 설치하세요.</string>
-    <string name="welcome_plugins_configured_none">소스나 저장소를 구성할 수 없습니다. 네트워크를 확인하거나 다른 저장소를 선택하고 다시 시도하세요.</string>
     <string name="welcome_repos_configured_title">저장소가 구성됨</string>
     <string name="welcome_repos_configured_message">%1$d개의 저장소 유형이 구성되었습니다: %2$s.\n\n다음으로, 일괄 설치할 소스 형식을 선택하세요. JAR / APK / Cloudstream 패키지가 다운로드되어 설치되며, Legado / TVBox / LNReader 소스는 자동으로 가져와집니다.\n\n설치를 건너뛰고 나중에 확장 기능 관리에서 모든 작업을 수행할 수도 있습니다.</string>
     <string name="welcome_repos_configured_next">다음</string>
@@ -2939,8 +2910,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d개 선택됨</string>
     <string name="welcome_mirror_summary">GitHub 저장소 및 다운로드 링크에 적용됩니다.</string>
     <string name="welcome_status_reading_repos">저장소 구성 중...</string>
-    <string name="welcome_repo_fetch_failed">가져오기 실패</string>
-    <string name="welcome_config_cancelled">저장소 구성이 취소됨</string>
     <string name="welcome_languages_summary_more">%1$s 외 %2$d개</string>
     <string name="welcome_languages_edit">언어 선택</string>
     <string name="welcome_languages_dialog_title">언어 선택</string>
@@ -3068,7 +3037,6 @@
     <string name="reader_translation_ocr_detector_models_title">텍스트 감지 모델</string>
     <string name="reader_translation_ocr_recognizer_models_title">텍스트 인식 모델</string>
     <string name="reader_translation_ocr_recognizer_model_selection">텍스트 인식 모델</string>
-    <string name="reader_translation_ocr_pipeline_strategy">OCR 파이프라인 전략</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">페이지 텍스트 우선</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">말풍선 감지기 우선</string>
     <string name="reader_translation_ocr_pipeline_hybrid">하이브리드</string>
@@ -3512,7 +3480,6 @@
     <string name="reader_settings_group_controls">제어</string>
     <string name="reader_settings_group_display">디스플레이 및 정보</string>
     <string name="reader_settings_group_performance">성능 및 네트워크</string>
-    <string name="periodical_backup_group_schedule">백업 일정</string>
     <string name="network_group_proxy_mirrors">프록시 및 미러</string>
     <string name="network_group_security">보안 및 필터링</string>
     <string name="settings_section_reading_interface">읽기 및 인터페이스</string>
@@ -4364,7 +4331,6 @@
     <string name="reader_translation_paddle_model_sha256_default"></string>
     <string name="reader_translation_retranslate_bubble">말풍선 다시 번역</string>
     <string name="remote_translation_consent_confirm">계속하고 보내기</string>
-    <string name="remote_translation_consent_data_e2e_image">전체 페이지 이미지와 시리즈별 용어</string>
     <string name="remote_translation_consent_data_label">전송하는 데이터</string>
     <string name="remote_translation_consent_data_novel_text">화 본문 문단과 시리즈별 용어</string>
     <string name="remote_translation_consent_data_ocr_text">인식된 OCR 텍스트와 시리즈별 용어</string>

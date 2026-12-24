@@ -449,7 +449,6 @@
     <string name="welcome_ready_summary">Azɔ̌ ɔ vɔ. Kototoro na ɖè nǔ tɛn.</string>
     <string name="welcome_jar_install_success">Kototoro: %1$d tɔn sɔ wá!</string>
     <string name="welcome_jar_install_up_to_date">Kototoro: Nǔ sɔ wá gba! (%1$d)</string>
-    <string name="welcome_jar_install_failed">Kototoro: Azɔ̌ gba (%1$s), tɔ́ wɛ kpo.</string>
     <string name="home_placeholder_title">Reading dashboard</string>
     <string name="home_placeholder_subtitle">See your recent reading, updates, library, sync, and sources in one place.</string>
     <string name="home_hero_local_subtitle">Pick up where you left off, or jump back into what you opened recently.</string>
@@ -1407,7 +1406,6 @@
     <string name="video_decoder_hardware_only">Solu hardware</string>
     <string name="video_decoder_hardware_preferred">Preferisce hardware (cunsigliatu)</string>
     <string name="video_decoder_software_preferred">Preferisce software</string>
-    <string name="video_renderer_mode">Renderizzatore video</string>
     <string name="video_renderer_auto">Autu (GPU)</string>
     <string name="video_renderer_gpu">GPU</string>
     <string name="video_renderer_gpu_next">GPU Next (Vulkan)</string>
@@ -1518,10 +1516,7 @@
     <string name="content_type_comics">Komiki</string>
     <string name="content_type_other">Mbi</string>
     <string name="content_type_video">Vidio</string>
-    <string name="sources_catalog">Katilɔgi nni gba</string>
     <string name="source_enabled">Nni gba ti kiti</string>
-    <string name="no_manga_sources_catalog_text">Nni gba mïn ko ti kpon nni, kï bi nti bï tï dë mïn.\nTï tiri</string>
-    <string name="no_manga_sources_found">Mïn ko nni gba mïn tï mïn nni</string>
     <string name="catalog">Katilɔgi</string>
     <string name="manual">Manyan</string>
     <string name="available_d">Mbe: %1$d</string>
@@ -1570,7 +1565,6 @@
     <string name="reader_translation_ocr_engine_paddle">Local model OCR</string>
     <string name="reader_translation_paddle_model_path">Local OCR model directory</string>
     <string name="reader_translation_paddle_model_path_summary">Use this when model files already exist locally, for example /sdcard/... or an assets path like models/ch_PP-OCRv4</string>
-    <string name="reader_translation_paddle_ocr_only">Only show OCR models</string>
     <string name="reader_translation_paddle_ocr_only_summary">Filter official list to OCR-focused models only (recommended)</string>
     <string name="reader_translation_paddle_official_model_id">Official recognition model list</string>
     <string name="reader_translation_paddle_official_model_id_summary">Pick from the official model list to auto-fill the download URL and version</string>
@@ -1592,7 +1586,6 @@
     <string name="reader_translation_paddle_cls_model_version">Orientation classifier model version</string>
     <string name="reader_translation_paddle_cls_model_sha256">Orientation classifier model SHA256</string>
     <string name="reader_translation_paddle_model_components_summary">Local OCR usually needs detection and recognition models, with an optional orientation classifier. If these fields are filled, they override the single package URL above.</string>
-    <string name="reader_translation_paddle_download_now">Download local OCR models now</string>
     <string name="reader_translation_paddle_download_now_summary">Tap to download and prepare the model files needed for local text detection and recognition</string>
     <string name="reader_translation_paddle_download_starting">Starting download…</string>
     <string name="reader_translation_paddle_download_progress_percent">Downloading… %1$d%%</string>
@@ -1602,7 +1595,6 @@
     <string name="reader_translation_paddle_download_missing">Séléksian modél sareng URL/vérsi payun</string>
     <string name="reader_translation_paddle_download_success">Modél OCR lokal diunduh</string>
     <string name="reader_translation_paddle_download_failed_toast">Unduhan modél OCR lokal gagal</string>
-    <string name="reader_translation_rec_download_now">Unduh modél pangakuan ayeuna</string>
     <string name="reader_translation_rec_download_now_summary">Toél pikeun mengunduh modél pangakuan nu dipilih pikeun tarjamahan manga offline</string>
     <string name="reader_translation_rec_download_starting">Ngamimitian unduhan modél pangakuan…</string>
     <string name="reader_translation_rec_download_progress_percent">Ngunduh… %1$d%%</string>
@@ -1666,7 +1658,6 @@
     <string name="tts_settings_title">TTS Kurudug</string>
     <string name="tts_settings_summary">Kpe TTS engine, mfen, ka web kurudug bi</string>
     <string name="tts_section_voice_subtitle">Mfen ka subtitle (TTS)</string>
-    <string name="tts_enable">Ngen TTS system</string>
     <string name="tts_engine_type">TTS engine bu</string>
     <string name="tts_speed">Mfen nka</string>
     <string name="tts_pitch">Mfen yi</string>
@@ -1743,7 +1734,6 @@
     <string name="reader_translation_api_key">Tarjuma API ki</string>
     <string name="reader_translation_api_key_summary">Vaikalpik, Authorization aur X-API-Key headers ka samarthan karta hai</string>
     <string name="reader_translation_api_provider_preset">LLM pradaata preset</string>
-    <string name="reader_translation_api_provider_preset_summary">Aam OpenAI-compatible pradaatayon ke liye endpoint aur mool model auto-fill karein</string>
     <string name="reader_translation_api_provider_custom">Manpasand (haath se)</string>
     <string name="reader_translation_api_provider_openai">OpenAI</string>
     <string name="reader_translation_api_provider_deepseek">DeepSeek</string>
@@ -1755,14 +1745,7 @@
     <string name="reader_translation_api_provider_anthropic">Anthropic</string>
     <string name="reader_translation_api_provider_gemini">Google Gemini</string>
     <string name="reader_translation_api_provider_openrouter">OpenRouter</string>
-    <string name="reader_translation_e2e_api_settings_title">End-to-End API Settings</string>
     <string name="reader_translation_e2e_api_settings_summary">Configure endpoint, key, model, and concurrency for multimodal OCR + translation</string>
-    <string name="reader_translation_e2e_api_intro_title">End-to-End API</string>
-    <string name="reader_translation_e2e_api_intro_summary">Runs OCR understanding and translation in a single multimodal request. Local OCR models and the two-stage translation pipeline are bypassed.</string>
-    <string name="reader_translation_e2e_api_provider_gemini">Gemini</string>
-    <string name="reader_translation_e2e_api_provider_ollama">Ollama</string>
-    <string name="reader_translation_e2e_api_concurrency">API parallel translation concurrency</string>
-    <string name="reader_translation_e2e_api_concurrency_summary">How many pages can be translated in parallel. Increase carefully to avoid rate limits.</string>
     <string name="reader_translation_api_model">Online translation model</string>
     <string name="reader_translation_api_model_summary">Model name for OpenAI-compatible chat/completions, e.g. gpt-4o-mini</string>
     <string name="reader_translation_api_custom_headers">Custom Headers (JSON)</string>
@@ -1902,7 +1885,6 @@
     <string name="config_reset_confirm">Reset settings to default values? This action cannot be undone.</string>
     <string name="use_two_pages_landscape">Use two pages layout on landscape orientation (beta)</string>
     <string name="auto_double_foldable">Auto Two-Page On Foldable</string>
-    <string name="two_page_scroll_sensitivity">Two-Page Scroll Sensitivity</string>
     <string name="default_webtoon_zoom_out">Default webtoon zoom out</string>
     <string name="webtoon_volume_key_scroll_distance">Volume key scroll distance</string>
     <string name="webtoon_volume_key_scroll_distance_summary">Percentage of the viewport scrolled by each volume key press in webtoon mode</string>
@@ -2211,12 +2193,7 @@
     <string name="backup_tg_check">Periksa apakah API berfungsi</string>
     <string name="backup_tg_echo">Pesan uji</string>
     <string name="backup_tg_id_not_set">ID Obrolan belum disetel</string>
-    <string name="telegram_chat_id">ID obrolan Telegram</string>
-    <string name="open_telegram_bot">Buka bot Telegram</string>
-    <string name="send_backups_telegram">Kirim cadangan di Telegram</string>
     <string name="test_connection">Uji sambungan</string>
-    <string name="telegram_chat_id_summary">Masukkan ID obrolan tempat cadangan harus dikirim</string>
-    <string name="open_telegram_bot_summary">Tekan untuk membuka obrolan dengan Kototoro Backup Bot</string>
     <string name="clear_database">Hapus database</string>
     <string name="clear_database_summary">Hapus informasi tentang manga yang tidak digunakan</string>
     <string name="enable_all_sources">Aktifkan semua sumber konten</string>
@@ -2337,7 +2314,6 @@
     <string name="manga_restricted_description">Manga ni ntse bɛsö gä fuente nti. Gä fuente nti gä bɛsö gä tede gä navegador gä gä ñe nse</string>
     <string name="no_chapters_in_manga">Manga ni ntse capítulo</string>
     <string name="chapters_load_failed">Ntse capítulos carga gä</string>
-    <string name="telegram_integration">Integración de Telegram</string>
     <string name="webdav_integration">Respaldo WebDAV</string>
     <string name="sync_webdav_enable">Gä respaldo WebDAV citi</string>
     <string name="sync_webdav_enable_summary">Gä respaldo paquete completo citi gä tä backup tarea daily.</string>
@@ -2374,7 +2350,6 @@
     <string name="sync_freq_12h">Cada 12 hora</string>
     <string name="sync_freq_daily">Daily</string>
     <string name="sync_freq_weekly">Weekly</string>
-    <string name="send_backups_webdav">Upload respaldos WebDAV</string>
     <string name="webdav_server_url">URL server WebDAV</string>
     <string name="webdav_username">Ngaran pamaké WebDAV</string>
     <string name="webdav_password">Kecap sandi WebDAV</string>
@@ -2612,9 +2587,7 @@
     <string name="native_sources">Katutubong Sources</string>
     <string name="mihon_sources">Mihon</string>
     <string name="aniyomi_sources">Aniyomi</string>
-    <string name="mihon_extensions">Mihon Extensions</string>
     <string name="mihon_extensions_summary">Pamahalaan ang mga extension source ng Mihon</string>
-    <string name="aniyomi_extensions">Aniyomi Extensions</string>
     <string name="aniyomi_extensions_summary">Pamahalaan ang mga extension source ng Aniyomi</string>
     <string name="extensions">APK extension</string>
     <string name="extension_management">Pamamahala ng extension</string>
@@ -2652,7 +2625,6 @@
     <string name="update_all_packages">Update all</string>
     <string name="cancel_update_all_packages">Cancel update all</string>
     <string name="import_local_jar">Import local JAR</string>
-    <string name="local_apk_hot_reload">Local APK hot reload</string>
     <string name="extension_install_mode_system">Install mode: system</string>
     <string name="extension_install_mode_local_apk">Install mode: local APK</string>
     <string name="sideload_extension">Sideload</string>
@@ -2857,7 +2829,6 @@
     <string name="welcome_plugins_disclaimer">These extension repositories are maintained by independent online communities. The Kototoro developers have no affiliation, control, or association with these third-party repositories. I acknowledge that I am configuring these sources at my own risk.</string>
     <string name="welcome_plugins_start_btn">Configure repositories</string>
     <string name="welcome_plugins_configured">Configured %1$d new source/repository type(s): %2$s. Packages are not downloaded yet — install matchings ones on the next step.</string>
-    <string name="welcome_plugins_configured_none">No source or repository could be configured. Check your network or pick different repositories and try again.</string>
     <string name="welcome_repos_configured_title">Repositories configured</string>
     <string name="welcome_repos_configured_message">Configured %1$d repository type(s): %2$s.\n\nNext, pick which source types to batch-install: JAR / APK / Cloudstream packages are downloaded and installed, and Legado / TVBox / LNReader sources are imported automatically.\n\nYou can also skip installation and do everything later in Extension Management.</string>
     <string name="welcome_repos_configured_next">Next</string>
@@ -2920,8 +2891,6 @@
     <string name="welcome_repos_selected_count">%1$d / %2$d selected</string>
     <string name="welcome_mirror_summary">Applied to GitHub repository and download links.</string>
     <string name="welcome_status_reading_repos">Configuring repositories…</string>
-    <string name="welcome_repo_fetch_failed">Fetch failed</string>
-    <string name="welcome_config_cancelled">Repository configuration cancelled</string>
     <string name="welcome_languages_summary_more">%1$s and %2$d more</string>
     <string name="welcome_languages_edit">Choose languages</string>
     <string name="welcome_languages_dialog_title">Select languages</string>
@@ -3049,7 +3018,6 @@
     <string name="reader_translation_ocr_detector_models_title">Model Deteksi Teks</string>
     <string name="reader_translation_ocr_recognizer_models_title">Model Pengenalan Teks</string>
     <string name="reader_translation_ocr_recognizer_model_selection">Model pengenalan teks</string>
-    <string name="reader_translation_ocr_pipeline_strategy">Strategi alur OCR</string>
     <string name="reader_translation_ocr_pipeline_page_text_first">Teks Halaman Dulu</string>
     <string name="reader_translation_ocr_pipeline_bubble_detector_first">Detektor Balon Dulu</string>
     <string name="reader_translation_ocr_pipeline_hybrid">Hibrida</string>
@@ -3493,7 +3461,6 @@
     <string name="reader_settings_group_controls">Obo</string>
     <string name="reader_settings_group_display">Tët o</string>
     <string name="reader_settings_group_performance">Püni</string>
-    <string name="periodical_backup_group_schedule">Jadwal cadangan</string>
     <string name="network_group_proxy_mirrors">Proxy en mirrors</string>
     <string name="network_group_security">Security en filtering</string>
     <string name="settings_section_reading_interface">Reading &amp; interface</string>
