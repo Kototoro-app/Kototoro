@@ -135,8 +135,11 @@ fun OcrModelsRoute(
             ),
         )
     }
-    val detectorOptions = READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS.mapNotNull(OnnxOfficialModelCatalog::findById).map { model ->
-        SettingsChoiceOption(model.id, model.title)
+    val detectorOptions = buildList {
+        add(SettingsChoiceOption("AUTO", context.getString(R.string.reader_translation_ocr_rec_model_auto)))
+        READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS
+            .mapNotNull(OnnxOfficialModelCatalog::findById)
+            .forEach { model -> add(SettingsChoiceOption(model.id, model.title)) }
     }
     val recognizerOptions = buildList {
         add(SettingsChoiceOption("AUTO", context.getString(R.string.reader_translation_ocr_rec_model_auto)))
@@ -145,7 +148,7 @@ fun OcrModelsRoute(
             .forEach { model -> add(SettingsChoiceOption(model.id, model.title)) }
     }
     val selectedDetector = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID) {
-        settings.readerTranslationAdvancedDetModelId
+        settings.readerTranslationDetModelSelection
     }.value
     val selectedRecognizer = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID) {
         settings.readerTranslationAdvancedRecModelId

@@ -151,7 +151,7 @@ object OnnxOfficialModelCatalog {
                     sha256 = "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79",
                 ),
             ),
-            description = "Small detector (11 MB) that finds whole text blocks on comic pages. Best for Japanese; " +
+            description = "Small detector (11 MB) that finds whole text blocks on comic pages. Used for Japanese; " +
                 "pages in other languages are detected with Manga Text Detector 2024-12-25.",
         ),
         OnnxOfficialModel(

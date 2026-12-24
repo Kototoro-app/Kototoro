@@ -1839,7 +1839,7 @@
 	<string name="reader_translation_ocr_advanced_settings">Advanced OCR settings</string>
 	<string name="reader_translation_ocr_advanced_settings_summary">Choose text detection and recognition models</string>
 	<string name="reader_translation_ocr_pack_title">Download advanced OCR models?</string>
-	<string name="reader_translation_ocr_pack_message">Advanced OCR needs five offline models for text detection and automatic language recognition. The mode will switch only after every model is downloaded and verified.</string>
+	<string name="reader_translation_ocr_pack_message">Advanced OCR needs several offline models for text detection and automatic language recognition. The mode will switch only after every model is downloaded and verified.</string>
 	<string name="reader_translation_ocr_pack_download">Download models</string>
 	<string name="reader_translation_ocr_pack_started">Advanced OCR models are downloading in the background</string>
 	<string name="reader_translation_ocr_pack_ready">Advanced OCR is ready</string>

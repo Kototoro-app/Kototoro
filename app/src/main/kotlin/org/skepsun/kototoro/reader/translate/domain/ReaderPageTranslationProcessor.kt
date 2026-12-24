@@ -211,6 +211,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
     private val charSpotDownloadRequested = AtomicBoolean()
+    private val rtDetrDownloadRequested = AtomicBoolean()
     @Volatile
     private var renderCacheEpoch: Int = 0
     @Volatile
@@ -518,7 +519,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val processStartLog =
             "process start page=${page.id} sourceLang=$sourceLang targetLang=$targetLang " +
                 "ocr=${settings.readerTranslationOcrEngine.name} " +
-                "det=${settings.readerTranslationPaddleDetModelId} " +
+                "det=${settings.readerTranslationPaddleDetModelId} auto=${settings.isReaderTranslationDetModelAutomatic} " +
                 "rec=${settings.readerTranslationPaddleOfficialModelId} " +
                 "autoRecLang=${normalizedAutoRecognizerLanguage ?: "none"}"
         log { processStartLog }
@@ -1167,7 +1168,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun resolvePageOcrRouteOrder(): List<PageOcrRoute> {
-        val detModelId = settings.readerTranslationPaddleDetModelId
         val configuredRecModelId = settings.readerTranslationPaddleOfficialModelId
         val recModelId = if (configuredRecModelId == "AUTO") {
             resolveAutomaticRecognizerModelId().also { modelId ->
@@ -1184,6 +1184,14 @@ class ReaderPageTranslationProcessor @Inject constructor(
             BaberuOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.BABERU
             CharSpotOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.CHARSPOT
             else -> OcrRecognizerBackend.PADDLE
+        }
+        val detModelId = resolveDetectorModelId(recModelId)
+        if (settings.isReaderTranslationDetModelAutomatic &&
+            recBackend == OcrRecognizerBackend.CHARSPOT &&
+            detModelId != BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID &&
+            rtDetrDownloadRequested.compareAndSet(false, true)
+        ) {
+            OnnxModelDownloadWorker.enqueue(context, BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID)
         }
         val selectedDetector = resolveDetectorBackend(detModelId)
         // Line recognizers cannot read the whole blocks that the bubble detector returns.
@@ -1220,6 +1228,17 @@ class ReaderPageTranslationProcessor @Inject constructor(
             language = automaticRecognizerLanguage.get(),
             isModelInstalled = onnxModelManager::isModelDownloaded,
         )
+    }
+
+    private fun resolveDetectorModelId(recognizerModelId: String): String {
+        if (!settings.isReaderTranslationDetModelAutomatic) return settings.readerTranslationPaddleDetModelId
+        return resolveAutomaticReaderDetectorModelId(recognizerModelId, onnxModelManager::isModelDownloaded)
+    }
+
+    /** Keeps text cached from RT-DETR and DBNet apart. */
+    private fun detectorCacheId(): String {
+        val recognizer = settings.readerTranslationPaddleOfficialModelId
+        return resolveDetectorModelId(if (recognizer == "AUTO") resolveAutomaticRecognizerModelId() else recognizer)
     }
 
     /** Keeps results cached while AUTO meant MangaOCR apart from the ones CharSpot produces. */
@@ -4088,7 +4107,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             OCR_STRATEGY_PAGE_DET_REC,
             recognizerCacheId(),
             automaticRecognizerLanguage.get().orEmpty(),
-            settings.readerTranslationPaddleDetModelId,
+            detectorCacheId(),
             settings.readerTranslationPaddleRecModelUrl,
             settings.readerTranslationPaddleRecModelVersion,
             settings.readerTranslationPaddleRecModelSha256,

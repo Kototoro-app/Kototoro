@@ -66,8 +66,20 @@ class AppSettingsOcrRecognizerTest {
             storedDetector = modelId
             withClue(modelId) { settings.readerTranslationAdvancedDetModelId shouldBe modelId }
         }
-        storedDetector = "removed_model"
-        settings.readerTranslationAdvancedDetModelId shouldBe "manga_default_det_20241225_onnx"
+        settings.isReaderTranslationDetModelAutomatic shouldBe false
+    }
+
+    @Test
+    fun `unknown and unset detectors use automatic selection`() {
+        val settings = AppSettings(context)
+        // Unset on its own means the basic mode, which has no detector to choose.
+        settings.isReaderTranslationDetModelAutomatic shouldBe false
+        listOf(null, "AUTO", "removed_model").forEach { value ->
+            storedDetector = value
+            settings.readerTranslationDetModelSelection shouldBe "AUTO"
+            settings.readerTranslationAdvancedDetModelId shouldBe "manga_default_det_20241225_onnx"
+        }
+        settings.isReaderTranslationDetModelAutomatic shouldBe true
     }
 
     @Test

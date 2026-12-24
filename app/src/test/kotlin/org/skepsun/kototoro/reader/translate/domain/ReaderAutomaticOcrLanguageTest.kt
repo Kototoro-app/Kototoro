@@ -69,6 +69,27 @@ class ReaderAutomaticOcrLanguageTest {
 	}
 
 	@Test
+	fun `only pages read by CharSpot are detected with RT-DETR`() {
+		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast"))
+		listOf("mangaocr_2025_onnx", "ppocrv6_medium_rec_onnx", "korean_ppocrv5_mobile_rec_onnx").forEach { recognizer ->
+			assertEquals("manga_default_det_20241225_onnx", resolveAutomaticReaderDetectorModelId(recognizer))
+		}
+	}
+
+	@Test
+	fun `an installed DBNet is used until RT-DETR is installed`() {
+		val installed = mutableSetOf("manga_default_det_20241225_onnx")
+		fun detector() = resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast", installed::contains)
+		assertEquals("manga_default_det_20241225_onnx", detector())
+
+		installed += "comic_text_rtdetr_v4s_int8"
+		assertEquals("comic_text_rtdetr_v4s_int8", detector())
+
+		installed.clear()
+		assertEquals("comic_text_rtdetr_v4s_int8", detector())
+	}
+
+	@Test
 	fun `non-Japanese automatic recognition keeps using Paddle recognizers`() {
 		listOf("ko-KR", "th_TH", "en", "zh-CN", null).forEach { language ->
 			assertEquals(

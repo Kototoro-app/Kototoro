@@ -2172,13 +2172,25 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             ReaderOcrMode.ADVANCED -> readerTranslationAdvancedRecModelId
         }
 
-    val readerTranslationAdvancedDetModelId: String
-        get() = prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID)
+    /** The detector chosen in settings, or `AUTO`. */
+    val readerTranslationDetModelSelection: String
+        get() = prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, "AUTO")
             ?.takeIf {
                 it == "comic_text_detector_onnx" ||
                     it == "comic_text_rtdetr_v4s_int8" ||
                     it == "manga_default_det_20241225_onnx"
             }
+            ?: "AUTO"
+
+    val isReaderTranslationDetModelAutomatic: Boolean
+        get() = readerTranslationOcrMode == ReaderOcrMode.ADVANCED && readerTranslationDetModelSelection == "AUTO"
+
+    /**
+     * Automatic selection reads as the general detector here, so that translations cached before it existed stay
+     * valid. The page pipeline replaces it for Japanese.
+     */
+    val readerTranslationAdvancedDetModelId: String
+        get() = readerTranslationDetModelSelection.takeUnless { it == "AUTO" }
             ?: DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID
 
     val readerTranslationPaddleDetModelId: String
