@@ -171,6 +171,18 @@ class ReaderPageEnhancementController @Inject constructor(
         }
     }
 
+    /** @see ReaderPageTranslationProcessor.redrawOnUpscaledPage */
+    suspend fun redrawOnUpscaledPage(
+        page: ContentPage,
+        preparedPage: PreparedPage,
+        background: suspend () -> Uri?,
+    ): Uri? = translationProcessor.redrawOnUpscaledPage(
+        pageId = page.id,
+        renderedUri = preparedPage.displayUri,
+        sourceUri = preparedPage.translationSourceUri,
+        background = background,
+    )
+
     suspend fun preparePage(
         page: ContentPage,
         sourceUri: Uri,

@@ -612,12 +612,9 @@ class PageLoader @Inject constructor(
                 settings.readerSuperResolutionModel
             }
 
-            // An untranslated archive page is upscaled from the archive entry itself: the decoded copy that
-            // translation makes is rewritten under a new name each time, so it would never hit the SR cache.
-            val srInput = if (displayUri == preparedPage.translationSourceUri) sourceUri else displayUri
-            val srUri = ReaderPhaseTrace.section(ReaderPhaseTrace.SUPERRESOLUTION) {
+            suspend fun upscale(uri: Uri): Uri? = ReaderPhaseTrace.section(ReaderPhaseTrace.SUPERRESOLUTION) {
                 srManager.processImage(
-                    originalUri = srInput,
+                    originalUri = uri,
                     modelId = modelId,
                     noiseLevel = settings.readerSuperResolutionNoiseLevel,
                     cacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
@@ -629,6 +626,17 @@ class PageLoader @Inject constructor(
                     },
                     outputQuality = settings.readerSuperResolutionOutputQuality,
                 )
+            }
+
+            // Upscale the page as it was downloaded, not a copy that translation made: an archive page is decoded
+            // under a new name each time and would never hit the SR cache, and upscaling a translated page would
+            // distort its text. Translations that cannot be redrawn are still upscaled as they are.
+            val isTranslated = displayUri != preparedPage.translationSourceUri
+            val srUri = if (isTranslated) {
+                val redrawn = enhancementController.redrawOnUpscaledPage(page, preparedPage) { upscale(sourceUri) }
+                if (redrawn == null) upscale(displayUri) else redrawn.takeIf { it != displayUri }
+            } else {
+                upscale(sourceUri)
             }
             if (srUri != null) {
                 displayUri = srUri
