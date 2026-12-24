@@ -111,7 +111,6 @@ mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.6"
 paddleocr4android = "v1.2.9"
 onnxruntime = "1.24.3"
-opencv = "4.12.0"
 djlTokenizers = "0.38.0"
 djlSentencepiece = "0.38.0"
 ireaderSourceApi = "1.5.1"
@@ -282,7 +281,6 @@ mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "ml
 paddleocr4android = { module = "com.github.equationl.paddleocr4android:paddleocr4android", version.ref = "paddleocr4android" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 onnxruntime-desktop = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
-opencv-android = { module = "org.opencv:opencv", version.ref = "opencv" }
 djl-tokenizers = { module = "ai.djl.huggingface:tokenizers", version.ref = "djlTokenizers" }
 djl-sentencepiece = { module = "ai.djl.sentencepiece:sentencepiece", version.ref = "djlSentencepiece" }
 ireader-source-api = { module = "io.github.ireaderorg:source-api", version.ref = "ireaderSourceApi" }

@@ -16,17 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.opencv.android.OpenCVLoader
-import org.opencv.core.Core
-import org.opencv.core.CvType
-import org.opencv.core.Mat
-import org.opencv.core.MatOfPoint
-import org.opencv.core.MatOfPoint2f
-import org.opencv.core.Point
-import org.opencv.core.RotatedRect
-import org.opencv.core.Scalar
-import org.opencv.core.Size
-import org.opencv.imgproc.Imgproc
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
@@ -90,7 +79,7 @@ class ComicTextDetectorOnnx @Inject constructor(
     }
 
     override suspend fun detect(bitmap: Bitmap): List<TextRegion> {
-        if (!ensureOpenCvLoaded()) return emptyList()
+        if (!TextDetectorNative.isAvailable) return emptyList()
         val model = OnnxOfficialModelCatalog.findById(MODEL_ID)
             ?.takeIf { it.category == OnnxModelCategory.OCR_DETECTOR }
             ?: return emptyList()
@@ -158,104 +147,45 @@ class ComicTextDetectorOnnx @Inject constructor(
         tensor.floatBuffer.get(values)
         val validMapWidth = (contentWidth.toFloat() / INPUT_SIZE * mapWidth).roundToInt().coerceIn(1, mapWidth)
         val validMapHeight = (contentHeight.toFloat() / INPUT_SIZE * mapHeight).roundToInt().coerceIn(1, mapHeight)
-        val probabilityMap = Mat(mapHeight, mapWidth, CvType.CV_32FC1)
-        val binaryMap = Mat.zeros(mapHeight, mapWidth, CvType.CV_8UC1)
-        val hierarchy = Mat()
-        val contours = ArrayList<MatOfPoint>()
-        return try {
-            probabilityMap.put(0, 0, values.copyOfRange(0, mapWidth * mapHeight))
-            val binary = ByteArray(mapWidth * mapHeight) { index ->
-                val x = index % mapWidth
-                val y = index / mapWidth
-                if (x < validMapWidth && y < validMapHeight && values[index] > LINE_THRESHOLD) {
-                    0xFF.toByte()
-                } else {
-                    0
-                }
-            }
-            binaryMap.put(0, 0, binary)
-            Imgproc.findContours(binaryMap, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
-            var filteredCount = 0
-            val regions = contours.asSequence()
-                .take(MAX_CANDIDATES)
-                .mapNotNull { contour ->
-                    val decoded = decodeLineContour(
-                        contour = contour,
-                        probabilityMap = probabilityMap,
-                        validMapWidth = validMapWidth,
-                        validMapHeight = validMapHeight,
-                        sourceWidth = sourceWidth,
-                        sourceHeight = sourceHeight,
-                    )
-                    if (decoded == null) filteredCount += 1
-                    decoded
-                }
-                .toList()
-            DecodedRegions(
-                regions = regions,
-                contourCount = min(contours.size, MAX_CANDIDATES),
-                filteredCount = filteredCount,
-            )
-        } finally {
-            contours.forEach(Mat::release)
-            hierarchy.release()
-            binaryMap.release()
-            probabilityMap.release()
+        val mask = ByteArray(mapWidth * mapHeight) { index ->
+            val x = index % mapWidth
+            val y = index / mapWidth
+            if (x < validMapWidth && y < validMapHeight && values[index] > LINE_THRESHOLD) 1 else 0
         }
+        val boxes = TextDetectorNative.findBoxes(
+            probabilities = values,
+            mask = mask,
+            width = mapWidth,
+            height = mapHeight,
+            maxContours = MAX_CANDIDATES,
+            minPoints = 1,
+            minSide = MIN_CONTOUR_SIDE,
+        )
+        val regions = boxes.mapNotNull { decodeBox(it, validMapWidth, validMapHeight, sourceWidth, sourceHeight) }
+        return DecodedRegions(
+            regions = regions,
+            contourCount = boxes.size,
+            filteredCount = boxes.size - regions.size,
+        )
     }
 
-    private fun decodeLineContour(
-        contour: MatOfPoint,
-        probabilityMap: Mat,
+    private fun decodeBox(
+        box: TextContourBox,
         validMapWidth: Int,
         validMapHeight: Int,
         sourceWidth: Int,
         sourceHeight: Int,
     ): ScoredRegion? {
-        val points2f = MatOfPoint2f(*contour.toArray())
-        return try {
-            val baseRect = Imgproc.minAreaRect(points2f)
-            if (min(baseRect.size.width, baseRect.size.height) < MIN_CONTOUR_SIDE) return null
-            val score = scoreContour(probabilityMap, contour)
-            if (score <= BOX_SCORE_THRESHOLD) return null
-            val area = baseRect.size.width * baseRect.size.height
-            val perimeter = 2.0 * (baseRect.size.width + baseRect.size.height)
-            if (area <= 0.0 || perimeter <= 0.0) return null
-            val distance = area * UNCLIP_RATIO / perimeter
-            val expanded = RotatedRect(
-                baseRect.center,
-                Size(baseRect.size.width + distance * 2.0, baseRect.size.height + distance * 2.0),
-                baseRect.angle,
-            )
-            val points = arrayOf(Point(), Point(), Point(), Point())
-            expanded.points(points)
-            val mappedPoints = points.map { point ->
-                (point.x / validMapWidth * sourceWidth).toFloat().coerceIn(0f, sourceWidth.toFloat()) to
-                    (point.y / validMapHeight * sourceHeight).toFloat().coerceIn(0f, sourceHeight.toFloat())
-            }
-            val quad = TextQuad(orderQuad(mappedPoints))
-            val rect = textQuadToBoundingRect(quad)
-            if (rect.width() <= 0 || rect.height() <= 0) return null
-            ScoredRegion(rect = rect, quad = quad, score = score.coerceIn(0f, 1f))
-        } finally {
-            points2f.release()
+        if (box.score <= BOX_SCORE_THRESHOLD) return null
+        val distance = box.width * box.height * UNCLIP_RATIO / (2.0 * (box.width + box.height))
+        val mappedPoints = box.expandedCorners(distance).map { (x, y) ->
+            (x / validMapWidth * sourceWidth).toFloat().coerceIn(0f, sourceWidth.toFloat()) to
+                (y / validMapHeight * sourceHeight).toFloat().coerceIn(0f, sourceHeight.toFloat())
         }
-    }
-
-    private fun scoreContour(probabilityMap: Mat, contour: MatOfPoint): Float {
-        val bounds = Imgproc.boundingRect(contour)
-        if (bounds.width <= 0 || bounds.height <= 0) return 0f
-        val shifted = MatOfPoint(*contour.toArray().map { Point(it.x - bounds.x, it.y - bounds.y) }.toTypedArray())
-        val mask = Mat.zeros(bounds.height, bounds.width, CvType.CV_8UC1)
-        val roi = probabilityMap.submat(bounds)
-        return try {
-            Imgproc.fillPoly(mask, listOf(shifted), Scalar.all(1.0))
-            Core.mean(roi, mask).`val`[0].toFloat()
-        } finally {
-            roi.release()
-            mask.release()
-            shifted.release()
-        }
+        val quad = TextQuad(orderQuad(mappedPoints))
+        val rect = textQuadToBoundingRect(quad)
+        if (rect.width() <= 0 || rect.height() <= 0) return null
+        return ScoredRegion(rect = rect, quad = quad, score = box.score.coerceIn(0f, 1f))
     }
 
     private fun orderQuad(points: List<Pair<Float, Float>>): List<Pair<Float, Float>> {
@@ -370,17 +300,6 @@ class ComicTextDetectorOnnx @Inject constructor(
         return bitmap.copy(Bitmap.Config.ARGB_8888, false)
     }
 
-    private fun ensureOpenCvLoaded(): Boolean {
-        if (openCvLoaded) return true
-        synchronized(openCvLoadLock) {
-            if (!openCvLoadAttempted) {
-                openCvLoaded = OpenCVLoader.initLocal()
-                openCvLoadAttempted = true
-            }
-            return openCvLoaded
-        }
-    }
-
     private inline fun log(message: () -> String) {
         if (settings.isReaderTranslationDebugLogsEnabled) {
             Log.d(LOG_TAG, message())
@@ -388,12 +307,6 @@ class ComicTextDetectorOnnx @Inject constructor(
     }
 
     companion object {
-        private val openCvLoadLock = Any()
-        @Volatile
-        private var openCvLoadAttempted = false
-        @Volatile
-        private var openCvLoaded = false
-
         const val LOG_TAG = "ReaderOcrCtdOrt"
         const val MODEL_ID = "comic_text_detector_onnx"
         const val INPUT_SIZE = 1024
@@ -401,6 +314,6 @@ class ComicTextDetectorOnnx @Inject constructor(
         const val BOX_SCORE_THRESHOLD = 0.60f
         const val UNCLIP_RATIO = 1.50
         const val MAX_CANDIDATES = 1000
-        const val MIN_CONTOUR_SIDE = 2.0
+        const val MIN_CONTOUR_SIDE = 2f
     }
 }

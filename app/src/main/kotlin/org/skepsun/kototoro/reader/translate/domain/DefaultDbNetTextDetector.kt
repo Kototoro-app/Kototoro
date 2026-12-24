@@ -15,18 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.opencv.android.OpenCVLoader
-import org.opencv.android.Utils
-import org.opencv.core.Core
-import org.opencv.core.CvType
-import org.opencv.core.Mat
-import org.opencv.core.MatOfPoint
-import org.opencv.core.MatOfPoint2f
-import org.opencv.core.Point
-import org.opencv.core.RotatedRect
-import org.opencv.core.Scalar
-import org.opencv.core.Size
-import org.opencv.imgproc.Imgproc
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
@@ -100,7 +88,7 @@ class DefaultDbNetTextDetector @Inject constructor(
     }
 
     override suspend fun detect(bitmap: Bitmap): List<TextRegion> {
-        if (!ensureOpenCvLoaded()) return emptyList()
+        if (!TextDetectorNative.isAvailable) return emptyList()
         val model = OnnxOfficialModelCatalog.findById(MODEL_ID)
             ?.takeIf { it.category == OnnxModelCategory.OCR_DETECTOR }
             ?: return emptyList()
@@ -214,70 +202,24 @@ class DefaultDbNetTextDetector @Inject constructor(
     }
 
     private fun prepareInput(bitmap: Bitmap, detectSize: Int): PreparedInput {
-        val readable = if (bitmap.config == Bitmap.Config.HARDWARE) {
-            bitmap.copy(Bitmap.Config.ARGB_8888, false)
-        } else {
-            bitmap
-        }
-        val rgba = Mat()
-        val rgb = Mat()
-        val filtered = Mat()
-        val resized = Mat()
-        val padded = Mat()
-        try {
-            Utils.bitmapToMat(readable, rgba)
-            Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
-            val scale = detectSize.toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1).toFloat()
-            val resizedWidth = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
-            val resizedHeight = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
-            Imgproc.resize(rgb, resized, Size(resizedWidth.toDouble(), resizedHeight.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
-            Imgproc.bilateralFilter(resized, filtered, 17, 80.0, 80.0)
-            val padRight = paddingFor(resizedWidth, INPUT_MULTIPLE)
-            val padBottom = paddingFor(resizedHeight, INPUT_MULTIPLE)
-            Core.copyMakeBorder(
-                filtered,
-                padded,
-                0,
-                padBottom,
-                0,
-                padRight,
-                Core.BORDER_CONSTANT,
-                Scalar.all(0.0),
-            )
-            val width = padded.cols()
-            val height = padded.rows()
-            return PreparedInput(
-                tensor = createInputTensor(padded),
-                inputWidth = width,
-                inputHeight = height,
-                scale = scale,
-            )
-        } finally {
-            rgba.release()
-            rgb.release()
-            filtered.release()
-            resized.release()
-            padded.release()
-            if (readable !== bitmap) readable.recycle()
-        }
+        val scale = detectSize.toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1).toFloat()
+        val resizedWidth = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+        val resizedHeight = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+        val width = resizedWidth + paddingFor(resizedWidth, INPUT_MULTIPLE)
+        val height = resizedHeight + paddingFor(resizedHeight, INPUT_MULTIPLE)
+        val rgb = TextDetectorNative.preparePage(bitmap, resizedWidth, resizedHeight, width, height)
+        return PreparedInput(
+            tensor = createInputTensor(rgb, width, height),
+            inputWidth = width,
+            inputHeight = height,
+            scale = scale,
+        )
     }
 
-    private fun createInputTensor(rgb: Mat): OnnxTensor {
-        val width = rgb.cols()
-        val height = rgb.rows()
-        val bytes = ByteArray(width * height * 3)
-        rgb.get(0, 0, bytes)
-        val plane = width * height
-        val values = FloatArray(plane * 3)
-        for (index in 0 until plane) {
-            val byteOffset = index * 3
-            values[index] = (bytes[byteOffset].toInt() and 0xFF) / 127.5f - 1f
-            values[plane + index] = (bytes[byteOffset + 1].toInt() and 0xFF) / 127.5f - 1f
-            values[plane * 2 + index] = (bytes[byteOffset + 2].toInt() and 0xFF) / 127.5f - 1f
-        }
+    private fun createInputTensor(rgb: FloatBuffer, width: Int, height: Int): OnnxTensor {
         return OnnxTensor.createTensor(
             OrtEnvironment.getEnvironment(),
-            FloatBuffer.wrap(values),
+            rgb,
             longArrayOf(1, 3, height.toLong(), width.toLong()),
         )
     }
@@ -319,55 +261,42 @@ class DefaultDbNetTextDetector @Inject constructor(
         sourceWidth: Int,
         sourceHeight: Int,
     ): List<TextRegion> {
-        val probabilityMap = Mat(mapHeight, mapWidth, CvType.CV_32FC1)
-        val binaryMap = Mat(mapHeight, mapWidth, CvType.CV_8UC1)
-        val hierarchy = Mat()
-        val contours = ArrayList<MatOfPoint>()
-        return try {
-            probabilityMap.put(0, 0, probabilities)
-            val binary = ByteArray(probabilities.size) { index ->
-                if (probabilities[index] > TEXT_THRESHOLD) 0xFF.toByte() else 0
-            }
-            binaryMap.put(0, 0, binary)
-            Imgproc.findContours(binaryMap, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
-            val candidates = contours.asSequence()
-                .take(MAX_CANDIDATES)
-                .mapNotNull { contour ->
-                    decodeContour(
-                        contour = contour,
-                        probabilityMap = probabilityMap,
-                        mapWidth = mapWidth,
-                        mapHeight = mapHeight,
-                        inputWidth = inputWidth,
-                        inputHeight = inputHeight,
-                        scale = scale,
-                        sourceWidth = sourceWidth,
-                        sourceHeight = sourceHeight,
-                    )
-                }
-                .toList()
-            nonMaxSuppress(candidates, NMS_IOU_THRESHOLD)
-                .sortedWith(compareBy<Candidate> { it.rect.top }.thenBy { it.rect.left })
-                .map { candidate ->
-                    TextRegion(
-                        rect = candidate.rect,
-                        confidence = candidate.score,
-                        detectorId = MODEL_ID,
-                        isAxisAligned = isAxisAlignedQuad(candidate.quad),
-                        quadPoints = candidate.quad,
-                    )
-                }
-        } finally {
-            contours.forEach(Mat::release)
-            hierarchy.release()
-            binaryMap.release()
-            probabilityMap.release()
+        val mask = ByteArray(probabilities.size) { index -> if (probabilities[index] > TEXT_THRESHOLD) 1 else 0 }
+        val candidates = TextDetectorNative.findBoxes(
+            probabilities = probabilities,
+            mask = mask,
+            width = mapWidth,
+            height = mapHeight,
+            maxContours = MAX_CANDIDATES,
+            minPoints = MIN_CONTOUR_POINTS,
+            minSide = MIN_BOX_SIDE,
+        ).mapNotNull { box ->
+            decodeBox(
+                box = box,
+                mapWidth = mapWidth,
+                mapHeight = mapHeight,
+                inputWidth = inputWidth,
+                inputHeight = inputHeight,
+                scale = scale,
+                sourceWidth = sourceWidth,
+                sourceHeight = sourceHeight,
+            )
         }
+        return nonMaxSuppress(candidates, NMS_IOU_THRESHOLD)
+            .sortedWith(compareBy<Candidate> { it.rect.top }.thenBy { it.rect.left })
+            .map { candidate ->
+                TextRegion(
+                    rect = candidate.rect,
+                    confidence = candidate.score,
+                    detectorId = MODEL_ID,
+                    isAxisAligned = isAxisAlignedQuad(candidate.quad),
+                    quadPoints = candidate.quad,
+                )
+            }
     }
 
-    private fun decodeContour(
-        contour: MatOfPoint,
-        probabilityMap: Mat,
+    private fun decodeBox(
+        box: TextContourBox,
         mapWidth: Int,
         mapHeight: Int,
         inputWidth: Int,
@@ -376,175 +305,105 @@ class DefaultDbNetTextDetector @Inject constructor(
         sourceWidth: Int,
         sourceHeight: Int,
     ): Candidate? {
-        if (contour.rows() < 4) return null
-        val points2f = MatOfPoint2f(*contour.toArray())
-        return try {
-            val baseRect = Imgproc.minAreaRect(points2f)
-            if (min(baseRect.size.width, baseRect.size.height) < MIN_BOX_SIDE) return null
-            val score = scoreContour(probabilityMap, contour)
-            if (score < BOX_THRESHOLD) return null
-            val area = baseRect.size.width * baseRect.size.height
-            val perimeter = 2.0 * (baseRect.size.width + baseRect.size.height)
-            if (area <= 0.0 || perimeter <= 0.0) return null
-            val distance = area * UNCLIP_RATIO / perimeter
-            val expanded = RotatedRect(
-                baseRect.center,
-                Size(baseRect.size.width + distance * 2.0, baseRect.size.height + distance * 2.0),
-                baseRect.angle,
-            )
-            if (min(expanded.size.width, expanded.size.height) < MIN_UNCLIPPED_BOX_SIDE) return null
-            val outputPoints = arrayOf(Point(), Point(), Point(), Point())
-            expanded.points(outputPoints)
-            val mappedPoints = outputPoints.map { point ->
-                val inputX = point.x / mapWidth.toDouble() * inputWidth.toDouble()
-                val inputY = point.y / mapHeight.toDouble() * inputHeight.toDouble()
-                (inputX / scale).toFloat().coerceIn(0f, sourceWidth.toFloat()) to
-                    (inputY / scale).toFloat().coerceIn(0f, sourceHeight.toFloat())
-            }
-            val quad = TextQuad(orderQuad(mappedPoints))
-            val rect = textQuadToBoundingRect(quad)
-            if (rect.width() < 2 || rect.height() < 2) return null
-            Candidate(quad = quad, rect = rect, score = score)
-        } finally {
-            points2f.release()
+        if (box.score < BOX_THRESHOLD) return null
+        val distance = box.width * box.height * UNCLIP_RATIO / (2.0 * (box.width + box.height))
+        if (min(box.width, box.height) + distance * 2.0 < MIN_UNCLIPPED_BOX_SIDE) return null
+        val mappedPoints = box.expandedCorners(distance).map { (x, y) ->
+            val inputX = x / mapWidth.toDouble() * inputWidth.toDouble()
+            val inputY = y / mapHeight.toDouble() * inputHeight.toDouble()
+            (inputX / scale).toFloat().coerceIn(0f, sourceWidth.toFloat()) to
+                (inputY / scale).toFloat().coerceIn(0f, sourceHeight.toFloat())
         }
-    }
-
-    private fun scoreContour(probabilityMap: Mat, contour: MatOfPoint): Float {
-        val bounds = Imgproc.boundingRect(contour)
-        if (bounds.width <= 0 || bounds.height <= 0) return 0f
-        val shifted = MatOfPoint(*contour.toArray().map { Point(it.x - bounds.x, it.y - bounds.y) }.toTypedArray())
-        val mask = Mat.zeros(bounds.height, bounds.width, CvType.CV_8UC1)
-        val roi = probabilityMap.submat(bounds)
-        return try {
-            Imgproc.fillPoly(mask, listOf(shifted), Scalar.all(1.0))
-            Core.mean(roi, mask).`val`[0].toFloat()
-        } finally {
-            roi.release()
-            mask.release()
-            shifted.release()
-        }
+        val quad = TextQuad(orderQuad(mappedPoints))
+        val rect = textQuadToBoundingRect(quad)
+        if (rect.width() < 2 || rect.height() < 2) return null
+        return Candidate(quad = quad, rect = rect, score = box.score)
     }
 
     private fun detectLongImage(bitmap: Bitmap, runtime: Runtime, detectSize: Int): List<TextRegion> {
         val transpose = bitmap.height < bitmap.width
-        val readable = if (bitmap.config == Bitmap.Config.HARDWARE) {
-            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        val longSide = max(bitmap.width, bitmap.height)
+        val shortSide = min(bitmap.width, bitmap.height)
+        val stripsPerBatch = max(floor(2.0 * detectSize.toDouble() / shortSide.toDouble()).toInt(), 2)
+        val patchSize = stripsPerBatch * shortSide
+        val stripCount = ceil(longSide.toDouble() / patchSize.toDouble()).toInt()
+        val stripStep = if (stripCount > 1) (longSide - patchSize) / (stripCount - 1) else 0
+        val batchCount = ceil(stripCount.toDouble() / stripsPerBatch.toDouble()).toInt()
+        var combined: FloatArray? = null
+        var combinedWidth = 0
+        var combinedHeight = 0
+        for (batchIndex in 0 until batchCount) {
+            val firstStrip = batchIndex * stripsPerBatch
+            val lastStrip = min(firstStrip + stripsPerBatch, stripCount)
+            val stripTops = IntArray(lastStrip - firstStrip) { (firstStrip + it) * stripStep }
+            val rgb = TextDetectorNative.prepareStrips(bitmap, transpose, stripTops, patchSize, detectSize)
+            val map = inferProbabilityMap(rgb, detectSize, runtime) ?: continue
+            val restoredStripWidth = map.width / stripsPerBatch
+            if (restoredStripWidth <= 0) continue
+            if (combined == null) {
+                combinedWidth = restoredStripWidth
+                combinedHeight = (restoredStripWidth.toDouble() / shortSide.toDouble() * longSide.toDouble()).toInt()
+                combined = FloatArray(combinedWidth * combinedHeight)
+            }
+            val output = combined ?: continue
+            val scaledStep = (stripStep.toDouble() * map.height.toDouble() / patchSize.toDouble()).toInt()
+            for (slot in 0 until stripsPerBatch) {
+                val stripIndex = batchIndex * stripsPerBatch + slot
+                if (stripIndex >= stripCount) break
+                val relativeTop = stripIndex * stripStep.toDouble() / longSide.toDouble()
+                val targetTop = (relativeTop * combinedHeight).roundToInt()
+                val copyHeight = min(map.height, combinedHeight - targetTop)
+                val sourceLeft = slot * restoredStripWidth
+                for (y in 0 until copyHeight) {
+                    val sourceOffset = y * map.width + sourceLeft
+                    val targetOffset = (targetTop + y) * combinedWidth
+                    for (x in 0 until combinedWidth) {
+                        output[targetOffset + x] += map.values[sourceOffset + x]
+                    }
+                }
+                if (stripIndex > 0 && scaledStep < map.height) {
+                    val overlapHeight = min(map.height - scaledStep, copyHeight)
+                    for (y in 0 until overlapHeight) {
+                        val targetOffset = (targetTop + y) * combinedWidth
+                        for (x in 0 until combinedWidth) {
+                            output[targetOffset + x] /= 2f
+                        }
+                    }
+                }
+            }
+        }
+        val restored = combined ?: return emptyList()
+        val finalValues: FloatArray
+        val finalWidth: Int
+        val finalHeight: Int
+        if (transpose) {
+            finalWidth = combinedHeight
+            finalHeight = combinedWidth
+            finalValues = FloatArray(finalWidth * finalHeight)
+            for (y in 0 until finalHeight) {
+                for (x in 0 until finalWidth) {
+                    finalValues[y * finalWidth + x] = restored[x * combinedWidth + y]
+                }
+            }
         } else {
-            bitmap
+            finalValues = restored
+            finalWidth = combinedWidth
+            finalHeight = combinedHeight
         }
-        val rgba = Mat()
-        val rgb = Mat()
-        val splitView = Mat()
-        try {
-            Utils.bitmapToMat(readable, rgba)
-            Imgproc.cvtColor(rgba, rgb, Imgproc.COLOR_RGBA2RGB)
-            if (transpose) Core.transpose(rgb, splitView) else rgb.copyTo(splitView)
-            val longSide = splitView.rows()
-            val shortSide = splitView.cols()
-            val stripsPerBatch = max(floor(2.0 * detectSize.toDouble() / shortSide.toDouble()).toInt(), 2)
-            val patchSize = stripsPerBatch * shortSide
-            val stripCount = ceil(longSide.toDouble() / patchSize.toDouble()).toInt()
-            val stripStep = if (stripCount > 1) (longSide - patchSize) / (stripCount - 1) else 0
-            val batchCount = ceil(stripCount.toDouble() / stripsPerBatch.toDouble()).toInt()
-            var combined: FloatArray? = null
-            var combinedWidth = 0
-            var combinedHeight = 0
-            for (batchIndex in 0 until batchCount) {
-                val square = Mat.zeros(patchSize, patchSize, CvType.CV_8UC3)
-                val resized = Mat()
-                try {
-                    for (slot in 0 until stripsPerBatch) {
-                        val stripIndex = batchIndex * stripsPerBatch + slot
-                        if (stripIndex >= stripCount) break
-                        val top = stripIndex * stripStep
-                        val source = splitView.submat(top, top + patchSize, 0, shortSide)
-                        val target = square.submat(0, patchSize, slot * shortSide, (slot + 1) * shortSide)
-                        try {
-                            source.copyTo(target)
-                        } finally {
-                            target.release()
-                            source.release()
-                        }
-                    }
-                    Imgproc.resize(square, resized, Size(detectSize.toDouble(), detectSize.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
-                    val map = inferProbabilityMap(resized, runtime) ?: continue
-                    val restoredStripWidth = map.width / stripsPerBatch
-                    if (restoredStripWidth <= 0) continue
-                    if (combined == null) {
-                        combinedWidth = restoredStripWidth
-                        combinedHeight = (restoredStripWidth.toDouble() / shortSide.toDouble() * longSide.toDouble()).toInt()
-                        combined = FloatArray(combinedWidth * combinedHeight)
-                    }
-                    val output = combined ?: continue
-                    val scaledStep = (stripStep.toDouble() * map.height.toDouble() / patchSize.toDouble()).toInt()
-                    for (slot in 0 until stripsPerBatch) {
-                        val stripIndex = batchIndex * stripsPerBatch + slot
-                        if (stripIndex >= stripCount) break
-                        val relativeTop = stripIndex * stripStep.toDouble() / longSide.toDouble()
-                        val targetTop = (relativeTop * combinedHeight).roundToInt()
-                        val copyHeight = min(map.height, combinedHeight - targetTop)
-                        val sourceLeft = slot * restoredStripWidth
-                        for (y in 0 until copyHeight) {
-                            val sourceOffset = y * map.width + sourceLeft
-                            val targetOffset = (targetTop + y) * combinedWidth
-                            for (x in 0 until combinedWidth) {
-                                output[targetOffset + x] += map.values[sourceOffset + x]
-                            }
-                        }
-                        if (stripIndex > 0 && scaledStep < map.height) {
-                            val overlapHeight = min(map.height - scaledStep, copyHeight)
-                            for (y in 0 until overlapHeight) {
-                                val targetOffset = (targetTop + y) * combinedWidth
-                                for (x in 0 until combinedWidth) {
-                                    output[targetOffset + x] /= 2f
-                                }
-                            }
-                        }
-                    }
-                } finally {
-                    resized.release()
-                    square.release()
-                }
-            }
-            val restored = combined ?: return emptyList()
-            val finalValues: FloatArray
-            val finalWidth: Int
-            val finalHeight: Int
-            if (transpose) {
-                finalWidth = combinedHeight
-                finalHeight = combinedWidth
-                finalValues = FloatArray(finalWidth * finalHeight)
-                for (y in 0 until finalHeight) {
-                    for (x in 0 until finalWidth) {
-                        finalValues[y * finalWidth + x] = restored[x * combinedWidth + y]
-                    }
-                }
-            } else {
-                finalValues = restored
-                finalWidth = combinedWidth
-                finalHeight = combinedHeight
-            }
-            return decodeProbabilityMap(
-                probabilities = finalValues,
-                mapWidth = finalWidth,
-                mapHeight = finalHeight,
-                inputWidth = bitmap.width,
-                inputHeight = bitmap.height,
-                scale = 1f,
-                sourceWidth = bitmap.width,
-                sourceHeight = bitmap.height,
-            )
-        } finally {
-            splitView.release()
-            rgb.release()
-            rgba.release()
-            if (readable !== bitmap) readable.recycle()
-        }
+        return decodeProbabilityMap(
+            probabilities = finalValues,
+            mapWidth = finalWidth,
+            mapHeight = finalHeight,
+            inputWidth = bitmap.width,
+            inputHeight = bitmap.height,
+            scale = 1f,
+            sourceWidth = bitmap.width,
+            sourceHeight = bitmap.height,
+        )
     }
 
-    private fun inferProbabilityMap(rgb: Mat, runtime: Runtime): ProbabilityMap? {
-        val tensor = createInputTensor(rgb)
+    private fun inferProbabilityMap(rgb: FloatBuffer, size: Int, runtime: Runtime): ProbabilityMap? {
+        val tensor = createInputTensor(rgb, size, size)
         var result: OrtSession.Result? = null
         return try {
             result = runtime.session.run(mapOf(runtime.inputName to tensor))
@@ -611,16 +470,6 @@ class DefaultDbNetTextDetector @Inject constructor(
         }
     }
 
-    private fun ensureOpenCvLoaded(): Boolean {
-        if (openCvLoaded) return true
-        return synchronized(OPEN_CV_LOCK) {
-            if (!openCvLoaded) {
-                openCvLoaded = OpenCVLoader.initLocal()
-            }
-            openCvLoaded
-        }
-    }
-
     companion object {
         const val MODEL_ID = "manga_default_det_20241225_onnx"
         const val MODEL_FILE_NAME = "detect-20241225.onnx"
@@ -634,16 +483,13 @@ class DefaultDbNetTextDetector @Inject constructor(
         private const val TEXT_THRESHOLD = 0.5f
         private const val BOX_THRESHOLD = 0.7f
         private const val UNCLIP_RATIO = 2.3
-        private const val MIN_BOX_SIDE = 3.0
+        private const val MIN_CONTOUR_POINTS = 4
+        private const val MIN_BOX_SIDE = 3f
         private const val MIN_UNCLIPPED_BOX_SIDE = 5.0
         private const val NMS_IOU_THRESHOLD = 0.9f
         private const val MAX_CANDIDATES = 1000
         private const val LONG_IMAGE_SCALE_THRESHOLD = 2.5f
         private const val LONG_IMAGE_ASPECT_THRESHOLD = 3f
-        private val OPEN_CV_LOCK = Any()
-        @Volatile
-        private var openCvLoaded = false
-
         internal fun paddingFor(value: Int, multiple: Int): Int {
             return (multiple - value % multiple) % multiple
         }
