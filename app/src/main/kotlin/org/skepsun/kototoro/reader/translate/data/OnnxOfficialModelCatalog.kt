@@ -28,7 +28,7 @@ data class OnnxModelFile(
 )
 
 object OnnxOfficialModelCatalog {
-    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
+    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/muscgab/manga-ocr-charspot, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
 
     val models = listOf(
         OnnxOfficialModel(
@@ -455,6 +455,25 @@ object OnnxOfficialModelCatalog {
             ),
             description = "Baberu character-level OCR for Japanese, Chinese and English manga text (INT4 vision encoder).",
         ),
+        OnnxOfficialModel(
+            id = "charspot_base_q8_fast",
+            title = "CharSpot Base (Q8 Fast)",
+            version = "27277224-q8-fast",
+            category = OnnxModelCategory.OCR_RECOGNIZER,
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "base/model_q8_fast.onnx",
+                    downloadUrl = CHARSPOT_BASE_URL + "base/model_q8_fast.onnx",
+                    sha256 = "1dd79d9ca25ee512a9791627fdf5844383055282177679cb6462046e34715175",
+                ),
+                OnnxModelFile(
+                    fileName = "base/vocab.json",
+                    downloadUrl = CHARSPOT_BASE_URL + "base/vocab.json",
+                    sha256 = "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
+                ),
+            ),
+            description = "CharSpot character-spotting OCR for whole Japanese manga text blocks (8-bit, ARM64-optimized).",
+        ),
 
         OnnxOfficialModel(
             id = "realesrgan_ncnn_x4plus_anime",
@@ -500,4 +519,8 @@ object OnnxOfficialModelCatalog {
     private const val BABERU_BASE_URL =
         "https://huggingface.co/genshiai-daichi/baberu-ocr/resolve/" +
             "d9cc13153e9a1cd8fdfa3b7b1cc329da2020aeae/"
+
+    private const val CHARSPOT_BASE_URL =
+        "https://huggingface.co/muscgab/manga-ocr-charspot/resolve/" +
+            "2727722459d7878ea17440ca8e47612179ba47cc/"
 }

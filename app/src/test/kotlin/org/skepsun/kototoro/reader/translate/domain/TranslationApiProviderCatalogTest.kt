@@ -202,4 +202,20 @@ class TranslationApiProviderCatalogTest {
 		assertTrue(model.files.all { it.downloadUrl.contains("/d9cc13153e9a1cd8fdfa3b7b1cc329da2020aeae/") })
 		assertTrue(model.files.all { it.sha256?.length == 64 })
 	}
+
+	@Test
+	fun `catalog exposes pinned CharSpot recognizer files as an optional model`() {
+		val model = requireNotNull(OnnxOfficialModelCatalog.findById(CharSpotOcrReaderTextRecognizer.MODEL_ID))
+
+		assertEquals("OCR_RECOGNIZER", model.category.name)
+		assertEquals(
+			mapOf(
+				"base/model_q8_fast.onnx" to "1dd79d9ca25ee512a9791627fdf5844383055282177679cb6462046e34715175",
+				"base/vocab.json" to "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
+			),
+			model.files.associate { it.fileName to it.sha256 },
+		)
+		assertTrue(model.files.all { it.downloadUrl.contains("/2727722459d7878ea17440ca8e47612179ba47cc/") })
+		assertFalse(CharSpotOcrReaderTextRecognizer.MODEL_ID in AdvancedOcrModelPackWorker.REQUIRED_MODEL_IDS)
+	}
 }
