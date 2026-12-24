@@ -147,7 +147,7 @@ internal fun DetailsOverflowMenu(
             onDismissRequest = { expanded = false },
             style = GlassDefaults.subtleStyle(),
             useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
-            anchorBounds = menuAnchorBounds,
+            anchorBounds = if (expanded) menuAnchorBounds else null,
             // The ⋮ draws its menu in the root overlay, which has no focus restore of
             // its own: hand the ring back here once the menu is gone.
             anchorFocusRequester = menuAnchorFocus,

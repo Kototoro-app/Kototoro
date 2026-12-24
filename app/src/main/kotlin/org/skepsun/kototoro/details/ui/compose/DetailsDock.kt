@@ -1696,7 +1696,7 @@ private fun ReadDock(
                 onDismissRequest = { expanded = false },
                 offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 4.dp),
                 useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
-                anchorBounds = menuAnchorBounds,
+                anchorBounds = if (expanded) menuAnchorBounds else null,
                 openAboveAnchor = true,
                 // The root overlay has no focus restore of its own.
                 anchorFocusRequester = moreMenuAnchorFocus,

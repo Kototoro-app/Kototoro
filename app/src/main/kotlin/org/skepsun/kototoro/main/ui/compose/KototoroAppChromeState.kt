@@ -145,22 +145,25 @@ fun rememberKototoroAppChromeState(): KototoroAppChromeState {
     val lastHeroTransitionStartedAtMs = remember { mutableLongStateOf(0L) }
     val heroTransitionPhase = rememberSaveable { mutableStateOf(HeroTransitionPhase.Idle) }
     val chromeSharedTransitionScope = remember { mutableStateOf<SharedTransitionScope?>(null) }
-    return KototoroAppChromeState(
-        _isSearchOverlayVisible = isSearchOverlayVisible,
-        _isSearchOverlayMounted = isSearchOverlayMounted,
-        _searchOverlayInitialQuery = searchOverlayInitialQuery,
-        _isSearchOverlayQueryCommitted = isSearchOverlayQueryCommitted,
-        _searchOverlayProgress = searchOverlayProgress,
-        _searchAnchorBoundsInRoot = searchAnchorBoundsInRoot,
-        _searchOverlayInitialExtensionRequest = searchOverlayInitialExtensionRequest,
-        _isDetailsChromeTransitionPending = isDetailsChromeTransitionPending,
-        _detailsBottomPanelExpansion = detailsBottomPanelExpansion,
-        _detailsBottomObstruction = detailsBottomObstruction,
-        _detailsBottomPanelRoute = detailsBottomPanelRoute,
-        _materialTopBarScrollEnabled = materialTopBarScrollEnabled,
-        _lastChromeTopBarOwnerKey = lastChromeTopBarOwnerKey,
-        _lastHeroTransitionStartedAtMs = lastHeroTransitionStartedAtMs,
-        _heroTransitionPhase = heroTransitionPhase,
-        _chromeSharedTransitionScope = chromeSharedTransitionScope,
-    )
+    // One holder for the life of the screen. Callbacks capture it, so a new one each run re-ran everything below.
+    return remember {
+        KototoroAppChromeState(
+            _isSearchOverlayVisible = isSearchOverlayVisible,
+            _isSearchOverlayMounted = isSearchOverlayMounted,
+            _searchOverlayInitialQuery = searchOverlayInitialQuery,
+            _isSearchOverlayQueryCommitted = isSearchOverlayQueryCommitted,
+            _searchOverlayProgress = searchOverlayProgress,
+            _searchAnchorBoundsInRoot = searchAnchorBoundsInRoot,
+            _searchOverlayInitialExtensionRequest = searchOverlayInitialExtensionRequest,
+            _isDetailsChromeTransitionPending = isDetailsChromeTransitionPending,
+            _detailsBottomPanelExpansion = detailsBottomPanelExpansion,
+            _detailsBottomObstruction = detailsBottomObstruction,
+            _detailsBottomPanelRoute = detailsBottomPanelRoute,
+            _materialTopBarScrollEnabled = materialTopBarScrollEnabled,
+            _lastChromeTopBarOwnerKey = lastChromeTopBarOwnerKey,
+            _lastHeroTransitionStartedAtMs = lastHeroTransitionStartedAtMs,
+            _heroTransitionPhase = heroTransitionPhase,
+            _chromeSharedTransitionScope = chromeSharedTransitionScope,
+        )
+    }
 }

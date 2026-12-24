@@ -338,6 +338,10 @@ internal fun calculateRootGlassMenuOffset(
     return IntOffset(x, y)
 }
 
+/**
+ * [anchorBounds] only matters while [expanded]. Pass null otherwise: reading a position that `onGloballyPositioned`
+ * updates makes the caller run again on every frame in which the button moves, such as while a page scrolls.
+ */
 @Composable
 fun GlassDropdownMenu(
     expanded: Boolean,

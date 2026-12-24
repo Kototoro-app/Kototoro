@@ -272,7 +272,7 @@ internal fun VideoDetailsPlayButtonRow(
                     shape = RoundedCornerShape(24.dp),
                     style = GlassDefaults.subtleStyle(),
                     useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
-                    anchorBounds = menuAnchorBounds,
+                    anchorBounds = if (menuExpanded) menuAnchorBounds else null,
                 ) {
                     if (showPlayFromFirst) {
                         CompactDropdownMenuItem(
