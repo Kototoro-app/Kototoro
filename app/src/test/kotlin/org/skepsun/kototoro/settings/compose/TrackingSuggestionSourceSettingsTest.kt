@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import androidx.compose.ui.graphics.Color
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -14,6 +15,16 @@ class TrackingSuggestionSourceSettingsTest {
     private val manga = TrackingSuggestionSource("mihon:studio", "Studio", "Mihon", ContentType.MANGA, "ja")
     private val video = TrackingSuggestionSource("aniyomi:studio", "Studio", "Aniyomi", ContentType.VIDEO, "en-US")
     private val other = TrackingSuggestionSource("json:novel", "Another", "LNReader", ContentType.NOVEL, "")
+
+    @Test fun dialogContainerIsOpaqueWithoutChangingTheThemeHue() {
+        val darkSurface = Color(0xFF0A0A0E)
+        val lightSurface = Color(0xFFFFFBFE)
+        assertEquals(darkSurface, trackingSuggestionDialogContainerColor(darkSurface.copy(alpha = .45f)))
+        assertEquals(lightSurface, trackingSuggestionDialogContainerColor(lightSurface.copy(alpha = .55f)))
+        assertEquals(darkSurface, trackingSuggestionDialogContainerColor(darkSurface))
+        assertEquals(lightSurface, trackingSuggestionDialogContainerColor(lightSurface))
+        assertEquals(Color.Black, trackingSuggestionDialogContainerColor(Color.Black))
+    }
 
     @Test fun filtersUseDeclaredTypeAndLanguageInsteadOfTitleAndIntersectSelection() {
         val all = listOf(images, manga, video, other)
