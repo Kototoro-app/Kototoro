@@ -114,6 +114,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         }
         return e2eSemaphore
     }
+    // Upscaled pages are large, so only one is redrawn at a time.
+    private val redrawMutex = Mutex()
     private val pageStateLock = Any()
     private val renderedSourceMap = LruCache<String, String>(512)
     private val editingPages = LruCache<Long, EditableTranslationPage>(24)
@@ -123,11 +125,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
     internal suspend fun editableBubbleTexts(pageId: Long): List<String> {
         val key = viewedRenderKeys[pageId] ?: return emptyList()
         val snapshot = editingPages[pageId]?.takeIf { it.renderKey == key } ?: run {
-            val editedKey = bubbleEdits.getString(pageId.toString(), null)?.takeIf { it.startsWith("$key:bubble-edit:") }
-            val stored = withContext(Dispatchers.IO) {
-                val path = cache[editablePageKey(pageId, editedKey ?: key)] ?: return@withContext null
-                runCatching { EditableTranslationPage.decode(path.readText()) }.getOrNull()
-            } ?: return emptyList()
+            val stored = loadPageSnapshot(editablePageKey(pageId, editedRenderKey(pageId, key) ?: key))
+                ?: return emptyList()
             synchronized(pageStateLock) {
                 if (viewedRenderKeys[pageId] != key) return emptyList()
                 editingPages[pageId]?.takeIf { it.renderKey == key } ?: stored.also { editingPages.put(pageId, it) }
@@ -176,13 +175,22 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 bubbleTranslations = corrections,
             ) ?: return@withPermit false
             val updated = snapshot.copy(inputs = inputs, corrections = corrections, bookKey = effectiveBookKey)
-            saveEditablePage(pageId, updated, editedKey)
+            saveEditablePage(pageId, updated, editablePageKey(pageId, editedKey))
             synchronized(pageStateLock) {
                 if (editingPages[pageId] !== snapshot || viewedRenderKeys[pageId] != snapshot.renderKey) return@synchronized false
                 bubbleEdits.edit { putString(pageId.toString(), editedKey) }
                 editingPages.put(pageId, updated)
                 true
             }
+        }
+    }
+
+    private fun editedRenderKey(pageId: Long, renderKey: String): String? =
+        bubbleEdits.getString(pageId.toString(), null)?.takeIf { it.startsWith("$renderKey:bubble-edit:") }
+
+    private suspend fun loadPageSnapshot(cacheKey: String): EditableTranslationPage? = withContext(Dispatchers.IO) {
+        cache[cacheKey]?.let { file ->
+            runCatchingCancellable { EditableTranslationPage.decode(file.readText()) }.getOrNull()
         }
     }
 
@@ -198,14 +206,18 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private suspend fun saveEditablePage(
         pageId: Long,
         snapshot: EditableTranslationPage,
-        key: String = snapshot.renderKey,
+        cacheKey: String = editablePageKey(pageId, snapshot.renderKey),
     ) {
         runCatchingCancellable {
-            cache.set(editablePageKey(pageId, key), Buffer().writeUtf8(snapshot.encode()), null)
+            cache.set(cacheKey, Buffer().writeUtf8(snapshot.encode()), null)
         }.onFailure { Log.w(LOG_TAG, "Could not cache bubble data for page $pageId", it) }
     }
 
     private fun editablePageKey(pageId: Long, renderKey: String): String = "$renderKey:bubbles:$pageId"
+
+    // Kept apart from the editable pages: single bubbles of an end-to-end translation cannot be redone.
+    private fun endToEndPageKey(pageId: Long, renderKey: String): String = "$renderKey:e2e-bubbles:$pageId"
+
     private val pageRenderEpochs = LongSparseArray<Int>()
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
@@ -377,6 +389,97 @@ class ReaderPageTranslationProcessor @Inject constructor(
 
     fun peekSourceOfRendered(renderedUri: Uri): Uri? {
         return renderedSourceMap[renderedUri.toString()]?.toUri()
+    }
+
+    /**
+     * Puts the translation shown as [renderedUri] on an upscaled copy of its page. Upscaling the rendered page
+     * instead would run the drawn text through a model made for artwork.
+     *
+     * [background] supplies the upscaled page and is only called when the translation can be redrawn.
+     * Returns [renderedUri] when there is no upscaled page, and null when the translation cannot be redrawn.
+     */
+    suspend fun redrawOnUpscaledPage(
+        pageId: Long,
+        renderedUri: Uri,
+        sourceUri: Uri,
+        background: suspend () -> Uri?,
+    ): Uri? {
+        val key = viewedRenderKeys[pageId] ?: return null
+        val snapshot = loadPageSnapshot(editablePageKey(pageId, editedRenderKey(pageId, key) ?: key))
+            ?: loadPageSnapshot(endToEndPageKey(pageId, key))
+            ?: return null
+        val backgroundUri = background()?.takeIf { it.isFileUri() } ?: return renderedUri
+        val redrawnKey = "$renderedUri:${renderedUri.toFile().length()}:on:$backgroundUri"
+        return redrawMutex.withLock {
+            cache[redrawnKey]?.let { return@withLock it.toUri() }
+            runCatchingCancellable {
+                val localUri = ensureLocalFileUri(sourceUri) ?: return@runCatchingCancellable renderedUri
+                val page = decodeForDrawing(localUri)
+                try {
+                    val bubbles = bubbleRenderCoordinator.prepareBubbles(
+                        bubbleInputs = snapshot.inputs,
+                        translatedMap = snapshot.machineTranslations,
+                        targetLang = snapshot.targetLang,
+                        bitmap = page,
+                        bubbleTranslations = snapshot.corrections,
+                    ).preparedBubbles
+                    if (bubbles.isEmpty()) renderedUri else drawTranslation(page, bubbles, redrawnKey, backgroundUri)
+                } finally {
+                    page.recycle()
+                }
+            }.onFailure {
+                Log.w(LOG_TAG, "Could not redraw the translation of page $pageId", it)
+            }.getOrDefault(renderedUri)
+        }
+    }
+
+    private suspend fun decodeForDrawing(localUri: Uri): Bitmap {
+        val source = runInterruptible(Dispatchers.IO) { BitmapDecoderCompat.decode(localUri.toFile()) }
+        return try {
+            checkNotNull(source.copy(Bitmap.Config.ARGB_8888, true))
+        } finally {
+            source.recycle()
+        }
+    }
+
+    /**
+     * Draws [bubbles], laid out in the coordinates of [page], and caches the result.
+     *
+     * The text goes on a canvas at least as wide as the screen where memory allows: drawn at the size of a
+     * small scan, it would be stretched together with the page and look blurred.
+     */
+    private suspend fun drawTranslation(
+        page: Bitmap,
+        bubbles: List<PreparedBubble>,
+        cacheKey: String,
+        background: Uri? = null,
+    ): Uri {
+        val displayWidth = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+        val target = withContext(Dispatchers.IO) {
+            if (background == null) {
+                enlargeForText(page, displayWidth)
+            } else {
+                checkNotNull(decodeTextBackground(background.toFile(), displayWidth)) { "Cannot decode $background" }
+            }
+        }
+        try {
+            val canvas = pageCanvas(target, page.width, page.height)
+            // Two passes, so that a later bubble does not cover the text of an earlier one.
+            for (bubble in bubbles) {
+                drawBubbleBackground(canvas, bubble)
+            }
+            for (bubble in bubbles) {
+                drawBubbleText(canvas, bubble)
+            }
+            if (settings.isReaderTranslationDebugLogsEnabled) {
+                for (bubble in bubbles) {
+                    drawBubbleDebugOverlay(canvas, bubble)
+                }
+            }
+            return cache.setRendered(cacheKey, target).toUri()
+        } finally {
+            if (target !== page) target.recycle()
+        }
     }
 
     suspend fun process(
@@ -816,7 +919,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             sourceBitmap.recycle()
         }
         return try {
-            val canvas = Canvas(bitmap)
             val renderStartMs = SystemClock.elapsedRealtime()
             val renderPreparation = bubbleRenderCoordinator.prepareBubbles(
                 bubbleInputs = bubbleInputs,
@@ -836,19 +938,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 log { "chapter render skipped page=$pageId fail_code=$failCode" }
                 null
             } else {
-                // Two-pass render: draw all bubble backgrounds first, then all texts to avoid later bubbles covering earlier texts.
-                for (bubble in preparedBubbles) {
-                    drawBubbleBackground(canvas, bubble)
-                }
-                for (bubble in preparedBubbles) {
-                    drawBubbleText(canvas, bubble)
-                }
-                if (settings.isReaderTranslationDebugLogsEnabled) {
-                    for (bubble in preparedBubbles) {
-                        drawBubbleDebugOverlay(canvas, bubble)
-                    }
-                }
-                val output = cache.setRendered(renderCacheKey, bitmap).toUri()
+                val output = drawTranslation(bitmap, preparedBubbles, renderCacheKey)
                 rememberRenderedSource(output, localUri)
                 appendPageLog(pageId, "metric.render.total_ms=${SystemClock.elapsedRealtime() - renderStartMs}")
                 appendPageLog(pageId, "metric.render.bubbles=${preparedBubbles.size}")
@@ -885,20 +975,10 @@ class ReaderPageTranslationProcessor @Inject constructor(
 
         // Only allocate the full-size canvas once OCR and network translation no longer need memory.
         var renderedBitmap: Bitmap? = null
-        suspend fun renderBitmap(): Bitmap {
-            val source = runInterruptible(Dispatchers.IO) {
-                BitmapDecoderCompat.decode(sourceUri.toFile())
-            }
-            return try {
-                checkNotNull(source.copy(Bitmap.Config.ARGB_8888, true)).also { renderedBitmap = it }
-            } finally {
-                source.recycle()
-            }
-        }
+        suspend fun renderBitmap(): Bitmap = decodeForDrawing(sourceUri).also { renderedBitmap = it }
         try {
             if (settings.readerTranslationPipelineMode == ReaderTranslationPipelineMode.END_TO_END_API) {
                 val bitmap = renderBitmap()
-                val canvas = Canvas(bitmap)
                 val bubblePairs = endToEndTranslator.processImage(bitmap, sourceLang, targetLang)
                 val inputs = bubblePairs.map { it.first }
                 val map = bubblePairs.associate { it.first.sourceText to it.second }
@@ -913,17 +993,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 )
                 val preparedBubbles = renderPreparation.preparedBubbles
                 val nonEmptyTranslatedCount = renderPreparation.nonEmptyTranslatedCount
-                for (bubble in preparedBubbles) {
-                    drawBubbleBackground(canvas, bubble)
-                }
-                for (bubble in preparedBubbles) {
-                    drawBubbleText(canvas, bubble)
-                }
-                if (settings.isReaderTranslationDebugLogsEnabled) {
-                    for (bubble in preparedBubbles) {
-                        drawBubbleDebugOverlay(canvas, bubble)
-                    }
-                }
                 log { "render done e2eBubbles=${preparedBubbles.size}" }
                 renderedBubbleCount = preparedBubbles.size
                 if (preparedBubbles.isEmpty()) {
@@ -936,7 +1005,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     log { "fail_code=$failCode" }
                     return sourceUri
                 }
-                val output = cache.setRendered(renderCacheKey, bitmap).toUri()
+                val output = drawTranslation(bitmap, preparedBubbles, renderCacheKey)
+                saveEditablePage(
+                    pageId,
+                    EditableTranslationPage(sourceUri, renderCacheKey, sourceLang, targetLang, inputs, map),
+                    endToEndPageKey(pageId, renderCacheKey),
+                )
                 rememberRenderedSource(output, sourceUri)
                 renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
                 processResult = "rendered_e2e"
@@ -972,7 +1046,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             )
             translateDurationMs = SystemClock.elapsedRealtime() - translateStartMs
             val bitmap = renderBitmap()
-            val canvas = Canvas(bitmap)
             val renderStartMs = SystemClock.elapsedRealtime()
             val renderPreparation = bubbleRenderCoordinator.prepareBubbles(
                 bubbleInputs = bubbleInputs,
@@ -982,18 +1055,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             )
             val preparedBubbles = renderPreparation.preparedBubbles
             val nonEmptyTranslatedCount = renderPreparation.nonEmptyTranslatedCount
-            // Two-pass render: draw all bubble backgrounds first, then all texts to avoid later bubbles covering earlier texts.
-            for (bubble in preparedBubbles) {
-                drawBubbleBackground(canvas, bubble)
-            }
-            for (bubble in preparedBubbles) {
-                drawBubbleText(canvas, bubble)
-            }
-            if (settings.isReaderTranslationDebugLogsEnabled) {
-                for (bubble in preparedBubbles) {
-                    drawBubbleDebugOverlay(canvas, bubble)
-                }
-            }
             log { "render done translatedBubbles=${preparedBubbles.size}" }
             renderedBubbleCount = preparedBubbles.size
             if (preparedBubbles.isEmpty()) {
@@ -1006,7 +1067,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 log { "fail_code=$failCode" }
                 return sourceUri
             }
-            val output = cache.setRendered(renderCacheKey, bitmap).toUri()
+            val output = drawTranslation(bitmap, preparedBubbles, renderCacheKey)
             rememberRenderedSource(output, sourceUri)
             renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
             processResult = "rendered"

@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import dagger.hilt.android.ActivityRetainedLifecycle
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -35,7 +36,9 @@ import org.skepsun.kototoro.core.prefs.ReaderOcrEngine
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.prefs.ReaderTranslationPipelineMode
 import org.skepsun.kototoro.core.util.RetainedLifecycleCoroutineScope
+import org.skepsun.kototoro.core.util.ext.isPowerSaveMode
 import org.skepsun.kototoro.core.util.ext.lifecycleScope
+import org.skepsun.kototoro.core.util.ext.ramAvailable
 import org.skepsun.kototoro.download.ui.worker.DownloadSlowdownDispatcher
 import org.skepsun.kototoro.local.data.LocalStorageCache
 import org.skepsun.kototoro.parsers.model.ContentPage
@@ -294,6 +297,63 @@ class PageLoaderTranslationReuseTest {
         }
     }
 
+    @Test
+    fun `super resolution upscales the original page and redraws the translation on it`() = runBlocking<Unit> {
+        val page = page(id = 401L)
+        val upscaled = mockk<Uri>()
+        val redrawn = mockk<Uri>()
+        val h = createHarness(coroutineContext, superResolution = true)
+        try {
+            h.cachedRendered[page.id] = translatedUri
+            coEvery { h.srManager.processImage(originalUri, any(), any(), any(), any(), any()) } returns upscaled
+            h.redraw = { background -> if (background() == upscaled) redrawn else null }
+
+            val identity = withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }
+
+            identity.displayUri shouldBe redrawn
+            identity.isSuperResolution shouldBe true
+            coVerify(exactly = 0) { h.srManager.processImage(translatedUri, any(), any(), any(), any(), any()) }
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun `translated page stays as it is when the original is not upscaled`() = runBlocking<Unit> {
+        val page = page(id = 402L)
+        val h = createHarness(coroutineContext, superResolution = true)
+        try {
+            h.cachedRendered[page.id] = translatedUri
+            coEvery { h.srManager.processImage(any(), any(), any(), any(), any(), any()) } returns null
+            h.redraw = { background -> background() ?: translatedUri }
+
+            val identity = withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }
+
+            identity.displayUri shouldBe translatedUri
+            identity.isSuperResolution shouldBe false
+            coVerify(exactly = 1) { h.srManager.processImage(originalUri, any(), any(), any(), any(), any()) }
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun `translation that cannot be redrawn is upscaled as it is`() = runBlocking<Unit> {
+        val page = page(id = 403L)
+        val upscaled = mockk<Uri>()
+        val h = createHarness(coroutineContext, superResolution = true)
+        try {
+            h.cachedRendered[page.id] = translatedUri
+            coEvery { h.srManager.processImage(translatedUri, any(), any(), any(), any(), any()) } returns upscaled
+            h.redraw = { null }
+
+            withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe upscaled
+            coVerify(exactly = 0) { h.srManager.processImage(originalUri, any(), any(), any(), any(), any()) }
+        } finally {
+            h.close()
+        }
+    }
+
     private fun page(id: Long) = ContentPage(
         id = id,
         url = "https://example.invalid/page-$id.jpg",
@@ -313,7 +373,10 @@ class PageLoaderTranslationReuseTest {
 
     private inner class Harness(
         parentContext: kotlin.coroutines.CoroutineContext,
+        superResolution: Boolean = false,
     ) {
+        val srManager = mockk<ReaderSuperResolutionManager>(relaxed = true)
+        var redraw: suspend (suspend () -> Uri?) -> Uri? = { null }
         val job = SupervisorJob(parentContext[kotlinx.coroutines.Job])
         val cachedRendered = ConcurrentHashMap<Long, Uri>()
         val peekCounts = ConcurrentHashMap<Long, AtomicInteger>()
@@ -337,11 +400,14 @@ class PageLoaderTranslationReuseTest {
                 every { applicationContext } returns this
             }
             every { lifecycle.lifecycleScope } returns retainedScope
+            // Upscaling is skipped on a device short of memory.
+            every { context.ramAvailable } returns Long.MAX_VALUE
+            every { context.isPowerSaveMode() } returns false
 
             val settings = mockk<AppSettings>(relaxed = true) {
                 every { isReaderTranslationEnabled } returns true
                 every { isReaderTranslationShowTranslated } returns true
-                every { isReaderSuperResolutionEnabled } returns false
+                every { isReaderSuperResolutionEnabled } returns superResolution
                 every { isPagesPreloadEnabled } returns true
                 every { readerThreads } returns 2
                 every { readerPrefetchLimit } returns 6
@@ -366,6 +432,9 @@ class PageLoaderTranslationReuseTest {
                     }
                     onPeekAfter[p.id]?.invoke()
                     rendered
+                }
+                coEvery { redrawOnUpscaledPage(any(), any(), any(), any()) } coAnswers {
+                    redraw(arg<suspend () -> Uri?>(3))
                 }
                 every { clearPageCaches(any()) } returns Unit
                 coEvery { clearAllCaches() } returns Unit
@@ -408,7 +477,7 @@ class PageLoaderTranslationReuseTest {
                 imageProxyInterceptor = mockk<ImageProxyInterceptor>(relaxed = true),
                 downloadSlowdownDispatcher = mockk<DownloadSlowdownDispatcher>(relaxed = true),
                 enhancementController = controller,
-                srManager = mockk<ReaderSuperResolutionManager>(relaxed = true),
+                srManager = srManager,
             )
         }
 
@@ -456,7 +525,10 @@ class PageLoaderTranslationReuseTest {
         }
     }
 
-    private fun createHarness(parentContext: kotlin.coroutines.CoroutineContext) = Harness(parentContext)
+    private fun createHarness(
+        parentContext: kotlin.coroutines.CoroutineContext,
+        superResolution: Boolean = false,
+    ) = Harness(parentContext, superResolution)
 
     private fun fileUri(file: File): Uri = mockk {
         every { scheme } returns "file"
