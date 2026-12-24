@@ -3081,7 +3081,7 @@
     <string name="reader_translation_ocr_det_model_selection">Атеқст аҧшаара амодель</string>
     <string name="reader_translation_ocr_det_model_selection_summary">И̌әыхәҵәтәи амодель атеқст аҧшааразы. Акапс`улақәа/атеқст аҧшааҩцәа апозициақәа рыҟны иҽаҧсаатәуп.</string>
     <string name="reader_translation_ocr_rec_model_auto">Авто (аманга бызшәала иҧхьоуп)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Аманга ахьӡала иҧхьоуп: иапон бызшәа - MangaOCR, корей бызшәа - PP-OCRv5 Korean, таи бызшәа - PP-OCRv5 Thai, латиницала - PP-OCRv5 Latin, адгьылқәа - PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Аманга ахьӡала иҧхьоуп: иапон бызшәа - CharSpot, корей бызшәа - PP-OCRv5 Korean, таи бызшәа - PP-OCRv5 Thai, латиницала - PP-OCRv5 Latin, адгьылқәа - PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google ахаҭынч, аҭагалара дараам)</string>
     <string name="day_monday">Ашәахьа</string>
     <string name="day_tuesday">Аҩаша</string>

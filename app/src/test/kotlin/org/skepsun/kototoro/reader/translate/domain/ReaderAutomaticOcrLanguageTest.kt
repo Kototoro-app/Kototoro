@@ -54,11 +54,18 @@ class ReaderAutomaticOcrLanguageTest {
 	}
 
 	@Test
-	fun `Japanese selects MangaOCR for automatic recognition`() {
-		assertEquals(
-			"mangaocr_2025_onnx",
-			resolveAutomaticReaderRecognizerModelId("ja-JP"),
-		)
+	fun `Japanese selects CharSpot for automatic recognition`() {
+		assertEquals("charspot_base_q8_fast", resolveAutomaticReaderRecognizerModelId("ja-JP"))
+		assertEquals("charspot_base_q8_fast", resolveAutomaticReaderRecognizerModelId("ja-JP") { false })
+	}
+
+	@Test
+	fun `Japanese keeps an installed MangaOCR until CharSpot is installed`() {
+		val installed = mutableSetOf("mangaocr_2025_onnx")
+		assertEquals("mangaocr_2025_onnx", resolveAutomaticReaderRecognizerModelId("ja", installed::contains))
+
+		installed += "charspot_base_q8_fast"
+		assertEquals("charspot_base_q8_fast", resolveAutomaticReaderRecognizerModelId("ja", installed::contains))
 	}
 
 	@Test

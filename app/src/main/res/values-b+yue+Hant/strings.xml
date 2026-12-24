@@ -3097,7 +3097,7 @@
     <string name="reader_translation_ocr_det_model_selection">文字檢測模型</string>
     <string name="reader_translation_ocr_det_model_selection_summary">選擇用來定位頁面上文字區域嘅模型。對話框或文字檢測器亦都可以用作定位階段。</string>
     <string name="reader_translation_ocr_rec_model_auto">自動（按漫畫語言選擇）</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">先按漫畫翻譯語言選擇，再按其源語言：日文使用 MangaOCR，韓文使用 PP-OCRv5 Korean，泰文使用 PP-OCRv5 Thai，拉丁字母語言使用 PP-OCRv5 Latin，其他語言則使用多語言 PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">先按漫畫翻譯語言選擇，再按其源語言：日文使用 CharSpot，韓文使用 PP-OCRv5 Korean，泰文使用 PP-OCRv5 Thai，拉丁字母語言使用 PP-OCRv5 Latin，其他語言則使用多語言 PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit（Google 裝置端，無需下載）</string>
     <string name="day_monday">星期一</string>
     <string name="day_tuesday">星期二</string>

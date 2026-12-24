@@ -3091,7 +3091,7 @@
     <string name="reader_translation_ocr_det_model_selection">Texterkennungsmodell</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Wähle das Modell zur Ortung von Textregionen auf der Seite. Blasen- und Textdetektoren können ebenfalls als Positionierungsstufe verwendet werden.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automatisch (nach Mangasprache)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Auswahl erfolgt nach Zielsprache, dann Quellsprache: Japanisch nutzt MangaOCR, Koreanisch PP-OCRv5 Korean, Thailändisch PP-OCRv5 Thai, lateinische Schriften PP-OCRv5 Latin und andere mehrsprachiges PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Auswahl erfolgt nach Zielsprache, dann Quellsprache: Japanisch nutzt CharSpot, Koreanisch PP-OCRv5 Korean, Thailändisch PP-OCRv5 Thai, lateinische Schriften PP-OCRv5 Latin und andere mehrsprachiges PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google on-device, kein Download)</string>
     <string name="day_monday">Montag</string>
     <string name="day_tuesday">Dienstag</string>

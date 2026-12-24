@@ -3074,7 +3074,7 @@
     <string name="reader_translation_ocr_det_model_selection">உரை கண்டறிதல் மாதிரி</string>
     <string name="reader_translation_ocr_det_model_selection_summary">பக்கத்தில் உரைப் பகுதிகளைக் கண்டறியப் பயன்படுத்தப்படும் மாதிரியைத் தேர்ந்தெடுக்கவும். குமிழி/உரை கண்டறிபவைகளையும் நிலைநிறுத்தும் கட்டமாகப் பயன்படுத்தலாம்.</string>
     <string name="reader_translation_ocr_rec_model_auto">தானியங்கு (மங்கா மொழியால் தேர்ந்தெடுக்கப்பட்டது)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">முதலில் மங்கா மொழிபெயர்ப்பு மொழியின் மூலமாகவும், பின்னர் அதன் மூல மொழியாலும் தேர்ந்தெடுக்கிறது: ஜப்பானிய மொழிக்கு MangaOCR, கொரிய மொழிக்கு PP-OCRv5 Korean, தாய் மொழிக்கு PP-OCRv5 Thai, லத்தின் எழுத்துரு மொழிகளுக்கு PP-OCRv5 Latin, மற்றும் பிற மொழிகளுக்கு பன்மொழி PP-OCRv5 Medium பயன்படுத்தப்படுகிறது</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">முதலில் மங்கா மொழிபெயர்ப்பு மொழியின் மூலமாகவும், பின்னர் அதன் மூல மொழியாலும் தேர்ந்தெடுக்கிறது: ஜப்பானிய மொழிக்கு CharSpot, கொரிய மொழிக்கு PP-OCRv5 Korean, தாய் மொழிக்கு PP-OCRv5 Thai, லத்தின் எழுத்துரு மொழிகளுக்கு PP-OCRv5 Latin, மற்றும் பிற மொழிகளுக்கு பன்மொழி PP-OCRv5 Medium பயன்படுத்தப்படுகிறது</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google சாதனம் சார்ந்தது, பதிவிறக்கம் தேவையில்லை)</string>
     <string name="day_monday">திங்கள்</string>
     <string name="day_tuesday">செவ்வாய்</string>

@@ -3082,7 +3082,7 @@
     <string name="reader_translation_ocr_det_model_selection">نموذج كشف النص</string>
     <string name="reader_translation_ocr_det_model_selection_summary">اختر النموذج المستخدم لتحديد مناطق النص على الصفحة. يمكن أيضاً استخدام كاشفات الفقاعات/النصوص كمرحلة تحديد المواقع.</string>
     <string name="reader_translation_ocr_rec_model_auto">تلقائي (حسب لغة المانغا)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">يختار حسب لغة ترجمة المانغا أولاً، ثم لغتها الأصلية: اليابانية تستخدم MangaOCR، الكورية تستخدم PP-OCRv5 Korean، التايلاندية تستخدم PP-OCRv5 Thai، لغات الحروف اللاتينية تستخدم PP-OCRv5 Latin، واللغات الأخرى تستخدم PP-OCRv6 Medium متعدد اللغات</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">يختار حسب لغة ترجمة المانغا أولاً، ثم لغتها الأصلية: اليابانية تستخدم CharSpot، الكورية تستخدم PP-OCRv5 Korean، التايلاندية تستخدم PP-OCRv5 Thai، لغات الحروف اللاتينية تستخدم PP-OCRv5 Latin، واللغات الأخرى تستخدم PP-OCRv6 Medium متعدد اللغات</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (من جوجل على الجهاز، بدون تنزيل)</string>
     <string name="day_monday">الإثنين</string>
     <string name="day_tuesday">الثلاثاء</string>

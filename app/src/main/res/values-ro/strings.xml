@@ -3092,7 +3092,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model de detectare a textului</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Selectează modelul utilizat pentru localizarea regiunilor de text de pe pagină. Detectoarele de bule/text pot fi folosite și ca etapă de poziționare.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (selectare după limba manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Selectează mai întâi după limba de traducere manga, apoi după limba sursă: japoneza folosește MangaOCR, coreeana folosește PP-OCRv5 Korean, thailandeza folosește PP-OCRv5 Thai, limbile cu scriere latină folosesc PP-OCRv5 Latin, iar alte limbi folosesc PP-OCRv6 Medium multilingv</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Selectează mai întâi după limba de traducere manga, apoi după limba sursă: japoneza folosește CharSpot, coreeana folosește PP-OCRv5 Korean, thailandeza folosește PP-OCRv5 Thai, limbile cu scriere latină folosesc PP-OCRv5 Latin, iar alte limbi folosesc PP-OCRv6 Medium multilingv</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google pe dispozitiv, fără descărcare)</string>
     <string name="day_monday">Luni</string>
     <string name="day_tuesday">Marți</string>

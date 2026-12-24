@@ -3037,7 +3037,7 @@
     <string name="reader_translation_ocr_det_model_selection">Littere-aspier model</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Chese the model used to fynde littere-stedes on the page. Bladdres/littere aspiers may eek be used as steding-gradel.</string>
     <string name="reader_translation_ocr_rec_model_auto">Self (ches by manga speche)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Chesith by manga wending speche first, thanne his kynde speche: Japanys useth MangaOCR, Koreys useth PP-OCRv5 Korean, Thai useth PP-OCRv5 Thai, Latyn speches use PP-OCRv5 Latin, and othere speches use many-tongued PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Chesith by manga wending speche first, thanne his kynde speche: Japanys useth CharSpot, Koreys useth PP-OCRv5 Korean, Thai useth PP-OCRv5 Thai, Latyn speches use PP-OCRv5 Latin, and othere speches use many-tongued PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google in-hous, no lade)</string>
     <string name="day_monday">Moneday</string>
     <string name="day_tuesday">Tuesdays</string>

@@ -3090,7 +3090,7 @@
     <string name="reader_translation_ocr_det_model_selection">Szövegdetektáló modell</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Az oldalon lévő szövegrégiók megkeresésére használt modell kiválasztása. Pozicionálási szakaszként buborék- és szövegdetektorok is használhatók.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automatikus (manga nyelve alapján)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Először a manga fordítási nyelve, majd a forrásnyelve alapján választ: japánhoz MangaOCR, koreaihoz PP-OCRv5 Korean, thaihoz PP-OCRv5 Thai, latin betűs nyelvekhez PP-OCRv5 Latin, egyéb nyelvekhez pedig a többnyelvű PP-OCRv5 Medium kerül kiválasztásra</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Először a manga fordítási nyelve, majd a forrásnyelve alapján választ: japánhoz CharSpot, koreaihoz PP-OCRv5 Korean, thaihoz PP-OCRv5 Thai, latin betűs nyelvekhez PP-OCRv5 Latin, egyéb nyelvekhez pedig a többnyelvű PP-OCRv5 Medium kerül kiválasztásra</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google eszközön belüli, nincs letöltés)</string>
     <string name="day_monday">Hétfő</string>
     <string name="day_tuesday">Kedd</string>

@@ -46,6 +46,8 @@ import org.skepsun.kototoro.core.util.ext.toMimeTypeOrNull
 import org.skepsun.kototoro.local.data.LocalStorageCache
 import org.skepsun.kototoro.local.data.PageCache
 import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
+import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
+import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
@@ -71,6 +73,7 @@ import okio.Buffer
 import okio.source
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.ceil
@@ -96,6 +99,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val charSpotOcrReaderTextRecognizer: CharSpotOcrReaderTextRecognizer,
     private val onnxBubbleDetectorEngine: OnnxBubbleDetectorEngine,
     private val onnxTranslationEngine: OnnxReaderTranslationEngine,
+    private val onnxModelManager: OnnxModelManager,
     private val debugLogStore: ReaderTranslationDebugLogStore,
     private val translationDictionaryRepository: TranslationDictionaryRepository,
 ) {
@@ -210,6 +214,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val pageRenderEpochs = LongSparseArray<Int>()
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
+    private val charSpotDownloadRequested = AtomicBoolean()
     @Volatile
     private var renderCacheEpoch: Int = 0
     @Volatile
@@ -1207,7 +1212,11 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val detModelId = settings.readerTranslationPaddleDetModelId
         val configuredRecModelId = settings.readerTranslationPaddleOfficialModelId
         val recModelId = if (configuredRecModelId == "AUTO") {
-            resolveAutomaticReaderRecognizerModelId(automaticRecognizerLanguage.get())
+            resolveAutomaticRecognizerModelId().also { modelId ->
+                if (modelId == MANGA_OCR_RECOGNIZER_MODEL_ID && charSpotDownloadRequested.compareAndSet(false, true)) {
+                    OnnxModelDownloadWorker.enqueue(context, CharSpotOcrReaderTextRecognizer.MODEL_ID)
+                }
+            }
         } else {
             configuredRecModelId
         }
@@ -1240,6 +1249,22 @@ class ReaderPageTranslationProcessor @Inject constructor(
         )
 
         return routes.toList()
+    }
+
+    private fun resolveAutomaticRecognizerModelId(): String {
+        return resolveAutomaticReaderRecognizerModelId(
+            language = automaticRecognizerLanguage.get(),
+            isModelInstalled = onnxModelManager::isModelDownloaded,
+        )
+    }
+
+    /** Keeps results cached while AUTO meant MangaOCR apart from the ones CharSpot produces. */
+    private fun recognizerCacheId(): String {
+        val configured = settings.readerTranslationPaddleOfficialModelId
+        if (configured != "AUTO") return configured
+        return resolveAutomaticRecognizerModelId()
+            .takeIf { it == CharSpotOcrReaderTextRecognizer.MODEL_ID }
+            ?: configured
     }
 
     private fun resolveDetectorBackend(modelId: String): OcrDetectorBackend {
@@ -4097,7 +4122,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             settings.readerTranslationOcrQuality.name,
             settings.readerTranslationPipelineMode.name,
             OCR_STRATEGY_PAGE_DET_REC,
-            settings.readerTranslationPaddleOfficialModelId,
+            recognizerCacheId(),
             automaticRecognizerLanguage.get().orEmpty(),
             settings.readerTranslationPaddleDetModelId,
             settings.readerTranslationPaddleRecModelUrl,

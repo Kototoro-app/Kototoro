@@ -3106,7 +3106,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model deteksi teks</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Pilih model yang digunakan untuk menemukan wilayah teks pada halaman. Detektor balon/teks juga dapat digunakan sebagai tahap pemosisian.</string>
     <string name="reader_translation_ocr_rec_model_auto">Otomatis (pilih menurut bahasa manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Memilih berdasarkan bahasa terjemahan manga terlebih dahulu, lalu bahasa sumbernya: Jepang menggunakan MangaOCR, Korea menggunakan PP-OCRv5 Korea, Thai menggunakan PP-OCRv5 Thai, bahasa skrip Latin menggunakan PP-OCRv5 Latin, dan bahasa lainnya menggunakan PP-OCRv6 Medium multilingual</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Memilih berdasarkan bahasa terjemahan manga terlebih dahulu, lalu bahasa sumbernya: Jepang menggunakan CharSpot, Korea menggunakan PP-OCRv5 Korea, Thai menggunakan PP-OCRv5 Thai, bahasa skrip Latin menggunakan PP-OCRv5 Latin, dan bahasa lainnya menggunakan PP-OCRv6 Medium multilingual</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google perangkat, tanpa unduhan)</string>
     <string name="day_monday">Senin</string>
     <string name="day_tuesday">Selasa</string>

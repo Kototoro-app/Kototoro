@@ -3091,7 +3091,7 @@
     <string name="reader_translation_ocr_det_model_selection">पाठ पहचान मॉडल</string>
     <string name="reader_translation_ocr_det_model_selection_summary">पृष्ठ पर पाठ क्षेत्रों का पता लगाने के लिए उपयोग किया जाने वाला मॉडल चुनें। बुलबुला/पाठ पहचानकर्ता का उपयोग स्थिति निर्धारण चरण के रूप में भी किया जा सकता है।</string>
     <string name="reader_translation_ocr_rec_model_auto">ऑटो (मंगा भाषा द्वारा चुनें)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">पहले मंगा अनुवाद भाषा द्वारा चयन करता है, फिर उसकी स्रोत भाषा: जापानी के लिए MangaOCR, कोरियाई के लिए PP-OCRv5 Korean, थाई के लिए PP-OCRv5 Thai, लैटिन-लिपि भाषाओं के लिए PP-OCRv5 Latin, और अन्य भाषाओं के लिए बहुभाषी PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">पहले मंगा अनुवाद भाषा द्वारा चयन करता है, फिर उसकी स्रोत भाषा: जापानी के लिए CharSpot, कोरियाई के लिए PP-OCRv5 Korean, थाई के लिए PP-OCRv5 Thai, लैटिन-लिपि भाषाओं के लिए PP-OCRv5 Latin, और अन्य भाषाओं के लिए बहुभाषी PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google ऑन-डिवाइस, कोई डाउनलोड नहीं)</string>
     <string name="day_monday">सोमवार</string>
     <string name="day_tuesday">मंगलवार</string>

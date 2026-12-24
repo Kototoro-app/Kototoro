@@ -3071,7 +3071,7 @@
     <string name="reader_translation_ocr_det_model_selection">စာသားရှာဖွေမှု မော်ဒယ်</string>
     <string name="reader_translation_ocr_det_model_selection_summary">စာမျက်နှာပေါ်ရှိ စာသားနေရာများကို ရှာဖွေရန် အသုံးပြုသည့် မော်ဒယ်ကို ရွေးချယ်ပါ။ ပူဖောင်း/စာသား ရှာဖွေစက်များကိုလည်း တည်နေရာသတ်မှတ်သည့် အဆင့်အဖြစ် အသုံးပြုနိုင်သည်။</string>
     <string name="reader_translation_ocr_rec_model_auto">အလိုအလျောက် (မန်ဂါဘာသာစကားဖြင့် ရွေးချယ်ရန်)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">မန်ဂါဘာသာပြန်ဆိုသည့် ဘသာစကားဖြင့် ဦးစွာရွေးချယ်ပြီးမှ ၎င်း၏ မူလဘာသာစကားဖြင့် ရွေးချယ်သည် - ဂျပန်အတွက် MangaOCR၊ ကိုရီးယားအတွက် PP-OCRv5 ကိုရီးယား၊ ထိုင်းအတွက် PP-OCRv5 ထိုင်း၊ လက်တင်စာလုံး ဘာသာစကားများအတွက် PP-OCRv5 လက်တင် နှင့် အခြားဘာသာစကားများအတွက် ဘာသာစကားစုံ PP-OCRv5 မီဒီယမ်ကို အသုံးပြုသည်</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">မန်ဂါဘာသာပြန်ဆိုသည့် ဘသာစကားဖြင့် ဦးစွာရွေးချယ်ပြီးမှ ၎င်း၏ မူလဘာသာစကားဖြင့် ရွေးချယ်သည် - ဂျပန်အတွက် CharSpot၊ ကိုရီးယားအတွက် PP-OCRv5 ကိုရီးယား၊ ထိုင်းအတွက် PP-OCRv5 ထိုင်း၊ လက်တင်စာလုံး ဘာသာစကားများအတွက် PP-OCRv5 လက်တင် နှင့် အခြားဘာသာစကားများအတွက် ဘာသာစကားစုံ PP-OCRv5 မီဒီယမ်ကို အသုံးပြုသည်</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google စက်တွင်း၊ ဒေါင်းလုဒ်လုပ်ရန်မလိုပါ)</string>
     <string name="day_monday">တနင်္လာ</string>
     <string name="day_tuesday">အင်္ဂါ</string>

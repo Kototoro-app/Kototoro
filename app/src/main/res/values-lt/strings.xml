@@ -3100,7 +3100,7 @@
     <string name="reader_translation_ocr_det_model_selection">Teksto aptikimo modelis</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Pasirinkite modelį, naudojamą teksto sritims puslapyje rasti. Pozicionavimo etapui taip pat galima naudoti burbulų / teksto detektorius.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automatinis (pagal mangos kalbą)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Pirmiausia rengiasi pagal mangos vertimo kalbą, po to pagal šaltinio kalbą: japonų – MangaOCR, korėjiečių – PP-OCRv5 Korean, tajų – PP-OCRv5 Thai, lotynų rašmenų kalbos – PP-OCRv5 Latin, o kitos kalbos – daugiakalbis PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Pirmiausia rengiasi pagal mangos vertimo kalbą, po to pagal šaltinio kalbą: japonų – CharSpot, korėjiečių – PP-OCRv5 Korean, tajų – PP-OCRv5 Thai, lotynų rašmenų kalbos – PP-OCRv5 Latin, o kitos kalbos – daugiakalbis PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google įrenginyje, nereikia siųsti)</string>
     <string name="day_monday">Pirmadienis</string>
     <string name="day_tuesday">Antradienis</string>

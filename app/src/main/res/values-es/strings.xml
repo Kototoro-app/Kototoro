@@ -3094,7 +3094,7 @@
     <string name="reader_translation_ocr_det_model_selection">Modelo de detección de texto</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Selecciona el modelo para ubicar regiones de texto en la página. Los detectores de burbujas o texto también sirven como etapa de posicionamiento.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automático (según idioma del manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Selecciona según el idioma de traducción del manga y luego su origen: japonés usa MangaOCR, coreano PP-OCRv5 Coreano, tailandés PP-OCRv5 Tailandés, alfabetos latinos PP-OCRv5 Latín, y otros PP-OCRv6 Medium multilingüe</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Selecciona según el idioma de traducción del manga y luego su origen: japonés usa CharSpot, coreano PP-OCRv5 Coreano, tailandés PP-OCRv5 Tailandés, alfabetos latinos PP-OCRv5 Latín, y otros PP-OCRv6 Medium multilingüe</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google en el dispositivo, sin descarga)</string>
     <string name="day_monday">Lunes</string>
     <string name="day_tuesday">Martes</string>

@@ -3111,7 +3111,7 @@
     <string name="reader_translation_ocr_det_model_selection">Модель виявлення тексту</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Виберіть модель, яка використовується для визначення текстових регіонів на сторінці. Детектори бульбашок/тексту також можна використовувати як етап позиціонування.</string>
     <string name="reader_translation_ocr_rec_model_auto">Авто (за мовою манґи)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Вибирає спочатку за мовою перекладу манґи, потім за мовою оригіналу: японська використовує MangaOCR, корейська — PP-OCRv5 Korean, тайська — PP-OCRv5 Thai, мови на основі латинки — PP-OCRv5 Latin, а інші — багатомовну PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Вибирає спочатку за мовою перекладу манґи, потім за мовою оригіналу: японська використовує CharSpot, корейська — PP-OCRv5 Korean, тайська — PP-OCRv5 Thai, мови на основі латинки — PP-OCRv5 Latin, а інші — багатомовну PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google на пристрої, без завантаження)</string>
     <string name="day_monday">Понеділок</string>
     <string name="day_tuesday">Вівторок</string>

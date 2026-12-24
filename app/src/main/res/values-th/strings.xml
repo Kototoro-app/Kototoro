@@ -3085,7 +3085,7 @@
     <string name="reader_translation_ocr_det_model_selection">โมเดลตรวจจับข้อความ</string>
     <string name="reader_translation_ocr_det_model_selection_summary">เลือกโมเดลที่ใช้ค้นหาตำแหน่งพื้นที่ข้อความบนหน้า สามารถใช้ตัวตรวจจับบอลลูนหรือข้อความเป็ยขั้นตอนระบุตำแหน่งได้เช่นกัน</string>
     <string name="reader_translation_ocr_rec_model_auto">อัตโนมัติ (เลือกตามภาษาของมังงะ)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">เลือกตามภาษาแปลของมังงะก่อน จากนั้นตามด้วยภาษาต้นทาง: ญี่ปุ่นใช้ MangaOCR, เกาหลีใช้ PP-OCRv5 Korean, ไทยใช้ PP-OCRv5 Thai, ภาษาอักษรละตินใช้ PP-OCRv5 Latin และภาษาอื่นใช้ PP-OCRv6 Medium แบบหลายภาษา</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">เลือกตามภาษาแปลของมังงะก่อน จากนั้นตามด้วยภาษาต้นทาง: ญี่ปุ่นใช้ CharSpot, เกาหลีใช้ PP-OCRv5 Korean, ไทยใช้ PP-OCRv5 Thai, ภาษาอักษรละตินใช้ PP-OCRv5 Latin และภาษาอื่นใช้ PP-OCRv6 Medium แบบหลายภาษา</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google บนอุปกรณ์, ไม่ต้องดาวน์โหลด)</string>
     <string name="day_monday">วันจันทร์</string>
     <string name="day_tuesday">วันอังคาร</string>

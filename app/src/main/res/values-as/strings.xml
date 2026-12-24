@@ -3083,7 +3083,7 @@
     <string name="reader_translation_ocr_det_model_selection">পাঠ চিনাক্তকৰণ ম\'ডেল</string>
     <string name="reader_translation_ocr_det_model_selection_summary">পৃষ্ঠাত পাঠৰ অঞ্চল বিচাৰি উলিয়াবলৈ ব্যৱহাৰ কৰা ম\'ডেলটো বাছক। বুদবুদ/পাঠ চিনাক্তকাৰীসকলক অৱস্থান নিৰ্ধাৰণ পৰ্যায় হিচাপেও ব্যৱহাৰ কৰিব পাৰি।</string>
     <string name="reader_translation_ocr_rec_model_auto">অ\'ট\' (মাংগা ভাষাত বাছক)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">প্ৰথমে মাংগা অনুবাদ ভাষা অনুসৰি বাছে, তাৰ পিছত ইয়াৰ উৎস ভাষা অনুসৰি: জাপানীজ ভাষাত MangaOCR, কোৰিয়ান ভাষাত PP-OCRv5 কোৰিয়ান, থাই ভাষাত PP-OCRv5 থাই, লেটিন লিপিৰ ভাষাত PP-OCRv5 লেটিন, আৰু অন্যান্য ভাষাত বহুপাক্ষিক PP-OCRv6 মাধ্যম ব্যৱহাৰ কৰা হয়</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">প্ৰথমে মাংগা অনুবাদ ভাষা অনুসৰি বাছে, তাৰ পিছত ইয়াৰ উৎস ভাষা অনুসৰি: জাপানীজ ভাষাত CharSpot, কোৰিয়ান ভাষাত PP-OCRv5 কোৰিয়ান, থাই ভাষাত PP-OCRv5 থাই, লেটিন লিপিৰ ভাষাত PP-OCRv5 লেটিন, আৰু অন্যান্য ভাষাত বহুপাক্ষিক PP-OCRv6 মাধ্যম ব্যৱহাৰ কৰা হয়</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (গুগল ডিভাইচত, কোনো ডাউনলোড নাই)</string>
     <string name="day_monday">সোমবাৰ</string>
     <string name="day_tuesday">মঙলবাৰ</string>

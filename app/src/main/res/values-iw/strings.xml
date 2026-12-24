@@ -3101,7 +3101,7 @@
     <string name="reader_translation_ocr_det_model_selection">מודל זיהוי טקסט</string>
     <string name="reader_translation_ocr_det_model_selection_summary">בחר את המודל המשמש לאיתור אזורי טקסט בדף. ניתן להשתמש בגלאי בועות/טקסט גם כשלב המיקום.</string>
     <string name="reader_translation_ocr_rec_model_auto">אוטומטי (נבחר לפי שפת המנגה)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">נבחר תחילה לפי שפת תרגום המנגה, ולאחר מכן לפי שפת המקור: יפנית משתמשת ב-MangaOCR, קוריאנית ב-PP-OCRv5 קוריאנית, תאילנדית ב-PP-OCRv5 תאילנדית, שפות לטיניות ב-PP-OCRv5 לטינית, ושפות אחרות ב-PP-OCRv6 Medium רב-לשוני</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">נבחר תחילה לפי שפת תרגום המנגה, ולאחר מכן לפי שפת המקור: יפנית משתמשת ב-CharSpot, קוריאנית ב-PP-OCRv5 קוריאנית, תאילנדית ב-PP-OCRv5 תאילנדית, שפות לטיניות ב-PP-OCRv5 לטינית, ושפות אחרות ב-PP-OCRv6 Medium רב-לשוני</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google במכשיר, ללא הורדה)</string>
     <string name="day_monday">שני</string>
     <string name="day_tuesday">שלישי</string>

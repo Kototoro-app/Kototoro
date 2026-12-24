@@ -3086,7 +3086,7 @@
     <string name="reader_translation_ocr_det_model_selection">Model pengesanan teks</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Pilih model yang digunakan untuk mengesan rantau teks pada halaman. Pengesan gelembung/teks juga boleh digunakan sebagai peringkat kedudukan.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (pilih mengikut bahasa manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Pilih mengikut bahasa terjemahan manga dahulu, kemudian bahasa sumbernya: Jepun menggunakan MangaOCR, Korea menggunakan PP-OCRv5 Korean, Thai menggunakan PP-OCRv5 Thai, bahasa skrip Latin menggunakan PP-OCRv5 Latin, dan bahasa lain menggunakan PP-OCRv6 Medium berbilang bahasa</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Pilih mengikut bahasa terjemahan manga dahulu, kemudian bahasa sumbernya: Jepun menggunakan CharSpot, Korea menggunakan PP-OCRv5 Korean, Thai menggunakan PP-OCRv5 Thai, bahasa skrip Latin menggunakan PP-OCRv5 Latin, dan bahasa lain menggunakan PP-OCRv6 Medium berbilang bahasa</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Peranti Google, tiada muat turun)</string>
     <string name="day_monday">Isnin</string>
     <string name="day_tuesday">Selasa</string>

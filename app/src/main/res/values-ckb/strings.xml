@@ -3081,7 +3081,7 @@
     <string name="reader_translation_ocr_det_model_selection">مۆدێلی دۆزینەوەی دەق</string>
     <string name="reader_translation_ocr_det_model_selection_summary">ئەو مۆدێلەی ھەڵبژێرە کە بۆ دیاریکردنی ناوچەکانی دەق لەسەر پەڕەکە بەکاردێت. دۆزەرەوەکانی بڵق/دەق دەکرێت وەک قۆناغی دیاریکردنیش بەکاربهێنرێن.</string>
     <string name="reader_translation_ocr_rec_model_auto">خۆکار (دیاریکراو بە زمانی مانگا)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">سەرەتا بەپێی زمانی وەرگێڕانی مانگاکە دیاری دەکات، پاشان زمانی سەرچاوەکەی: ژاپۆنی MangaOCR بەکاردەھێنێت، کۆری PP-OCRv5 Korean، تایلەندی PP-OCRv5 Thai، زمانەکانی پیتی لاتینی PP-OCRv5 Latin، و زمانەکانی تریش PP-OCRv5 Mediumـی فرەزمان بەکاردەھێنن</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">سەرەتا بەپێی زمانی وەرگێڕانی مانگاکە دیاری دەکات، پاشان زمانی سەرچاوەکەی: ژاپۆنی CharSpot بەکاردەھێنێت، کۆری PP-OCRv5 Korean، تایلەندی PP-OCRv5 Thai، زمانەکانی پیتی لاتینی PP-OCRv5 Latin، و زمانەکانی تریش PP-OCRv5 Mediumـی فرەزمان بەکاردەھێنن</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (گۆگڵ لەسەر ئامێر، بێ داگرتن)</string>
     <string name="day_monday">دووشەممە</string>
     <string name="day_tuesday">سێشەممە</string>

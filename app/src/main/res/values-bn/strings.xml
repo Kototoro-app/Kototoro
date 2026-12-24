@@ -3083,7 +3083,7 @@
     <string name="reader_translation_ocr_det_model_selection">টেক্সট শনাক্তকরণ মডেল</string>
     <string name="reader_translation_ocr_det_model_selection_summary">পৃষ্ঠায় টেক্সট অঞ্চলগুলি সনাক্ত করতে ব্যবহৃত মডেলটি নির্বাচন করুন। বাবল/টেক্সট ডিটেক্টরগুলি পজিশনিং পর্যায় হিসাবেও ব্যবহার করা যেতে পারে।</string>
     <string name="reader_translation_ocr_rec_model_auto">অটো (ম্যাঙ্গার ভাষা দিয়ে)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">প্রথমে ম্যাঙ্গার অনুবাদের ভাষা এবং তারপরে এর উৎস ভাষা অনুসারে নির্বাচন করে: জাপানি ভাষার জন্য MangaOCR, কোরিয়ানের জন্য PP-OCRv5 Korean, থাইয়ের জন্য PP-OCRv5 Thai, ল্যাটিন-লিপির ভাষাগুলির জন্য PP-OCRv5 Latin এবং অন্যান্য ভাষার জন্য বহুমুখী PP-OCRv6 Medium ব্যবহার করা হয়</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">প্রথমে ম্যাঙ্গার অনুবাদের ভাষা এবং তারপরে এর উৎস ভাষা অনুসারে নির্বাচন করে: জাপানি ভাষার জন্য CharSpot, কোরিয়ানের জন্য PP-OCRv5 Korean, থাইয়ের জন্য PP-OCRv5 Thai, ল্যাটিন-লিপির ভাষাগুলির জন্য PP-OCRv5 Latin এবং অন্যান্য ভাষার জন্য বহুমুখী PP-OCRv6 Medium ব্যবহার করা হয়</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (গুগল অন-ডিভাইস, ডাউনলোড প্রয়োজন নেই)</string>
     <string name="day_monday">সোমবার</string>
     <string name="day_tuesday">মঙ্গলবার</string>

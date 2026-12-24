@@ -2,7 +2,6 @@ package org.skepsun.kototoro.reader.translate.domain
 
 import okhttp3.Request
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -204,7 +203,7 @@ class TranslationApiProviderCatalogTest {
 	}
 
 	@Test
-	fun `catalog exposes pinned CharSpot recognizer files as an optional model`() {
+	fun `catalog exposes pinned CharSpot recognizer files`() {
 		val model = requireNotNull(OnnxOfficialModelCatalog.findById(CharSpotOcrReaderTextRecognizer.MODEL_ID))
 
 		assertEquals("OCR_RECOGNIZER", model.category.name)
@@ -216,6 +215,5 @@ class TranslationApiProviderCatalogTest {
 			model.files.associate { it.fileName to it.sha256 },
 		)
 		assertTrue(model.files.all { it.downloadUrl.contains("/2727722459d7878ea17440ca8e47612179ba47cc/") })
-		assertFalse(CharSpotOcrReaderTextRecognizer.MODEL_ID in AdvancedOcrModelPackWorker.REQUIRED_MODEL_IDS)
 	}
 }

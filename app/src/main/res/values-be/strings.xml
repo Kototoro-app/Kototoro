@@ -3110,7 +3110,7 @@
     <string name="reader_translation_ocr_det_model_selection">Мадэль выяўлення тэксту</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Выберыце мадэль для пошуку абласцей тэксту на старонцы. Дэтэктары бурбалак/тэксту таксама могуць выкарыстоўвацца для этапу пазіцыянавання.</string>
     <string name="reader_translation_ocr_rec_model_auto">Аўтамата (па мове мангі)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Спачатку выбірае па мове перакладу мангі, затым па зыходнай мове: для японскай выкарыстоўваецца MangaOCR, для карэйскай — PP-OCRv5 Korean, для тайскай — PP-OCRv5 Thai, для лацінскіх моў — PP-OCRv5 Latin, а для іншых — шматмоўны PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Спачатку выбірае па мове перакладу мангі, затым па зыходнай мове: для японскай выкарыстоўваецца CharSpot, для карэйскай — PP-OCRv5 Korean, для тайскай — PP-OCRv5 Thai, для лацінскіх моў — PP-OCRv5 Latin, а для іншых — шматмоўны PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google на прыладзе, без спампоўвання)</string>
     <string name="day_monday">Панядзелак</string>
     <string name="day_tuesday">Аўторак</string>

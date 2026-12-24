@@ -3085,7 +3085,7 @@
     <string name="reader_translation_ocr_det_model_selection">Tekstintunnistusmalli</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Valitse sivuilla olevien tekstialueiden paikannuksessa käytettävä malli. Sijaintivaiheena voidaan käyttää myös kupla- tai tekstintunnistimia.</string>
     <string name="reader_translation_ocr_rec_model_auto">Automaattinen (valitse mangan kielen mukaan)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Valitsee ensin mangan käännöskielen ja sitten lähdekielen: japanissa käytetään MangaOCR:ää, koreassa PP-OCRv5 Koreania, thaissa PP-OCRv5 Thaita, latinalaisen aakkoston kielissä PP-OCRv5 Latinia ja muissa kielissä monikielistä PP-OCRv6 Mediumia</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Valitsee ensin mangan käännöskielen ja sitten lähdekielen: japanissa käytetään CharSpot:ää, koreassa PP-OCRv5 Koreania, thaissa PP-OCRv5 Thaita, latinalaisen aakkoston kielissä PP-OCRv5 Latinia ja muissa kielissä monikielistä PP-OCRv6 Mediumia</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Googlen laitteella, ei latausta)</string>
     <string name="day_monday">Maanantai</string>
     <string name="day_tuesday">Tiistai</string>

@@ -3083,7 +3083,7 @@
     <string name="reader_translation_ocr_det_model_selection">ਟੈਕਸਟ ਖੋਜ ਮਾਡਲ</string>
     <string name="reader_translation_ocr_det_model_selection_summary">ਪੰਨੇ \'ਤੇ ਟੈਕਸਟ ਖੇਤਰਾਂ ਨੂੰ ਲੱਭਣ ਲਈ ਵਰਤੇ ਜਾਂਦੇ ਮਾਡਲ ਨੂੰ ਚੁਣੋ। ਬੁਲਬੁਲਾ/ਟੈਕਸਟ ਖੋਜਕਰਤਾਵਾਂ ਨੂੰ ਸਥਿਤੀ ਪੜਾਅ ਵਜੋਂ ਵੀ ਵਰਤਿਆ ਜਾ ਸਕਦਾ ਹੈ।</string>
     <string name="reader_translation_ocr_rec_model_auto">ਆਟੋ (ਮੰਗਾ ਭਾਸ਼ਾ ਦੁਆਰਾ ਚੁਣો)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">ਪਹਿਲਾਂ ਮੰਗਾ ਅਨੁਵਾਦ ਭਾਸ਼ਾ ਦੁਆਰਾ ਚੁਣਦਾ ਹੈ, ਫਿਰ ਇਸਦੀ ਸਰੋਤ ਭਾਸ਼ਾ: ਜਾਪਾਨੀ ਲਈ MangaOCR, ਕੋਰੀਆਈ ਲਈ PP-OCRv5 ਕੋਰੀਆਈ, ਥਾਈ ਲਈ PP-OCRv5 ਥਾਈ, ਲਾਤੀਨੀ-ਲਿਪੀ ਭਾਸ਼ਾਵਾਂ ਲਈ PP-OCRv5 ਲਾਤੀਨੀ, ਅਤੇ ਹੋਰ ਭਾਸ਼ਾਵਾਂ ਲਈ ਬਹੁ-ਭাষੀ PP-OCRv6 ਮੀਡੀਅਮ</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">ਪਹਿਲਾਂ ਮੰਗਾ ਅਨੁਵਾਦ ਭਾਸ਼ਾ ਦੁਆਰਾ ਚੁਣਦਾ ਹੈ, ਫਿਰ ਇਸਦੀ ਸਰੋਤ ਭਾਸ਼ਾ: ਜਾਪਾਨੀ ਲਈ CharSpot, ਕੋਰੀਆਈ ਲਈ PP-OCRv5 ਕੋਰੀਆਈ, ਥਾਈ ਲਈ PP-OCRv5 ਥਾਈ, ਲਾਤੀਨੀ-ਲਿਪੀ ਭਾਸ਼ਾਵਾਂ ਲਈ PP-OCRv5 ਲਾਤੀਨੀ, ਅਤੇ ਹੋਰ ਭਾਸ਼ਾਵਾਂ ਲਈ ਬਹੁ-ਭাষੀ PP-OCRv6 ਮੀਡੀਅਮ</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google ਆਨ-ਡਿਵਾਈਸ, ਕੋਈ ਡਾਊਨਲੋਡ ਨਹੀਂ)</string>
     <string name="day_monday">ਸੋਮਵਾਰ</string>
     <string name="day_tuesday">ਮੰਗਲਵਾਰ</string>

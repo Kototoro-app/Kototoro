@@ -3092,7 +3092,7 @@
     <string name="reader_translation_ocr_det_model_selection">Modelo ng pagtukoy ng teksto</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Piliin ang modelong gagamitin sa pagahanap ng mga rehiyon ng teksto sa pahina. Magagamit din ang mga tagatukoy bilang posisyon.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (piliin ayon sa wika ng manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Pinipili muna ayon sa wika ng pagsasalin ng manga, pagkatapos ay sa pinagmulang wika nito: ang Japanese ay gumagamit ng MangaOCR, ang Korean ay gumagamit ng PP-OCRv5 Korean, ang Thai ay gumagamit ng PP-OCRv5 Thai, ang mga wikang Latin-script ay gumagamit ng PP-OCRv5 Latin, at ang ibang mga wika ay gumagamit ng multilingual PP-OCRv5 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Pinipili muna ayon sa wika ng pagsasalin ng manga, pagkatapos ay sa pinagmulang wika nito: ang Japanese ay gumagamit ng CharSpot, ang Korean ay gumagamit ng PP-OCRv5 Korean, ang Thai ay gumagamit ng PP-OCRv5 Thai, ang mga wikang Latin-script ay gumagamit ng PP-OCRv5 Latin, at ang ibang mga wika ay gumagamit ng multilingual PP-OCRv5 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google on-device, walang download)</string>
     <string name="day_monday">Lunes</string>
     <string name="day_tuesday">Martes</string>

@@ -3078,7 +3078,7 @@
     <string name="reader_translation_ocr_det_model_selection">පෙළ හඳුනාගැනීමේ ආකෘතිය</string>
     <string name="reader_translation_ocr_det_model_selection_summary">පිටුවේ පෙළ ප්‍රදේශ පිහිටුවීමට භාවිතා කරන ආකෘතිය තෝරන්න. බැලූන් හෝ පෙළ හඳුනාගැනීමේ යන්ත්‍ර පිහිටුම් අදියර ලෙසද භාවිතා කළ හැක.</string>
     <string name="reader_translation_ocr_rec_model_auto">ස්වයංක්‍රීය (මන්ගා භාෂාවෙන් තෝරන්න)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">පළමුව මංගා පරිවර්තන භාෂාවෙන්ද, පසුව එහි මූලාශ්‍ර භාෂාවෙන්ද තෝරයි: ජපන් සඳහා MangaOCR, කොරියානු සඳහා PP-OCRv5 Korean, තායි සඳහා PP-OCRv5 Thai, ලතින් අක්ෂර භාෂා සඳහා PP-OCRv5 Latin, සහ අනෙකුත් භාෂා සඳහා බහුභාෂා PP-OCRv5 Medium භාවිතා කරයි</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">පළමුව මංගා පරිවර්තන භාෂාවෙන්ද, පසුව එහි මූලාශ්‍ර භාෂාවෙන්ද තෝරයි: ජපන් සඳහා CharSpot, කොරියානු සඳහා PP-OCRv5 Korean, තායි සඳහා PP-OCRv5 Thai, ලතින් අක්ෂර භාෂා සඳහා PP-OCRv5 Latin, සහ අනෙකුත් භාෂා සඳහා බහුභාෂා PP-OCRv5 Medium භාවිතා කරයි</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google උපාංගය මත, බාගැනීම් නැත)</string>
     <string name="day_monday">සඳුදා</string>
     <string name="day_tuesday">අඟහරුවාදා</string>

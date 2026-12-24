@@ -3083,7 +3083,7 @@
     <string name="reader_translation_ocr_det_model_selection">Testua detektatzeko modeloa</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Orrian testu-eskualdeak kokatzeko erabiltzen den modeloa hautatzen du. Bozkatoare/testu detektateleak ere posizionamendu-etapa gisa erabil daitezke.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (manga-hizkuntzaren arabera hautatu)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Lehenik manga itzulpenaren hizkuntzaren arabera hautatzen du, eta gero iturburu-hizkuntzaren arabera: japonierak MangaOCR erabiltzen du, koreerak PP-OCRv5 Korean, thailandierak PP-OCRv5 Thai, latindar alfabetoko hizkuntzek PP-OCRv5 Latin, eta beste hizkuntzek eleaniztun PP-OCRv5 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Lehenik manga itzulpenaren hizkuntzaren arabera hautatzen du, eta gero iturburu-hizkuntzaren arabera: japonierak CharSpot erabiltzen du, koreerak PP-OCRv5 Korean, thailandierak PP-OCRv5 Thai, latindar alfabetoko hizkuntzek PP-OCRv5 Latin, eta beste hizkuntzek eleaniztun PP-OCRv5 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google gailuan bertan, deskargarik gabe)</string>
     <string name="day_monday">Astelehena</string>
     <string name="day_tuesday">Asteartea</string>

@@ -3085,7 +3085,7 @@
     <string name="reader_translation_ocr_det_model_selection">مدل تشخیص متن</string>
     <string name="reader_translation_ocr_det_model_selection_summary">مدل مورد استفاده برای مکان‌یابی نواحی متنی در صفحه را انتخاب کنید. از تشخیص‌دهنده‌های حباب/متن می‌توان به عنوان مرحله موقعیت‌یابی نیز استفاده کرد.</string>
     <string name="reader_translation_ocr_rec_model_auto">خودکار (انتخاب بر اساس زبان مانگا)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">ابتدا بر اساس زبان ترجمه مانگا و سپس زبان مبدأ آن انتخاب می‌کند: ژاپنی از MangaOCR، کره‌ای از PP-OCRv5 کره‌ای، تایلندی از PP-OCRv5 تایلندی، زبان‌های با خط لاتین از PP-OCRv5 لاتین و سایر زبان‌ها از PP-OCRv6 Medium چندزبانه استفاده می‌کنند</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">ابتدا بر اساس زبان ترجمه مانگا و سپس زبان مبدأ آن انتخاب می‌کند: ژاپنی از CharSpot، کره‌ای از PP-OCRv5 کره‌ای، تایلندی از PP-OCRv5 تایلندی، زبان‌های با خط لاتین از PP-OCRv5 لاتین و سایر زبان‌ها از PP-OCRv6 Medium چندزبانه استفاده می‌کنند</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (گوگل روی دستگاه، بدون نیاز به دانلود)</string>
     <string name="day_monday">دوشنبه</string>
     <string name="day_tuesday">سه‌شنبه</string>

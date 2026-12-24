@@ -3093,7 +3093,7 @@
     <string name="reader_translation_ocr_det_model_selection">Modello di rilevamento testo</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Seleziona il modello per individuare le regioni di testo. I rilevatori di fumetti/testo possono anche essere usati come fase di posizionamento.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (seleziona per lingua manga)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Seleziona prima in base alla lingua di traduzione del manga e poi alla sorgente: giapponese usa MangaOCR, coreano PP-OCRv5 coreano, tailandese PP-OCRv5 tailandese, lingue latine PP-OCRv5 latino, altre PP-OCRv6 multilingue</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Seleziona prima in base alla lingua di traduzione del manga e poi alla sorgente: giapponese usa CharSpot, coreano PP-OCRv5 coreano, tailandese PP-OCRv5 tailandese, lingue latine PP-OCRv5 latino, altre PP-OCRv6 multilingue</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google su dispositivo, nessun download)</string>
     <string name="day_monday">Lunedì</string>
     <string name="day_tuesday">Martedì</string>

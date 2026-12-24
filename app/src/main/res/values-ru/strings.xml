@@ -3118,7 +3118,7 @@
     <string name="reader_translation_ocr_det_model_selection">Модель обнаружения текста</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Выберите модель для поиска текстовых областей на странице. Детекторы баблов и текста также могут использоваться для позиционирования.</string>
     <string name="reader_translation_ocr_rec_model_auto">Авто (по языку манги)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Выбирается сначала по языку перевода манги, затем по исходному: японский — MangaOCR, корейский — PP-OCRv5 Korean, тайский — PP-OCRv5 Thai, латиница — PP-OCRv5 Latin, остальные — многоязычный PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Выбирается сначала по языку перевода манги, затем по исходному: японский — CharSpot, корейский — PP-OCRv5 Korean, тайский — PP-OCRv5 Thai, латиница — PP-OCRv5 Latin, остальные — многоязычный PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google на устройстве, без загрузки)</string>
     <string name="day_monday">Понедельник</string>
     <string name="day_tuesday">Вторник</string>

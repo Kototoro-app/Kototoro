@@ -2,7 +2,7 @@
 
 分支 `feat/charspot-block-ocr`，基于 `devel` 的 `1890aa868`。
 
-**现状：代码、单测和离线对比已完成，默认模型未改；真机结果见“真机验证”。**
+**现状：已实现，日语 AUTO 已改用 CharSpot；未完成的部分见“剩余工作”。**
 “外部数据”来自模型作者或公开榜单；“对比结果”是本项目自测。“建议实现”保留为设计依据，实际差异见“实现结果”。
 
 ## 目标
@@ -115,6 +115,12 @@ revision 且带哈希。参考 `app/src/test/kotlin/org/skepsun/kototoro/reader/
 - `OnnxModelManager`：已安装且版本一致的模型不再联网核对；其余核对请求限时 15 秒。
   原代码每次加载都要联网核对且没有超时，网络停滞时会一直等待（读代码发现，没有实际复现）。
 
+- 日语 AUTO 改用 CharSpot，高级 OCR 下载包里也由它替换 MangaOCR；MangaOCR 仍可手动选择。
+  - 只装了 MangaOCR 的用户先继续用它，后台下载 CharSpot（每次启动最多发起一次），装好后自动切换。
+  - OCR 缓存键区分两者，切换后不会读到 MangaOCR 的旧识别结果；已经渲染好的译图不会重做。
+- 设置里手动选择 CharSpot 或 Baberu 原来不生效：`AppSettings.readerTranslationAdvancedRecModelId` 的允许列表漏了它们，
+  读取时变回 AUTO。已修复，并用测试保证设置页列出的模型都能选中。
+
 ## 对比结果（2026-12-24，x86 CPU）
 
 `JMangaBench_Read` 固定种子抽 400 框，EM / CER 单位为 %。
@@ -161,7 +167,6 @@ revision 且带哈希。参考 `app/src/test/kotlin/org/skepsun/kototoro/reader/
 - 自绘两气泡整页：DBNet 检出 5 行 → 合并成 2 块 → 文字全对。
 - 在应用的“本地模型管理”里删除并重新下载 CharSpot 成功，两个文件的 SHA-256 都正确。
   下载完成后列表仍显示“未下载”，重新进入页面才更新；这是原有行为，对所有模型都一样。
-- 未验证：中低端手机。
 
 ## 真实漫画页
 
@@ -191,10 +196,21 @@ revision 且带哈希。参考 `app/src/test/kotlin/org/skepsun/kototoro/reader/
 
 `local.properties` 不在仓库里，新机器要自己配置 SDK 路径；国内网络按 `CLAUDE.md` 加代理参数。
 
-## 这个分支之外的后续项
+## 剩余工作
+
+本分支：
+
+- 中低端手机的速度。
+- 更多类型的真实页：手写体、密集气泡、低清扫描。
+- 逐行识别仍用原分组规则，会把列间距接近 0 的段落拆开；MangaOCR、Baberu 是否改为整块也未决定。
+
+分支之外：
 
 - **Gemini 默认模型已过停用日期**：`GeminiEndToEndTranslator.kt` 与 `TranslationApiProviderCatalog.kt` 默认
-  `gemini-2.0-flash`，[官方停用日期](https://ai.google.dev/gemini-api/docs/deprecations)是 2026-06-01。应单独尽快修。
+  `gemini-2.0-flash`，[官方停用日期](https://ai.google.dev/gemini-api/docs/deprecations)是 2026-06-01，
+  官方推荐替代为 `gemini-3.6-flash`。应单独尽快修，并处理已经保存旧模型名的用户。
+- MangaOCR 的噪声过滤会误删真实短句（EM 低 3.75 个点），见“对比结果”。
+- 模型下载完成后，管理页要重新进入才显示“已下载”。
 - Hayai v2.7：支持日中韩英，整块流程验证后再接。现成的 ONNX 仓库没写许可，应从 Apache-2.0 原权重
   （`JustANormalTinkerer/hayai-ocr-v2.7-supernova`）自行导出。
 - 逐行备用识别：manga-translator-ui 只对主模型没识别好的行再跑备用模型（日漫推荐 `48px + mocr`）；我们只有整页级兜底。

@@ -2107,7 +2107,7 @@
     <string name="reader_translation_onnx_model_selection">Yerel çeviri modeli</string>
     <string name="reader_translation_bubble_detector_nms">Balon algılama NMS eşiği</string>
     <string name="reader_translation_ocr_model_onnx_automatic">ONNX Otomatik</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Önce manga çeviri diline, ardından kaynak diline göre seçer: Japonca için MangaOCR, Korece için PP-OCRv5 Korece, Tayca için PP-OCRv5 Tayca, Latin alfabesindeki diller için PP-OCRv5 Latin ve diğer diller için çok dilli PP-OCRv6 Medium kullanılır</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Önce manga çeviri diline, ardından kaynak diline göre seçer: Japonca için CharSpot, Korece için PP-OCRv5 Korece, Tayca için PP-OCRv5 Tayca, Latin alfabesindeki diller için PP-OCRv5 Latin ve diğer diller için çok dilli PP-OCRv6 Medium kullanılır</string>
     <string name="day_monday">Pazartesi</string>
     <string name="day_tuesday">Salı</string>
     <string name="day_wednesday">Çarşamba</string>

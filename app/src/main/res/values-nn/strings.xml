@@ -3085,7 +3085,7 @@
     <string name="reader_translation_ocr_det_model_selection">Tekstdeteksjonsmodell</string>
     <string name="reader_translation_ocr_det_model_selection_summary">Vel modellen som blir brukt til å finne tekstområde på sida. Boble- og tekstdetektorar kan òg bli brukt som posisjoneringssteg.</string>
     <string name="reader_translation_ocr_rec_model_auto">Auto (vel etter mangaspråk)</string>
-    <string name="reader_translation_ocr_rec_model_auto_summary">Vel først etter oversettelsesspråket til mangaen, deretter kjellespråket: japansk bruker MangaOCR, koreansk bruker PP-OCRv5 Korean, thai bruker PP-OCRv5 Thai, latinske skriftspråk bruker PP-OCRv5 Latin, og andre språk bruker flerspråkleg PP-OCRv6 Medium</string>
+    <string name="reader_translation_ocr_rec_model_auto_summary">Vel først etter oversettelsesspråket til mangaen, deretter kjellespråket: japansk bruker CharSpot, koreansk bruker PP-OCRv5 Korean, thai bruker PP-OCRv5 Thai, latinske skriftspråk bruker PP-OCRv5 Latin, og andre språk bruker flerspråkleg PP-OCRv6 Medium</string>
     <string name="reader_translation_ocr_det_mlkit">ML Kit (Google på enhet, ingen nedlasting)</string>
     <string name="day_monday">Måndag</string>
     <string name="day_tuesday">Tysdag</string>
