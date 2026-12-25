@@ -6,9 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.Velocity
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -40,7 +44,7 @@ class ContinuePreviewControllerTest {
 
     private class Fixture(scope: TestScope, reducedMotion: Boolean = false) {
         val motion = ContinuePreviewMotion(isRtl = false) {
-            ContinuePreviewBounds(400f, 860f, ContinuePreviewInsets(8f, 40f, 8f, 30f), 440f, 36f)
+            ContinuePreviewBounds(400f, 860f, ContinuePreviewInsets(8f, 40f, 8f, 30f), 440f, 36f, density = 1f)
         }
         var liveAnchor: ContinuePreviewAnchor? = Bar
         var closedCount = 0
@@ -61,6 +65,39 @@ class ContinuePreviewControllerTest {
         it.frameScope.launch { it.controller.open() }
         advanceUntilIdle()
         assertEquals(1f, it.motion.progress, 1e-4f)
+    }
+
+    @Test
+    fun `the still of the leaving card covers the card and its shadow but nothing outside the window`() {
+        val window = Size(1000f, 2000f)
+        assertEquals(
+            IntRect(52, 850, 949, 1949),
+            ContinuePreviewRect(100.4f, 898.5f, 800f, 1002f).stillArea(window, margin = 48f),
+        )
+        assertEquals(
+            IntRect(0, 0, 1000, 2000),
+            ContinuePreviewRect(10f, 20f, 980f, 1970f).stillArea(window, margin = 48f),
+        )
+        // Never empty, which a layer cannot be recorded with.
+        val gone = ContinuePreviewRect(-300f, 500f, 100f, 100f).stillArea(window, margin = 48f)
+        assertEquals(1, gone.width)
+    }
+
+    @Test
+    fun `the still of the leaving card stays where it was taken`() = runTest {
+        val card = LeavingCard()
+        val before = IntRect(50, 800, 950, 1950)
+        val unfolding = IntRect(50, 700, 950, 1950)
+        assertEquals(before, card.place(before))
+        card.freeze { null }
+        // Without a picture the card itself is still drawn, wherever it is.
+        assertEquals(unfolding, card.place(unfolding))
+        card.place(before)
+        card.freeze {
+            card.place(unfolding)
+            mockk<ImageBitmap>()
+        }
+        assertEquals(before, card.place(unfolding))
     }
 
     @Test

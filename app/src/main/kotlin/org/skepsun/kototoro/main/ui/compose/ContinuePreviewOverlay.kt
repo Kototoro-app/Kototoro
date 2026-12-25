@@ -47,11 +47,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -85,14 +87,19 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toRect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.BackdropQuality
+import com.kyant.backdrop.ResizingBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -105,6 +112,7 @@ import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.HeroCoverSnapshotStore
 import org.skepsun.kototoro.core.ui.compose.HeroTransitionPhase
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
 import org.skepsun.kototoro.core.ui.continuebar.ContinuePreviewBounds
 import org.skepsun.kototoro.core.ui.continuebar.ContinuePreviewInsets
@@ -125,12 +133,15 @@ import org.skepsun.kototoro.core.ui.preview.TabletPreviewLabels
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.details.ui.compose.RevealGroup
+import org.skepsun.kototoro.details.ui.compose.chapterPanelEffectInputScale
 import org.skepsun.kototoro.history.data.ResumeHistoryMetadata
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.search.ui.compose.previewAuthors
 import org.skepsun.kototoro.search.ui.compose.previewDescription
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
 
 internal enum class ContinuePreviewOrigin { FLOATING_BAR, ROUND_BUTTON }
 
@@ -286,7 +297,7 @@ internal fun ContinuePreviewOverlay(
     // The leaving card is one still picture: live glass would blur the page anew for every frame it fades over.
     val stillLayer = rememberGraphicsLayer()
     val posterLayer = rememberGraphicsLayer()
-    var still by remember(controller) { mutableStateOf<ImageBitmap?>(null) }
+    val leavingCard = remember(controller) { LeavingCard() }
 
     // The leaving card has no cover of its own but a gap, for the one below it that flies to the page.
     fun coverGap(): Rect? {
@@ -318,7 +329,7 @@ internal fun ContinuePreviewOverlay(
         motion.isCoverTaken = handoff != null && detailsMotion != null
         controller.leave(
             freeze = {
-                still = stillLayer.runCatchingCancellable { toImageBitmap() }.getOrNull()
+                leavingCard.freeze(stillLayer)
                 handoff?.isShown = motion.isCoverTaken
             },
             openPage = { currentOnOpenDetails(request.content, handoff?.key) },
@@ -345,6 +356,16 @@ internal fun ContinuePreviewOverlay(
         isResuming = false
     }
 
+    val page = LocalLiquidGlassBackdrop.current
+    val glassSource = remember(page, motion) {
+        page?.let {
+            object : Backdrop by it, ResizingBackdrop {
+                override val prefersAutoCompositing: Boolean get() = true
+                override val effectInputScale: Float get() = chapterPanelEffectInputScale(BackdropQuality.inputScale)
+                override val largestSize: Size get() = motion.openedSize
+            }
+        }
+    }
     val closeLabel = stringResource(R.string.close)
     val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = if (MaterialTheme.colorScheme.isDarkTheme()) 0.46f else 0.28f)
     // Once dissolved it is not placed at all, so that the page below gets every touch.
@@ -359,15 +380,28 @@ internal fun ContinuePreviewOverlay(
                         drawContent()
                         return@drawWithContent
                     }
-                    val picture = still
-                    if (picture == null) stillLayer.record { this@drawWithContent.drawContent() }
+                    val picture = leavingCard.picture
+                    val area = leavingCard.place(motion.rect.stillArea(size, margin = StillMargin.toPx()))
+                    if (picture == null) {
+                        // A layer draws past its size unless it clips, and the scrim around the card is drawn below.
+                        stillLayer.clip = true
+                        stillLayer.record(area.size) {
+                            translate(-area.left.toFloat(), -area.top.toFloat()) { this@drawWithContent.drawContent() }
+                        }
+                    }
                     val gap = coverGap()
                     val shape = Path()
                     if (gap != null) {
                         shape.addRoundRect(RoundRect(gap, CornerRadius(ContinuePreviewMetrics.PosterCornerRadius.toPx())))
                     }
                     clipPath(shape, ClipOp.Difference) {
-                        if (picture != null) drawImage(picture) else drawLayer(stillLayer)
+                        val at = area.toRect()
+                        clipRect(at.left, at.top, at.right, at.bottom, ClipOp.Difference) {
+                            drawRect(scrim, alpha = motion.progress.coerceIn(0f, 1f))
+                        }
+                        translate(at.left, at.top) {
+                            if (picture != null) drawImage(picture) else drawLayer(stillLayer)
+                        }
                     }
                     // The cover below shows only once the still is taken, or the glass in it would pick that cover up.
                     if (gap != null && state.handoff?.isShown == false) {
@@ -401,6 +435,7 @@ internal fun ContinuePreviewOverlay(
                 style = continueReadingGlassStyle(),
                 componentRole = GlassComponentRole.BottomBar,
                 pressFeedbackEnabled = false,
+                backdropOverride = glassSource,
                 minBlurRadius = { motion.glassBlurRadius },
             ) {
                 ContinuePreviewPanelContent(
@@ -653,6 +688,7 @@ private fun rememberContinuePreviewBounds(): ContinuePreviewBounds {
             ),
             maxPanelWidth = ContinuePreviewMetrics.PanelMaxWidth.toPx(),
             cornerRadius = ContinuePreviewMetrics.PanelCornerRadius.toPx(),
+            density = density.density,
         )
     }
 }
@@ -862,6 +898,49 @@ internal class ContinuePreviewController(
     }
 }
 
+/**
+ * The part of a window of [window] size that the still of the leaving card has to show: the card and its shadow. Only
+ * the scrim is around it, and a picture of the whole window takes several times as long to make.
+ */
+internal fun ContinuePreviewRect.stillArea(window: Size, margin: Float): IntRect {
+    val left = floor(left - margin).toInt().coerceAtLeast(0)
+    val top = floor(top - margin).toInt().coerceAtLeast(0)
+    return IntRect(
+        left = left,
+        top = top,
+        right = ceil(this.left + width + margin).toInt().coerceAtMost(window.width.toInt()).coerceAtLeast(left + 1),
+        bottom = ceil(this.top + height + margin).toInt().coerceAtMost(window.height.toInt()).coerceAtLeast(top + 1),
+    )
+}
+
+/**
+ * The still picture of the leaving card and the place it was taken at. The card itself can still change its size below
+ * the picture, for example while its description unfolds.
+ */
+internal class LeavingCard {
+    var picture by mutableStateOf<ImageBitmap?>(null)
+        private set
+    private var area = IntRect.Zero
+
+    /** Where to draw the card that is at [current] now. */
+    fun place(current: IntRect): IntRect {
+        if (picture == null) area = current
+        return area
+    }
+
+    suspend fun freeze(layer: GraphicsLayer) = freeze { layer.runCatchingCancellable { toImageBitmap() }.getOrNull() }
+
+    suspend fun freeze(takePicture: suspend () -> ImageBitmap?) {
+        val takenAt = area
+        val taken = takePicture() ?: return
+        // The card is drawn on while the picture is being made.
+        area = takenAt
+        picture = taken
+    }
+}
+
+/** Enough for the card's shadow. */
+private val StillMargin = 48.dp
 private const val ResumeTimeoutMillis = 2_000L
 
 private const val PosterDecodeWidth = 640

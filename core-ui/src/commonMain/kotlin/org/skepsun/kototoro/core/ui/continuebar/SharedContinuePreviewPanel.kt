@@ -105,6 +105,7 @@ data class ContinuePreviewBounds(
     val insets: ContinuePreviewInsets,
     val maxPanelWidth: Float,
     val cornerRadius: Float,
+    val density: Float,
 )
 
 /**
@@ -169,6 +170,10 @@ class ContinuePreviewMotion(
             )
         }
 
+    /** The opened panel's size, which the panel never goes beyond by more than a spring's overshoot. */
+    val openedSize: Size
+        get() = target.let { Size(it.width, it.height) }
+
     val rect: ContinuePreviewRect
         get() = resolveContinuePreviewRect(anchor, target, progress, dragOffset)
 
@@ -176,15 +181,21 @@ class ContinuePreviewMotion(
     val glassBlurRadius: Dp
         get() = ContinuePreviewMetrics.GlassBlur * resolveContinuePreviewPlateAlpha(progress)
 
-    /** One shape for the whole motion: it follows the height it is drawn at. */
+    /**
+     * One shape for the whole motion: it follows the height it is drawn at. The glass asks for it once more at the
+     * reduced resolution of its effects, with a size and a density that are both smaller by the same factor.
+     */
     val shape: Shape = RoundedCornerShape(
         object : CornerSize {
-            override fun toPx(shapeSize: Size, density: Density): Float = resolveContinuePreviewCornerRadius(
-                height = shapeSize.height,
-                anchorHeight = anchor.height,
-                targetHeight = target.height,
-                targetRadius = bounds().cornerRadius,
-            )
+            override fun toPx(shapeSize: Size, density: Density): Float {
+                val scale = density.density / bounds().density
+                return scale * resolveContinuePreviewCornerRadius(
+                    height = shapeSize.height / scale,
+                    anchorHeight = anchor.height,
+                    targetHeight = target.height,
+                    targetRadius = bounds().cornerRadius,
+                )
+            }
         },
     )
 }
