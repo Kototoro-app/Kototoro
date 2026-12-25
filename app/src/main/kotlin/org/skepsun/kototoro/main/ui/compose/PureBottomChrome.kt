@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.main.ui.compose
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -64,10 +65,22 @@ import com.dokar.sonner.Toaster
 import com.dokar.sonner.ToasterState
 import kotlinx.coroutines.flow.StateFlow
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.NavItem
 import org.skepsun.kototoro.core.prefs.pureMainNavItems
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.ui.widgets.BadgeInfo
 import org.skepsun.kototoro.core.ui.widgets.BottomNavState
+import org.skepsun.kototoro.core.ui.widgets.premiumIconResId
+
+/**
+ * Resolves a concrete, Compose-safe vector drawable for a Pure navigation destination.
+ *
+ * [NavItem.icon] points to XML `<selector>` / `<animated-selector>` drawables intended for
+ * Android View menus, which Compose's `painterResource(...)` rejects at runtime.
+ */
+@DrawableRes
+internal fun pureNavItemIconRes(item: NavItem, selected: Boolean): Int =
+    premiumIconResId(item.id, selected)
 
 /**
  * Exposes the Pure shell's [ToasterState] so Pure screens and actions can emit swipe-to-dismiss
@@ -169,7 +182,7 @@ internal fun PureFloatingBottomBar(
                         val badge = navState.badges[item.id]
                         PureFloatingNavTab(
                             label = stringResource(item.title),
-                            iconRes = item.icon,
+                            iconRes = pureNavItemIconRes(item, isSelected),
                             selected = isSelected,
                             badge = badge,
                             onClick = {
@@ -368,7 +381,7 @@ internal fun PureNavigationRail(
                         },
                     ) {
                         Icon(
-                            painter = painterResource(item.icon),
+                            painter = painterResource(pureNavItemIconRes(item, isSelected)),
                             contentDescription = stringResource(item.title),
                             modifier = Modifier.size(22.dp),
                         )

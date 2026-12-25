@@ -1881,6 +1881,8 @@ internal fun premiumIconResId(itemId: Int, isSelected: Boolean): Int {
         R.id.nav_updated -> if (isSelected) R.drawable.ic_updated_checked else R.drawable.ic_updated
         R.id.nav_bookmarks -> if (isSelected) R.drawable.ic_bookmark_checked else R.drawable.ic_bookmark
         R.id.nav_local -> if (isSelected) R.drawable.ic_storage_checked else R.drawable.ic_storage
+        R.id.nav_records -> R.drawable.ic_history
+        R.id.nav_settings -> R.drawable.ic_settings
         else -> R.drawable.ic_home // fallback
     }
 }
