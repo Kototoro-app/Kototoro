@@ -2,6 +2,8 @@ package org.skepsun.kototoro.main.ui.compose
 
 import android.view.View
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,31 +24,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,42 +64,41 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.rememberAsyncImagePainter
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.nav.AppRouter
-import org.skepsun.kototoro.core.ui.compose.EmptyStatePanel
+import org.skepsun.kototoro.core.ui.compose.ScrollToTopEffect
+import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.details.ui.model.DetailsOrigin
-import org.skepsun.kototoro.history.ui.HistoryListViewModel
-import org.skepsun.kototoro.list.ui.compose.contentListSharedElementKey
-import org.skepsun.kototoro.list.ui.model.CollapsibleListHeader
-import org.skepsun.kototoro.list.ui.model.ContentListModel
-import org.skepsun.kototoro.list.ui.model.ListHeader
-import org.skepsun.kototoro.list.ui.model.ListModel
-import org.skepsun.kototoro.local.ui.LocalListViewModel
-import org.skepsun.kototoro.notes.domain.BookNotesSummary
-import org.skepsun.kototoro.notes.ui.NotesViewModel
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.reader.ui.PageSaveHelper
-import org.skepsun.kototoro.space.ui.spaceBoundHiltViewModel
-import org.skepsun.kototoro.tracker.ui.updates.UpdatesViewModel
+import org.skepsun.kototoro.reader.ui.ReaderState
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
-internal enum class PureRecordsFilter(val labelRes: Int) {
-    ALL(R.string.pure_records_filter_all),
-    HISTORY(R.string.pure_records_filter_history),
-    BOOKMARKS(R.string.pure_records_filter_bookmarks),
-    UPDATES(R.string.pure_records_filter_updates),
-    DOWNLOADS(R.string.pure_records_filter_downloads),
-}
+private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val ShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd")
 
 /**
- * Unified 5-pill Records screen (`记录`) for Kototoro Pure combining History, Bookmarks, Updates,
- * and Local/Downloaded manga. Reuses existing ViewModels and embedded route composables without
- * duplicating business logic.
+ * iOS `LibraryRecordsView.swift`-aligned Records screen (`记录`) for Kototoro Pure in MD3E 1.5
+ * + MaterialKolor HCT Monet (zero blur, single full-bleed edge-to-edge scrolling LazyColumn).
+ *
+ * Sections:
+ * 1. Compact Reading Stats Summary Card (`7天 / 30天 / 全部` switcher, real metrics & daily bar chart)
+ * 2. 5-Pill Connected Filter Bar (`全部 / 历史 / 书签 / 更新 / 下载`) with unread badge on `更新`
+ * 3. Unified Chronological Manga Timeline grouped by `今天 / 昨天 / 更早` in MD3E group cards
  */
 @Composable
 internal fun PureRecordsTopLevelRouteContent(
@@ -104,88 +112,441 @@ internal fun PureRecordsTopLevelRouteContent(
     navigateToDetailsWithContent: (Content, String?) -> Unit,
     navigateToDetailsWithOrigin: (DetailsOrigin, String?) -> Unit,
 ) {
-    var selectedFilter by rememberSaveable { mutableStateOf(PureRecordsFilter.ALL) }
-    val updatesViewModel = spaceBoundHiltViewModel<UpdatesViewModel>("updated")
-    val derivedUpdateGroups by updatesViewModel.derivedGroups.collectAsStateWithLifecycle()
-    val unreadUpdateCount = remember(derivedUpdateGroups) {
-        derivedUpdateGroups.sumOf { it.totalNewChapters }
+    val viewModel = hiltViewModel<PureRecordsViewModel>()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    val layoutDirection = LocalLayoutDirection.current
+    var selectedBarDate by remember(uiState.selectedRange) { mutableStateOf<LocalDate?>(null) }
+
+    ScrollToTopEffect {
+        listState.animateScrollToItem(0)
     }
 
-    val layoutDirection = LocalLayoutDirection.current
-    val childContentPadding = PaddingValues(
-        start = contentPadding.calculateStartPadding(layoutDirection),
-        end = contentPadding.calculateEndPadding(layoutDirection),
-        top = 4.dp,
-        bottom = contentPadding.calculateBottomPadding(),
-    )
-
-    Column(
+    LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection),
+            end = contentPadding.calculateEndPadding(layoutDirection),
+            top = contentPadding.calculateTopPadding() + 4.dp,
+            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        PureRecordsFilterPillBar(
-            selectedFilter = selectedFilter,
-            unreadUpdateCount = unreadUpdateCount,
-            onSelectFilter = { selectedFilter = it },
+        // 1. Compact Reading Stats Summary Card
+        item(key = "pure_records_stats_card") {
+            PureRecordsStatsCard(
+                uiState = uiState,
+                selectedBarDate = selectedBarDate,
+                onSelectRange = { range ->
+                    selectedBarDate = null
+                    viewModel.selectRange(range)
+                },
+                onSelectBarDate = { date ->
+                    selectedBarDate = if (selectedBarDate == date) null else date
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            )
+        }
+
+        // 2. 5-Pill Connected Filter Bar
+        item(key = "pure_records_filter_bar") {
+            PureRecordsFilterPillBar(
+                selectedFilter = uiState.selectedFilter,
+                unreadUpdateCount = uiState.unreadUpdateCount,
+                onSelectFilter = viewModel::selectFilter,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // Downloads quick entry card (matching iOS LibraryRecordsView.swift downloads filter)
+        if (uiState.selectedFilter == PureRecordsFilter.DOWNLOADS) {
+            item(key = "pure_records_downloads_queue_entry") {
+                PureRecordsActionEntryCard(
+                    title = stringResource(R.string.pure_records_open_download_manager),
+                    subtitle = stringResource(R.string.pure_records_download_manager_subtitle),
+                    onClick = appRouter::openDownloads,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+            }
+        }
+
+        // 3. Unified Chronological Manga Timeline or Compact Empty Card
+        if (uiState.groupedTimeline.isEmpty() && !uiState.isLoading) {
+            item(key = "pure_records_empty_card") {
+                PureRecordsCompactEmptyCard(
+                    filter = uiState.selectedFilter,
+                    hasAnyRecords = uiState.totalMangaTimelineCount > 0,
+                    onShowAll = {
+                        viewModel.selectFilter(PureRecordsFilter.ALL)
+                        viewModel.selectRange(PureRecordsRange.ALL)
+                    },
+                    onOpenDownloads = appRouter::openDownloads,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+            }
+        } else {
+            uiState.groupedTimeline.forEach { group ->
+                item(key = "pure_records_group_${group.bucket.name}") {
+                    PureRecordsDateGroupSection(
+                        group = group,
+                        onItemClick = { item ->
+                            val bookmark = item.bookmark
+                            if (bookmark != null) {
+                                appRouter.openReader(
+                                    manga = item.content,
+                                    state = ReaderState(
+                                        chapterId = bookmark.chapterId,
+                                        page = bookmark.page,
+                                        scroll = bookmark.scroll,
+                                    ),
+                                )
+                            } else {
+                                val sharedKey = contentCoverSharedKey(
+                                    sourceName = item.content.source.name,
+                                    url = item.content.coverUrl.orEmpty(),
+                                )
+                                navigateToDetailsWithContent(item.content, sharedKey)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PureRecordsStatsCard(
+    uiState: PureRecordsUiState,
+    selectedBarDate: LocalDate?,
+    onSelectRange: (PureRecordsRange) -> Unit,
+    onSelectBarDate: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                    top = contentPadding.calculateTopPadding() + 4.dp,
-                    bottom = 6.dp,
-                ),
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            when (selectedFilter) {
-                PureRecordsFilter.ALL -> PureRecordsAllTimeline(
-                    appRouter = appRouter,
-                    contentPadding = childContentPadding,
-                    updatesViewModel = updatesViewModel,
-                    onSelectFilter = { selectedFilter = it },
-                    onOpenContent = navigateToDetailsWithContent,
+            // Header + compact time-range segmented switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoGraph,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.pure_records_stats_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                PureRecordsRangeSwitcher(
+                    selectedRange = uiState.selectedRange,
+                    onSelectRange = onSelectRange,
                 )
+            }
 
-                PureRecordsFilter.HISTORY -> HistoryTopLevelRouteContent(
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    appRouter = appRouter,
-                    rootView = rootView,
-                    contentPadding = childContentPadding,
-                    onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
-                    onContextualMenuActionsChanged = onContextualMenuActionsChanged,
-                    navigateToDetailsWithContent = navigateToDetailsWithContent,
-                    navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
+            // 3 concise summary metrics (duration / pages read / active days)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PureRecordsMetricTile(
+                    label = stringResource(R.string.pure_records_metric_duration),
+                    value = formatReadingDuration(uiState.totalDurationMs),
+                    modifier = Modifier.weight(1.25f),
                 )
-
-                PureRecordsFilter.BOOKMARKS -> BookmarksTopLevelRouteContent(
-                    appRouter = appRouter,
-                    contentPadding = childContentPadding,
-                    pageSaveHelper = pageSaveHelper,
-                    onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
+                PureRecordsMetricTile(
+                    label = stringResource(R.string.pure_records_metric_pages),
+                    value = stringResource(R.string.pure_records_pages_value, uiState.totalPagesRead),
+                    modifier = Modifier.weight(1f),
                 )
-
-                PureRecordsFilter.UPDATES -> UpdatedTopLevelRouteContent(
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    appRouter = appRouter,
-                    contentPadding = childContentPadding,
-                    onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
-                    navigateToDetailsWithContent = navigateToDetailsWithContent,
-                    navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
+                PureRecordsMetricTile(
+                    label = stringResource(R.string.pure_records_metric_active_days),
+                    value = stringResource(R.string.pure_records_days_value, uiState.activeDays),
+                    modifier = Modifier.weight(1f),
                 )
+            }
 
-                PureRecordsFilter.DOWNLOADS -> LocalTopLevelRouteContent(
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    appRouter = appRouter,
-                    contentPadding = childContentPadding,
-                    onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
-                    onContextualMenuActionsChanged = onContextualMenuActionsChanged,
-                    navigateToDetailsWithContent = navigateToDetailsWithContent,
+            // Daily Activity Bar Chart in MaterialKolor primary / primaryContainer HCT colors
+            if (uiState.dailyBars.isNotEmpty()) {
+                val selectedBar = selectedBarDate?.let { date ->
+                    uiState.dailyBars.firstOrNull { it.date == date }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (selectedBar != null) {
+                                "${selectedBar.date.format(ShortDateFormatter)} · ${formatReadingDuration(selectedBar.durationMs)}"
+                            } else {
+                                stringResource(
+                                    R.string.pure_records_daily_activity_caption,
+                                    uiState.dailyBars.size,
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selectedBar != null) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            fontWeight = if (selectedBar != null) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                        if (uiState.workCount > 0) {
+                            Text(
+                                text = stringResource(R.string.pure_records_works_count, uiState.workCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    PureRecordsDailyBarChart(
+                        bars = uiState.dailyBars,
+                        selectedDate = selectedBarDate,
+                        showWeekdayLabels = uiState.selectedRange == PureRecordsRange.WEEK,
+                        onSelectDate = onSelectBarDate,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PureRecordsRangeSwitcher(
+    selectedRange: PureRecordsRange,
+    onSelectRange: (PureRecordsRange) -> Unit,
+) {
+    val ranges = PureRecordsRange.entries
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ranges.forEachIndexed { index, range ->
+            val isSelected = range == selectedRange
+            val shape = when {
+                isSelected -> RoundedCornerShape(12.dp)
+                index == 0 -> RoundedCornerShape(
+                    topStart = 12.dp,
+                    bottomStart = 12.dp,
+                    topEnd = 5.dp,
+                    bottomEnd = 5.dp,
+                )
+                index == ranges.lastIndex -> RoundedCornerShape(
+                    topStart = 5.dp,
+                    bottomStart = 5.dp,
+                    topEnd = 12.dp,
+                    bottomEnd = 12.dp,
+                )
+                else -> RoundedCornerShape(5.dp)
+            }
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "records_range_bg",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "records_range_fg",
+            )
+            Surface(
+                shape = shape,
+                color = bg,
+                modifier = Modifier
+                    .clip(shape)
+                    .semantics {
+                        role = Role.RadioButton
+                        selected = isSelected
+                    }
+                    .clickable { onSelectRange(range) },
+            ) {
+                Text(
+                    text = stringResource(range.labelRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = fg,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PureRecordsMetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PureRecordsDailyBarChart(
+    bars: List<PureRecordsDailyBar>,
+    selectedDate: LocalDate?,
+    showWeekdayLabels: Boolean,
+    onSelectDate: (LocalDate) -> Unit,
+) {
+    val locale = Locale.getDefault()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (showWeekdayLabels) 8.dp else 4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            bars.forEach { bar ->
+                val isSelected = selectedDate == bar.date
+                val hasActivity = bar.durationMs > 0L
+                val targetHeightFraction = if (hasActivity) {
+                    (0.18f + bar.fraction * 0.82f).coerceIn(0.18f, 1f)
+                } else {
+                    0.12f
+                }
+                val animatedFraction by animateFloatAsState(
+                    targetValue = targetHeightFraction,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "records_bar_height",
+                )
+                val barColor = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    hasActivity && selectedDate == null -> MaterialTheme.colorScheme.primary
+                    hasActivity -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                    else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelectDate(bar.date) },
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(animatedFraction)
+                            .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                            .background(barColor),
+                    )
+                }
+            }
+        }
+        if (showWeekdayLabels) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                bars.forEach { bar ->
+                    val label = bar.date.dayOfWeek.getDisplayName(TextStyle.NARROW, locale)
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selectedDate == bar.date) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = if (selectedDate == bar.date) FontWeight.SemiBold else FontWeight.Normal,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else if (bars.size >= 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = bars.first().date.format(ShortDateFormatter),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = bars[bars.size / 2].date.format(ShortDateFormatter),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = bars.last().date.format(ShortDateFormatter),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -251,382 +612,49 @@ private fun PureRecordsFilterPillBar(
     }
 }
 
-private data class HistoryDateGroup(
-    val headerLabel: String?,
-    val items: List<ContentListModel>,
-)
-
-private fun groupHistoryForTimeline(models: List<ListModel>, maxItems: Int = 12): List<HistoryDateGroup> {
-    val groups = mutableListOf<HistoryDateGroup>()
-    var currentLabel: String? = null
-    var currentItems = mutableListOf<ContentListModel>()
-    var count = 0
-
-    for (model in models) {
-        if (count >= maxItems) break
-        when (model) {
-            is CollapsibleListHeader -> {
-                if (currentItems.isNotEmpty()) {
-                    groups += HistoryDateGroup(currentLabel, currentItems)
-                    currentItems = mutableListOf()
-                }
-                currentLabel = model.text.toString()
-            }
-            is ListHeader -> {
-                if (currentItems.isNotEmpty()) {
-                    groups += HistoryDateGroup(currentLabel, currentItems)
-                    currentItems = mutableListOf()
-                }
-                currentLabel = null
-            }
-            is ContentListModel -> {
-                currentItems += model
-                count += 1
-            }
-            else -> Unit
-        }
-    }
-    if (currentItems.isNotEmpty()) {
-        groups += HistoryDateGroup(currentLabel, currentItems)
-    }
-    return groups
-}
-
 @Composable
-private fun PureRecordsAllTimeline(
-    appRouter: AppRouter,
-    contentPadding: PaddingValues,
-    updatesViewModel: UpdatesViewModel,
-    onSelectFilter: (PureRecordsFilter) -> Unit,
-    onOpenContent: (Content, String?) -> Unit,
-) {
-    val historyViewModel = spaceBoundHiltViewModel<HistoryListViewModel>("history")
-    val notesViewModel = spaceBoundHiltViewModel<NotesViewModel>("notes")
-    val localViewModel = spaceBoundHiltViewModel<LocalListViewModel>("local")
-
-    val updatesModels by updatesViewModel.content.collectAsStateWithLifecycle()
-    val historyModels by historyViewModel.content.collectAsStateWithLifecycle()
-    val notesState by notesViewModel.uiState.collectAsStateWithLifecycle()
-    val localModels by localViewModel.content.collectAsStateWithLifecycle()
-
-    val updateCards = remember(updatesModels) {
-        updatesModels.filterIsInstance<ContentListModel>().take(8)
-    }
-    val historyGroups = remember(historyModels) {
-        groupHistoryForTimeline(historyModels, maxItems = 10)
-    }
-    val bookmarkSummaries = remember(notesState.summaries) {
-        notesState.summaries.take(6)
-    }
-    val localCards = remember(localModels) {
-        localModels.filterIsInstance<ContentListModel>().take(8)
-    }
-
-    val isAllEmpty = updateCards.isEmpty() &&
-        historyGroups.isEmpty() &&
-        bookmarkSummaries.isEmpty() &&
-        localCards.isEmpty()
-
-    if (isAllEmpty) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding),
-            contentAlignment = Alignment.Center,
-        ) {
-            EmptyStatePanel(
-                icon = Icons.Outlined.History,
-                title = stringResource(R.string.pure_records_empty_title),
-                message = stringResource(R.string.pure_records_empty_subtitle),
-                actionLabel = stringResource(R.string.pure_records_open_download_manager),
-                onAction = appRouter::openDownloads,
-            )
-        }
-        return
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 4.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (updateCards.isNotEmpty()) {
-            item(key = "records_updates_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PureRecordsSectionHeader(
-                        icon = Icons.Outlined.NewReleases,
-                        title = stringResource(R.string.pure_records_section_updates),
-                        actionLabel = stringResource(R.string.pure_records_see_all),
-                        onAction = { onSelectFilter(PureRecordsFilter.UPDATES) },
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(updateCards, key = { "upd_${it.id}" }) { item ->
-                            PureRecordsCoverCard(
-                                title = item.title,
-                                coverUrl = item.coverUrl,
-                                badgeText = item.counter.takeIf { it > 0 }?.let {
-                                    stringResource(R.string.pure_records_new_chapters_count, it)
-                                },
-                                onClick = {
-                                    onOpenContent(
-                                        item.toContentWithOverride(),
-                                        contentListSharedElementKey(item, "pure_records_upd"),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (historyGroups.isNotEmpty()) {
-            item(key = "records_history_header") {
-                PureRecordsSectionHeader(
-                    icon = Icons.Outlined.History,
-                    title = stringResource(R.string.pure_records_section_history),
-                    actionLabel = stringResource(R.string.pure_records_see_all),
-                    onAction = { onSelectFilter(PureRecordsFilter.HISTORY) },
-                )
-            }
-            historyGroups.forEachIndexed { groupIdx, group ->
-                if (!group.headerLabel.isNullOrBlank()) {
-                    item(key = "records_history_date_${groupIdx}_${group.headerLabel}") {
-                        Text(
-                            text = group.headerLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
-                }
-                items(group.items, key = { "hist_${it.id}" }) { item ->
-                    PureRecordsTimelineRow(
-                        title = item.title,
-                        subtitle = item.manga.source.name,
-                        coverUrl = item.coverUrl,
-                        onClick = {
-                            onOpenContent(
-                                item.toContentWithOverride(),
-                                contentListSharedElementKey(item, "pure_records_hist"),
-                            )
-                        },
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-        }
-
-        if (bookmarkSummaries.isNotEmpty()) {
-            item(key = "records_bookmarks_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PureRecordsSectionHeader(
-                        icon = Icons.Outlined.BookmarkBorder,
-                        title = stringResource(R.string.pure_records_section_bookmarks),
-                        actionLabel = stringResource(R.string.pure_records_see_all),
-                        onAction = { onSelectFilter(PureRecordsFilter.BOOKMARKS) },
-                    )
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        bookmarkSummaries.forEach { summary ->
-                            PureRecordsBookmarkRow(
-                                summary = summary,
-                                onClick = {
-                                    notesViewModel.selectBook(summary.mangaId)
-                                    onSelectFilter(PureRecordsFilter.BOOKMARKS)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (localCards.isNotEmpty()) {
-            item(key = "records_downloads_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PureRecordsSectionHeader(
-                        icon = Icons.Outlined.DownloadDone,
-                        title = stringResource(R.string.pure_records_section_downloads),
-                        actionLabel = stringResource(R.string.pure_records_open_download_manager),
-                        onAction = appRouter::openDownloads,
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(localCards, key = { "loc_${it.id}" }) { item ->
-                            PureRecordsCoverCard(
-                                title = item.title,
-                                coverUrl = item.coverUrl,
-                                badgeText = null,
-                                onClick = {
-                                    onOpenContent(
-                                        item.toContentWithOverride(),
-                                        contentListSharedElementKey(item, "pure_records_loc"),
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PureRecordsSectionHeader(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        TextButton(onClick = onAction) {
-            Text(text = actionLabel, style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
-@Composable
-private fun PureRecordsCoverCard(
-    title: String,
-    coverUrl: String?,
-    badgeText: String?,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .width(104.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(144.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        ) {
-            if (!coverUrl.isNullOrBlank()) {
-                Image(
-                    painter = rememberAsyncImagePainter(coverUrl),
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            if (!badgeText.isNullOrBlank()) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun PureRecordsTimelineRow(
+private fun PureRecordsActionEntryCard(
     title: String,
     subtitle: String,
-    coverUrl: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 44.dp, height = 60.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
             ) {
-                if (!coverUrl.isNullOrBlank()) {
-                    Image(
-                        painter = rememberAsyncImagePainter(coverUrl),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.DownloadDone,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = subtitle,
@@ -636,19 +664,327 @@ private fun PureRecordsTimelineRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
 @Composable
-private fun PureRecordsBookmarkRow(
-    summary: BookNotesSummary,
+private fun PureRecordsDateGroupSection(
+    group: PureRecordsDateGroup,
+    onItemClick: (PureRecordsTimelineItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(group.bucket.labelRes),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.pure_records_group_items_count, group.items.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                group.items.forEachIndexed { index, item ->
+                    PureRecordsTimelineRow(
+                        item = item,
+                        onClick = { onItemClick(item) },
+                    )
+                    if (index < group.items.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PureRecordsTimelineRow(
+    item: PureRecordsTimelineItem,
     onClick: () -> Unit,
 ) {
-    PureRecordsTimelineRow(
-        title = summary.title,
-        subtitle = stringResource(R.string.pure_records_notes_count, summary.totalCount),
-        coverUrl = summary.coverUrl,
-        onClick = onClick,
-    )
+    val timeLabel = remember(item.timestampMs) {
+        formatTimelineTimestamp(item.timestampMs)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 64.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            val coverUrl = item.content.coverUrl
+            if (!coverUrl.isNullOrBlank()) {
+                Image(
+                    painter = rememberAsyncImagePainter(coverUrl),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = item.content.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                PureRecordsTypeBadge(kind = item.kind)
+            }
+
+            if (item.kind == PureRecordsTimelineKind.UPDATE && item.newChapters > 0) {
+                Text(
+                    text = stringResource(R.string.pure_records_new_chapters_count, item.newChapters) +
+                        " · " + item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (item.kind == PureRecordsTimelineKind.HISTORY && item.progress != null) {
+                    LinearProgressIndicator(
+                        progress = { item.progress },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                if (timeLabel.isNotEmpty()) {
+                    Text(
+                        text = timeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PureRecordsTypeBadge(kind: PureRecordsTimelineKind) {
+    val containerColor = when (kind) {
+        PureRecordsTimelineKind.HISTORY -> MaterialTheme.colorScheme.primaryContainer
+        PureRecordsTimelineKind.BOOKMARK -> MaterialTheme.colorScheme.tertiaryContainer
+        PureRecordsTimelineKind.UPDATE -> MaterialTheme.colorScheme.secondaryContainer
+        PureRecordsTimelineKind.DOWNLOAD -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val contentColor = when (kind) {
+        PureRecordsTimelineKind.HISTORY -> MaterialTheme.colorScheme.onPrimaryContainer
+        PureRecordsTimelineKind.BOOKMARK -> MaterialTheme.colorScheme.onTertiaryContainer
+        PureRecordsTimelineKind.UPDATE -> MaterialTheme.colorScheme.onSecondaryContainer
+        PureRecordsTimelineKind.DOWNLOAD -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val icon = when (kind) {
+        PureRecordsTimelineKind.HISTORY -> Icons.Rounded.History
+        PureRecordsTimelineKind.BOOKMARK -> Icons.Rounded.Bookmark
+        PureRecordsTimelineKind.UPDATE -> Icons.Rounded.NewReleases
+        PureRecordsTimelineKind.DOWNLOAD -> Icons.Rounded.DownloadDone
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = stringResource(kind.badgeRes),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PureRecordsCompactEmptyCard(
+    filter: PureRecordsFilter,
+    hasAnyRecords: Boolean,
+    onShowAll: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val icon = when (filter) {
+        PureRecordsFilter.ALL,
+        PureRecordsFilter.HISTORY,
+        -> Icons.Outlined.History
+        PureRecordsFilter.BOOKMARKS -> Icons.Outlined.BookmarkBorder
+        PureRecordsFilter.UPDATES -> Icons.Outlined.NewReleases
+        PureRecordsFilter.DOWNLOADS -> Icons.Outlined.DownloadDone
+    }
+    val title = when (filter) {
+        PureRecordsFilter.ALL -> stringResource(R.string.pure_records_empty_title)
+        else -> stringResource(
+            R.string.pure_records_empty_filtered_title,
+            stringResource(filter.labelRes),
+        )
+    }
+    val subtitle = if (hasAnyRecords && filter != PureRecordsFilter.ALL) {
+        stringResource(R.string.pure_records_empty_filtered_subtitle)
+    } else {
+        stringResource(R.string.pure_records_empty_subtitle)
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (filter == PureRecordsFilter.DOWNLOADS) {
+                Spacer(modifier = Modifier.height(2.dp))
+                FilledTonalButton(onClick = onOpenDownloads) {
+                    Text(text = stringResource(R.string.pure_records_open_download_manager))
+                }
+            } else if (hasAnyRecords) {
+                Spacer(modifier = Modifier.height(2.dp))
+                FilledTonalButton(onClick = onShowAll) {
+                    Text(text = stringResource(R.string.pure_records_show_all_action))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatReadingDuration(durationMs: Long): String {
+    val minutes = (durationMs.coerceAtLeast(0L) / 60_000L).toInt()
+    if (durationMs > 0L && minutes == 0) {
+        return stringResource(R.string.pure_records_duration_under_minute)
+    }
+    if (minutes < 60) {
+        return stringResource(R.string.pure_records_duration_minutes, minutes)
+    }
+    val hours = minutes / 60
+    val remMinutes = minutes % 60
+    return if (remMinutes == 0) {
+        stringResource(R.string.pure_records_duration_hours, hours)
+    } else {
+        stringResource(R.string.pure_records_duration_hours_minutes, hours, remMinutes)
+    }
+}
+
+private fun formatTimelineTimestamp(timestampMs: Long): String {
+    if (timestampMs <= 0L) return ""
+    val zoneId = ZoneId.systemDefault()
+    val zoned = Instant.ofEpochMilli(timestampMs).atZone(zoneId)
+    val today = LocalDate.now(zoneId)
+    return if (zoned.toLocalDate() == today) {
+        zoned.format(TimeFormatter)
+    } else {
+        "${zoned.format(ShortDateFormatter)} ${zoned.format(TimeFormatter)}"
+    }
 }

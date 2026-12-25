@@ -79,6 +79,7 @@ fun KototoroFavoritesListScreen(
     /** Video scope (the anime space): the shelf reads "continue watching". */
     isVideoScope: Boolean = false,
     onBulkTrackingLinkSelection: ((Set<Long>) -> Unit)? = null,
+    topCategoryHeader: (@Composable () -> Unit)? = null,
 ) {
     // The state holder is the favourites container, handed in as a per-category slice:
     // there is no page-level ViewModel and no space binding to do here (Phase 6).
@@ -177,6 +178,7 @@ fun KototoroFavoritesListScreen(
             // which put them between the shelf and the grid.
             listHeader = {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    topCategoryHeader?.invoke()
                     if (libraryQuery.isNotEmpty()) {
                         LibrarySearchBanner(
                             query = libraryQuery,

@@ -71,6 +71,7 @@ import org.skepsun.kototoro.core.prefs.SpaceSwitcherPosition
 import org.skepsun.kototoro.core.prefs.limitMainNavigationItems
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
 import org.skepsun.kototoro.core.ui.compose.LocalScrollbarActive
+import org.skepsun.kototoro.core.ui.compose.resolvePureTopImmersiveScrimAlpha
 import org.skepsun.kototoro.core.ui.compose.resolveTopImmersiveAlpha
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -390,6 +391,14 @@ internal fun shouldHidePureTopBarActions(
     key: TopLevelNavKey?,
     isPureEdition: Boolean,
 ): Boolean = isPureEdition && (key == RecordsNavKey || key == SettingsNavKey)
+
+internal fun shouldReserveFavoritesBottomTabsRail(
+    isFavoritesRoute: Boolean,
+    useConnectedButtonGroups: Boolean,
+    favoritesTabsPosition: FavoritesTabsPosition,
+): Boolean = isFavoritesRoute &&
+    !useConnectedButtonGroups &&
+    favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL
 
 private fun TopLevelNavKey?.titleRes(): Int? = when (this) {
     HomeNavKey -> R.string.home
@@ -1628,8 +1637,19 @@ fun KototoroApp(
                                             )
                                         }
                                     },
-                                height = topEdgeHeight,
-                                color = if (surfaceStyle == SurfaceStyle.BACKDROP) {
+                                height = if (uiPolicy.isPureEdition) {
+                                    topEdgeHeight + ImmersiveEdgeFeatherExtension
+                                } else {
+                                    topEdgeHeight
+                                },
+                                color = if (uiPolicy.isPureEdition) {
+                                    // Pure: zero-blur transparent top bar with a smooth GPU-cheap
+                                    // vertical surface gradient that intensifies gently as cards
+                                    // scroll underneath.
+                                    immersiveBaseColor.copy(
+                                        alpha = resolvePureTopImmersiveScrimAlpha(chromeScrollOverlap),
+                                    )
+                                } else if (surfaceStyle == SurfaceStyle.BACKDROP) {
                                     // iOS: backdrop strength ramps 0.65 → 1.0 and the scrim lifts
                                     // 0.02 → 0.08 as overlap grows under the floating chrome.
                                     val overlap = chromeScrollOverlap
@@ -1789,7 +1809,11 @@ fun KototoroApp(
                         activeLanguagePresetId = activeSourcePresetId,
                         onLanguagePresetSelected = onLanguagePresetSelected,
                         onManageLanguagePresets = onManageLanguagePresets,
-                        reserveCompactTabsRail = isFavoritesRoute && favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL,
+                        reserveCompactTabsRail = shouldReserveFavoritesBottomTabsRail(
+                            isFavoritesRoute = isFavoritesRoute,
+                            useConnectedButtonGroups = uiPolicy.useConnectedButtonGroups,
+                            favoritesTabsPosition = favoritesTabsPosition,
+                        ),
                         topTabsOverrideState = topTabsOverrideState,
                         topSegmentedSwitcherState = topSegmentedSwitcherState,
                         topFilterRailOverrideState = topFilterRailOverrideState,

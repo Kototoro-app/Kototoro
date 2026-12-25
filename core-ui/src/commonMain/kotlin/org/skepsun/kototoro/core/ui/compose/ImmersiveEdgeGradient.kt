@@ -30,6 +30,19 @@ fun resolveTopImmersiveAlpha(
     chromeAlpha: Float,
 ): Float = maxOf(contentScrollAlpha, chromeAlpha).coerceIn(0f, 1f)
 
+/**
+ * Resolves the peak top-edge gradient opacity for Kototoro Pure's transparent immersive top bar.
+ * Uses zero blur (100% 120Hz) and fades smoothly to [Color.Transparent] below the top bar:
+ * light veil at rest so status bar icons & title stay legible without forming a solid box,
+ * gently intensifying as scrolled manga covers or cards pass underneath.
+ */
+fun resolvePureTopImmersiveScrimAlpha(
+    scrollOverlap: Float,
+): Float {
+    val clamped = scrollOverlap.coerceIn(0f, 1f)
+    return 0.44f + (0.90f - 0.44f) * clamped
+}
+
 @Composable
 fun BoxScope.ImmersiveEdgeGradient(
     height: Dp,

@@ -56,6 +56,7 @@ import org.skepsun.kototoro.list.ui.compose.GlassSelectionMotion
 import androidx.compose.ui.tooling.preview.Preview
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -251,6 +252,7 @@ internal fun BoxScope.MainTopChrome(
                     modifier = contentModifier,
                 )
             }
+            val useLayeredTopBarSurface = isLayeredSurface && !LocalUiEditionPolicy.current.isPureEdition
             val shouldShowBottomTabsRail = (reserveCompactTabsRail || topTabsOverrideState != null) &&
                 favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL
             if (shouldShowBottomTabsRail) {
@@ -260,7 +262,7 @@ internal fun BoxScope.MainTopChrome(
                 val rowHeightPx = with(LocalDensity.current) { tokens.mainTopBarHeight.roundToPx() }
                 Box(modifier = topChromeModifier.height(rowHeight + tokens.minimumTouchTarget)) {
                     val rowModifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                    if (isLayeredSurface) {
+                    if (useLayeredTopBarSurface) {
                         LayeredTopBarContainer(modifier = rowModifier) { topContent(Modifier) }
                     } else {
                         topContent(rowModifier)
@@ -280,7 +282,7 @@ internal fun BoxScope.MainTopChrome(
                         )
                     }
                 }
-            } else if (isLayeredSurface) {
+            } else if (useLayeredTopBarSurface) {
                 LayeredTopBarContainer(modifier = topChromeModifier) { topContent(Modifier) }
             } else {
                 topContent(topChromeModifier)

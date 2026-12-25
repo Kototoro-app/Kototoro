@@ -138,9 +138,10 @@ class AppSettingsPureLockTest {
         store[AppSettings.KEY_SPACE_ROUTE_PREFERENCES_ENABLED] = true
         store[AppSettings.KEY_READER_MODE_DETECT] = false
         store[AppSettings.KEY_GLASS_EFFECT_ENABLED] = true
-        store[AppSettings.KEY_GLASS_IMMERSIVE_TOP] = true
+        store[AppSettings.KEY_GLASS_IMMERSIVE_TOP] = false
         store[AppSettings.KEY_GLASS_IMMERSIVE_BOTTOM] = true
         store[AppSettings.KEY_GLASS_EDGE_BLUR] = 24
+        store[AppSettings.KEY_NAV_LAYERED_SURFACE] = true
         store[AppSettings.KEY_PANORAMA_ENABLED] = true
         store[AppSettings.KEY_READER_HIDE_MENU_BLUR] = false
         store[AppSettings.KEY_READER_TRANSLATION_ENABLED] = true
@@ -175,9 +176,10 @@ class AppSettingsPureLockTest {
         settings.isSpaceRoutePreferencesEnabled shouldBe false
         settings.isReaderModeDetectionEnabled shouldBe true
         settings.isGlassEffectEnabled shouldBe false
-        settings.isGlassImmersiveTopEnabled shouldBe false
+        settings.isGlassImmersiveTopEnabled shouldBe true
         settings.isGlassImmersiveBottomEnabled shouldBe false
         settings.glassEdgeBlurRadiusDp shouldBe 0
+        settings.isNavLayeredSurface shouldBe false
         settings.isPanoramaCoverEnabled shouldBe false
         settings.isReaderMenuBlurHidden shouldBe true
         settings.isReaderTranslationEnabled shouldBe false

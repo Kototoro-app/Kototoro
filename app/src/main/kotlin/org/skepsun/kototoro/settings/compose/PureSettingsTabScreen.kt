@@ -239,7 +239,7 @@ internal fun PureSettingsTabContentInternal(
     val mergedContentPadding = PaddingValues(
         start = contentPadding.calculateLeftPadding(layoutDirection) + SettingsContentHorizontalPadding,
         end = contentPadding.calculateRightPadding(layoutDirection) + SettingsContentHorizontalPadding,
-        top = contentPadding.calculateTopPadding() + 8.dp,
+        top = contentPadding.calculateTopPadding() + 4.dp,
         bottom = maxOf(contentPadding.calculateBottomPadding(), navBottomInset) + 28.dp,
     )
 

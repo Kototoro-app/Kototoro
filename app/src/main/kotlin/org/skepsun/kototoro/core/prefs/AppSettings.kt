@@ -543,7 +543,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_NAV_FLOATING, value) }
 
     var isNavLayeredSurface: Boolean
-        get() = prefs.getBoolean(KEY_NAV_LAYERED_SURFACE, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_NAV_LAYERED_SURFACE, false)
         set(value) = prefs.edit { putBoolean(KEY_NAV_LAYERED_SURFACE, value) }
 
     var isMainFabEnabled: Boolean
@@ -1771,7 +1771,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Whether the main shell draws its top immersive layer (tint and blur under the status bar and top bar). */
     var isGlassImmersiveTopEnabled: Boolean
-        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_GLASS_IMMERSIVE_TOP, true)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_GLASS_IMMERSIVE_TOP, true)
         set(value) = prefs.edit { putBoolean(KEY_GLASS_IMMERSIVE_TOP, value) }
 
     /** Whether the main shell draws its bottom immersive layer; the floating glass bottom bar does not need it. */
