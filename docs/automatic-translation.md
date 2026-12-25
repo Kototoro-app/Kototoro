@@ -49,7 +49,7 @@ When translation mode is `API only`, the settings button opens **Online Translat
 
 Basic OCR uses ML Kit on the device and does not require a manually managed OCR pack. Local translation can use the configured ONNX model when one is available, then uses the on-device ML Kit translation path for text that remains untranslated. Required language models may be downloaded by the underlying on-device services when first used.
 
-Offline translation models are in **Local Model Management**. **Gemma 4 E2B** (about 2.4 GB, 64-bit devices only) translates the lines of a page together, so it can use the surrounding dialogue and correct misread characters. It needs a phone with plenty of free memory and is slower than the dedicated translation models.
+Offline translation models are at the bottom of the translation settings, under **Local Translation Models**. The section only appears when the translation mode is `Local`. **Gemma 4 E2B** (about 2.4 GB, 64-bit devices only) translates the lines of a page together, so it can use the surrounding dialogue and correct misread characters. It needs a phone with plenty of free memory and is slower than the dedicated translation models.
 
 ### Advanced Offline OCR
 
