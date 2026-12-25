@@ -100,7 +100,7 @@ struct AITranslationSettingsView: View {
             Button("取消", role: .cancel) {}
             Button("同意并开启") { consented = true; enabled = true }
         } message: {
-            Text("翻译时，页面上识别出的文字或章节正文会发送到你所配置的接口，由其服务商按其条款处理。")
+            Text("翻译时，页面上识别出的文字或章节正文，以及作品词库中的相关词条，会发送到你所配置的接口，由其服务商按其条款处理。")
         }
     }
 

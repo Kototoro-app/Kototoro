@@ -17,6 +17,7 @@ import org.skepsun.kototoro.core.dictionary.GlossarySuggestion
 import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
 import org.skepsun.kototoro.core.dictionary.PresetGlossary
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
+import org.skepsun.kototoro.core.library.CharacterNamesLink
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
@@ -45,7 +46,7 @@ class BookGlossaryViewModel @Inject constructor(
 
     private val writes = Mutex()
     private var book: GlossaryBook? = null
-    private var links = emptyList<BookCharacterNames.Link>()
+    private var links = emptyList<CharacterNamesLink>()
     private var searchJob: Job? = null
     private val targetLang get() = settings.readerTranslationTargetLanguage
 

@@ -1,3 +1,4 @@
+import KototoroShared
 import NaturalLanguage
 import SwiftUI
 import Translation
@@ -247,6 +248,9 @@ final class ReaderPageTranslator: ObservableObject {
     private(set) var texts: [String: [String]] = [:]
     /// Called when a page's translated copy is ready.
     var onRendered: (() -> Void)?
+    /// The open work and its glossary, which the AI interface follows.
+    var glossary: (store: IosGlossary, content: IosSourceContent, addsNames: Bool)?
+    private var addedNames = false
 
     private var sources: [String: UIImage] = [:]
     private var order: [String] = []
@@ -308,6 +312,23 @@ final class ReaderPageTranslator: ObservableObject {
         }
     }
 
+    /// Whether the pages are translated by the AI interface, so that a changed glossary is worth translating again.
+    var followsGlossary: Bool { enabled && AITranslationSettings.isActive }
+
+    /// Translates the loaded pages again from the text already recognized, after the glossary changed. The current
+    /// translations stay on the pages until each is replaced.
+    func retranslate() {
+        guard followsGlossary else { return }
+        aiTask?.cancel(); aiTask = nil
+        generation += 1
+        finished = Set(recognized.filter { $0.value.isEmpty }.keys)
+        recognizing = false
+        status = .idle
+        updateStatus()
+        startAI()
+        recognizeNext()
+    }
+
     /// Asks for page [key] (its loaded [image]) to be translated; repeated requests are ignored.
     func enqueue(key: String, image: UIImage) {
         guard enabled, sources[key] == nil, rendered[key] == nil else { return }
@@ -360,6 +381,11 @@ final class ReaderPageTranslator: ObservableObject {
         aiToken += 1
         let token = aiToken
         let generation = generation
+        if !addedNames, let glossary, glossary.addsNames {
+            addedNames = true
+            // Pages don't wait for the sites; those translated from then on use the names.
+            Task { [target] in await glossary.store.addTrackerNames(glossary.content, target: target) }
+        }
         aiTask = Task { await runAI(configuration, generation: generation, token: token) }
     }
 
@@ -375,7 +401,13 @@ final class ReaderPageTranslator: ObservableObject {
                     finish(key, image: nil)
                     continue
                 }
-                let texts = try await client.translate(blocks.map(\.text), source: source, target: target, kind: .manga)
+                // Read for every page: names may have been added since the last one.
+                var terms: AITranslationTerms?
+                if let glossary {
+                    terms = await glossary.store.translationTerms(glossary.content, source: source, target: target)
+                }
+                let texts = try await client.translate(blocks.map(\.text), source: source, target: target,
+                                                       kind: .manga, terms: terms)
                 let page = await Task.detached(priority: .userInitiated) {
                     PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
                 }.value
@@ -553,6 +585,7 @@ struct PageTranslationOptionControls: DynamicProperty {
 /// the page. [onChange] runs after a value is committed.
 struct PageTranslationSettingsView: View {
     var onChange: () -> Void
+    var onGlossary: () -> Void = {}
     @AppStorage(NovelTranslationSettings.targetKey) private var target = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
@@ -562,6 +595,13 @@ struct PageTranslationSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             AITranslationReaderControls()
+            Button(action: onGlossary) {
+                LabeledContent("作品词库") { Image(systemName: "chevron.right").accessibilityHidden(true) }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reader.translation.glossary")
+            note("固定人名和专有名词的译法，用于 AI 接口翻译。")
             LabeledContent("目标语言") {
                 TranslationTargetPicker().labelsHidden().accessibilityIdentifier("reader.translation.target")
             }

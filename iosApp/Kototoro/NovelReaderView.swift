@@ -654,6 +654,18 @@ final class NovelReaderModel: NSObject, ObservableObject {
         }
     }
 
+    /// Whether the chapter is translated by the AI interface, so that a changed glossary is worth translating again.
+    var followsGlossary: Bool { translationEnabled && AITranslationSettings.isActive }
+
+    /// Translates the open chapter again after the glossary changed, instead of showing its cached lines.
+    func retranslate() {
+        guard followsGlossary else { return }
+        aiTranslationTask?.cancel(); aiTranslationTask = nil
+        NovelTranslationCache.save(translationKey, [:])
+        translationStatus = .idle
+        restoreTranslations()
+    }
+
     func applyTranslations(_ update: [Int: String]) {
         guard !update.isEmpty else { return }
         translations.merge(update) { _, new in new }
@@ -748,7 +760,7 @@ private enum NovelReaderAction: String, CaseIterable, Identifiable {
 struct NovelReaderView: View {
     private let controlDiameter: CGFloat = 44
     private enum ReaderSheet: String, Identifiable {
-        case settings, downloads, search
+        case settings, downloads, search, glossary
         var id: String { rawValue }
     }
     @Environment(LibraryModel.self) private var library
@@ -963,6 +975,11 @@ struct NovelReaderView: View {
             switch sheet {
             case .settings: NovelReaderSettingsSheet()
             case .downloads: ReaderDownloadsSheet()
+            case .glossary:
+                if let glossary = library.library?.glossary {
+                    BookGlossarySheet(store: glossary, content: model.content,
+                                      onRetranslate: model.followsGlossary ? { model.retranslate() } : nil)
+                }
             case .search:
                 NovelChapterSearchSheet(lines: model.searchableLines) { index in
                     activeSheet = nil
@@ -1278,6 +1295,10 @@ struct NovelReaderView: View {
                             .accessibilityIdentifier("novel.search")
                             PanelActionButton(title: String(localized: "阅读设置"), symbol: "textformat.size") { perform(.typography) }
                                 .accessibilityIdentifier("novel.typography")
+                            PanelActionButton(title: String(localized: "作品词库"), symbol: "character.book.closed") {
+                                showingMore = false; activeSheet = .glossary
+                            }
+                            .accessibilityIdentifier("novel.glossary")
                             // Imported files are already on the device.
                             if !model.runtime.isLocal(content: model.content) { downloadMenu }
                             PanelActionButton(title: String(localized: "下载队列"), symbol: "list.bullet.rectangle") { perform(.downloads) }

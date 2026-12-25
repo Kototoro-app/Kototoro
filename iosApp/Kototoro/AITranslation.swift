@@ -256,6 +256,9 @@ enum AITranslationSettings {
     }
 }
 
+/// The glossary's terms for a request's texts, as (original, translation).
+typealias AITranslationTerms = ([String]) -> [(String, String)]
+
 enum AITranslationKind {
     case manga, novel
 }
@@ -298,9 +301,10 @@ struct AITranslationClient {
     private static let baseRetryDelayNanoseconds: UInt64 = 600_000_000
     private static let maxRetryDelayNanoseconds: UInt64 = 10_000_000_000
 
-    /// Translations of [texts], in the same order; a text the model could not read comes back empty.
+    /// Translations of [texts], in the same order; a text the model could not read comes back empty. Each request
+    /// names the fixed translations [terms] gives for its texts.
     func translate(_ texts: [String], source: Locale.Language?, target: Locale.Language,
-                   kind: AITranslationKind) async throws -> [String] {
+                   kind: AITranslationKind, terms: AITranslationTerms? = nil) async throws -> [String] {
         var results = Array(repeating: "", count: texts.count)
         var start = 0
         while start < texts.count {
@@ -312,12 +316,12 @@ struct AITranslationClient {
                 end += 1
             }
             let chunk = Array(texts[start..<end])
-            let batch = chunk.count == 1 ? [:] : try await requestBatch(chunk, source, target, kind)
+            let batch = chunk.count == 1 ? [:] : try await requestBatch(chunk, source, target, kind, terms)
             for (offset, text) in chunk.enumerated() {
                 if let translated = batch[offset + 1], !translated.isEmpty {
                     results[start + offset] = translated
                 } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    results[start + offset] = try await requestSingle(text, source, target, kind)
+                    results[start + offset] = try await requestSingle(text, source, target, kind, terms)
                 }
             }
             start = end
@@ -344,7 +348,7 @@ struct AITranslationClient {
     // MARK: Requests
 
     private func requestBatch(_ texts: [String], _ source: Locale.Language?, _ target: Locale.Language,
-                              _ kind: AITranslationKind) async throws -> [Int: String] {
+                              _ kind: AITranslationKind, _ terms: AITranslationTerms?) async throws -> [Int: String] {
         let items = texts.enumerated().map { ["id": $0.offset + 1, "text": $0.element] as [String: Any] }
         let array = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
         let prompt = """
@@ -352,7 +356,7 @@ struct AITranslationClient {
             Return strict JSON only, in this array format:
             [{"id":1,"translation":"..."},{"id":2,"translation":"..."}]
             Keep ids unchanged. If a text is unreadable or uncertain, use an empty translation.
-
+            \(Self.glossary(terms?(texts) ?? []))
             \(array)
             """
         let content = try await chat(system: Self.system(configuration.style, kind), user: prompt)
@@ -360,11 +364,11 @@ struct AITranslationClient {
     }
 
     private func requestSingle(_ text: String, _ source: Locale.Language?, _ target: Locale.Language,
-                               _ kind: AITranslationKind) async throws -> String {
+                               _ kind: AITranslationKind, _ terms: AITranslationTerms? = nil) async throws -> String {
         let prompt = """
             Translate the following text from \(Self.name(source)) to \(Self.name(target)).
             Only output the translation itself.
-
+            \(Self.glossary(terms?([text]) ?? []))
             \(text)
             """
         return Self.clean(try await chat(system: Self.system(configuration.style, kind), user: prompt))
@@ -504,6 +508,13 @@ struct AITranslationClient {
             Preserve line breaks and paragraph structure.
             Do not explain or add notes.
             """].joined(separator: "\n\n")
+    }
+
+    /// The part of a request that fixes the translation of [terms], as Android words it; only an empty line without.
+    static func glossary(_ terms: [(String, String)]) -> String {
+        guard !terms.isEmpty else { return "" }
+        return "\nTerminology glossary. Keep these translations consistent when the term appears:\n"
+            + terms.map { "- \($0.0) => \($0.1)\n" }.joined()
     }
 
     private static func name(_ language: Locale.Language?) -> String {
