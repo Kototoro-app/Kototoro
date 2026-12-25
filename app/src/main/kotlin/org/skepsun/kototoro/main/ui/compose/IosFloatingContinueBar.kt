@@ -34,6 +34,7 @@ import com.kyant.shapes.Capsule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.continuebar.ContinueBarScrollState
 import org.skepsun.kototoro.core.ui.continuebar.FloatingContinueBarMetrics
 import org.skepsun.kototoro.core.ui.continuebar.SharedContinueReadingBarContent
@@ -353,6 +354,7 @@ internal fun IosFloatingContinueBar(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = pressIndication,
                     role = Role.Button,
+                    onClickLabel = stringResource(R.string.show_more),
                     onClick = { data.onClick(metadata) },
                 )
                 .clearAndSetSemantics {

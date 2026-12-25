@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import org.skepsun.kototoro.core.background.BackgroundArtwork
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -128,7 +129,8 @@ data class MainAppState(
     val pendingSearchNavigation: SearchNavigationRequest? = null,
     val onSearchNavigationHandled: () -> Unit = {},
     val isResumeEnabled: Boolean = false,
-    val onResumeClick: () -> Unit = {},
+    /** Returns the job that looks for the chapter and asks for the reader, cancelled when that failed. */
+    val onResumeClick: () -> Job? = { null },
     val spaceUiState: SpaceUiState = SpaceUiState(),
     val spaceTransitionState: SpaceTransitionState = SpaceTransitionState(),
     val onSpaceTransitionCovered: suspend (SpaceId) -> Unit = {},
@@ -142,5 +144,6 @@ data class MainAppState(
     val spaceTransitionSuppressionTarget: SpaceId? = null,
     val onSpaceTransitionSuppressionConsumed: (SpaceId) -> Unit = {},
     val spaceResumeUiState: SpaceResumeUiState = SpaceResumeUiState(),
-    val onSpaceResume: (SpaceId) -> Unit = {},
+    /** Like [onResumeClick]; null when the space's open reader is brought back instead. */
+    val onSpaceResume: (SpaceId) -> Job? = { null },
 )

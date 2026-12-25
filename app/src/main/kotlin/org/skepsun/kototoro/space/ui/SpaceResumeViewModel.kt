@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.Reusable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -120,8 +121,8 @@ class SpaceResumeViewModel @Inject constructor(
         initialValue = SpaceResumeUiState(),
     )
 
-    fun resume(spaceId: SpaceId) {
-        launchLoadingJob(Dispatchers.Default) {
+    fun resume(spaceId: SpaceId): Job {
+        return launchLoadingJob(Dispatchers.Default) {
             val item = uiState.value.items[spaceId]?.takeIf(SpaceResumeItem::canResume)
                 ?: withTimeoutOrNull(2_000L) {
                     uiState.map { state ->

@@ -102,9 +102,12 @@ abstract class ChaptersPagesViewModel(
         pageStart?.behind(Dispatchers.Default) ?: Dispatchers.Default
     protected val startIoDispatcher: CoroutineDispatcher = pageStart?.behind(Dispatchers.IO) ?: Dispatchers.IO
 
-    /** For the states of this model. A page that opens gets them a few at a time, so that they leave it a free core. */
+    /**
+     * For the states of this model. Under a [PageStart] only a few are worked out at the same time, for as long as the
+     * model lives: they all start together when the page opens, and must leave it a free core then.
+     */
     protected val stateScope: CoroutineScope = viewModelScope +
-        if (pageStart != null) startDispatcher.limitedParallelism(OPENING_PARALLELISM) else startDispatcher
+        if (pageStart != null) startDispatcher.limitedParallelism(STATE_PARALLELISM) else startDispatcher
 
     val mangaDetails = MutableStateFlow<ContentDetails?>(null)
     val readingState = MutableStateFlow<ReaderState?>(null)
@@ -813,8 +816,8 @@ abstract class ChaptersPagesViewModel(
     }
 
     private companion object {
-        /** How many of an opening page's states are worked out at the same time. */
-        const val OPENING_PARALLELISM = 3
+        /** How many states of a page with a [PageStart] are worked out at the same time. */
+        const val STATE_PARALLELISM = 3
 
 
         /** Every preference that can change a translation recipe starts with this prefix. */

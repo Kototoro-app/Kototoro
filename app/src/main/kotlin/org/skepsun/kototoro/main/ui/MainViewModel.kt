@@ -3,6 +3,7 @@ package org.skepsun.kototoro.main.ui
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
@@ -154,8 +155,8 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun openLastReader() {
-        launchLoadingJob(Dispatchers.Default) {
+    fun openLastReader(): Job {
+        return launchLoadingJob(Dispatchers.Default) {
             val rawContent = historyRepository.getLastOrNull(
                 excludeNsfw = settings.isHistoryExcludeNsfw,
             ) ?: throw EmptyHistoryException()
