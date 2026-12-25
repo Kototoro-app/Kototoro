@@ -13,11 +13,23 @@ import org.skepsun.kototoro.space.ui.toPrimaryContentType
  */
 object TrackingDiscoveryScopeResolver {
 
-    // Mixed reading charts may still contain novels. Keep untyped works rather than guessing
-    // from the title, and never prune the raw response shared by multiple tabs.
+    // Mixed reading charts may still contain novels or anime/video entries. Keep untyped works rather
+    // than guessing from the title, and never prune the raw response shared by multiple tabs.
     fun visibleRecommendations(items: List<TrackingSiteItem>, tab: BrowseGroupTab?): List<TrackingSiteItem> =
-        if (tab == BrowseGroupTab.Content) items.filterNot { it.resolveCardContentType() == ContentType.NOVEL }
-        else items
+        if (tab == BrowseGroupTab.Content) {
+            items.filterNot { item ->
+                when (item.resolveCardContentType()) {
+                    ContentType.NOVEL,
+                    ContentType.HENTAI_NOVEL,
+                    ContentType.VIDEO,
+                    ContentType.HENTAI_VIDEO,
+                    -> true
+                    else -> false
+                }
+            }
+        } else {
+            items
+        }
 
     fun isCategoryVisibleInTab(
         categoryId: String,

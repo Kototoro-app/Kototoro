@@ -386,6 +386,11 @@ private fun TopLevelNavKey?.supportsGridSizeSlider(): Boolean = when (this) {
     else -> false
 }
 
+internal fun shouldHidePureTopBarActions(
+    key: TopLevelNavKey?,
+    isPureEdition: Boolean,
+): Boolean = isPureEdition && (key == RecordsNavKey || key == SettingsNavKey)
+
 private fun TopLevelNavKey?.titleRes(): Int? = when (this) {
     HomeNavKey -> R.string.home
     HistoryNavKey -> R.string.history
@@ -1696,6 +1701,20 @@ fun KototoroApp(
                         } else {
                             query
                         }
+                        val hidePureTopBarActions = shouldHidePureTopBarActions(
+                            key = chromeTopLevelKey,
+                            isPureEdition = uiPolicy.isPureEdition,
+                        )
+                        val visibleSourceTagEntries = if (uiPolicy.isPureEdition) {
+                            sourceTagEntries.filter { it in SourceTag.pureQuickFilterEntries }
+                        } else {
+                            sourceTagEntries
+                        }
+                        val visibleEnabledSourceTags = if (uiPolicy.isPureEdition) {
+                            enabledSourceTags.filterTo(linkedSetOf()) { it in SourceTag.pureQuickFilterEntries }
+                        } else {
+                            enabledSourceTags
+                        }
                         MainTopChrome(
                         effectiveTopBarOverrideState = effectiveTopBarOverrideState,
                         selectionMotion = selectionMotion,
@@ -1765,7 +1784,7 @@ fun KototoroApp(
                         onAppUpdateClick = onAppUpdateClick,
                         isIncognitoModeEnabled = isIncognitoModeEnabled,
                         onIncognitoToggle = onIncognitoToggle,
-                        isLanguagePresetFilterVisible = effectiveLanguagePresetFilterVisible,
+                        isLanguagePresetFilterVisible = !hidePureTopBarActions && effectiveLanguagePresetFilterVisible,
                         languagePresetEntries = languagePresetEntries,
                         activeLanguagePresetId = activeSourcePresetId,
                         onLanguagePresetSelected = onLanguagePresetSelected,
@@ -1778,16 +1797,16 @@ fun KototoroApp(
                         favoritesTabsPosition = favoritesTabsPosition,
                         selectedContentType = selectedContentType,
                         enabledContentTypes = enabledContentTypes,
-                        isContentTypeFilterVisible = effectiveContentTypeFilterVisible,
+                        isContentTypeFilterVisible = !hidePureTopBarActions && effectiveContentTypeFilterVisible,
                         onContentTypeSelected = onContentTypeSelected,
                         selectedSourceTags = selectedSourceTags,
-                        sourceTagEntries = sourceTagEntries,
-                        enabledSourceTags = enabledSourceTags,
-                        isSourceTagFilterVisible = effectiveSourceTagFilterVisible,
+                        sourceTagEntries = visibleSourceTagEntries,
+                        enabledSourceTags = visibleEnabledSourceTags,
+                        isSourceTagFilterVisible = !hidePureTopBarActions && effectiveSourceTagFilterVisible,
                         onSourceTagFilterClick = onSourceTagFilterClick,
                         onSourceTagSelected = onSourceTagSelected,
                         sourceTagCustomMenuContent = sourceTagCustomMenuContent,
-                        supportsDisplayModeMenu = supportsDisplayModeMenu,
+                        supportsDisplayModeMenu = !uiPolicy.isPureEdition && supportsDisplayModeMenu,
                         currentListMode = when {
                             isHomeRoute -> appSettings.homeListMode
                             displaySection != null -> displayPrefs.sectionListModes.getValue(displaySection)
@@ -1825,6 +1844,7 @@ fun KototoroApp(
                             null
                         },
                         showSourceSettingsEntry = showBrowseSourceSettingsEntry,
+                        showMoreActions = !hidePureTopBarActions,
                         contextualMenuActions = contextualMenuActions,
                         sortOrders = sortOrders,
                         videoSortLabels = isFavoritesRoute && layeredTopBarOverrideState?.videoSortLabels == true,

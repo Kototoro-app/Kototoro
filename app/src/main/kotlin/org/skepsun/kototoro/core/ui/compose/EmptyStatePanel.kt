@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.buttons.FilledTonalButton
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 
 /**
  * Shared centred empty-state block: an icon tile, a title, one explanatory line and an optional
@@ -74,7 +76,18 @@ fun EmptyStatePanel(
             )
             if (actionLabel != null && onAction != null) {
                 Spacer(modifier = Modifier.height(4.dp))
-                FilledTonalButton(onClick = onAction) {
+                val buttonColors = if (LocalUiEditionPolicy.current.isPureEdition) {
+                    ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    ButtonDefaults.filledTonalButtonColors()
+                }
+                FilledTonalButton(
+                    onClick = onAction,
+                    colors = buttonColors,
+                ) {
                     Text(actionLabel)
                 }
             }

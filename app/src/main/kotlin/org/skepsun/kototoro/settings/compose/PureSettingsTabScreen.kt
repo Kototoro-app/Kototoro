@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -679,10 +677,8 @@ private fun PureMonetPalettePreferenceRow(
             )
         }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             palettes.forEach { palette ->
@@ -724,7 +720,7 @@ private fun PureSeedSwatchItem(
 
     Box(
         modifier = Modifier
-            .size(54.dp)
+            .size(46.dp)
             .semantics {
                 contentDescription = label
                 role = Role.RadioButton
@@ -738,14 +734,14 @@ private fun PureSeedSwatchItem(
             // Expressive 10-lobe scalloped active ring around the chosen Monet HCT seed.
             Canvas(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(46.dp)
                     .scale(ringScale),
             ) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val strokeWidth = 2.6.dp.toPx()
-                val baseRadius = (size.minDimension / 2f) - strokeWidth - 1.dp.toPx()
-                val amplitude = 2.2.dp.toPx()
+                val strokeWidth = 2.2.dp.toPx()
+                val baseRadius = (size.minDimension / 2f) - strokeWidth - 0.8.dp.toPx()
+                val amplitude = 1.9.dp.toPx()
                 val lobes = 10
                 val steps = 120
                 val path = Path()
@@ -766,7 +762,7 @@ private fun PureSeedSwatchItem(
         }
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(36.dp)
                 .scale(innerScale)
                 .clip(CircleShape)
                 .background(color),
@@ -777,13 +773,13 @@ private fun PureSeedSwatchItem(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 isDynamicWallpaper -> Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

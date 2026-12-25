@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.ui.theme
 
 import android.os.Build
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -11,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -24,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.EntryPointAccessors
 import org.skepsun.kototoro.R
@@ -76,13 +79,37 @@ fun KototoroTheme(
     // Android's catalog for the screens both hosts share (see core.ui.text.UiStrings).
     val uiStrings = rememberAndroidUiStrings()
     val isPureEdition = EditionProfile.isPure
+    val observedThemeMode by settings.observeAsState(AppSettings.KEY_THEME) {
+        theme
+    }
+    val effectiveDarkTheme = if (isPureEdition) {
+        when (observedThemeMode) {
+            AppCompatDelegate.MODE_NIGHT_YES -> true
+            AppCompatDelegate.MODE_NIGHT_NO -> false
+            else -> darkTheme
+        }
+    } else {
+        darkTheme
+    }
     val isAmoledTheme by settings.observeAsState(AppSettings.KEY_THEME_AMOLED) {
         isAmoledTheme
     }
     val loadingCircleStyle by settings.observeAsState(AppSettings.KEY_LOADING_CIRCLE_STYLE) {
         loadingCircleStyle
     }
-    val effectiveAmoledTheme = darkTheme && isAmoledTheme
+    val effectiveAmoledTheme = effectiveDarkTheme && isAmoledTheme
+
+    if (isPureEdition) {
+        SideEffect {
+            val activity = context.findActivity()
+            val window = activity?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !effectiveDarkTheme
+                controller.isAppearanceLightNavigationBars = !effectiveDarkTheme
+            }
+        }
+    }
 
     val resolvedTheme = if (isPureEdition) {
         val configuration = LocalConfiguration.current
@@ -92,7 +119,7 @@ fun KototoroTheme(
         val pureColorScheme = remember(
             context,
             configuration,
-            darkTheme,
+            effectiveDarkTheme,
             pureSeedColorKey,
             effectiveAmoledTheme,
         ) {
@@ -104,7 +131,7 @@ fun KototoroTheme(
             }
             buildMaterialKolorScheme(
                 seedColor = palette.resolvedSeedColor(dynamicWallpaperSeed),
-                darkTheme = darkTheme,
+                darkTheme = effectiveDarkTheme,
                 isAmoled = effectiveAmoledTheme,
                 expressive = true,
             )

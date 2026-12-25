@@ -950,17 +950,21 @@ fun KototoroExploreHostRoute(
                     topContentInset = contentPadding.calculateTopPadding(),
                     settings = settings,
                     onSelectService = discoverViewModel::selectService,
-                    onOpenSchedule = activeService?.let { service ->
-                        val scheduleCategory = discoverViewModel.getScheduleCategory(service)
-                        if (scheduleCategory == null) {
-                            null
-                        } else {
-                            {
-                                appRouter.openTrackingDiscoveryCategory(
-                                    service,
-                                    scheduleCategory.id,
-                                    scheduleCategory.nameResId,
-                                )
+                    onOpenSchedule = if (uiPolicy.mangaOnly) {
+                        null
+                    } else {
+                        activeService?.let { service ->
+                            val scheduleCategory = discoverViewModel.getScheduleCategory(service)
+                            if (scheduleCategory == null) {
+                                null
+                            } else {
+                                {
+                                    appRouter.openTrackingDiscoveryCategory(
+                                        service,
+                                        scheduleCategory.id,
+                                        scheduleCategory.nameResId,
+                                    )
+                                }
                             }
                         }
                     },

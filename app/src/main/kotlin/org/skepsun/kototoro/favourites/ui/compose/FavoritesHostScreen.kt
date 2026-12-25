@@ -166,7 +166,11 @@ fun KototoroFavoritesHostRoute(
 
                 override fun isSourceTagFilterVisible() = true
 
-                override fun getSourceTagEntries() = SourceTag.quickFilterEntries
+                override fun getSourceTagEntries() = if (uiPolicy.isPureEdition) {
+                    SourceTag.pureQuickFilterEntries
+                } else {
+                    SourceTag.quickFilterEntries
+                }
 
                 override fun getSelectedContentType() = selectedGroupTab
 
@@ -522,8 +526,8 @@ private fun PureConnectedCategoryBar(
                 colors = ToggleButtonDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 modifier = Modifier.semantics { role = Role.RadioButton },
@@ -560,13 +564,22 @@ internal fun FavoritesFilterPanelRoute(
     val isShelfEnabled by containerViewModel.isShelfEnabled.collectAsStateWithLifecycle()
     val isVideoScope by containerViewModel.isVideoScope.collectAsStateWithLifecycle()
 
+    val isPureEdition = LocalUiEditionPolicy.current.isPureEdition
+    val visibleSourceTags = remember(sourceTagEntries, isPureEdition) {
+        if (isPureEdition) {
+            sourceTagEntries.filterTo(linkedSetOf()) { it in SourceTag.pureQuickFilterEntries }
+        } else {
+            sourceTagEntries
+        }
+    }
+
     FavoritesFilterPanelContent(
         quickFilter = quickFilter,
         onQuickFilterOptionClick = { option -> activeVm?.toggleFilterOption(option) },
         onResetFilters = { activeVm?.clearFilter() ?: containerViewModel.resetFilters() },
         selectedSourceTags = selectedSourceTags,
-        sourceTagEntries = sourceTagEntries.toList(),
-        enabledSourceTags = sourceTagEntries,
+        sourceTagEntries = visibleSourceTags.toList(),
+        enabledSourceTags = visibleSourceTags,
         onSourceTagSelected = { tag ->
             val global = containerViewModel.globalFavoritesState
             when {

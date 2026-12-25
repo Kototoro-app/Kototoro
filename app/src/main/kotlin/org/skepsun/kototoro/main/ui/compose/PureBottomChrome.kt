@@ -112,7 +112,7 @@ fun PureToasterHost(
 /**
  * MD3E 1.5 elevated tonal floating 4-tab pill bar (`浏览 / 作品库 / 记录 / 设置`) paired with a
  * detached circular high-contrast Search FAB. Zero backdrop blur — uses pure HCT tonal elevation
- * (`surfaceContainerHigh`, `secondaryContainer`, `primary`) for smooth 120Hz rendering.
+ * (`surfaceContainerHigh`, `primaryContainer`, `primary`) for smooth 120Hz rendering.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -234,7 +234,7 @@ private fun PureFloatingNavTab(
 ) {
     val pillColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f)
         },
@@ -243,7 +243,7 @@ private fun PureFloatingNavTab(
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
@@ -395,9 +395,9 @@ internal fun PureNavigationRail(
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
@@ -408,8 +408,8 @@ internal fun PureNavigationRail(
             SmallFloatingActionButton(
                 onClick = onResumeClick,
                 shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.padding(bottom = 12.dp),
             ) {
                 Icon(

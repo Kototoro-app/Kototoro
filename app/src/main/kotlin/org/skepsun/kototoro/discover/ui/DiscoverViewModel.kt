@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.yield
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.BaseViewModel
@@ -81,10 +82,15 @@ class DiscoverViewModel @Inject constructor(
     private val selectedServiceOverride = MutableStateFlow<ScrobblerService?>(null)
     private val selectedCategoryOverride = MutableStateFlow<String?>(null)
     private val forceLoadRecommendations = MutableStateFlow(false)
-    private val currentGroupTab = globalFavoritesState.selectedGroupTab.scopedToSpace(
+    private val rawGroupTab = globalFavoritesState.selectedGroupTab.scopedToSpace(
         spaceGroupTab = spaceBinding.groupTab,
         coroutineScope = viewModelScope + Dispatchers.Default,
     )
+    private val currentGroupTab: StateFlow<BrowseGroupTab> = if (EditionProfile.isPure) {
+        MutableStateFlow(BrowseGroupTab.Content)
+    } else {
+        rawGroupTab
+    }
     override fun bindSpace(spaceId: org.skepsun.kototoro.space.domain.SpaceId?) = spaceBinding.bindSpace(spaceId)
 
     private val preferredService = preferredTrackingSiteProvider.preferredSite
@@ -129,7 +135,10 @@ class DiscoverViewModel @Inject constructor(
         .stateIn(
             viewModelScope + Dispatchers.Default,
             SharingStarted.Eagerly,
-            resolveAvailableServices(ScrobblerService.BANGUMI, BrowseGroupTab.All),
+            resolveAvailableServices(
+                ScrobblerService.BANGUMI,
+                if (EditionProfile.isPure) BrowseGroupTab.Content else BrowseGroupTab.All,
+            ),
         )
 
     val query: StateFlow<String> = searchQuery.asStateFlow()
@@ -149,10 +158,11 @@ class DiscoverViewModel @Inject constructor(
             ScrobblerService.BANGUMI,
         )
 
-    val activeCategory = combine(activeService, selectedCategoryOverride) { service, category ->
+    val activeCategory = combine(activeService, selectedCategoryOverride, currentGroupTab) { service, category, tab ->
         val caps = discoveryService.getCapabilities(service)
-        if (caps.discoveryCategories.isNotEmpty()) {
-            category ?: caps.discoveryCategories.first().id
+        val visibleCategories = resolveVisibleCategoriesForTab(service, caps.discoveryCategories, tab)
+        if (visibleCategories.isNotEmpty()) {
+            category?.takeIf { id -> visibleCategories.any { it.id == id } } ?: visibleCategories.first().id
         } else {
             null
         }
@@ -162,8 +172,12 @@ class DiscoverViewModel @Inject constructor(
         null,
     )
 
-    val trackingSiteCategories = activeService.map { service ->
-        discoveryService.getCapabilities(service).discoveryCategories
+    val trackingSiteCategories = combine(activeService, currentGroupTab) { service, tab ->
+        resolveVisibleCategoriesForTab(
+            service = service,
+            categories = discoveryService.getCapabilities(service).discoveryCategories,
+            currentTab = tab,
+        )
     }.stateIn(
         viewModelScope + Dispatchers.Default,
         SharingStarted.Eagerly,
@@ -609,6 +623,9 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun getScheduleCategory(service: ScrobblerService): TrackingSiteCategory? {
+        if (EditionProfile.isPure) {
+            return null
+        }
         val categories = discoveryService.getCapabilities(service).discoveryCategories
         val priority = listOf(
             "calendar",
