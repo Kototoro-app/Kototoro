@@ -16,6 +16,7 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 
 @Stable
@@ -66,7 +67,10 @@ internal fun RouteLiquidGlassBackdrop(
     active: Boolean,
     content: @Composable (LayerBackdrop?) -> Unit,
 ) {
-    if (LocalInterfaceStyle.current != InterfaceStyle.IOS) {
+    if (
+        LocalUiEditionPolicy.current.disableLiquidGlassBackdrop ||
+        LocalInterfaceStyle.current != InterfaceStyle.IOS
+    ) {
         content(null)
         return
     }
