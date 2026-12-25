@@ -10,6 +10,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.skepsun.kototoro.tracking.discovery.ComicKTitleId
 import io.ktor.http.Url
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.*
@@ -160,9 +162,57 @@ internal class DesktopComicKAccountTest {
         }
     }
 
-    private fun connectedStore(scope: String) = MemoryCredentials().apply {
+    @Test
+    fun refreshThatNeverConnectedKeepsTheAccountButAnAmbiguousFailureDoesNot() = runBlocking {
+        for ((failure, kept) in listOf(
+            java.net.ConnectException("offline") to true,
+            java.net.UnknownHostException("comick.dev") to true,
+            java.net.SocketTimeoutException("read") to false,
+        )) {
+            val store = connectedStore("library:read", refresh = "refresh")
+            val before = store.value
+            val http = HttpClient(MockEngine { request ->
+                if (request.url.encodedPath.endsWith("/token")) throw failure
+                respond("{}", HttpStatusCode.Unauthorized)
+            })
+            DesktopComicKAccount(store, http).use { account ->
+                account.restore()
+                assertTrue(runCatching { account.observe(ComicKTitleId.encode("0FiLFYD1"), "MANGA") }.isFailure)
+                assertEquals(if (kept) "Reader" else null, account.ui.value.name, failure.toString())
+                assertEquals(if (kept) before else "comick-refresh-pending-v1", store.value, failure.toString())
+            }
+        }
+    }
+
+    @Test
+    fun leavingThePageDuringRotationStillStoresTheReplacement() = runBlocking {
+        val store = connectedStore("library:read", refresh = "refresh")
+        val started = CompletableDeferred<Unit>()
+        val proceed = CompletableDeferred<Unit>()
+        val http = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/token")) {
+                started.complete(Unit)
+                proceed.await()
+                respond("""{"access_token":"new-token","token_type":"Bearer","scope":"library:read","refresh_token":"next"}""")
+            } else respond("{}", HttpStatusCode.Unauthorized)
+        })
+        DesktopComicKAccount(store, http).use { account ->
+            account.restore()
+            val job = launch { account.observe(ComicKTitleId.encode("0FiLFYD1"), "MANGA") }
+            started.await()
+            job.cancel()
+            proceed.complete(Unit)
+            job.join()
+            val saved = Json.decodeFromString(TrackingSession.serializer(), requireNotNull(store.value))
+            assertEquals("new-token", saved.accessToken)
+            assertEquals("next", saved.refreshToken)
+            assertEquals("Reader", account.ui.value.name)
+        }
+    }
+
+    private fun connectedStore(scope: String, refresh: String? = null) = MemoryCredentials().apply {
         value = Json.encodeToString(TrackingSession.serializer(), TrackingSession(
-            service = PublicTrackingSite.COMICK.id, accessToken = "test-token", userId = "12345678-1234-4123-8123-123456789abc",
+            service = PublicTrackingSite.COMICK.id, accessToken = "test-token", refreshToken = refresh, userId = "12345678-1234-4123-8123-123456789abc",
             username = "Reader", grantedScopes = scope,
         ))
     }

@@ -200,8 +200,17 @@ class IosTrackingAccountsTest {
         store.finishRotation(replacement)
         assertEquals(replacement, store.load())
         assertFailsWith<IllegalStateException> { store.beginRotation(session) }
+        // The pending record still names the account, so reconnecting it is not treated as a switch.
+        assertEquals(userId, store.lastAccount())
+        store.beginRotation(replacement)
+        assertNull(store.load())
+        assertEquals(userId, store.lastAccount())
+        // An exchange that never reached the server returns to the untouched pair.
+        store.cancelRotation(replacement)
+        assertEquals(replacement, store.load())
         store.clear()
         assertNull(credential)
+        assertNull(store.lastAccount())
     }
 
     @Test

@@ -24,7 +24,9 @@ class GoogleDriveSyncProtocolTest {
             item = SyncTrackingCatalogItem("Linked title", updatedAt = 10, remoteHid = rawHid))
         val encoded = GoogleDriveSyncCodec.encode(GoogleDriveSyncSnapshot(trackingBindings = listOf(binding)))
         val decoded = GoogleDriveSyncCodec.decode(encoded).trackingBindings.single()
-        assertEquals(binding, decoded)
+        // SyncContent has no value equality, so compare the owner by its identity.
+        assertEquals(binding.identity, decoded.identity)
+        assertEquals(binding.copy(owner = decoded.owner), decoded)
         assertEquals(rawHid, decoded.item?.toEntity(11, 123456789L)?.remoteHid)
     }
 

@@ -4,8 +4,10 @@ import androidx.room.withTransaction
 import io.ktor.client.plugins.ResponseException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.CookieJar
@@ -29,12 +31,18 @@ import org.skepsun.kototoro.tracking.discovery.TrackingCollectionItem
 import org.skepsun.kototoro.tracking.discovery.TrackingEntry
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 import org.skepsun.kototoro.tracking.discovery.TrackingSession
+import org.skepsun.kototoro.tracking.discovery.isComicKRefreshUnsent
 import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import javax.net.ssl.SSLHandshakeException
 
 /**
  * Android account host around the shared ComicK API. The database uses a local row identifier
@@ -101,10 +109,13 @@ class ComickRepository @Inject constructor(
         credentials.write(PENDING, null)
         val candidate = api.authorizeComickCallback(callback, pending[1], pending[2])
         require(candidate.service == service.id && candidate.userId.isNotBlank())
-        if (session?.userId != candidate.userId) {
+        // The session is gone after a failed token rotation, but reconnecting that account is not a switch.
+        val previousAccount = session?.userId ?: credentials.read(ACCOUNT)
+        if (previousAccount != null && previousAccount != candidate.userId) {
             // Independent public catalog bindings remain intact; account snapshots cannot survive a switch.
             db.getScrobblingDao().deleteByScrobbler(service.id)
         }
+        credentials.write(ACCOUNT, candidate.userId)
         saveSession(candidate)
     }
 
@@ -118,6 +129,7 @@ class ComickRepository @Inject constructor(
     override fun logout() {
         saveSession(null)
         credentials.write(PENDING, null)
+        credentials.write(ACCOUNT, null)
     }
 
     override suspend fun disconnect(): Unit = lock.withLock {
@@ -180,10 +192,15 @@ class ComickRepository @Inject constructor(
         }
         val metadata = metadata(content.id, expected)
         require(expected == null || metadata.mediaKind == expected) { "ComicK title type changed" }
-        val entry = authenticated { current ->
+        val existing = authenticated { current ->
             api.entry(current, metadata.remoteId, metadata.mediaKind)
-        } ?: authenticated(retry = false) { current ->
-            require(current.canWriteComick) { "ComicK library write permission is required" }
+        }
+        if (existing == null && !canWrite) {
+            // A read-only grant cannot add the title to the account; the caller still keeps its local binding.
+            db.getScrobblingDao().detachLocalBindings(service.id, mangaId, keepTargetId = metadata.remoteId)
+            return@withLock
+        }
+        val entry = existing ?: authenticated(retry = false) { current ->
             requireNotNull(api.editComick(current, metadata.remoteId, status = "PLANNED", existing = false))
         }
         require(entry.remoteId == metadata.remoteId && entry.rawHid ==
@@ -303,14 +320,29 @@ class ComickRepository @Inject constructor(
             return block(current)
         } catch (e: ResponseException) {
             if (!retry || e.response.status != HttpStatusCode.Unauthorized || current.refreshToken.isNullOrBlank()) throw e
-            // Tokens rotate as a pair. A failed exchange must never replay a possibly spent refresh token.
-            saveSession(null)
+            return block(rotate(current))
+        }
+    }
+
+    /**
+     * Tokens rotate as a pair, so a failed exchange must never replay a possibly spent refresh token. Leaving
+     * the screen cannot interrupt the exchange, and the old pair is kept when the request was never processed.
+     */
+    private suspend fun rotate(current: TrackingSession): TrackingSession = withContext(NonCancellable) {
+        saveSession(null)
+        try {
             val updated = api.refresh(current)
             require(updated.userId == current.userId && updated.service == service.id)
             saveSession(updated)
-            return block(updated)
+            updated
+        } catch (e: Exception) {
+            if (isComicKRefreshUnsent(e) { it is IOException && it.isConnectFailure() }) saveSession(current)
+            throw e
         }
     }
+
+    private fun IOException.isConnectFailure() = this is ConnectException || this is UnknownHostException ||
+        this is NoRouteToHostException || this is SSLHandshakeException
 
     private fun TrackingSession.toUser(): ScrobblerUser = ScrobblerUser(
         // This numeric value is presentation-only. The unmodified account ID remains in TrackingSession.
@@ -352,6 +384,7 @@ class ComickRepository @Inject constructor(
     private companion object {
         const val SESSION = "comick_session"
         const val PENDING = "comick_pending"
+        const val ACCOUNT = "comick_account"
     }
 }
 

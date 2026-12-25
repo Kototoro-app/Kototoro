@@ -5,6 +5,8 @@ on:
     paths:
       - 'core-net/src/**/tracking/**'
       - 'core-domain/src/**/tracking/**'
+      - 'core-domain/src/**/sync/google/**'
+      - 'core-backup/src/**/backups/data/model/**'
       - 'core-library/src/**/tracking/**'
       - 'core-db/src/**/migrations/**'
       - 'core-db/src/**/scrobbling/**'
@@ -36,7 +38,8 @@ jobs:
       - name: Shared tracking protocol and discovery regression tests
         run: |
           ./gradlew :core-net:jvmTest --tests 'org.skepsun.kototoro.tracking.discovery.*' \
-            :core-domain:jvmTest --tests 'org.skepsun.kototoro.tracking.domain.*' \
+            :core-domain:jvmTest --tests 'org.skepsun.kototoro.tracking.domain.*' --tests 'org.skepsun.kototoro.sync.google.*' \
+            :core-backup:jvmTest --tests 'org.skepsun.kototoro.backups.data.model.*' \
             :core-db:jvmTest --tests 'org.skepsun.kototoro.core.db.SharedMigrationTest' \
             --no-daemon --stacktrace
       - name: Upload tracking test reports

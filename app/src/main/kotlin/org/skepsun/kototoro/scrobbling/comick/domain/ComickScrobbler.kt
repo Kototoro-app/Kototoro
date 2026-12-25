@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.comick.domain
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.model.ContentTypeFamily
 import org.skepsun.kototoro.core.parser.ContentRepository
@@ -48,6 +50,13 @@ class ComickScrobbler @Inject constructor(
     override suspend fun syncLibrary(): Int = repository.syncLibraryFromRemote()
 
     override suspend fun onAuthorized(user: ScrobblerUser) {
-        syncLibrary()
+        // The account is already connected; a failed first import can be repeated from its library screen.
+        try {
+            syncLibrary()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ComickScrobbler", "Initial library import failed: ${e.javaClass.simpleName}")
+        }
     }
 }

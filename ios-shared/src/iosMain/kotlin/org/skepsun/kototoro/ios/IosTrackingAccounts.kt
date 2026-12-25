@@ -1,11 +1,14 @@
 package org.skepsun.kototoro.ios
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.DarwinHttpRequestException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,6 +32,12 @@ import org.skepsun.kototoro.tracking.domain.TrackingChapter
 import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
 import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 import platform.Foundation.NSString
+import platform.Foundation.NSURLErrorCannotConnectToHost
+import platform.Foundation.NSURLErrorCannotFindHost
+import platform.Foundation.NSURLErrorDNSLookupFailed
+import platform.Foundation.NSURLErrorDataNotAllowed
+import platform.Foundation.NSURLErrorNotConnectedToInternet
+import platform.Foundation.NSURLErrorSecureConnectionFailed
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.Foundation.precomposedStringWithCompatibilityMapping
@@ -122,7 +131,9 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     suspend fun authorizeComick(callback: String, state: String, verifier: String) = mutex.withLock {
         val store = requireNotNull(comickStore)
         val session = friendly { api.authorizeComickCallback(callback, state, verifier) }
-        if (store.load()?.userId != session.userId) library.database.getScrobblingDao().deleteByScrobbler(comickId)
+        // Reconnecting after an interrupted token rotation is not an account switch.
+        val previous = store.lastAccount()
+        if (previous != null && previous != session.userId) library.database.getScrobblingDao().deleteByScrobbler(comickId)
         store.save(session)
     }
 
@@ -669,6 +680,29 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
             else -> sessions[service]
         }
 
+    /**
+     * A crash must never cause the retired refresh token to be replayed, and leaving the page must not interrupt
+     * the exchange. The old pair is kept only when the request was never processed.
+     */
+    private suspend fun rotateComick(store: IosComickKeychainStore, session: TrackingSession): TrackingSession {
+        store.beginRotation(session)
+        try {
+            val replacement = api.refresh(session)
+            require(replacement.service == session.service && replacement.userId == session.userId &&
+                !replacement.accessToken.isBlank() && !replacement.refreshToken.isNullOrBlank() &&
+                replacement.refreshToken != session.refreshToken)
+            store.finishRotation(replacement)
+            return replacement
+        } catch (error: Exception) {
+            if (isComicKRefreshUnsent(error, ::isConnectFailure)) store.cancelRotation(session)
+            throw error
+        }
+    }
+
+    private fun isConnectFailure(error: Throwable) = error is DarwinHttpRequestException && error.origin.code in listOf(
+        NSURLErrorNotConnectedToInternet, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed,
+        NSURLErrorCannotConnectToHost, NSURLErrorDataNotAllowed, NSURLErrorSecureConnectionFailed)
+
     private suspend fun <T> authenticated(service: Int, action: suspend (TrackingSession) -> T): T = friendly { mutex.withLock {
         if (service == mangaBakaId) return@withLock requireNotNull(mangaBakaSession).withSession(action)
         if (service == comickId) {
@@ -678,14 +712,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                 action(session)
             } catch (error: ResponseException) {
                 if (error.response.status.value != 401 || session.refreshToken.isNullOrBlank()) throw error
-                // A crash or cancellation must never cause the retired refresh token to be replayed.
-                store.beginRotation(session)
-                val replacement = api.refresh(session)
-                require(replacement.service == session.service && replacement.userId == session.userId &&
-                    !replacement.accessToken.isBlank() && !replacement.refreshToken.isNullOrBlank() &&
-                    replacement.refreshToken != session.refreshToken)
-                store.finishRotation(replacement)
-                action(replacement)
+                action(withContext(NonCancellable) { rotateComick(store, session) })
             }
         }
         val session = sessions[service] ?: error(localized("请先连接 %@ 账号", trackingSiteTitle(service)))
@@ -751,7 +778,7 @@ private class IosMangaBakaKeychainStore(private val read: () -> String?, private
 
 /** Durable rotation state for ComicK, kept separately from the MangaBaka credential slot. */
 internal class IosComickKeychainStore(private val read: () -> String?, private val write: (String?) -> String?) {
-    fun load(): TrackingSession? = read()?.takeUnless { it == PENDING }?.let {
+    fun load(): TrackingSession? = read()?.takeUnless { it.startsWith(PENDING) }?.let {
         Json.decodeFromString<TrackingSession>(it).also { session ->
             require(session.service == PublicTrackingSite.COMICK.id)
             require(session.userId.matches(uuidPattern))
@@ -762,11 +789,24 @@ internal class IosComickKeychainStore(private val read: () -> String?, private v
 
     fun beginRotation(expected: TrackingSession) {
         check(load() == expected)
-        replace(PENDING)
+        // The marker carries no credential, only which account has to reconnect.
+        replace("$PENDING:${expected.userId}")
+    }
+
+    /** Only for an exchange that never reached the server. */
+    fun cancelRotation(expected: TrackingSession) {
+        check(read() == "$PENDING:${expected.userId}")
+        save(expected)
+    }
+
+    fun lastAccount(): String? {
+        val value = read() ?: return null
+        if (value.startsWith(PENDING)) return value.substringAfter(':', "").takeIf { it.matches(uuidPattern) }
+        return runCatching { load() }.getOrNull()?.userId
     }
 
     fun finishRotation(replacement: TrackingSession) {
-        check(read() == PENDING)
+        check(read() == "$PENDING:${replacement.userId}")
         save(replacement)
     }
 

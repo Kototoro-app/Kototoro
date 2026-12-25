@@ -209,6 +209,31 @@ class ComicKAccountProtocolTest {
         assertEquals(2, requests)
     }
 
+    @Test
+    fun `a non-ASCII slug is encoded and a malformed row does not hide the rest of a chart`() = runTest {
+        HttpClient(MockEngine {
+            respond("""{"rank":[],"trending":{"7":[
+                {"hid":"k1yI50cb","slug":"즉사기-들고","title":"Insta-Kill"},
+                {"hid":"${"a".repeat(20)}","slug":"long","title":"Long HID"},
+                {"hid":"LEBXou_a","slug":"../escape","title":"Bad slug"},
+                {"hid":"$hid","slug":"one-piece","title":"One Piece"}]}}""")
+        }).use { client ->
+            val items = PublicTrackingApi(client)
+                .sectionPage(PublicTrackingSite.COMICK, "MANGA", TrackingQuery(TrackingSectionIds.WEEKLY)).items
+            assertEquals(listOf("k1yI50cb", hid), items.map { it.rawHid })
+            assertEquals("https://comick.dev/comic/%EC%A6%89%EC%82%AC%EA%B8%B0-%EB%93%A4%EA%B3%A0", items.first().url)
+        }
+    }
+
+    @Test
+    fun `an unsupported HID is skipped in the account list instead of failing it`() = runTest {
+        val long = JsonObject(row("\"1\"") + ("hid" to JsonPrimitive("a".repeat(20))))
+        HttpClient(MockEngine { respond("""{"data":[$long,${row("\"2\"")}],"next_cursor":null}""") }).use { client ->
+            val page = ComicKAccountProtocol(client).collection(session, "MANGA", "ALL", 1)
+            assertEquals(listOf(hid), page.items.map { it.entry.rawHid })
+        }
+    }
+
     private fun row(number: String, missing: Boolean = false): JsonObject = Json.parseToJsonElement(
         """{"hid":"$hid","slug":"one-piece","title":"One Piece","media_type":"manga","status":1,"rating":8.5,
             "url":"https://comick.dev/comic/one-piece","last_released_number":"999","total_units":999,

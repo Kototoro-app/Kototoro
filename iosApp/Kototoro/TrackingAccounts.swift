@@ -735,8 +735,12 @@ struct TrackingProgressView: View {
     private var supportsProgress: Bool { site?.supportsProgress ?? true }
     private var isComick: Bool { item.service == TrackingAccountsModel.comickService }
     private var canEdit: Bool { !isComick || model.writableAccounts.contains(item.service) }
+    /// ComicK has no documented way to clear a volume, so an emptied field keeps the saved one (shown as placeholder).
+    private var comickProgressChanged: Bool {
+        progress != originalComickProgress || (!comickVolume.isEmpty && comickVolume != originalComickVolume)
+    }
     private var validComickProgress: Bool {
-        if progress == originalComickProgress && comickVolume == originalComickVolume { return true }
+        if !comickProgressChanged { return true }
         return isDecimalProgress(progress) &&
             (comickVolume == originalComickVolume || comickVolume.isEmpty || isDecimalProgress(comickVolume))
     }
@@ -824,7 +828,7 @@ struct TrackingProgressView: View {
                         if content.mediaKind == "MANGA" {
                             HStack {
                                 Text("卷数")
-                                TextField(String(localized: "未知"), text: $comickVolume).keyboardType(.decimalPad)
+                                TextField(originalComickVolume.isEmpty ? String(localized: "未知") : originalComickVolume, text: $comickVolume).keyboardType(.decimalPad)
                                     .multilineTextAlignment(.trailing)
                                     .accessibilityIdentifier("tracking.volume")
                             }
@@ -989,7 +993,7 @@ struct TrackingProgressView: View {
         defer { saving = false }
         do {
             if isComick {
-                let changedProgress = progress != originalComickProgress || comickVolume != originalComickVolume
+                let changedProgress = comickProgressChanged
                 try await model.updateComick(content: content, item: item,
                     status: !exists || status != originalComickStatus ? status : nil,
                     progress: changedProgress ? progress : nil,

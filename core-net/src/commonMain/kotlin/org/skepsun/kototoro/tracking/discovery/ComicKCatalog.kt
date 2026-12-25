@@ -75,7 +75,12 @@ internal class ComicKCatalog(parent: HttpClient) {
         if (kind == "MANGA" && reported != null && reported !in setOf("manga", "comic", "manhwa", "manhua")) return null
         if (row.str("content_rating") in setOf("erotica", "pornographic", "adult", "hentai")) return null
         val normalized = JsonObject(row + ("media_type" to JsonPrimitive(type)))
-        return comickItem(normalized, kind, anonymous = true)
+        // One malformed or unrepresentable row must not take down the whole chart or result page.
+        return try {
+            comickItem(normalized, kind, anonymous = true)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
 }
@@ -83,6 +88,12 @@ internal class ComicKCatalog(parent: HttpClient) {
 internal fun comickHttpsUrl(value: String): String? = runCatching { Url(value) }.getOrNull()
     ?.takeIf { it.protocol == URLProtocol.HTTPS && it.host.isNotBlank() && it.user == null && it.password == null && it.port == 443 }
     ?.toString()
+
+/** Slugs may keep the original script (Korean, for example), so encode them instead of requiring ASCII. */
+private fun comickSlugPath(slug: String): String? = slug.takeIf {
+    it.isNotBlank() && it.length <= 240 && it != "." && it != ".." &&
+        it.none { char -> char.isISOControl() || char in "/\\?#" }
+}?.encodeURLPathPart()
 
 /** Both authenticated and anonymous catalog rows use the title HID and never internal numeric IDs. */
 internal fun comickItem(row: JsonObject, kind: String, anonymous: Boolean = false): TrackingMetadata {
@@ -93,7 +104,7 @@ internal fun comickItem(row: JsonObject, kind: String, anonymous: Boolean = fals
     val title = requireNotNull(row.str("title")?.takeIf(String::isNotBlank)) { "ComicK title missing" }
     val alternatives = (row.arr("titles") + row.arr("md_titles")).mapNotNull { it as? JsonObject }
     val variantTitles = trackerTitleVariants(11, row)
-    val slug = row.str("slug")?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,240}")) }
+    val slug = row.str("slug")?.let(::comickSlugPath)
     val url = row.str("url")?.let(::comickHttpsUrl)?.takeIf { Url(it).host == "comick.dev" } ?:
         requireNotNull(slug) { "ComicK title URL missing" }.let { "https://comick.dev/${if (kind == "MANGA") "comic" else "anime"}/$it" }
     val cover = row.str("cover_url")?.let(::comickHttpsUrl)

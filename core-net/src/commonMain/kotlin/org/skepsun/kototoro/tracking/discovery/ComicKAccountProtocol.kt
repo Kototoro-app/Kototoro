@@ -1,7 +1,9 @@
 package org.skepsun.kototoro.tracking.discovery
 
 import io.ktor.client.HttpClient
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.forms.FormDataContent
@@ -26,8 +28,10 @@ import kotlin.io.encoding.Base64
  */
 object ComicKTitleId {
     private const val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    fun isSupported(hid: String): Boolean = hid.length in 1..10 && hid.all { it in alphabet }
+
     fun encode(hid: String): Long {
-        require(hid.length in 1..10 && hid.all { it in alphabet }) { "Unsupported ComicK title identifier format" }
+        require(isSupported(hid)) { "Unsupported ComicK title identifier format" }
         return hid.fold(1L) { acc, char -> (acc shl 6) or alphabet.indexOf(char).toLong() }
     }
 
@@ -89,6 +93,19 @@ object ComicKOAuth {
     }
 }
 
+/**
+ * True only when the token endpoint cannot have consumed the rotating refresh token: the connection was never
+ * established ([neverConnected] recognizes the platform's own errors) or the server turned the request away
+ * unprocessed. Anything ambiguous, such as a read timeout, must not lead to replaying that token.
+ */
+fun isComicKRefreshUnsent(error: Throwable, neverConnected: (Throwable) -> Boolean): Boolean {
+    if (error is ResponseException) {
+        return error.response.status == HttpStatusCode.TooManyRequests ||
+            error.response.status == HttpStatusCode.ServiceUnavailable
+    }
+    return generateSequence(error) { it.cause }.take(8).any { it is ConnectTimeoutException || neverConnected(it) }
+}
+
 /** Authenticated official Library API only. No bearer token may follow redirects or be sent to a caller-provided URL. */
 class ComicKAccountProtocol(parent: HttpClient, private val config: ComicKOAuthConfig = ComicKOAuthConfig()) {
     private val client = parent.config { followRedirects = false }
@@ -147,7 +164,7 @@ class ComicKAccountProtocol(parent: HttpClient, private val config: ComicKOAuthC
         if (text.length < 2) return TrackingPage(emptyList(), false)
         val row = requireNotNull(json("${ComicKOAuth.RESOURCE}/titles", session, params = mapOf(
             "q" to text, "media_type" to mediaType(kind), "limit" to "20")))
-        val items = row.arr("data").map { comickItem(it.jsonObject, kind) }
+        val items = row.arr("data").map { it.jsonObject }.filter(::representable).map { comickItem(it, kind) }
         return TrackingPage(items.distinctBy { it.remoteId }, false)
     }
 
@@ -179,8 +196,7 @@ class ComicKAccountProtocol(parent: HttpClient, private val config: ComicKOAuthC
                 val row = requireNotNull(json("${ComicKOAuth.RESOURCE}/me/library", session,
                     params = params + listOfNotNull(cursor?.let { "cursor" to it }).toMap()))
                 require(row["data"] is JsonArray && "next_cursor" in row) { "Invalid ComicK collection page" }
-                val items = row.arr("data").map { raw ->
-                    val data = raw.jsonObject
+                val items = row.arr("data").map { it.jsonObject }.filter(::representable).map { data ->
                     val item = comickItem(data, kind)
                     val entry = parseEntry(data, item.remoteId, kind)
                     require(status == "ALL" || entry.status == status) { "ComicK returned an unexpected library status" }
@@ -270,6 +286,9 @@ class ComicKAccountProtocol(parent: HttpClient, private val config: ComicKOAuthC
         require(!identified || UUID.matches(session.userId))
         require(session.grantedScopes.orEmpty().split(' ').contains("library:read"))
     }
+
+    /** A title whose HID has no local key can never be linked; it must not make the rest of a list unavailable. */
+    private fun representable(row: JsonObject) = row.str("hid")?.let(ComicKTitleId::isSupported) != false
 
     private fun form(fields: Map<String, String>) = FormDataContent(Parameters.build {
         fields.forEach { (k, v) -> append(k, v) }

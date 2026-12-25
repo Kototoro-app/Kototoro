@@ -11,7 +11,7 @@ ComicK is a native public OAuth client. Android, iOS and desktop account authori
 
 ## Identity and storage
 
-The observed production HIDs and existing Mihon tracker use eight URL-safe characters. Kototoro's current numeric catalog key is a reversible sentinel encoding for 1–10 URL-safe characters; it is only an internal compatibility key, never transmitted. Raw HID is preserved in metadata, account rows, backup and portable binding records. The official schema permits identifiers up to 64 characters, so longer identifiers are rejected explicitly rather than truncated or hashed. Supporting the entire documented range requires a durable string identity migration and remains a follow-up. Database migration 95→96 adds nullable raw columns, preserving pre-existing records. No raw token is stored in a public binding or backup.
+The observed production HIDs and existing Mihon tracker use eight URL-safe characters. Kototoro's current numeric catalog key is a reversible sentinel encoding for 1–10 URL-safe characters; it is only an internal compatibility key, never transmitted. Raw HID is preserved in metadata, account rows, backup and portable binding records. The official schema permits identifiers up to 64 characters, so longer identifiers are rejected explicitly rather than truncated or hashed; in lists such titles are skipped so the remaining entries stay available. Supporting the entire documented range requires a durable string identity migration and remains a follow-up. Database migration 95→96 adds nullable raw columns, preserving pre-existing records. No raw token is stored in a public binding or backup.
 
 ## Validation
 

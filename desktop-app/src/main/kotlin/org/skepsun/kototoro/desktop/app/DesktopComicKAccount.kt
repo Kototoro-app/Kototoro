@@ -10,6 +10,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,13 +25,19 @@ import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
 import org.skepsun.kototoro.tracking.discovery.TrackingEntry
 import org.skepsun.kototoro.tracking.discovery.TrackingPage
 import org.skepsun.kototoro.tracking.discovery.TrackingSession
+import org.skepsun.kototoro.tracking.discovery.isComicKRefreshUnsent
 import java.io.Closeable
+import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NoRouteToHostException
 import java.net.URI
+import java.net.UnknownHostException
+import java.nio.channels.UnresolvedAddressException
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 
 internal const val DESKTOP_COMICK_REDIRECT = "http://127.0.0.1:30337/oauth/comick"
 internal const val NATIVE_COMICK_REDIRECT = "org.skepsun.kototoro:/oauth/comick"
@@ -257,28 +264,41 @@ internal class DesktopComicKAccount(
             nativeApi.entry(account, remoteId, kind)
         } catch (error: ResponseException) {
             if (error.response.status != HttpStatusCode.Unauthorized || account.refreshToken.isNullOrBlank()) throw error
-            // Rotating refresh tokens: write a durable reconnect marker BEFORE requesting rotation.
-            // If rotation or the replacement write fails, never reuse the prior refresh token.
-            credentials.write(REFRESH_PENDING)
-            session = null
-            try {
-                val renewed = nativeApi.refresh(account).validated()
-                require(renewed.userId == account.userId)
-                credentials.write(Json.encodeToString(TrackingSession.serializer(), renewed))
-                session = renewed
-                mutableUi.value = Ui(name = renewed.username, canWrite = renewed.canWriteComick, epoch = epoch)
-            } catch (failure: CancellationException) {
-                epoch++
-                mutableUi.value = Ui(failure = Failure.CONNECTION, epoch = epoch)
-                throw failure
-            } catch (failure: Exception) {
-                epoch++
-                mutableUi.value = Ui(failure = Failure.CONNECTION, epoch = epoch)
-                throw failure
-            }
+            // Leaving the page must not interrupt an exchange that may already have retired the token.
+            withContext(NonCancellable) { rotate(account) }
             nativeApi.entry(requireNotNull(session), remoteId, kind)
         }
     }
+
+    /**
+     * Rotating refresh tokens: write a durable reconnect marker BEFORE requesting rotation. If rotation or the
+     * replacement write fails, never reuse the prior refresh token unless the request was never processed.
+     */
+    private suspend fun rotate(account: TrackingSession) {
+        credentials.write(REFRESH_PENDING)
+        session = null
+        try {
+            val renewed = nativeApi.refresh(account).validated()
+            require(renewed.userId == account.userId)
+            credentials.write(Json.encodeToString(TrackingSession.serializer(), renewed))
+            session = renewed
+            mutableUi.value = Ui(name = renewed.username, canWrite = renewed.canWriteComick, epoch = epoch)
+        } catch (failure: Exception) {
+            val kept = isComicKRefreshUnsent(failure, ::isConnectFailure) && runCatching {
+                credentials.write(Json.encodeToString(TrackingSession.serializer(), account))
+            }.isSuccess
+            if (kept) {
+                session = account
+            } else {
+                epoch++
+                mutableUi.value = Ui(failure = Failure.CONNECTION, epoch = epoch)
+            }
+            throw failure
+        }
+    }
+
+    private fun isConnectFailure(error: Throwable) = error is ConnectException || error is UnknownHostException ||
+        error is NoRouteToHostException || error is UnresolvedAddressException || error is SSLHandshakeException
 
     private fun TrackingSession.validated(): TrackingSession = also {
         require(service == site.id && username.isNotBlank() && accessToken.isNotBlank() &&
