@@ -77,6 +77,17 @@ class BookNameFinderTest {
     }
 
     @Test
+    fun `names that were found before get a proposal when the glossary is opened`() = runTest {
+        stored["book" to false] = mapOf("シード" to "", "アイリス" to "", "さくら" to "", "ベル" to "贝尔")
+        assertEquals(true, finder.canPropose("book", "zh"))
+        finder.propose("book", "zh")
+        coVerify(exactly = 1) { engine.guessNames(listOf("シード", "アイリス"), "zh") }
+        assertEquals(mapOf("シード" to "希德", "アイリス" to "", "さくら" to "", "ベル" to "贝尔"), stored["book" to false])
+        // Without a usable answer a name is not asked for again.
+        assertEquals(false, finder.canPropose("book", "zh"))
+    }
+
+    @Test
     fun `nothing is done without the model, and a short chapter only has to be read completely`() = runTest {
         history.record(1, listOf("シード!", "シード"))
         every { engine.canFindNames() } returns false

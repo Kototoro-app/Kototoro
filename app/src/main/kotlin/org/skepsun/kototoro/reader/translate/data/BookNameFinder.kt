@@ -47,6 +47,7 @@ class BookNameFinder internal constructor(
 
     private val lock = Mutex()
     private val checkedChapters = HashSet<Long>()
+    private val askedNames = HashSet<Pair<String, String>>()
     private val changed = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     /** Keys of the books in which new names were found. */
@@ -103,6 +104,28 @@ class BookNameFinder internal constructor(
         runCatchingCancellable { engine.guessNames(names, targetLang) }
             .onFailure { it.printStackTraceDebug() }
             .getOrDefault(emptyMap())
+
+    /** Whether names wait that a model could still propose a translation for. */
+    fun canPropose(bookKey: String, targetLang: String): Boolean =
+        engine.canFindNames() && namesToPropose(bookKey, targetLang).isNotEmpty()
+
+    /** Proposes translations for waiting names that have none, such as after the model or the language was changed. */
+    suspend fun propose(bookKey: String, targetLang: String): Unit = lock.withLock {
+        val names = namesToPropose(bookKey, targetLang)
+        if (names.isEmpty() || !engine.canFindNames()) return
+        val guesses = guess(names, targetLang)
+        // Names without a usable answer are not asked for again each time.
+        names.mapTo(askedNames) { it to targetLang }
+        val waiting = store.names(bookKey, isIgnored = false)
+        val added = guesses.filterKeys { waiting[it]?.isEmpty() == true }
+        if (added.isEmpty()) return
+        store.setNames(bookKey, isIgnored = false, waiting + added)
+        changed.tryEmit(bookKey)
+    }
+
+    private fun namesToPropose(bookKey: String, targetLang: String): List<String> =
+        store.names(bookKey, isIgnored = false).filterValues(String::isEmpty).keys
+            .filter { GlossarySuggestions.canGuess(it, targetLang) && (it to targetLang) !in askedNames }
 
     /** Names that wait for the reader, some with a proposed translation. */
     fun waitingNames(bookKey: String): List<GlossaryName> = store.names(bookKey, isIgnored = false).toSortedMap()
