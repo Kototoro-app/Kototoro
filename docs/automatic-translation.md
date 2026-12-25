@@ -51,12 +51,12 @@ Basic OCR uses ML Kit on the device and does not require a manually managed OCR 
 
 ### Advanced Offline OCR
 
-Choose `Advanced` under **OCR mode** when the basic recognizer is not sufficient for your pages. Kototoro asks to download an advanced OCR pack before enabling this mode. The mode becomes available only after all five required detection and language-recognition models have downloaded and passed verification.
+Choose `Advanced` under **OCR mode** when the basic recognizer is not sufficient for your pages. Kototoro asks to download an advanced OCR pack before enabling this mode. The mode becomes available only after all required detection and language-recognition models have downloaded and passed verification.
 
 After the pack is ready, use the settings button on the OCR row to open **Local Model Management**. This screen lets you:
 
-- Choose the text detection and recognition models used by advanced OCR
-- Download or remove supported detector and recognizer models
+- Choose the text recognition and detection models for each language: Japanese, Korean, Chinese, English, other Latin-script languages, Thai, and everything else. `Default` names the model Kototoro picks
+- Download or remove supported detector and recognizer models. Models have a **Hugging Face** and a **ModelScope** button (MangaOCR is only on Hugging Face); the files are identical, so pick whichever is faster for you. If the chosen source fails, the other one is tried automatically, and later downloads start with the source you used last
 - Inspect model version and download status
 - Manage image super-resolution models shown on the same screen
 

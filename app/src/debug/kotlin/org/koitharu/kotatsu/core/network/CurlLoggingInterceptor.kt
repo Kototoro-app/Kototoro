@@ -64,7 +64,8 @@ class CurlLoggingInterceptor(
 		// Only log detailed response for specific URLs (login, auth, etc.) to avoid too much noise
 		if (url.contains("sign-in") || url.contains("login") || url.contains("auth") || !response.isSuccessful) {
 			try {
-				val responseBody = response.peekBody(Long.MAX_VALUE)
+				// Matching downloads can be gigabytes, for example ModelScope files with an auth_key in the URL.
+				val responseBody = response.peekBody(MAX_LOGGED_BYTES)
 				val bodyString = responseBody.string()
 				log("---Response (${response.code}) for: $url")
 				log("Response body: ${bodyString.take(500)}")
@@ -80,5 +81,9 @@ class CurlLoggingInterceptor(
 
 	private fun log(msg: String) {
 		Log.d("CURL", msg)
+	}
+
+	private companion object {
+		const val MAX_LOGGED_BYTES = 2048L
 	}
 }

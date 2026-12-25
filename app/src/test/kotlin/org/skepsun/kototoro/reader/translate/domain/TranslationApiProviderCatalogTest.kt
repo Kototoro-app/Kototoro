@@ -161,7 +161,7 @@ class TranslationApiProviderCatalogTest {
 		assertEquals(7, requiredIds.size)
 		assertTrue("manga_default_det_20241225_onnx" in requiredIds)
 		assertTrue(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID in requiredIds)
-		listOf("ko", "th", "en", "ja").forEach { language ->
+		listOf("ko", "th", "en", "ja", "zh", "fr", null).forEach { language ->
 			assertTrue(resolveAutomaticReaderRecognizerModelId(language) in requiredIds)
 		}
 		requiredIds.forEach { modelId ->
