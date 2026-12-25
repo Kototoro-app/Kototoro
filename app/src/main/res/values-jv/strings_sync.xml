@@ -17,7 +17,6 @@
     <string name="google_drive_stage_download">Ngundhuh</string>
     <string name="google_drive_stage_merge">Nggabung</string>
     <string name="google_drive_stage_upload">Ngunggah</string>
-    <string name="google_drive_desktop_scope">Nyinkronake perpustakaan, kategori, progres maca, statistik, lan cathetan nganyari. Setelan lan ekstensi disimpen ing awan nanging durung ditrapake ing desktop. Sinkronisasi otomatis mlaku nalika Kototoro dibukak.</string>
     <string name="google_drive_authorization_pending">Ngenteni otorisasi Google ing browser...</string>
     <string name="google_drive_client_configuration_failed">Google nolak konfigurasi klien OAuth. Priksa jinis klien Desktop, proyek Google Cloud, lan setelan idin.</string>
     <string name="google_drive_client_secret_required">Build iki kekurangan rahasia klien OAuth desktop Google. Konfigurasi lan build maneh; mlebu maneh ora bakal ndandani iki.</string>

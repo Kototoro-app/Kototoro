@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Đang tải xuống</string>
     <string name="google_drive_stage_merge">Đang gộp</string>
     <string name="google_drive_stage_upload">Đang tải</string>
-    <string name="google_drive_desktop_scope">Đồng bộ thư viện, danh mục, tiến độ đọc, thống kê và lịch sử cập nhật của bạn. Cài đặt và tiện ích mở rộng được lưu trữ trên đám mây nhưng chưa được áp dụng trên máy tính. Đồng bộ tự động chạy khi Kototoro đang mở.</string>
     <string name="google_drive_authorization_pending">Đang chờ ủy quyền Google trong trình duyệt...</string>
     <string name="google_drive_client_configuration_failed">Google đã từ chối cấu hình máy khách OAuth. Kiểm tra loại ứng dụng khách cho Máy tính, dự án Google Cloud và cài đặt màn hình đồng thuận.</string>
     <string name="google_drive_client_secret_required">Bản dựng thiếu client secret OAuth máy tính của Google. Cấu hình và build lại; đăng nhập lại không giúp ích.</string>

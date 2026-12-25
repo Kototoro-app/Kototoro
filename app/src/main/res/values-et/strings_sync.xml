@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Allalaadimine</string>
     <string name="google_drive_stage_merge">Ühendamine</string>
     <string name="google_drive_stage_upload">Laadib</string>
-    <string name="google_drive_desktop_scope">Sünkroonib kogu, kategooriad, lugemisajalooga seonduva, statistika ja värskenduskirjed. Sätted ja laiendid säilitatakse pilves, kuid neid töölaual veel ei rakendata. Automaatne sünkroonimine toimub Kototoro avatud olemise ajal.</string>
     <string name="google_drive_authorization_pending">Oodatakse veebilehitsejas Google\'i autoriseerimist…</string>
     <string name="google_drive_client_configuration_failed">Google lükkas OAuthi kliendi konfigureeringu tagasi. Kontrolli töölauakliendi tüüpi, Google Cloudi projekti ja nõusolekusätteid.</string>
     <string name="google_drive_client_secret_required">Sellel järgul puudub Google\'i töölaua OAuthi kliendi saladus. Konfigureeri see ja koosta uuesti; uuesti sisselogimine seda ei paranda.</string>

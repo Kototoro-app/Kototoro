@@ -17,7 +17,6 @@
     <string name="google_drive_stage_download">Preuzimanje</string>
     <string name="google_drive_stage_merge">Spajanje</string>
     <string name="google_drive_stage_upload">Učitavanje</string>
-    <string name="google_drive_desktop_scope">Sinkronizira vašu biblioteku, kategorije, napredak čitanja, statistiku i zapise ažuriranja. Postavke i proširenja čuvaju se u oblaku, ali se još ne primjenjuju na stolnom računalu. Automatska sinkronizacija radi dok je Kototoro otvoren.</string>
     <string name="google_drive_authorization_pending">Čeka se Google autorizacija u vašem pregledniku…</string>
     <string name="google_drive_client_configuration_failed">Google je odbio OAuth konfiguraciju klijenta. Provjerite vrstu računalnog klijenta, Google Cloud projekt i postavke pristanka.</string>
     <string name="google_drive_client_secret_required">Ovoj verziji nedostaje tajna Google OAuth klijenta za stolna računala. Konfigurirajte je i ponovno izgradite; ponovna prijava neće ovo riješiti.</string>

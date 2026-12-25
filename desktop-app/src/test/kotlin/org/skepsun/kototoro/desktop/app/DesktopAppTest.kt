@@ -333,5 +333,10 @@ class DesktopAppTest {
         probe("window", directory.resolve("中文 normal window"))
     }
 
+    @Test
+    fun `a Google Drive snapshot fills an empty desktop with its repositories and extensions`() {
+        probe("drive-extensions", directory.resolve("中文 drive extensions"), 120)
+    }
+
     private fun probe(mode: String, root: Path, seconds: Long = 60) = DesktopProbes.run(mode, root, seconds)
 }

@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">다운로드 중</string>
     <string name="google_drive_stage_merge">병합 중</string>
     <string name="google_drive_stage_upload">업로드 중</string>
-    <string name="google_drive_desktop_scope">라이브러리, 카테고리, 읽기 진행 상황, 통계 및 업데이트 기록을 동기화합니다. 설정과 확장 프로그램은 클라우드에 보존되지만 데스크톱에는 아직 적용되지 않습니다. 자동 동기화는 Kototoro가 열려 있는 동안 실행됩니다.</string>
     <string name="google_drive_authorization_pending">브라우저에서 Google 인증을 기다리는 중…</string>
     <string name="google_drive_client_configuration_failed">Google이 OAuth 클라이언트 구성을 거부했습니다. 데스크톱 클라이언트 유형, Google Cloud 프로젝트 및 동의 설정을 확인하세요.</string>
     <string name="google_drive_client_secret_required">이빌드에는 Google 데스크톱 OAuth 클라이언트 시크릿이 없습니다. 구성 후 다시 빌드하세요. 다시 로그인해도 해결되지 않습니다.</string>

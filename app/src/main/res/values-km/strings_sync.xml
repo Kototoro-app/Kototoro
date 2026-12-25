@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">កំពុងទាញយក</string>
     <string name="google_drive_stage_merge">កំពុងបញ្ចូល</string>
     <string name="google_drive_stage_upload">កំពុងផ្ទុក</string>
-    <string name="google_drive_desktop_scope">ធ្វើសមកាលកម្មបណ្ណាល័យ ប្រភេទ វឌ្ឍនភាពនៃការអាន ស្ថិតិ និងកំណត់ត្រាធ្វើបច្ចុប្បន្នភាពរបស់អ្នក។ ការកំណត់ និងផ្នែកបន្ថែមត្រូវបានរក្សាទុកក្នុងពពក ប៉ុន្តែមិនទាន់អនុវត្តនៅលើកុំព្យូទ័រនៅឡើយទេ។ ការធ្វើសមកាលកម្មស្វ័យប្រវត្តិដំណើរការពេល Kototoro កំពុងបើក។</string>
     <string name="google_drive_authorization_pending">រង់ចាំការអនុញ្ញាត Google ក្នុងកម្មវិធីរុករក...</string>
     <string name="google_drive_client_configuration_failed">Google បានបដិសេធការកំណត់រចនាសម្ព័ន្ធអតិថិជន OAuth។ សូមពិនិត្យប្រភេទអតិថិជនកុំព្យូទ័រ គម្រោង Google Cloud និងការកំណត់ការយល់ព្រម។</string>
     <string name="google_drive_client_secret_required">កំណែនេះបាត់បង់លេខសម្ងាត់អតិថិជន OAuth កុំព្យូទ័ររបស់ Google។ សូមកំណត់រចនាសម្ព័ន្ធវា និងបង្កើតឡើងវិញ ការចូលម្ដងទៀតមិនអាចដោះស្រាយបញ្ហានេះទេ។</string>

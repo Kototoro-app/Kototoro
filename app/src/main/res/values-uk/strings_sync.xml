@@ -17,7 +17,6 @@
     <string name="google_drive_browser_rejected">Цей зворотний виклик авторизації було відхилено. Поверніться до Kototoro та спробуйте знову.</string>
     <string name="google_drive_stage_download">Завантаження</string>
     <string name="google_drive_stage_merge">Об\'єднання</string>
-    <string name="google_drive_desktop_scope">Синхронізує вашу бібліотеку, категорії, прогрес читання, статистику та історію оновлень. Налаштування та розширення зберігаються у хмарі, але поки не застосовуються на ПК. Автоматична синхронізація працює, поки відкрито Kototoro.</string>
     <string name="google_drive_authorization_pending">Очікування авторизації Google у браузері…</string>
     <string name="google_drive_client_configuration_failed">Google відхилив конфігурацію клієнта OAuth. Перевірте тип настільного клієнта, проєкт Google Cloud і налаштування згоди.</string>
     <string name="google_drive_client_secret_required">У цій збірці відсутній секрет настільного клієнта OAuth Google. Налаштуйте його та перезберіть; повторний вхід не допоможе.</string>

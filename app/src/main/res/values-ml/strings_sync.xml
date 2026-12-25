@@ -17,7 +17,6 @@
     <string name="google_drive_browser_rejected">ഈ അംഗീകാര കോൾബാക്ക് നിരസിക്കപ്പെട്ടു. Kototoro-ലേക്ക് മടങ്ങി വീണ്ടും കണക്റ്റ് ചെയ്യാൻ ശ്രമിക്കുക.</string>
     <string name="google_drive_stage_download">ഡൗൺലോഡ്</string>
     <string name="google_drive_stage_upload">അപ്‌ലോഡ്</string>
-    <string name="google_drive_desktop_scope">നിങ്ങളുടെ ലൈബ്രറി, വിഭാഗങ്ങൾ, വായനാ പുരോഗതി, സ്ഥിതിവിവരക്കണക്കുകൾ എന്നിവ സിങ്ക് ചെയ്യുന്നു. ക്രമീകരണങ്ങളും എക്സ്റ്റൻഷനുകളും ക്ലൗഡിലുണ്ടെങ്കിലും ഡെസ്‌ക്‌ടോപ്പിൽ ബാധകമല്ല. ആപ്പ് തുറന്നിരിക്കുമ്പോൾ യാന്ത്രിക സിങ്ക് പ്രവർത്തിക്കും.</string>
     <string name="google_drive_authorization_pending">ബ്രൗസറിൽ Google അനുമതിക്കായി കാത്തിരിക്കുന്നു...</string>
     <string name="google_drive_client_configuration_failed">Google OAuth ക്라이언트 കോൺഫിഗറേഷൻ നിരസിച്ചു. ഡെസ്ക്ടോപ്പ് ക്라이언트 തരം, Google Cloud പ്രൊജക്റ്റ്, സമ്മത ക്രമീകരണങ്ങൾ എന്നിവ പരിശോധിക്കുക.</string>
     <string name="google_drive_client_secret_required">ഈ ബിൽഡിൽ Google ഡെസ്‌ക്‌ടോപ്പ് OAuth ക്라이언트 സീക്രട്ട് ഇല്ല. ഇത് കോൺഫിഗർ ചെയ്ത് റീകോൺഫിഗർ ചെയ്യുക; വീണ്ടും സൈൻ ഇൻ ചെയ്താൽ ഇത് പരിഹരിക്കപ്പെടില്ല.</string>

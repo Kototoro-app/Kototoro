@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Скачивание</string>
     <string name="google_drive_stage_merge">Слияние</string>
     <string name="google_drive_stage_upload">Загрузка</string>
-    <string name="google_drive_desktop_scope">Синхронизирует вашу библиотеку, категории, прогресс чтения, статистику и историю обновлений. Настройки и расширения сохраняются в облаке, но на ПК пока не применяются. Автосинхронизация работает, пока открыт Kototoro.</string>
     <string name="google_drive_authorization_pending">Ожидание авторизации Google в браузере…</string>
     <string name="google_drive_client_configuration_failed">Google отклонил конфигурацию OAuth-клиента. Проверьте тип настольного клиента, проект Google Cloud и настройки согласия.</string>
     <string name="google_drive_client_secret_required">В этой сборке отсутствует секрет настольного OAuth-клиента Google. Настройте его и пересоберите приложение; повторный вход не поможет.</string>
