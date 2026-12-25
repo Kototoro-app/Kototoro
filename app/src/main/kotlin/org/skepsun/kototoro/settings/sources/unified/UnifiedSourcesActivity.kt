@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.settings.sources.groups.SourceGroupsDialog
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
@@ -59,8 +60,30 @@ class UnifiedSourcesActivity : BaseComposeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initialKind = intent.resolveInitialRepositoryKind()
-        val initialUrl = intent.resolveInitialRepositoryUrl()
+        val addRepoResolution = intent.resolveAddRepoDeepLink()
+        val initialKind: UnifiedSourceKind?
+        val initialUrl: String?
+        when (addRepoResolution) {
+            is UnifiedAddRepoDeepLinkResolution.Accepted -> {
+                initialKind = addRepoResolution.kind
+                initialUrl = addRepoResolution.url
+            }
+            is UnifiedAddRepoDeepLinkResolution.Rejected -> {
+                initialKind = null
+                initialUrl = null
+                if (savedInstanceState == null) {
+                    Toast.makeText(
+                        this,
+                        R.string.pure_unsupported_repository_deep_link,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+            UnifiedAddRepoDeepLinkResolution.None -> {
+                initialKind = null
+                initialUrl = null
+            }
+        }
         val deepLink = resolveDeepLink(intent, savedInstanceState)
         activeDeepLink = deepLink
         // T5.2: apply the deep link (parsed from the intent Uri and/or extras; restored from
@@ -307,24 +330,22 @@ class UnifiedSourcesActivity : BaseComposeActivity() {
             }
         }
 
-        private fun Intent.resolveInitialRepositoryKind(): UnifiedSourceKind? {
+        private fun Intent.resolveAddRepoDeepLink(): UnifiedAddRepoDeepLinkResolution {
             val extraKind = getStringExtra(EXTRA_INITIAL_REPOSITORY_KIND)
                 ?.let { runCatching { enumValueOf<UnifiedSourceKind>(it) }.getOrNull() }
-            if (extraKind != null) {
-                return extraKind
+            val extraUrl = getStringExtra(EXTRA_INITIAL_REPOSITORY_URL)
+            val deepLinkUri = data?.takeIf { uri ->
+                action == Intent.ACTION_VIEW && (
+                    uri.host == HOST_ADD_REPO ||
+                        UnifiedAddRepoDeepLinkParser.isSchemeRejected(uri.scheme, EditionProfile.isPure)
+                    )
             }
-            if (action != Intent.ACTION_VIEW || data?.host != HOST_ADD_REPO) {
-                return null
-            }
-            val parsed = UnifiedAddRepoDeepLinkParser.fromUri(data)
-            return parsed.kind ?: UnifiedAddRepoDeepLinkParser.kindFromScheme(data?.scheme)
-        }
-
-        private fun Intent.resolveInitialRepositoryUrl(): String? {
-            return getStringExtra(EXTRA_INITIAL_REPOSITORY_URL)
-                ?: data
-                    ?.takeIf { action == Intent.ACTION_VIEW && it.host == HOST_ADD_REPO }
-                    ?.let { UnifiedAddRepoDeepLinkParser.fromUri(it).url }
+            return UnifiedAddRepoDeepLinkParser.resolve(
+                uri = deepLinkUri,
+                extraKind = extraKind,
+                extraUrl = extraUrl,
+                isPure = EditionProfile.isPure,
+            )
         }
     }
 }

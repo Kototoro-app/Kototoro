@@ -26,6 +26,7 @@ import org.skepsun.kototoro.aniyomi.AniyomiExtensionManager
 import org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.db.TABLE_JSON_SOURCES
 import org.skepsun.kototoro.core.db.TABLE_SOURCES
 import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
@@ -39,8 +40,10 @@ import org.skepsun.kototoro.core.jsonsource.JsonSourceImportMetadata
 import org.skepsun.kototoro.core.jsonsource.JsonSourceListSource
 import org.skepsun.kototoro.core.jsonsource.JsonSourceManager
 import org.skepsun.kototoro.core.lnreader.LNReaderPluginMetadata
-import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.ContentSourceAvailability
+import org.skepsun.kototoro.core.model.ContentTypeFamily
+import org.skepsun.kototoro.core.model.contentFamily
+import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.model.isBroken
@@ -141,6 +144,25 @@ class UnifiedSourceCatalogRepository @Inject constructor(
     }
 
     fun observeRepositories(): Flow<List<UnifiedSourceRepositoryItem>> {
+        val customNames = settings.observeAsFlow(AppSettings.KEY_REPOSITORY_CUSTOM_NAMES) {
+            repositoryCustomNames
+        }
+        if (EditionProfile.isPure) {
+            return combine(
+                extensionRepoRepository.observeByType(ExternalExtensionType.JAR),
+                extensionRepoRepository.observeByType(ExternalExtensionType.MIHON),
+                customNames,
+            ) { jar, mihon, names ->
+                (jar + mihon)
+                    .map { it.toUnifiedRepositoryItem(isPreset = false) }
+                    .distinctBy { it.id }
+                    .map { item -> names[item.id]?.let { item.copy(name = it) } ?: item }
+                    .withPresetRepositories()
+            }.catch { e ->
+                Log.e("UnifiedSourceCatalog", "Error in observeRepositories flow", e)
+                emit(emptyList())
+            }
+        }
         val externalRepos = combine(
             combine(
                 extensionRepoRepository.observeByType(ExternalExtensionType.JAR),
@@ -163,9 +185,6 @@ class UnifiedSourceCatalogRepository @Inject constructor(
         }
         val tvBoxRepos = settings.observeAsFlow(AppSettings.KEY_TVBOX_REPOS) {
             tvBoxRepoUrls
-        }
-        val customNames = settings.observeAsFlow(AppSettings.KEY_REPOSITORY_CUSTOM_NAMES) {
-            repositoryCustomNames
         }
         return combine(
             combine(externalRepos, customNames, ::Pair),
@@ -246,121 +265,152 @@ class UnifiedSourceCatalogRepository @Inject constructor(
     }
 
     fun observePackages(): Flow<List<UnifiedSourcePackageItem>> {
-        val apkPackages = combine(
-            mihonExtensionManager.installedExtensions,
-            aniyomiExtensionManager.installedExtensions,
-            ireaderExtensionManager.installedExtensions,
-            tsundokuExtensionManager.installedExtensions,
-        ) { mihon, aniyomi, ireader, tsundoku ->
-            buildList {
-                mihon.forEach { extension ->
-                    add(
-                        UnifiedSourcePackageItem(
-                            id = packageId(UnifiedSourceKind.MIHON, extension.pkgName),
-                            kind = UnifiedSourceKind.MIHON,
-                            name = extension.appName.removePrefix("Tachiyomi: "),
-                            packageName = extension.pkgName,
-                            repositoryId = null,
-                            repositoryName = null,
-                            versionName = extension.versionName,
-                            versionCode = extension.versionCode,
-                            libVersion = extension.libVersion,
-                            language = extension.lang.normalizeExtensionLanguageCode(),
-                            isInstalled = true,
-                            isNsfw = extension.isNsfw,
-                            sourceCount = extension.sources.size,
-                            sourceNames = extension.sources.map { it.name },
-                            sourceWebsites = sourceWebsites(extension.sources.mapNotNull { source ->
-                                declaredSourceWebsite(source.name) { (source as? HttpSource)?.baseUrl }
-                            }),
-                            installLocation = if (extension.isManagedLocal) {
-                                UnifiedSourcePackageInstallLocation.LOCAL_APK
-                            } else {
-                                UnifiedSourcePackageInstallLocation.SYSTEM
-                            },
-                        ),
+        val apkPackages = if (EditionProfile.isPure) {
+            mihonExtensionManager.installedExtensions.map { mihon ->
+                mihon.map { extension ->
+                    UnifiedSourcePackageItem(
+                        id = packageId(UnifiedSourceKind.MIHON, extension.pkgName),
+                        kind = UnifiedSourceKind.MIHON,
+                        name = extension.appName.removePrefix("Tachiyomi: "),
+                        packageName = extension.pkgName,
+                        repositoryId = null,
+                        repositoryName = null,
+                        versionName = extension.versionName,
+                        versionCode = extension.versionCode,
+                        libVersion = extension.libVersion,
+                        language = extension.lang.normalizeExtensionLanguageCode(),
+                        isInstalled = true,
+                        isNsfw = extension.isNsfw,
+                        sourceCount = extension.sources.size,
+                        sourceNames = extension.sources.map { it.name },
+                        sourceWebsites = sourceWebsites(extension.sources.mapNotNull { source ->
+                            declaredSourceWebsite(source.name) { (source as? HttpSource)?.baseUrl }
+                        }),
+                        installLocation = if (extension.isManagedLocal) {
+                            UnifiedSourcePackageInstallLocation.LOCAL_APK
+                        } else {
+                            UnifiedSourcePackageInstallLocation.SYSTEM
+                        },
                     )
                 }
-                aniyomi.forEach { extension ->
-                    add(
-                        UnifiedSourcePackageItem(
-                            id = packageId(UnifiedSourceKind.ANIYOMI, extension.pkgName),
-                            kind = UnifiedSourceKind.ANIYOMI,
-                            name = extension.appName.removePrefix("Aniyomi: "),
-                            packageName = extension.pkgName,
-                            repositoryId = null,
-                            repositoryName = null,
-                            versionName = extension.versionName,
-                            versionCode = extension.versionCode,
-                            libVersion = extension.libVersion,
-                            language = extension.lang.normalizeExtensionLanguageCode(),
-                            isInstalled = true,
-                            isNsfw = extension.isNsfw,
-                            sourceCount = extension.sources.size,
-                            sourceNames = extension.sources.map { it.name },
-                            sourceWebsites = sourceWebsites(extension.sources.mapNotNull { source ->
-                                declaredSourceWebsite(source.name) { (source as? AnimeHttpSource)?.baseUrl }
-                            }),
-                            installLocation = if (extension.isManagedLocal) {
-                                UnifiedSourcePackageInstallLocation.LOCAL_APK
-                            } else {
-                                UnifiedSourcePackageInstallLocation.SYSTEM
-                            },
-                        ),
-                    )
-                }
-                ireader.forEach { extension ->
-                    add(
-                        UnifiedSourcePackageItem(
-                            id = packageId(UnifiedSourceKind.IREADER, extension.pkgName),
-                            kind = UnifiedSourceKind.IREADER,
-                            name = extension.appName,
-                            packageName = extension.pkgName,
-                            repositoryId = null,
-                            repositoryName = null,
-                            versionName = extension.versionName,
-                            versionCode = extension.versionCode,
-                            libVersion = extension.libVersion,
-                            language = extension.sources.map { it.lang }.selectExtensionLanguageCode(),
-                            isInstalled = true,
-                            isNsfw = extension.isNsfw,
-                            sourceCount = extension.sources.size,
-                            sourceNames = extension.sources.map { it.name },
-                            installLocation = if (extension.isManagedLocal) {
-                                UnifiedSourcePackageInstallLocation.LOCAL_APK
-                            } else {
-                                UnifiedSourcePackageInstallLocation.SYSTEM
-                            },
-                        ),
-                    )
-                }
-                tsundoku.forEach { extension ->
-                    add(
-                        UnifiedSourcePackageItem(
-                            id = packageId(UnifiedSourceKind.TSUNDOKU, extension.pkgName),
-                            kind = UnifiedSourceKind.TSUNDOKU,
-                            name = extension.appName,
-                            packageName = extension.pkgName,
-                            repositoryId = null,
-                            repositoryName = null,
-                            versionName = extension.versionName,
-                            versionCode = extension.versionCode,
-                            libVersion = extension.libVersion,
-                            language = extension.lang.normalizeExtensionLanguageCode(),
-                            isInstalled = true,
-                            isNsfw = extension.isNsfw,
-                            sourceCount = extension.sources.size,
-                            sourceNames = extension.sources.map { it.name },
-                            sourceWebsites = sourceWebsites(extension.sources.mapNotNull { source ->
-                                declaredSourceWebsite(source.name) { (source as? HttpSource)?.baseUrl }
-                            }),
-                            installLocation = if (extension.isManagedLocal) {
-                                UnifiedSourcePackageInstallLocation.LOCAL_APK
-                            } else {
-                                UnifiedSourcePackageInstallLocation.SYSTEM
-                            },
-                        ),
-                    )
+            }
+        } else {
+            combine(
+                mihonExtensionManager.installedExtensions,
+                aniyomiExtensionManager.installedExtensions,
+                ireaderExtensionManager.installedExtensions,
+                tsundokuExtensionManager.installedExtensions,
+            ) { mihon, aniyomi, ireader, tsundoku ->
+                buildList {
+                    mihon.forEach { extension ->
+                        add(
+                            UnifiedSourcePackageItem(
+                                id = packageId(UnifiedSourceKind.MIHON, extension.pkgName),
+                                kind = UnifiedSourceKind.MIHON,
+                                name = extension.appName.removePrefix("Tachiyomi: "),
+                                packageName = extension.pkgName,
+                                repositoryId = null,
+                                repositoryName = null,
+                                versionName = extension.versionName,
+                                versionCode = extension.versionCode,
+                                libVersion = extension.libVersion,
+                                language = extension.lang.normalizeExtensionLanguageCode(),
+                                isInstalled = true,
+                                isNsfw = extension.isNsfw,
+                                sourceCount = extension.sources.size,
+                                sourceNames = extension.sources.map { it.name },
+                                sourceWebsites = sourceWebsites(extension.sources.mapNotNull { source ->
+                                    declaredSourceWebsite(source.name) { (source as? HttpSource)?.baseUrl }
+                                }),
+                                installLocation = if (extension.isManagedLocal) {
+                                    UnifiedSourcePackageInstallLocation.LOCAL_APK
+                                } else {
+                                    UnifiedSourcePackageInstallLocation.SYSTEM
+                                },
+                            ),
+                        )
+                    }
+                    aniyomi.forEach { extension ->
+                        add(
+                            UnifiedSourcePackageItem(
+                                id = packageId(UnifiedSourceKind.ANIYOMI, extension.pkgName),
+                                kind = UnifiedSourceKind.ANIYOMI,
+                                name = extension.appName.removePrefix("Aniyomi: "),
+                                packageName = extension.pkgName,
+                                repositoryId = null,
+                                repositoryName = null,
+                                versionName = extension.versionName,
+                                versionCode = extension.versionCode,
+                                libVersion = extension.libVersion,
+                                language = extension.lang.normalizeExtensionLanguageCode(),
+                                isInstalled = true,
+                                isNsfw = extension.isNsfw,
+                                sourceCount = extension.sources.size,
+                                sourceNames = extension.sources.map { it.name },
+                                sourceWebsites = sourceWebsites(extension.sources.mapNotNull { source ->
+                                    declaredSourceWebsite(source.name) { (source as? AnimeHttpSource)?.baseUrl }
+                                }),
+                                installLocation = if (extension.isManagedLocal) {
+                                    UnifiedSourcePackageInstallLocation.LOCAL_APK
+                                } else {
+                                    UnifiedSourcePackageInstallLocation.SYSTEM
+                                },
+                            ),
+                        )
+                    }
+                    ireader.forEach { extension ->
+                        add(
+                            UnifiedSourcePackageItem(
+                                id = packageId(UnifiedSourceKind.IREADER, extension.pkgName),
+                                kind = UnifiedSourceKind.IREADER,
+                                name = extension.appName,
+                                packageName = extension.pkgName,
+                                repositoryId = null,
+                                repositoryName = null,
+                                versionName = extension.versionName,
+                                versionCode = extension.versionCode,
+                                libVersion = extension.libVersion,
+                                language = extension.sources.map { it.lang }.selectExtensionLanguageCode(),
+                                isInstalled = true,
+                                isNsfw = extension.isNsfw,
+                                sourceCount = extension.sources.size,
+                                sourceNames = extension.sources.map { it.name },
+                                installLocation = if (extension.isManagedLocal) {
+                                    UnifiedSourcePackageInstallLocation.LOCAL_APK
+                                } else {
+                                    UnifiedSourcePackageInstallLocation.SYSTEM
+                                },
+                            ),
+                        )
+                    }
+                    tsundoku.forEach { extension ->
+                        add(
+                            UnifiedSourcePackageItem(
+                                id = packageId(UnifiedSourceKind.TSUNDOKU, extension.pkgName),
+                                kind = UnifiedSourceKind.TSUNDOKU,
+                                name = extension.appName,
+                                packageName = extension.pkgName,
+                                repositoryId = null,
+                                repositoryName = null,
+                                versionName = extension.versionName,
+                                versionCode = extension.versionCode,
+                                libVersion = extension.libVersion,
+                                language = extension.lang.normalizeExtensionLanguageCode(),
+                                isInstalled = true,
+                                isNsfw = extension.isNsfw,
+                                sourceCount = extension.sources.size,
+                                sourceNames = extension.sources.map { it.name },
+                                sourceWebsites = sourceWebsites(extension.sources.mapNotNull { source ->
+                                    declaredSourceWebsite(source.name) { (source as? HttpSource)?.baseUrl }
+                                }),
+                                installLocation = if (extension.isManagedLocal) {
+                                    UnifiedSourcePackageInstallLocation.LOCAL_APK
+                                } else {
+                                    UnifiedSourcePackageInstallLocation.SYSTEM
+                                },
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -371,9 +421,30 @@ class UnifiedSourceCatalogRepository @Inject constructor(
             GlobalExtensionManager.shadowedSources,
         ) { mangaSources, contentSources, shadowedSources ->
             val versionPrefs = appContext.getSharedPreferences("jar_plugin_versions", Context.MODE_PRIVATE)
-            val activeNamesByJar = (mangaSources.map { it.jarName to it.name } + contentSources.map { it.jarName to it.name })
+            val filteredMangaSources = if (EditionProfile.isPure) {
+                mangaSources.filter { KotatsuParserSource(it).getContentType().contentFamily() == ContentTypeFamily.MANGA }
+            } else {
+                mangaSources
+            }
+            val filteredContentSources = if (EditionProfile.isPure) {
+                contentSources.filter { it.getContentType().contentFamily() == ContentTypeFamily.MANGA }
+            } else {
+                contentSources
+            }
+            val allowedActiveNames = if (EditionProfile.isPure) {
+                (filteredMangaSources.map { it.name } + filteredContentSources.map { it.name }).toHashSet()
+            } else {
+                null
+            }
+            val activeNamesByJar = (filteredMangaSources.map { it.jarName to it.name } + filteredContentSources.map { it.jarName to it.name })
                 .groupBy(keySelector = { it.first }, valueTransform = { it.second })
-            val shadowedNamesByJar = shadowedSources.mapValues { (_, bySource) -> bySource.keys.toList() }
+            val shadowedNamesByJar = shadowedSources.mapValues { (_, bySource) ->
+                if (allowedActiveNames != null) {
+                    bySource.keys.filter { it in allowedActiveNames }
+                } else {
+                    bySource.keys.toList()
+                }
+            }.filterValues { it.isNotEmpty() }
             (activeNamesByJar.keys + shadowedNamesByJar.keys)
                 .map { jarName ->
                     val packageName = jarName.removeSuffix(".jar")
@@ -398,6 +469,15 @@ class UnifiedSourceCatalogRepository @Inject constructor(
                         shadowedSourceCount = hiddenNames.distinct().size,
                     )
                 }
+        }
+
+        if (EditionProfile.isPure) {
+            return combine(apkPackages, jarPackages) { apk, jar ->
+                (apk + jar).sortedWith(compareBy({ it.kind.ordinal }, { it.name.lowercase() }))
+            }.flowOn(Dispatchers.Default).distinctUntilChanged().catch { e ->
+                Log.e("UnifiedSourceCatalog", "Error in observePackages flow", e)
+                emit(emptyList())
+            }
         }
 
         val cloudstreamPackages = combine(
@@ -530,17 +610,21 @@ class UnifiedSourceCatalogRepository @Inject constructor(
     }
 
     private fun observeRuntimeSourceChanges(): Flow<Unit> {
+        val jarChanges = combine(
+            GlobalExtensionManager.mangaSources,
+            GlobalExtensionManager.contentSources,
+            GlobalExtensionManager.shadowedSources,
+        ) { _, _, _ -> Unit }
+        if (EditionProfile.isPure) {
+            return combine(mihonExtensionManager.changes, jarChanges) { _, _ -> Unit }
+                .onStart { emit(Unit) }
+        }
         val apkChanges = combine(
             mihonExtensionManager.changes,
             aniyomiExtensionManager.changes,
             ireaderExtensionManager.changes,
             tsundokuExtensionManager.changes,
         ) { _, _, _, _ -> Unit }
-        val jarChanges = combine(
-            GlobalExtensionManager.mangaSources,
-            GlobalExtensionManager.contentSources,
-            GlobalExtensionManager.shadowedSources,
-        ) { _, _, _ -> Unit }
         val cloudstreamChanges = cloudstreamRuntimeManager.sources.map { Unit }
         return combine(apkChanges, jarChanges, cloudstreamChanges) { _, _, _ -> Unit }
             .onStart { emit(Unit) }
@@ -550,9 +634,9 @@ class UnifiedSourceCatalogRepository @Inject constructor(
         val startedAt = android.os.SystemClock.elapsedRealtime()
         val availableSources = contentSourcesRepository.getAllAvailableSourcesForListing()
         val sourceEntities = database.getSourcesDao().findAll().associateBy { it.source }
-        val jsonSummaries = database.getJsonSourceDao().observeAllSummaries().first()
+        val jsonSummaries = if (EditionProfile.isPure) emptyList() else database.getJsonSourceDao().observeAllSummaries().first()
         val jsonById = jsonSummaries.associateBy { it.id }
-        val jsonEntities = database.getJsonSourceDao().observeAll().first()
+        val jsonEntities = if (EditionProfile.isPure) emptyList() else database.getJsonSourceDao().observeAll().first()
         val jsonEntityById = jsonEntities.associateBy { it.id }
         val sourceMap = LinkedHashMap<String, ContentSource>()
         availableSources.forEach { sourceMap[it.name] = it }
@@ -571,13 +655,23 @@ class UnifiedSourceCatalogRepository @Inject constructor(
                     Log.e("UnifiedSourceCatalog", "Failed to build UnifiedSourceItem for ${source.name}", e)
                 }.getOrNull()
             }
+            .let { built ->
+                if (EditionProfile.isPure) {
+                    built.filter { item ->
+                        UnifiedAddRepoDeepLinkParser.isKindAllowed(item.kind, isPure = true) &&
+                            item.contentType.contentFamily() == ContentTypeFamily.MANGA
+                    }
+                } else {
+                    built
+                }
+            }
             .sortedWith(compareBy({ it.kind.ordinal }, { it.title.lowercase() }))
         if (BuildConfig.DEBUG) {
             Log.d(
                 "UnifiedSourceCatalog",
                 "buildSourceItems available=${availableSources.size} installedApk=${installedApkSources.size} " +
                     "mihonWrapped=${mihonExtensionManager.getMihonMangaSources().size} " +
-                    "tsundokuWrapped=${tsundokuExtensionManager.getTsundokuNovelSources().size} " +
+                    "tsundokuWrapped=${if (EditionProfile.isPure) 0 else tsundokuExtensionManager.getTsundokuNovelSources().size} " +
                     "mihonInstalled=${mihonExtensionManager.installedExtensions.value.size} " +
                     "mihonItems=${items.count { it.kind == UnifiedSourceKind.MIHON }} total=${items.size} " +
                     "ms=${android.os.SystemClock.elapsedRealtime() - startedAt}",
@@ -587,6 +681,9 @@ class UnifiedSourceCatalogRepository @Inject constructor(
     }
 
     private fun getInstalledApkSources(): List<ContentSource> {
+        if (EditionProfile.isPure) {
+            return mihonExtensionManager.getMihonMangaSources()
+        }
         return buildList {
             mihonExtensionManager.getMihonMangaSources().forEach { source ->
                 add(source)
@@ -822,7 +919,10 @@ class UnifiedSourceCatalogRepository @Inject constructor(
         }.distinctBy { it.id }
         val configuredIds = configuredWithPresetFlag.mapTo(mutableSetOf()) { it.id }
         val missingPresets = UnifiedRecommendedRepositories.all
-            .filter { preset -> repositoryId(preset.kind, preset.url) !in configuredIds }
+            .filter { preset ->
+                UnifiedAddRepoDeepLinkParser.isKindAllowed(preset.kind) &&
+                    repositoryId(preset.kind, preset.url) !in configuredIds
+            }
             .map { preset ->
                 UnifiedSourceRepositoryItem(
                     id = repositoryId(preset.kind, preset.url),
