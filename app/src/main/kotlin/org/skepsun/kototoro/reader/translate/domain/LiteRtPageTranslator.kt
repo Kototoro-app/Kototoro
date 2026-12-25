@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -42,6 +43,25 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
             before += group
         }
         return result
+    }
+
+    /** The proper names that occur in [texts]. */
+    suspend fun findNames(texts: List<String>): List<String> =
+        PageTranslationPrompt.parseNames(ask(PageTranslationPrompt.buildNames(texts)), texts)
+
+    /** How the [names] of characters are written in the target language, without answers that cannot be right. */
+    suspend fun translateNames(names: List<String>, targetLang: String): Map<String, String> {
+        suspend fun ask(some: List<String>): Map<String, String> {
+            val answer = ask(PageTranslationPrompt.buildNameTranslations(some, targetLang))
+            return PageTranslationPrompt.parseNameTranslations(answer, some)
+                .filter { (name, guess) -> GlossarySuggestions.isPlausibleGuess(name, guess, targetLang) }
+        }
+        return names.chunked(MAX_NAMES).fold(emptyMap()) { result, some ->
+            val guesses = ask(some)
+            // A name that was answered wrongly among others often succeeds alone.
+            val missing = if (some.size > 1) some - guesses.keys else emptyList()
+            missing.fold(result + guesses) { all, name -> all + ask(listOf(name)) }
+        }
     }
 
     private suspend fun translateGroup(
@@ -95,6 +115,7 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
     companion object {
         private const val MAX_TOKENS = 4096
         private const val MAX_OUTPUT_TOKENS = 2048
+        private const val MAX_NAMES = 8
 
         fun open(model: File, useGpu: Boolean): LiteRtPageTranslator {
             val cacheDir = File(model.parentFile, "cache").apply { mkdirs() }

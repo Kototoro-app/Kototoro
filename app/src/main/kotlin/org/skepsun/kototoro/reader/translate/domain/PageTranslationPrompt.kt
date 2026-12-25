@@ -13,6 +13,9 @@ internal object PageTranslationPrompt {
     private const val MAX_CHARS = 1200
     private const val MAX_CONTEXT_LINES = 12
     private const val MAX_CONTEXT_CHARS = 400
+    private const val MAX_NAMES_CHARS = 2000
+    private const val MAX_NAME_LENGTH = 24
+    private val listMark = Regex("""^\s*(?:[-*•・]|\d{1,3}\s*[.．、:：)）])\s*""")
     private val numbered = Regex("""^\s*(\d{1,3})\s*[.．、:：)）]\s*(.*)$""")
     private val lineBreak = Regex("""\s*\n\s*""")
 
@@ -54,7 +57,7 @@ internal object PageTranslationPrompt {
             append(languageName(targetLang))
             append(". Keep the numbering, write exactly one line per item, and output only the translations without ")
             append("explanations.\n")
-            val terms = texts.flatMap { TranslationDictionaryPolicy.selectRelevant(it, glossary) }.distinct()
+            val terms = TranslationDictionaryPolicy.selectForPrompt(texts, glossary)
             if (terms.isNotEmpty()) {
                 append("\nUse these fixed translations for names and terms:\n")
                 terms.forEach { append("${it.original} = ${it.translation}\n") }
@@ -71,6 +74,50 @@ internal object PageTranslationPrompt {
             }
         }
     }
+
+    /** Asks for the names in [texts]; only as many lines are used as fit into the context of the model. */
+    fun buildNames(texts: List<String>): String = buildString {
+        append("Below is dialogue from one chapter of a comic, read by OCR. List the names of people, places, ")
+        append("organizations and special techniques that occur in it, one per line and spelled exactly as in the text. ")
+        append("Do not translate them. List only proper names, no ordinary words, and no explanations.\n")
+        var chars = 0
+        for (text in texts.map { it.trim().replace(lineBreak, " ") }.filter(String::isNotEmpty).distinct()) {
+            chars += text.length
+            if (chars > MAX_NAMES_CHARS) break
+            append('\n').append(text)
+        }
+    }
+
+    /** The names in an answer to [buildNames] that really occur in [texts]. */
+    fun parseNames(answer: String, texts: List<String>): List<String> {
+        val text = texts.joinToString("\n") { it.replace(lineBreak, "") }
+        return answer.lineSequence()
+            .map { it.replace(listMark, "").substringBefore('=').substringBefore('（').substringBefore('(').trim() }
+            .filter { it.length in 2..MAX_NAME_LENGTH && it in text }
+            .distinct()
+            .toList()
+    }
+
+    /** Asks how the [names] of characters are written in the target language. */
+    fun buildNameTranslations(names: List<String>, targetLang: String): String {
+        val language = languageName(targetLang)
+        val task = if (language == "English") {
+            "Give the usual English spelling of each name. Answer one per line as name=spelling, without explanations."
+        } else {
+            "Give the $language transliteration that a published translation would use for each. They are names of " +
+                "people: write how they sound, never what the word means. Answer one per line as name=translation, " +
+                "without explanations."
+        }
+        return "Below are names of characters in a comic. $task\n\n" + names.joinToString("\n")
+    }
+
+    /** The translations in an answer to [buildNameTranslations]. */
+    fun parseNameTranslations(answer: String, names: List<String>): Map<String, String> = answer.lineSequence()
+        .map { it.replace(listMark, "") }
+        .filter { '=' in it }
+        .map { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+        .filter { (name, translation) -> name in names && translation.isNotEmpty() }
+        .toMap()
 
     private fun contextLines(before: List<String>, separator: String): List<String> {
         var chars = 0

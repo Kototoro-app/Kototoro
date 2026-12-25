@@ -103,6 +103,33 @@ For a work that needs translation:
 
 Retranslate supports the current page, failed pages in the current chapter, and the full current chapter. The task panel lists current-chapter pages with ready, running, and failed states, lets you filter the list, retry failed pages, and inspect page logs and chapter timing summaries.
 
+### Book Glossary
+
+**Book glossary** in the translation options of the comic reader keeps the translation of names and terms the same
+throughout a work. Its entries only apply to that work:
+
+- **Get names automatically** (on by default) adds names with a reliable translation from the linked sites while a comic
+  is translated, once for each link. Only the id of the work is sent, and nothing is requested in incognito mode. Terms
+  you changed or removed stay as they are.
+  When the linked sites have no names that can be added, Gemma 4, if selected, looks through each chapter once after eight
+  pages were read, and suggests names that occur more than once and need a translation. For names in katakana
+  it proposes a transliteration into Chinese or a spelling in English, which can be wrong; tap it to change it, or tick it to
+  use it. Names are added only after you confirm them; cancelling the suggestions stops them from coming back. Until then the message returns in later chapters, and the
+  glossary entry in the translation options shows how many names are waiting.
+- **Built-in common terms** (on by default, only for translation into Chinese) fixes 60 common manga and manhwa terms that
+  Gemma 4 tends to get wrong. A term of the book glossary always comes first.
+- **Get character names** reads them from Bangumi, AniList, MyAnimeList, Shikimori, Kitsu or MangaBaka once the work is
+  linked there. Only Bangumi has Chinese names. For Chinese, names written in Chinese characters are converted and names
+  in kana are left for you to fill in.
+- **Find names in this chapter** lets Gemma 4, when it is selected, look for names in the pages translated so far. It
+  only finds them; it does not suggest a translation.
+- **Add term** takes an entry by hand. A word can also be added while editing the text of a bubble in the task panel.
+
+Names from a manual search are added only after you confirm them. Only terms that occur in the text being translated are
+given to the model, so a large glossary does not fill its context. For Chinese translations, a name in Chinese characters is also
+recognized when only its first or last two or more characters occur, such as the given name alone. Pages that are already translated have to be translated again. ML Kit and
+offline models that translate line by line, such as Hy-MT3, do not use the glossary.
+
 ### Novel Translation
 
 Novel translation is available when reading novel content. The processor reuses the same translation engine as manga translation but handles text differently:

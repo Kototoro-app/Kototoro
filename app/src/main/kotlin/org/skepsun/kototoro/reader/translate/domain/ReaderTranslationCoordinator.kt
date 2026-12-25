@@ -992,9 +992,7 @@ internal class ReaderTranslationCoordinator(
     }
 
     private fun StringBuilder.appendGlossary(glossary: List<DictPair>, texts: List<String>) {
-        val relevant = texts
-            .flatMap { text -> TranslationDictionaryPolicy.selectRelevant(text, glossary) }
-            .distinctBy { it.original.trim().lowercase() }
+        val relevant = TranslationDictionaryPolicy.selectForPrompt(texts, glossary)
         if (relevant.isEmpty()) return
         appendLine()
         appendLine("Terminology glossary. Keep these translations consistent when the term appears:")

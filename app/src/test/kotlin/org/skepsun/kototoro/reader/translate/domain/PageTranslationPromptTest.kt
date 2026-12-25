@@ -63,4 +63,27 @@ class PageTranslationPromptTest {
         assertTrue("b".repeat(300) in long && "aaa" !in long)
         assertTrue("context only" !in PageTranslationPrompt.build(listOf("x"), "en", "zh"))
     }
+
+    @Test
+    fun `only names that are in the text are taken from the answer`() {
+        val texts = listOf("山城恋の\n能力か", "ベル！")
+        val answer = "- 山城恋\n2. ベル = 贝尔\n若雲\n山城恋\nル"
+        assertEquals(listOf("山城恋", "ベル"), PageTranslationPrompt.parseNames(answer, texts))
+    }
+
+    @Test
+    fun `translations are taken for the names that were asked for`() {
+        val answer = "シード=希德\n2. ベル = 贝尔\n若雲=若云\nアイリス="
+        val names = listOf("シード", "ベル", "アイリス")
+        assertEquals(mapOf("シード" to "希德", "ベル" to "贝尔"), PageTranslationPrompt.parseNameTranslations(answer, names))
+        assertTrue("Simplified Chinese transliteration" in PageTranslationPrompt.buildNameTranslations(names, "zh"))
+        assertTrue("usual English spelling" in PageTranslationPrompt.buildNameTranslations(names, "en"))
+    }
+
+    @Test
+    fun `a long chapter is cut before it exceeds the context of the model`() {
+        val prompt = PageTranslationPrompt.buildNames(List(500) { "台詞その$it です。これは長い行です。" })
+        assertTrue(prompt.length < 3000)
+        assertTrue("台詞その0 " in prompt)
+    }
 }

@@ -25,4 +25,14 @@ class PageTextHistoryTest {
         assertEquals(emptyList<String>(), history.before(11L))
         assertEquals(emptyList<String>(), history.before(99L))
     }
+
+    @Test
+    fun `the text of a chapter is what was read of it so far`() {
+        val history = PageTextHistory()
+        history.record(1, listOf("a"))
+        history.record(3, listOf("b", "c"))
+        assertEquals(listOf("a", "b", "c"), history.textsOf(listOf(1, 2, 3)))
+        history.record(2, emptyList())
+        assertEquals(3, history.countOf(listOf(1, 2, 3, 4)))
+    }
 }

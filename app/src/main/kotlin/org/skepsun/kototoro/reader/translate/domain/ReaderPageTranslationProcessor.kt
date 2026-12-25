@@ -30,6 +30,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.PresetGlossary
+import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.model.getLocale
@@ -153,7 +155,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 texts = listOf(correction),
                 sourceLang = snapshot.sourceLang,
                 targetLang = snapshot.targetLang,
-                glossary = glossary,
+                glossary = withPresets(glossary, snapshot.sourceLang, snapshot.targetLang),
                 useCache = false,
             )[correction]?.takeIf(String::isNotBlank) ?: return@withPermit false
             val inputs = snapshot.inputs.toMutableList().apply { this[index] = bubble.copy(sourceText = correction) }
@@ -747,7 +749,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                         texts = texts.toList(),
                         sourceLang = sourceLang,
                         targetLang = targetLang,
-                        glossary = glossary,
+                        glossary = withPresets(glossary, sourceLang, targetLang),
                         forceRefresh = forceRefresh,
                         batchLimit = CHAPTER_TRANSLATION_BATCH_LIMIT,
                         charBudgetPerBatch = CHAPTER_TRANSLATION_CHAR_BUDGET,
@@ -957,7 +959,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 before = pageTextHistory.before(pageId),
                 sourceLang = sourceLang,
                 targetLang = targetLang,
-                glossary = glossary,
+                glossary = withPresets(glossary, sourceLang, targetLang),
             )
             translateDurationMs = SystemClock.elapsedRealtime() - translateStartMs
             val bitmap = renderBitmap()
@@ -1553,10 +1555,15 @@ class ReaderPageTranslationProcessor @Inject constructor(
         }
     }
 
+    /** The built-in terms only affect texts that are translated from now on, so they are not part of the page key. */
+    private fun withPresets(glossary: List<DictPair>, sourceLang: String, targetLang: String): List<DictPair> =
+        if (settings.isPresetGlossaryEnabled) PresetGlossary.extend(glossary, sourceLang, targetLang) else glossary
+
+    /** Includes the removed terms, which must not come back as a part of another name or as a built-in term. */
     private suspend fun loadEffectiveGlossary(bookKey: String?): List<DictPair> {
         val key = bookKey?.trim()?.takeIf(String::isNotEmpty) ?: return emptyList()
         return runCatchingCancellable {
-            translationDictionaryRepository.get(key).pairs.filterNot(DictPair::excluded)
+            translationDictionaryRepository.get(key).pairs
         }.onFailure {
             Log.w(LOG_TAG, "Could not load glossary for bookKey=$key", it)
         }.getOrDefault(emptyList())
@@ -4628,7 +4635,8 @@ internal fun buildReaderTranslationTextCacheKey(
     qualityFilterEnabled: Boolean,
     glossary: List<DictPair> = emptyList(),
 ): String {
-    val glossaryDigest = computeGlossaryDigest(glossary)
+    // Terms that do not occur in the text cannot change its translation.
+    val glossaryDigest = computeGlossaryDigest(TranslationDictionaryPolicy.selectRelevant(text, glossary))
     val raw = buildList {
         add(READER_TRANSLATION_PIPELINE_VERSION)
         add(text)

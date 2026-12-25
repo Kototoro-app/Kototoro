@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui.compose
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,11 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,12 +27,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvChipRing
@@ -40,6 +46,9 @@ import org.skepsun.kototoro.reader.translate.compose.RemoteTranslationConsentDia
 import org.skepsun.kototoro.reader.translate.domain.PendingRemoteTranslationConsent
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
 import org.skepsun.kototoro.reader.translate.domain.evaluateRemoteTranslationConsent
+import org.skepsun.kototoro.reader.translate.ui.BookGlossaryViewModel
+import org.skepsun.kototoro.reader.translate.ui.GlossaryTerm
+import org.skepsun.kototoro.reader.translate.ui.GlossaryTermDialog
 import org.skepsun.kototoro.reader.ui.ReaderViewModel
 import org.skepsun.kototoro.reader.ui.TranslationTaskBenchmarkFormatter
 
@@ -49,6 +58,7 @@ internal fun ComposeTranslationTaskPanelContent(
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
 ) {
+    val glossary: BookGlossaryViewModel = hiltViewModel()
     val version by viewModel.translationTaskPanelVersion.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
@@ -178,6 +188,8 @@ internal fun ComposeTranslationTaskPanelContent(
         val index = bubbleIndex
         if (index != null && index in bubbleTexts.indices) {
             val original = remember(snapshot.pageId, index) { bubbleTexts[index] }
+            val book = remember(snapshot.pageId) { viewModel.glossaryBook() }
+            var glossaryText by remember(snapshot.pageId, index) { mutableStateOf<String?>(null) }
             var draft by remember(snapshot.pageId, index) { mutableStateOf(original) }
             TranslationTextEditorDialog(
                 title = stringResource(R.string.reader_translation_edit_bubble),
@@ -193,7 +205,34 @@ internal fun ComposeTranslationTaskPanelContent(
                 },
                 onDismiss = { bubbleIndex = null },
                 canSave = draft.isNotBlank(),
+                actions = {
+                    TvTextButton(
+                        onClick = {
+                            glossary.open(book ?: return@TvTextButton)
+                            glossaryText = draft
+                        },
+                        enabled = book != null,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_book_page), null, Modifier.size(18.dp))
+                        Text(stringResource(R.string.book_glossary_add_from_bubble), Modifier.padding(start = 8.dp))
+                    }
+                },
             )
+            glossaryText?.let { text ->
+                val words = remember(text) { GlossarySuggestions.wordsIn(text) }
+                GlossaryTermDialog(
+                    initial = words.singleOrNull()?.let { GlossaryTerm(it, glossary.defaultTranslation(it)) },
+                    title = stringResource(R.string.book_glossary_add),
+                    words = words,
+                    defaultTranslation = glossary::defaultTranslation,
+                    onSave = {
+                        glossary.save(null, it)
+                        glossaryText = null
+                        Toast.makeText(context, R.string.book_glossary_added, Toast.LENGTH_SHORT).show()
+                    },
+                    onDismiss = { glossaryText = null },
+                )
+            }
         } else TranslationTaskDetailDialog(
             snapshot = snapshot,
             bubbleTexts = bubbleTexts,
