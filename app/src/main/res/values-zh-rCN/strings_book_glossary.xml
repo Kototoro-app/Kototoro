@@ -33,4 +33,6 @@
     <string name="backup_glossaries">翻译词库</string>
     <string name="book_glossary_names_found">从台词中找到 %1$d 个名字，填写译名后译法会保持一致</string>
     <string name="book_glossary_names_found_action">查看</string>
+    <string name="book_glossary_names_found_later">稍后</string>
+    <string name="book_glossary_names_waiting">有 %1$d 个名字待填写译名</string>
 </resources>

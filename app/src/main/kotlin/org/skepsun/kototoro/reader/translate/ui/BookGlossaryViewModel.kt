@@ -196,6 +196,7 @@ class BookGlossaryViewModel @Inject constructor(
                 val before = dictionary.get(book.key).pairs.toTerms()
                 val after = dictionary.replace(book.key, change(before).map { DictPair(it.original, it.translation) })
                     .pairs.toTerms()
+                nameFinder.onAdded(book.key, after.map(GlossaryTerm::original))
                 if (this@BookGlossaryViewModel.book != book) return@withLock
                 _state.update { state ->
                     val known = after.mapTo(HashSet()) { it.original.lowercase() }

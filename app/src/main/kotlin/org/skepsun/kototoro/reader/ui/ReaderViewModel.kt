@@ -503,6 +503,9 @@ class ReaderViewModel @Inject constructor(
     /** The glossary of the work that is open. */
     internal fun glossaryBook(): GlossaryBook? = getContentOrNull()?.glossaryBook()
 
+    /** How many names found in the text wait for a translation. */
+    fun waitingNamesCount(): Int = glossaryBook()?.let { nameFinder.waitingNames(it.key).size } ?: 0
+
     /** Reads the character names of a linked comic while it is translated, unless nothing of it is to be recorded. */
     private fun fillGlossary() = launchJob(Dispatchers.Default) {
         val isWanted = settings.observeAsFlow(

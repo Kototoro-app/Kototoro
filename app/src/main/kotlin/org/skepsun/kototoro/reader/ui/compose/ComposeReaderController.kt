@@ -460,6 +460,7 @@ internal class ComposeReaderController(
         secondaryActionLabel: String? = null,
         onSecondaryAction: (() -> Unit)? = null,
         savedFileName: String? = null,
+        isRequest: Boolean = false,
     ) {
         messageAction = onAction
         messageSecondaryAction = onSecondaryAction
@@ -471,6 +472,7 @@ internal class ComposeReaderController(
                 actionLabel = actionLabel,
                 secondaryActionLabel = secondaryActionLabel,
                 savedFileName = savedFileName,
+                isRequest = isRequest,
             ),
         )
     }
