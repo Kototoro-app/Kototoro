@@ -24,12 +24,12 @@ class CharSpotOcrModelTest {
             rgb((x * 50 + y * 10) % 256, (x * y * 37) % 256, 255 - x * 40)
         }
 
-        val small = CharSpotOcrModel.resizeBicubic(image, 5, 4, 3, 2)
+        val small = PillowResizer.resize(image, 5, 4, 3, 2, PillowResizer.Filter.BICUBIC)
         assertEquals(
             listOf(24, 7, 241, 106, 47, 175, 188, 71, 109, 42, 35, 241, 124, 158, 175, 206, 136, 109),
             small.map { it.toInt() and 0xFF },
         )
-        val large = CharSpotOcrModel.resizeBicubic(image, 5, 4, 8, 6)
+        val large = PillowResizer.resize(image, 5, 4, 8, 6, PillowResizer.Filter.BICUBIC)
         assertEquals(
             listOf(27, 0, 255, 48, 39, 241, 84, 121, 213, 115, 211, 188, 147, 187, 163, 178, 71, 138),
             large.drop(5 * 8 * 3).take(18).map { it.toInt() and 0xFF },

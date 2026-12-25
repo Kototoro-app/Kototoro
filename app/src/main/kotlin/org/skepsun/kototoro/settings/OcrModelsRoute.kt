@@ -44,6 +44,7 @@ internal val READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS = listOf(
 internal val READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS = linkedSetOf(
     "mangaocr_2025_onnx",
     "charspot_base_q8_fast",
+    "hayai_ocr_v27_int4",
     "manga_48px_ctc_onnx",
     "ppocrv6_medium_rec_onnx",
     "latin_ppocrv5_mobile_rec_onnx",

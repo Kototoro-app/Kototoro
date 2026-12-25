@@ -226,4 +226,17 @@ class TranslationApiProviderCatalogTest {
 		)
 		assertTrue(model.files.all { it.downloadUrl.contains("/2727722459d7878ea17440ca8e47612179ba47cc/") })
 	}
+
+	@Test
+	fun `catalog exposes pinned Hayai recognizer files`() {
+		val model = requireNotNull(OnnxOfficialModelCatalog.findById(HayaiOcrReaderTextRecognizer.MODEL_ID))
+
+		assertEquals("OCR_RECOGNIZER", model.category.name)
+		assertEquals(
+			listOf("hayai_prefill_int4.onnx", "hayai_decode_int8.onnx", "pos_embedding.npy", "tokenizer.json"),
+			model.files.map { it.fileName },
+		)
+		assertTrue(model.files.all { it.downloadUrl.contains("/faa0433c8d5150f1745ea1e3b711ecc674498fdc/") })
+		assertTrue(model.files.all { it.sha256?.length == 64 })
+	}
 }

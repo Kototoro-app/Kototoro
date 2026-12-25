@@ -69,8 +69,9 @@ class ReaderAutomaticOcrLanguageTest {
 	}
 
 	@Test
-	fun `only pages read by CharSpot are detected with RT-DETR`() {
+	fun `only pages read as whole blocks are detected with RT-DETR`() {
 		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast"))
+		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("hayai_ocr_v27_int4"))
 		listOf("mangaocr_2025_onnx", "ppocrv6_medium_rec_onnx", "korean_ppocrv5_mobile_rec_onnx").forEach { recognizer ->
 			assertEquals("manga_default_det_20241225_onnx", resolveAutomaticReaderDetectorModelId(recognizer))
 		}
