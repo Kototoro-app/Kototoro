@@ -124,6 +124,18 @@ android {
 			version = "3.22.1"
 		}
 	}
+	flavorDimensions += 'edition'
+	productFlavors {
+		standard {
+			dimension 'edition'
+			isDefault = true
+		}
+		pure {
+			dimension 'edition'
+			applicationIdSuffix '.pure'
+			resValue 'string', 'app_name', 'Kototoro Pure'
+		}
+	}
 	buildTypes {
 		debug {
 			applicationIdSuffix = '.debug'
@@ -303,11 +315,31 @@ android {
 	// Variant API instead (AGENTS.md: nightly versionCode/versionName are date-generated).
 	androidComponents {
 		onVariants(selector().all(), { variant ->
+			def appId = variant.applicationId
+			variant.resValues.put(
+				variant.makeResValueKey('string', 'sync_authority_history'),
+				appId.map { id -> new com.android.build.api.variant.ResValue("${id}.history", null) },
+			)
+			variant.resValues.put(
+				variant.makeResValueKey('string', 'sync_authority_favourites'),
+				appId.map { id -> new com.android.build.api.variant.ResValue("${id}.favourites", null) },
+			)
+			variant.resValues.put(
+				variant.makeResValueKey('string', 'account_type_sync'),
+				appId.map { id ->
+					new com.android.build.api.variant.ResValue(
+						id.replaceFirst(/^org\.skepsun\.kototoro/, 'org.kototoro') + '.sync',
+						null,
+					)
+				},
+			)
 			def capName = variant.name.capitalize()
 			def genUiStrings = tasks.register("generate${capName}UiStringIds", GenerateAndroidUiStringIdsTask) {
 				uiSources.from(
 					fileTree(rootProject.file('core-ui/src/commonMain/kotlin')) { include '**/*.kt' },
 					fileTree('src/main/kotlin') { include '**/*.kt' },
+					fileTree('src/standard/kotlin') { include '**/*.kt' },
+					fileTree('src/pure/kotlin') { include '**/*.kt' },
 				)
 				resourceCatalogs.from(
 					fileTree('src/main/res/values') { include '*.xml' },
@@ -328,7 +360,7 @@ android {
 				variant.sources.assets.addGeneratedSourceDirectory(installProfile) { it.outputDir }
 			}
 		})
-		onVariants(selector().withName('nightly'), { variant ->
+		onVariants(selector().withBuildType('nightly'), { variant ->
 			def now = LocalDateTime.now()
 			variant.outputs.each { output ->
 				output.versionCode.set(now.format("yyMMdd").toInteger())
@@ -495,8 +527,8 @@ def exportTachiyomiAbi = tasks.register('exportTachiyomiAbi', Jar) {
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	preserveFileTimestamps = false
 	reproducibleFileOrder = true
-	dependsOn 'compileDebugKotlin'
-	from(layout.buildDirectory.dir('intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes')) {
+	dependsOn 'compileStandardDebugKotlin'
+	from(layout.buildDirectory.dir('intermediates/built_in_kotlinc/standardDebug/compileStandardDebugKotlin/classes')) {
 		include 'eu/kanade/**'
 	}
 	doLast {

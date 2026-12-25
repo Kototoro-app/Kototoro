@@ -1,0 +1,185 @@
+# Kototoro Pure Edition — Design & Architecture Specification (Direction C)
+
+## 1. Overview & Product Positioning
+
+**Kototoro Pure** is a focused, manga-only edition of Kototoro built from the same codebase via Gradle product flavors (`edition`: `standard` vs `pure`). It targets readers who want a fast, calm, native Android **Material 3 Expressive 1.5** manga reading experience without multi-media clutter, AI/community modules, or heavy glass-blur compositing.
+
+### 1.1 Product Scope
+
+| Dimension | Kototoro Standard (`standard`) | Kototoro Pure (`pure`) |
+| --- | --- | --- |
+| Application ID | `org.skepsun.kototoro` | `org.skepsun.kototoro.pure` (parallel installable) |
+| App Name | `Kototoro` | `Kototoro Pure` |
+| Content Types | Manga, Novel, Video | **Manga only** |
+| Source Engines | Built-in JAR, Mihon, Aniyomi, Legado, LNReader, IReader, Cloudstream, TVBox, JSON, Local | **JAR + Mihon + Local Manga (CBZ/ZIP/PDF/folders) only** |
+| Visual Architecture | Selectable Material 3 Expressive / iOS Liquid Glass (`:backdrop`) | **Locked Material 3 Expressive 1.5 (ZERO `:backdrop` blur)** |
+| Color System | Android XML theme attrs + optional dynamic color | **MaterialKolor HCT Monet (`SPEC_2025`) + AMOLED Pure Black + Cover-Adaptive Tinting** |
+| Navigation IA | Customizable tabs + Spaces | **4 fixed tabs** `[浏览 / 作品库 / 记录 / 设置]` + detached circular Search FAB |
+| Continue Reading | Standard floating/pinned bar | **MD3E 1.5 `SplitButton` Continue Reading bar** |
+| Settings | Multi-level categorized settings tree | **Single-page 14-item flat settings** |
+| Reader Chrome | Full multi-drawer manga/novel/video toolbars | **4-control dark manga reader** |
+| Excluded Subsystems | All enabled | No Novel, No Video, No Spaces, No AI Translation/OCR, No Nostr Community, No Discord RPC |
+
+---
+
+## 2. Visual System: Native MD3E 1.5 + MaterialKolor HCT Monet
+
+### 2.1 Dependency & Rendering Stack
+
+- **Compose BOM `2026.11.01`** (Material 3 `1.5.0` stable) on Android and **Compose Multiplatform `1.13`** in `:core-ui`.
+- **`com.materialkolor:material-kolor-core:6.1.0`** added directly to `:core-ui` `commonMain` (`implementation`) — explicitly avoiding `material-kolor-material3` so there is **no transitive Material 3 version conflict** with Compose BOM / CMP 1.13.
+- **Zero `:backdrop` / Liquid Glass**: `UiEditionPolicy.Pure` sets `disableLiquidGlassBackdrop = true` and `useFixedMd3Expressive = true`. All surfaces rely on native Material 3 tonal surface container elevation (`surfaceContainerLowest` through `surfaceContainerHighest`), expressive shapes, and `MotionScheme.expressive()`.
+
+### 2.2 MaterialKolor HCT Monet Engine (`MaterialKolorScheme.kt`)
+
+`buildMaterialKolorScheme(seedColor, darkTheme, isAmoled, expressive)` generates a full Material 3 `ColorScheme` in pure KMP (`core-ui/src/commonMain`):
+
+- Uses Material Color Utilities / MaterialKolor `DynamicScheme` with **`ColorSpec.SpecVersion.SPEC_2025`**.
+- Defaults to **`PaletteStyle.Expressive`** when `expressive = true`, and falls back to **`PaletteStyle.TonalSpot`** when `expressive = false`.
+- Maps every Material 3 semantic role, including fixed tones and the full surface container ramp (`surfaceDim`, `surfaceBright`, `surfaceContainerLowest`, `surfaceContainerLow`, `surfaceContainer`, `surfaceContainerHigh`, `surfaceContainerHighest`).
+- **AMOLED Pure Black Mode (`darkTheme && isAmoled`)**: overrides `background`, `surface`, `surfaceDim`, and `surfaceContainerLowest` to `#000000`, while stepping `surfaceContainerLow` (`#0D0D0D`), `surfaceContainer` (`#141414`), `surfaceContainerHigh` (`#1C1C1C`), `surfaceContainerHighest` (`#242424`), `surfaceVariant` (`#202020`), and `surfaceBright` (`#2B2B2B`) cleanly above pure black so cards, sheets, and chips remain visually distinct without gray washout.
+
+### 2.3 Curated Seed Palettes (`PureSeedPalette`)
+
+Users choose either **Wallpaper Dynamic Monet** (system wallpaper seed on Android 12+, falling back to Warm Terracotta when unavailable) or one of five curated HCT seed presets:
+
+| Preset | Seed Hex | Role / Mood |
+| --- | --- | --- |
+| Warm Terracotta | `#B04420` | Default Pure signature — warm ink & paper terracotta |
+| Sunset Gold | `#C47B1A` | Amber-gold editorial tone |
+| Totoro Sage | `#2E6B4E` | Calm forest green |
+| Cobalt Blue | `#2B6AF0` | Crisp modern ink blue |
+| Plum Berry | `#9B3B6E` | Expressive deep magenta-plum |
+| Wallpaper Dynamic | Dynamic (`null` fixed seed) | Tracks system Monet wallpaper color |
+
+### 2.4 Cover-Adaptive Gradient Tinting (`buildCoverTintedGradientColors`)
+
+Details headers and featured cards can tint their gradient backdrop from the manga cover's dominant color (`CoverDominantColor`):
+
+- Converts the cover color (or `fallbackPrimary` when null/achromatic) into HCT space (`Hct.fromInt(...)`).
+- Preserves the cover's hue while clamping HCT **chroma** and **tone**:
+  - **Dark theme**: moderate chroma (`[18, 42]`) with dark tones (top tone ~`18`, bottom tone ~`10`) so white / `onSurface` foreground text always achieves **WCAG AA (`>= 4.5:1`)** contrast.
+  - **Light theme**: soft chroma (`[16, 36]`) with high-luminance tones (top tone ~`90`, bottom tone ~`96`) so dark `onSurface` foreground text always achieves **WCAG AA (`>= 4.5:1`)** contrast.
+
+---
+
+## 3. Information Architecture & Core Flows
+
+### 3.1 Top-Level Navigation (4 Fixed Tabs + Detached Search FAB)
+
+- **Fixed 4-Tab Bar**:
+  1. **浏览 (Browse)** — Enabled JAR / Mihon sources, source catalog, and local folder entry.
+  2. **作品库 (Library)** — Favorites and downloaded/local manga with Connected Button Group category/filter controls.
+  3. **记录 (History)** — Reading timeline and recent chapters.
+  4. **设置 (Settings)** — Single-page 14-item flat settings screen.
+- **Detached Circular Search FAB**: Placed beside the floating/docked navigation bar (`useFourTabWithDetachedSearch = true`) for instant global manga search without cluttering top app bars or consuming a 5th tab slot.
+- **No Spaces**: `hideSpaces = true` removes multi-workspace switching and media-type tabs (Novel/Video).
+
+### 3.2 `SplitButton` Continue Reading Bar
+
+- Uses Material 3 Expressive 1.5 `SplitButtonLayout` (`useSplitButtonContinueBar = true`):
+  - **Leading action**: One-tap resume of the most recently read manga chapter.
+  - **Trailing dropdown trigger**: Opens a compact recent-reads picker (last 3–5 manga titles) or jumps to the manga details page.
+- Replaces legacy multi-action floating chrome and avoids glass blur layers.
+
+### 3.3 Expressive Controls & Shapes
+
+- **Connected Button Groups** (`useConnectedButtonGroups = true`): Used for tightly scoped mutually exclusive switches (e.g., Library view/filter toggles, Reading mode selector, Sort direction).
+- **Expressive Material Shapes** (`useExpressiveMaterialShapes = true`): Concentric rounded cards, pill badges, and distinct shape contrast between containers and interactive pills per `docs/design/material3-expressive.md`.
+
+### 3.4 Single-Page 14-Item Settings
+
+Pure replaces the multi-level settings hierarchy with a single scrollable page containing **14 high-signal items** grouped cleanly into tonal surface cards:
+
+1. **Theme Mode** (System / Light / Dark)
+2. **AMOLED Pure Black** (Toggle)
+3. **Color Palette** (Wallpaper Dynamic + 5 `PureSeedPalette` seeds)
+4. **Cover-Adaptive Tinting** (Toggle)
+5. **Default Reading Mode** (Paged LTR / Paged RTL / Webtoon)
+6. **Keep Screen On** (Toggle)
+7. **Volume Key Navigation** (Toggle)
+8. **Image Preloading / Cache Policy** (Compact choice)
+9. **Sources & Extensions** (JAR + Mihon extension & repo manager)
+10. **Local Manga Directories** (CBZ / ZIP / PDF / folder picker)
+11. **Download Location & Queue** (Storage directory + active downloads)
+12. **Library Update Check** (Manual / Periodic interval)
+13. **Backup & Restore** (Local backup export/import + Mihon backup import)
+14. **About Kototoro Pure** (Version, licenses, crash logs)
+
+Excluded from Pure settings: Interface style switcher (locked to MD3E), Liquid Glass/backdrop controls, Novel/TTS settings, Video/Danmaku/Subtitle settings, AI Translation/OCR models, Nostr Community, Discord RPC, Spaces customization.
+
+### 3.5 4-Control Dark Manga Reader
+
+The Pure manga reader (`simplifiedFourControlReader = true`) stays on a distraction-free pure dark canvas (`#000000`) with a minimal overlay exposing **4 primary controls**:
+
+1. **Top Navigation & Chapter Title** (Back + current chapter title + quick chapter list sheet)
+2. **Page Scrubber** (Expressive bottom slider with page counter `current / total`)
+3. **Reading Mode Quick Toggle** (Connected switch: RTL / LTR / Webtoon)
+4. **Compact Reader Sheet** (Brightness/dimming, screen orientation lock, double-page/crop toggle)
+
+AI translation overlays, OCR buttons, community comment drawers, and video/novel controls are completely absent.
+
+### 3.6 Zero-Onboarding Empty State
+
+Pure skips multi-step onboarding wizards. On a fresh install with an empty library or no enabled sources:
+
+- **Browse / Library Empty State** presents a calm expressive card with two direct, zero-friction actions:
+  1. **Install / Enable Manga Sources** (opens JAR / Mihon extension & repo management directly).
+  2. **Open Local Manga** (opens folder/CBZ/ZIP/PDF directory picker directly).
+- Users can begin reading local manga or add a Mihon repo in two taps without completing a setup wizard.
+
+---
+
+## 4. Gradle Flavor & Shared Policy Architecture
+
+### 4.1 Gradle Product Flavors (`app/build.gradle`)
+
+- `flavorDimensions += 'edition'`
+  - `standard` (`isDefault = true`): preserves `org.skepsun.kototoro` application ID, existing task defaults, and full multi-media feature set.
+  - `pure`: adds `applicationIdSuffix '.pure'` and sets `resValue 'string', 'app_name', 'Kototoro Pure'`.
+- **AGP 9 Nightly Variant Selector**: `onVariants(selector().withBuildType('nightly'))` replaces `selector().withName('nightly')` so both `standardNightly` and `pureNightly` receive date-generated `versionCode` (`yyMMdd`) and `versionName` (`NyyyyMMdd`).
+- **Parallel-Install Collision Prevention**:
+  - `sync_authority_history`, `sync_authority_favourites`, and `account_type_sync` are generated per variant in `androidComponents.onVariants` from `variant.applicationId` (removing hardcoded duplicates from `constants.xml`):
+    - `standardRelease`: `org.skepsun.kototoro.{history,favourites}` / `org.kototoro.sync` (100% backwards-compatible)
+    - `standardDebug`: `org.skepsun.kototoro.debug.{history,favourites}` / `org.kototoro.debug.sync`
+    - `standardNightly`: `org.skepsun.kototoro.nightly.{history,favourites}` / `org.kototoro.nightly.sync`
+    - `pureRelease`: `org.skepsun.kototoro.pure.{history,favourites}` / `org.kototoro.pure.sync`
+    - `pureDebug`: `org.skepsun.kototoro.pure.debug.{history,favourites}` / `org.kototoro.pure.debug.sync`
+    - `pureNightly`: `org.skepsun.kototoro.pure.nightly.{history,favourites}` / `org.kototoro.pure.nightly.sync`
+- **Macrobenchmark**: `macrobenchmark/build.gradle` declares `missingDimensionStrategy 'edition', 'standard'` so benchmark configuration continues resolving against the default edition cleanly.
+- **Shared UI String ID Generation**: `GenerateAndroidUiStringIdsTask` and `:core-ui:verifyUiStrings` scan `src/standard/kotlin` and `src/pure/kotlin` in addition to `core-ui/src/commonMain/kotlin` and `app/src/main/kotlin`.
+
+### 4.2 Shared Policy & Platform Entrypoints (CMP Boundary)
+
+Following [CMP Shared UI Guidelines](../architecture/shared-ui-guidelines.md):
+
+- **Shared (`core-ui/src/commonMain`)**:
+  - `org.skepsun.kototoro.core.ui.edition.UiEditionPolicy` (`@Immutable` capability flags + `Standard` / `Pure` presets + `LocalUiEditionPolicy`).
+  - `org.skepsun.kototoro.core.ui.theme.MaterialKolorScheme` (`buildMaterialKolorScheme`, `buildCoverTintedGradientColors`, `PureSeedPalette`).
+- **Android Flavor Wiring (`app/src/{standard,pure}/kotlin`)**:
+  - `org.skepsun.kototoro.core.edition.EditionProfile` exposes compile-time `isPure` and `uiPolicy` (`UiEditionPolicy.Standard` vs `UiEditionPolicy.Pure`), provided into `LocalUiEditionPolicy` at the Compose theme root.
+- **Pure Manifest (`app/src/pure/AndroidManifest.xml`)**:
+  - Drops external video MIME `<queries>`, TTS, TVBox, and Aniyomi extension queries.
+  - Replaces `UnifiedSourcesActivity`'s intent filter to drop `aniyomi://add-repo` and `anikku://add-repo` while retaining `kototoro://add-repo` and `tachiyomi://add-repo`.
+
+---
+
+## 5. Four-Phase Rollout Plan
+
+1. **Phase 1 — Foundation & HCT Monet Engine (Current)**:
+   - Branch `feat/kototoro-pure` from `origin/devel`.
+   - Design spec (`docs/design/kototoro-pure-edition.md`).
+   - Gradle `edition` flavors (`standard` / `pure`), AGP 9 nightly selector fix, collision-free per-variant sync authorities/account types, `macrobenchmark` dimension strategy.
+   - `material-kolor-core:6.1.0` in `:core-ui`, `UiEditionPolicy` + `LocalUiEditionPolicy`, `MaterialKolorScheme` + `PureSeedPalette` + `buildCoverTintedGradientColors` + JVM unit tests.
+   - `EditionProfile` per flavor and `app/src/pure/AndroidManifest.xml`.
+2. **Phase 2 — Theme Integration, Pure Source Filtering & 4-Tab Shell**:
+   - Wire `EditionProfile.uiPolicy` into `KototoroTheme` (`LocalUiEditionPolicy`, locked MD3E 1.5, MaterialKolor HCT Monet scheme, zero `:backdrop` blur).
+   - Restrict source discovery/repositories/extension UI to JAR + Mihon + Local Manga when `EditionProfile.isPure` is true.
+   - Implement 4-tab navigation (`浏览/作品库/记录/设置`) + detached circular Search FAB + MD3E 1.5 `SplitButton` Continue Reading bar.
+3. **Phase 3 — Single-Page 14-Item Settings, Cover-Adaptive Details & 4-Control Reader**:
+   - Implement Pure single-page 14-item settings screen with seed palette & AMOLED controls.
+   - Apply cover-adaptive HCT gradient tinting to manga details & hero headers.
+   - Implement the simplified 4-control dark manga reader overlay.
+4. **Phase 4 — Zero-Onboarding Empty States, Verification & Release Readiness**:
+   - Replace setup wizard with zero-onboarding empty states on Pure first launch.
+   - Verify parallel installation (`standardDebug` + `pureDebug`) on device/emulator, audit APK size/manifest/sync authorities, and finalize CI flavor tasks.
