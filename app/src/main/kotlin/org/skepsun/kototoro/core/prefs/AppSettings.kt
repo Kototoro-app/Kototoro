@@ -407,6 +407,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_PURE_COVER_ADAPTIVE_TINT, true)
         set(value) = prefs.edit { putBoolean(KEY_PURE_COVER_ADAPTIVE_TINT, value) }
 
+    var pureBrowseHomeChoice: String
+        get() = prefs.getString(KEY_PURE_BROWSE_HOME_CHOICE, "").orEmpty()
+        set(value) = prefs.edit { putString(KEY_PURE_BROWSE_HOME_CHOICE, value) }
+
     var backgroundStyle: BackgroundStyle
         get() = if (EditionProfile.isPure) {
             BackgroundStyle.DEFAULT
@@ -2503,11 +2507,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS, value) }
 
     var isBrowseTrackingRecommendationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BROWSE_TRACKING_RECOMMENDATIONS, true)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_BROWSE_TRACKING_RECOMMENDATIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_BROWSE_TRACKING_RECOMMENDATIONS, value) }
 
     var isBrowseMoreTrackingRecommendationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS, false)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS, false)
         set(value) = prefs.edit { putBoolean(KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS, value) }
 
     val isSuggestionsWiFiOnly: Boolean
@@ -3674,6 +3678,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SUGGESTIONS = "suggestions"
         const val KEY_BROWSE_TRACKING_RECOMMENDATIONS = "browse_tracking_recommendations"
         const val KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS = "browse_more_tracking_recommendations"
+        const val KEY_PURE_BROWSE_HOME_CHOICE = "pure_browse_home_choice"
         const val KEY_SUGGESTIONS_WIFI_ONLY = "suggestions_wifi"
         const val KEY_SUGGESTIONS_EXCLUDE_NSFW = "suggestions_exclude_nsfw"
         const val KEY_SUGGESTIONS_EXCLUDE_TAGS = "suggestions_exclude_tags"

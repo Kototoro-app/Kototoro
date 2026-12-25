@@ -29,6 +29,7 @@ object BackupSettingsFilter {
         AppSettings.KEY_THEME_AMOLED,
         KEY_PURE_SEED_COLOR,
         KEY_PURE_COVER_ADAPTIVE_TINT,
+        AppSettings.KEY_PURE_BROWSE_HOME_CHOICE,
         // Locale & language filters
         AppSettings.KEY_APP_LOCALE,
         AppSettings.KEY_CONTENT_LANGUAGES,

@@ -17,6 +17,7 @@ import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.BaseViewModel
+import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.list.domain.ContentListMapper
 import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
@@ -103,6 +104,7 @@ class DiscoverCategoryViewModel @Inject constructor(
             nsfwRestricted = appSettings.isNsfwContentDisabled,
         )
         val visible = TrackingDiscoveryScopeResolver.visibleRecommendations(cached.orEmpty(), effectiveGroupTab())
+            .let { if (EditionProfile.isPure) it.filter(PureBrowseHomePolicy::isAllowedTrackingItem) else it }
         if (visible.isNotEmpty()) {
             _items.value = visible
             viewModelScope.launch {
@@ -275,6 +277,7 @@ class DiscoverCategoryViewModel @Inject constructor(
             val currentItems = if (isFirstPage) emptyList() else _items.value
             val seenRemoteIds = currentItems.mapTo(HashSet()) { it.remoteId }
             val appendedItems = TrackingDiscoveryScopeResolver.visibleRecommendations(newItems, effectiveGroupTab())
+                .let { if (EditionProfile.isPure) it.filter(PureBrowseHomePolicy::isAllowedTrackingItem) else it }
                 .filter { seenRemoteIds.add(it.remoteId) }
             // A raw page containing only out-of-scope titles or restored duplicates isn't the end of the chart.
             if (appendedItems.isEmpty() && newItems.isNotEmpty() && skippedPages < MAX_SKIPPED_PAGES) {

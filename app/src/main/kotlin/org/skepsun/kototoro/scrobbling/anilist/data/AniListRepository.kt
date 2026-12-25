@@ -667,8 +667,13 @@ class AniListRepository @Inject constructor(
         countryOfOrigin: String? = null,
         allowAdult: Boolean = true,
         releasedBeforeTomorrow: Boolean = false,
+        formats: List<String>? = null,
     ): List<ScrobblerContent> {
-        val formatFilter = format?.let { ", format: $it" }.orEmpty()
+        val formatFilter = when {
+            !formats.isNullOrEmpty() -> ", format_in: [${formats.joinToString(", ")}]"
+            format != null -> ", format: $format"
+            else -> ""
+        }
         val countryFilter = countryOfOrigin?.let { ", countryOfOrigin: ${JSONObject.quote(it)}" }.orEmpty()
         val adultFilter = if (!allowAdult) ", isAdult: false" else ""
         val releaseFilter = if (releasedBeforeTomorrow) aniListReleasedDateFilter(LocalDate.now()) else ""

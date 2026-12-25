@@ -206,6 +206,132 @@ class BangumiRepository @Inject constructor(
         }
     }
 
+    suspend fun getMangaDiscovery(
+        category: String,
+        page: Int,
+        allowNsfw: Boolean = false,
+    ): List<ScrobblerContent> {
+        val limit = 20
+        val offset = ((page - 1).coerceAtLeast(0)) * limit
+        val sort = when (category) {
+            "bangumi_manga_rank" -> "rank"
+            "bangumi_manga_recent" -> "heat"
+            else -> "heat"
+        }
+        val apiItems = runCatching {
+            val primary = requestBangumiMangaSearch(
+                sort = sort,
+                offset = offset,
+                limit = limit,
+                allowNsfw = allowNsfw,
+                recentDays = if (category == "bangumi_manga_recent") 60 else null,
+            )
+            if (primary.isNotEmpty() || category != "bangumi_manga_recent") {
+                primary
+            } else {
+                // Fallback when a device clock is skewed or the 60-day release window has no matches.
+                requestBangumiMangaSearch(
+                    sort = "score",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    recentDays = null,
+                )
+            }
+        }.getOrNull()
+        if (!apiItems.isNullOrEmpty()) {
+            return apiItems
+        }
+        val fallbackOrder = when (category) {
+            "bangumi_manga_rank" -> SortOrder.RATING
+            "bangumi_manga_recent" -> SortOrder.NEWEST
+            else -> SortOrder.POPULARITY
+        }
+        return getRankings(category = category, page = page, sortOrder = fallbackOrder)
+            .map { item -> item.copy(mediaType = "manga") }
+    }
+
+    private suspend fun requestBangumiMangaSearch(
+        sort: String,
+        offset: Int,
+        limit: Int,
+        allowNsfw: Boolean,
+        recentDays: Long?,
+    ): List<ScrobblerContent> {
+        val filter = JSONObject().apply {
+            put("type", JSONArray().put(1))
+            put("tag", JSONArray().put("漫画"))
+            if (!allowNsfw) {
+                put("nsfw", false)
+            }
+            if (recentDays != null) {
+                val today = java.time.LocalDate.now()
+                val since = today.minusDays(recentDays)
+                put("air_date", JSONArray().put(">=$since").put("<=$today"))
+            }
+        }
+        val payload = JSONObject().apply {
+            put("keyword", "")
+            put("sort", sort)
+            put("filter", filter)
+        }
+        val baseUrl = publicEndpoints.apiBaseUrl.trimEnd('/')
+        val request = Request.Builder()
+            .url("$baseUrl/v0/search/subjects?limit=$limit&offset=$offset")
+            .header("Accept", "application/json")
+            .header("User-Agent", "Kototoro/2.0 (Android; https://github.com/Kototoro-app/Kototoro)")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        val raw = okHttp.newCall(request).await().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Bangumi searchSubjects HTTP ${response.code}")
+            }
+            response.body.string()
+        }
+        val data = JSONObject(raw).optJSONArray("data") ?: return emptyList()
+        val items = ArrayList<ScrobblerContent>(data.length())
+        for (i in 0 until data.length()) {
+            val json = data.optJSONObject(i) ?: continue
+            val platform = json.optString("platform").trim()
+            if (platform.contains("小说") || platform.contains("画集") ||
+                platform.equals("novel", ignoreCase = true)
+            ) {
+                continue
+            }
+            val id = json.optLong("id", 0L)
+            if (id <= 0L) continue
+            val rawName = json.optString("name").trim()
+            val cnName = json.optString("name_cn").trim()
+            val primaryName = cnName.ifBlank { rawName }
+            if (primaryName.isBlank()) continue
+            val images = json.optJSONObject("images")
+            val cover = images?.getStringOrNull("large")
+                ?: images?.getStringOrNull("common")
+                ?: images?.getStringOrNull("medium")
+            val score = json.optJSONObject("rating")?.optDouble("score", 0.0)
+                ?.takeIf { !it.isNaN() && it > 0.0 }?.toFloat()
+            val date = json.optString("date").trim().takeIf { it.isNotBlank() }
+            val startYear = date?.take(4)?.toIntOrNull()
+            items += ScrobblerContent(
+                titleVariants = json.workTitleVariants(5),
+                id = id,
+                name = rawName.ifBlank { primaryName },
+                altName = primaryName,
+                primaryTitle = primaryName,
+                secondaryTitle = rawName.takeIf { it.isNotBlank() && it != primaryName },
+                cover = cover,
+                url = bangumiWebUrl("subject/$id"),
+                mediaType = "manga",
+                startYear = startYear,
+                subtitle = date?.takeIf { recentDays != null } ?: startYear?.toString(),
+                score = score,
+                scoreMax = 10f,
+                totalEpisodes = json.optInt("volumes", 0).takeIf { it > 0 },
+            )
+        }
+        return items
+    }
+
     suspend fun getRankings(
         category: String,
         page: Int,
@@ -243,6 +369,7 @@ class BangumiRepository @Inject constructor(
             val altName = el.selectFirst("small.grey")?.text() ?: name
             val coverUrl = el.selectFirst("a.subjectCover img.cover")?.attr("src") ?: ""
             val platformBadge = el.selectFirst("span.ico_subject_type")?.attr("title")?.takeIf { it.isNotBlank() }
+            val score = el.selectFirst("p.rateInfo small.fade")?.text()?.toFloatOrNull()
             var cleanCover = coverUrl.replace("/s/", "/l/").replace("/m/", "/l/") // Get large cover instead of small
             if (cleanCover.startsWith("//")) {
                 cleanCover = "https:$cleanCover"
@@ -255,6 +382,8 @@ class BangumiRepository @Inject constructor(
                 cover = if (cleanCover.startsWith("//")) "https:$cleanCover" else cleanCover,
                 url = bangumiWebUrl("subject/$id"),
                 mediaType = platformBadge,
+                score = score,
+                scoreMax = 10f,
                 isBestMatch = false
             )
         }
@@ -447,6 +576,10 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
     private fun getBrowserPath(category: String): String = when (category) {
         "anime" -> "anime/browser"
         "book" -> "book/browser"
+        "bangumi_manga_heat",
+        "bangumi_manga_rank",
+        "bangumi_manga_recent",
+        -> "book/browser/comic"
         "music" -> "music/browser"
         "game" -> "game/browser"
         "real" -> "real/browser"
