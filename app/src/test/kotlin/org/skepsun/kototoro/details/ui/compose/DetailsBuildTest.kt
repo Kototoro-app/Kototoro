@@ -126,6 +126,41 @@ class DetailsBuildTest {
     }
 
     @Test
+    fun `the chapters beside the page join after it, the list first and then its rows`() = runTest {
+        val pane = SidePaneBuild()
+        backgroundScope.launch(clock) { build.run { millis.floatValue } }
+        val job = backgroundScope.launch(clock) { pane.run { build.has(DetailsPart.Description) } }
+        runCurrent()
+        repeat(DetailsPart.Description.ordinal) {
+            assertFalse(pane.hasList)
+            frame()
+        }
+        assertFalse(pane.hasList)
+        frame()
+        assertTrue(pane.hasList)
+        assertEquals(0f, pane.rowsFraction)
+        var most = 0f
+        while (job.isActive) {
+            val before = pane.rowsFraction
+            frame()
+            most = maxOf(most, pane.rowsFraction - before)
+        }
+        assertEquals(1f, pane.rowsFraction)
+        assertTrue(most <= 0.2f, "$most of the rows in one frame")
+    }
+
+    @Test
+    fun `the chapters beside the page are there before they are due, even at 60 Hz`() = runTest {
+        val pane = SidePaneBuild()
+        backgroundScope.launch(clock) { build.run { millis.floatValue } }
+        val job = backgroundScope.launch(clock) { pane.run { build.has(DetailsPart.Description) } }
+        runCurrent()
+        var frames = 0
+        while (job.isActive) frame(++frames * 1000f / 60f)
+        assertFalse(sidePaneIsArriving(millis.floatValue), "after ${millis.floatValue} ms")
+    }
+
+    @Test
     fun `a page whose clock is gone is completed`() = runTest {
         // rememberDetailsBuild passes the end of the opening when there is no reveal any more.
         backgroundScope.launch(clock) { build.run { GlassDetailsMotion.OpenMillis.toFloat() } }

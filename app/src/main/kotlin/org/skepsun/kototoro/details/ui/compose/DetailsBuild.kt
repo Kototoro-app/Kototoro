@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,6 +112,50 @@ internal fun rememberDetailsBuild(reveal: DetailsReveal?, mayBuildInParts: () ->
 internal fun DetailsPartHost(part: DetailsPart, content: @Composable () -> Unit) {
     val build = LocalDetailsBuild.current
     if (build == null || build.has(part)) content()
+}
+
+/**
+ * Builds the chapters beside the page on a wide screen in steps of their own, once the page above the fold is there:
+ * first the list without any rows, then its rows from the top down, a little more of its height with every frame.
+ *
+ * In one go they took several frames' time and stopped the cover in its flight. Built after the flight, the pane came
+ * in late. This way the chapters are ready when [RevealGroup.Dock] brings them in.
+ */
+internal class SidePaneBuild {
+    var hasList by mutableStateOf(false)
+        private set
+
+    /** Share of the list's height that has its rows. Meant for layout, as it changes with every frame. */
+    var rowsFraction by mutableFloatStateOf(0f)
+        private set
+
+    suspend fun run(isPageBuilt: () -> Boolean) {
+        snapshotFlow(isPageBuilt).first { it }
+        withFrameNanos { }
+        hasList = true
+        for (step in 1..SIDE_PANE_ROW_STEPS) {
+            withFrameNanos { }
+            rowsFraction = step / SIDE_PANE_ROW_STEPS.toFloat()
+        }
+    }
+}
+
+/** About one row per frame on a large screen. */
+private const val SIDE_PANE_ROW_STEPS = 8
+
+/** Null when the pane is complete from the start, like the page itself, and for the panel of a compact screen. */
+@Composable
+internal fun rememberSidePaneBuild(isSidePane: Boolean): SidePaneBuild? {
+    val page = LocalDetailsBuild.current ?: return null
+    val build = remember(page, isSidePane) {
+        // A page that has been open for a while can still turn wide, for example when the device is unfolded.
+        val isPageOpening = Snapshot.withoutReadObservation { !page.has(DetailsPart.entries.last()) }
+        if (isSidePane && isPageOpening) SidePaneBuild() else null
+    } ?: return null
+    LaunchedEffect(build) {
+        build.run { page.has(DetailsPart.Description) }
+    }
+    return build
 }
 
 /** [DetailsPartHost] for a part that may be below the edge of the screen: tells where it is going to start. */
