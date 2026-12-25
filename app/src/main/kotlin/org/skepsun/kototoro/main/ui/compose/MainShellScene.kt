@@ -101,6 +101,7 @@ import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ExplorePage
@@ -514,6 +515,29 @@ private fun MainShellTopLevelEntryContent(
             navigateToDetailsWithContent = navigateToDetailsWithContent,
             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
         )
+        org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey -> PureRecordsTopLevelRouteContent(
+            animatedVisibilityScope = animatedVisibilityScope,
+            appRouter = appRouter,
+            rootView = rootView,
+            contentPadding = contentPadding,
+            pageSaveHelper = requireNotNull(pageSaveHelper) {
+                "PureRecordsRoute requires a pre-registered PageSaveHelper"
+            },
+            onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
+            onContextualMenuActionsChanged = onContextualMenuActionsChanged,
+            navigateToDetailsWithContent = navigateToDetailsWithContent,
+            navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
+        )
+        org.skepsun.kototoro.main.ui.navigation3.SettingsNavKey -> {
+            val pureSettings = remember(activity.applicationContext) {
+                AppSettings(activity.applicationContext)
+            }
+            PureSettingsTabSlot(
+                contentPadding = contentPadding,
+                appRouter = appRouter,
+                settings = pureSettings,
+            )
+        }
         is org.skepsun.kototoro.main.ui.navigation3.ContentListNavKey -> {
             val pendingFilter = remember(key.sourceName) { PendingContentListNavigation.consumeFilter() }
             val pendingSortOrder = remember(key.sourceName) { PendingContentListNavigation.consumeSortOrder() }
@@ -1076,8 +1100,11 @@ internal fun BrowseTopLevelRouteContent(
     }
 
     val mainChromeController = LocalMainChromeController.current
-    DisposableEffect(exploreViewModel, selectedGroupTab, selectedSourceTags) {
+    val isPureMangaOnly = LocalUiEditionPolicy.current.mangaOnly
+    DisposableEffect(exploreViewModel, selectedGroupTab, selectedSourceTags, isPureMangaOnly) {
         val callback = object : SearchBarFilterCallback {
+            override fun isContentTypeFilterVisible(): Boolean = !isPureMangaOnly
+
             override fun getSelectedContentType(): BrowseGroupTab = selectedGroupTab
 
             override fun onContentTypeSelected(tab: BrowseGroupTab) {
@@ -2649,8 +2676,11 @@ internal fun FavoritesTopLevelRouteContent(
     }
 
     val mainChromeController = LocalMainChromeController.current
-    DisposableEffect(viewModel, selectedGroupTab, selectedSourceTags) {
+    val isPureMangaOnly = LocalUiEditionPolicy.current.mangaOnly
+    DisposableEffect(viewModel, selectedGroupTab, selectedSourceTags, isPureMangaOnly) {
         val callback = object : SearchBarFilterCallback {
+            override fun isContentTypeFilterVisible(): Boolean = !isPureMangaOnly
+
             override fun isSourceTagFilterVisible(): Boolean = true
 
             override fun getSourceTagEntries(): List<org.skepsun.kototoro.explore.ui.model.SourceTag> =

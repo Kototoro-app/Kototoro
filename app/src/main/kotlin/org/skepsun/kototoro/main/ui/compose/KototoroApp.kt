@@ -92,8 +92,11 @@ import org.skepsun.kototoro.search.domain.resolveInitialSearchOverlayScope
 import kotlinx.coroutines.flow.StateFlow
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.BuildConfig
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
+import com.dokar.sonner.rememberToasterState
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.widgets.BottomNavState
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
@@ -199,7 +202,9 @@ import org.skepsun.kototoro.main.ui.navigation3.FeedNavKey
 import org.skepsun.kototoro.main.ui.navigation3.HistoryNavKey
 import org.skepsun.kototoro.main.ui.navigation3.HomeNavKey
 import org.skepsun.kototoro.main.ui.navigation3.LocalNavKey
+import org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.SearchNavKey
+import org.skepsun.kototoro.main.ui.navigation3.SettingsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.BookmarksNavKey
 import org.skepsun.kototoro.main.ui.navigation3.MainNavigator
 import org.skepsun.kototoro.main.ui.navigation3.MainStateNavigator
@@ -319,6 +324,8 @@ private fun routeOwnerKeyForTopLevelKey(
     SuggestionsNavKey -> "suggestions"
     BookmarksNavKey -> "bookmarks"
     UpdatedNavKey -> "updated"
+    RecordsNavKey -> "records"
+    SettingsNavKey -> "settings"
     else -> null
 }
 
@@ -335,6 +342,8 @@ private fun topLevelKeyForRouteOwnerKey(
     "suggestions" -> SuggestionsNavKey
     "bookmarks" -> BookmarksNavKey
     "updated" -> UpdatedNavKey
+    "records" -> RecordsNavKey
+    "settings" -> SettingsNavKey
     else -> null
 }
 
@@ -388,6 +397,8 @@ private fun TopLevelNavKey?.titleRes(): Int? = when (this) {
     SuggestionsNavKey -> R.string.suggestions
     BookmarksNavKey -> R.string.bookmarks
     UpdatedNavKey -> R.string.updated
+    RecordsNavKey -> R.string.pure_nav_records
+    SettingsNavKey -> R.string.settings
     else -> null
 }
 
@@ -582,7 +593,8 @@ fun KototoroApp(
     val isSourceTagFilterVisibleSetting = filterVisibilityPrefs.isSourceTagFilterVisible
 
     val effectiveLanguagePresetFilterVisible = isLanguagePresetFilterVisible && isLanguagePresetFilterVisibleSetting
-    val effectiveContentTypeFilterVisible = isContentTypeFilterVisible &&
+    val effectiveContentTypeFilterVisible = !EditionProfile.uiPolicy.mangaOnly &&
+        isContentTypeFilterVisible &&
         isContentTypeFilterVisibleSetting &&
         !spaceUiState.switcherEnabled
     val effectiveSourceTagFilterVisible = isSourceTagFilterVisible && isSourceTagFilterVisibleSetting
@@ -591,12 +603,20 @@ fun KototoroApp(
     // A fixed startup page wins over the saved navigation session; it only applies while that page
     // is still one of the configured main destinations.
     val fixedStartupItem = remember(startupPage, mainNavItems) {
-        mainNavItems.firstOrNull { it.name == startupPage }
+        if (EditionProfile.isPure) {
+            null
+        } else {
+            mainNavItems.firstOrNull { it.name == startupPage }
+        }
     }
     val initialTopLevel = remember(mainNavItems, fixedStartupItem) {
-        topLevelKeyForBottomNavItem(
-            (fixedStartupItem ?: mainNavItems.firstOrNull())?.id ?: org.skepsun.kototoro.R.id.nav_home,
-        )
+        if (EditionProfile.isPure) {
+            ExploreNavKey
+        } else {
+            topLevelKeyForBottomNavItem(
+                (fixedStartupItem ?: mainNavItems.firstOrNull())?.id ?: org.skepsun.kototoro.R.id.nav_home,
+            )
+        }
     }
     val spaceNavigationStates = rememberSpaceNavigationStates(
         initialTopLevel = initialTopLevel,
@@ -1228,10 +1248,12 @@ fun KototoroApp(
     )
 
     KototoroTheme(cornerRadius = cornerRadius) {
+        val uiPolicy = LocalUiEditionPolicy.current
+        val pureToasterState = rememberToasterState()
         val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
         val isReducedMotion = reducedMotion
         val isLandscapeOrientation = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val useIosFloatingContinueBar = shouldUseIosFloatingContinueBar(
+        val useIosFloatingContinueBar = !uiPolicy.useSplitButtonContinueBar && shouldUseIosFloatingContinueBar(
             isIosStyle = isIosStyle,
             isNavFloating = isFloating,
             isLayeredSurface = isLayeredSurface,
@@ -1241,6 +1263,13 @@ fun KototoroApp(
             hasResumeContent = effectiveResumeContent != null,
             isLandscapeOrientation = isLandscapeOrientation,
         )
+        val usePureSplitContinueBar = uiPolicy.useSplitButtonContinueBar &&
+            !isLandscapeNavigation &&
+            !presentationConfig.isTv &&
+            effectiveResumeEnabled &&
+            effectiveResumeContent != null &&
+            currentTopLevelKey != SettingsNavKey
+        val useScrollCollapsingContinueBar = useIosFloatingContinueBar || usePureSplitContinueBar
         val expandedContinueBarHeightDp = resolveExpandedContinueBarHeightDp(
             titleLineHeightDp = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() },
             subtitleLineHeightDp = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() },
@@ -1270,13 +1299,13 @@ fun KototoroApp(
                 continueBarCollapseController.snapToExpanded(confirmAtTop = false)
             }
         }
-        LaunchedEffect(useIosFloatingContinueBar, continueBarCollapseController) {
-            if (!useIosFloatingContinueBar) {
+        LaunchedEffect(useScrollCollapsingContinueBar, continueBarCollapseController) {
+            if (!useScrollCollapsingContinueBar) {
                 continueBarCollapseController.snapToExpanded(confirmAtTop = true)
             }
         }
         val continueBarNestedScrollConnection = remember(
-            useIosFloatingContinueBar,
+            useScrollCollapsingContinueBar,
             shouldShowChrome,
             isNavBarPinned,
             isSearchOverlayMounted,
@@ -1292,7 +1321,7 @@ fun KototoroApp(
                     val topBarDeltaY = currentTopBarOffset - lastObservedTopBarOffset
                     lastObservedTopBarOffset = currentTopBarOffset
                     if (
-                        useIosFloatingContinueBar &&
+                        useScrollCollapsingContinueBar &&
                         shouldShowChrome &&
                         !isSearchOverlayMounted &&
                         !isLandscapeRailInteracting &&
@@ -1312,7 +1341,7 @@ fun KototoroApp(
                     source: NestedScrollSource,
                 ): Offset {
                     if (
-                        !useIosFloatingContinueBar ||
+                        !useScrollCollapsingContinueBar ||
                         !shouldShowChrome ||
                         isSearchOverlayMounted ||
                         isLandscapeRailInteracting
@@ -1338,7 +1367,7 @@ fun KototoroApp(
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                     if (
-                        useIosFloatingContinueBar &&
+                        useScrollCollapsingContinueBar &&
                         shouldShowChrome &&
                         !isSearchOverlayMounted &&
                         !isLandscapeRailInteracting
@@ -1355,22 +1384,38 @@ fun KototoroApp(
         val reserveListInsets = shouldReserveChromeInsets || glassDetailsActive
         // A short list may reach its end before the scroll threshold can collapse the bar.
         // Reserve its expanded footprint for the whole morph; only hiding the nav releases it.
-        val accessoryInsetPx = if (useIosFloatingContinueBar && reserveListInsets) {
-            resolveContinueBarOverlayClearancePx(
+        val accessoryInsetPx = when {
+            useIosFloatingContinueBar && reserveListInsets -> resolveContinueBarOverlayClearancePx(
                 collapseProgress = 0f,
                 expandedBarHeightPx = expandedContinueBarHeightPx,
                 barNavGapPx = expandedContinueBarGapPx,
                 bottomNavOffsetPx = (bottomNavHeightPx - visibleBottomNavInsetPx).toFloat(),
                 bottomNavHeightPx = bottomNavHeightPx.toFloat(),
             ).roundToInt()
+            usePureSplitContinueBar && reserveListInsets -> with(density) { 80.dp.roundToPx() }
+            else -> 0
+        }
+        val pureBottomChromeExtraInsetPx = if (uiPolicy.useFourTabWithDetachedSearch && !isLandscapeNavigation && reserveListInsets) {
+            with(density) { (24.dp).roundToPx() } + navigationBarHeightPx
         } else {
             0
         }
-        val contentPadding = remember(reserveListInsets, listTopInsetPx, listBottomInsetPx, accessoryInsetPx, density) {
+        val contentPadding = remember(
+            reserveListInsets,
+            listTopInsetPx,
+            listBottomInsetPx,
+            accessoryInsetPx,
+            pureBottomChromeExtraInsetPx,
+            density,
+        ) {
             with(density) {
                 androidx.compose.foundation.layout.PaddingValues(
                     top = if (reserveListInsets) listTopInsetPx.toDp() else 0.dp,
-                    bottom = if (reserveListInsets) (listBottomInsetPx + accessoryInsetPx).toDp() else 0.dp,
+                    bottom = if (reserveListInsets) {
+                        (listBottomInsetPx + accessoryInsetPx + pureBottomChromeExtraInsetPx).toDp()
+                    } else {
+                        0.dp
+                    },
                 )
             }
         }
@@ -1416,6 +1461,7 @@ fun KototoroApp(
             SelectionRail(isTabletNavBarOnLeft, visibleStartInsetDp.takeIf { it >= 60.dp } ?: 76.dp).fittingWindow()
         } else null
         CompositionLocalProvider(
+            LocalPureToaster provides if (uiPolicy.isPureEdition) pureToasterState else null,
             LocalSelectionRail provides selectionRail,
             LocalSelectionOverlay provides remember { SelectionOverlayState() },
             LocalSelectionFeedback provides selectionFeedback,
@@ -1702,7 +1748,7 @@ fun KototoroApp(
                         } else {
                             null
                         },
-                        hideSearchTrigger = isSearchOverlayMounted,
+                        hideSearchTrigger = isSearchOverlayMounted || uiPolicy.useFourTabWithDetachedSearch,
                         onSearchAnchorBoundsChanged = { bounds ->
                             if (!isSearchOverlayMounted) {
                                 chromeState.setSearchAnchorBoundsInRoot(bounds)
@@ -1879,7 +1925,64 @@ fun KototoroApp(
                         bottomNavHeightPx = bottomNavHeightPx,
                         expandedContinueBarHeightPx = expandedContinueBarHeightPx,
                         expandedContinueBarGapPx = expandedContinueBarGapPx,
+                        pureSearchClick = if (uiPolicy.useFourTabWithDetachedSearch) {
+                            {
+                                chromeState.setSearchOverlayInitialExtensionRequest(null)
+                                chromeState.setSearchOverlayInitialQuery(query)
+                                if (selectedLibrarySearchScope != null && activeLibraryQuery.isNotEmpty()) {
+                                    onQueryChanged(activeLibraryQuery)
+                                }
+                                chromeState.setSearchOverlayQueryCommitted(false)
+                                chromeState.setSearchOverlayMounted(true)
+                                chromeState.setSearchOverlayVisible(true)
+                            }
+                        } else {
+                            null
+                        },
+                        pureSearchAnchorBoundsChanged = if (uiPolicy.useFourTabWithDetachedSearch) {
+                            { bounds ->
+                                if (!isSearchOverlayMounted) {
+                                    chromeState.setSearchAnchorBoundsInRoot(bounds)
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        pureSplitContinueBar = if (usePureSplitContinueBar && effectiveResumeContent != null) {
+                            PureSplitContinueBarData(
+                                content = effectiveResumeContent,
+                                coverModel = effectiveResumeCoverModel,
+                                onContinueClick = effectiveResumeClick,
+                                onOpenDetailsClick = {
+                                    topLevelNavigator.openDetails(effectiveResumeContent, sharedElementKey = null)
+                                },
+                            )
+                        } else {
+                            null
+                        },
+                        pureSplitContinueBarVisible = usePureSplitContinueBar &&
+                            !continueBarCollapseController.isCollapsedTarget &&
+                            !isSearchOverlayMounted,
+                        appSettings = appSettings,
                     )
+                    if (uiPolicy.isPureEdition) {
+                        val toasterBottomClearance = with(density) {
+                            val navPx = if (isLandscapeNavigation) navigationBarHeightPx else (listBottomInsetPx + pureBottomChromeExtraInsetPx)
+                            val continuePx = if (usePureSplitContinueBar && !continueBarCollapseController.isCollapsedTarget) {
+                                accessoryInsetPx
+                            } else {
+                                0
+                            }
+                            (navPx + continuePx).toDp() + 12.dp
+                        }
+                        PureToasterHost(
+                            toasterState = pureToasterState,
+                            bottomClearance = toasterBottomClearance,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .zIndex(15f),
+                        )
+                    }
                     SelectionFeedbackHost(selectionFeedback, contentPadding, selectionMotion.toolbar != null)
                     }
                 }
@@ -2067,7 +2170,7 @@ fun KototoroApp(
                 val isSidekickOnRight = (isTabletVerticalBar && !isTabletNavBarOnLeft) ||
                     sidekickPosition == SpaceSwitcherPosition.TOP_RIGHT ||
                     sidekickPosition == SpaceSwitcherPosition.CENTER_RIGHT
-                if (LocalSelectionOverlay.current?.nestedSelections == 0) SpaceSidekick(
+                if (!uiPolicy.hideSpaces && LocalSelectionOverlay.current?.nestedSelections == 0) SpaceSidekick(
                     state = spaceUiState,
                     onAction = onSpaceAction,
                     resumeItems = spaceResumeUiState.items,
@@ -2280,7 +2383,11 @@ fun KototoroApp(
 
 
     var lastBackTime by remember { mutableLongStateOf(0L) }
-    val primaryNavItemId = mainNavItems.firstOrNull()?.id ?: org.skepsun.kototoro.R.id.nav_home
+    val primaryNavItemId = mainNavItems.firstOrNull()?.id ?: if (EditionProfile.isPure) {
+        org.skepsun.kototoro.R.id.nav_explore
+    } else {
+        org.skepsun.kototoro.R.id.nav_home
+    }
 
     BackHandler(
         enabled = !isSearchRoute && !isImmersiveRoute && !isSearchOverlayMounted && !spaceUiState.switcherVisible,

@@ -128,6 +128,7 @@ fun AppContentListRoute(
     quickFilterOverride: QuickFilter? = null,
     enableItemAnimations: Boolean = true,
     retainPagingSnapshotOnDetailsNavigation: Boolean = false,
+    gridStateOverride: androidx.compose.foundation.lazy.grid.LazyGridState? = null,
 ) {
     val pagingFlow = viewModel.pagingContent
     val lazyPagingItems = pagingFlow?.collectAsLazyPagingItems()
@@ -223,7 +224,7 @@ fun AppContentListRoute(
         lazyPagingItems = lazyPagingItems,
         listMode = listMode,
     )
-    val gridState = retainedPagingState.gridState
+    val gridState = gridStateOverride ?: retainedPagingState.gridState
     val listState = retainedPagingState.listState
     val detailedListState = retainedPagingState.detailedListState
     val displayed = if (retainedPagingState.displayedPagingItems == null) {

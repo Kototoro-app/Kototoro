@@ -22,9 +22,12 @@ import org.skepsun.kototoro.list.ui.compose.GlassSelectionToolbar
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
@@ -178,8 +181,15 @@ internal fun BoxScope.MainBottomChrome(
     bottomNavHeightPx: Int = 0,
     expandedContinueBarHeightPx: Float = 0f,
     expandedContinueBarGapPx: Float = 0f,
+    pureSearchClick: (() -> Unit)? = null,
+    pureSearchAnchorBoundsChanged: ((Rect) -> Unit)? = null,
+    pureSplitContinueBar: PureSplitContinueBarData? = null,
+    pureSplitContinueBarVisible: Boolean = false,
+    appSettings: AppSettings? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val uiPolicy = LocalUiEditionPolicy.current
+    val usePureBottomChrome = uiPolicy.useFourTabWithDetachedSearch && !isTvPresentation
     val glassMotion = LocalGlassDetailsMotion.current
     val fadeOriginBottomChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
     val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
@@ -261,7 +271,7 @@ internal fun BoxScope.MainBottomChrome(
                     }
                 }
                 .then(
-                    if (usesMorphingContinueBar) {
+                    if (usesMorphingContinueBar || (usePureBottomChrome && !isLandscapeNavigation)) {
                         Modifier
                     } else {
                         Modifier.onGloballyPositioned { coords ->
@@ -283,6 +293,38 @@ internal fun BoxScope.MainBottomChrome(
                         continueReadingIconRes = resumeAction.iconRes,
                         continueReadingContentDescriptionRes = resumeAction.contentDescriptionRes,
                     )
+                } else if (usePureBottomChrome) {
+                    if (isLandscapeNavigation) {
+                        PureNavigationRail(
+                            state = navStateFlow,
+                            onItemSelected = onItemSelected,
+                            onItemReselected = onItemReselected,
+                            onSearchClick = pureSearchClick ?: {},
+                            onSearchAnchorBoundsChanged = pureSearchAnchorBoundsChanged ?: {},
+                            isResumeEnabled = isResumeEnabled,
+                            onResumeClick = onResumeClick,
+                        )
+                    } else {
+                        PureFloatingBottomBar(
+                            state = navStateFlow,
+                            onItemSelected = onItemSelected,
+                            onItemReselected = onItemReselected,
+                            onSearchClick = pureSearchClick ?: {},
+                            onSearchAnchorBoundsChanged = pureSearchAnchorBoundsChanged ?: {},
+                            onNavBarHeightMeasured = onBottomNavHeightMeasured,
+                            continueBarContent = if (pureSplitContinueBar != null && appSettings != null) {
+                                {
+                                    PureSplitContinueBar(
+                                        data = pureSplitContinueBar,
+                                        appSettings = appSettings,
+                                        visible = pureSplitContinueBarVisible,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 } else {
                     KototoroBottomNav(
                         railActionsContent = railActionsContent,
@@ -306,7 +348,7 @@ internal fun BoxScope.MainBottomChrome(
                     )
                 }
             }
-            if (isLayeredSurface && !isLandscapeNavigation && !isTvPresentation) {
+            if (isLayeredSurface && !isLandscapeNavigation && !isTvPresentation && !usePureBottomChrome) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_search_fab_description">搜索</string>
+    <string name="pure_continue_action">继续</string>
+    <string name="pure_continue_more_options">查看详情与章节</string>
+    <string name="pure_records_filter_all">全部</string>
+    <string name="pure_records_filter_history">历史</string>
+    <string name="pure_records_filter_bookmarks">书签</string>
+    <string name="pure_records_filter_updates">更新</string>
+    <string name="pure_records_filter_downloads">下载</string>
+    <string name="pure_records_section_updates">章节更新</string>
+    <string name="pure_records_section_history">最近阅读</string>
+    <string name="pure_records_section_bookmarks">书签与笔记</string>
+    <string name="pure_records_section_downloads">本地与下载</string>
+    <string name="pure_records_see_all">查看全部</string>
+    <string name="pure_records_open_download_manager">下载管理</string>
+    <string name="pure_records_empty_title">暂无记录</string>
+    <string name="pure_records_empty_subtitle">你的阅读历史、书签、章节更新与本地下载都会汇聚于此。</string>
+    <string name="pure_records_new_chapters_count">+%1$d 新章节</string>
+    <string name="pure_records_notes_count">%1$d 条记录</string>
+    <string name="pure_browse_quick_sources_title">快捷图源</string>
+    <string name="pure_browse_all_sources">全部来源</string>
+    <string name="pure_browse_empty_title">开始你的漫画阅读</string>
+    <string name="pure_browse_empty_subtitle">添加图源仓库、导入本地漫画压缩包，或直接恢复备份即可开始。</string>
+    <string name="pure_browse_action_add_repo">添加 JAR / Mihon 仓库</string>
+    <string name="pure_browse_action_add_repo_desc">从在线仓库安装漫画扩展</string>
+    <string name="pure_browse_action_import_local">导入本地漫画</string>
+    <string name="pure_browse_action_import_local_desc">导入 CBZ、ZIP、PDF 或本地文件夹</string>
+    <string name="pure_browse_action_restore_backup">恢复漫画备份</string>
+    <string name="pure_browse_action_restore_backup_desc">从备份文件恢复作品库、阅读历史与书签</string>
+    <string name="pure_settings_placeholder_title">设置</string>
+    <string name="pure_settings_placeholder_subtitle">管理主题外观、图源、阅读器、备份与存储偏好。</string>
+    <string name="pure_settings_open_action">打开设置</string>
+</resources>
