@@ -26,8 +26,10 @@
     <string name="book_glossary_added">Added to the glossary</string>
     <string name="book_glossary_tracking_hint">After linking, character names can be used as a translation glossary</string>
     <string name="book_glossary_auto">Get names automatically</string>
-    <string name="book_glossary_auto_summary">For linked works, while translating a comic</string>
+    <string name="book_glossary_auto_summary">For linked works, while translating a comic. If a site lists no characters, names found in the text are suggested.</string>
     <string name="book_glossary_auto_added">Added %1$d character names to the glossary</string>
     <string name="book_glossary_presets">Built-in common terms</string>
     <string name="book_glossary_presets_summary">Unless your own terms differ</string>
+    <string name="book_glossary_names_found">Names found in the text: %1$d. Add translations to keep them the same.</string>
+    <string name="book_glossary_names_found_action">View</string>
 </resources>

@@ -26,8 +26,10 @@
     <string name="book_glossary_added">已加入詞庫</string>
     <string name="book_glossary_tracking_hint">關聯後可取得角色名，用作翻譯詞庫</string>
     <string name="book_glossary_auto">自動取得角色名</string>
-    <string name="book_glossary_auto_summary">翻譯漫畫時加入已關聯作品的角色名</string>
+    <string name="book_glossary_auto_summary">翻譯漫畫時加入已關聯作品的角色名；網站沒有角色資料時，從台詞中尋找並提示</string>
     <string name="book_glossary_auto_added">已將 %1$d 個角色名加入詞庫</string>
     <string name="book_glossary_presets">內建通用譯名</string>
     <string name="book_glossary_presets_summary">日漫、韓漫常用詞，以作品詞庫為準</string>
+    <string name="book_glossary_names_found">從台詞中找到 %1$d 個名字，填寫譯名後譯法會保持一致</string>
+    <string name="book_glossary_names_found_action">查看</string>
 </resources>

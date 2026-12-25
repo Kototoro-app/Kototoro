@@ -35,4 +35,10 @@ class PresetGlossaryTest {
         assertEquals(book, terms.take(2))
         assertEquals(32, terms.size)
     }
+
+    @Test
+    fun `words of the genre are not taken for names`() {
+        for (word in listOf("エルフ", "スライム", "길드", "モンスター")) assertTrue(PresetGlossary.isCommonWord(word), word)
+        for (word in listOf("シード", "アイリス", "")) assertEquals(false, PresetGlossary.isCommonWord(word), word)
+    }
 }

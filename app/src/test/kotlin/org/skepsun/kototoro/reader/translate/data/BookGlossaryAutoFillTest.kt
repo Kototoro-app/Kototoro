@@ -79,4 +79,27 @@ class BookGlossaryAutoFillTest {
         assertEquals(1, filler.fill("book", 7, "zh"))
         coVerify(exactly = 1) { names.load(listOf(shikimori), "zh") }
     }
+
+    @Test
+    fun `a work is without names when no linked site has any that can be added`() = runTest {
+        val filler = filler()
+        coEvery { names.links(7) } returns emptyList()
+        filler.fill("book", 7, "zh")
+        assertEquals(false, filler.isWithoutNames(7, "zh"))
+
+        coEvery { names.links(7) } returns listOf(bangumi)
+        coEvery { names.load(listOf(bangumi), "zh") } throws IOException()
+        filler.fill("book", 7, "zh")
+        assertEquals(false, filler.isWithoutNames(7, "zh"))
+
+        coEvery { names.load(listOf(bangumi), "zh") } returns emptyList()
+        filler.fill("book", 7, "zh")
+        assertEquals(true, filler.isWithoutNames(7, "zh"))
+
+        coEvery { names.links(7) } returns listOf(bangumi, shikimori)
+        coEvery { names.load(listOf(shikimori), "zh") } returns listOf(GlossaryName("アクラ"))
+        filler.fill("book", 7, "zh")
+        assertEquals(true, filler.isWithoutNames(7, "zh"))
+        assertEquals(emptyMap<String, Set<String>>(), stored)
+    }
 }

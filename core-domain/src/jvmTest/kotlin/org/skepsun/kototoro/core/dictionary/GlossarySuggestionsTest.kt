@@ -57,4 +57,25 @@ class GlossarySuggestionsTest {
     fun `words that may be names are found in a line`() {
         assertEquals(listOf("月夜野", "ベル", "山城恋"), GlossarySuggestions.wordsIn("月夜野ベルと山城恋だ！ベル…"))
     }
+
+    @Test
+    fun `names a model found are kept when they recur, apart from what they were written with`() {
+        val texts = listOf(
+            "ベロニカアイリスは挟み込め!", "カトレアは下がれ", "このシード様を忘れてもらったら困るぜ!!", "覚えておけ賢者シード",
+            "原作/岸本和葉漫画/蛍幻飛鳥", "ナイスだ!アイリスベロニカ!", "奴ももう限界よ!アイリス!", "シード!",
+        )
+        assertEquals(
+            listOf("ベロニカ", "アイリス", "シード"),
+            GlossarySuggestions.recurringNames(listOf("ベロニカアイリス", "カトレア", "賢者シード", "岸本和葉漫画"), texts),
+        )
+    }
+
+    @Test
+    fun `a recurring name that contains another word stays whole`() {
+        val texts = listOf("アイスマンだ", "アイスマン!", "アイスを食べる", "山城恋と", "山城恋!", "Mr. Bell", "Bell?")
+        assertEquals(
+            listOf("アイスマン", "山城恋", "Bell"),
+            GlossarySuggestions.recurringNames(listOf("アイスマン", "山城恋", "Bell"), texts),
+        )
+    }
 }

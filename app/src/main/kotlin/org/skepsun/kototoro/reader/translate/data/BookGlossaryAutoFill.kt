@@ -39,7 +39,7 @@ class BookGlossaryAutoFill internal constructor(
 
     private val lock = Mutex()
 
-    /** Links without any names; asked again after a restart, since sites are extended over time. */
+    /** Links without names that can be added; asked again after a restart, since sites are extended over time. */
     private val empty = HashSet<String>()
     private val changed = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
@@ -55,7 +55,7 @@ class BookGlossaryAutoFill internal constructor(
     suspend fun fill(bookKey: String, mangaId: Long, targetLang: String): Int = lock.withLock {
         var added = 0
         for (link in characterNames.links(mangaId)) {
-            val id = "${link.source.site.id}:${link.source.id}:$targetLang"
+            val id = link.id(targetLang)
             if (id in done[bookKey] || id in empty) continue
             val names = runCatchingCancellable { characterNames.load(listOf(link), targetLang) }
                 .onFailure { it.printStackTraceDebug() }
@@ -67,6 +67,10 @@ class BookGlossaryAutoFill internal constructor(
             val pairs = GlossarySuggestions.of(names, targetLang, dictionary.get(bookKey).pairs)
                 .filter(GlossarySuggestion::isRecommended)
                 .map { DictPair(it.original, it.translation) }
+            if (pairs.isEmpty() && dictionary.get(bookKey).pairs.isEmpty()) {
+                empty += id
+                continue
+            }
             if (pairs.isNotEmpty()) {
                 dictionary.mergeDiscoveredPairs(bookKey, pairs)
                 added += pairs.size
@@ -76,6 +80,14 @@ class BookGlossaryAutoFill internal constructor(
         if (added > 0) changed.tryEmit(bookKey)
         added
     }
+
+    /** Whether the work is linked, but [fill] found nothing to add on any of the sites. */
+    suspend fun isWithoutNames(mangaId: Long, targetLang: String): Boolean = lock.withLock {
+        val links = characterNames.links(mangaId)
+        links.isNotEmpty() && links.all { it.id(targetLang) in empty }
+    }
+
+    private fun BookCharacterNames.Link.id(targetLang: String) = "${source.site.id}:${source.id}:$targetLang"
 }
 
 private class PreferenceDoneLinks(context: Context) : BookGlossaryAutoFill.DoneLinks {

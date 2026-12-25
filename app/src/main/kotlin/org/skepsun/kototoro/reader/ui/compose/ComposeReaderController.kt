@@ -201,7 +201,7 @@ internal class ComposeReaderController(
                     onMessageSecondaryAction = ::performMessageSecondaryAction,
                     options = chromeCallbacks.options.copy(
                         onDismiss = ::hideOptions,
-                        onTranslationGlossary = { glossaryBook = viewModel.glossaryBook() },
+                        onTranslationGlossary = ::showGlossary,
                     ),
                     onOptionsDestinationChanged = { activeOptionsDestination = it },
                     onOptionsSettingsTabChanged = { activeOptionsSettingsTab = it },
@@ -446,6 +446,10 @@ internal class ComposeReaderController(
 
     fun updateInfoBar(transform: ReaderInfoBarState.() -> ReaderInfoBarState) {
         chromeState = chromeState.copy(infoBar = chromeState.infoBar.transform())
+    }
+
+    fun showGlossary() {
+        glossaryBook = viewModel.glossaryBook()
     }
 
     fun showMessage(

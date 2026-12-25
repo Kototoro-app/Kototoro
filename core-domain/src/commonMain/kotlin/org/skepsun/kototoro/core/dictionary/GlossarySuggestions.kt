@@ -63,6 +63,33 @@ object GlossarySuggestions {
         return result.values.toList()
     }
 
+    /**
+     * The [names] a model found in [texts] that occur more than once there, which leaves out credits and most mistakes.
+     * Speech in vertical text has no separators, so a name in katakana is taken out of what it was written with: a
+     * title in front of it, or another name that also occurs alone.
+     */
+    fun recurringNames(names: List<String>, texts: List<String>): List<String> {
+        fun count(name: String) = texts.sumOf { it.windowed(name.length).count(name::equals) }
+        val alone = texts.flatMapTo(HashSet()) { text -> katakana.findAll(text).map { it.value } }
+        fun nameIn(text: String): String {
+            val run = katakana.findAll(text).lastOrNull()?.value ?: return text
+            val hasTitle = run.length >= MIN_PART && text.endsWith(run) && han.matches(text.removeSuffix(run))
+            return if (hasTitle && count(run) > count(text)) run else text
+        }
+        fun split(name: String): List<String> {
+            if (!katakana.matches(name) || count(name) > 1) return listOf(name)
+            val part = alone.filter { it.length >= MIN_PART && name.length - it.length >= MIN_PART }
+                .filter { name.startsWith(it) || name.endsWith(it) }
+                .maxByOrNull(String::length) ?: return listOf(name)
+            return if (name.startsWith(part)) {
+                listOf(part, name.removePrefix(part))
+            } else {
+                listOf(name.removeSuffix(part), part)
+            }
+        }
+        return names.flatMap { split(nameIn(it)) }.distinct().filter { it.isNotEmpty() && count(it) > 1 }
+    }
+
     /** The words of [text] that may be names, for choosing one instead of typing it. */
     fun wordsIn(text: String): List<String> = words.findAll(text).map { it.value }.distinct().toList()
 
