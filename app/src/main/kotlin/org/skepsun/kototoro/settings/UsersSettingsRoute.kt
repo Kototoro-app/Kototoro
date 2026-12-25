@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
@@ -60,9 +61,14 @@ fun UsersSettingsRoute(
     onOpenScrobblerSettings: (ScrobblerService) -> Unit,
 ) {
     val context = LocalContext.current
-    val preferredTrackingSite = settings.observeAsState(AppSettings.KEY_PREFERRED_TRACKING_SITE) {
+    val rawPreferredTrackingSite = settings.observeAsState(AppSettings.KEY_PREFERRED_TRACKING_SITE) {
         preferredTrackingSite
     }.value
+    val preferredTrackingSite = if (EditionProfile.isPure && !rawPreferredTrackingSite.publicSite.supports("MANGA")) {
+        ScrobblerService.BANGUMI
+    } else {
+        rawPreferredTrackingSite
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var pendingAuthService by remember { mutableStateOf<ScrobblerService?>(null) }
@@ -333,4 +339,10 @@ private val TRACKING_SERVICES = listOf(
     ScrobblerService.MANGABAKA,
     ScrobblerService.COMICK,
     ScrobblerService.TMDB,
-)
+).let { services ->
+    if (EditionProfile.isPure) {
+        services.filter { it.publicSite.supports("MANGA") }
+    } else {
+        services
+    }
+}

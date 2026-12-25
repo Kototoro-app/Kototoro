@@ -67,6 +67,7 @@ import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.ExternalExtensionRepoEntity
 import org.skepsun.kototoro.core.db.entity.RestoreCheckpointDao
 import org.skepsun.kototoro.core.db.entity.RestoreCheckpointEntity
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
@@ -101,6 +102,18 @@ import javax.inject.Inject
 
 private const val TAG = "BackupRepo"
 private const val RESTORE_TRANSACTION_BATCH_SIZE = 100
+
+private val PURE_ALLOWED_EXTENSION_TYPES = setOf(
+    ExternalExtensionType.JAR,
+    ExternalExtensionType.MIHON,
+)
+
+private fun String.isDisallowedPureBackupSource(): Boolean =
+    startsWith("JSON_") ||
+        startsWith("ANIYOMI_") ||
+        startsWith("IREADER_") ||
+        startsWith("TSUNDOKU_") ||
+        startsWith("CLOUDSTREAM_")
 
 private val LEGACY_RESTORE_ONLY_SECTIONS = setOf(
     BackupSection.ENTITY_GRAPH_ENTITIES,
@@ -396,7 +409,7 @@ class BackupRepository @Inject constructor(
                     ).filter { format != ExportFormat.KOTATSU || it.source in kotatsuSourceNames }
                         .map { SourceBackup(it, exportLockCode(sourceLocks.get(it.source))) }
                         .let { native ->
-                            if (format == ExportFormat.KOTATSU) {
+                            if (format == ExportFormat.KOTATSU || EditionProfile.isPure) {
                                 native
                             } else {
                                 // JSON sources are stored in their own table; export their locks too.
@@ -428,8 +441,13 @@ class BackupRepository @Inject constructor(
                 )
 
                 BackupSection.EXTENSION_REPOS -> {
+                    val repoTypes = if (EditionProfile.isPure) {
+                        PURE_ALLOWED_EXTENSION_TYPES
+                    } else {
+                        ExternalExtensionType.entries
+                    }
                     val repos = buildList {
-                        for (type in ExternalExtensionType.entries) {
+                        for (type in repoTypes) {
                             addAll(database.getExternalExtensionRepoDao().getByType(type))
                         }
                     }
@@ -667,10 +685,15 @@ class BackupRepository @Inject constructor(
 
                     BackupSection.SETTINGS -> sectionInput.readMap().let { map ->
                         val isKototoro = backupIndex?.appId == org.skepsun.kototoro.BuildConfig.APPLICATION_ID
-                        val finalMap = if (isKototoro) {
-                            map
+                        val filteredMap = if (EditionProfile.isPure) {
+                            map.filterKeys { BackupSettingsFilter.isRestorableKey(it, isPure = true) }
                         } else {
-                            map.toMutableMap().apply {
+                            map
+                        }
+                        val finalMap = if (isKototoro) {
+                            filteredMap
+                        } else {
+                            filteredMap.toMutableMap().apply {
                                 this[AppSettings.KEY_DOWNLOADS_MAX_ACTIVE_SERIES] = AppSettings.DOWNLOADS_MAX_ACTIVE_SERIES_DEFAULT
                             }
                         }
@@ -678,9 +701,14 @@ class BackupRepository @Inject constructor(
                         CompositeResult.success()
                     }
 
-                    BackupSection.SETTINGS_READER_GRID -> sectionInput.readMap().let {
-                        tapGridSettings.upsertAll(it)
-                        CompositeResult.success()
+                    BackupSection.SETTINGS_READER_GRID -> if (EditionProfile.isPure) {
+                        sectionInput.drain()
+                        CompositeResult.EMPTY
+                    } else {
+                        sectionInput.readMap().let {
+                            tapGridSettings.upsertAll(it)
+                            CompositeResult.success()
+                        }
                     }
 
                     BackupSection.BOOKMARKS -> sectionInput.readJsonArray<BookmarkBackup>(serializer()).restoreToDb("BOOKMARKS") {
@@ -694,6 +722,9 @@ class BackupRepository @Inject constructor(
                             "SOURCES",
                             trackSourceChanges = true,
                         ) {
+                            if (EditionProfile.isPure && it.source.isDisallowedPureBackupSource()) {
+                                return@restoreToDb
+                            }
                             if (it.source.startsWith("JSON_")) {
                                 // JSON sources keep their own table; only an existing row gets the backup state,
                                 // and a merge leaves the local state alone.
@@ -720,7 +751,11 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.EXTENSION_REPOS -> sectionInput.readJsonArray<ExtensionRepoBackup>(serializer()).restoreToDb("EXTENSION_REPOS") {
-                        getExternalExtensionRepoDao().upsert(it.toEntity())
+                        val entity = it.toEntity()
+                        if (EditionProfile.isPure && entity.type !in PURE_ALLOWED_EXTENSION_TYPES) {
+                            return@restoreToDb
+                        }
+                        getExternalExtensionRepoDao().upsert(entity)
                     }
 
                     BackupSection.EXTENSION_GROUPS -> {
