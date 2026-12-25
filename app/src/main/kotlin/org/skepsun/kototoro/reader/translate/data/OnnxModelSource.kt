@@ -30,7 +30,7 @@ private val MODELSCOPE_COPY_IDS = setOf(
     "hayai_ocr_v27_zh_int4",
     "manga_48px_ctc_onnx",
     "realcugan_ncnn_2x_conservative",
-    "hy_mt_v1_0_0_beta",
+    "hy_mt3_1_8b_int4",
 )
 
 private fun OnnxOfficialModel.urlOn(source: OnnxModelSource, file: OnnxModelFile): String? = when (source) {

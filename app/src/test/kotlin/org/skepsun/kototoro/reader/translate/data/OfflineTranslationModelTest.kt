@@ -21,6 +21,14 @@ class OfflineTranslationModelTest {
     }
 
     @Test
+    fun `the offered package covers what the retired ones did`() {
+        val offered = OfflineTranslationModel.entries.filterNot { it.isRetired }
+        assertEquals(listOf(OfflineTranslationModel.HY_MT3), offered)
+        "ar bg bn ca cs da de el en es fi fr hi hr id it ja ko nl pl pt ro ru sk sv th tl tr uk vi zh".split(' ')
+            .forEach { assertTrue(OfflineTranslationModel.HY_MT3.supports(it), it) }
+    }
+
+    @Test
     fun `unknown package or unsupported language falls back to default`() {
         assertNull(OfflineTranslationModel.find("unknown"))
         assertNull(OfflineTranslationModel.find(""))

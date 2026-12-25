@@ -815,11 +815,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         input: String,
     ): String {
         return when (family) {
-            PromptTemplateFamily.HY_MT_CHAT -> buildHyMtChatPrompt(
-                sourceLang = sourceLang,
-                targetLang = targetLang,
-                input = input,
-            )
+            PromptTemplateFamily.HY_MT_CHAT -> hyMtPrompt(targetLang, input)
             PromptTemplateFamily.TRANSLATE_GEMMA_TEXT -> buildTranslateGemmaTextPrompt(
                 sourceLang = sourceLang,
                 targetLang = targetLang,
@@ -839,26 +835,6 @@ class OnnxReaderTranslationEngine @Inject constructor(
         input: String,
     ): String {
         return "Translate from $sourceLang to $targetLang. Return only translation.\n\n$input"
-    }
-
-    private fun buildHyMtChatPrompt(
-        sourceLang: String,
-        targetLang: String,
-        input: String,
-    ): String {
-        return buildString(input.length + 240) {
-            append("<｜hy_begin▁of▁sentence｜>")
-            append("You are a professional manga translator. Return only the translated text.")
-            append("<｜hy_place▁holder▁no▁3｜>")
-            append("<｜hy_User｜>")
-            append("Translate from ")
-            append(sourceLang)
-            append(" to ")
-            append(targetLang)
-            append(".\n")
-            append(input)
-            append("<｜hy_Assistant｜>")
-        }
     }
 
     private fun buildTranslateGemmaTextPrompt(
@@ -1610,6 +1586,55 @@ class OnnxReaderTranslationEngine @Inject constructor(
     }
 
     companion object {
+        /**
+         * The prompt recommended by the publisher, without a system message. With other wording, or with
+         * language codes instead of names, the model often answers in English.
+         */
+        internal fun hyMtPrompt(targetLang: String, input: String): String {
+            val language = hyMtLanguageName(targetLang)
+            return "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" +
+                "将以下文本翻译为$language，注意只需要输出翻译后的结果，不要额外解释：\n\n$input<｜hy_Assistant｜>"
+        }
+
+        /** The Chinese language names used by the publisher, as the prompt is in Chinese. */
+        private fun hyMtLanguageName(tag: String): String {
+            val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
+            return when (val language = locale.language) {
+                "zh" -> if (locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO")) "繁体中文" else "简体中文"
+                "ar" -> "阿拉伯语"
+                "bg" -> "保加利亚语"
+                "bn" -> "孟加拉语"
+                "ca" -> "加泰罗尼亚语"
+                "cs" -> "捷克语"
+                "da" -> "丹麦语"
+                "de" -> "德语"
+                "el" -> "希腊语"
+                "en" -> "英语"
+                "es" -> "西班牙语"
+                "fi" -> "芬兰语"
+                "fr" -> "法语"
+                "hi" -> "印地语"
+                "hr" -> "克罗地亚语"
+                "id", "in" -> "印尼语"
+                "it" -> "意大利语"
+                "ja" -> "日语"
+                "ko" -> "韩语"
+                "nl" -> "荷兰语"
+                "pl" -> "波兰语"
+                "pt" -> "葡萄牙语"
+                "ro" -> "罗马尼亚语"
+                "ru" -> "俄语"
+                "sk" -> "斯洛伐克语"
+                "sv" -> "瑞典语"
+                "th" -> "泰语"
+                "tl", "fil" -> "菲律宾语"
+                "tr" -> "土耳其语"
+                "uk" -> "乌克兰语"
+                "vi" -> "越南语"
+                else -> locale.getDisplayLanguage(Locale.SIMPLIFIED_CHINESE).ifBlank { language.ifBlank { tag } }
+            }
+        }
+
         internal fun nllbLanguageCode(language: String): String? {
             val tag = language.trim().lowercase().replace('_', '-')
             if (tag.startsWith("zh-hant") || tag == "zh-tw" || tag == "zh-hk") return "zho_Hant"

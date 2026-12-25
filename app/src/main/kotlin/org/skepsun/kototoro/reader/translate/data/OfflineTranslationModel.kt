@@ -13,9 +13,14 @@ internal enum class OfflineTranslationModel(
         "ar bg bn ca cs da de el en es fi fr hi hr id it ja ko nl pl pt ro ru sk sv th tl tr uk vi zh".split(' ').toSet(),
         isRetired = true,
     ),
+    HY_MT3(
+        "hy_mt3_1_8b_int4", 1206,
+        "ar bg bn ca cs da de el en es fi fr hi hr id it ja ko nl pl pt ro ru sk sv th tl tr uk vi zh".split(' ').toSet(),
+    ),
     HY_MT(
         "hy_mt_v1_0_0_beta", 1232,
         "ar bn cs de en es fr hi id it ja ko nl pl pt ru th tl tr uk vi zh".split(' ').toSet(),
+        isRetired = true,
     );
 
     fun supports(language: String) = language.substringBefore('-').lowercase() in languages
