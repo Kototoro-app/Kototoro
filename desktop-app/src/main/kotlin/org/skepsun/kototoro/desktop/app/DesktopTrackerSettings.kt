@@ -57,6 +57,8 @@ internal fun DesktopTrackerSettings(controller: DesktopController, state: Deskto
             key(account.site) { DesktopAniListSettings(account, enabled) }
         }
 
+        DesktopComicKSettings(controller.comickAccount, enabled)
+
         SettingsSectionHeader(desktopText("settings.updates"))
         SettingsGroup {
             SettingsSwitchRow(desktopText("settings.checkNewChapters"), desktopText("settings.checkNewChaptersDetail"),

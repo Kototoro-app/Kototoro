@@ -1,0 +1,55 @@
+name: Tracking Protocol Tests
+
+on:
+  pull_request:
+    paths:
+      - 'core-net/src/**/tracking/**'
+      - 'core-domain/src/**/tracking/**'
+      - 'core-domain/src/**/sync/google/**'
+      - 'core-backup/src/**/backups/data/model/**'
+      - 'core-library/src/**/tracking/**'
+      - 'core-db/src/**/migrations/**'
+      - 'core-db/src/**/scrobbling/**'
+      - 'desktop-app/src/**/tracking/**'
+      - '.github/workflows/tracking-pr-tests.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: tracking-protocol-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tracking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      KOTOTORO_SKIP_FOOJAY: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Prepare Android SDK platform
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"'
+      - name: Shared tracking protocol and discovery regression tests
+        run: |
+          ./gradlew :core-net:jvmTest --tests 'org.skepsun.kototoro.tracking.discovery.*' \
+            :core-domain:jvmTest --tests 'org.skepsun.kototoro.tracking.domain.*' --tests 'org.skepsun.kototoro.sync.google.*' \
+            :core-backup:jvmTest --tests 'org.skepsun.kototoro.backups.data.model.*' \
+            :core-db:jvmTest --tests 'org.skepsun.kototoro.core.db.SharedMigrationTest' \
+            --no-daemon --stacktrace
+      - name: Upload tracking test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tracking-test-reports
+          path: |
+            core-net/build/reports/tests/jvmTest
+            core-domain/build/reports/tests/jvmTest
+            core-db/build/reports/tests/jvmTest
+          if-no-files-found: ignore
+          retention-days: 14

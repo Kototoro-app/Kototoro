@@ -137,7 +137,8 @@ object TrackingSectionIds {
                 CATALOG_MOVIES)
             PublicTrackingSite.TMDB -> setOf(TRENDING, TRENDING_MOVIES, TRENDING_TV, AIRING, NOW_PLAYING, UPCOMING,
                 POPULAR, RATING, AIRING_ANIME, ANIME_TV, ANIME_MOVIES, ANIME_RATING, GENRE)
-            PublicTrackingSite.MANGABAKA -> emptySet()
+            PublicTrackingSite.MANGABAKA -> setOf(TRENDING, POPULAR, RATING)
+            PublicTrackingSite.COMICK -> if (kind == "MANGA") setOf(POPULAR, WEEKLY) else emptySet()
             PublicTrackingSite.DOUBAN -> when (kind) {
                 "VIDEO" -> setOf(NOW_PLAYING, WEEKLY, TRENDING, GLOBAL_TV, POPULAR, RATING, GENRE)
                 "NOVEL" -> setOf(NEW_RELEASES, TRENDING, LIGHT_NOVELS, POPULAR, RATING, GENRE)

@@ -17,11 +17,25 @@ internal class MangaBakaCatalog(private val client: HttpClient) {
     private val pageSize = PublicTrackingSite.MANGABAKA.pageSize
     private val comicTypes = listOf("manga", "manhwa", "manhua", "oel", "other")
 
-    suspend fun search(query: String, kind: String, page: Int): TrackingPage {
+    suspend fun search(query: String, kind: String, page: Int): TrackingPage =
+        catalog(kind, page, query = query)
+
+    /** Documented anonymous v2 series sort values; the server, not the current result page, ranks the list. */
+    suspend fun browse(kind: String, sort: String, page: Int): TrackingPage {
+        require(sort in setOf("popularity_asc", "score_desc", "trending_7d"))
+        return catalog(kind, page, sort = sort)
+    }
+
+    private suspend fun catalog(
+        kind: String, page: Int, query: String? = null, sort: String? = null,
+    ): TrackingPage {
+        require(kind == "MANGA" || kind == "NOVEL")
+        require(page > 0)
         if (page > 12_000 / pageSize) return TrackingPage(emptyList(), false)
         val response = client.prepareGet("$BASE/search") {
             expectSuccess = true
-            url.parameters.append("q", query)
+            query?.let { url.parameters.append("q", it) }
+            sort?.let { url.parameters.append("sort_by", it) }
             url.parameters.append("page", page.toString())
             url.parameters.append("limit", pageSize.toString())
             for (type in if (kind == "NOVEL") listOf("novel") else comicTypes) {
@@ -32,7 +46,7 @@ internal class MangaBakaCatalog(private val client: HttpClient) {
         val items = response.arr("data").mapNotNull { (it as? JsonObject)?.let(::item) }
         // The shared catalog pager is indexed. Only use next as a continuation signal; never fetch a supplied URL.
         val hasMore = page < 12_000 / pageSize && !response.obj("pagination").str("next").isNullOrBlank()
-        return TrackingPage(items.distinctBy { it.remoteId }, hasMore)
+        return TrackingPage(items.filter { it.mediaKind == kind }.distinctBy { it.remoteId }, hasMore)
     }
 
     suspend fun details(id: Long, kind: String): TrackingMetadata {

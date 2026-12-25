@@ -253,6 +253,7 @@ object ScrobblingModule {
         simklScrobbler: SimklScrobbler,
         mangaBakaScrobbler: MangaBakaScrobbler,
         tmdbScrobbler: org.skepsun.kototoro.scrobbling.tmdb.domain.TmdbScrobbler,
+        comickScrobbler: org.skepsun.kototoro.scrobbling.comick.domain.ComickScrobbler,
     ): Set<@JvmSuppressWildcards Scrobbler> = setOf(
         shikimoriScrobbler,
         aniListScrobbler,
@@ -263,7 +264,14 @@ object ScrobblingModule {
         simklScrobbler,
         mangaBakaScrobbler,
         tmdbScrobbler,
+        comickScrobbler,
     )
+
+    @Provides
+    @Singleton
+    @ScrobblerType(ScrobblerService.COMICK)
+    fun provideComickStorage(@ApplicationContext context: Context): ScrobblerStorage =
+        ScrobblerStorage(context, ScrobblerService.COMICK)
 
     @Provides
     @Singleton

@@ -37,7 +37,7 @@ class TrackingSectionsTest {
     fun `unsupported sections are rejected and chart-capable sites keep their legacy charts`() = runTest {
         for (site in PublicTrackingSite.entries) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) {
             val ids = Ids.supported(site, kind)
-            assertEquals(site.supports(kind) && site != PublicTrackingSite.MANGABAKA, ids.isNotEmpty())
+            assertEquals(site.supportsCharts(kind), ids.isNotEmpty())
             if (ids.isNotEmpty()) assertTrue(Ids.POPULAR in ids)
             assertEquals(site.supportsCalendar(kind), Ids.CALENDAR in ids, "$site $kind")
         }

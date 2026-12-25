@@ -216,6 +216,13 @@ private fun ScrobblingContentRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (item.scrobbler == org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService.COMICK) {
+                Text(item.rawProgress?.let { stringResource(R.string.comick_progress_value, it) }
+                    ?: stringResource(R.string.comick_unknown_progress),
+                    style = MaterialTheme.typography.bodySmall)
+                item.rawVolume?.let { Text(stringResource(R.string.comick_volume_value, it),
+                    style = MaterialTheme.typography.bodySmall) }
+            }
             RatingStars(rating = item.rating)
         }
     }
