@@ -7,7 +7,7 @@ import kotlin.math.ceil
  * Antialiased resize, bit-exact with Pillow's 8-bit resampler, which the OCR models were trained with.
  * `Bitmap.scale` does not antialias when shrinking, which would alter thin strokes.
  */
-internal object PillowResizer {
+object PillowResizer {
 
     private const val CHANNELS = 3
     private const val PRECISION_BITS = 22

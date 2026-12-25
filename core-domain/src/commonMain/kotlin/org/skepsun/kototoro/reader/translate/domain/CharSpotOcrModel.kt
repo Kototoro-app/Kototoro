@@ -1,12 +1,13 @@
 package org.skepsun.kototoro.reader.translate.domain
 
 import kotlin.math.ceil
+import kotlin.math.round
 
 /**
  * Platform-independent half of the CharSpot recognizer: input preprocessing and output decoding.
  * Mirrors `manga_ocr_charspot/core.py` of the reference implementation.
  */
-internal object CharSpotOcrModel {
+object CharSpotOcrModel {
 
     /** Id of the "reject" class: a detected box that is not a readable character. */
     const val REJECT_ID = 6830
@@ -39,9 +40,9 @@ internal object CharSpotOcrModel {
         val canvasWidth = cells(width, low) * CELL_SIZE
         val canvasHeight = cells(height, low) * CELL_SIZE
         return TargetSize(
-            // rint rounds half to even, like Python's round()
-            contentWidth = Math.rint(width * scale).toInt().coerceIn(1, canvasWidth),
-            contentHeight = Math.rint(height * scale).toInt().coerceIn(1, canvasHeight),
+            // Rounds half to even, like Python's round()
+            contentWidth = round(width * scale).toInt().coerceIn(1, canvasWidth),
+            contentHeight = round(height * scale).toInt().coerceIn(1, canvasHeight),
             canvasWidth = canvasWidth,
             canvasHeight = canvasHeight,
         )

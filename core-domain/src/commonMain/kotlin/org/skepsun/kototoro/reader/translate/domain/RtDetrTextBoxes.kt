@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
  * The exported models scale their boxes by `orig_target_sizes`, given as width then height, so the output is already
  * in pixels of the slice that was passed in.
  */
-internal object RtDetrTextBoxes {
+object RtDetrTextBoxes {
 
     const val INPUT_SIZE = 640
     const val CLASS_BUBBLE = 0
