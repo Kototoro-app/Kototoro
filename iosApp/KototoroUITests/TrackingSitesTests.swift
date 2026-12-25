@@ -8,20 +8,21 @@ final class TrackingSitesTests: XCTestCase {
         let app = XCUIApplication.isolated()
         app.launch()
         app.openSettings("settings.tracking.progressSync")
+        // The outer element spans the whole row, whose centre is the label; the control itself is nested in it.
         let toggle = app.switches["tracking.progressSync.enabled"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         defer {
-            if toggle.exists, toggle.value as? String == "1" { toggle.tap() }
+            if toggle.exists, toggle.value as? String == "1" { toggle.switches.firstMatch.tap() }
         }
         XCTAssertEqual(toggle.value as? String, "0")
-        toggle.tap()
+        toggle.switches.firstMatch.tap()
         XCTAssertEqual(toggle.value as? String, "1")
         app.terminate()
         app.launch()
         app.openSettings("settings.tracking.progressSync")
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1")
-        toggle.tap()
+        toggle.switches.firstMatch.tap()
         XCTAssertEqual(toggle.value as? String, "0")
     }
     /// The tracking lead at the largest text size, with whatever today's Bangumi schedule returns (skipped offline).
@@ -93,7 +94,7 @@ final class TrackingSitesTests: XCTestCase {
         let toggle = app.switches["tracking.suggestions.enabled"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         let wasEnabled = toggle.value as? String == "1"
-        if wasEnabled { toggle.tap() }
+        if wasEnabled { toggle.switches.firstMatch.tap() }
         XCTAssertEqual(toggle.value as? String, "0")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let tracker = app.buttons["settings.tracking"]
@@ -106,14 +107,15 @@ final class TrackingSitesTests: XCTestCase {
         entry.tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
-        if wasEnabled { toggle.tap() }
+        if wasEnabled { toggle.switches.firstMatch.tap() }
     }
 
     @MainActor
     func testBangumiCustomConnectionRejectsInsecureAddresses() {
         continueAfterFailure = false
         let app = XCUIApplication.isolated()
-        app.launchArguments += ["-tracking.preferredSite", "5"]
+        // The page opens on the manga catalogue, whose own site choice decides whether Bangumi's settings show.
+        app.launchArguments += ["-browse.tracking.site.MANGA", "5"]
         app.launch()
         app.mainTab("设置").tap()
         app.buttons["settings.tracking"].tap()
