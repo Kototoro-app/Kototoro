@@ -2157,6 +2157,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             "AUTO",
             "mangaocr_2025_onnx",
             "charspot_base_q8_fast",
+            "hayai_ocr_v27_zh_int4",
             "manga_48px_ctc_onnx",
             "ppocrv6_medium_rec_onnx",
             "latin_ppocrv5_mobile_rec_onnx",

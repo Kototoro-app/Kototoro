@@ -97,6 +97,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val mangaOcrReaderTextRecognizer: MangaOcrReaderTextRecognizer,
     private val baberuOcrReaderTextRecognizer: BaberuOcrReaderTextRecognizer,
     private val charSpotOcrReaderTextRecognizer: CharSpotOcrReaderTextRecognizer,
+    private val hayaiOcrReaderTextRecognizer: HayaiOcrReaderTextRecognizer,
     private val onnxBubbleDetectorEngine: OnnxBubbleDetectorEngine,
     private val onnxTranslationEngine: OnnxReaderTranslationEngine,
     private val onnxModelManager: OnnxModelManager,
@@ -290,6 +291,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         get() = baberuOcrReaderTextRecognizer
     private val charSpotTextRecognizer: ReaderTextRecognizer
         get() = charSpotOcrReaderTextRecognizer
+    private val hayaiTextRecognizer: ReaderTextRecognizer
+        get() = hayaiOcrReaderTextRecognizer
     private val translationCoordinator by lazy(LazyThreadSafetyMode.NONE) {
         ReaderTranslationCoordinator(
             settings = settings,
@@ -1183,11 +1186,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
             MANGA_OCR_RECOGNIZER_MODEL_ID -> OcrRecognizerBackend.MANGA_OCR
             BaberuOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.BABERU
             CharSpotOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.CHARSPOT
+            HayaiOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.HAYAI
             else -> OcrRecognizerBackend.PADDLE
         }
         val detModelId = resolveDetectorModelId(recModelId)
         if (settings.isReaderTranslationDetModelAutomatic &&
-            recBackend == OcrRecognizerBackend.CHARSPOT &&
+            recBackend.readsWholeBlocks &&
             detModelId != BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID &&
             rtDetrDownloadRequested.compareAndSet(false, true)
         ) {
@@ -1323,7 +1327,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 sourceLang = sourceLang,
                 pageId = pageId,
             )
-            route.recognizer == OcrRecognizerBackend.CHARSPOT -> recognizeWithCharSpot(
+            route.recognizer.readsWholeBlocks -> recognizeWholeBlocks(
+                recognizer = route.recognizer,
                 detector = route.detector,
                 sourceUri = sourceUri,
                 sourceLang = sourceLang,
@@ -1468,7 +1473,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         return recognized
     }
 
-    private suspend fun recognizeWithCharSpot(
+    private suspend fun recognizeWholeBlocks(
+        recognizer: OcrRecognizerBackend,
         detector: OcrDetectorBackend,
         sourceUri: Uri,
         sourceLang: String,
@@ -1480,8 +1486,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val blocks = if (detector == OcrDetectorBackend.BUBBLE) regions else textMergeCoordinator.mergeRegions(regions)
         val detectorKey = detector.name.lowercase()
         log { "metric.ocr.$detectorKey.grouped_regions=${blocks.size}" }
-        val recognized = charSpotTextRecognizer.recognize(sourceUri, blocks)
-        log { "metric.ocr.${detectorKey}_charspot.recognized_blocks=${recognized.size}" }
+        val textRecognizer = when (recognizer) {
+            OcrRecognizerBackend.HAYAI -> hayaiTextRecognizer
+            else -> charSpotTextRecognizer
+        }
+        val recognized = textRecognizer.recognize(sourceUri, blocks)
+        log { "metric.ocr.${detectorKey}_${recognizer.name.lowercase()}.recognized_blocks=${recognized.size}" }
         return recognized
     }
 
@@ -4279,11 +4289,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
             MANGA_OCR,
             BABERU,
             CHARSPOT,
+            HAYAI,
             ;
 
             /** Reads whole text blocks, so detected lines are grouped before recognition. */
             val readsWholeBlocks: Boolean
-                get() = this == CHARSPOT
+                get() = this == CHARSPOT || this == HAYAI
 
             val readsOnlyLines: Boolean
                 get() = this == MLKIT || this == PADDLE
