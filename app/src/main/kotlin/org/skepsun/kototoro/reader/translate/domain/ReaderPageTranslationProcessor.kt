@@ -30,6 +30,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.model.getLocale
@@ -4628,7 +4629,8 @@ internal fun buildReaderTranslationTextCacheKey(
     qualityFilterEnabled: Boolean,
     glossary: List<DictPair> = emptyList(),
 ): String {
-    val glossaryDigest = computeGlossaryDigest(glossary)
+    // Terms that do not occur in the text cannot change its translation.
+    val glossaryDigest = computeGlossaryDigest(TranslationDictionaryPolicy.selectRelevant(text, glossary))
     val raw = buildList {
         add(READER_TRANSLATION_PIPELINE_VERSION)
         add(text)

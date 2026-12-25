@@ -13,6 +13,9 @@ internal object PageTranslationPrompt {
     private const val MAX_CHARS = 1200
     private const val MAX_CONTEXT_LINES = 12
     private const val MAX_CONTEXT_CHARS = 400
+    private const val MAX_NAMES_CHARS = 2000
+    private const val MAX_NAME_LENGTH = 24
+    private val listMark = Regex("""^\s*(?:[-*•・]|\d{1,3}\s*[.．、:：)）])\s*""")
     private val numbered = Regex("""^\s*(\d{1,3})\s*[.．、:：)）]\s*(.*)$""")
     private val lineBreak = Regex("""\s*\n\s*""")
 
@@ -70,6 +73,29 @@ internal object PageTranslationPrompt {
                 append(text.trim().replace(lineBreak, separator))
             }
         }
+    }
+
+    /** Asks for the names in [texts]; only as many lines are used as fit into the context of the model. */
+    fun buildNames(texts: List<String>): String = buildString {
+        append("Below is dialogue from one chapter of a comic, read by OCR. List the names of people, places, ")
+        append("organizations and special techniques that occur in it, one per line and spelled exactly as in the text. ")
+        append("Do not translate them. List only proper names, no ordinary words, and no explanations.\n")
+        var chars = 0
+        for (text in texts.map { it.trim().replace(lineBreak, " ") }.filter(String::isNotEmpty).distinct()) {
+            chars += text.length
+            if (chars > MAX_NAMES_CHARS) break
+            append('\n').append(text)
+        }
+    }
+
+    /** The names in an answer to [buildNames] that really occur in [texts]. */
+    fun parseNames(answer: String, texts: List<String>): List<String> {
+        val text = texts.joinToString("\n") { it.replace(lineBreak, "") }
+        return answer.lineSequence()
+            .map { it.replace(listMark, "").substringBefore('=').substringBefore('（').substringBefore('(').trim() }
+            .filter { it.length in 2..MAX_NAME_LENGTH && it in text }
+            .distinct()
+            .toList()
     }
 
     private fun contextLines(before: List<String>, separator: String): List<String> {

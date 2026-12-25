@@ -1,0 +1,124 @@
+package org.skepsun.kototoro.core.dictionary
+
+import org.skepsun.kototoro.core.text.ChineseScript
+
+/** A name that was found, with its translation where that is known. */
+data class GlossaryName(val original: String, val translation: String? = null)
+
+/**
+ * An entry the reader can add to the glossary of a book.
+ *
+ * @property translation empty when the reader has to enter it.
+ * @property isRecommended whether adding it without a closer look is reasonable.
+ */
+data class GlossarySuggestion(val original: String, val translation: String, val isRecommended: Boolean)
+
+/** Turns names of characters into glossary entries. */
+object GlossarySuggestions {
+    private const val HAN = """[\u3400-\u9fff\uf900-\ufaff々〆〇]"""
+    private const val KATAKANA = """[ァ-ヺー]"""
+    private val han = Regex("$HAN+")
+    private val katakana = Regex("$KATAKANA+")
+    private val japanese = Regex("""[\u3400-\u9fff\uf900-\ufaff々〆〇ぁ-ゖァ-ヺー]""")
+    private val familyAndKanaName = Regex("($HAN+)([ぁ-ゖァ-ヺー]{2,})")
+    private val nameSeparator = Regex("""[\s\u3000]*[・･·•=＝][\s\u3000]*""")
+    private val repeated = Regex("(.)々")
+    private val space = Regex("""[\s\u3000]+""")
+    private val words = Regex("$HAN{2,}|$KATAKANA{2,}")
+
+    /**
+     * Entries for [names], without those that [known] already has. Speech mostly uses a part of a name, so the parts
+     * whose translation is certain are offered as well.
+     */
+    fun of(names: List<GlossaryName>, targetLang: String, known: List<DictPair>): List<GlossarySuggestion> {
+        val active = known.filterNot(DictPair::excluded).mapTo(HashSet()) { key(it.original) }
+        val removed = known.filter(DictPair::excluded).mapTo(HashSet()) { key(it.original) }
+        val result = LinkedHashMap<String, GlossarySuggestion>()
+        fun add(original: String, translation: String, isRecommended: Boolean) {
+            val key = key(original)
+            if (key.isEmpty() || key in active || original == translation && !isChinese(targetLang)) return
+            val previous = result[key]
+            if (previous != null && (previous.translation.isNotEmpty() || translation.isEmpty())) return
+            result[key] = GlossarySuggestion(
+                original = original,
+                translation = translation,
+                isRecommended = isRecommended && translation.isNotEmpty() && original.length > 1 && key !in removed,
+            )
+        }
+        for (name in names) {
+            val spaced = name.original.trim()
+            val original = if (japanese.containsMatchIn(spaced)) spaced.replace(space, "") else spaced
+            val given = name.translation?.trim()?.takeIf(String::isNotEmpty)
+            val translation = given?.let { inScript(it, targetLang) }
+                ?: result[key(original)]?.translation?.takeIf(String::isNotEmpty)
+                ?: defaultTranslation(original, targetLang)
+            add(original, translation, isRecommended = true)
+            if (translation.isEmpty()) continue
+            for ((part, partTranslation) in parts(spaced, original, translation, targetLang)) {
+                // Short hiragana names also occur inside ordinary words.
+                add(part, partTranslation, isRecommended = katakana.matches(part))
+            }
+        }
+        return result.values.toList()
+    }
+
+    /** The words of [text] that may be names, for choosing one instead of typing it. */
+    fun wordsIn(text: String): List<String> = words.findAll(text).map { it.value }.distinct().toList()
+
+    /** Names in Chinese characters keep them in Chinese; other names have to be translated. */
+    fun defaultTranslation(original: String, targetLang: String): String {
+        val name = original.replace(space, "").replace(repeated, "$1$1")
+        if (!isChinese(targetLang) || !han.matches(name)) return ""
+        return inScript(name.map { japaneseForms[it] ?: it }.joinToString(""), targetLang)
+    }
+
+    private fun parts(
+        spaced: String,
+        original: String,
+        translation: String,
+        targetLang: String,
+    ): List<Pair<String, String>> {
+        val originalParts = original.split(nameSeparator)
+        val translationParts = translation.split(nameSeparator)
+        if (originalParts.size > 1) {
+            return if (originalParts.size == translationParts.size) originalParts.zip(translationParts) else emptyList()
+        }
+        val spacedParts = spaced.split(space)
+        val (family, name) = if (spacedParts.size == 2) {
+            spacedParts
+        } else {
+            familyAndKanaName.matchEntire(original)?.destructured?.toList() ?: return emptyList()
+        }
+        // The family name in Chinese shows where the given name starts.
+        val familyTranslation = defaultTranslation(family, targetLang).ifEmpty { return emptyList() }
+        val nameTranslation = translation.removePrefix(familyTranslation)
+        if (nameTranslation == translation || nameTranslation.isEmpty()) return emptyList()
+        return listOf(name to nameTranslation)
+    }
+
+    private fun inScript(text: String, targetLang: String): String = when {
+        !isChinese(targetLang) -> text
+        isTraditional(targetLang) -> ChineseScript.toTraditional(text)
+        else -> ChineseScript.toSimplified(text)
+    }
+
+    private fun isChinese(lang: String) = lang.substringBefore('-').substringBefore('_').lowercase() == "zh"
+
+    private fun isTraditional(lang: String) =
+        listOf("hant", "tw", "hk", "mo").any { it in lang.lowercase().split('-', '_') }
+
+    private fun key(original: String) = original.trim().lowercase()
+
+    /** Characters that Japanese simplified in its own way; the others are covered by [ChineseScript]. */
+    private val japaneseForms: Map<Char, Char> = (
+        "亜亞悪惡圧壓囲圍壱壹隠隱栄榮営營駅驛円圓塩鹽縁緣応應桜櫻仮假価價画畫壊壞懐懷絵繪拡擴覚覺楽樂渇渴巻卷関關歓歡観觀" +
+            "帰歸亀龜犠犧戯戲拠據挙擧暁曉駆驅勲勳径徑恵惠渓溪経經継繼茎莖蛍螢軽輕鶏鷄芸藝撃擊県縣倹儉剣劍険險圏圈検檢献獻" +
+            "権權顕顯験驗厳嚴広廣効效恒恆黄黃鉱鑛砕碎済濟斎齋剤劑桟棧参參蚕蠶惨慘賛贊残殘歯齒児兒辞辭湿濕実實写寫釈釋寿壽" +
+            "収收従從渋澁獣獸縦縱粛肅処處焼燒奨獎将將称稱証證乗乘剰剩浄淨畳疊縄繩壌壤嬢孃譲讓醸釀触觸嘱囑真眞寝寢慎愼尽盡" +
+            "図圖粋粹酔醉穂穗随隨髄髓枢樞数數瀬瀨声聲斉齊静靜窃竊摂攝専專浅淺戦戰践踐銭錢潜潛繊纖禅禪双雙壮壯捜搜挿插荘莊" +
+            "総總聡聰騒騷蔵藏臓臟即卽属屬続續堕墮対對体體帯帶滞滯台臺滝瀧択擇沢澤担擔胆膽団團弾彈断斷遅遲昼晝虫蟲鋳鑄庁廳" +
+            "聴聽鎮鎭逓遞鉄鐵転轉点點伝傳灯燈当當党黨盗盜稲稻闘鬪徳德独獨読讀届屆縄繩弐貳悩惱脳腦覇霸拝拜廃廢売賣麦麥発發" +
+            "髪髮抜拔蛮蠻浜濱払拂仏佛並竝変變辺邊宝寶豊豐褒襃翻飜満滿黙默訳譯薬藥与與誉譽揺搖様樣謡謠来來頼賴乱亂" +
+            "覧覽竜龍両兩猟獵緑綠塁壘涙淚励勵礼禮隷隸霊靈齢齡暦曆歴歷恋戀練練錬鍊炉爐労勞郎郞楼樓湾灣桧檜黒黑銭錢峡峽"
+        ).chunked(2).associate { it[0] to it[1] }
+}

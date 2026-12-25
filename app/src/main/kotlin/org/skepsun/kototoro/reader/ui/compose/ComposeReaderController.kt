@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -39,6 +40,9 @@ import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
+import org.skepsun.kototoro.reader.translate.ui.BookGlossarySheet
+import org.skepsun.kototoro.reader.translate.ui.BookGlossaryViewModel
+import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.ui.ReaderErrorHost
 import org.skepsun.kototoro.reader.ui.ReaderNavigator
 import org.skepsun.kototoro.reader.ui.ReaderState
@@ -101,6 +105,7 @@ internal class ComposeReaderController(
         get() = chromeState.options.visible
     val isChaptersVisible: Boolean
         get() = chromeState.chaptersVisible
+    private var glossaryBook by mutableStateOf<GlossaryBook?>(null)
     private var selectionDialog by mutableStateOf<ReaderSelectionDialogState?>(null)
     private var isChromeEnabled = false
     private var areControlsVisible = true
@@ -194,7 +199,10 @@ internal class ComposeReaderController(
                     onEInkRefreshConsumed = ::consumeEInkRefresh,
                     onMessageAction = ::performMessageAction,
                     onMessageSecondaryAction = ::performMessageSecondaryAction,
-                    options = chromeCallbacks.options.copy(onDismiss = ::hideOptions),
+                    options = chromeCallbacks.options.copy(
+                        onDismiss = ::hideOptions,
+                        onTranslationGlossary = { glossaryBook = viewModel.glossaryBook() },
+                    ),
                     onOptionsDestinationChanged = { activeOptionsDestination = it },
                     onOptionsSettingsTabChanged = { activeOptionsSettingsTab = it },
                     onPrimaryDestination = { destination ->
@@ -294,6 +302,17 @@ internal class ComposeReaderController(
             }
             selectionDialog?.let { state ->
                 ComposeReaderSelectionDialog(state = state, onDismiss = ::hideSelectionDialog)
+            }
+            glossaryBook?.let { book ->
+                val glossary: BookGlossaryViewModel = hiltViewModel()
+                BookGlossarySheet(
+                    book = book,
+                    viewModel = glossary,
+                    onSearchText = { glossary.searchText(viewModel.getCurrentChapterPages().orEmpty().map { it.id }) },
+                    onRetranslatePage = chromeCallbacks.options.onRetranslatePage,
+                    onRetranslateChapter = chromeCallbacks.options.onRetranslateChapter,
+                    onDismiss = { glossaryBook = null },
+                )
             }
         }
     }

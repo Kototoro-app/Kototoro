@@ -195,6 +195,7 @@ data class ComposeReaderOptionsCallbacks(
     val onTranslationShowTranslatedChanged: (Boolean) -> Unit = {},
     val onTranslationOcrModeChanged: (ReaderOcrMode) -> Unit = {},
     val onTranslationLanguageActions: () -> Unit = {},
+    val onTranslationGlossary: () -> Unit = {},
     val onRetranslatePage: () -> Unit = {},
     val onRetryFailedTranslations: () -> Unit = {},
     val onRetranslateChapter: () -> Unit = {},

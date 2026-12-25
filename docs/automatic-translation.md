@@ -103,6 +103,21 @@ For a work that needs translation:
 
 Retranslate supports the current page, failed pages in the current chapter, and the full current chapter. The task panel lists current-chapter pages with ready, running, and failed states, lets you filter the list, retry failed pages, and inspect page logs and chapter timing summaries.
 
+### Book Glossary
+
+**Book glossary** in the translation options of the comic reader keeps the translation of names and terms the same
+throughout a work. Its entries only apply to that work:
+
+- **Get character names** reads them from Bangumi, AniList, MyAnimeList, Shikimori, Kitsu or MangaBaka once the work is
+  linked there. Only Bangumi has Chinese names. For Chinese, names written in Chinese characters are converted and names
+  in kana are left for you to fill in.
+- **Find names in this chapter** lets Gemma 4, when it is selected, look for names in the pages translated so far. It
+  only finds them; it does not suggest a translation.
+- **Add term** takes an entry by hand. A word can also be added while editing the text of a bubble in the task panel.
+
+Names are added only after you confirm them. Pages that are already translated have to be translated again. ML Kit and
+offline models that translate line by line, such as Hy-MT3, do not use the glossary.
+
 ### Novel Translation
 
 Novel translation is available when reading novel content. The processor reuses the same translation engine as manga translation but handles text differently:

@@ -28,6 +28,7 @@ import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
+import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import java.io.File
 import java.nio.FloatBuffer
@@ -197,7 +198,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
         }
         android.util.Log.d(LOG_TAG, "translateBatch: runtime loaded successfully, type=${rt.javaClass.simpleName}")
         if (rt is PageRuntime) {
-            val translated = translatePage(rt, PageTranslationRequest(texts, sourceLang, targetLang, before, glossary))
+            val request = PageTranslationRequest(texts, sourceLang, targetLang, before, glossary)
+            val translated = usePageModel(rt, "translated ${texts.size} lines after ${before.size}") { it.translate(request) }
             return texts.associateWith { translated[it].orEmpty() }
         }
         val parallelism = if (rt is TranslateGemmaRuntime) 1 else minOf(MAX_PARALLEL_TRANSLATIONS, texts.size)
@@ -247,37 +249,46 @@ class OnnxReaderTranslationEngine @Inject constructor(
         )
     }
 
-    private suspend fun translatePage(
+    /** Whether the selected offline model can look for names in the text of a chapter. */
+    fun canFindNames(): Boolean = selectedModelId() == OfflineTranslationModel.GEMMA_4.id &&
+        onnxModelManager.isModelDownloaded(OfflineTranslationModel.GEMMA_4.id)
+
+    /** The proper names that occur in [texts]; null when the model cannot be used. */
+    suspend fun findNames(texts: List<String>): List<String>? = lock.withLock {
+        val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return null
+        usePageModel(page, "looked for names in ${texts.size} lines") { it.findNames(texts) }
+    }
+
+    private suspend fun <T> usePageModel(
         loaded: PageRuntime,
-        request: PageTranslationRequest,
-    ): Map<String, String> {
+        description: String,
+        block: suspend (LiteRtPageTranslator) -> T,
+    ): T {
         pageRelease?.cancel()
         val startedAt = SystemClock.elapsedRealtime()
         var used = loaded
         try {
-            val translated = try {
-                used.translator.translate(request)
+            val result = try {
+                block(used.translator)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val model = used.model
                 if (!used.isGpu) throw e
                 // Some GPU drivers load the model but cannot run it.
-                Log.w(LOG_TAG, "Page translation failed on the GPU, using the CPU", e)
+                Log.w(LOG_TAG, "The page model failed on the GPU, using the CPU", e)
                 isPageGpuBroken = true
                 used.close()
                 runtime = null
                 used = tryCreatePageRuntime(used.modelId, model, useGpu = false) ?: throw e
                 runtime = used
-                used.translator.translate(request)
+                block(used.translator)
             }
             Log.d(
                 LOG_TAG,
-                "Page translation size=${request.texts.size} before=${request.before.size} " +
-                    "translated=${translated.size} backend=${used.backend} " +
-                    "ms=${SystemClock.elapsedRealtime() - startedAt}",
+                "Page model $description backend=${used.backend} ms=${SystemClock.elapsedRealtime() - startedAt}",
             )
-            return translated
+            return result
         } finally {
             // The model takes gigabytes of memory, and loading it again takes a few seconds.
             pageRelease = processLifecycleScope.launch(Dispatchers.IO) {

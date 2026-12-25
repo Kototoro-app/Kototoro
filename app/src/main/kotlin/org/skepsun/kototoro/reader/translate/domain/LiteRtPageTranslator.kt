@@ -44,6 +44,10 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
         return result
     }
 
+    /** The proper names that occur in [texts]. */
+    suspend fun findNames(texts: List<String>): List<String> =
+        PageTranslationPrompt.parseNames(ask(PageTranslationPrompt.buildNames(texts)), texts)
+
     private suspend fun translateGroup(
         group: List<String>,
         before: List<String>,

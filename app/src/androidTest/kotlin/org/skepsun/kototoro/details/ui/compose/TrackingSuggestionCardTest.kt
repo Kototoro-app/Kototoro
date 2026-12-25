@@ -69,6 +69,7 @@ class TrackingSuggestionCardTest {
                         ) {
                             Box(Modifier.statusBarsPadding().width(width.dp)) {
                                 TrackingSuggestionRow(
+                                    isRead = true,
                                     match = match, onOpenClick = { actions += "preview" },
                                     onViewAll = { actions += "all"; panel.value = scale == 1f }, onBindClick = { actions += "bind" },
                                     onIgnoreClick = { actions += it.name },

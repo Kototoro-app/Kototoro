@@ -79,6 +79,7 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.sizeOrZero
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
 import org.skepsun.kototoro.reader.domain.AdjacentChapterLoad
+import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
 import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -482,6 +483,11 @@ class ReaderViewModel @Inject constructor(
         canContinue = { settings.isReaderTranslationEnabled && settings.isRemoteTranslationAllowed(isNovel = false) },
         retranslatePage = { page -> pageLoader.retranslate(page) },
     )
+
+    /** The glossary of the work that is open. */
+    internal fun glossaryBook(): GlossaryBook? = getContentOrNull()?.glossaryBook()
+
+    private fun Content.glossaryBook() = GlossaryBook(key = "${source.name}:$id", mangaId = id)
 
     fun retranslateCurrent() {
         val page = getCurrentPage() ?: return
@@ -1143,7 +1149,7 @@ class ReaderViewModel @Inject constructor(
                 val collector = FlowCollector<ContentDetails> { details ->
                         loadedDetails = details
                         val manga = details.toContent()
-                        val bookKey = "${manga.source.name}:${manga.id}"
+                        val bookKey = manga.glossaryBook().key
                         val translatedLanguage = savedStateHandle[ReaderIntent.EXTRA_TRANSLATED_LANGUAGE]
                             ?: manga.source.locale
                         val sourceLanguage: String? = savedStateHandle[ReaderIntent.EXTRA_SOURCE_LANGUAGE]

@@ -28,6 +28,10 @@ class PageTextHistory @Inject constructor() {
         return pages.asReversed().flatMap { texts[it].orEmpty() }
     }
 
+    /** The lines of [pageIds] as far as they are known. */
+    @Synchronized
+    fun textsOf(pageIds: List<Long>): List<String> = pageIds.flatMap { texts[it].orEmpty() }
+
     private fun <V> recentMap(limit: Int) = object : LinkedHashMap<Long, V>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, V>?) = size > limit
     }
