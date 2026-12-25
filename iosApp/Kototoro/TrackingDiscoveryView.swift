@@ -501,7 +501,7 @@ struct TrackingDiscoveryView: View {
     // MARK: Selection
 
     private var tracking: IosTracking? { library.library?.tracking }
-    private var sites: [IosTrackingSite] { (tracking?.sites ?? []).filter { $0.supportsCharts && $0.supports(mediaKind: mediaKind) } }
+    private var sites: [IosTrackingSite] { (tracking?.sites ?? []).filter { $0.supportsDiscovery(mediaKind: mediaKind) } }
     private var service: Int { serviceOverride ?? initialService }
     private var siteTitle: String { sites.first { Int($0.id) == service }?.title ?? "" }
 

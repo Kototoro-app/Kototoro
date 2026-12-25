@@ -327,7 +327,12 @@ internal fun LinkedTrackingStrip(
     ) {
         items(ordered, key = { "${it.service.id}:${it.remoteId}" }) { item ->
             val siteTitle = stringResource(item.service.titleResId)
-            val progressText = item.progress.takeIf { it > 0 }?.let {
+            val progressText = if (item.service == ScrobblerService.COMICK) {
+                listOfNotNull(item.rawProgress?.let { stringResource(R.string.comick_progress_value, it) }
+                    ?: stringResource(R.string.comick_unknown_progress).takeIf { item.hasScrobblingBinding },
+                    item.rawVolume?.let { stringResource(R.string.comick_volume_value, it) })
+                    .takeIf { it.isNotEmpty() }?.joinToString(" · ")
+            } else item.progress.takeIf { it > 0 }?.let {
                 stringResource(if (isVideo) R.string.episodes_watched_short else R.string.chapters_read_short, it)
             }
             val detail = if (item.hasScrobblingBinding) {
@@ -945,7 +950,8 @@ internal fun SourceOptionCard(
                 textAlign = TextAlign.Center,
             )
             val linkedTrackingItem = displayModel.linkedTrackingItem
-            if (linkedTrackingItem != null && linkedTrackingItem.status != null && onTrackingStatusClick != null) {
+            if (linkedTrackingItem != null && linkedTrackingItem.status != null &&
+                linkedTrackingItem.canEdit && onTrackingStatusClick != null) {
                 Spacer(Modifier.height(6.dp))
                     Box(
                         modifier = Modifier.onGloballyPositioned { statusMenuAnchorBounds = it.boundsInRoot() },
@@ -1024,6 +1030,7 @@ private fun supportedStatusesForService(service: ScrobblerService): List<Scrobbl
         ScrobblerService.SIMKL,
         ScrobblerService.TMDB,
         ScrobblerService.MANGABAKA,
+        ScrobblerService.COMICK,
         ScrobblerService.ANILIST,
         ScrobblerService.SHIKIMORI,
         -> listOf(

@@ -12,6 +12,7 @@ class TrackingCatalogTypesTest {
             val expected = when (site) {
                 PublicTrackingSite.MANGABAKA, PublicTrackingSite.MANGAUPDATES -> "MANGA NOVEL"
                 PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB -> "ANIME FILM_TV"
+                PublicTrackingSite.COMICK -> "MANGA ANIME"
                 PublicTrackingSite.DOUBAN -> "MANGA NOVEL ANIME FILM_TV"
                 else -> "MANGA NOVEL ANIME"
             }
@@ -26,9 +27,13 @@ class TrackingCatalogTypesTest {
     @Test
     fun chartAndProgressAreNotImpliedBySearch() {
         assertTrue(PublicTrackingSite.MANGABAKA.supports("NOVEL"))
-        assertFalse(PublicTrackingSite.MANGABAKA.supportsCharts)
+        assertTrue(PublicTrackingSite.MANGABAKA.supportsCharts)
+        assertFalse(PublicTrackingSite.MANGABAKA.supports("VIDEO"))
         assertFalse(PublicTrackingSite.DOUBAN.supportsAccount)
         assertTrue(PublicTrackingSite.TMDB.supportsAccount)
         assertFalse(PublicTrackingSite.TMDB.supportsProgress)
+        assertTrue(PublicTrackingSite.COMICK.supportsCharts("MANGA"))
+        assertFalse(PublicTrackingSite.COMICK.supportsCharts("VIDEO"))
+        assertFalse(PublicTrackingSite.COMICK.supportsProgress)
     }
 }

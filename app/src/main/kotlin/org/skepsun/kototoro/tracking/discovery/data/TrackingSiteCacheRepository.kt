@@ -313,6 +313,8 @@ class TrackingSiteCacheRepository @Inject constructor(
         return TrackingSiteItemEntity(
             service = item.service.id,
             remoteId = item.remoteId,
+            remoteHid = if (item.service == ScrobblerService.COMICK)
+                org.skepsun.kototoro.tracking.discovery.ComicKTitleId.decode(item.remoteId) else existing?.remoteHid,
             title = item.title,
             titleVariantsJson = encodeTrackerTitles(decodeTrackerTitles(existing?.titleVariantsJson) + item.titleVariants),
             altTitles = encodeStringList(listOfNotNull(item.altTitle).ifEmpty { existing?.altTitles?.let(::decodeStringList).orEmpty() }),
@@ -345,6 +347,8 @@ class TrackingSiteCacheRepository @Inject constructor(
         return TrackingSiteItemEntity(
             service = details.service.id,
             remoteId = details.remoteId,
+            remoteHid = if (details.service == ScrobblerService.COMICK)
+                org.skepsun.kototoro.tracking.discovery.ComicKTitleId.decode(details.remoteId) else existing?.remoteHid,
             title = details.title,
             titleVariantsJson = encodeTrackerTitles(decodeTrackerTitles(existing?.titleVariantsJson) + details.titleVariants),
             altTitles = encodeStringList(listOfNotNull(details.altTitle).ifEmpty { existing?.altTitles?.let(::decodeStringList).orEmpty() }),

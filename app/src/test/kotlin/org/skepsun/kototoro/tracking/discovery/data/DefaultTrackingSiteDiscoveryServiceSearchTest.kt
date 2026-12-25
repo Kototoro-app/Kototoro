@@ -86,6 +86,7 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         simklRepository = simklRepository,
         tmdbRepository = tmdbRepository,
         cacheRepository = cacheRepository,
+        comickRepository = mockk(relaxed = true),
         appSettings = appSettings,
     )
 

@@ -2351,6 +2351,7 @@ private fun DetailsScreenContent(
                         onActionClick(DetailsAction.OpenTrackingDetails(item.service, item.remoteId, item.url))
                     },
                     onSaveTracking = viewModel::saveTrackingProgress,
+                    onSaveRawTracking = viewModel::saveRawTrackingProgress,
                     trackerProgressTargets = aniListTarget,
                     aniListProgressFeedback = aniListFeedback,
                     trackerImportedCompletion = aniListImported,

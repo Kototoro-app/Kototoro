@@ -26,6 +26,7 @@ import org.skepsun.kototoro.core.util.ext.require
 import org.skepsun.kototoro.list.ui.model.EmptyState
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
+import org.skepsun.kototoro.tracking.discovery.domain.trackingFamily
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUser
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingInfo
@@ -136,6 +137,21 @@ class ScrobblerConfigViewModel @Inject constructor(
             android.util.Log.d("ScrobblerConfigVM", "bindContent: stored manga, mangaId=$mangaId")
 
             // 2. Re-link the tracker
+            if (scrobbler.scrobblerService == ScrobblerService.COMICK) {
+                // ComicK HID is not an Int. Resolve the actual title and create/import the
+                // account entry explicitly; do not reconstruct a row by narrowing the target.
+                val family = boundContent.trackingFamily()
+                require(family == org.skepsun.kototoro.core.model.ContentTypeFamily.MANGA ||
+                    family == org.skepsun.kototoro.core.model.ContentTypeFamily.VIDEO)
+                scrobbler.linkContent(mangaId, org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent(
+                    id = info.targetId, name = info.title, altName = null, cover = info.coverUrl,
+                    url = info.externalUrl, mediaType = if (family == org.skepsun.kototoro.core.model.ContentTypeFamily.VIDEO)
+                        "anime" else "manga",
+                ))
+                trackingSiteMatcher.confirmMatch(scrobbler.scrobblerService, mangaId, info.targetId)
+                onBindResult.call(boundContent.title)
+                return@launchLoadingJob
+            }
             val currentEntity = db.findScrobblingByManga(
                 scrobbler = scrobbler.scrobblerService.id,
                 mangaId = info.mangaId,
@@ -148,6 +164,7 @@ class ScrobblerConfigViewModel @Inject constructor(
                 sourceTargetId = info.targetId,
                 sourceMediaType = info.mediaType.orEmpty(),
             ) {
+                check(scrobbler.supportsIntegerProgress) { "Tracker entry is no longer available; refresh the library" }
                 ScrobblingEntity(
                     scrobbler = scrobbler.scrobblerService.id,
                     id = info.targetId.toInt(),
@@ -166,7 +183,7 @@ class ScrobblerConfigViewModel @Inject constructor(
             }
 
             // 3. Sync Reading Progress
-            if (info.chapter > 0) {
+            if (scrobbler.supportsIntegerProgress && info.chapter > 0) {
                 try {
                     var mangaToSync = boundContent
                     if (mangaToSync.chapters.isNullOrEmpty() && !mangaToSync.isLocal) {

@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "已关联 %@。当前账号仅允许读取，未写入网站。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. This account is read-only; nothing was written to the site."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@。目前帳號僅允許讀取，未寫入網站。"}}}},
+    "卷数" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Volume"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "卷數"}}}},
+    "已关联 %@，可手动编辑进度" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. Progress can be edited manually."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@，可手動編輯進度"}}}},
+    "已关联 %@。连接账号后可手动编辑进度" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. Connect your account to edit progress manually."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@。連線帳號後可手動編輯進度"}}}},
+    "连接后，可手动同步 ComicK 阅读或观看进度、状态和评分。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect to manually synchronize ComicK reading or watching progress, status and ratings."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "連線後，可手動同步 ComicK 閱讀或觀看進度、狀態和評分。"}}}},
+    "目前只有读取权限。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This connection has read-only access."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前只有讀取許可權。"}}}},
+    "重新授权" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Authorize again"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "重新授權"}}}},
+    "ComicK 的章节编号和本地计数可能不同，因此仅支持手动编辑。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "ComicK chapter numbers may differ from local counts; only manual editing is supported."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "ComicK 的章節編號和本機計數可能不同，因此僅支援手動編輯。"}}}},
+    "已看第 %@ 集" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Watched episode %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已看第 %@ 集"}}}},
+    "已读第 %@ 章" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Read chapter %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已讀第 %@ 章"}}}},
+    "手动同步" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Manual sync"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "手動同步"}}}},
     "extension.select.turnOff" : {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关闭"}}, "en": {"stringUnit": {"state": "translated", "value": "Turn off"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關閉"}}}},
     "没有可选择的扩展" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No extensions to select"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "沒有可選擇的擴充"}}}},
     "当前搜索和筛选下没有可开关来源的已安装扩展。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No installed extension with sources to switch matches the current search and filters."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前搜尋和篩選下沒有可開關來源的已安裝擴充。"}}}},
@@ -36618,6 +36629,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "近期注目"
+          }
+        }
+      }
+    },
+    "ComicK 近 7 日趋势": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ComicK’s 7-day trends"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ComicK 近 7 日趨勢"
+          }
+        }
+      }
+    },
+    "MangaBaka 近 7 日趋势": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaBaka’s 7-day trends"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaBaka 近 7 日趨勢"
+          }
+        }
+      }
+    },
+    "全时期按加权评分排序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All-time ranking by vote-weighted score"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全時期按加權評分排序"
           }
         }
       }

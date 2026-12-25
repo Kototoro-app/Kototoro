@@ -62,7 +62,7 @@ struct BrowseTrackingPreferences: DynamicProperty {
     @AppStorage("browse.tracking.kind") var allKind = "VIDEO"
 
     func selected(for kind: String, among sites: [IosTrackingSite]) -> Int {
-        let candidates = sites.filter { $0.supports(mediaKind: kind) }
+        let candidates = sites.filter { $0.supportsDiscovery(mediaKind: kind) }
         let saved = binding(for: kind).wrappedValue
         let fallback: Int32 = kind == "VIDEO" ? 5 : 2
         return Int(IosBrowseHome.shared.trackingSite(saved: Int32(exactly: saved) ?? 0, legacy: Int32(exactly: legacy) ?? 0,
