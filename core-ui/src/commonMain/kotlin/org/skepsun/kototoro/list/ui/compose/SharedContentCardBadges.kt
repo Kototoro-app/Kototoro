@@ -38,7 +38,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
@@ -47,10 +50,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /*
  * The Android cover badge pill, reading-progress bar/ring and rim brush. Hosts decide which badges
@@ -255,6 +264,75 @@ fun ContentCardNsfwText(label: String, isIosStyle: Boolean, metrics: ContentCard
  * Pass null for a part that has nothing to show; with both null nothing is drawn. Items passed in
  * [leading] and [neutral] each go in a [ContentCardBadgeCell] (bare icons are already cell-sized).
  */
+/**
+ * Computes closed-loop polygon vertices for a scalloped / cookie badge shape inside `[0, width] x [0, height]`.
+ */
+internal fun scallopedBadgeVertices(
+    width: Float,
+    height: Float,
+    lobes: Int = 8,
+    scallopDepth: Float = 0.085f,
+): List<Offset> {
+    if (width <= 0f || height <= 0f) return emptyList()
+    val cx = width / 2f
+    val cy = height / 2f
+    val clampedDepth = scallopDepth.coerceIn(0f, 0.35f)
+    val rx = (width / 2f) * (1f - clampedDepth)
+    val ry = (height / 2f) * (1f - clampedDepth)
+    val effectiveLobes = lobes.coerceAtLeast(4)
+    val steps = effectiveLobes * 12
+    return List(steps) { i ->
+        val theta = (2.0 * PI * i) / steps
+        val modulation = 1.0 + clampedDepth * cos(effectiveLobes * theta)
+        Offset(
+            x = cx + (rx * modulation * cos(theta)).toFloat(),
+            y = cy + (ry * modulation * sin(theta)).toFloat(),
+        )
+    }
+}
+
+/**
+ * Expressive scalloped / cookie [Shape] in pure Compose Multiplatform, inspired by Material 3
+ * Expressive `MaterialShapes.Cookie9Sided`. Works identically on Android and Desktop CMP.
+ */
+class PureScallopedBadgeShape(
+    private val lobes: Int = 8,
+    private val scallopDepth: Float = 0.09f,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val vertices = scallopedBadgeVertices(
+            width = size.width,
+            height = size.height,
+            lobes = lobes,
+            scallopDepth = scallopDepth,
+        )
+        if (vertices.isEmpty()) {
+            return Outline.Rectangle(androidx.compose.ui.geometry.Rect.Zero)
+        }
+        val path = Path()
+        vertices.forEachIndexed { index, point ->
+            if (index == 0) {
+                path.moveTo(point.x, point.y)
+            } else {
+                path.lineTo(point.x, point.y)
+            }
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is PureScallopedBadgeShape && lobes == other.lobes && scallopDepth == other.scallopDepth
+
+    override fun hashCode(): Int = 31 * lobes + scallopDepth.hashCode()
+}
+
+private val DefaultPureScallopedBadgeShape = PureScallopedBadgeShape(lobes = 8, scallopDepth = 0.085f)
+
 @Composable
 fun ContentCardBadgeGroup(
     isIosStyle: Boolean,
@@ -266,8 +344,26 @@ fun ContentCardBadgeGroup(
     neutral: (@Composable RowScope.(contentColor: Color) -> Unit)? = null,
 ) {
     if (counter == null && neutral == null) return
+    val useExpressiveShapes = LocalUiEditionPolicy.current.useExpressiveMaterialShapes
     val neutralColors = contentCardBadgeColors(ContentCardBadgeTone.NEUTRAL, isIosStyle)
     val accentColors = contentCardBadgeColors(ContentCardBadgeTone.COUNTER, isIosStyle)
+    val isStandaloneExpressiveCounter = useExpressiveShapes && counter != null && leading == null && neutral == null
+    if (isStandaloneExpressiveCounter) {
+        val side = contentCardBadgeHeight(metrics) + 4.dp
+        Box(
+            modifier = modifier
+                .then(counterModifier)
+                .height(side)
+                .widthIn(min = side)
+                .clip(DefaultPureScallopedBadgeShape)
+                .background(accentColors.container, DefaultPureScallopedBadgeShape)
+                .padding(horizontal = contentCardCellPadding(metrics) + 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            ContentCardCounterText(counter, accentColors.content, metrics)
+        }
+        return
+    }
     val shape = RoundedCornerShape(percent = 50)
     Row(
         modifier = modifier
@@ -291,7 +387,12 @@ fun ContentCardBadgeGroup(
             }
         }
         if (counter != null) {
-            ContentCardBadgeCell(metrics, counterModifier.background(accentColors.container)) {
+            val counterBackground = if (useExpressiveShapes) {
+                counterModifier.background(accentColors.container, DefaultPureScallopedBadgeShape)
+            } else {
+                counterModifier.background(accentColors.container)
+            }
+            ContentCardBadgeCell(metrics, counterBackground) {
                 ContentCardCounterText(counter, accentColors.content, metrics)
             }
         }

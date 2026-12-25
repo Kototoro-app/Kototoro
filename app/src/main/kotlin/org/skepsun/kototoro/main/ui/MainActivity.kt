@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.domain.BackupStartupCoordinator
 import org.skepsun.kototoro.browser.AdListUpdateWorker
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.exceptions.resolve.SnackbarErrorObserver
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.nav.SystemInstallLauncherHost
@@ -196,10 +197,11 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         }
 
         viewModel.feedCounter.observe(this) { count ->
+            val targetId = if (EditionProfile.isPure) R.id.nav_records else R.id.nav_feed
             if (count > 0) {
-                composeNavBarDelegator.setBadgeNumber(R.id.nav_feed, count)
+                composeNavBarDelegator.setBadgeNumber(targetId, count)
             } else {
-                composeNavBarDelegator.clearBadge(R.id.nav_feed)
+                composeNavBarDelegator.clearBadge(targetId)
             }
         }
 
@@ -495,7 +497,9 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
             openResumeDestination(request.content, request.state, request.localVideoUrl)
         }
         viewModel.onError.observeEvent(this, SnackbarErrorObserver(window.decorView, exceptionResolver, null))
-        viewModel.onFirstStart.observeEvent(this) { this.router.showWelcomeSheet() }
+        if (!EditionProfile.isPure) {
+            viewModel.onFirstStart.observeEvent(this) { this.router.showWelcomeSheet() }
+        }
         viewModel.isBottomNavPinned.observe(this, ::setNavbarPinned)
 
         if (savedInstanceState == null) {

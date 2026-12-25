@@ -63,6 +63,12 @@ data object BookmarksNavKey : TopLevelNavKey
 @Serializable
 data object UpdatedNavKey : TopLevelNavKey
 
+@Serializable
+data object RecordsNavKey : TopLevelNavKey
+
+@Serializable
+data object SettingsNavKey : TopLevelNavKey
+
 val allTopLevelNavKeys: List<TopLevelNavKey> = listOf(
     HomeNavKey,
     HistoryNavKey,
@@ -74,4 +80,6 @@ val allTopLevelNavKeys: List<TopLevelNavKey> = listOf(
     SuggestionsNavKey,
     BookmarksNavKey,
     UpdatedNavKey,
+    RecordsNavKey,
+    SettingsNavKey,
 )

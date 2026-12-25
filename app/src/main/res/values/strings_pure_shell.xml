@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_search_fab_description">Search</string>
+    <string name="pure_continue_action">Continue</string>
+    <string name="pure_continue_more_options">Open details &amp; chapters</string>
+    <string name="pure_records_filter_all">All</string>
+    <string name="pure_records_filter_history">History</string>
+    <string name="pure_records_filter_bookmarks">Bookmarks</string>
+    <string name="pure_records_filter_updates">Updates</string>
+    <string name="pure_records_filter_downloads">Downloads</string>
+    <string name="pure_records_section_updates">New Chapters</string>
+    <string name="pure_records_section_history">Recent Reading</string>
+    <string name="pure_records_section_bookmarks">Bookmarks &amp; Notes</string>
+    <string name="pure_records_section_downloads">Downloaded Manga</string>
+    <string name="pure_records_see_all">See all</string>
+    <string name="pure_records_open_download_manager">Download manager</string>
+    <string name="pure_records_empty_title">No records yet</string>
+    <string name="pure_records_empty_subtitle">Your reading history, bookmarks, updates, and downloaded manga will appear here.</string>
+    <string name="pure_records_new_chapters_count">+%1$d new</string>
+    <string name="pure_records_notes_count">%1$d notes</string>
+    <string name="pure_browse_quick_sources_title">Quick Sources</string>
+    <string name="pure_browse_all_sources">All Sources</string>
+    <string name="pure_browse_empty_title">Ready to read manga</string>
+    <string name="pure_browse_empty_subtitle">Add a manga extension repository, import local archives, or restore a backup to get started.</string>
+    <string name="pure_browse_action_add_repo">Add JAR / Mihon Repository</string>
+    <string name="pure_browse_action_add_repo_desc">Install manga extensions from online repositories</string>
+    <string name="pure_browse_action_import_local">Import Local Manga</string>
+    <string name="pure_browse_action_import_local_desc">Open CBZ, ZIP, PDF archives or folders</string>
+    <string name="pure_browse_action_restore_backup">Restore Manga Backup</string>
+    <string name="pure_browse_action_restore_backup_desc">Restore library, history, and bookmarks from a backup file</string>
+    <string name="pure_settings_placeholder_title">Settings</string>
+    <string name="pure_settings_placeholder_subtitle">Manage theme, sources, reader, backup, and storage preferences.</string>
+    <string name="pure_settings_open_action">Open Settings</string>
+</resources>

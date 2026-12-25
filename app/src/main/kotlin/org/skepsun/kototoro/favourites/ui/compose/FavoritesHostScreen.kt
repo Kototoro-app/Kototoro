@@ -51,16 +51,27 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.FavouriteCategory.Companion.NO_ID
 import org.skepsun.kototoro.core.nav.AppRouter
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
@@ -106,6 +117,7 @@ fun KototoroFavoritesHostRoute(
     activeFavouritesHostRef: androidx.compose.runtime.MutableState<FavouritesListHost?>? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiPolicy = LocalUiEditionPolicy.current
     val mainChromeController = LocalMainChromeController.current
     val context = LocalContext.current
     val spaceId = LocalBrowseSpaceId.current
@@ -150,6 +162,8 @@ fun KototoroFavoritesHostRoute(
             onDispose { }
         } else {
             val callback = object : SearchBarFilterCallback {
+                override fun isContentTypeFilterVisible() = !uiPolicy.mangaOnly
+
                 override fun isSourceTagFilterVisible() = true
 
                 override fun getSourceTagEntries() = SourceTag.quickFilterEntries
@@ -286,17 +300,22 @@ fun KototoroFavoritesHostRoute(
             it is ContentSelectionTopBarOverrideState
     }
 
+    val usePureConnectedCategoryBar = uiPolicy.useConnectedButtonGroups &&
+        !isTvPresentation &&
+        displayCategories.isNotEmpty()
+
     val favoritesTopBarOverrideState = remember(
         compactTabsState,
+        usePureConnectedCategoryBar,
         effectiveChildTopBarOverrideState,
         selectedSortOrder,
         videoSortLabels,
         activeCategoryId,
     ) {
         LayeredTopBarOverrideState(
-            tabsState = compactTabsState,
+            tabsState = if (usePureConnectedCategoryBar) null else compactTabsState,
             contextualOverrideState = effectiveChildTopBarOverrideState,
-            keepTabsExpandedWhenCollapsed = true,
+            keepTabsExpandedWhenCollapsed = !usePureConnectedCategoryBar,
             sortOrders = ListSortOrder.favourites(activeCategoryId ?: NO_ID),
             videoSortLabels = videoSortLabels,
             selectedSortOrder = selectedSortOrder,
@@ -310,10 +329,11 @@ fun KototoroFavoritesHostRoute(
     // padding so the last row can scroll clear of it instead of staying hidden underneath.
     var healthBannerHeightPx by remember { mutableIntStateOf(0) }
     val healthBannerHeight = with(androidx.compose.ui.platform.LocalDensity.current) { healthBannerHeightPx.toDp() }
+    val layoutDirection = LocalLayoutDirection.current
     val innerPadding = PaddingValues(
-        start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
-        end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
-        top = contentPadding.calculateTopPadding(),
+        start = contentPadding.calculateStartPadding(layoutDirection),
+        end = contentPadding.calculateEndPadding(layoutDirection),
+        top = if (usePureConnectedCategoryBar) 4.dp else contentPadding.calculateTopPadding(),
         bottom = contentPadding.calculateBottomPadding() + healthBannerHeight,
     )
 
@@ -365,9 +385,33 @@ fun KototoroFavoritesHostRoute(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (usePureConnectedCategoryBar) {
+                PureConnectedCategoryBar(
+                    categories = displayCategories,
+                    selectedCategoryId = activeCategoryId ?: NO_ID,
+                    allFavouritesLabel = allFavouritesLabel,
+                    onSelectCategory = { categoryId ->
+                        val targetPage = displayCategories.indexOfFirst { it.id == categoryId }
+                        if (targetPage >= 0) {
+                            coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = contentPadding.calculateStartPadding(layoutDirection),
+                            end = contentPadding.calculateEndPadding(layoutDirection),
+                            top = contentPadding.calculateTopPadding() + 4.dp,
+                            bottom = 4.dp,
+                        ),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
                 // Only the current category participates in the shared return.
                 // Defer adjacent-page preloading briefly after the return settles so
                 // pager cache measurement does not collide with final landing / disposal,
@@ -435,6 +479,7 @@ fun KototoroFavoritesHostRoute(
                     )
                 }
             }
+        }
         org.skepsun.kototoro.migration.ui.health.SourceHealthBanner(
             onOpen = appRouter::openMigrationSources,
             modifier = Modifier
@@ -444,6 +489,55 @@ fun KototoroFavoritesHostRoute(
         )
         }
     }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PureConnectedCategoryBar(
+    categories: List<FavouriteTabModel>,
+    selectedCategoryId: Long,
+    allFavouritesLabel: String,
+    onSelectCategory: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        categories.forEachIndexed { index, category ->
+            val checked = category.id == selectedCategoryId
+            val label = if (category.id == NO_ID) allFavouritesLabel else category.title.orEmpty()
+            val shapes = when {
+                categories.size == 1 -> ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight)
+                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                index == categories.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            FilledTonalToggleButton(
+                checked = checked,
+                onCheckedChange = { if (it) onSelectCategory(category.id) },
+                shapes = shapes,
+                colors = ToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.semantics { role = Role.RadioButton },
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
 
 /**
  * Bridges the favourites container + the active category's list host to the shared
