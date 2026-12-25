@@ -35,4 +35,5 @@ data class TrackingSiteItemEntity(
     @ColumnInfo(name = "cached_at") val cachedAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "title_variants") val titleVariantsJson: String? = null,
+    @ColumnInfo(name = "remote_hid") val remoteHid: String? = null,
 )

@@ -44,13 +44,16 @@ enum class PublicTrackingSite(
 ) {
     SHIKIMORI(1, "Shikimori"), ANILIST(2, "AniList"), MAL(3, "MyAnimeList"),
     KITSU(4, "Kitsu"), BANGUMI(5, "Bangumi", 10), MANGAUPDATES(6, "MangaUpdates"), SIMKL(7, "SIMKL", 10),
-    MANGABAKA(8, "MangaBaka", supportsCharts = false), TMDB(9, "TMDB"), DOUBAN(10, "豆瓣", supportsAccount = false);
+    MANGABAKA(8, "MangaBaka"), TMDB(9, "TMDB"), DOUBAN(10, "豆瓣", supportsAccount = false),
+    COMICK(11, "ComicK");
 
     /**
      * Whether a connected account keeps watched/read progress. TMDB accounts only hold a watchlist and ratings, so
      * progress edits and automatic progress sync do not apply there.
      */
-    val supportsProgress: Boolean get() = supportsAccount && this != TMDB
+    val supportsProgress: Boolean get() = supportsAccount && this !in setOf(TMDB, COMICK)
+
+    fun supportsCharts(kind: String): Boolean = supportsCharts && supports(kind) && (this != COMICK || kind == "MANGA")
 
     fun supportsCalendar(kind: String): Boolean = kind == "VIDEO" && this in
         listOf(BANGUMI, ANILIST, SHIKIMORI, SIMKL)
@@ -64,6 +67,7 @@ enum class PublicTrackingSite(
     val catalogTypes: List<TrackingCatalogType> by lazy {
         when (this) {
             MANGAUPDATES, MANGABAKA -> listOf(TrackingCatalogType.MANGA, TrackingCatalogType.NOVEL)
+            COMICK -> listOf(TrackingCatalogType.MANGA, TrackingCatalogType.ANIME)
             SIMKL, TMDB -> listOf(TrackingCatalogType.ANIME, TrackingCatalogType.FILM_TV)
             DOUBAN -> TrackingCatalogType.entries
             ANILIST, MAL, SHIKIMORI, KITSU, BANGUMI ->
@@ -102,6 +106,7 @@ data class TrackingMetadata(
     /** Optional title logo / wordmark artwork URL (e.g. TMDB `images.logos`). */
     val logoUrl: String? = null,
     val titleVariants: Map<String, String> = emptyMap(),
+    val rawHid: String? = null,
 ) {
     /** Source queries and match ranking must remain independent of the display preference. */
     val matchingTitles: List<String> get() = (listOf(title) + alternateTitles).distinct()
@@ -140,6 +145,7 @@ class PublicTrackingApi(
     private val tmdbSections = TmdbSections(client, clientIds, titleLanguage)
     private val doubanSections = DoubanSections(client)
     private val mangaBaka = MangaBakaCatalog(client)
+    private val comick = ComicKCatalog(client)
     private val community = TrackingCommunityApi(client, ::catalogItem) { kind, page ->
         doubanSections.browse(kind, popular = true, page = page)
     }
@@ -178,7 +184,8 @@ class PublicTrackingApi(
                 PublicTrackingSite.SIMKL -> simklSections.page(query)
                 PublicTrackingSite.TMDB -> tmdbSections.page(query)
                 PublicTrackingSite.DOUBAN -> doubanSections.page(mediaKind, query)
-                PublicTrackingSite.MANGABAKA -> error("此网站不支持该栏目")
+                PublicTrackingSite.MANGABAKA -> mangaBaka.browse(mediaKind, "trending_7d", query.page)
+                PublicTrackingSite.COMICK -> comick.section(mediaKind, id, query.page)
             }
         }.valid(mediaKind).let { page -> page.copy(items = page.items.distinctBy { it.remoteId }) }
     }
@@ -400,6 +407,7 @@ class PublicTrackingApi(
             PublicTrackingSite.TMDB -> tmdbSections.search(text, page)
             PublicTrackingSite.DOUBAN -> doubanSections.search(text, mediaKind, page)
             PublicTrackingSite.MANGABAKA -> mangaBaka.search(text, mediaKind, page)
+            PublicTrackingSite.COMICK -> comick.search(text, mediaKind, page)
             else -> additional.search(site, text, mediaKind, page)
         }.filter { it.remoteId > 0 && it.title.isNotBlank() && it.mediaKind == mediaKind }
     }
@@ -416,6 +424,8 @@ class PublicTrackingApi(
         return row.long("id")?.takeIf { it in 1L..Int.MAX_VALUE.toLong() &&
             row.text("type") == type && row.obj("attributes").text("slug") == slug }
     }
+
+    suspend fun comickDetails(id: Long): TrackingMetadata = comick.details(id)
 
     suspend fun details(site: PublicTrackingSite, id: Long, mediaKind: String, remoteType: String = "anime"): TrackingMetadata {
         require(id > 0)
@@ -437,6 +447,7 @@ class PublicTrackingApi(
             PublicTrackingSite.TMDB -> tmdbSections.details(id)
             PublicTrackingSite.DOUBAN -> doubanSections.details(id, mediaKind, remoteType)
             PublicTrackingSite.MANGABAKA -> mangaBaka.details(id, mediaKind)
+            PublicTrackingSite.COMICK -> comick.details(id, mediaKind)
             else -> additional.details(site, id, mediaKind, remoteType)
         }
         require(item.remoteId == id && item.title.isNotBlank()) { "追踪网站返回了无效的作品详情" }
@@ -494,7 +505,8 @@ class PublicTrackingApi(
             }
             PublicTrackingSite.TMDB -> tmdbSections.browse(popular, page)
             PublicTrackingSite.DOUBAN -> doubanSections.browse(mediaKind, popular, page)
-            PublicTrackingSite.MANGABAKA -> TrackingPage(emptyList(), false)
+            PublicTrackingSite.MANGABAKA -> mangaBaka.browse(mediaKind, if (popular) "popularity_asc" else "score_desc", page)
+            PublicTrackingSite.COMICK -> if (popular && mediaKind == "MANGA") comick.section(mediaKind, TrackingSectionIds.POPULAR, page) else TrackingPage(emptyList(), false)
             else -> additional.browse(site, mediaKind, popular, page)
         }.filter { it.remoteId > 0 && it.title.isNotBlank() }
     }

@@ -28,12 +28,15 @@ suspend fun MangaDatabase.dumpDriveTrackingBindings(): List<SyncTrackingBinding>
     val links = manual.mapNotNull { link ->
         val owner = owners[link.mangaId] ?: return@mapNotNull null
         val pref = prefs[link.mangaId]
+        val cachedItem = items[link.service to link.remoteId]
+        if (link.service == 11 && (cachedItem == null ||
+                runCatching { requireTrackingCatalogIdentity(null, cachedItem) }.isFailure)) return@mapNotNull null
         SyncTrackingBinding(
             owner = SyncContent(owner), service = link.service, remoteId = link.remoteId,
             createdAt = link.createdAt, updatedAt = link.updatedAt,
             useMetadata = pref?.metadataSourceKind == "tracking" && pref.metadataSourceService == link.service &&
                 pref.metadataSourceRemoteId == link.remoteId,
-            item = items[link.service to link.remoteId]?.let(::SyncTrackingCatalogItem),
+            item = cachedItem?.let(::SyncTrackingCatalogItem),
         )
     }
     val unlinks = removals.map { removal ->
@@ -75,6 +78,11 @@ suspend fun MangaDatabase.applyDriveTrackingBindings(
         val storedItem = remoteId?.let { tracking.findItem(row.service, it) }
         val item = remoteId?.let { id ->
             row.item?.takeIf { it.title.isNotBlank() }?.toEntity(row.service, id)
+        }
+        // ComicK requires a verified raw HID, even for a binding without incoming catalog metadata.
+        if (row.service == 11 && remoteId != null) {
+            val candidate = item ?: storedItem ?: continue
+            if (runCatching { requireTrackingCatalogIdentity(storedItem, candidate) }.isFailure) continue
         }
         // Some sites reuse numeric catalog IDs across media kinds. Reject a conflicting item before importing its owner.
         if (item != null && runCatching { requireTrackingCatalogIdentity(storedItem, item) }.isFailure) continue

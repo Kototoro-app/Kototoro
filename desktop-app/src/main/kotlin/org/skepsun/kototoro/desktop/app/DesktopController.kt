@@ -539,6 +539,9 @@ class DesktopController(
         site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.BANGUMI,
         progressAllowed = trackerProgressAllowed,
     )
+    internal val comickAccount = DesktopComicKAccount(
+        desktopAdditionalTrackerCredentialStore(session.storage.paths.root, "comick"),
+    )
     internal val progressTrackerAccounts
         get() = listOf(aniListAccount, malAccount, kitsuAccount, shikimoriAccount, bangumiAccount)
 
@@ -5055,6 +5058,7 @@ class DesktopController(
         runCatching { kitsuAccount.close() }
         runCatching { shikimoriAccount.close() }
         runCatching { bangumiAccount.close() }
+        runCatching { comickAccount.close() }
 
         runCatching { community.close() }
         withContext(NonCancellable + Dispatchers.IO) {

@@ -130,6 +130,13 @@ class SourceTracking(
 
 /** The existing cache key is (service, ID); some providers allocate IDs separately for anime and manga. */
 fun requireTrackingCatalogIdentity(cached: TrackingSiteItemEntity?, incoming: TrackingSiteItemEntity) {
+    if (incoming.service == 11) {
+        val hid = requireNotNull(incoming.remoteHid) { "Missing ComicK title HID" }
+        require(org.skepsun.kototoro.tracking.discovery.ComicKTitleId.encode(hid) == incoming.remoteId) {
+            "ComicK title identity mismatch"
+        }
+        require(cached?.remoteHid == null || cached.remoteHid == hid) { "ComicK title identity mismatch" }
+    }
     fun kind(item: TrackingSiteItemEntity?): String? {
         if (item?.service !in listOf(1, 3, 4)) return null
         val path = item?.siteUrl.orEmpty()
