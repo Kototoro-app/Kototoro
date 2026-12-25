@@ -20,6 +20,5 @@
     <string name="sync_remote_delete_incomplete">Ezin %1$d fitxategi ezabatu. Tokiko egoera gorde da; saiatu berriro.</string>
     <string name="sync_enable_required">Aktibatu Google Drive sinkronizazioa.</string>
     <string name="google_drive_conflict_failed">Beste gailu batzuk datuak eguneratzen ari dira. Saiatu geroago.</string>
-    <string name="google_drive_desktop_scope">Liburutegia, kategoriak, aurrerapena eta estatistikak sinkronizatzen ditu. Ezarpenak eta luzapenak hodeian gordetzen dira, baina mahaigainean ez. Sinkronizazio automatikoa Kototoro irekita dagoenean dabil.</string>
     <string name="sync_settings_enabled_title">Sinkronizatu ezarpenak</string>
 </resources>

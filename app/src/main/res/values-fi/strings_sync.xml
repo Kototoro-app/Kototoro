@@ -17,7 +17,6 @@
     <string name="google_drive_stage_download">Ladataan</string>
     <string name="google_drive_stage_merge">Yhdistetään</string>
     <string name="google_drive_stage_upload">Lähetetään</string>
-    <string name="google_drive_desktop_scope">Synkronoi kirjastosi, luokat, lukemisen edistymisen, tilastot ja päivitystietueet. Asetukset ja laajennukset säilytetään pilvessä, mutta niitä ei vielä oteta käyttöön työpöydällä. Automaattinen synkronointi toimii Kototoro-sovelluksen ollessa avoinna.</string>
     <string name="google_drive_authorization_pending">Odotetaan Google-valtuutusta selaimessa…</string>
     <string name="google_drive_client_configuration_failed">Google hylkäsi OAuth-asiakasohjelman määritykset. Tarkista työpöytäasiakkaan tyyppi, Google Cloud -projekti ja suostumusasetukset.</string>
     <string name="google_drive_client_secret_required">Tästä koontiversiosta puuttuu OAuth-salaisuus. Määritä se ja rakenna uudelleen; uudelleenkirjautuminen ei korjaa tätä.</string>

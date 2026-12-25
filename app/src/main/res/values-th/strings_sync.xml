@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">กำลังดาวน์โหลด</string>
     <string name="google_drive_stage_merge">กำลังรวม</string>
     <string name="google_drive_stage_upload">อัปโหลด</string>
-    <string name="google_drive_desktop_scope">ซิงค์คลัง หมวดหมู่ ความคืบหน้าในการอ่าน สถิติ และบันทึกการอัปเดตของคุณ การตั้งค่าและส่วนขยายจะถูกเก็บบนคลาวด์แต่ยังไม่มีผลบนเดสก์ท็อปในขณะนี้ การซิงค์อัตโนมัติจะทำงานในขณะที่ Kototoro เปิดอยู่</string>
     <string name="google_drive_authorization_pending">กำลังรอการยืนยันตัวตนของ Google ในเบราว์เซอร์ของคุณ…</string>
     <string name="google_drive_client_configuration_failed">Google ปฏิเสธการกำหนดค่าไคลเอนต์ OAuth ตรวจสอบประเภทไคลเอนต์เดสก์ท็อป โปรเจกต์ Google Cloud และการตั้งค่าความยินยอม</string>
     <string name="google_drive_client_secret_required">รุ่นนี้ไม่มีรหัสลับไคลเอนต์ OAuth บนเดสก์ท็อปของ Google กำหนดค่าและคอมไพล์ใหม่ การลงชื่อเข้าใช้ใหม่อาจไม่ช่วยแก้ปัญหานี้</string>

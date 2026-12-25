@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Baixando</string>
     <string name="google_drive_stage_merge">Mesclando</string>
     <string name="google_drive_stage_upload">Enviando</string>
-    <string name="google_drive_desktop_scope">Syncs library, categories, reading progress and stats. Settings and extensions are saved to cloud but not applied on desktop yet. Auto-sync runs while Kototoro is open.</string>
     <string name="google_drive_authorization_pending">Aguardando a autorização do Google no seu navegador…</string>
     <string name="google_drive_client_configuration_failed">Google rejected OAuth config. Check Desktop client type, Google Cloud project and consent settings.</string>
     <string name="google_drive_client_secret_required">Esta versão não possui o segredo do cliente OAuth para desktop do Google. Configure-o e recompile; entrar novamente não resolverá isso.</string>

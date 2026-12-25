@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">下載中</string>
     <string name="google_drive_stage_merge">合併中</string>
     <string name="google_drive_stage_upload">上傳中</string>
-    <string name="google_drive_desktop_scope">同步您的圖書館、分類、閱讀進度、統計及更新紀錄。設置與擴充功能雖保存於雲端，但尚未套用於桌面端。Kototoro 開啟時將自動同步。</string>
     <string name="google_drive_authorization_pending">正於瀏覽器中等待 Google 授權…</string>
     <string name="google_drive_client_configuration_failed">Google 拒絕 OAuth 客戶端組態。請檢查桌面客戶端類型、Google Cloud 專案及同意設置。</string>
     <string name="google_drive_client_secret_required">此建置缺少 Google 桌面 OAuth 客戶端密鑰。請設定並重建；重新登入無法解決此問題。</string>

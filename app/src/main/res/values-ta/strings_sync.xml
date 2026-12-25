@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">பதிவிறக்கம்</string>
     <string name="google_drive_stage_merge">இணைக்கிறது</string>
     <string name="google_drive_stage_upload">பதிவேற்றம்</string>
-    <string name="google_drive_desktop_scope">நூலகம், வகைகள், வாசிப்பு முன்னேற்றம், புள்ளிவிவரங்கள் மற்றும் பதிவுகளை ஒத்திசைக்கிறது. அமைப்புகள் மேகக்கணியில் இருக்கும் ஆனால் டெஸ்க்டாப்பில் பயன்படாது. Kototoro திறந்திருக்கும் போது தானியங்கும்.</string>
     <string name="google_drive_authorization_pending">உலாவியில் Google அங்கீகாரத்திற்காகக் காத்திருக்கிறது…</string>
     <string name="google_drive_client_configuration_failed">OAuth வாடிக்கையாளர் உள்ளமைவை Google நிராகரித்தது. டெஸ்க்டாப வாடிக்கையாளர் வகை, Google Cloud திட்டம் மற்றும் ஒப்புதல் அமைப்புகளைச் சரிபார்க்கவும்.</string>
     <string name="google_drive_client_secret_required">Google டெஸ்க்டாப் OAuth ரகசியம் இல்லை. இதை உள்ளமைத்து மீண்டும் உருவாக்கவும்; உள்நுழைவதால் சரியாகாது.</string>

@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">ダウンロード中</string>
     <string name="google_drive_stage_merge">マージ中</string>
     <string name="google_drive_stage_upload">アップロード中</string>
-    <string name="google_drive_desktop_scope">ライブラリ、カテゴリ、読書進捗、統計、更新履歴を同期します。設定と拡張機能はクラウドに保存されますが、デスクトップにはまだ適用されません。自動同期はKototoroが開いている間実行されます。</string>
     <string name="google_drive_authorization_pending">ブラウザでのGoogle認証を待機中…</string>
     <string name="google_drive_client_configuration_failed">GoogleがOAuthクライアント設定を拒否しました。デスクトップのクライアントタイプ、Google Cloudプロジェクト、同意画面の設定を確認してください。</string>
     <string name="google_drive_client_secret_required">このビルドにはGoogleデスクトップOAuthクライアントシークレットがありません。設定して再ビルドしてください。サインインし直してもこれは解決しません。</string>

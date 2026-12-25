@@ -94,11 +94,16 @@ class DesktopGoogleDriveOperationsTest {
         try {
             DesktopRuntime.open(directory.resolve("library")).use { runtime ->
                 val credentials = Credentials()
-                val operations = DesktopGoogleDriveOperations(runtime, http, credentials, clock = { 1_000_000 })
+                val restored = mutableListOf<GoogleDriveSyncSnapshot>()
+                val operations = DesktopGoogleDriveOperations(runtime, http, credentials, clock = { 1_000_000 },
+                    restoreExtensions = { restored += it; listOf("Extension") })
                 assertTrue(operations.restore())
                 assertTrue(operations.settings(enabled = true))
                 assertTrue(operations.sync())
                 val upload = uploads.single()
+                assertEquals("https://repo.invalid", restored.single().repositories.single().baseUrl)
+                assertEquals(listOf("Extension"), operations.ui.value.unrestored)
+                assertNull(operations.ui.value.failure)
                 assertEquals(9007199254740993L, upload.content.single().id)
                 assertEquals(9007199254740995L, upload.history.single().chapterId)
                 assertEquals(7, upload.history.single().page)

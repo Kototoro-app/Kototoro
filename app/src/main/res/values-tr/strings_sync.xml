@@ -12,7 +12,6 @@
     <string name="google_drive_access_failed">Google Drive erişimi reddetti. İzinleri ve Drive API yapılandırmasını kontrol edin.</string>
     <string name="google_drive_browser_rejected">Yetkilendirme reddedildi. Kototoro\'ya dönüp tekrar bağlanmayı deneyin.</string>
     <string name="google_drive_stage_upload">Yükleniyor</string>
-    <string name="google_drive_desktop_scope">Kütüphanenizi, kategorilerinizi, okuma ilerlemenizi ve istatistiklerinizi senkronize eder.</string>
     <string name="google_drive_client_configuration_failed">Google, OAuth istemci yapılandırmasını reddetti. İstemci türünü kontrol edin.</string>
     <string name="google_drive_client_secret_required">Bu derlemede Google masaüstü OAuth istemci gizli anahtarı eksik.</string>
     <string name="sync_settings_enabled_title">Ayarları eşitle</string>

@@ -17,7 +17,6 @@
     <string name="google_drive_browser_rejected">Autorizācija noraidīta. Atgriezieties Kototoro un mēģiniet vēlreiz.</string>
     <string name="google_drive_stage_download">Lejupielādē</string>
     <string name="google_drive_stage_merge">Apvieno</string>
-    <string name="google_drive_desktop_scope">Sinhronizē bibliotēku, kategorijas, lasīšanas progresu, statistiku un atjauninājumu ierakstus. Iestatījumi un paplašinājumi tiek saglabāti mākonī, bet galddatorā vēl netiek lietoti. Automātiskā sinhronizācija darbojas, kamēr Kototoro ir atvērts.</string>
     <string name="google_drive_authorization_pending">Gaida Google autorizāciju pārlūkā...</string>
     <string name="google_drive_client_configuration_failed">Google noraidīja OAuth klienta konfigurāciju. Pārbaudiet Desktop klienta veidu, Google Cloud projektu un piekrišanas iestatījumus.</string>
     <string name="google_drive_client_secret_required">Šajā laidienā trūkst Google darbvirsmas OAuth klienta noslēpuma. Konfigurējiet to un pārbūvējiet; atkārtota pieteikšanās to nenovērsīs.</string>
