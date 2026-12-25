@@ -51,7 +51,7 @@ class BookNameFinder internal constructor(
      * Looks through the chapter once, as soon as enough of its [pageIds] were read. Names only wait to be translated
      * by the reader; nothing is added to the glossary.
      *
-     * @return how many names are new.
+     * @return how many names of the chapter wait for a translation, whether or not they were found before.
      */
     suspend fun check(bookKey: String, chapterId: Long, pageIds: List<Long>, targetLang: String): Int = lock.withLock {
         if (pageIds.isEmpty() || chapterId in checkedChapters || !engine.canFindNames()) return 0
@@ -67,31 +67,41 @@ class BookNameFinder internal constructor(
         }
         val names = GlossarySuggestions.recurringNames(answer.orEmpty(), texts).map { GlossaryName(it) }
         val pairs = dictionary.get(bookKey).pairs
-        val waiting = store.names(bookKey, isIgnored = false)
         val known = pairs.mapTo(HashSet()) { it.original.lowercase() }
-        (waiting + store.names(bookKey, isIgnored = true)).mapTo(known) { it.lowercase() }
+        store.names(bookKey, isIgnored = true).mapTo(known) { it.lowercase() }
         // Names that keep their characters in the translation do not need the reader.
         val found = GlossarySuggestions.of(names, targetLang, pairs)
             .filter { it.translation.isEmpty() }
             .map { it.original }
             .filterNot { it.lowercase() in known || PresetGlossary.isCommonWord(it) }
         if (found.isNotEmpty()) {
-            store.setNames(bookKey, isIgnored = false, waiting + found)
+            store.setNames(bookKey, isIgnored = false, store.names(bookKey, isIgnored = false) + found)
             changed.tryEmit(bookKey)
         }
         found.size
     }
 
-    /** Names that wait for a translation. Some may have been added to the glossary since. */
+    /** Names that wait for a translation. */
     fun waitingNames(bookKey: String): List<String> = store.names(bookKey, isIgnored = false).sorted()
 
     /** The reader does not want to be asked about [names] again. */
     fun ignore(bookKey: String, names: Collection<String>) {
+        val ignored = takeWaiting(bookKey, names)
+        if (ignored.isNotEmpty()) {
+            store.setNames(bookKey, isIgnored = true, store.names(bookKey, isIgnored = true) + ignored)
+        }
+    }
+
+    /** The glossary now has [names], so they no longer wait. */
+    fun onAdded(bookKey: String, names: Collection<String>) {
+        takeWaiting(bookKey, names)
+    }
+
+    private fun takeWaiting(bookKey: String, names: Collection<String>): Set<String> {
         val waiting = store.names(bookKey, isIgnored = false)
-        val ignored = waiting.intersect(names.toSet())
-        if (ignored.isEmpty()) return
-        store.setNames(bookKey, isIgnored = false, waiting - ignored)
-        store.setNames(bookKey, isIgnored = true, store.names(bookKey, isIgnored = true) + ignored)
+        val taken = waiting.intersect(names.toSet())
+        if (taken.isNotEmpty()) store.setNames(bookKey, isIgnored = false, waiting - taken)
+        return taken
     }
 
     private companion object {

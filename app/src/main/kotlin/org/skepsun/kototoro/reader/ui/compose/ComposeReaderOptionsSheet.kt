@@ -591,7 +591,11 @@ private fun ReaderTranslationSettingsContent(
             TranslationPageLink(
                 icon = R.drawable.ic_book_page,
                 title = R.string.book_glossary_title,
-                summary = R.string.book_glossary_open_summary,
+                summary = if (state.glossaryWaitingNames > 0) {
+                    stringResource(R.string.book_glossary_names_waiting, state.glossaryWaitingNames)
+                } else {
+                    stringResource(R.string.book_glossary_open_summary)
+                },
                 onClick = dismissThen(callbacks.onTranslationGlossary),
             )
         }
@@ -599,7 +603,7 @@ private fun ReaderTranslationSettingsContent(
             TranslationPageLink(
                 icon = R.drawable.ic_list_detailed,
                 title = R.string.reader_translation_task_panel_title,
-                summary = R.string.reader_translation_view_logs_summary,
+                summary = stringResource(R.string.reader_translation_view_logs_summary),
                 onClick = onViewLogs,
             )
         }
@@ -608,7 +612,7 @@ private fun ReaderTranslationSettingsContent(
 
 /** A row that leads to another page of the translation options. */
 @Composable
-private fun TranslationPageLink(icon: Int, title: Int, summary: Int, onClick: () -> Unit) {
+private fun TranslationPageLink(icon: Int, title: Int, summary: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
@@ -635,7 +639,7 @@ private fun TranslationPageLink(icon: Int, title: Int, summary: Int, onClick: ()
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    text = stringResource(summary),
+                    text = summary,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

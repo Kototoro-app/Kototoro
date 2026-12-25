@@ -32,4 +32,6 @@
     <string name="book_glossary_presets_summary">Unless your own terms differ</string>
     <string name="book_glossary_names_found">Names found in the text: %1$d. Add translations to keep them the same.</string>
     <string name="book_glossary_names_found_action">View</string>
+    <string name="book_glossary_names_found_later">Later</string>
+    <string name="book_glossary_names_waiting">Names waiting for a translation: %1$d</string>
 </resources>

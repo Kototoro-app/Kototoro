@@ -853,9 +853,11 @@ class ReaderActivity :
         viewModel.onNamesFound.observeEvent(this) { count ->
             composeReaderController.showMessage(
                 text = getString(R.string.book_glossary_names_found, count),
-                durationMillis = ACTION_TOAST_DURATION,
+                durationMillis = REQUEST_DURATION,
                 actionLabel = getString(R.string.book_glossary_names_found_action),
                 onAction = composeReaderController::showGlossary,
+                secondaryActionLabel = getString(R.string.book_glossary_names_found_later),
+                isRequest = true,
             )
         }
         viewModel.onShowToast.observeEvent(this) { msgId ->
@@ -1400,6 +1402,7 @@ class ReaderActivity :
                 initialSettingsTab = initialSettingsTab,
                 isBookmarked = viewModel.isBookmarkAdded.value,
                 translationEnabled = settings.isReaderTranslationEnabled,
+                glossaryWaitingNames = viewModel.waitingNamesCount(),
                 translationShowTranslated = settings.isReaderTranslationShowTranslated,
                 translationSourceLanguage = settings.readerTranslationSourceLanguage,
                 translationTargetLanguage = settings.readerTranslationTargetLanguage,
@@ -1967,7 +1970,7 @@ class ReaderActivity :
 
         private const val LOG_TAG = "ReaderDebug"
         private const val TOAST_DURATION = 2000L
-        private const val ACTION_TOAST_DURATION = 6000L
+        private const val REQUEST_DURATION = 20_000L
         private const val TRANSLATION_PROGRESS_MIN_INTERVAL_MS = 800L
         private const val STATE_TRANSLATION_SHORTCUT_VISIBLE = "translation_shortcut_visible"
         private const val STATE_ENABLE_TRANSLATION_AFTER_SETUP = "enable_translation_after_setup"

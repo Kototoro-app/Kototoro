@@ -51,15 +51,19 @@ class BookNameFinderTest {
         assertEquals(0, finder.check("book", 1, pages, "zh"))
         coVerify(exactly = 1) { engine.findNames(any()) }
         assertEquals(listOf("アイリス", "シード"), finder.waitingNames("book"))
+        finder.onAdded("book", listOf("シード", "other"))
+        assertEquals(listOf("アイリス"), finder.waitingNames("book"))
+        assertEquals(null, stored["book" to true])
     }
 
     @Test
-    fun `known, removed, waiting and ignored names are not reported again`() = runTest {
+    fun `a waiting name is reported in each chapter until it is ignored, and removed names are not`() = runTest {
         read(1L..8L)
         read(11L..18L)
         pairs = listOf(DictPair("アイリス", "", excluded = true))
         assertEquals(1, finder.check("book", 1, (1L..8L).toList(), "zh"))
-        assertEquals(0, finder.check("book", 2, (11L..18L).toList(), "zh"))
+        assertEquals(1, finder.check("book", 2, (11L..18L).toList(), "zh"))
+        assertEquals(listOf("シード"), finder.waitingNames("book"))
         finder.ignore("book", listOf("シード", "other"))
         assertEquals(emptyList<String>(), finder.waitingNames("book"))
         assertEquals(setOf("シード"), stored["book" to true])
