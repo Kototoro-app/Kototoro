@@ -103,6 +103,22 @@ object OnnxOfficialModelCatalog {
             description = "Hy-MT3 1.8B multilingual translation model, Apache-2.0. Tolerates some text recognition errors.",
         ),
         OnnxOfficialModel(
+            id = "gemma_4_e2b_litertlm",
+            title = "Gemma 4 E2B (LiteRT-LM)",
+            version = "c6a1202",
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "gemma-4-E2B-it.litertlm",
+                    downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
+                        "c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm",
+                    sha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
+                    modelScopeUrl = "https://www.modelscope.cn/models/litert-community/gemma-4-E2B-it-litert-lm/" +
+                        "resolve/master/gemma-4-E2B-it.litertlm",
+                ),
+            ),
+            description = "General language model, Apache-2.0. Translates the lines of a page together.",
+        ),
+        OnnxOfficialModel(
             id = "hy_mt_v1_0_0_beta",
             title = "Hy-MT2 1.8B (Q4 ONNX)",
             version = "hf-2026-07-01-q4-kquant-tie-cpu",

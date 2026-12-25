@@ -114,6 +114,7 @@ internal class ReaderTranslationCoordinator(
         useCache: Boolean = true,
         promptOptions: OpenAiPromptOptions? = null,
         forceRefresh: Boolean = false,
+        before: List<String> = emptyList(),
     ): Map<String, String> {
         if (texts.isEmpty()) return emptyMap()
         val uniqueTexts = texts.distinct()
@@ -177,7 +178,14 @@ internal class ReaderTranslationCoordinator(
             android.util.Log.d("ReaderTranslationCoordinator", "translateBlocksCached: calling ONNX for ${needOnnx.size} texts")
             if (needOnnx.isNotEmpty()) {
                 val onnxMap = runCatching {
-                    onnxTranslationEngine.translateBatch(needOnnx, resolvedSourceLang, targetLang, onnxModelId)
+                    onnxTranslationEngine.translateBatch(
+                        texts = needOnnx,
+                        sourceLang = resolvedSourceLang,
+                        targetLang = targetLang,
+                        modelId = onnxModelId,
+                        before = before,
+                        glossary = glossary,
+                    )
                 }.onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     it.printStackTraceDebug()

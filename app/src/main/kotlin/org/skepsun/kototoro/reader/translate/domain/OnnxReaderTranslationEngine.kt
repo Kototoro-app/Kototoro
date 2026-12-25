@@ -1,5 +1,6 @@
 ﻿package org.skepsun.kototoro.reader.translate.domain
 
+import android.os.SystemClock
 import android.util.Log
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer
 import ai.djl.sentencepiece.SpTokenizer
@@ -8,11 +9,13 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -21,6 +24,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
@@ -119,6 +123,19 @@ class OnnxReaderTranslationEngine @Inject constructor(
         }
     }
 
+    private class PageRuntime(
+        override val modelId: String,
+        val model: File,
+        val isGpu: Boolean,
+        val translator: LiteRtPageTranslator,
+    ) : RuntimeHolder {
+        val backend = if (isGpu) "GPU" else "CPU"
+
+        override fun close() {
+            runCatching { translator.close() }
+        }
+    }
+
     private data class QwenStepResult(
         val nextToken: Long,
         val decoderRun: OrtSession.Result,
@@ -128,6 +145,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
     private val lock = Mutex()
     private val tokenizerLock = Mutex()
     private var runtime: RuntimeHolder? = null
+    private var pageRelease: Job? = null
+    private var isPageGpuBroken = false
 
     init {
         // A switch to ML Kit or an online engine will not trigger another ONNX batch.
@@ -165,6 +184,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
         sourceLang: String,
         targetLang: String,
         modelId: String,
+        before: List<String> = emptyList(),
+        glossary: List<DictPair> = emptyList(),
     ): Map<String, String> = lock.withLock {
         // Hold ownership through all child jobs so another batch cannot close a live native session.
         if (texts.isEmpty() || modelId != selectedModelId()) return emptyMap()
@@ -175,6 +196,10 @@ class OnnxReaderTranslationEngine @Inject constructor(
             return texts.associateWith { "" }
         }
         android.util.Log.d(LOG_TAG, "translateBatch: runtime loaded successfully, type=${rt.javaClass.simpleName}")
+        if (rt is PageRuntime) {
+            val translated = translatePage(rt, PageTranslationRequest(texts, sourceLang, targetLang, before, glossary))
+            return texts.associateWith { translated[it].orEmpty() }
+        }
         val parallelism = if (rt is TranslateGemmaRuntime) 1 else minOf(MAX_PARALLEL_TRANSLATIONS, texts.size)
         Log.d(
             LOG_TAG,
@@ -220,6 +245,51 @@ class OnnxReaderTranslationEngine @Inject constructor(
             allowForceReload = texts.size == 1,
             modelId = modelId,
         )
+    }
+
+    private suspend fun translatePage(
+        loaded: PageRuntime,
+        request: PageTranslationRequest,
+    ): Map<String, String> {
+        pageRelease?.cancel()
+        val startedAt = SystemClock.elapsedRealtime()
+        var used = loaded
+        try {
+            val translated = try {
+                used.translator.translate(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val model = used.model
+                if (!used.isGpu) throw e
+                // Some GPU drivers load the model but cannot run it.
+                Log.w(LOG_TAG, "Page translation failed on the GPU, using the CPU", e)
+                isPageGpuBroken = true
+                used.close()
+                runtime = null
+                used = tryCreatePageRuntime(used.modelId, model, useGpu = false) ?: throw e
+                runtime = used
+                used.translator.translate(request)
+            }
+            Log.d(
+                LOG_TAG,
+                "Page translation size=${request.texts.size} before=${request.before.size} " +
+                    "translated=${translated.size} backend=${used.backend} " +
+                    "ms=${SystemClock.elapsedRealtime() - startedAt}",
+            )
+            return translated
+        } finally {
+            // The model takes gigabytes of memory, and loading it again takes a few seconds.
+            pageRelease = processLifecycleScope.launch(Dispatchers.IO) {
+                delay(PAGE_MODEL_IDLE_MS)
+                lock.withLock {
+                    if (runtime is PageRuntime) {
+                        runtime?.close()
+                        runtime = null
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun translateIndividually(
@@ -271,6 +341,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
             is GenericRuntime -> translateOneGeneric(runtime, text, sourceLang, targetLang)
             is Qwen35Runtime -> translateOneQwen35(runtime, text, sourceLang, targetLang)
             is TranslateGemmaRuntime -> translateOneTranslateGemma(runtime, text, sourceLang, targetLang)
+            is PageRuntime ->
+                runtime.translator.translate(PageTranslationRequest(listOf(text), sourceLang, targetLang))[text].orEmpty()
         }
     }
 
@@ -303,10 +375,13 @@ class OnnxReaderTranslationEngine @Inject constructor(
 
         // Sequential fallback: GPU -> CPU
         for (useGpu in listOf(true, false)) {
-            val typeLabel = if (useGpu) "GPU(NNAPI)" else "CPU"
+            val pageModel = modelDir.listFiles()?.firstOrNull { it.isFile && it.extension == "litertlm" }
+            if (pageModel != null && useGpu && isPageGpuBroken) continue
+            val typeLabel = if (!useGpu) "CPU" else if (pageModel != null) "GPU" else "GPU(NNAPI)"
             Log.d(LOG_TAG, "Trying $typeLabel initialization for $modelId")
 
             val rt = when {
+                pageModel != null -> tryCreatePageRuntime(modelId, pageModel, useGpu)
                 // 1. Check for NLLB specifically
                 modelDir.walkTopDown().any { it.name.equals("NLLB_encoder.onnx", true) } -> {
                     tryCreateNllbRuntime(modelId, modelDir, typeLabel, useGpu)
@@ -335,6 +410,19 @@ class OnnxReaderTranslationEngine @Inject constructor(
             Log.w(LOG_TAG, "$typeLabel initialization failed for $modelId, trying next fallback...")
         }
         return null
+    }
+
+    private fun tryCreatePageRuntime(modelId: String, model: File, useGpu: Boolean): PageRuntime? = try {
+        val startedAt = SystemClock.elapsedRealtime()
+        PageRuntime(modelId, model, useGpu, LiteRtPageTranslator.open(model, useGpu)).also {
+            Log.i(LOG_TAG, "Loaded $modelId on ${it.backend} in ${SystemClock.elapsedRealtime() - startedAt} ms")
+        }
+    } catch (e: Exception) {
+        Log.w(LOG_TAG, "Cannot load $modelId", e)
+        null
+    } catch (e: LinkageError) {
+        Log.w(LOG_TAG, "LiteRT-LM is not available", e)
+        null
     }
 
     private fun createSessionOptions(useGpu: Boolean): OrtSession.SessionOptions {
@@ -1082,6 +1170,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
             is NllbRuntime -> runtime.backend
             is Qwen35Runtime -> runtime.backend
             is TranslateGemmaRuntime -> runtime.backend
+            is PageRuntime -> runtime.backend
         }
     }
 
@@ -1650,6 +1739,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         private const val MAX_QWEN_RETRY_NEW_TOKENS = 32
         private const val MAX_QWEN_BATCH_NEW_TOKENS = 224
         private const val MAX_PARALLEL_TRANSLATIONS = 2
+        private const val PAGE_MODEL_IDLE_MS = 60_000L
         private const val NLLB_DICTIONARY_LENGTH = 256000
             private const val NLLB_DECODER_START_TOKEN = 2
             private const val MADLAD_DECODER_START_TOKEN = 0

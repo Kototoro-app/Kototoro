@@ -1,0 +1,116 @@
+package org.skepsun.kototoro.reader.translate.domain
+
+import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
+import java.util.Locale
+
+/**
+ * Asks a general language model for several lines at once, so that it can use the lines around each one, for example
+ * to correct characters that were misread.
+ */
+internal object PageTranslationPrompt {
+    private const val MAX_LINES = 12
+    private const val MAX_CHARS = 1200
+    private const val MAX_CONTEXT_LINES = 12
+    private const val MAX_CONTEXT_CHARS = 400
+    private val numbered = Regex("""^\s*(\d{1,3})\s*[.．、:：)）]\s*(.*)$""")
+    private val lineBreak = Regex("""\s*\n\s*""")
+
+    /** Splits the texts into groups that fit into the context of the model; the order is kept. */
+    fun split(texts: List<String>): List<List<String>> {
+        val groups = mutableListOf<MutableList<String>>()
+        var chars = 0
+        for (text in texts) {
+            val group = groups.lastOrNull()
+            if (group == null || group.size == MAX_LINES || chars + text.length > MAX_CHARS) {
+                groups += mutableListOf(text)
+                chars = text.length
+            } else {
+                group += text
+                chars += text.length
+            }
+        }
+        return groups
+    }
+
+    /**
+     * @param before the text that comes before [texts]; only its end is used.
+     * @param glossary fixed translations; only the terms that occur in [texts] are used.
+     */
+    fun build(
+        texts: List<String>,
+        sourceLang: String,
+        targetLang: String,
+        before: List<String> = emptyList(),
+        glossary: List<DictPair> = emptyList(),
+    ): String {
+        val separator = if (sourceLang.substringBefore('-').lowercase() in setOf("ja", "zh")) "" else " "
+        return buildString {
+            append("You are a professional translator of comics and novels. Below are ${texts.size} numbered lines of ")
+            append(languageName(sourceLang))
+            append(" text in reading order. They were read by OCR, so a few characters may have been mistaken for ")
+            append("similar-looking ones; use the context to correct them silently.\nTranslate every line into natural, ")
+            append("colloquial ")
+            append(languageName(targetLang))
+            append(". Keep the numbering, write exactly one line per item, and output only the translations without ")
+            append("explanations.\n")
+            val terms = texts.flatMap { TranslationDictionaryPolicy.selectRelevant(it, glossary) }.distinct()
+            if (terms.isNotEmpty()) {
+                append("\nUse these fixed translations for names and terms:\n")
+                terms.forEach { append("${it.original} = ${it.translation}\n") }
+            }
+            val context = contextLines(before, separator)
+            if (context.isNotEmpty()) {
+                append("\nThe lines just before these, for context only. Do not translate them again:\n")
+                context.forEach { append(it).append('\n') }
+            }
+            if (terms.isNotEmpty() || context.isNotEmpty()) append("\nLines to translate:")
+            texts.forEachIndexed { index, text ->
+                append("\n${index + 1}. ")
+                append(text.trim().replace(lineBreak, separator))
+            }
+        }
+    }
+
+    private fun contextLines(before: List<String>, separator: String): List<String> {
+        var chars = 0
+        return before.asReversed().asSequence()
+            .map { it.trim().replace(lineBreak, separator) }
+            .filter(String::isNotEmpty)
+            .take(MAX_CONTEXT_LINES)
+            .takeWhile {
+                chars += it.length
+                chars <= MAX_CONTEXT_CHARS
+            }
+            .toList()
+            .asReversed()
+    }
+
+    /** The translations by position; null where the answer has none. */
+    fun parse(answer: String, count: Int): List<String?> {
+        val result = arrayOfNulls<StringBuilder>(count)
+        var current: StringBuilder? = null
+        for (line in answer.lines()) {
+            val match = numbered.matchEntire(line)
+            val index = match?.groupValues?.get(1)?.toInt()?.minus(1)
+            if (index != null) {
+                // Numbers that were not asked for, or were answered before, are dropped.
+                current = StringBuilder(match.groupValues[2].trim())
+                if (index in 0 until count && result[index] == null) result[index] = current
+            } else if (line.isNotBlank()) {
+                current?.append(' ')?.append(line.trim())
+            }
+        }
+        if (count == 1 && result[0] == null) result[0] = StringBuilder(answer.trim())
+        return result.map { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+    }
+
+    private fun languageName(tag: String): String {
+        val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
+        if (locale.language == "zh") {
+            val isTraditional = locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO")
+            return if (isTraditional) "Traditional Chinese" else "Simplified Chinese"
+        }
+        return locale.getDisplayLanguage(Locale.ENGLISH).ifBlank { tag }
+    }
+}

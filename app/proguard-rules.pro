@@ -428,6 +428,9 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_** { *; }
 
+# LiteRT-LM calls back from native code
+-keep class com.google.ai.edge.litertlm.** { *; }
+
 # ONNX Runtime JNI classes
 -keep class ai.onnxruntime.** { *; }
 
