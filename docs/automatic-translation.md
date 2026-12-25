@@ -130,6 +130,10 @@ given to the model, so a large glossary does not fill its context. For Chinese t
 recognized when only its first or last two or more characters occur, such as the given name alone. Pages that are already translated have to be translated again. ML Kit and
 offline models that translate line by line, such as Hy-MT3, do not use the glossary.
 
+Glossaries are part of Kototoro backups, including WebDAV backups. Restoring merges them book by book: terms of both sides
+are kept, the glossary changed last decides where they differ, and removed terms stay removed. Google Drive sync does not
+carry them yet.
+
 ### Novel Translation
 
 Novel translation is available when reading novel content. The processor reuses the same translation engine as manga translation but handles text differently:

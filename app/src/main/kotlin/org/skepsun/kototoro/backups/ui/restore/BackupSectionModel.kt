@@ -28,6 +28,7 @@ data class BackupSectionModel(
                 BackupSection.EXTENSION_GROUPS -> R.string.source_groups_title
                 BackupSection.SCROBBLING -> R.string.tracking
                 BackupSection.TRACKING_BINDINGS -> R.string.backup_tracking_bindings
+                BackupSection.GLOSSARIES -> R.string.backup_glossaries
                 BackupSection.TRACKS -> R.string.feed
                 BackupSection.TRACK_LOGS -> R.string.updates
                 BackupSection.CONTENTS -> 0
