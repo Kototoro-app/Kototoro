@@ -57,7 +57,7 @@ class IosTextDetection(private val width: Int, private val height: Int) {
 class IosOcrInput(val pixels: NSData, val width: Int, val height: Int)
 
 /** Android's use of the CharSpot recognizer; [vocabulary] is the model's `vocab.json`. */
-class IosCharSpot(vocabulary: String) {
+class IosCharSpot @Throws(Exception::class) constructor(vocabulary: String) {
     private val vocabulary = CharSpotOcrModel.buildVocabulary(
         Json.parseToJsonElement(vocabulary).jsonObject.getValue("characters").jsonArray.map { it.jsonPrimitive.content },
     )

@@ -10,6 +10,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 project=iosApp/Kototoro.xcodeproj
+iosApp/Scripts/fetch-onnxruntime.sh
 
 runtime=""
 if [[ "${1:-}" == "--jvm" ]]; then

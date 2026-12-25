@@ -90,7 +90,7 @@ struct TranslationEngineControls: View {
 /// Settings → Translation → Offline model: the language model that translates on the device.
 struct OfflineTranslationSettingsView: View {
     @AppStorage(OfflineTranslationSettings.enabledKey) private var enabled = false
-    @ObservedObject private var store = OfflineModelStore.shared
+    @ObservedObject private var store = DownloadedModelStore.translation
     @State private var deleting = false
 
     var body: some View {
@@ -107,16 +107,8 @@ struct OfflineTranslationSettingsView: View {
             } footer: {
                 Text("漫画和小说的文字只在本机翻译，不会发送到网络。开启后不再使用系统翻译或 AI 接口；作品词库同样生效。")
             }
-            Section {
-                LabeledContent(OfflineTranslationModel.name) { Text(OfflineModelStore.format(OfflineTranslationModel.size)) }
-                status
-                if let error = store.error {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
-                }
-                Link("模型说明", destination: URL(string: OfflineTranslationModel.page)!)
-            } header: {
-                Text("模型")
-            } footer: {
+            DownloadedModelSection(store: store, identifier: "settings.translation.offline",
+                                   isSupported: OfflineTranslationModel.isSupported, deleting: $deleting) {
                 Text("只在 Wi-Fi 下下载，离开应用后会继续。翻译时会占用较多内存并增加耗电，应用退到后台时暂停。")
             }
         }
@@ -129,14 +121,40 @@ struct OfflineTranslationSettingsView: View {
             Text("之后需要重新下载才能离线翻译。已翻译的小说章节会保留。")
         }
     }
+}
+
+/// The settings section of a model: its size and page, and its download or removal. [deleting] asks to confirm.
+struct DownloadedModelSection<Footer: View>: View {
+    @ObservedObject var store: DownloadedModelStore
+    let identifier: String
+    var isSupported = true
+    @Binding var deleting: Bool
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        Section {
+            LabeledContent(store.model.name) { Text(DownloadedModelStore.format(store.model.size)) }
+            status
+            if let error = store.error {
+                Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+            }
+            ForEach(store.model.pages, id: \.url) { page in
+                Link(destination: page.url) { Text("模型说明：\(page.title)") }
+            }
+        } header: {
+            Text("模型")
+        } footer: {
+            footer
+        }
+    }
 
     @ViewBuilder private var status: some View {
         switch store.state {
         case .missing:
-            if OfflineTranslationModel.isSupported {
-                ForEach(OfflineTranslationModel.Host.allCases) { host in
+            if isSupported {
+                ForEach(DownloadedModel.Host.allCases) { host in
                     Button("从 \(host.rawValue) 下载", systemImage: "arrow.down.circle") { store.download(from: host) }
-                        .accessibilityIdentifier("settings.translation.offline.download.\(host.rawValue)")
+                        .accessibilityIdentifier("\(identifier).download.\(host.rawValue)")
                 }
             } else {
                 Text("此设备内存不足，无法运行离线模型。").foregroundStyle(.secondary)
@@ -156,7 +174,7 @@ struct OfflineTranslationSettingsView: View {
         case .installed:
             Label("已下载", systemImage: "checkmark.circle").foregroundStyle(.green)
             Button("删除模型", role: .destructive) { deleting = true }
-                .accessibilityIdentifier("settings.translation.offline.delete")
+                .accessibilityIdentifier("\(identifier).delete")
         }
     }
 }

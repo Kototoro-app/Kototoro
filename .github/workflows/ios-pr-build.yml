@@ -82,6 +82,19 @@ jobs:
       - name: Prepare the Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
 
+      - name: Cache ONNX Runtime
+        uses: actions/cache@v5
+        with:
+          path: |
+            iosApp/Packages/OnnxRuntime/onnxruntime.xcframework
+            iosApp/Packages/OnnxRuntime/.onnxruntime-version
+            iosApp/Packages/OnnxRuntime/LICENSE
+            iosApp/Packages/OnnxRuntime/ThirdPartyNotices.txt
+          key: onnxruntime-ios-${{ hashFiles('iosApp/Scripts/fetch-onnxruntime.sh') }}
+
+      - name: Fetch ONNX Runtime
+        run: iosApp/Scripts/fetch-onnxruntime.sh
+
       - name: Build the simulator app
         run: |
           set -euo pipefail
@@ -108,6 +121,18 @@ jobs:
             if [ -f "$binary" ]; then otool -L "$binary"; fi
           done | grep '@rpath/CLiteRTLM.framework/CLiteRTLM'
           otool -l "$app/Kototoro" | grep '@executable_path/Frameworks'
+
+      # It is linked into the app, so it is not among the frameworks.
+      - name: Verify the comic text runtime
+        run: |
+          set -euo pipefail
+          app="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
+          ls -l "$app" "$app/Frameworks"
+          test ! -e "$app/Frameworks/onnxruntime.framework"
+          for binary in "$app/Kototoro" "$app/Kototoro.debug.dylib"; do
+            if [ -f "$binary" ]; then nm "$binary" 2>/dev/null; fi
+          done | grep -c 'OrtGetApiBase'
+          lipo -info iosApp/Packages/OnnxRuntime/onnxruntime.xcframework/*/onnxruntime.framework/onnxruntime
 
       # Informational: the catalogue is the only place English text lives, so a key that carries Chinese
       # without an English value is shown untranslated to every non-Chinese device.
