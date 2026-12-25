@@ -343,6 +343,9 @@ private fun SuggestionsGroup(
             if (index > 0) ReaderOptionDivider()
             val isSelected = suggestion.original in state.selected
             val needsTranslation = suggestion.translation.isEmpty()
+            // A proposed translation is often changed, so its text opens the editor and only the box selects it.
+            val opensEditor = needsTranslation || suggestion.isGuess
+            val toggle = Modifier.toggleable(isSelected, role = Role.Checkbox) { actions.toggle(suggestion) }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -350,10 +353,10 @@ private fun SuggestionsGroup(
                     .heightIn(min = 52.dp)
                     .tvFocusable(shape = MaterialTheme.shapes.small, addFocusTarget = false)
                     .then(
-                        if (needsTranslation) {
+                        if (opensEditor) {
                             Modifier.clickable(role = Role.Button) { onEdit(suggestion) }
                         } else {
-                            Modifier.toggleable(isSelected, role = Role.Checkbox) { actions.toggle(suggestion) }
+                            toggle
                         },
                     )
                     .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -362,10 +365,22 @@ private fun SuggestionsGroup(
                     original = suggestion.original,
                     translation = suggestion.translation.ifEmpty { uiString("book_glossary_enter_translation") },
                     isPlaceholder = needsTranslation,
+                    note = if (suggestion.isGuess) uiString("book_glossary_guess") else null,
                     modifier = Modifier.weight(1f),
                 )
                 // As wide as the button of a term, so that the columns of both lists line up.
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .then(
+                            if (opensEditor && !needsTranslation) {
+                                Modifier.tvFocusable(shape = MaterialTheme.shapes.small, addFocusTarget = false).then(toggle)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
                     if (needsTranslation) {
                         Icon(
                             ReaderPanelIcons.ArrowForward,
@@ -421,6 +436,7 @@ private fun TermText(
     translation: String,
     modifier: Modifier = Modifier,
     isPlaceholder: Boolean = false,
+    note: String? = null,
 ) {
     val colors = currentReaderPanelColors()
     Row(
@@ -436,15 +452,19 @@ private fun TermText(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = translation,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (isPlaceholder) FontWeight.Normal else FontWeight.Medium,
-            color = if (isPlaceholder) colors.accent else colors.content,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = translation,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isPlaceholder) FontWeight.Normal else FontWeight.Medium,
+                color = if (isPlaceholder) colors.accent else colors.content,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (note != null) {
+                Text(text = note, style = MaterialTheme.typography.bodySmall, color = colors.contentSecondary)
+            }
+        }
     }
 }
 

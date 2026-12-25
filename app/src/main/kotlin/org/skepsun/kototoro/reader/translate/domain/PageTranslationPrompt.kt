@@ -98,6 +98,27 @@ internal object PageTranslationPrompt {
             .toList()
     }
 
+    /** Asks how the [names] of characters are written in the target language. */
+    fun buildNameTranslations(names: List<String>, targetLang: String): String {
+        val language = languageName(targetLang)
+        val task = if (language == "English") {
+            "Give the usual English spelling of each name. Answer one per line as name=spelling, without explanations."
+        } else {
+            "Give the $language transliteration that a published translation would use for each. They are names of " +
+                "people: write how they sound, never what the word means. Answer one per line as name=translation, " +
+                "without explanations."
+        }
+        return "Below are names of characters in a comic. $task\n\n" + names.joinToString("\n")
+    }
+
+    /** The translations in an answer to [buildNameTranslations]. */
+    fun parseNameTranslations(answer: String, names: List<String>): Map<String, String> = answer.lineSequence()
+        .map { it.replace(listMark, "") }
+        .filter { '=' in it }
+        .map { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+        .filter { (name, translation) -> name in names && translation.isNotEmpty() }
+        .toMap()
+
     private fun contextLines(before: List<String>, separator: String): List<String> {
         var chars = 0
         return before.asReversed().asSequence()

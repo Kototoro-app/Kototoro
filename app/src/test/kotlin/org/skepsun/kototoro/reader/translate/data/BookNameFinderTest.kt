@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.dictionary.BookDictionary
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.GlossaryName
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
 import org.skepsun.kototoro.reader.translate.domain.OnnxReaderTranslationEngine
 import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
@@ -21,16 +22,17 @@ class BookNameFinderTest {
     private val engine = mockk<OnnxReaderTranslationEngine> {
         every { canFindNames() } returns true
         coEvery { findNames(any()) } returns listOf("シード", "アイリス", "カトレア", "魔王", "エルフ", "若雲")
+        coEvery { guessNames(any(), "zh") } returns mapOf("シード" to "希德")
     }
     private val history = PageTextHistory()
-    private val stored = HashMap<Pair<String, Boolean>, Set<String>>()
+    private val stored = HashMap<Pair<String, Boolean>, Map<String, String>>()
     private val finder = BookNameFinder(
         engine,
         history,
         dictionary,
         object : BookNameFinder.Store {
             override fun names(bookKey: String, isIgnored: Boolean) = stored[bookKey to isIgnored].orEmpty()
-            override fun setNames(bookKey: String, isIgnored: Boolean, names: Set<String>) {
+            override fun setNames(bookKey: String, isIgnored: Boolean, names: Map<String, String>) {
                 stored[bookKey to isIgnored] = names
             }
         },
@@ -50,9 +52,10 @@ class BookNameFinderTest {
         assertEquals(2, finder.check("book", 1, pages, "zh"))
         assertEquals(0, finder.check("book", 1, pages, "zh"))
         coVerify(exactly = 1) { engine.findNames(any()) }
-        assertEquals(listOf("アイリス", "シード"), finder.waitingNames("book"))
+        val seed = GlossaryName("シード", "希德", isGuess = true)
+        assertEquals(listOf(GlossaryName("アイリス", null, isGuess = true), seed), finder.waitingNames("book"))
         finder.onAdded("book", listOf("シード", "other"))
-        assertEquals(listOf("アイリス"), finder.waitingNames("book"))
+        assertEquals(listOf("アイリス"), finder.waitingNames("book").map(GlossaryName::original))
         assertEquals(null, stored["book" to true])
     }
 
@@ -63,10 +66,12 @@ class BookNameFinderTest {
         pairs = listOf(DictPair("アイリス", "", excluded = true))
         assertEquals(1, finder.check("book", 1, (1L..8L).toList(), "zh"))
         assertEquals(1, finder.check("book", 2, (11L..18L).toList(), "zh"))
-        assertEquals(listOf("シード"), finder.waitingNames("book"))
+        assertEquals(listOf("希德"), finder.waitingNames("book").map(GlossaryName::translation))
+        // The translation that was proposed before is kept.
+        coVerify(exactly = 1) { engine.guessNames(listOf("シード"), "zh") }
         finder.ignore("book", listOf("シード", "other"))
-        assertEquals(emptyList<String>(), finder.waitingNames("book"))
-        assertEquals(setOf("シード"), stored["book" to true])
+        assertEquals(emptyList<GlossaryName>(), finder.waitingNames("book"))
+        assertEquals(setOf("シード"), stored["book" to true]?.keys)
         read(21L..28L)
         assertEquals(0, finder.check("book", 3, (21L..28L).toList(), "zh"))
     }
@@ -77,6 +82,8 @@ class BookNameFinderTest {
         every { engine.canFindNames() } returns false
         assertEquals(0, finder.check("book", 1, listOf(1), "zh"))
         every { engine.canFindNames() } returns true
+        coEvery { engine.guessNames(any(), any()) } throws IllegalStateException()
         assertEquals(1, finder.check("book", 1, listOf(1), "zh"))
+        assertEquals(listOf(null), finder.waitingNames("book").map(GlossaryName::translation))
     }
 }

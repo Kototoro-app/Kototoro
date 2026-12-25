@@ -54,6 +54,26 @@ class GlossarySuggestionsTest {
     }
 
     @Test
+    fun `a proposed translation is marked, not recommended and gives way to a known one`() {
+        val guess = GlossaryName("シード", "西德", isGuess = true)
+        val offered = GlossarySuggestions.of(listOf(guess), "zh", emptyList()).single()
+        assertEquals(GlossarySuggestion("シード", "西德", isRecommended = false, isGuess = true), offered)
+        val known = GlossarySuggestions.of(listOf(guess, GlossaryName("シード", "希德")), "zh", emptyList()).single()
+        assertEquals(GlossarySuggestion("シード", "希德", isRecommended = true), known)
+    }
+
+    @Test
+    fun `only the sound of a katakana name is accepted as a proposal`() {
+        assertTrue(GlossarySuggestions.canGuess("シード", "zh"))
+        assertTrue(listOf("さくら" to "zh", "若雲" to "zh", "シード" to "fr").none { GlossarySuggestions.canGuess(it.first, it.second) })
+        assertTrue(GlossarySuggestions.isPlausibleGuess("シード", "希德", "zh"))
+        assertTrue(GlossarySuggestions.isPlausibleGuess("メイ", "梅", "zh"))
+        val wrong = listOf("スノウ" to "雪", "シャドウ" to "섀도우", "シャドウ" to "沙ドウ", "ミスト" to "米斯特, ソフィア=索菲亚")
+        assertTrue(wrong.none { GlossarySuggestions.isPlausibleGuess(it.first, it.second, "zh") })
+        assertTrue(GlossarySuggestions.isPlausibleGuess("ベロニカ", "Veronica", "en"))
+    }
+
+    @Test
     fun `words that may be names are found in a line`() {
         assertEquals(listOf("月夜野", "ベル", "山城恋"), GlossarySuggestions.wordsIn("月夜野ベルと山城恋だ！ベル…"))
     }

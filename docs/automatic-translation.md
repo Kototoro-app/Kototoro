@@ -112,8 +112,9 @@ throughout a work. Its entries only apply to that work:
   is translated, once for each link. Only the id of the work is sent, and nothing is requested in incognito mode. Terms
   you changed or removed stay as they are.
   When the linked sites have no names that can be added, Gemma 4, if selected, looks through each chapter once after eight
-  pages were read, and suggests names that occur more than once and need a translation. They are added only after you
-  enter one; cancelling the suggestions stops them from coming back. Until then the message returns in later chapters, and the
+  pages were read, and suggests names that occur more than once and need a translation. For names in katakana
+  it proposes a transliteration into Chinese or a spelling in English, which can be wrong; tap it to change it, or tick it to
+  use it. Names are added only after you confirm them; cancelling the suggestions stops them from coming back. Until then the message returns in later chapters, and the
   glossary entry in the translation options shows how many names are waiting.
 - **Built-in common terms** (on by default, only for translation into Chinese) fixes 60 common manga and manhwa terms that
   Gemma 4 tends to get wrong. A term of the book glossary always comes first.
