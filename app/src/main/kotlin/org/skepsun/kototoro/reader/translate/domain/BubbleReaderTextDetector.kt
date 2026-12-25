@@ -9,8 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
-import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
-import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,10 +30,7 @@ class BubbleReaderTextDetector @Inject constructor(
     }
 
     override suspend fun detect(bitmap: Bitmap): List<TextRegion> {
-        // Automatic selection has no ID of its own in settings and only uses this detector with RT-DETR.
-        val modelId = settings.readerTranslationPaddleDetModelId
-            .takeIf { OnnxOfficialModelCatalog.findById(it)?.category == OnnxModelCategory.BUBBLE_DETECTION }
-            ?: COMIC_TEXT_RT_DETR_MODEL_ID
+        val modelId = COMIC_TEXT_RT_DETR_MODEL_ID
         val attempt = onnxBubbleDetectorEngine.detectAttempt(bitmap, modelId)
         log {
             "metric.ocr.bubble.detector.status=${attempt.status.name.lowercase()} " +

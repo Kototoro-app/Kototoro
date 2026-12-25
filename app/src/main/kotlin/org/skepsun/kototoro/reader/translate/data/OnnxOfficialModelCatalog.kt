@@ -8,6 +8,7 @@ data class OnnxOfficialModel(
     val version: String,
     val category: OnnxModelCategory = OnnxModelCategory.CLASSIC_TRANSLATION,
     val archiveUrl: String? = null,
+    val archiveModelScopeUrl: String? = null,
     val sha256: String? = null,
     val files: List<OnnxModelFile> = emptyList(),
     val description: String,
@@ -25,6 +26,8 @@ data class OnnxModelFile(
     val fileName: String,
     val downloadUrl: String,
     val sha256: String? = null,
+    /** An existing copy by the publisher; other files use the shared copy, see [downloadUrls]. */
+    val modelScopeUrl: String? = null,
 )
 
 object OnnxOfficialModelCatalog {
@@ -56,6 +59,7 @@ object OnnxOfficialModelCatalog {
                     fileName = "tokenizer.json",
                     downloadUrl = "https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/f8d333a098d19b4fd9a8b18f94170487ad3f821d/tokenizer.json",
                     sha256 = "e316b82de11d0f951f370943b3c438311629547285129b0b81dadabd01bca665",
+                    modelScopeUrl = "https://www.modelscope.cn/models/facebook/nllb-200-distilled-600M/resolve/master/tokenizer.json",
                 ),
             ),
             description = "RTranslator-compatible NLLB cache architecture (encoder + decoder + cache init + embed/lm).",
@@ -68,26 +72,32 @@ object OnnxOfficialModelCatalog {
                 OnnxModelFile(
                     fileName = "model.onnx",
                     downloadUrl = "https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX/resolve/main/Q4_KQuant_tie/cpu/model.onnx",
+                    sha256 = "3419f0be34bd588f43f7660ad36f0bf4adf1e7d164922641eea9eb4784c701c7",
                 ),
                 OnnxModelFile(
                     fileName = "model.onnx.data",
                     downloadUrl = "https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX/resolve/main/Q4_KQuant_tie/cpu/model.onnx.data",
+                    sha256 = "498d41f5d6224babcb61856cd5762d9f87a32a2c196937f73c54098f94306933",
                 ),
                 OnnxModelFile(
                     fileName = "tokenizer.json",
                     downloadUrl = "https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX/resolve/main/Q4_KQuant_tie/cpu/tokenizer.json",
+                    sha256 = "b475bbef1b0b2fd57dcb865332b546475bd1ede2deb3bb91bafd0c047a8a530a",
                 ),
                 OnnxModelFile(
                     fileName = "tokenizer_config.json",
                     downloadUrl = "https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX/resolve/main/Q4_KQuant_tie/cpu/tokenizer_config.json",
+                    sha256 = "273eea0d246839923aa90d4e376e4bce6ae9ad2ea82ff17c1db76a99d6a50e92",
                 ),
                 OnnxModelFile(
                     fileName = "genai_config.json",
                     downloadUrl = "https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX/resolve/main/Q4_KQuant_tie/cpu/genai_config.json",
+                    sha256 = "6e25d2e0c10c3554820235944c199af6502037c1c3d2fd83eece718c028c22ad",
                 ),
                 OnnxModelFile(
                     fileName = "chat_template.jinja",
                     downloadUrl = "https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX/resolve/main/Q4_KQuant_tie/cpu/chat_template.jinja",
+                    sha256 = "b7491ec0e9c869dfce20f2176758099bf248d979dd05530ede99deb21698acee",
                 ),
             ),
             description = "Hy-MT2 1.8B multilingual translation model converted to ONNX Runtime GenAI format.",
@@ -151,8 +161,8 @@ object OnnxOfficialModelCatalog {
                     sha256 = "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79",
                 ),
             ),
-            description = "Small detector (11 MB) that finds whole text blocks on comic pages. Used for Japanese; " +
-                "pages in other languages are detected with Manga Text Detector 2024-12-25.",
+            description = "Small detector (11 MB) that finds whole text blocks on comic pages. Used for Japanese, " +
+                "Chinese, English and Korean; pages in other languages are detected with Manga Text Detector 2024-12-25.",
         ),
         OnnxOfficialModel(
             id = "comic_text_detector_onnx",
@@ -163,6 +173,8 @@ object OnnxOfficialModelCatalog {
                 OnnxModelFile(
                     fileName = "comic-text-detector.onnx",
                     downloadUrl = "https://huggingface.co/mayocream/comic-text-detector-onnx/resolve/main/comic-text-detector.onnx",
+                    sha256 = "1a86ace74961413cbd650002e7bb4dcec4980ffa21b2f19b86933372071d718f",
+                    modelScopeUrl = "https://www.modelscope.cn/models/hgmzhn/manga-translator-ui/resolve/master/comictextdetector.pt.onnx",
                 ),
             ),
             description = "Comic text detector trained on Manga109-s for text-region detection.",
@@ -321,13 +333,15 @@ object OnnxOfficialModelCatalog {
             files = listOf(
                 OnnxModelFile(
                     fileName = "inference.onnx",
-                    downloadUrl = "https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/master/inference.onnx",
+                    downloadUrl = "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.onnx",
                     sha256 = "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
+                    modelScopeUrl = "https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/master/inference.onnx",
                 ),
                 OnnxModelFile(
                     fileName = "inference.yml",
-                    downloadUrl = "https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/master/inference.yml",
+                    downloadUrl = "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.yml",
                     sha256 = "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129",
+                    modelScopeUrl = "https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/master/inference.yml",
                 ),
             ),
             description = "Official PP-OCRv6 medium multilingual ONNX recognizer. Used by automatic selection for languages without a specialized PP-OCRv5 model.",
@@ -417,26 +431,32 @@ object OnnxOfficialModelCatalog {
                 OnnxModelFile(
                     fileName = "encoder_model.onnx",
                     downloadUrl = "https://huggingface.co/l0wgear/manga-ocr-2025-onnx/resolve/main/encoder_model.onnx",
+                    sha256 = "f87668ae0f62d6f032dac6b213e8c0fea84cd15895ac8cab624cc9a2f49d4a27",
                 ),
                 OnnxModelFile(
                     fileName = "decoder_model.onnx",
                     downloadUrl = "https://huggingface.co/l0wgear/manga-ocr-2025-onnx/resolve/main/decoder_model.onnx",
+                    sha256 = "6b1fb216d542c4b2a4fa5b9d7ae3522081eb85fb959d2cecd28055af956a8a5e",
                 ),
                 OnnxModelFile(
                     fileName = "generation_config.json",
                     downloadUrl = "https://huggingface.co/l0wgear/manga-ocr-2025-onnx/resolve/main/generation_config.json",
+                    sha256 = "394166c379c675a6b044ee391bfdf7acbb58b7de68541e66e50607cf56576979",
                 ),
                 OnnxModelFile(
                     fileName = "preprocessor_config.json",
                     downloadUrl = "https://huggingface.co/l0wgear/manga-ocr-2025-onnx/resolve/main/preprocessor_config.json",
+                    sha256 = "445c77049d082004aa07593344d5e1f521f1198228bf586196f70ce7ae021414",
                 ),
                 OnnxModelFile(
                     fileName = "special_tokens_map.json",
                     downloadUrl = "https://huggingface.co/l0wgear/manga-ocr-2025-onnx/resolve/main/special_tokens_map.json",
+                    sha256 = "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
                 ),
                 OnnxModelFile(
                     fileName = "tokenizer.json",
                     downloadUrl = "https://huggingface.co/l0wgear/manga-ocr-2025-onnx/resolve/main/tokenizer.json",
+                    sha256 = "d6e7ab606c20f90d9878e82710badbe6e7b9f7a9a5e71f9da082a73c338cc557",
                 ),
             ),
             description = "MangaOCR encoder-decoder recognizer optimized for Japanese manga text.",
@@ -525,6 +545,8 @@ object OnnxOfficialModelCatalog {
             version = "v0.2.5.0",
             category = OnnxModelCategory.IMAGE_SUPER_RESOLUTION,
             archiveUrl = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+            archiveModelScopeUrl = "https://www.modelscope.cn/models/hgmzhn/manga-translator-ui/resolve/master/realesrgan-ncnn-vulkan-20220424-windows.zip",
+            sha256 = "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
             files = emptyList(),
             description = "Official RealESRGAN anime-optimized super-resolution model for NCNN GPU acceleration (Includes realesrgan-x4plus-anime param and bin).",
         ),
@@ -534,6 +556,8 @@ object OnnxOfficialModelCatalog {
             version = "v0.2.5.0",
             category = OnnxModelCategory.IMAGE_SUPER_RESOLUTION,
             archiveUrl = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+            archiveModelScopeUrl = "https://www.modelscope.cn/models/hgmzhn/manga-translator-ui/resolve/master/realesrgan-ncnn-vulkan-20220424-windows.zip",
+            sha256 = "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
             files = emptyList(),
             description = "Official compact RealESRGAN anime video model (SRVGGNetCompact) at 2x; a fraction of RealCUGAN's GPU time (Includes realesr-animevideov3-x2 param and bin).",
         ),
@@ -546,10 +570,12 @@ object OnnxOfficialModelCatalog {
                 OnnxModelFile(
                     fileName = "up2x-conservative.param",
                     downloadUrl = "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up2x-conservative.param",
+                    sha256 = "4b3b5c5710ad1d00503c8243417aa75f13fe497723e8b4952e8b1abfc08f9b84",
                 ),
                 OnnxModelFile(
                     fileName = "up2x-conservative.bin",
                     downloadUrl = "https://raw.githubusercontent.com/nihui/realcugan-ncnn-vulkan/master/models/models-se/up2x-conservative.bin",
+                    sha256 = "91c72c136e7ff8556323d4449c5ceeff22d9829bf8463a01137cadb8d59b84a0",
                 )
             ),
             description = "Official RealCUGAN 2x conservative super-resolution model for native NCNN GPU acceleration.",

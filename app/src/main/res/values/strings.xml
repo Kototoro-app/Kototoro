@@ -1837,7 +1837,11 @@
 	<string name="reader_translation_ocr_mode_advanced">Advanced</string>
 	<string name="reader_translation_ocr_mode_advanced_summary">Uses the 2024-12-25 detector and automatic language-specific recognition</string>
 	<string name="reader_translation_ocr_advanced_settings">Advanced OCR settings</string>
-	<string name="reader_translation_ocr_advanced_settings_summary">Choose text detection and recognition models</string>
+	<string name="reader_translation_ocr_advanced_settings_summary">Choose text recognition and detection models for each language</string>
+	<string name="reader_translation_ocr_language_models_title">OCR models by language</string>
+	<string name="reader_translation_ocr_model_default">Default (%1$s)</string>
+	<string name="reader_translation_ocr_language_latin">Other Latin-script languages</string>
+	<string name="reader_translation_ocr_language_other">Other or unknown languages</string>
 	<string name="reader_translation_ocr_pack_title">Download advanced OCR models?</string>
 	<string name="reader_translation_ocr_pack_message">Advanced OCR needs several offline models for text detection and automatic language recognition. The mode will switch only after every model is downloaded and verified.</string>
 	<string name="reader_translation_ocr_pack_download">Download models</string>

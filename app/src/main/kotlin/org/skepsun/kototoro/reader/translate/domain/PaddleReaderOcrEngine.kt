@@ -259,27 +259,25 @@ class PaddleReaderOcrEngine @Inject constructor(
     )
 
     private fun resolveActiveModelPair(automaticLanguage: String?): ModelPair? {
-        val detector = resolveDetectorModel() ?: return null
+        val detector = resolveDetectorModel(automaticLanguage) ?: return null
         val recognizer = resolveRecognizerModel(automaticLanguage) ?: return null
         return ModelPair(detector = detector, recognizer = recognizer)
     }
 
-    private fun resolveDetectorModel(): org.skepsun.kototoro.reader.translate.data.OnnxOfficialModel? {
-        val preferredId = settings.readerTranslationPaddleDetModelId
+    private fun resolveDetectorModel(
+        language: String?,
+    ): org.skepsun.kototoro.reader.translate.data.OnnxOfficialModel? {
+        val preferredId = settings.readerTranslationDetModelId(language)
         val detectors = OnnxOfficialModelCatalog.models.filter {
             it.category == OnnxModelCategory.OCR_DETECTOR
         }
-        if (detectors.isEmpty()) return null
-        // When DET is set to MLKIT, Paddle engine won't be used for detection —
-        // but if called, fall back to the first ONNX detector anyway.
-        if (preferredId == "MLKIT") {
-            return detectors.first()
-        }
-        return detectors.firstOrNull { it.id == preferredId } ?: detectors.first()
+        // ML Kit and RT-DETR do not run in this engine.
+        return detectors.firstOrNull { it.id == preferredId }
+            ?: detectors.firstOrNull { it.id == DefaultDbNetTextDetector.MODEL_ID }
     }
 
     /**
-     * Resolves the recognizer model. When set to "AUTO", selects the best model
+     * Resolves the recognizer model chosen for the language. When set to "AUTO", selects the best model
      * based on the current manga language context, aligning with manga-translator-ui:
      * - Korean (ko) → PP-OCRv5 Korean
      * - Thai (th) → PP-OCRv5 Thai
@@ -289,18 +287,14 @@ class PaddleReaderOcrEngine @Inject constructor(
     private fun resolveRecognizerModel(
         automaticLanguage: String?,
     ): org.skepsun.kototoro.reader.translate.data.OnnxOfficialModel? {
-        val preferredId = normalizeRecognizerModelId(settings.readerTranslationPaddleOfficialModelId)
-        // Only include Paddle-compatible recognizers (those with dict files).
-        // MangaOCR is an encoder-decoder model with its own pipeline — not compatible here.
+        val preferredId = settings.readerTranslationRecModelId(automaticLanguage)
+        // Only include Paddle-compatible recognizers (those with dict files). The others have their own pipelines.
         val allRecognizers = OnnxOfficialModelCatalog.models.filter {
-            it.category == OnnxModelCategory.OCR_RECOGNIZER && !it.id.startsWith("mangaocr")
+            it.category == OnnxModelCategory.OCR_RECOGNIZER && it.id !in ownPipelineRecognizerModelIds
         }
         if (allRecognizers.isEmpty()) return null
 
-        if (preferredId.isNotBlank() && preferredId != "AUTO") {
-            return allRecognizers.firstOrNull { it.id == preferredId }
-                ?: allRecognizers.first()
-        }
+        allRecognizers.firstOrNull { it.id == preferredId }?.let { return it }
 
         val sourceLang = automaticLanguage.normalizeReaderTranslationLanguageTag()
         val automaticModelId = resolveAutomaticPaddleRecognizerModelId(sourceLang)
@@ -498,16 +492,6 @@ class PaddleReaderOcrEngine @Inject constructor(
                 .replace("\\\\", "\\")
         }
         return raw
-    }
-
-    private fun normalizeRecognizerModelId(modelId: String): String {
-        return when (modelId) {
-            "ppocrv5_mobile_onnx" -> "ppocrv5_mobile_rec_onnx"
-            "ppocrv5_server_onnx" -> "ppocrv5_server_rec_onnx"
-            "en_ppocrv5_mobile_rec_onnx" -> LATIN_RECOGNIZER_MODEL_ID
-            "korean_ppocrv3_mobile_rec_onnx" -> KOREAN_RECOGNIZER_MODEL_ID
-            else -> modelId
-        }
     }
 
     private fun detectTextRegions(bitmap: Bitmap, runtime: Runtime): List<TextRegion> {
@@ -798,8 +782,6 @@ class PaddleReaderOcrEngine @Inject constructor(
         const val REC_INPUT_HEIGHT = 48
         const val MANGA_48PX_CTC_EXTRA_PADDING = 128
         const val MULTILINGUAL_RECOGNIZER_MODEL_ID = "ppocrv6_medium_rec_onnx"
-        const val LATIN_RECOGNIZER_MODEL_ID = "latin_ppocrv5_mobile_rec_onnx"
-        const val KOREAN_RECOGNIZER_MODEL_ID = "korean_ppocrv5_mobile_rec_onnx"
         const val THAI_RECOGNIZER_MODEL_ID = "thai_ppocrv5_mobile_rec_onnx"
         const val IMAGENET_MEAN_R = 0.485f
         const val IMAGENET_MEAN_G = 0.456f
@@ -1103,15 +1085,13 @@ class PaddleReaderOcrEngine @Inject constructor(
 }
 
 internal fun resolveAutomaticPaddleRecognizerModelId(language: String?): String {
-    val normalized = language.normalizeReaderTranslationLanguageTag()
-    return when {
-        normalized == "ko" -> "korean_ppocrv5_mobile_rec_onnx"
-        normalized == "th" -> "thai_ppocrv5_mobile_rec_onnx"
-        normalized in setOf(
-            "af", "az", "bs", "ca", "cs", "cy", "da", "de", "en", "es", "et", "eu", "fi", "fr", "gl",
-            "hr", "hu", "id", "is", "it", "la", "lt", "lv", "ms", "nl", "no", "pl", "pt", "ro", "sk",
-            "sl", "sq", "sv", "sw", "tl", "tr", "vi",
-        ) -> "latin_ppocrv5_mobile_rec_onnx"
+    return when (ReaderOcrLanguageGroup.of(language)) {
+        ReaderOcrLanguageGroup.KOREAN -> "korean_ppocrv5_mobile_rec_onnx"
+        ReaderOcrLanguageGroup.THAI -> "thai_ppocrv5_mobile_rec_onnx"
+        ReaderOcrLanguageGroup.ENGLISH,
+        ReaderOcrLanguageGroup.LATIN,
+        -> "latin_ppocrv5_mobile_rec_onnx"
+
         else -> "ppocrv6_medium_rec_onnx"
     }
 }

@@ -81,19 +81,24 @@ fun resolveAutomaticReaderOcrLanguage(
 }
 
 /**
- * Japanese uses CharSpot. Installations that only have MangaOCR, the former default, keep it until
- * CharSpot is installed, so that a page does not have to wait for the download.
+ * Japanese uses CharSpot; Chinese, English and Korean use Hayai. Installations that only have the former default keep it until
+ * the new one is installed, so that a page does not have to wait for the download.
  */
 internal fun resolveAutomaticReaderRecognizerModelId(
     language: String?,
     isModelInstalled: (String) -> Boolean = { true },
 ): String {
-    return when {
-        language.normalizeReaderTranslationLanguageTag() != "ja" -> resolveAutomaticPaddleRecognizerModelId(language)
-        !isModelInstalled(CharSpotOcrReaderTextRecognizer.MODEL_ID) &&
-            isModelInstalled(MANGA_OCR_RECOGNIZER_MODEL_ID) -> MANGA_OCR_RECOGNIZER_MODEL_ID
-        else -> CharSpotOcrReaderTextRecognizer.MODEL_ID
+    val lineRecognizer = resolveAutomaticPaddleRecognizerModelId(language)
+    val (model, formerModel) = when (ReaderOcrLanguageGroup.of(language)) {
+        ReaderOcrLanguageGroup.JAPANESE -> CharSpotOcrReaderTextRecognizer.MODEL_ID to MANGA_OCR_RECOGNIZER_MODEL_ID
+        ReaderOcrLanguageGroup.CHINESE,
+        ReaderOcrLanguageGroup.ENGLISH,
+        ReaderOcrLanguageGroup.KOREAN,
+        -> HayaiOcrReaderTextRecognizer.MODEL_ID to lineRecognizer
+
+        else -> return lineRecognizer
     }
+    return if (!isModelInstalled(model) && isModelInstalled(formerModel)) formerModel else model
 }
 
 /**
@@ -113,8 +118,18 @@ internal fun resolveAutomaticReaderDetectorModelId(
     }
 }
 
-private val wholeBlockRecognizerModelIds =
+internal val wholeBlockRecognizerModelIds =
     setOf(CharSpotOcrReaderTextRecognizer.MODEL_ID, HayaiOcrReaderTextRecognizer.MODEL_ID)
+
+/** Recognizers with their own pipeline. All others run in [PaddleReaderOcrEngine] and read single lines. */
+internal val ownPipelineRecognizerModelIds =
+    wholeBlockRecognizerModelIds + MANGA_OCR_RECOGNIZER_MODEL_ID + BaberuOcrReaderTextRecognizer.MODEL_ID
+
+/** RT-DETR returns whole blocks, which line recognizers cannot read; the page pipeline uses DBNet for them. */
+internal fun canReadDetector(recognizerModelId: String, detectorModelId: String): Boolean {
+    return detectorModelId != BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID ||
+        recognizerModelId in ownPipelineRecognizerModelIds
+}
 
 internal fun resolveReaderBranchLanguage(branch: String?): String? {
     val normalizedBranch = branch?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null

@@ -211,7 +211,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val pageRenderEpochs = LongSparseArray<Int>()
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
-    private val charSpotDownloadRequested = AtomicBoolean()
+    private val requestedRecognizerDownloads = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val rtDetrDownloadRequested = AtomicBoolean()
     @Volatile
     private var renderCacheEpoch: Int = 0
@@ -522,8 +522,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val processStartLog =
             "process start page=${page.id} sourceLang=$sourceLang targetLang=$targetLang " +
                 "ocr=${settings.readerTranslationOcrEngine.name} " +
-                "det=${settings.readerTranslationPaddleDetModelId} auto=${settings.isReaderTranslationDetModelAutomatic} " +
-                "rec=${settings.readerTranslationPaddleOfficialModelId} " +
+                "det=${settings.readerTranslationDetModelId(normalizedAutoRecognizerLanguage)} " +
+                "auto=${settings.isReaderTranslationDetModelAutomatic(normalizedAutoRecognizerLanguage)} " +
+                "rec=${settings.readerTranslationRecModelId(normalizedAutoRecognizerLanguage)} " +
                 "autoRecLang=${normalizedAutoRecognizerLanguage ?: "none"}"
         log { processStartLog }
 
@@ -1171,11 +1172,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun resolvePageOcrRouteOrder(): List<PageOcrRoute> {
-        val configuredRecModelId = settings.readerTranslationPaddleOfficialModelId
+        val language = automaticRecognizerLanguage.get()
+        val configuredRecModelId = settings.readerTranslationRecModelId(language)
         val recModelId = if (configuredRecModelId == "AUTO") {
             resolveAutomaticRecognizerModelId().also { modelId ->
-                if (modelId == MANGA_OCR_RECOGNIZER_MODEL_ID && charSpotDownloadRequested.compareAndSet(false, true)) {
-                    OnnxModelDownloadWorker.enqueue(context, CharSpotOcrReaderTextRecognizer.MODEL_ID)
+                val defaultModelId = resolveAutomaticReaderRecognizerModelId(language)
+                if (modelId != defaultModelId && requestedRecognizerDownloads.add(defaultModelId)) {
+                    OnnxModelDownloadWorker.enqueue(context, defaultModelId)
                 }
             }
         } else {
@@ -1190,7 +1193,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             else -> OcrRecognizerBackend.PADDLE
         }
         val detModelId = resolveDetectorModelId(recModelId)
-        if (settings.isReaderTranslationDetModelAutomatic &&
+        if (settings.isReaderTranslationDetModelAutomatic(language) &&
             recBackend.readsWholeBlocks &&
             detModelId != BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID &&
             rtDetrDownloadRequested.compareAndSet(false, true)
@@ -1235,22 +1238,23 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun resolveDetectorModelId(recognizerModelId: String): String {
-        if (!settings.isReaderTranslationDetModelAutomatic) return settings.readerTranslationPaddleDetModelId
+        val language = automaticRecognizerLanguage.get()
+        if (!settings.isReaderTranslationDetModelAutomatic(language)) return settings.readerTranslationDetModelId(language)
         return resolveAutomaticReaderDetectorModelId(recognizerModelId, onnxModelManager::isModelDownloaded)
     }
 
     /** Keeps text cached from RT-DETR and DBNet apart. */
     private fun detectorCacheId(): String {
-        val recognizer = settings.readerTranslationPaddleOfficialModelId
+        val recognizer = settings.readerTranslationRecModelId(automaticRecognizerLanguage.get())
         return resolveDetectorModelId(if (recognizer == "AUTO") resolveAutomaticRecognizerModelId() else recognizer)
     }
 
-    /** Keeps results cached while AUTO meant MangaOCR apart from the ones CharSpot produces. */
+    /** Keeps text cached while AUTO meant a line recognizer apart from what CharSpot and Hayai read. */
     private fun recognizerCacheId(): String {
-        val configured = settings.readerTranslationPaddleOfficialModelId
+        val configured = settings.readerTranslationRecModelId(automaticRecognizerLanguage.get())
         if (configured != "AUTO") return configured
         return resolveAutomaticRecognizerModelId()
-            .takeIf { it == CharSpotOcrReaderTextRecognizer.MODEL_ID }
+            .takeIf { it in wholeBlockRecognizerModelIds }
             ?: configured
     }
 
@@ -4522,9 +4526,9 @@ internal fun buildReaderTranslationPipelineCacheParts(
         add(TWO_STAGE_PIPELINE_ID)
         add(READER_OCR_STRATEGY_PAGE_DET_REC)
         add(settings.isReaderTranslationQualityFilterEnabled.toString())
-        add(settings.readerTranslationPaddleOfficialModelId)
+        add(settings.readerTranslationRecModelId(autoRecognizerLanguage))
         add(autoRecognizerLanguage.orEmpty())
-        add(settings.readerTranslationPaddleDetModelId)
+        add(settings.readerTranslationDetModelId(autoRecognizerLanguage))
         add(settings.readerTranslationPaddleRecModelUrl)
         add(settings.readerTranslationPaddleRecModelVersion)
         add(settings.readerTranslationPaddleRecModelSha256)

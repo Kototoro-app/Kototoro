@@ -1,8 +1,10 @@
 package org.skepsun.kototoro.reader.translate.data
 
 import android.content.Context
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.kanade.tachiyomi.network.await
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -20,6 +22,7 @@ import org.skepsun.kototoro.core.util.archiveEntryFile
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -49,7 +52,8 @@ class OnnxModelManager @Inject constructor(
     private val downloadClient: OkHttpClient by lazy {
         okHttpClient.newBuilder()
             .callTimeout(0, TimeUnit.MILLISECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
+            // A stalled source has to fail before the next one can be tried.
+            .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
@@ -92,8 +96,7 @@ class OnnxModelManager @Inject constructor(
         marker.delete()
         if (!model.archiveUrl.isNullOrBlank()) {
             val archiveFile = File(modelDir, "package.zip")
-            downloadFile(model.archiveUrl, archiveFile, onProgress)
-            verifySha256(archiveFile, model.sha256.orEmpty())
+            downloadVerified(model, model.downloads.single(), archiveFile, onProgress)
             unzipToDir(archiveFile, modelDir)
             archiveFile.delete()
         } else {
@@ -101,12 +104,7 @@ class OnnxModelManager @Inject constructor(
             for ((index, file) in model.files.withIndex()) {
                 val target = File(modelDir, file.fileName)
                 target.parentFile?.mkdirs()
-                val downloadUrl = if (modelId == "manga_bubble_yolo_hf_main" && file.fileName == "yolo26s.onnx") {
-                    appSettings.readerTranslationBubbleYoloUrl.takeIf { it.isNotBlank() } ?: file.downloadUrl
-                } else {
-                    file.downloadUrl
-                }
-                downloadFile(downloadUrl, target) { progress ->
+                downloadVerified(model, file, target) { progress ->
                     if (progress.totalBytes > 0) {
                         val weight = 1.0 / model.files.size
                         val done = index + progress.downloadedBytes.toDouble() / progress.totalBytes.toDouble()
@@ -117,7 +115,6 @@ class OnnxModelManager @Inject constructor(
                         onProgress?.invoke(progress)
                     }
                 }
-                verifySha256(target, file.sha256.orEmpty())
             }
         }
         marker.writeText(buildInstalledManifest(model, modelDir))
@@ -174,20 +171,49 @@ class OnnxModelManager @Inject constructor(
         return model.files.all { file ->
             val target = File(modelDir, file.fileName)
             if (!target.isFile) return@all false
-            val finalUrl = resolveDownloadUrl(file.downloadUrl)
-            val remoteInfo = fetchRemoteFileInfo(finalUrl)
-            remoteInfo.totalBytes <= 0L || target.length() == remoteInfo.totalBytes
+            val totalBytes = downloadUrls(model, file).firstNotNullOfOrNull { fetchRemoteFileInfo(it)?.totalBytes } ?: 0L
+            totalBytes <= 0L || target.length() == totalBytes
         }
     }
 
+    private fun downloadUrls(model: OnnxOfficialModel, file: OnnxModelFile): List<String> {
+        if (model.id == "manga_bubble_yolo_hf_main") {
+            appSettings.readerTranslationBubbleYoloUrl.takeIf { it.isNotBlank() }?.let { return listOf(it) }
+        }
+        return model.downloadUrls(file, appSettings.onnxModelSource).map(::resolveDownloadUrl)
+    }
+
+    /** Tries the sources in order until one of them delivers the expected file. */
+    private suspend fun downloadVerified(
+        model: OnnxOfficialModel,
+        file: OnnxModelFile,
+        target: File,
+        onProgress: ((DownloadProgress) -> Unit)?,
+    ) {
+        var failure: Exception? = null
+        for (url in downloadUrls(model, file)) {
+            try {
+                downloadFile(url, target, onProgress)
+                verifySha256(target, file.sha256.orEmpty())
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(LOG_TAG, "Cannot download ${model.id}/${file.fileName} from $url: $e")
+                failure?.let(e::addSuppressed)
+                failure = e
+            }
+        }
+        throw checkNotNull(failure)
+    }
+
     private suspend fun downloadFile(
-        downloadUrl: String,
+        finalUrl: String,
         targetFile: File,
         onProgress: ((DownloadProgress) -> Unit)?,
     ) {
-        val finalUrl = resolveDownloadUrl(downloadUrl)
         targetFile.parentFile?.mkdirs()
-        val remoteInfo = fetchRemoteFileInfo(finalUrl)
+        val remoteInfo = fetchRemoteFileInfo(finalUrl) ?: throw IOException("Cannot reach $finalUrl")
         var resumeFromConvertedTarget = false
         if (targetFile.isFile) {
             if (remoteInfo.totalBytes <= 0L || targetFile.length() == remoteInfo.totalBytes) {
@@ -222,7 +248,8 @@ class OnnxModelManager @Inject constructor(
         }
     }
 
-    private suspend fun fetchRemoteFileInfo(downloadUrl: String): RemoteFileInfo {
+    /** Null when the server cannot be reached or does not have the file. */
+    private suspend fun fetchRemoteFileInfo(downloadUrl: String): RemoteFileInfo? {
         val headInfo = runCatching {
             val request = Request.Builder().url(downloadUrl).head().build()
             metadataClient.newCall(request).await().use { response ->
@@ -243,14 +270,15 @@ class OnnxModelManager @Inject constructor(
                 .header("Range", "bytes=0-0")
                 .build()
             metadataClient.newCall(request).await().use { response ->
-                if (response.code != HTTP_PARTIAL_CONTENT) return@use null
+                if (!response.isSuccessful) return@use null
+                if (response.code != HTTP_PARTIAL_CONTENT) return@use RemoteFileInfo(-1L, supportsRanges = false)
                 val total = parseContentRangeTotal(response.header("Content-Range")).takeIf { it > 0L }
                     ?: headInfo?.totalBytes
                     ?: -1L
                 RemoteFileInfo(total, supportsRanges = total > 0L)
             }
         }.getOrNull()
-        return probeInfo ?: headInfo ?: RemoteFileInfo(-1L, supportsRanges = false)
+        return probeInfo?.takeIf { it.totalBytes > 0L } ?: headInfo ?: probeInfo
     }
 
     private suspend fun downloadFileSingle(
@@ -513,6 +541,8 @@ class OnnxModelManager @Inject constructor(
             }
             digest.digest().joinToString("") { b -> "%02x".format(b) }
         }
+        // Otherwise the next attempt would take the complete but wrong file for the model.
+        if (actual != normalizedExpected) file.delete()
         check(actual == normalizedExpected) {
             "ONNX model checksum mismatch: expected=$normalizedExpected actual=$actual"
         }
@@ -552,6 +582,8 @@ class OnnxModelManager @Inject constructor(
         const val ROOT_DIR = "models/translation_onnx"
         const val INSTALLED_MARKER = ".installed"
         const val METADATA_TIMEOUT_SECONDS = 15L
+        const val READ_TIMEOUT_SECONDS = 60L
+        const val LOG_TAG = "OnnxModelManager"
         const val HTTP_PARTIAL_CONTENT = 206
         const val DOWNLOAD_RETRY_COUNT = 5
         const val RETRY_DELAY_MS = 1_500L

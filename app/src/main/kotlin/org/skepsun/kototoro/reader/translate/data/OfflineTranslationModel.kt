@@ -5,10 +5,13 @@ internal enum class OfflineTranslationModel(
     val id: String,
     val downloadMiB: Int,
     private val languages: Set<String>,
+    /** Still usable and removable where it is installed, but no longer offered for download. */
+    val isRetired: Boolean = false,
 ) {
     NLLB(
         "nllb_rtranslator_2_0_0", 966,
         "ar bg bn ca cs da de el en es fi fr hi hr id it ja ko nl pl pt ro ru sk sv th tl tr uk vi zh".split(' ').toSet(),
+        isRetired = true,
     ),
     HY_MT(
         "hy_mt_v1_0_0_beta", 1232,
