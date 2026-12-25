@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -32,9 +33,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_BOOKMARKS
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_CHAPTERS
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_PAGES
@@ -97,6 +100,45 @@ internal fun ComposeReaderOptionsPanel(
     onCropSave: (() -> Unit)? = null,
 ) {
     if (!state.visible) return
+    if (LocalUiEditionPolicy.current.simplifiedFourControlReader) {
+        val context = LocalContext.current
+        val defaultMode = remember(context) { AppSettings(context.applicationContext).defaultReaderMode }
+        var isAutoMode by remember { mutableStateOf(false) }
+        PureReaderModeModalSheet(
+            visible = state.visible,
+            selectedChoice = resolvePureReaderModeChoice(
+                currentMode = state.mode,
+                isAutoModeSelected = isAutoMode,
+            ),
+            onSelectChoice = { choice ->
+                when (choice) {
+                    PureReaderModeChoice.AUTO -> {
+                        isAutoMode = true
+                        val autoTarget = if (state.mode == ReaderMode.WEBTOON) {
+                            ReaderMode.WEBTOON
+                        } else {
+                            defaultMode
+                        }
+                        callbacks.onModeChanged(autoTarget)
+                    }
+                    PureReaderModeChoice.WEBTOON -> {
+                        isAutoMode = false
+                        callbacks.onModeChanged(ReaderMode.WEBTOON)
+                    }
+                    PureReaderModeChoice.RTL -> {
+                        isAutoMode = false
+                        callbacks.onModeChanged(ReaderMode.REVERSED)
+                    }
+                    PureReaderModeChoice.LTR -> {
+                        isAutoMode = false
+                        callbacks.onModeChanged(ReaderMode.STANDARD)
+                    }
+                }
+            },
+            onDismiss = callbacks.onDismiss,
+        )
+        return
+    }
     val colors = mangaReaderPanelColors(state.background, isSystemInDarkTheme(), MaterialTheme.colorScheme)
     val strings = rememberReaderOptionsStrings()
     val destinationStrings = rememberReaderDestinationSheetStrings()
