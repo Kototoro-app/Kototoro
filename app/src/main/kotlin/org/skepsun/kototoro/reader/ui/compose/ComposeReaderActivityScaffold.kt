@@ -142,6 +142,7 @@ import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
 import org.skepsun.kototoro.core.ui.compose.TvModalBottomSheet
 import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
 import org.skepsun.kototoro.core.ui.compose.KototoroMotion
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderInfoBarAlignment
@@ -480,6 +481,7 @@ private fun ReaderChapterPanelMoreMenu(
                 },
             )
         }
+        val editionPolicy = LocalUiEditionPolicy.current
         val rowActions = rememberChapterRowActionPrefs()
         ReaderChapterPanelMenuItem(
             text = stringResource(R.string.chapter_show_download_button),
@@ -489,14 +491,16 @@ private fun ReaderChapterPanelMoreMenu(
                 rowActions.setShowDownload(!rowActions.showDownload)
             },
         )
-        ReaderChapterPanelMenuItem(
-            text = stringResource(R.string.chapter_show_translate_button),
-            selected = rowActions.showTranslate,
-            onClick = {
-                onDismissRequest()
-                rowActions.setShowTranslate(!rowActions.showTranslate)
-            },
-        )
+        if (!editionPolicy.simplifiedFourControlReader && !editionPolicy.hideAiAndCommunity) {
+            ReaderChapterPanelMenuItem(
+                text = stringResource(R.string.chapter_show_translate_button),
+                selected = rowActions.showTranslate,
+                onClick = {
+                    onDismissRequest()
+                    rowActions.setShowTranslate(!rowActions.showTranslate)
+                },
+            )
+        }
         ReaderChapterPanelMenuItem(
             text = stringResource(R.string.chapter_show_thumbnails),
             selected = rowActions.showThumbnails,
@@ -570,8 +574,22 @@ internal fun ComposeReaderActivityScaffold(
             runCatching { requester.requestFocus() }.getOrDefault(false)
         }
     }
+    val editionPolicy = LocalUiEditionPolicy.current
+    val isPureReader = editionPolicy.simplifiedFourControlReader
+    val pureContext = LocalContext.current
+    val pureAppSettings = remember(pureContext) { AppSettings(pureContext.applicationContext) }
+    var pureModeSheetVisible by remember { mutableStateOf(false) }
+    var pureBrightnessVisible by remember { mutableStateOf(false) }
+    var pureAutoModeSelected by remember { mutableStateOf(true) }
+    var pureBrightness by remember(pureContext) { mutableStateOf(pureContext.readPureReaderWindowBrightness()) }
+    LaunchedEffect(state.controlsVisible, state.chaptersVisible, pureModeSheetVisible) {
+        if (!state.controlsVisible || state.chaptersVisible || pureModeSheetVisible) {
+            pureBrightnessVisible = false
+        }
+    }
     val expandedPanelVisible = state.chaptersVisible || state.options.visible ||
-        state.toolsVisible || state.autoScroll.visible
+        pureModeSheetVisible ||
+        (!isPureReader && (state.toolsVisible || state.autoScroll.visible))
     val chapterTabsFocusRequester = remember { FocusRequester() }
     val chapterTabsRestoreScope = rememberCoroutineScope()
     LaunchedEffect(isTvPresentation, state.controlsVisible, expandedPanelVisible) {
@@ -594,7 +612,7 @@ internal fun ComposeReaderActivityScaffold(
     val glassPrefs = rememberGlassPrefsOrFallback()
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val readerBackdrop = if (isIosStyle && !state.eInkModeEnabled) {
+    val readerBackdrop = if (!editionPolicy.disableLiquidGlassBackdrop && isIosStyle && !state.eInkModeEnabled) {
         rememberLayerBackdrop { drawContent() }
     } else {
         null
@@ -611,8 +629,11 @@ internal fun ComposeReaderActivityScaffold(
             glassBackdrop = readerBackdrop,
             topInset = topInset,
             bottomInset = bottomInset,
-            blurEnabled = !state.eInkModeEnabled && !glassPrefs.isReducedVisualEffectsEnabled,
-            hideMenuBlur = state.options.hideMenuBlur,
+            blurEnabled = !editionPolicy.disableLiquidGlassBackdrop &&
+                !isPureReader &&
+                !state.eInkModeEnabled &&
+                !glassPrefs.isReducedVisualEffectsEnabled,
+            hideMenuBlur = editionPolicy.disableLiquidGlassBackdrop || isPureReader || state.options.hideMenuBlur,
             animationsEnabled = !state.eInkModeEnabled,
             content = content,
         )
@@ -628,6 +649,7 @@ internal fun ComposeReaderActivityScaffold(
             keepBackInThisWindow = keepBackInThisWindow,
             expandedPanelVisible = expandedPanelVisible,
             isTv = isTvPresentation,
+            simplifiedFourControlReader = isPureReader,
         )
         val stableBackInsets = WindowInsets.statusBarsIgnoringVisibility
             .union(WindowInsets.displayCutout)
@@ -643,18 +665,38 @@ internal fun ComposeReaderActivityScaffold(
             exit = slideOutVertically { -it }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            ReaderComposeTopBar(
-                state = state,
-                onNavigateBack = callbacks.onNavigateBack,
-                onChapters = callbacks.actions.onPages,
-                onOptions = callbacks.actions.onOptions,
-                showSecondaryControls = topChrome != ReaderTopChrome.BackOnly,
-                modifier = if (keepBackInThisWindow) {
-                    Modifier.windowInsetsPadding(stableBackInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-                } else Modifier,
-                defaultFocusRequester = defaultFocusRequester,
-                onFocusChanged = { topBarHasFocus = it },
-            )
+            if (isPureReader) {
+                PureReaderTopBar(
+                    title = state.title,
+                    subtitle = state.subtitle,
+                    showChapterChip = topChrome != ReaderTopChrome.BackOnly,
+                    onNavigateBack = callbacks.onNavigateBack,
+                    onChaptersClick = {
+                        pureBrightnessVisible = false
+                        callbacks.actions.onPages()
+                    },
+                    modifier = if (keepBackInThisWindow) {
+                        Modifier.windowInsetsPadding(
+                            stableBackInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+            } else {
+                ReaderComposeTopBar(
+                    state = state,
+                    onNavigateBack = callbacks.onNavigateBack,
+                    onChapters = callbacks.actions.onPages,
+                    onOptions = callbacks.actions.onOptions,
+                    showSecondaryControls = topChrome != ReaderTopChrome.BackOnly,
+                    modifier = if (keepBackInThisWindow) {
+                        Modifier.windowInsetsPadding(stableBackInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                    } else Modifier,
+                    defaultFocusRequester = defaultFocusRequester,
+                    onFocusChanged = { topBarHasFocus = it },
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -681,12 +723,104 @@ internal fun ComposeReaderActivityScaffold(
             }
         }
 
+        val progressAvailable = state.progressVisible && state.actions.sliderEnabled
+        if (isPureReader) {
+            AnimatedVisibility(
+                visible = state.controlsVisible && !state.chaptersVisible && !pureModeSheetVisible,
+                enter = slideInVertically { it }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                exit = slideOutVertically { it }.whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AnimatedVisibility(
+                        visible = pureBrightnessVisible,
+                        enter = fadeIn().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                        exit = fadeOut().whenReaderAnimationsEnabled(!state.eInkModeEnabled),
+                    ) {
+                        PureReaderBrightnessOverlay(
+                            brightness = pureBrightness,
+                            onBrightnessChange = { next ->
+                                pureBrightness = next
+                                pureContext.applyPureReaderWindowBrightness(next)
+                            },
+                        )
+                    }
+                    if (progressAvailable) {
+                        ReaderProgressControl(
+                            state = state.actions,
+                            callbacks = callbacks.actions,
+                            isIosStyle = false,
+                            animationsEnabled = !state.eInkModeEnabled,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    PureReaderControlsBar(
+                        modeSheetOpen = pureModeSheetVisible,
+                        brightnessOverlayOpen = pureBrightnessVisible,
+                        chaptersOpen = state.chaptersVisible,
+                        bookmarkAdded = state.actions.bookmarkAdded,
+                        onModeClick = {
+                            pureBrightnessVisible = false
+                            pureModeSheetVisible = true
+                        },
+                        onBrightnessClick = {
+                            pureBrightnessVisible = !pureBrightnessVisible
+                        },
+                        onChaptersClick = {
+                            pureBrightnessVisible = false
+                            callbacks.actions.onPages()
+                        },
+                        onBookmarkClick = callbacks.actions.onBookmark,
+                        onBookmarkLongClick = callbacks.actions.onBookmarkLongClick,
+                    )
+                }
+            }
+            PureReaderModeModalSheet(
+                visible = pureModeSheetVisible,
+                selectedChoice = resolvePureReaderModeChoice(
+                    currentMode = state.options.mode,
+                    isAutoModeSelected = pureAutoModeSelected,
+                ),
+                onSelectChoice = { choice ->
+                    when (choice) {
+                        PureReaderModeChoice.AUTO -> {
+                            pureAutoModeSelected = true
+                            val autoTarget = if (state.options.mode == ReaderMode.WEBTOON) {
+                                ReaderMode.WEBTOON
+                            } else {
+                                pureAppSettings.defaultReaderMode
+                            }
+                            callbacks.options.onModeChanged(autoTarget)
+                        }
+                        PureReaderModeChoice.WEBTOON -> {
+                            pureAutoModeSelected = false
+                            callbacks.options.onModeChanged(ReaderMode.WEBTOON)
+                        }
+                        PureReaderModeChoice.RTL -> {
+                            pureAutoModeSelected = false
+                            callbacks.options.onModeChanged(ReaderMode.REVERSED)
+                        }
+                        PureReaderModeChoice.LTR -> {
+                            pureAutoModeSelected = false
+                            callbacks.options.onModeChanged(ReaderMode.STANDARD)
+                        }
+                    }
+                },
+                onDismiss = { pureModeSheetVisible = false },
+            )
+        } else {
         val floatingControls = resolveReaderFloatingControls(
             configured = state.actions.controls,
             translationAvailable = state.actions.translateRequestedVisible,
             translationContextualVisible = state.actions.translateContextualVisible,
         )
-        val progressAvailable = state.progressVisible && state.actions.sliderEnabled
         val sideRegionTop = topInset + 76.dp
         val sideRegionBottom = bottomInset + if (state.options.chapterTitleAtBottom) 68.dp else 12.dp
         val sideRegionHeight = maxHeight - sideRegionTop - sideRegionBottom
@@ -829,6 +963,7 @@ internal fun ComposeReaderActivityScaffold(
                 }
             }
         }
+        }
 
             if (state.chaptersVisible) {
                 // In the reader window (not a dialog), like the options panel, so it shares its
@@ -934,7 +1069,7 @@ internal fun ComposeReaderActivityScaffold(
                 )
         }
 
-        if (state.toolsVisible) {
+        if (!isPureReader && state.toolsVisible) {
             TvModalBottomSheet(
                 onDismissRequest = {
                     callbacks.onPrimaryDestination(ReaderControlDestination.TOOLS)
@@ -953,7 +1088,7 @@ internal fun ComposeReaderActivityScaffold(
             }
         }
 
-        if (state.autoScroll.visible) {
+        if (!isPureReader && state.autoScroll.visible) {
             TvModalBottomSheet(onDismissRequest = callbacks.autoScroll.onClose) {
                 ReaderAutoScrollPanel(state.autoScroll, callbacks.autoScroll)
             }
@@ -1001,7 +1136,7 @@ internal fun ComposeReaderActivityScaffold(
                 .padding(bottom = if (state.controlsVisible) 104.dp else 20.dp),
         )
 
-        if (state.autoScroll.active && state.autoScroll.fabVisible && !state.controlsVisible && !state.autoScroll.visible) {
+        if (!isPureReader && state.autoScroll.active && state.autoScroll.fabVisible && !state.controlsVisible && !state.autoScroll.visible) {
             ReaderAutoScrollFab(
                 onClick = callbacks.autoScroll.onOpen,
                 modifier = Modifier
