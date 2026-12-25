@@ -80,14 +80,14 @@ final class OfflineLanguageModel: @unchecked Sendable {
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
             guard let self else { return }
-            lock.withLock { current }?.interrupt()
+            self.lock.withLock { self.current }?.interrupt()
             UserDefaults.standard.removeObject(forKey: Self.loadingKey)
-            queue.async { self.unload() }
+            self.queue.async { self.unload() }
         }
         center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in
             // While it answers, releasing it would only load it again for the next page.
-            guard let self, lock.withLock({ current == nil }) else { return }
-            queue.async { self.unload() }
+            guard let self, self.lock.withLock({ self.current == nil }) else { return }
+            self.queue.async { self.unload() }
         }
     }
 
