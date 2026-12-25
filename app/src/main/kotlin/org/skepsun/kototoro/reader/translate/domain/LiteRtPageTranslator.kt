@@ -1,0 +1,99 @@
+package org.skepsun.kototoro.reader.translate.domain
+
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Translates the lines of a page together with a general language model on LiteRT-LM. */
+internal class LiteRtPageTranslator private constructor(private val engine: Engine) : AutoCloseable {
+
+    /** Lines that could not be translated are missing from the result. */
+    suspend fun translate(texts: List<String>, sourceLang: String, targetLang: String): Map<String, String> {
+        val result = LinkedHashMap<String, String>(texts.size)
+        for (group in PageTranslationPrompt.split(texts.filter { it.isNotBlank() })) {
+            translateGroup(group, sourceLang, targetLang, result)
+            // A line that was skipped usually succeeds alone.
+            val missing = group.filter { it !in result }
+            if (group.size > 1) missing.forEach { translateGroup(listOf(it), sourceLang, targetLang, result) }
+        }
+        return result
+    }
+
+    private suspend fun translateGroup(
+        group: List<String>,
+        sourceLang: String,
+        targetLang: String,
+        result: MutableMap<String, String>,
+    ) {
+        currentCoroutineContext().ensureActive()
+        val answer = ask(PageTranslationPrompt.build(group, sourceLang, targetLang))
+        PageTranslationPrompt.parse(answer, group.size).forEachIndexed { index, translation ->
+            if (translation != null) result[group[index]] = translation
+        }
+    }
+
+    private suspend fun ask(prompt: String): String = withContext(Dispatchers.IO) {
+        val config = ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0))
+        engine.createConversation(config).use { conversation ->
+            coroutineScope {
+                val isAnswered = AtomicBoolean(false)
+                // The call below blocks, so a cancelled translation has to be stopped from another thread.
+                val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        if (!isAnswered.get()) conversation.cancelProcess()
+                    }
+                }
+                try {
+                    conversation.sendMessage(prompt, maxOutputToken = MAX_OUTPUT_TOKENS).toString()
+                } catch (e: Exception) {
+                    // A stopped answer is reported as an error of the runtime.
+                    currentCoroutineContext().ensureActive()
+                    throw e
+                } finally {
+                    isAnswered.set(true)
+                    watcher.cancel()
+                }
+            }
+        }
+    }
+
+    override fun close() = engine.close()
+
+    companion object {
+        private const val MAX_TOKENS = 4096
+        private const val MAX_OUTPUT_TOKENS = 2048
+
+        fun open(model: File, useGpu: Boolean): LiteRtPageTranslator {
+            val cacheDir = File(model.parentFile, "cache").apply { mkdirs() }
+            val engine = Engine(
+                EngineConfig(
+                    modelPath = model.absolutePath,
+                    backend = if (useGpu) Backend.GPU() else Backend.CPU(),
+                    maxNumTokens = MAX_TOKENS,
+                    cacheDir = cacheDir.absolutePath,
+                ),
+            )
+            try {
+                engine.initialize()
+            } catch (e: Throwable) {
+                runCatching { engine.close() }
+                throw e
+            }
+            return LiteRtPageTranslator(engine)
+        }
+    }
+}

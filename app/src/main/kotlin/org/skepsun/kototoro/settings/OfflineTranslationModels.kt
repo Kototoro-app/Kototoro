@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings
 
+import android.os.Process
 import android.widget.Toast
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +59,7 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
         val installed by produceState<Boolean?>(null, model, revision, work.map { it.state }) {
             value = withContext(Dispatchers.IO) { manager.isModelDownloaded(model.id) }
         }
+        if (model.needs64Bit && !Process.is64Bit()) return@mapNotNull null
         if (model.isRetired && installed != true && active == null) return@mapNotNull null
         if (installed == true) options += SettingsChoiceOption(model.id, title)
         val languages = remember(model, locale) {
@@ -71,7 +73,10 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
         val done = active?.progress?.getLong(OnnxModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L) ?: 0L
         val progress = if (total > 0) " · ${(done * 100 / total).coerceIn(0, 100)}%" else ""
         val label = stringResource(action)
-        val summary = "≈ ${model.downloadMiB} MiB$progress\n$languages"
+        val hint = if (model == OfflineTranslationModel.GEMMA_4) {
+            stringResource(R.string.reader_translation_page_model_hint) + "\n"
+        } else ""
+        val summary = "≈ ${model.downloadMiB} MiB$progress\n$hint$languages"
         @Composable {
             if (active == null && installed == false) {
                 ModelDownloadPreference(title = title, summary = summary, sources = official.sources) { source ->
