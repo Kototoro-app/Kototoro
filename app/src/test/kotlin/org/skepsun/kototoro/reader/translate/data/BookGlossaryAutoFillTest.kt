@@ -11,6 +11,8 @@ import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.dictionary.GlossaryName
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
+import org.skepsun.kototoro.core.library.CharacterNamesLink
+import org.skepsun.kototoro.core.library.GlossaryNameFill
 import org.skepsun.kototoro.tracking.discovery.CharacterNamesSource
 import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 import java.io.IOException
@@ -29,12 +31,12 @@ class BookGlossaryAutoFillTest {
     private val names = mockk<BookCharacterNames>()
     private val stored = HashMap<String, Set<String>>()
 
-    private fun link(site: PublicTrackingSite) = BookCharacterNames.Link(CharacterNamesSource(site, 1), isVideo = false)
+    private fun link(site: PublicTrackingSite) = CharacterNamesLink(CharacterNamesSource(site, 1), isVideo = false)
 
     private fun filler() = BookGlossaryAutoFill(
         dictionary,
         names,
-        object : BookGlossaryAutoFill.DoneLinks {
+        object : GlossaryNameFill.DoneLinks {
             override fun get(bookKey: String) = stored[bookKey].orEmpty()
             override fun set(bookKey: String, links: Set<String>) {
                 stored[bookKey] = links

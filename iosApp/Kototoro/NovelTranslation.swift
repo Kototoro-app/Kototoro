@@ -163,12 +163,20 @@ extension NovelReaderModel {
         let total = pending.count
         translationStatus = .translating(done: 0, total: total)
         let client = AITranslationClient(configuration: configuration)
+        let glossary = library?.glossary
+        let content = content
+        if !incognito, let glossary {
+            // The chapter doesn't wait for the sites; lines translated from then on use the names.
+            Task { await glossary.addTrackerNames(content, target: target) }
+        }
         aiTranslationTask = Task { [weak self] in
             var done = 0
             do {
                 for start in stride(from: 0, to: pending.count, by: Self.batchSize) {
                     let batch = Array(pending[start..<min(pending.count, start + Self.batchSize)])
-                    let results = try await client.translate(batch.map(\.1), source: source, target: target, kind: .novel)
+                    let terms = await glossary?.translationTerms(content, source: source, target: target)
+                    let results = try await client.translate(batch.map(\.1), source: source, target: target,
+                                                             kind: .novel, terms: terms)
                     try Task.checkCancellation()
                     guard let self, translationEnabled, chapter.id == chapterID, translationKey == key else { return }
                     var update: [Int: String] = [:]
