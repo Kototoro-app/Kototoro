@@ -105,7 +105,18 @@ internal class ComposeReaderController(
         get() = chromeState.options.visible
     val isChaptersVisible: Boolean
         get() = chromeState.chaptersVisible
-    private var glossaryBook by mutableStateOf<GlossaryBook?>(null)
+    val isToolsVisible: Boolean
+        get() = chromeState.toolsVisible
+    val isAutoScrollVisible: Boolean
+        get() = chromeState.autoScroll.visible
+
+    /** Whether the message that is shown asks the reader for something. */
+    val isRequestVisible: Boolean
+        get() = chromeState.message?.isRequest == true
+
+    /** The book whose glossary is open. */
+    var glossaryBook by mutableStateOf<GlossaryBook?>(null)
+        private set
     private var selectionDialog by mutableStateOf<ReaderSelectionDialogState?>(null)
     private var isChromeEnabled = false
     private var areControlsVisible = true
@@ -448,8 +459,8 @@ internal class ComposeReaderController(
         chromeState = chromeState.copy(infoBar = chromeState.infoBar.transform())
     }
 
-    fun showGlossary() {
-        glossaryBook = viewModel.glossaryBook()
+    fun showGlossary(book: GlossaryBook? = viewModel.glossaryBook()) {
+        glossaryBook = book
     }
 
     fun showMessage(

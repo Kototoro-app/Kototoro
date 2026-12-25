@@ -34,6 +34,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,7 +115,7 @@ fun BookGlossaryContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var editor by remember { mutableStateOf<TermEditor?>(null) }
+    var editor by rememberSaveable(stateSaver = TermEditor.Saver) { mutableStateOf<TermEditor?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     val colors = currentReaderPanelColors()
     val terms = remember(state.terms, query) {
@@ -232,7 +233,24 @@ fun BookGlossaryContent(
 }
 
 /** @property isNew whether [term] only fills in the fields and is not in the glossary yet. */
-private class TermEditor(val term: GlossaryTerm? = null, val isNew: Boolean = false)
+private class TermEditor(val term: GlossaryTerm? = null, val isNew: Boolean = false) {
+    companion object {
+        /** Keeps the dialog open when the screen is rotated. */
+        val Saver = listSaver<TermEditor?, Any>(
+            save = { editor ->
+                if (editor == null) {
+                    emptyList()
+                } else {
+                    listOf(editor.isNew) + listOfNotNull(editor.term?.original, editor.term?.translation)
+                }
+            },
+            restore = { saved ->
+                val term = if (saved.size > 1) GlossaryTerm(saved[1] as String, saved[2] as String) else null
+                TermEditor(term, isNew = saved[0] as Boolean)
+            },
+        )
+    }
+}
 
 @Composable
 private fun AddTermsGroup(state: BookGlossaryState, actions: BookGlossaryActions, onAdd: () -> Unit) {

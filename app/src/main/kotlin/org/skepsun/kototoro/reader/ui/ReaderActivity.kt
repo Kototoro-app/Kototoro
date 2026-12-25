@@ -108,6 +108,7 @@ import org.skepsun.kototoro.reader.data.TapGridSettings
 import org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager
 import org.skepsun.kototoro.reader.domain.TapGridArea
 import org.skepsun.kototoro.reader.domain.resolveChapterBrowserUrl
+import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.ui.config.ImageServerDelegate
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderController
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderChromeCallbacks
@@ -220,6 +221,8 @@ class ReaderActivity :
     private var enableTranslationAfterSetup = false
     private var progressSeek: ReaderProgressSeek? = null
     private var areControlsVisible = true
+    private var areControlsRestored = false
+    private var namesFound = 0
     private var tvPresentationEnabled = false
     private var loadingError by mutableStateOf<Throwable?>(null)
     private var pendingIncognitoDialog by mutableStateOf<IncognitoDialogState?>(null)
@@ -850,16 +853,7 @@ class ReaderActivity :
         viewModel.onGlossaryFilled.observeEvent(this) { count ->
             composeReaderController.showMessage(getString(R.string.book_glossary_auto_added, count), TOAST_DURATION)
         }
-        viewModel.onNamesFound.observeEvent(this) { count ->
-            composeReaderController.showMessage(
-                text = getString(R.string.book_glossary_names_found, count),
-                durationMillis = REQUEST_DURATION,
-                actionLabel = getString(R.string.book_glossary_names_found_action),
-                onAction = composeReaderController::showGlossary,
-                secondaryActionLabel = getString(R.string.book_glossary_names_found_later),
-                isRequest = true,
-            )
-        }
+        viewModel.onNamesFound.observeEvent(this, ::showNamesFound)
         viewModel.onShowToast.observeEvent(this) { msgId ->
             if (msgId == R.string.bookmark_added || msgId == R.string.bookmark_removed) {
                 window.decorView.performConfirmHapticFeedback()
@@ -1020,8 +1014,34 @@ class ReaderActivity :
             } else if (savedInstanceState.getBoolean(STATE_CHAPTERS_VISIBLE, false)) {
                 setUiIsVisible(true)
                 composeReaderController.toggleChapters(defaultTab = restoredChaptersTab)
+            } else {
+                areControlsRestored = savedInstanceState.getBoolean(STATE_CONTROLS_VISIBLE, false)
+                setUiIsVisible(areControlsRestored)
+                when {
+                    savedInstanceState.getBoolean(STATE_TOOLS_VISIBLE, false) -> composeReaderController.showTools()
+                    savedInstanceState.getBoolean(STATE_AUTO_SCROLL_VISIBLE, false) ->
+                        composeReaderController.showAutoScroll()
+                }
             }
+            savedInstanceState.getString(STATE_GLOSSARY_KEY)?.let { key ->
+                composeReaderController.showGlossary(
+                    GlossaryBook(key, savedInstanceState.getLong(STATE_GLOSSARY_MANGA_ID)),
+                )
+            }
+            savedInstanceState.getInt(STATE_NAMES_FOUND, 0).takeIf { it > 0 }?.let(::showNamesFound)
         }
+    }
+
+    private fun showNamesFound(count: Int) {
+        namesFound = count
+        composeReaderController.showMessage(
+            text = getString(R.string.book_glossary_names_found, count),
+            durationMillis = REQUEST_DURATION,
+            actionLabel = getString(R.string.book_glossary_names_found_action),
+            onAction = { composeReaderController.showGlossary() },
+            secondaryActionLabel = getString(R.string.book_glossary_names_found_later),
+            isRequest = true,
+        )
     }
 
     override fun onResume() {
@@ -1056,6 +1076,14 @@ class ReaderActivity :
             outState.putString(STATE_OPTIONS_SETTINGS_TAB, composeReaderController.activeOptionsSettingsTab.name)
             outState.putBoolean(STATE_CHAPTERS_VISIBLE, composeReaderController.isChaptersVisible)
             outState.putInt(STATE_CHAPTERS_TAB_ID, composeReaderController.activeChaptersTabId)
+            outState.putBoolean(STATE_CONTROLS_VISIBLE, areControlsVisible)
+            outState.putBoolean(STATE_TOOLS_VISIBLE, composeReaderController.isToolsVisible)
+            outState.putBoolean(STATE_AUTO_SCROLL_VISIBLE, composeReaderController.isAutoScrollVisible)
+            composeReaderController.glossaryBook?.let {
+                outState.putString(STATE_GLOSSARY_KEY, it.key)
+                outState.putLong(STATE_GLOSSARY_MANGA_ID, it.mangaId)
+            }
+            if (composeReaderController.isRequestVisible) outState.putInt(STATE_NAMES_FOUND, namesFound)
         }
         outState.putBoolean(STATE_TRANSLATION_SHORTCUT_VISIBLE, translationShortcutVisibleForSession)
         outState.putBoolean(STATE_ENABLE_TRANSLATION_AFTER_SETUP, enableTranslationAfterSetup)
@@ -1112,7 +1140,10 @@ class ReaderActivity :
         if (composeReaderController.readerMode != mode) {
             composeReaderController.updateConfiguration(mode, isDoubleReaderMode)
         }
-        if (areControlsVisible &&
+        // The controls are only shown for a moment at first, unless they were open before a rotation.
+        val keepControls = areControlsRestored
+        areControlsRestored = false
+        if (areControlsVisible && !keepControls &&
             !composeReaderController.isOptionsVisible &&
             !composeReaderController.isChaptersVisible
         ) {
@@ -1125,7 +1156,7 @@ class ReaderActivity :
         val (isLoading, hasPages) = value
         val showLoadingLayout = isLoading && !hasPages
         composeReaderController.setLoadingVisible(showLoadingLayout)
-        if (isLoading && hasPages) {
+        if (isLoading && hasPages && !composeReaderController.isRequestVisible) {
             composeReaderController.hideMessage()
         }
         invalidateOptionsMenu()
@@ -1979,6 +2010,12 @@ class ReaderActivity :
         private const val STATE_OPTIONS_SETTINGS_TAB = "reader_options_settings_tab"
         private const val STATE_CHAPTERS_VISIBLE = "reader_chapters_visible"
         private const val STATE_CHAPTERS_TAB_ID = "reader_chapters_tab_id"
+        private const val STATE_CONTROLS_VISIBLE = "reader_controls_visible"
+        private const val STATE_TOOLS_VISIBLE = "reader_tools_visible"
+        private const val STATE_AUTO_SCROLL_VISIBLE = "reader_auto_scroll_visible"
+        private const val STATE_GLOSSARY_KEY = "reader_glossary_key"
+        private const val STATE_GLOSSARY_MANGA_ID = "reader_glossary_manga_id"
+        private const val STATE_NAMES_FOUND = "reader_names_found"
     }
 }
 
