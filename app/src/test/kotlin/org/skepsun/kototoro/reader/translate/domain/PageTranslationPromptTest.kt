@@ -72,6 +72,15 @@ class PageTranslationPromptTest {
     }
 
     @Test
+    fun `translations are taken for the names that were asked for`() {
+        val answer = "シード=希德\n2. ベル = 贝尔\n若雲=若云\nアイリス="
+        val names = listOf("シード", "ベル", "アイリス")
+        assertEquals(mapOf("シード" to "希德", "ベル" to "贝尔"), PageTranslationPrompt.parseNameTranslations(answer, names))
+        assertTrue("Simplified Chinese transliteration" in PageTranslationPrompt.buildNameTranslations(names, "zh"))
+        assertTrue("usual English spelling" in PageTranslationPrompt.buildNameTranslations(names, "en"))
+    }
+
+    @Test
     fun `a long chapter is cut before it exceeds the context of the model`() {
         val prompt = PageTranslationPrompt.buildNames(List(500) { "台詞その$it です。これは長い行です。" })
         assertTrue(prompt.length < 3000)

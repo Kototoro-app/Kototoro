@@ -31,8 +31,9 @@
     <string name="book_glossary_presets">內建通用譯名</string>
     <string name="book_glossary_presets_summary">日漫、韓漫常用詞，以作品詞庫為準</string>
     <string name="backup_glossaries">翻譯詞庫</string>
-    <string name="book_glossary_names_found">從台詞中找到 %1$d 個名字，填寫譯名後譯法會保持一致</string>
+    <string name="book_glossary_names_found">從台詞中找到 %1$d 個名字，確認譯名後譯法會保持一致</string>
     <string name="book_glossary_names_found_action">查看</string>
     <string name="book_glossary_names_found_later">稍後</string>
-    <string name="book_glossary_names_waiting">有 %1$d 個名字待填寫譯名</string>
+    <string name="book_glossary_names_waiting">有 %1$d 個名字待確認譯名</string>
+    <string name="book_glossary_guess">自動音譯，點按可修改</string>
 </resources>

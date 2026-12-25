@@ -2,16 +2,26 @@ package org.skepsun.kototoro.core.dictionary
 
 import org.skepsun.kototoro.core.text.ChineseScript
 
-/** A name that was found, with its translation where that is known. */
-data class GlossaryName(val original: String, val translation: String? = null)
+/**
+ * A name that was found, with its translation where that is known.
+ *
+ * @property isGuess whether [translation] comes from a model instead of a source that knows the work.
+ */
+data class GlossaryName(val original: String, val translation: String? = null, val isGuess: Boolean = false)
 
 /**
  * An entry the reader can add to the glossary of a book.
  *
  * @property translation empty when the reader has to enter it.
  * @property isRecommended whether adding it without a closer look is reasonable.
+ * @property isGuess whether a model proposed [translation], so that the reader should check it.
  */
-data class GlossarySuggestion(val original: String, val translation: String, val isRecommended: Boolean)
+data class GlossarySuggestion(
+    val original: String,
+    val translation: String,
+    val isRecommended: Boolean,
+    val isGuess: Boolean = false,
+)
 
 /** Turns names of characters into glossary entries. */
 object GlossarySuggestions {
@@ -24,6 +34,7 @@ object GlossarySuggestions {
     private val familyAndKanaName = Regex("($HAN+)([ぁ-ゖァ-ヺー]{2,})")
     private val nameSeparator = Regex("""[\s\u3000]*[・･·•=＝][\s\u3000]*""")
     private val repeated = Regex("(.)々")
+    private val latin = Regex("""\p{L}[\p{L}' .-]{1,30}""")
     private val space = Regex("""[\s\u3000]+""")
     private val words = Regex("$HAN{2,}|$KATAKANA{2,}")
 
@@ -35,15 +46,18 @@ object GlossarySuggestions {
         val active = known.filterNot(DictPair::excluded).mapTo(HashSet()) { key(it.original) }
         val removed = known.filter(DictPair::excluded).mapTo(HashSet()) { key(it.original) }
         val result = LinkedHashMap<String, GlossarySuggestion>()
-        fun add(original: String, translation: String, isRecommended: Boolean) {
+        fun add(original: String, translation: String, isRecommended: Boolean, isGuess: Boolean) {
             val key = key(original)
             if (key.isEmpty() || key in active || original == translation && !isChinese(targetLang)) return
             val previous = result[key]
-            if (previous != null && (previous.translation.isNotEmpty() || translation.isEmpty())) return
+            val isBetter = previous == null || translation.isNotEmpty() &&
+                (previous.translation.isEmpty() || previous.isGuess && !isGuess)
+            if (!isBetter) return
             result[key] = GlossarySuggestion(
                 original = original,
                 translation = translation,
-                isRecommended = isRecommended && translation.isNotEmpty() && original.length > 1 && key !in removed,
+                isRecommended = isRecommended && !isGuess && translation.isNotEmpty() && original.length > 1 && key !in removed,
+                isGuess = isGuess,
             )
         }
         for (name in names) {
@@ -53,11 +67,12 @@ object GlossarySuggestions {
             val translation = given?.let { inScript(it, targetLang) }
                 ?: result[key(original)]?.translation?.takeIf(String::isNotEmpty)
                 ?: defaultTranslation(original, targetLang)
-            add(original, translation, isRecommended = true)
+            val isGuess = name.isGuess && given != null
+            add(original, translation, isRecommended = true, isGuess)
             if (translation.isEmpty()) continue
             for ((part, partTranslation) in parts(spaced, original, translation, targetLang)) {
                 // Short hiragana names also occur inside ordinary words.
-                add(part, partTranslation, isRecommended = katakana.matches(part))
+                add(part, partTranslation, isRecommended = katakana.matches(part), isGuess)
             }
         }
         return result.values.toList()
@@ -88,6 +103,17 @@ object GlossarySuggestions {
             }
         }
         return names.flatMap { split(nameIn(it)) }.distinct().filter { it.isNotEmpty() && count(it) > 1 }
+    }
+
+    /** Whether a model can be asked how to write [name]; it renders the sound of katakana well, but not of hiragana. */
+    fun canGuess(name: String, targetLang: String): Boolean =
+        katakana.matches(name) && (isChinese(targetLang) || isEnglish(targetLang))
+
+    /** Leaves out a [guess] that is in the wrong script, or that is the meaning of the word instead of its sound. */
+    fun isPlausibleGuess(name: String, guess: String, targetLang: String): Boolean = if (isChinese(targetLang)) {
+        han.matches(guess) && guess.length <= name.length + 1 && (guess.length > 1 || name.length <= MIN_PART)
+    } else {
+        latin.matches(guess)
     }
 
     /** The words of [text] that may be names, for choosing one instead of typing it. */
@@ -163,6 +189,8 @@ object GlossarySuggestions {
     }
 
     private fun isChinese(lang: String) = lang.substringBefore('-').substringBefore('_').lowercase() == "zh"
+
+    private fun isEnglish(lang: String) = lang.substringBefore('-').substringBefore('_').lowercase() == "en"
 
     private fun isTraditional(lang: String) =
         listOf("hant", "tw", "hk", "mo").any { it in lang.lowercase().split('-', '_') }

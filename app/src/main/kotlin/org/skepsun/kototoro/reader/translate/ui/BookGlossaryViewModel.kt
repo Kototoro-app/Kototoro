@@ -108,8 +108,7 @@ class BookGlossaryViewModel @Inject constructor(
 
     /** Offers the names found while reading, unless other names are being looked at. */
     private fun showWaitingNames(bookKey: String, pairs: List<DictPair>) {
-        val names = nameFinder.waitingNames(bookKey).map { GlossaryName(it) }
-        val suggestions = GlossarySuggestions.of(names, targetLang, pairs)
+        val suggestions = GlossarySuggestions.of(nameFinder.waitingNames(bookKey), targetLang, pairs)
         _state.update {
             if (it.task == null && it.suggestions.isEmpty()) it.copy(suggestions = suggestions) else it
         }
@@ -161,7 +160,9 @@ class BookGlossaryViewModel @Inject constructor(
             return
         }
         search(GlossaryTask.NAMES_IN_TEXT) {
-            checkNotNull(engine.findNames(texts)) { "The model is not available" }.map { GlossaryName(it) }
+            val names = checkNotNull(engine.findNames(texts)) { "The model is not available" }
+            val guesses = nameFinder.guess(names, targetLang)
+            names.map { GlossaryName(it, guesses[it], isGuess = true) }
         }
     }
 

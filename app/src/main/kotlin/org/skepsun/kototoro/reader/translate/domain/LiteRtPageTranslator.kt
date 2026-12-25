@@ -48,6 +48,13 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
     suspend fun findNames(texts: List<String>): List<String> =
         PageTranslationPrompt.parseNames(ask(PageTranslationPrompt.buildNames(texts)), texts)
 
+    /** How the [names] of characters are written in the target language, as far as the model knows. */
+    suspend fun translateNames(names: List<String>, targetLang: String): Map<String, String> =
+        names.chunked(MAX_NAMES).fold(emptyMap()) { result, some ->
+            val prompt = PageTranslationPrompt.buildNameTranslations(some, targetLang)
+            result + PageTranslationPrompt.parseNameTranslations(ask(prompt), some)
+        }
+
     private suspend fun translateGroup(
         group: List<String>,
         before: List<String>,
@@ -99,6 +106,7 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
     companion object {
         private const val MAX_TOKENS = 4096
         private const val MAX_OUTPUT_TOKENS = 2048
+        private const val MAX_NAMES = 8
 
         fun open(model: File, useGpu: Boolean): LiteRtPageTranslator {
             val cacheDir = File(model.parentFile, "cache").apply { mkdirs() }

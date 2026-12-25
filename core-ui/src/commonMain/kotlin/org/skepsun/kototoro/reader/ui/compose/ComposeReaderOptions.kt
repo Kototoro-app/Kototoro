@@ -144,7 +144,7 @@ data class ComposeReaderOptionsState(
     val background: ReaderBackground = ReaderBackground.DEFAULT,
     val imageServer: ImageServerOptions? = null,
     val translationEnabled: Boolean = false,
-    /** How many names found in the text wait for a translation. */
+    /** How many names found in the text wait to be confirmed. */
     val glossaryWaitingNames: Int = 0,
     val translationShowTranslated: Boolean = true,
     val translationSourceLanguage: String = "auto",

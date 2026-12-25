@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
 import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
@@ -257,6 +258,17 @@ class OnnxReaderTranslationEngine @Inject constructor(
     suspend fun findNames(texts: List<String>): List<String>? = lock.withLock {
         val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return null
         usePageModel(page, "looked for names in ${texts.size} lines") { it.findNames(texts) }
+    }
+
+    /** Proposals for how to write [names] in the target language; names without a usable one are left out. */
+    suspend fun guessNames(names: List<String>, targetLang: String): Map<String, String> {
+        val asked = names.filter { GlossarySuggestions.canGuess(it, targetLang) }
+        if (asked.isEmpty()) return emptyMap()
+        val guesses = lock.withLock {
+            val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return emptyMap()
+            usePageModel(page, "proposed ${asked.size} names") { it.translateNames(asked, targetLang) }
+        }
+        return guesses.filter { (name, guess) -> GlossarySuggestions.isPlausibleGuess(name, guess, targetLang) }
     }
 
     private suspend fun <T> usePageModel(
