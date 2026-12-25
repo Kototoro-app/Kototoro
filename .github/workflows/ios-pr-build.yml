@@ -97,6 +97,18 @@ jobs:
       - name: Verify the language fallback of the product
         run: python3 iosApp/Scripts/verify-bundle-localizations.py "$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
 
+      # Xcode embeds the package's framework by itself; without it or its search path the app ends at launch.
+      - name: Verify the offline translation runtime
+        run: |
+          set -euo pipefail
+          app="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
+          test -f "$app/Frameworks/CLiteRTLM.framework/CLiteRTLM"
+          # A debug build keeps its code in a separate library.
+          for binary in "$app/Kototoro" "$app/Kototoro.debug.dylib"; do
+            if [ -f "$binary" ]; then otool -L "$binary"; fi
+          done | grep '@rpath/CLiteRTLM.framework/CLiteRTLM'
+          otool -l "$app/Kototoro" | grep '@executable_path/Frameworks'
+
       # Informational: the catalogue is the only place English text lives, so a key that carries Chinese
       # without an English value is shown untranslated to every non-Chinese device.
       - name: Report string catalogue coverage

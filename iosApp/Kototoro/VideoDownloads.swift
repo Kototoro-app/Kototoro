@@ -454,8 +454,9 @@ final class VideoTransfers: NSObject, URLSessionDownloadDelegate, AVAssetDownloa
 
     /// Percent of the transfer into [destination]; ending the stream leaves the transfer to the system ([cancel]
     /// stops it). [hls] downloads a playlist into an offline package; the system shows its progress under [title].
+    /// With [wifiOnly] a file waits until the device is not on cellular data.
     func fetch(url: URL, headers: [String: String], to destination: URL, hls: Bool,
-               title: String) -> AsyncThrowingStream<Int, Error> {
+               title: String, wifiOnly: Bool = false) -> AsyncThrowingStream<Int, Error> {
         let key = Self.key(destination)
         let token = UUID()
         return AsyncThrowingStream { continuation in
@@ -481,6 +482,7 @@ final class VideoTransfers: NSObject, URLSessionDownloadDelegate, AVAssetDownloa
                                                           options: nil)
                 } else {
                     var request = URLRequest(url: url)
+                    request.allowsCellularAccess = !wifiOnly
                     headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
                     task = self.files.downloadTask(with: request)
                 }
