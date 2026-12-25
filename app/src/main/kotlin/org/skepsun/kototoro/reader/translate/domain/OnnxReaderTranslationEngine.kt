@@ -264,11 +264,10 @@ class OnnxReaderTranslationEngine @Inject constructor(
     suspend fun guessNames(names: List<String>, targetLang: String): Map<String, String> {
         val asked = names.filter { GlossarySuggestions.canGuess(it, targetLang) }
         if (asked.isEmpty()) return emptyMap()
-        val guesses = lock.withLock {
+        return lock.withLock {
             val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return emptyMap()
             usePageModel(page, "proposed ${asked.size} names") { it.translateNames(asked, targetLang) }
         }
-        return guesses.filter { (name, guess) -> GlossarySuggestions.isPlausibleGuess(name, guess, targetLang) }
     }
 
     private suspend fun <T> usePageModel(
