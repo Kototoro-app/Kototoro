@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.translate.domain
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 
@@ -38,5 +39,24 @@ class OnnxReaderTranslationEngineTest {
             assertEquals(expected, OnnxReaderTranslationEngine.nllbLanguageCode(tag))
         }
         assertNull(OnnxReaderTranslationEngine.nllbLanguageCode("unknown"))
+    }
+
+    @Test
+    fun `Hy-MT gets the recommended prompt with a Chinese language name`() {
+        assertEquals(
+            "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" +
+                "将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\nやあ<｜hy_Assistant｜>",
+            OnnxReaderTranslationEngine.hyMtPrompt("zh", "やあ"),
+        )
+        mapOf(
+            "zh-CN" to "简体中文",
+            "zh_Hant" to "繁体中文",
+            "zh-TW" to "繁体中文",
+            "en-US" to "英语",
+            "id" to "印尼语",
+            "tl" to "菲律宾语",
+        ).forEach { (tag, name) ->
+            assertTrue("翻译为$name，" in OnnxReaderTranslationEngine.hyMtPrompt(tag, "x"), tag)
+        }
     }
 }

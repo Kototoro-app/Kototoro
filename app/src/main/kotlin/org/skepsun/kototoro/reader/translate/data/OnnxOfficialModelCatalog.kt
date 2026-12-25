@@ -31,7 +31,7 @@ data class OnnxModelFile(
 )
 
 object OnnxOfficialModelCatalog {
-    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/muscgab/manga-ocr-charspot, https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
+    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/muscgab/manga-ocr-charspot, https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
 
     val models = listOf(
         OnnxOfficialModel(
@@ -63,6 +63,44 @@ object OnnxOfficialModelCatalog {
                 ),
             ),
             description = "RTranslator-compatible NLLB cache architecture (encoder + decoder + cache init + embed/lm).",
+        ),
+        OnnxOfficialModel(
+            id = "hy_mt3_1_8b_int4",
+            title = "Hy-MT3 1.8B (INT4 ONNX)",
+            version = "e8a4aa5",
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "model.onnx",
+                    downloadUrl = HY_MT3_BASE_URL + "model.onnx",
+                    sha256 = "bfb3cea34c9d6b07bfc1cfb2e4ba00f7b165784c4be81438b5ce6ad9a88784e8",
+                ),
+                OnnxModelFile(
+                    fileName = "model.onnx.data",
+                    downloadUrl = HY_MT3_BASE_URL + "model.onnx.data",
+                    sha256 = "cb51aa6ca17315fb0ab9a3ed1c41f79d9e2ec8207d6eb22d40505eb831a3c321",
+                ),
+                OnnxModelFile(
+                    fileName = "tokenizer.json",
+                    downloadUrl = HY_MT3_BASE_URL + "tokenizer.json",
+                    sha256 = "b475bbef1b0b2fd57dcb865332b546475bd1ede2deb3bb91bafd0c047a8a530a",
+                ),
+                OnnxModelFile(
+                    fileName = "tokenizer_config.json",
+                    downloadUrl = HY_MT3_BASE_URL + "tokenizer_config.json",
+                    sha256 = "dde4be394c4ac9a7fe9babe3e23c40b3156f98b0015de6483dd377c11488f511",
+                ),
+                OnnxModelFile(
+                    fileName = "genai_config.json",
+                    downloadUrl = HY_MT3_BASE_URL + "genai_config.json",
+                    sha256 = "56169c24a1f6e60cb30202a25f42a8c32a086b837ee4dc5cd4040c6490250c19",
+                ),
+                OnnxModelFile(
+                    fileName = "chat_template.jinja",
+                    downloadUrl = HY_MT3_BASE_URL + "chat_template.jinja",
+                    sha256 = "b7491ec0e9c869dfce20f2176758099bf248d979dd05530ede99deb21698acee",
+                ),
+            ),
+            description = "Hy-MT3 1.8B multilingual translation model, Apache-2.0. Tolerates some text recognition errors.",
         ),
         OnnxOfficialModel(
             id = "hy_mt_v1_0_0_beta",
@@ -593,6 +631,10 @@ object OnnxOfficialModelCatalog {
     private const val CHARSPOT_BASE_URL =
         "https://huggingface.co/muscgab/manga-ocr-charspot/resolve/" +
             "2727722459d7878ea17440ca8e47612179ba47cc/"
+
+    private const val HY_MT3_BASE_URL =
+        "https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu/resolve/" +
+            "e8a4aa5bf32d07302f624e46dfa04ead6474a7ba/int4/"
 
     private const val HAYAI_BASE_URL =
         "https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx/resolve/" +
