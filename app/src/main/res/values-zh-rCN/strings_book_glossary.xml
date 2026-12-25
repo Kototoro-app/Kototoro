@@ -26,9 +26,11 @@
     <string name="book_glossary_added">已加入词库</string>
     <string name="book_glossary_tracking_hint">关联后可获取角色名，用作翻译词库</string>
     <string name="book_glossary_auto">自动获取角色名</string>
-    <string name="book_glossary_auto_summary">翻译漫画时加入已关联作品的角色名</string>
+    <string name="book_glossary_auto_summary">翻译漫画时加入已关联作品的角色名；网站没有角色资料时，从台词中查找并提示</string>
     <string name="book_glossary_auto_added">已将 %1$d 个角色名加入词库</string>
     <string name="book_glossary_presets">内置通用译名</string>
     <string name="book_glossary_presets_summary">日漫、韩漫常用词，以作品词库为准</string>
     <string name="backup_glossaries">翻译词库</string>
+    <string name="book_glossary_names_found">从台词中找到 %1$d 个名字，填写译名后译法会保持一致</string>
+    <string name="book_glossary_names_found_action">查看</string>
 </resources>

@@ -22,6 +22,7 @@ import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.translate.data.BookCharacterNames
 import org.skepsun.kototoro.reader.translate.data.BookGlossaryAutoFill
+import org.skepsun.kototoro.reader.translate.data.BookNameFinder
 import org.skepsun.kototoro.reader.translate.domain.OnnxReaderTranslationEngine
 import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
 import javax.inject.Inject
@@ -36,6 +37,7 @@ class BookGlossaryViewModel @Inject constructor(
     private val engine: OnnxReaderTranslationEngine,
     private val textHistory: PageTextHistory,
     private val settings: AppSettings,
+    private val nameFinder: BookNameFinder,
     autoFill: BookGlossaryAutoFill,
 ) : ViewModel() {
     private val _state = MutableStateFlow(initialState())
@@ -53,6 +55,11 @@ class BookGlossaryViewModel @Inject constructor(
                 if (key != book?.key) return@collect
                 val pairs = dictionary.get(key).pairs
                 _state.update { it.copy(terms = pairs.toTerms(), isChanged = true) }
+            }
+        }
+        viewModelScope.launch {
+            nameFinder.changes.collect { key ->
+                if (key == book?.key) showWaitingNames(key, dictionary.get(key).pairs)
             }
         }
     }
@@ -95,6 +102,16 @@ class BookGlossaryViewModel @Inject constructor(
                     removed = null,
                 )
             }
+            showWaitingNames(book.key, pairs)
+        }
+    }
+
+    /** Offers the names found while reading, unless other names are being looked at. */
+    private fun showWaitingNames(bookKey: String, pairs: List<DictPair>) {
+        val names = nameFinder.waitingNames(bookKey).map { GlossaryName(it) }
+        val suggestions = GlossarySuggestions.of(names, targetLang, pairs)
+        _state.update {
+            if (it.task == null && it.suggestions.isEmpty()) it.copy(suggestions = suggestions) else it
         }
     }
 
@@ -121,11 +138,16 @@ class BookGlossaryViewModel @Inject constructor(
         val state = _state.value
         val added = state.suggestions.filter { it.original in state.selected }
             .map { GlossaryTerm(it.original, it.translation) }
-        dismissSuggestions()
+        closeSuggestions()
         edit { added + it }
     }
 
-    fun dismissSuggestions() = _state.update { it.copy(suggestions = emptyList(), selected = emptySet()) }
+    fun dismissSuggestions() {
+        book?.let { nameFinder.ignore(it.key, _state.value.suggestions.map(GlossarySuggestion::original)) }
+        closeSuggestions()
+    }
+
+    private fun closeSuggestions() = _state.update { it.copy(suggestions = emptyList(), selected = emptySet()) }
 
     /** The pages are being translated again, so the reader need not be reminded of it. */
     fun onRetranslate() = _state.update { it.copy(isChanged = false) }

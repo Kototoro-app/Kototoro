@@ -107,6 +107,9 @@ object PresetGlossary {
 
     operator fun contains(pair: DictPair): Boolean = pair in all
 
+    /** Whether [word] is an ordinary word of the genre, which a model may take for a name. */
+    fun isCommonWord(word: String): Boolean = word in commonWords || all.any { it.original == word }
+
     /** Whether [term] occurs in [text] as a word of its own, and not within another one such as オーク in オークション. */
     fun occursAsWord(term: String, text: String): Boolean {
         var index = text.indexOf(term)
@@ -128,6 +131,17 @@ object PresetGlossary {
     private fun isHangul(char: Char) = char in '가'..'힣'
 
     private fun language(tag: String) = tag.trim().lowercase().substringBefore('-').substringBefore('_')
+
+    /** Words that need no fixed translation, since models get them right. */
+    private val commonWords = """
+        エルフ ドワーフ ゴブリン ドラゴン ゴーレム リッチ ヴァンパイア ダンジョン ステータス スキル チート レベルアップ ツンデレ
+        モンスター レベル マスター クラス ボス アイテム パーティ パーティー クエスト モブ スケルトン ゾンビ グリフォン オーガ トロール
+        サーバー ポーション ヒーラー タンク ランク バカ ダメ ヤバイ オレ ボク アンタ オマエ コイツ アイツ ソイツ 헌터 각성자 각성
+        재각성 게이트 길드 레이드 탱커 딜러 힐러 서포터 마나 마정석 마력 마수 몬스터 아이템 인벤토리 상태창 스킬 퀘스트 칭호 버프
+        튜토리얼 회귀자 회귀 환생 악녀 성좌 시스템 소환수 암살자 마왕 마교 무림 무림맹 무림맹주 강호 정파 문파 소림사 개방
+        남궁세가 가주 사부 사형 사제 사매 제자 내공 단전 심법 비급 경공 고수 객잔 대공 북부대공 공작 공녀 영애 황녀 황제
+        정략결혼 시녀 마탑주 기사단장 오빠 언니 누나 아저씨 아가씨 선배 회장님 재벌 팀장님 일진 빵셔틀 전학생 원룸
+    """.split(Regex("""\s+""")).filterTo(HashSet(), String::isNotEmpty)
 
     private fun parse(lines: String): List<DictPair> = lines.lines().map(String::trim).filter(String::isNotEmpty)
         .map { DictPair(it.substringBefore('='), it.substringAfter('=')) }

@@ -32,5 +32,7 @@ class PageTextHistoryTest {
         history.record(1, listOf("a"))
         history.record(3, listOf("b", "c"))
         assertEquals(listOf("a", "b", "c"), history.textsOf(listOf(1, 2, 3)))
+        history.record(2, emptyList())
+        assertEquals(3, history.countOf(listOf(1, 2, 3, 4)))
     }
 }

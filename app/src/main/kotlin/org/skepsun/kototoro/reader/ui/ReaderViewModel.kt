@@ -13,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
@@ -21,7 +22,9 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -81,6 +84,8 @@ import org.skepsun.kototoro.parsers.util.sizeOrZero
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
 import org.skepsun.kototoro.reader.domain.AdjacentChapterLoad
 import org.skepsun.kototoro.reader.translate.data.BookGlossaryAutoFill
+import org.skepsun.kototoro.reader.translate.data.BookNameFinder
+import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
 import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
 import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase
@@ -117,6 +122,7 @@ import javax.inject.Inject
 private const val BOUNDS_PAGE_OFFSET = 2
 private const val WEBTOON_CHAPTER_PRELOAD_OFFSET = 10
 private const val PREFETCH_LIMIT = 10
+private const val NAME_SEARCH_DELAY_MS = 4000L
 private const val LOG_TAG = "ReaderViewModel"
 private const val READER_WINDOW_LOG_TAG = "ReaderWindow"
 
@@ -147,6 +153,8 @@ class ReaderViewModel @Inject constructor(
     chapterTranslationStore: org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore,
     videoQualitySizeProber: org.skepsun.kototoro.video.player.VideoQualitySizeProber,
     private val glossaryAutoFill: BookGlossaryAutoFill,
+    private val nameFinder: BookNameFinder,
+    private val pageTextHistory: PageTextHistory,
 ) : ChaptersPagesViewModel(
     settings = settings,
     interactor = interactor,
@@ -214,6 +222,7 @@ class ReaderViewModel @Inject constructor(
 
     /** How many character names were added to the glossary. */
     val onGlossaryFilled = MutableEventFlow<Int>()
+    val onNamesFound = MutableEventFlow<Int>()
     val onAskNsfwIncognito = MutableEventFlow<Unit>()
     val onRedirectToReader = MutableEventFlow<Content>()
     val uiState = MutableStateFlow<ReaderUiState?>(null)
@@ -506,10 +515,24 @@ class ReaderViewModel @Inject constructor(
         val openBook = content.map { if (it.pages.isEmpty()) null else glossaryBook() }
         combine(isWanted, openBook, isIncognitoMode) { targetLang, book, isIncognito ->
             if (targetLang == null || book == null || isIncognito != false) null else book to targetLang
-        }.distinctUntilChanged().filterNotNull().collect { (book, targetLang) ->
+        }.distinctUntilChanged().collectLatest { wanted ->
+            val (book, targetLang) = wanted ?: return@collectLatest
             runCatchingCancellable { glossaryAutoFill.fill(book.key, book.mangaId, targetLang) }
                 .onFailure { it.printStackTraceDebug() }
                 .onSuccess { if (it > 0) onGlossaryFilled.call(it) }
+            if (glossaryAutoFill.isWithoutNames(book.mangaId, targetLang)) findNames(book, targetLang)
+        }
+    }
+
+    /** Looks for names in the chapters that are translated, whenever no page is waiting for the model. */
+    @OptIn(FlowPreview::class)
+    private suspend fun findNames(book: GlossaryBook, targetLang: String) {
+        pageTextHistory.updates.debounce(NAME_SEARCH_DELAY_MS).collect {
+            val chapterId = readingState.value?.chapterId ?: return@collect
+            val pageIds = getCurrentChapterPages().orEmpty().map { it.id }
+            runCatchingCancellable { nameFinder.check(book.key, chapterId, pageIds, targetLang) }
+                .onFailure { it.printStackTraceDebug() }
+                .onSuccess { if (it > 0) onNamesFound.call(it) }
         }
     }
 
