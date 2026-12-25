@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.translate.domain
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.dictionary.DictPair
 
 class PageTranslationPromptTest {
     @Test
@@ -39,5 +40,27 @@ class PageTranslationPromptTest {
     fun `a single text may be answered without a number`() {
         assertEquals(listOf("等等"), PageTranslationPrompt.parse(" 等等\n", 1))
         assertEquals(listOf<String?>(null), PageTranslationPrompt.parse("", 1))
+    }
+
+    @Test
+    fun `earlier lines and matching terms come before the lines to translate`() {
+        val prompt = PageTranslationPrompt.build(
+            texts = listOf("私は山城恋"),
+            sourceLang = "ja",
+            targetLang = "zh",
+            before = (1..20).map { "前$it" } + listOf("違\nう", " "),
+            glossary = listOf(
+                DictPair("山城恋", "山城恋"),
+                DictPair("若雲", "若云"),
+                DictPair("私", "我", excluded = true),
+            ),
+        )
+        assertTrue("terms:\n山城恋 = 山城恋\n\nThe lines just before these" in prompt, prompt)
+        assertTrue("again:\n前10\n前11\n" in prompt, prompt)
+        assertTrue(prompt.endsWith("前20\n違う\n\nLines to translate:\n1. 私は山城恋"), prompt)
+
+        val long = PageTranslationPrompt.build(listOf("x"), "en", "zh", before = listOf("a".repeat(300), "b".repeat(300)))
+        assertTrue("b".repeat(300) in long && "aaa" !in long)
+        assertTrue("context only" !in PageTranslationPrompt.build(listOf("x"), "en", "zh"))
     }
 }

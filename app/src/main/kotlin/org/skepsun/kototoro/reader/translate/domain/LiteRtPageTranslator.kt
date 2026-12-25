@@ -13,33 +13,52 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.skepsun.kototoro.core.dictionary.DictPair
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** @property before what was said before [texts], for models that can use it. */
+class PageTranslationRequest(
+    val texts: List<String>,
+    val sourceLang: String,
+    val targetLang: String,
+    val before: List<String> = emptyList(),
+    val glossary: List<DictPair> = emptyList(),
+)
 
 /** Translates the lines of a page together with a general language model on LiteRT-LM. */
 internal class LiteRtPageTranslator private constructor(private val engine: Engine) : AutoCloseable {
 
     /** Lines that could not be translated are missing from the result. */
-    suspend fun translate(texts: List<String>, sourceLang: String, targetLang: String): Map<String, String> {
-        val result = LinkedHashMap<String, String>(texts.size)
-        for (group in PageTranslationPrompt.split(texts.filter { it.isNotBlank() })) {
-            translateGroup(group, sourceLang, targetLang, result)
+    suspend fun translate(request: PageTranslationRequest): Map<String, String> {
+        val result = LinkedHashMap<String, String>(request.texts.size)
+        val before = request.before.toMutableList()
+        for (group in PageTranslationPrompt.split(request.texts.filter { it.isNotBlank() })) {
+            translateGroup(group, before, request, result)
             // A line that was skipped usually succeeds alone.
-            val missing = group.filter { it !in result }
-            if (group.size > 1) missing.forEach { translateGroup(listOf(it), sourceLang, targetLang, result) }
+            if (group.size > 1) group.forEachIndexed { index, text ->
+                if (text !in result) translateGroup(listOf(text), before + group.take(index), request, result)
+            }
+            before += group
         }
         return result
     }
 
     private suspend fun translateGroup(
         group: List<String>,
-        sourceLang: String,
-        targetLang: String,
+        before: List<String>,
+        request: PageTranslationRequest,
         result: MutableMap<String, String>,
     ) {
         currentCoroutineContext().ensureActive()
-        val answer = ask(PageTranslationPrompt.build(group, sourceLang, targetLang))
-        PageTranslationPrompt.parse(answer, group.size).forEachIndexed { index, translation ->
+        val prompt = PageTranslationPrompt.build(
+            texts = group,
+            sourceLang = request.sourceLang,
+            targetLang = request.targetLang,
+            before = before,
+            glossary = request.glossary,
+        )
+        PageTranslationPrompt.parse(ask(prompt), group.size).forEachIndexed { index, translation ->
             if (translation != null) result[group[index]] = translation
         }
     }

@@ -103,6 +103,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val onnxModelManager: OnnxModelManager,
     private val debugLogStore: ReaderTranslationDebugLogStore,
     private val translationDictionaryRepository: TranslationDictionaryRepository,
+    private val pageTextHistory: PageTextHistory,
 ) {
 
     private val processingSemaphore = Semaphore(MAX_PARALLEL_TRANSLATION_PAGES)
@@ -937,6 +938,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             ocrBlocks = ocrPipeline.pageTextBlocks.size
             log { "metric.ocr.fragments=${ocrPipeline.textFragments.size}" }
             if (ocrPipeline.textFragments.isEmpty()) {
+                pageTextHistory.record(pageId, emptyList())
                 log { "fail_code=${ocrPipeline.failCode}" }
                 return sourceUri
             }
@@ -946,10 +948,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 targetLang = targetLang,
             )
             bubbleCount = bubbleInputs.size
+            val texts = bubbleInputs.map { it.sourceText }
+            pageTextHistory.record(pageId, texts)
             val translateStartMs = SystemClock.elapsedRealtime()
             val translatedMap = translationCoordinator.translateBlocksCached(
                 forceRefresh = forceRefresh,
-                texts = bubbleInputs.map { it.sourceText },
+                texts = texts,
+                before = pageTextHistory.before(pageId),
                 sourceLang = sourceLang,
                 targetLang = targetLang,
                 glossary = glossary,

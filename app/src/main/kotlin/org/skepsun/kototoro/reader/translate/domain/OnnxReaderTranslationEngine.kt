@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
@@ -183,6 +184,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
         sourceLang: String,
         targetLang: String,
         modelId: String,
+        before: List<String> = emptyList(),
+        glossary: List<DictPair> = emptyList(),
     ): Map<String, String> = lock.withLock {
         // Hold ownership through all child jobs so another batch cannot close a live native session.
         if (texts.isEmpty() || modelId != selectedModelId()) return emptyMap()
@@ -194,7 +197,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         }
         android.util.Log.d(LOG_TAG, "translateBatch: runtime loaded successfully, type=${rt.javaClass.simpleName}")
         if (rt is PageRuntime) {
-            val translated = translatePage(rt, texts, sourceLang, targetLang)
+            val translated = translatePage(rt, PageTranslationRequest(texts, sourceLang, targetLang, before, glossary))
             return texts.associateWith { translated[it].orEmpty() }
         }
         val parallelism = if (rt is TranslateGemmaRuntime) 1 else minOf(MAX_PARALLEL_TRANSLATIONS, texts.size)
@@ -246,16 +249,14 @@ class OnnxReaderTranslationEngine @Inject constructor(
 
     private suspend fun translatePage(
         loaded: PageRuntime,
-        texts: List<String>,
-        sourceLang: String,
-        targetLang: String,
+        request: PageTranslationRequest,
     ): Map<String, String> {
         pageRelease?.cancel()
         val startedAt = SystemClock.elapsedRealtime()
         var used = loaded
         try {
             val translated = try {
-                used.translator.translate(texts, sourceLang, targetLang)
+                used.translator.translate(request)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -268,11 +269,12 @@ class OnnxReaderTranslationEngine @Inject constructor(
                 runtime = null
                 used = tryCreatePageRuntime(used.modelId, model, useGpu = false) ?: throw e
                 runtime = used
-                used.translator.translate(texts, sourceLang, targetLang)
+                used.translator.translate(request)
             }
             Log.d(
                 LOG_TAG,
-                "Page translation size=${texts.size} translated=${translated.size} backend=${used.backend} " +
+                "Page translation size=${request.texts.size} before=${request.before.size} " +
+                    "translated=${translated.size} backend=${used.backend} " +
                     "ms=${SystemClock.elapsedRealtime() - startedAt}",
             )
             return translated
@@ -339,7 +341,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
             is GenericRuntime -> translateOneGeneric(runtime, text, sourceLang, targetLang)
             is Qwen35Runtime -> translateOneQwen35(runtime, text, sourceLang, targetLang)
             is TranslateGemmaRuntime -> translateOneTranslateGemma(runtime, text, sourceLang, targetLang)
-            is PageRuntime -> runtime.translator.translate(listOf(text), sourceLang, targetLang)[text].orEmpty()
+            is PageRuntime ->
+                runtime.translator.translate(PageTranslationRequest(listOf(text), sourceLang, targetLang))[text].orEmpty()
         }
     }
 

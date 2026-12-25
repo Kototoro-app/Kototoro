@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.reader.translate.domain
 
+import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
 import java.util.Locale
 
 /**
@@ -9,6 +11,8 @@ import java.util.Locale
 internal object PageTranslationPrompt {
     private const val MAX_LINES = 12
     private const val MAX_CHARS = 1200
+    private const val MAX_CONTEXT_LINES = 12
+    private const val MAX_CONTEXT_CHARS = 400
     private val numbered = Regex("""^\s*(\d{1,3})\s*[.．、:：)）]\s*(.*)$""")
     private val lineBreak = Regex("""\s*\n\s*""")
 
@@ -29,7 +33,17 @@ internal object PageTranslationPrompt {
         return groups
     }
 
-    fun build(texts: List<String>, sourceLang: String, targetLang: String): String {
+    /**
+     * @param before the text that comes before [texts]; only its end is used.
+     * @param glossary fixed translations; only the terms that occur in [texts] are used.
+     */
+    fun build(
+        texts: List<String>,
+        sourceLang: String,
+        targetLang: String,
+        before: List<String> = emptyList(),
+        glossary: List<DictPair> = emptyList(),
+    ): String {
         val separator = if (sourceLang.substringBefore('-').lowercase() in setOf("ja", "zh")) "" else " "
         return buildString {
             append("You are a professional translator of comics and novels. Below are ${texts.size} numbered lines of ")
@@ -40,11 +54,36 @@ internal object PageTranslationPrompt {
             append(languageName(targetLang))
             append(". Keep the numbering, write exactly one line per item, and output only the translations without ")
             append("explanations.\n")
+            val terms = texts.flatMap { TranslationDictionaryPolicy.selectRelevant(it, glossary) }.distinct()
+            if (terms.isNotEmpty()) {
+                append("\nUse these fixed translations for names and terms:\n")
+                terms.forEach { append("${it.original} = ${it.translation}\n") }
+            }
+            val context = contextLines(before, separator)
+            if (context.isNotEmpty()) {
+                append("\nThe lines just before these, for context only. Do not translate them again:\n")
+                context.forEach { append(it).append('\n') }
+            }
+            if (terms.isNotEmpty() || context.isNotEmpty()) append("\nLines to translate:")
             texts.forEachIndexed { index, text ->
                 append("\n${index + 1}. ")
                 append(text.trim().replace(lineBreak, separator))
             }
         }
+    }
+
+    private fun contextLines(before: List<String>, separator: String): List<String> {
+        var chars = 0
+        return before.asReversed().asSequence()
+            .map { it.trim().replace(lineBreak, separator) }
+            .filter(String::isNotEmpty)
+            .take(MAX_CONTEXT_LINES)
+            .takeWhile {
+                chars += it.length
+                chars <= MAX_CONTEXT_CHARS
+            }
+            .toList()
+            .asReversed()
     }
 
     /** The translations by position; null where the answer has none. */

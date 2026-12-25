@@ -20,6 +20,7 @@ import org.skepsun.kototoro.local.data.isPdfPageUri
 import org.skepsun.kototoro.local.epub.EpubStorageManager
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentPage
+import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.model.getMergeKey
@@ -37,6 +38,7 @@ class ChaptersLoader @Inject constructor(
     private val settings: AppSettings,
     private val epubStorageManager: EpubStorageManager,
     private val networkState: NetworkState,
+    private val pageTextHistory: PageTextHistory,
 ) {
 
     @Volatile
@@ -253,6 +255,7 @@ class ChaptersLoader @Inject constructor(
                 }
             }
         }
+        pageTextHistory.setChapterPages(basePages.map { it.id })
         return basePages.mapIndexed { index, page ->
             ReaderPage(page, index, chapterId)
         }
