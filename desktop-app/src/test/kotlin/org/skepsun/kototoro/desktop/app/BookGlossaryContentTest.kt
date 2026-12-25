@@ -29,6 +29,7 @@ class BookGlossaryContentTest {
         override fun remove(term: GlossaryTerm) { calls += "remove ${term.original}" }
         override fun undoRemove() { calls += "undo" }
         override fun setAutomatic(value: Boolean) { calls += "auto $value" }
+        override fun setPresets(value: Boolean) { calls += "presets $value" }
         override fun loadTrackerNames() { calls += "trackers" }
         override fun searchText() { calls += "text" }
         override fun toggle(suggestion: GlossarySuggestion) { calls += "toggle ${suggestion.original}" }
@@ -77,7 +78,14 @@ class BookGlossaryContentTest {
     @Test
     fun `getting names without asking can be turned off`() = show(BookGlossaryState(isAutomatic = true)) {
         onNodeWithTag("book-glossary-auto").performClick()
+        onNodeWithTag("book-glossary-presets").assertDoesNotExist()
         assertEquals(listOf("auto false"), calls)
+    }
+
+    @Test
+    fun `the built-in terms can be turned on where there are some`() = show(BookGlossaryState(presets = false)) {
+        onNodeWithTag("book-glossary-presets").performClick()
+        assertEquals(listOf("presets true"), calls)
     }
 
     @Test

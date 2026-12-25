@@ -111,6 +111,8 @@ throughout a work. Its entries only apply to that work:
 - **Get names automatically** (on by default) adds names with a reliable translation from the linked sites while a comic
   is translated, once for each link. Only the id of the work is sent, and nothing is requested in incognito mode. Terms
   you changed or removed stay as they are.
+- **Built-in common terms** (on by default, only for translation into Chinese) fixes 60 common manga and manhwa terms that
+  Gemma 4 tends to get wrong. A term of the book glossary always comes first.
 - **Get character names** reads them from Bangumi, AniList, MyAnimeList, Shikimori, Kitsu or MangaBaka once the work is
   linked there. Only Bangumi has Chinese names. For Chinese, names written in Chinese characters are converted and names
   in kana are left for you to fill in.

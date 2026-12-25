@@ -24,9 +24,16 @@ object TranslationDictionaryPolicy {
                 if (original.isBlank() || translation.isBlank()) return@mapNotNull null
                 pair.copy(original = original, translation = translation)
             }
-        val whole = active.filter { normalize(it.original) in normalizedText }
+        val whole = active.filter {
+            if (it in PresetGlossary) {
+                PresetGlossary.occursAsWord(it.original, text)
+            } else {
+                normalize(it.original) in normalizedText
+            }
+        }
         val excluded = pairs.filter(DictPair::excluded).mapTo(HashSet()) { normalize(it.original) }
         val shortened = active
+            .filterNot { it in PresetGlossary }
             .flatMap { GlossarySuggestions.shortenedIn(text, it) }
             .filterNot { part -> part.original in excluded || whole.any { part.original in it.original } }
         return (whole + shortened)

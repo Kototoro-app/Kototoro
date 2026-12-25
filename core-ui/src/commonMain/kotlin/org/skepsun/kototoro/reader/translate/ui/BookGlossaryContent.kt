@@ -79,6 +79,8 @@ data class BookGlossaryState(
     val canSearchText: Boolean = false,
     /** Whether character names of linked works are added without asking. */
     val isAutomatic: Boolean = true,
+    /** Whether the built-in terms are used; null when there are none for the target language. */
+    val presets: Boolean? = null,
     val task: GlossaryTask? = null,
     val notice: GlossaryNotice? = null,
     /** The term removed last, which can be brought back. */
@@ -92,6 +94,7 @@ interface BookGlossaryActions {
     fun remove(term: GlossaryTerm)
     fun undoRemove()
     fun setAutomatic(value: Boolean)
+    fun setPresets(value: Boolean)
     fun loadTrackerNames()
     fun searchText()
     fun toggle(suggestion: GlossarySuggestion)
@@ -157,6 +160,16 @@ fun BookGlossaryContent(
                         onCheckedChange = actions::setAutomatic,
                         modifier = Modifier.testTag("book-glossary-auto"),
                     )
+                    if (state.presets != null) {
+                        ReaderOptionDivider()
+                        ReaderOptionSwitchRow(
+                            label = uiString("book_glossary_presets"),
+                            subtitle = uiString("book_glossary_presets_summary"),
+                            checked = state.presets,
+                            onCheckedChange = actions::setPresets,
+                            modifier = Modifier.testTag("book-glossary-presets"),
+                        )
+                    }
                 }
             }
             if (state.suggestions.isNotEmpty()) {

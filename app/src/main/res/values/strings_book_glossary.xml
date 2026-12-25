@@ -28,4 +28,6 @@
     <string name="book_glossary_auto">Get names automatically</string>
     <string name="book_glossary_auto_summary">For linked works, while translating a comic</string>
     <string name="book_glossary_auto_added">Added %1$d character names to the glossary</string>
+    <string name="book_glossary_presets">Built-in common terms</string>
+    <string name="book_glossary_presets_summary">Unless your own terms differ</string>
 </resources>

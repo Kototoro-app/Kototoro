@@ -15,6 +15,7 @@ import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.dictionary.GlossaryName
 import org.skepsun.kototoro.core.dictionary.GlossarySuggestion
 import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
+import org.skepsun.kototoro.core.dictionary.PresetGlossary
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
@@ -56,11 +57,19 @@ class BookGlossaryViewModel @Inject constructor(
         }
     }
 
-    private fun initialState() = BookGlossaryState(isAutomatic = settings.isBookGlossaryAutoFillEnabled)
+    private fun initialState() = BookGlossaryState(
+        isAutomatic = settings.isBookGlossaryAutoFillEnabled,
+        presets = settings.isPresetGlossaryEnabled.takeIf { PresetGlossary.isAvailableFor(targetLang) },
+    )
 
     fun setAutomatic(value: Boolean) {
         settings.isBookGlossaryAutoFillEnabled = value
         _state.update { it.copy(isAutomatic = value) }
+    }
+
+    fun setPresets(value: Boolean) {
+        settings.isPresetGlossaryEnabled = value
+        _state.update { it.copy(presets = value, isChanged = true) }
     }
 
     /** Shows the glossary of [book]; what was found or changed for the same book before is kept. */

@@ -107,4 +107,14 @@ class TranslationDictionaryPolicyTest {
             TranslationDictionaryPolicy.selectForPrompt(pairs.map(DictPair::original), pairs.take(200)).size,
         )
     }
+
+    @Test
+    fun `built-in terms are used as whole words and never in part`() {
+        val pairs = PresetGlossary.extend(listOf(DictPair("サハラ", "佐原")), "ja", "zh")
+        fun select(text: String) = TranslationDictionaryPolicy.selectRelevant(text, pairs).map { it.translation }
+
+        assertEquals(listOf("恶役千金", "佐原"), select("サハラは悪役令嬢だ"))
+        assertEquals(emptyList<String>(), select("オークションの令嬢"))
+        assertEquals(emptyList<String>(), select("詠唱を始めろ"))
+    }
 }

@@ -43,6 +43,7 @@ internal fun BookGlossarySheet(
                 override fun remove(term: GlossaryTerm) = viewModel.remove(term)
                 override fun undoRemove() = viewModel.undoRemove()
                 override fun setAutomatic(value: Boolean) = viewModel.setAutomatic(value)
+                override fun setPresets(value: Boolean) = viewModel.setPresets(value)
                 override fun loadTrackerNames() = viewModel.loadTrackerNames()
                 override fun searchText() = onSearchText()
                 override fun toggle(suggestion: GlossarySuggestion) = viewModel.toggle(suggestion)
