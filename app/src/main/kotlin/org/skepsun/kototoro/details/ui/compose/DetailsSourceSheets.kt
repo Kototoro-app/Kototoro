@@ -110,6 +110,7 @@ fun MetadataSourceSheet(
     trackerImportedCompletion: Map<AniListDetailsProgressGateway.Target, Int> = emptyMap(),
     onSyncAniList: (AniListDetailsProgressGateway.Target, AniListAdvanceProposal?) -> Unit = { _, _ -> },
     onDismissAniListProgress: () -> Unit = {},
+    onSaveRawTracking: ((LinkedTrackingItemUiModel, String?, Float, ScrobblingStatus?) -> Unit)? = null,
 ) {
     var activeKey by rememberSaveable(initialServiceId) {
         mutableStateOf(initialServiceId?.toString() ?: selectedOption?.trackingService?.id?.toString() ?: "original")
@@ -160,10 +161,15 @@ fun MetadataSourceSheet(
                 title = linked?.title ?: option?.title,
                 usesMetadata = option?.isSelected == true,
                 authorized = service in authorizedServices,
-                editable = linked?.hasScrobblingBinding == true && service in authorizedServices,
+                editable = linked?.let { it.hasScrobblingBinding && it.canEdit } == true && service in authorizedServices,
                 communityScore = linked?.communityScore?.let { "%.1f".format(it) },
                 status = linked?.status?.ordinal, rating = linked?.rating ?: 0f,
                 progress = linked?.progress ?: 0,
+                integerProgressEditable = service != ScrobblerService.COMICK,
+                rawProgress = linked?.rawProgress,
+                rawVolume = linked?.rawVolume,
+                supportedStatusIndices = if (service == ScrobblerService.COMICK)
+                    ScrobblingStatus.entries.filter { it != ScrobblingStatus.RE_READING }.map { it.ordinal } else null,
                 coverUrl = linked?.coverUrl ?: option?.coverUrl,
             ))
         }
@@ -207,6 +213,14 @@ fun MetadataSourceSheet(
                 onSave = { slot, progress, rating, status ->
                     linkedTrackingItems.firstOrNull { it.service.id.toString() == slot.key }?.let {
                         onSaveTracking(it, progress, rating, status?.let(ScrobblingStatus.entries::getOrNull))
+                    }
+                },
+                onSaveRawProgress = onSaveRawTracking?.let { save ->
+                    { slot, progress, rating, status ->
+                        linkedTrackingItems.firstOrNull { it.service.id.toString() == slot.key }?.let {
+                            save(it, progress, rating, status?.let(ScrobblingStatus.entries::getOrNull))
+                        }
+                        Unit
                     }
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),

@@ -67,6 +67,11 @@ data class TrackingMetadataSlot(
     val searchable: Boolean = true,
     /** Cover of the linked work (or the source's own cover); hosts draw it through `cover`. */
     val coverUrl: String? = null,
+    /** Some providers report exact decimal/unknown chapter numbers rather than integer counts. */
+    val integerProgressEditable: Boolean = true,
+    val rawProgress: String? = null,
+    val rawVolume: String? = null,
+    val supportedStatusIndices: List<Int>? = null,
 )
 
 @Composable
@@ -86,6 +91,7 @@ fun TrackingMetadataContent(
     searchContent: @Composable () -> Unit = {},
     /** Draws [TrackingMetadataSlot.coverUrl] filling the given frame; the shared module loads no images itself. */
     cover: @Composable (TrackingMetadataSlot) -> Unit = {},
+    onSaveRawProgress: ((TrackingMetadataSlot, String?, Float, Int?) -> Unit)? = null,
 ) {
     val selected = slots.firstOrNull { it.key == selectedKey } ?: slots.firstOrNull()
     var showAllSlots by rememberSaveable { mutableStateOf(false) }
@@ -221,7 +227,14 @@ fun TrackingMetadataContent(
                             }
                         }
                         if (slot.editable) {
-                            TrackingProgressEditor(slot, statuses, busy, onSave)
+                            TrackingProgressEditor(slot, statuses, busy, onSave, onSaveRawProgress)
+                        } else if (!slot.integerProgressEditable && slot.authorized && slot.title != null) {
+                            Text(slot.rawProgress?.let { uiString("comick_progress_value", it) }
+                                ?: uiString("comick_unknown_progress"), style = MaterialTheme.typography.bodySmall)
+                            slot.rawVolume?.let { Text(uiString("comick_volume_value", it),
+                                style = MaterialTheme.typography.bodySmall) }
+                            Text(uiString("comick_read_only_hint"), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (!slot.isOriginal) {
                             Text(uiString(if (slot.authorized) "details_tracking_link_hint"
                                 else "details_metadata_source_login_hint"),
@@ -333,25 +346,38 @@ private fun TrackingProgressEditor(
     statuses: List<String>,
     busy: Boolean,
     onSave: (TrackingMetadataSlot, Int, Float, Int?) -> Unit,
+    onSaveRawProgress: ((TrackingMetadataSlot, String?, Float, Int?) -> Unit)?,
 ) {
-    var progress by rememberSaveable(slot.key, slot.progress) { mutableStateOf(slot.progress.toString()) }
+    val initialProgress = if (slot.integerProgressEditable) slot.progress.toString() else slot.rawProgress.orEmpty()
+    val rawEditable = !slot.integerProgressEditable && onSaveRawProgress != null
+    var progress by rememberSaveable(slot.key, initialProgress) { mutableStateOf(initialProgress) }
     var rating by rememberSaveable(slot.key, slot.rating) { mutableStateOf((slot.rating * 10f).toString()) }
     var status by rememberSaveable(slot.key, slot.status) { mutableStateOf(slot.status) }
     val parsedProgress = progress.toIntOrNull()?.takeIf { it >= 0 }
-    val parsedRating = rating.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..10f }
-    val changed = parsedProgress != slot.progress || parsedRating != slot.rating * 10f || status != slot.status
+    val rawChanged = rawEditable && progress != initialProgress
+    val rawValid = !rawChanged || (progress.length in 1..32 && progress.matches(Regex("[0-9]+(?:\\.[0-9]+)?")))
+    val progressValid = if (slot.integerProgressEditable) parsedProgress != null else rawValid
+    val parsedRating = rating.toFloatOrNull()?.takeIf {
+        it.isFinite() && it in 0f..10f && (slot.integerProgressEditable || it == slot.rating * 10f || it % 1f == 0f)
+    }
+    val changed = (if (slot.integerProgressEditable) parsedProgress != slot.progress else rawChanged) ||
+        parsedRating != slot.rating * 10f || status != slot.status
+    val statusIndices = slot.supportedStatusIndices?.filter { it in statuses.indices } ?: statuses.indices.toList()
     LazyRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(statuses.size) { index ->
+        items(statusIndices.size) { position ->
+            val index = statusIndices[position]
             CompactChoicePill(selected = status == index, onClick = { status = index }, enabled = !busy,
                 label = statuses[index],
-                position = choicePillPosition(index, statuses.size))
+                position = choicePillPosition(position, statusIndices.size))
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = progress, onValueChange = { progress = it }, enabled = !busy,
+        OutlinedTextField(value = progress, onValueChange = { progress = it },
+            enabled = !busy && (slot.integerProgressEditable || rawEditable),
             label = { Text(uiString("details_tracking_progress")) }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            isError = parsedProgress == null, modifier = Modifier.weight(1f).testTag("tracking-progress"),
+            placeholder = { if (!slot.integerProgressEditable) Text(uiString("comick_unknown_progress")) },
+            keyboardOptions = KeyboardOptions(keyboardType = if (slot.integerProgressEditable) KeyboardType.Number else KeyboardType.Decimal),
+            isError = !progressValid, modifier = Modifier.weight(1f).testTag("tracking-progress"),
             shape = RoundedCornerShape(14.dp))
         OutlinedTextField(value = rating, onValueChange = { rating = it }, enabled = !busy,
             label = { Text(uiString("details_tracking_personal_score")) }, singleLine = true,
@@ -359,9 +385,20 @@ private fun TrackingProgressEditor(
             isError = parsedRating == null, modifier = Modifier.weight(1f).testTag("tracking-rating"),
             shape = RoundedCornerShape(14.dp))
     }
+    if (!slot.integerProgressEditable && slot.rawVolume != null) {
+        Text(uiString("comick_volume_value", slot.rawVolume), style = MaterialTheme.typography.bodySmall)
+    }
     FilledTonalButton(
-        onClick = { onSave(slot, requireNotNull(parsedProgress), requireNotNull(parsedRating) / 10f, status) },
-        enabled = !busy && changed && parsedProgress != null && parsedRating != null,
+        onClick = {
+            if (slot.integerProgressEditable) {
+                onSave(slot, requireNotNull(parsedProgress), requireNotNull(parsedRating) / 10f, status)
+            } else if (onSaveRawProgress != null) {
+                onSaveRawProgress(slot, progress.takeIf { rawChanged }, requireNotNull(parsedRating) / 10f, status)
+            } else {
+                onSave(slot, slot.progress, requireNotNull(parsedRating) / 10f, status)
+            }
+        },
+        enabled = !busy && changed && progressValid && parsedRating != null,
         modifier = Modifier.fillMaxWidth().testTag("tracking-save"),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
     ) { Text(uiString("save")) }

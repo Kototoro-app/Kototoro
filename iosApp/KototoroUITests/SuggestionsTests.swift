@@ -364,6 +364,23 @@ final class SuggestionsTests: XCTestCase {
         let work = app.buttons["tracking.preview.\(fixtureAiringID())"]
         XCTAssertTrue(work.waitForExistence(timeout: 20))
         work.tap()
+        // An earlier run leaves the work bound, and it then opens on its source work: undo that and start over.
+        let landing = app.descendants(matching: .any)["tracking.preview.title"]
+        let bound = app.buttons["details.switchSource"]
+        let opened = NSPredicate { _, _ in landing.exists || bound.exists }
+        wait(for: [XCTNSPredicateExpectation(predicate: opened, object: nil)], timeout: 15)
+        if !landing.exists {
+            let binding = app.buttons["tracking.display.5"]
+            for _ in 0..<4 where !(binding.exists && binding.isHittable) { app.swipeUp() }
+            binding.press(forDuration: 1.2)
+            let unbind = app.buttons["解除关联"]
+            XCTAssertTrue(unbind.waitForExistence(timeout: 5), app.debugDescription)
+            unbind.tap()
+            XCTAssertTrue(binding.waitForNonExistence(timeout: 10), app.debugDescription)
+            app.navigationBars.buttons["BackButton"].tap()
+            XCTAssertTrue(work.waitForExistence(timeout: 10), app.debugDescription)
+            work.tap()
+        }
         let searchWork = app.trackingSourceSearch()
         XCTAssertTrue(searchWork.waitForExistence(timeout: 15), app.debugDescription)
         attach(app, "网站作品详情信息卡")
@@ -374,18 +391,19 @@ final class SuggestionsTests: XCTestCase {
         XCTAssertEqual(search.value as? String, "放送作品 \(fixtureAiringID())")
         search.tap()
         search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "放送作品 \(fixtureAiringID())".count))
-        search.typeText("测试动画\n")
+        // The 256 sites the large catalog test leaves behind all answer “测试动画”; none of them has this work.
+        search.typeText("测试电影\n")
         let source = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@",
             "search.source.", "关联搜索测试源")).firstMatch
         // Results append in the order sources answer, so this one may sit below rows the lazy list has not built yet.
         let searched = NSPredicate(format: "label BEGINSWITH %@", "已搜索")
         XCTAssertTrue(app.staticTexts["search.progress"].waitForExistence(timeout: 30), app.debugDescription)
-        wait(for: [XCTNSPredicateExpectation(predicate: searched, object: app.staticTexts["search.progress"])], timeout: 60)
+        wait(for: [XCTNSPredicateExpectation(predicate: searched, object: app.staticTexts["search.progress"])], timeout: 120)
         for _ in 0..<12 where !source.exists { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(source.exists, app.debugDescription)
         let sourceName = String(source.identifier.dropFirst("search.source.".count))
         let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
-            "search.result.\(sourceName).", "测试动画")).firstMatch
+            "search.result.\(sourceName).", "测试电影")).firstMatch
         for _ in 0..<6 where !result.isHittable { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(result.isHittable)
         attach(app, "从网站作品搜索来源")
@@ -398,7 +416,11 @@ final class SuggestionsTests: XCTestCase {
         bind.tap()
         let title = app.staticTexts["details.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertEqual(title.label, "放送作品 \(fixtureAiringID())", "The chosen source work must use the bound website metadata")
+        // The page opens under the source's own title and takes the website's once its metadata has loaded.
+        let websiteTitle = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "放送作品 \(fixtureAiringID())"), object: title)
+        XCTAssertEqual(XCTWaiter().wait(for: [websiteTitle], timeout: 10), .completed,
+                       "The chosen source work must use the bound website metadata, shows \(title.label)")
         attach(app, "关联后打开来源作品")
         // The work loaded on the same page, which keeps the way to another source, and one step back leaves it.
         XCTAssertTrue(app.buttons["details.switchSource"].waitForExistence(timeout: 10), app.debugDescription)
@@ -407,7 +429,9 @@ final class SuggestionsTests: XCTestCase {
         // Opened again, the bound work is found locally and shown at once, without searching sources.
         work.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertEqual(title.label, "放送作品 \(fixtureAiringID())")
+        let reopenedTitle = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "放送作品 \(fixtureAiringID())"), object: title)
+        XCTAssertEqual(XCTWaiter().wait(for: [reopenedTitle], timeout: 10), .completed, "Shows \(title.label)")
         XCTAssertFalse(app.descendants(matching: .any)["tracking.preview.title"].exists)
         attach(app, "再次打开直接进入已关联作品")
     }

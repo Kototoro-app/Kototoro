@@ -40,6 +40,7 @@ import org.skepsun.kototoro.core.util.ext.isSerializable
 import org.skepsun.kototoro.core.util.ext.observeEvent
 import org.skepsun.kototoro.parsers.exception.ParseException
 import org.skepsun.kototoro.search.domain.SearchContentKind
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingInfo
 
 @AndroidEntryPoint
@@ -193,7 +194,19 @@ class ScrobblerConfigActivity : BaseComposeActivity() {
                     title = { Text(stringResource(R.string.search_content_kind)) },
                     text = {
                         LazyColumn {
-                            items(searchContentKindChoices) { choice ->
+                            val choices = if (dialog.item.scrobbler == ScrobblerService.COMICK) {
+                                val expected = when (dialog.item.mediaType) {
+                                    "manga" -> SearchContentKind.MANGA
+                                    "anime" -> SearchContentKind.VIDEO
+                                    else -> null
+                                }
+                                searchContentKindChoices.filter { choice ->
+                                    choice.contentKinds?.singleOrNull()?.let { kind ->
+                                        kind != SearchContentKind.NOVEL && (expected == null || kind == expected)
+                                    } == true
+                                }
+                            } else searchContentKindChoices
+                            items(choices) { choice ->
                                 Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

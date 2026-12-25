@@ -16,6 +16,21 @@ import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncMerger
 class GoogleDriveSyncProtocolTest {
 
     @Test
+    fun `ComicK binding preserves raw HID through wire schema 2`() {
+        val owner = SyncContent(12, "Source title", url = "/entry", publicUrl = "/entry",
+            rating = 0f, isNsfw = false, coverUrl = "", source = "MIHON_123")
+        val rawHid = "A8b_C0d-"
+        val binding = SyncTrackingBinding(owner, service = 11, remoteId = 123456789L, updatedAt = 10,
+            item = SyncTrackingCatalogItem("Linked title", updatedAt = 10, remoteHid = rawHid))
+        val encoded = GoogleDriveSyncCodec.encode(GoogleDriveSyncSnapshot(trackingBindings = listOf(binding)))
+        val decoded = GoogleDriveSyncCodec.decode(encoded).trackingBindings.single()
+        // SyncContent has no value equality, so compare the owner by its identity.
+        assertEquals(binding.identity, decoded.identity)
+        assertEquals(binding.copy(owner = decoded.owner), decoded)
+        assertEquals(rawHid, decoded.item?.toEntity(11, 123456789L)?.remoteHid)
+    }
+
+    @Test
     fun `tracking bindings stay an additive field of wire schema 2`() {
         val empty = GoogleDriveSyncSnapshot()
         assertEquals(2, GoogleDriveSyncCodec.decode(GoogleDriveSyncCodec.encode(empty)).schemaVersion)

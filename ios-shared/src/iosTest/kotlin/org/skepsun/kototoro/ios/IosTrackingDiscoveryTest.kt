@@ -28,6 +28,14 @@ class IosTrackingDiscoveryTest {
         assertTrue(IosTrackingDiscovery.sections(7, "MANGA").isEmpty())
         assertEquals("movies", IosTrackingDiscovery.section(7, "VIDEO", "calendar_movies")?.simklType)
 
+        assertEquals(listOf("trending", "popular", "rating"), IosTrackingDiscovery.sections(8, "MANGA").map { it.id })
+        assertEquals(listOf("trending", "popular", "rating"), IosTrackingDiscovery.sections(8, "NOVEL").map { it.id })
+        assertTrue(IosTrackingDiscovery.sections(8, "VIDEO").isEmpty())
+
+        assertEquals(listOf("weekly", "popular"), IosTrackingDiscovery.sections(11, "MANGA").map { it.id })
+        assertTrue(IosTrackingDiscovery.sections(11, "VIDEO").isEmpty())
+        assertTrue(IosTrackingDiscovery.sections(11, "NOVEL").isEmpty())
+
         val tmdbVideo = IosTrackingDiscovery.sections(9, "VIDEO")
         assertEquals(
             listOf(
@@ -72,6 +80,17 @@ class IosTrackingDiscoveryTest {
             listOf("airing", "now_playing", "upcoming", "trending_movies", "trending_tv", "popular", "rating"),
             IosBrowseHome.homeSections(tmdb, false, excluding = "trending").map { it.id },
         )
+
+        for (kind in listOf("MANGA", "NOVEL")) {
+            val mangaBaka = IosTrackingDiscovery.sections(8, kind)
+            assertEquals("trending", IosBrowseHome.heroSection(mangaBaka)?.id)
+            assertEquals(listOf("popular", "rating"),
+                IosBrowseHome.homeSections(mangaBaka, false, excluding = "trending").map { it.id })
+        }
+
+        val comicK = IosTrackingDiscovery.sections(11, "MANGA")
+        assertEquals("weekly", IosBrowseHome.heroSection(comicK)?.id)
+        assertEquals(listOf("popular"), IosBrowseHome.homeSections(comicK, false, excluding = "weekly").map { it.id })
 
         val doubanVideo = IosTrackingDiscovery.sections(10, "VIDEO")
         assertEquals("now_playing", IosBrowseHome.heroSection(doubanVideo)?.id)
@@ -125,11 +144,24 @@ class IosTrackingDiscoveryTest {
         val library = IosLibrary("$dir/library.db")
         try {
             val sitesById = library.tracking.sites.associateBy { it.id }
+            for (site in sitesById.values) for (kind in listOf("MANGA", "NOVEL", "VIDEO")) {
+                assertEquals(site.supportsDiscovery(kind),
+                    IosTrackingDiscovery.sections(site.id, kind).isNotEmpty(), "${site.title} $kind")
+            }
             assertTrue(sitesById.getValue(9).supportsAccount)
             assertFalse(sitesById.getValue(9).supportsProgress)
             assertFalse(sitesById.getValue(9).supportsNotes)
             assertFalse(sitesById.getValue(10).supportsAccount)
             assertFalse(sitesById.getValue(10).supportsProgress)
+            assertTrue(sitesById.getValue(11).supportsDiscovery("MANGA"))
+            assertTrue(sitesById.getValue(11).supports("VIDEO"))
+            assertFalse(sitesById.getValue(11).supportsDiscovery("VIDEO"))
+            assertFalse(sitesById.getValue(11).supportsDiscovery("NOVEL"))
+            assertEquals(listOf("popular"), library.tracking.recommendationSections(11, "MANGA").map { it.id })
+            assertTrue(library.tracking.recommendationSections(11, "VIDEO").isEmpty())
+            assertTrue(sitesById.getValue(8).supportsCharts)
+            assertTrue(sitesById.getValue(8).supports(mediaKind = "NOVEL"))
+            assertFalse(sitesById.getValue(8).supports(mediaKind = "VIDEO"))
             assertTrue(sitesById.getValue(5).supportsAccount)
             assertTrue(sitesById.getValue(5).supportsProgress)
             val accounts = library.tracking.accounts

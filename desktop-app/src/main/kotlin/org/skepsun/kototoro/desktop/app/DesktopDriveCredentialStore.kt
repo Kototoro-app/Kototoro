@@ -72,7 +72,7 @@ internal fun desktopMalCredentialStore(root: Path): DesktopDriveCredentialStore 
     ))
 
 internal fun desktopAdditionalTrackerCredentialStore(root: Path, provider: String): DesktopDriveCredentialStore {
-    require(provider in setOf("kitsu", "shikimori", "bangumi"))
+    require(provider in setOf("kitsu", "shikimori", "bangumi", "comick"))
     return desktopCredentialStore(DesktopCredentialSlot(
         identity = slotIdentity(root, "$provider-account"),
         macService = "org.skepsun.kototoro.desktop.$provider",
