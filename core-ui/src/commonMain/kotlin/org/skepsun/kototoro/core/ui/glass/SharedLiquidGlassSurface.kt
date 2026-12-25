@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.ResizingBackdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -146,6 +147,7 @@ fun SharedLiquidGlassSurface(
     } else {
         Color.Unspecified
     }
+    val isResizing = backdrop is ResizingBackdrop && backdrop.prefersAutoCompositing
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Box(
             modifier = modifier
@@ -259,12 +261,14 @@ fun SharedLiquidGlassSurface(
                             pressRimOn -> Highlight(
                                 style = edgeStyle,
                                 alpha = press * tuning.value(tuningScope, GlassTuningParam.PRESS_HIGHLIGHT_ALPHA),
+                                isUnbuffered = isResizing,
                             )
                             idleRimOn -> {
                                 val rimAlpha = tuning.value(tuningScope, GlassTuningParam.RIM_ALPHA)
                                 Highlight(
                                     style = edgeStyle,
                                     alpha = rimAlpha + (1f - rimAlpha) * press,
+                                    isUnbuffered = isResizing,
                                 )
                             }
                             else -> null
@@ -283,6 +287,7 @@ fun SharedLiquidGlassSurface(
                                 color = Color.Black.copy(
                                     alpha = tuning.value(tuningScope, GlassTuningParam.SHADOW_ALPHA),
                                 ),
+                                isUnbuffered = isResizing,
                             )
                         }
                     } else {

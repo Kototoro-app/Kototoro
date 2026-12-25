@@ -1,6 +1,8 @@
 package com.kyant.backdrop.highlight
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.isSimple
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
@@ -20,7 +22,9 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
+import androidx.compose.ui.util.fastCoerceIn
 import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.RuntimeShaderCacheImpl
 import com.kyant.backdrop.internal.RecordKey
@@ -30,6 +34,7 @@ import com.kyant.backdrop.internal.clipOutline
 import com.kyant.backdrop.internal.setRuntimeShader
 import com.kyant.backdrop.isRuntimeShaderSupported
 import kotlin.math.ceil
+import kotlin.math.exp
 
 internal class HighlightElement(
     val shapeProvider: ShapeProvider,
@@ -96,6 +101,13 @@ internal class HighlightNode(
         }
 
         drawContent()
+
+        if (highlight.isUnbuffered) {
+            val outline = shapeProvider.shape.createOutline(size, layoutDirection, this)
+            if (outline is Outline.Rounded && outline.roundRect.isSimple) {
+                return drawInPlace(highlight, outline.roundRect)
+            }
+        }
 
         val highlightLayer = highlightLayer
         if (highlightLayer != null) {
@@ -183,6 +195,35 @@ internal class HighlightNode(
         prevRecordKey = null
     }
 
+    /**
+     * The blurred rim as a few plain strokes, each one pixel deeper than the one before. A blurred stroke needs a mask
+     * and its blend mode a buffer, both as large as the surface and both made again for every new size.
+     */
+    private fun DrawScope.drawInPlace(highlight: Highlight, roundRect: RoundRect) {
+        configurePaint(highlight)
+        val depth = paint.strokeWidth / 2f
+        val sigma = blurSigma(highlight.blurRadius.toPx())
+        paint.blur(0f)
+        paint.blendMode = highlight.style.blendMode
+        val alpha = highlight.style.color.alpha * highlight.alpha
+        val radius = roundRect.topLeftCornerRadius.x
+        val canvas = drawContext.canvas
+        val steps = rimSteps(depth, sigma).fastCoerceAtMost((size.minDimension / 2f).toInt())
+        for (step in 1..steps) {
+            val inner = if (step == steps) 0f else rimCoverage(step + 0.5f, depth, sigma)
+            paint.alpha = alpha * (rimCoverage(step - 0.5f, depth, sigma) - inner)
+            paint.strokeWidth = step.toFloat()
+            val inset = step / 2f
+            val corner = (radius - inset).fastCoerceAtLeast(0f)
+            canvas.drawRoundRect(
+                roundRect.left + inset, roundRect.top + inset, roundRect.right - inset, roundRect.bottom - inset,
+                corner, corner, paint,
+            )
+        }
+        // The buffered path skips recording while its key stays the same.
+        prevRecordKey = null
+    }
+
     private fun DrawScope.configurePaint(highlight: Highlight) {
         paint.color = highlight.style.color
         paint.strokeWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
@@ -199,3 +240,14 @@ internal class HighlightNode(
         }
     }
 }
+
+/** How Skia reads a blur radius. */
+private fun blurSigma(radius: Float): Float = if (radius > 0f) 0.57735f * radius + 0.5f else 0f
+
+/** Pixels from the edge until the rim has faded out. */
+internal fun rimSteps(depth: Float, sigma: Float): Int = ceil(depth + 2f * sigma).toInt()
+
+/** Coverage at [distance] from the edge of a stroke that reaches [depth] inwards, blurred by [sigma]. */
+internal fun rimCoverage(distance: Float, depth: Float, sigma: Float): Float =
+    // The logistic curve stays within 0.01 of the normal distribution.
+    if (sigma <= 0f) (depth - distance + 0.5f).fastCoerceIn(0f, 1f) else 1f / (1f + exp(1.702f * (distance - depth) / sigma))

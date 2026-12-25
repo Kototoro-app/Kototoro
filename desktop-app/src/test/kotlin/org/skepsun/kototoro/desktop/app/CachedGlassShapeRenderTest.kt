@@ -4,16 +4,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
@@ -23,12 +28,17 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropQuality
+import com.kyant.backdrop.BottomClippedBackdrop
 import com.kyant.backdrop.CachedGlassShape
+import com.kyant.backdrop.ResizingBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
+import kotlin.math.abs
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -139,6 +149,138 @@ class CachedGlassShapeRenderTest {
             }
         } finally {
             BackdropQuality.inputScale = previousScale
+        }
+    }
+
+    /** Size of the picture that gets blurred for a surface of 200 x 1000 pixels. */
+    private fun filteredInputSize(backdropOf: (Backdrop) -> Backdrop): Size {
+        var input = Size.Unspecified
+        val base = object : Backdrop by emptyAutoBackdrop() {
+            override fun DrawScope.drawBackdrop(
+                density: Density,
+                coordinates: LayoutCoordinates?,
+                layerBlock: (GraphicsLayerScope.() -> Unit)?,
+            ) {
+                input = size
+            }
+        }
+        runDesktopComposeUiTest(width = 200, height = 1000) {
+            val backdrop = backdropOf(base)
+            setContent {
+                Box(
+                    Modifier.fillMaxSize().drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { RoundedCornerShape(28.dp) },
+                        effects = {},
+                        highlight = null,
+                        shadow = null,
+                    ),
+                )
+            }
+            waitForIdle()
+            onRoot().captureToImage()
+        }
+        return input
+    }
+
+    @Test
+    fun `only the visible top of a partly shown sheet is blurred`() {
+        val whole = filteredInputSize { it }
+        val peeking = filteredInputSize {
+            object : Backdrop by it, BottomClippedBackdrop {
+                override val visibleHeightPx: Float = 100f
+            }
+        }
+        assertEquals(Size(200f, 1000f), whole)
+        assertEquals(Size(200f, 256f), peeking)
+    }
+
+    @Test
+    fun `a growing surface blurs an area of its largest size from the start`() {
+        val growing = filteredInputSize {
+            object : Backdrop by it, ResizingBackdrop {
+                override val largestSize: Size = Size(500f, 1200f)
+            }
+        }
+        val beyondLargest = filteredInputSize {
+            object : Backdrop by it, ResizingBackdrop {
+                override val largestSize: Size = Size(100f, 900f)
+            }
+        }
+        assertEquals(Size(500f, 1200f), growing)
+        assertEquals(Size(200f, 1000f), beyondLargest)
+    }
+
+    @Test
+    fun `rim and shadow look the same without a buffer`() {
+        val size = 400
+        fun render(isUnbuffered: Boolean): PixelMap {
+            lateinit var pixels: PixelMap
+            runDesktopComposeUiTest(width = size, height = size) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2.625f)) {
+                        Box(Modifier.fillMaxSize().background(Color.Gray).padding(24.dp)) {
+                            Box(
+                                Modifier.fillMaxSize().drawBackdrop(
+                                    backdrop = emptyAutoBackdrop(),
+                                    shape = { RoundedCornerShape(28.dp) },
+                                    effects = {},
+                                    highlight = { Highlight(isUnbuffered = isUnbuffered) },
+                                    shadow = { Shadow(radius = 12.dp, isUnbuffered = isUnbuffered) },
+                                ),
+                            )
+                        }
+                    }
+                }
+                waitForIdle()
+                pixels = onRoot().captureToImage().toPixelMap()
+            }
+            return pixels
+        }
+        val buffered = render(isUnbuffered = false)
+        val inPlace = render(isUnbuffered = true)
+        fun difference(x: Int, y: Int) = abs(buffered[x, y].red - inPlace[x, y].red)
+        val edge = (0 until size).maxOf { maxOf(difference(it, size / 2), difference(size / 2, it)) }
+        val rim = (0 until size).maxOf { inPlace[it, size / 2].red } - Color.Gray.red
+        assertTrue(rim > 0.2f, "the rim is drawn, it adds $rim")
+        assertTrue(edge < 0.05f, "a straight edge differs by $edge")
+        // The buffered rim is cut by a clip as well, which leaves half covered corner pixels a little fainter.
+        val anywhere = (0 until size * size).maxOf { difference(it % size, it / size) }
+        val visible = (0 until size * size).count { difference(it % size, it / size) > 0.08f }
+        assertTrue(anywhere < 0.15f && visible < 60, "$visible pixels differ, one by $anywhere")
+    }
+
+    @Test
+    fun `corners are cut the same way by clip paths and by the layer's own outline`() {
+        for (style in RoundedCornerStyle.entries) {
+            runDesktopComposeUiTest(width = 400, height = 400) {
+                val shape = CachedGlassShape(RoundedRectangle(40.dp, style))
+                setContent {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .drawBackdrop(
+                                    backdrop = emptyAutoBackdrop(),
+                                    shape = { shape },
+                                    effects = { },
+                                    highlight = null,
+                                    shadow = null,
+                                )
+                                // Content is cut as well, not only the glass behind it.
+                                .background(Color.White),
+                        )
+                    }
+                }
+                waitForIdle()
+                val pixels = onRoot().captureToImage().toPixelMap()
+                for ((x, y) in listOf(6 to 6, 393 to 6, 6 to 393, 393 to 393)) {
+                    assertEquals(0f, pixels[x, y].red, 0.02f, "$style outside the corner at ($x,$y)")
+                }
+                for ((x, y) in listOf(16 to 16, 383 to 16, 16 to 383, 383 to 383, 200 to 0, 0 to 200, 200 to 200)) {
+                    assertEquals(1f, pixels[x, y].red, 0.02f, "$style inside at ($x,$y)")
+                }
+            }
         }
     }
 

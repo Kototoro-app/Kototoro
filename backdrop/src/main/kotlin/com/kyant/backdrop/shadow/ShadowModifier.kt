@@ -2,7 +2,10 @@ package com.kyant.backdrop.shadow
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -72,9 +75,17 @@ internal class ShadowNode(
     private var prevRecordKey: RecordKey? = null
 
     private val paint = Paint()
+    private var clipPath: Path? = null
 
     override fun ContentDrawScope.draw() {
         val shadow = shadow() ?: return drawContent()
+        if (shadow.isUnbuffered) {
+            val outline = shapeProvider.shape.createOutline(size, layoutDirection, this)
+            if (outline is Outline.Rounded) {
+                drawInPlace(shadow, outline)
+                return drawContent()
+            }
+        }
 
         val shadowLayer = shadowLayer
         if (shadowLayer != null) {
@@ -154,6 +165,24 @@ internal class ShadowNode(
             graphicsContext.releaseGraphicsLayer(layer)
             shadowLayer = null
         }
+        prevRecordKey = null
+        clipPath = null
+    }
+
+    private fun DrawScope.drawInPlace(shadow: Shadow, outline: Outline.Rounded) {
+        val inside = clipPath?.apply { rewind() } ?: Path().also { clipPath = it }
+        inside.addRoundRect(outline.roundRect)
+        configurePaint(shadow)
+        paint.alpha = shadow.color.alpha * shadow.alpha
+        paint.blendMode = shadow.blendMode
+        val canvas = drawContext.canvas
+        canvas.save()
+        canvas.clipPath(inside, ClipOp.Difference)
+        canvas.translate(shadow.offset.x.toPx(), shadow.offset.y.toPx())
+        canvas.drawOutline(outline, paint)
+        canvas.restore()
+        paint.blendMode = DrawScope.DefaultBlendMode
+        // The buffered path skips recording while its key stays the same.
         prevRecordKey = null
     }
 

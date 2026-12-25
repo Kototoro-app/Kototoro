@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.internal.blur
 import com.kyant.backdrop.internal.clipOutline
+import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -52,6 +53,13 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
 
     internal fun fits(size: Size, density: Density): Boolean = size.minDimension >= 2 * extent(density) + 4
 
+    /**
+     * Whether the corners take the cached clip paths. Plain circular corners do not: the layer's own outline cuts them
+     * without any mask, while the paths still cost one as large as the surface in every frame that draws its content.
+     */
+    internal fun clipsByPath(size: Size, density: Density): Boolean =
+        original.style != RoundedCornerStyle.Circular && fits(size, density)
+
     internal fun applyCornerClip(
         canvas: Canvas,
         size: Size,
@@ -65,7 +73,7 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
     /**
      * Clips content to the cached continuous corner spandrels without a full-size path mask upload.
      *
-     * Note: when [fits] is true, the underlying layer stays [RectangleShape] so drawing is clipped
+     * Note: when [clipsByPath] is true, the underlying layer stays [RectangleShape] so drawing is clipped
      * via canvas spandrels while pointer hit-testing still sees the rectangular bounds. Callers
      * that intercept taps over a dismissible scrim should also check [contains] on the down event.
      */
@@ -73,10 +81,10 @@ class CachedGlassShape(val original: RoundedRectangle) : Shape by original {
         Modifier
             .graphicsLayer {
                 clip = true
-                shape = if (fits(size, this)) RectangleShape else original
+                shape = if (clipsByPath(size, this)) RectangleShape else original
             }
             .drawWithContent {
-                if (fits(size, this)) {
+                if (clipsByPath(size, this)) {
                     val canvas = drawContext.canvas
                     canvas.save()
                     try {
