@@ -201,9 +201,9 @@ class HayaiOcrReaderTextRecognizer @Inject constructor(
     }
 
     companion object {
-        const val MODEL_ID = "hayai_ocr_v27_int4"
+        const val MODEL_ID = "hayai_ocr_v27_zh_int4"
         private val FILE_NAMES =
-            listOf("hayai_prefill_int4.onnx", "hayai_decode_int8.onnx", "pos_embedding.npy", "tokenizer.json")
+            listOf("hayai_prefill_int4.onnx", "hayai_decode_int4.onnx", "pos_embedding.npy", "tokenizer.json")
         private const val INTRA_OP_THREADS = 4
         private const val MAX_NEW_TOKENS = 128
         private const val MIN_CROP_SIZE = 16

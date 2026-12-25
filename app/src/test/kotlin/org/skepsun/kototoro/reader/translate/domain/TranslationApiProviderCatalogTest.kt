@@ -233,10 +233,10 @@ class TranslationApiProviderCatalogTest {
 
 		assertEquals("OCR_RECOGNIZER", model.category.name)
 		assertEquals(
-			listOf("hayai_prefill_int4.onnx", "hayai_decode_int8.onnx", "pos_embedding.npy", "tokenizer.json"),
+			listOf("hayai_prefill_int4.onnx", "hayai_decode_int4.onnx", "pos_embedding.npy", "tokenizer.json"),
 			model.files.map { it.fileName },
 		)
-		assertTrue(model.files.all { it.downloadUrl.contains("/faa0433c8d5150f1745ea1e3b711ecc674498fdc/") })
+		assertTrue(model.files.all { it.downloadUrl.contains("/de8c4518d0ed25fe6d4b54de79fdf3db062de304/") })
 		assertTrue(model.files.all { it.sha256?.length == 64 })
 	}
 }
