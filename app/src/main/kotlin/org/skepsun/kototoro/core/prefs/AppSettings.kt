@@ -2059,6 +2059,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_READER_TRANSLATION_QUALITY_FILTER_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_READER_TRANSLATION_QUALITY_FILTER_ENABLED, value) }
 
+    /** Whether the names of the characters of a linked comic are added to its glossary without asking. */
+    var isBookGlossaryAutoFillEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, true)
+        set(value) = prefs.edit { putBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, value) }
+
     var readerTranslationSourceLanguage: String
         get() = prefs.getString(KEY_READER_TRANSLATION_SOURCE_LANG, "auto") ?: "auto"
         set(value) = prefs.edit { putString(KEY_READER_TRANSLATION_SOURCE_LANG, value) }
@@ -3603,6 +3608,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_SHOW_TRANSLATED = "reader_translation_show_translated"
         const val KEY_READER_TRANSLATION_DEBUG_LOGS = "reader_translation_debug_logs"
         const val KEY_READER_TRANSLATION_QUALITY_FILTER_ENABLED = "reader_translation_quality_filter_enabled"
+        const val KEY_BOOK_GLOSSARY_AUTO_FILL = "book_glossary_auto_fill"
         const val KEY_READER_TRANSLATION_SOURCE_LANG = "reader_translation_source_lang"
         const val KEY_READER_TRANSLATION_TARGET_LANG = "reader_translation_target_lang"
         const val KEY_READER_TRANSLATION_OCR_ENGINE = "reader_translation_ocr_engine"

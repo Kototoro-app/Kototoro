@@ -108,6 +108,9 @@ Retranslate supports the current page, failed pages in the current chapter, and 
 **Book glossary** in the translation options of the comic reader keeps the translation of names and terms the same
 throughout a work. Its entries only apply to that work:
 
+- **Get names automatically** (on by default) adds names with a reliable translation from the linked sites while a comic
+  is translated, once for each link. Only the id of the work is sent, and nothing is requested in incognito mode. Terms
+  you changed or removed stay as they are.
 - **Get character names** reads them from Bangumi, AniList, MyAnimeList, Shikimori, Kitsu or MangaBaka once the work is
   linked there. Only Bangumi has Chinese names. For Chinese, names written in Chinese characters are converted and names
   in kana are left for you to fill in.
@@ -115,7 +118,8 @@ throughout a work. Its entries only apply to that work:
   only finds them; it does not suggest a translation.
 - **Add term** takes an entry by hand. A word can also be added while editing the text of a bubble in the task panel.
 
-Names are added only after you confirm them. For Chinese translations, a name in Chinese characters is also
+Names from a manual search are added only after you confirm them. Only terms that occur in the text being translated are
+given to the model, so a large glossary does not fill its context. For Chinese translations, a name in Chinese characters is also
 recognized when only its first or last two or more characters occur, such as the given name alone. Pages that are already translated have to be translated again. ML Kit and
 offline models that translate line by line, such as Hy-MT3, do not use the glossary.
 

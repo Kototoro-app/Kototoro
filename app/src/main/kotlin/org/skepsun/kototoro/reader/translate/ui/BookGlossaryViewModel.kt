@@ -20,6 +20,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.translate.data.BookCharacterNames
+import org.skepsun.kototoro.reader.translate.data.BookGlossaryAutoFill
 import org.skepsun.kototoro.reader.translate.domain.OnnxReaderTranslationEngine
 import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
 import javax.inject.Inject
@@ -34,8 +35,9 @@ class BookGlossaryViewModel @Inject constructor(
     private val engine: OnnxReaderTranslationEngine,
     private val textHistory: PageTextHistory,
     private val settings: AppSettings,
+    autoFill: BookGlossaryAutoFill,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(BookGlossaryState())
+    private val _state = MutableStateFlow(initialState())
     val state: StateFlow<BookGlossaryState> = _state.asStateFlow()
 
     private val writes = Mutex()
@@ -44,11 +46,28 @@ class BookGlossaryViewModel @Inject constructor(
     private var searchJob: Job? = null
     private val targetLang get() = settings.readerTranslationTargetLanguage
 
+    init {
+        viewModelScope.launch {
+            autoFill.changes.collect { key ->
+                if (key != book?.key) return@collect
+                val pairs = dictionary.get(key).pairs
+                _state.update { it.copy(terms = pairs.toTerms(), isChanged = true) }
+            }
+        }
+    }
+
+    private fun initialState() = BookGlossaryState(isAutomatic = settings.isBookGlossaryAutoFillEnabled)
+
+    fun setAutomatic(value: Boolean) {
+        settings.isBookGlossaryAutoFillEnabled = value
+        _state.update { it.copy(isAutomatic = value) }
+    }
+
     /** Shows the glossary of [book]; what was found or changed for the same book before is kept. */
     fun open(book: GlossaryBook) {
         if (this.book != book) {
             searchJob?.cancel()
-            _state.value = BookGlossaryState()
+            _state.value = initialState()
             links = emptyList()
             this.book = book
         }

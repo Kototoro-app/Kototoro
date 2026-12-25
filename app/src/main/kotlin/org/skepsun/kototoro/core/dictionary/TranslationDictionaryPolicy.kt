@@ -2,6 +2,16 @@ package org.skepsun.kototoro.core.dictionary
 
 object TranslationDictionaryPolicy {
 
+    /**
+     * The terms for the prompt that translates [texts]. Only terms that occur are given to the model, and never more
+     * than [MAX_PROMPT_TERMS]: the size of a glossary must not take the context from the text itself.
+     */
+    fun selectForPrompt(texts: List<String>, pairs: List<DictPair>): List<DictPair> =
+        texts.asSequence().flatMap { selectRelevant(it, pairs) }.distinctBy { normalize(it.original) }
+            .take(MAX_PROMPT_TERMS).toList()
+
+    const val MAX_PROMPT_TERMS = 40
+
     /** The terms that occur in [text], and the parts of names that occur in it without the rest of the name. */
     fun selectRelevant(text: String, pairs: List<DictPair>): List<DictPair> {
         val normalizedText = normalize(text)

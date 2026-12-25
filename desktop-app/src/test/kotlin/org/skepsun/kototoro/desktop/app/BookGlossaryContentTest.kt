@@ -28,6 +28,7 @@ class BookGlossaryContentTest {
         }
         override fun remove(term: GlossaryTerm) { calls += "remove ${term.original}" }
         override fun undoRemove() { calls += "undo" }
+        override fun setAutomatic(value: Boolean) { calls += "auto $value" }
         override fun loadTrackerNames() { calls += "trackers" }
         override fun searchText() { calls += "text" }
         override fun toggle(suggestion: GlossarySuggestion) { calls += "toggle ${suggestion.original}" }
@@ -71,6 +72,12 @@ class BookGlossaryContentTest {
         onNodeWithTag("book-glossary-translation").performTextInput("阿库拉")
         onNodeWithTag("book-glossary-save").performClick()
         assertEquals(listOf("toggle 若雲", "add", "save null -> アクラ=阿库拉"), calls)
+    }
+
+    @Test
+    fun `getting names without asking can be turned off`() = show(BookGlossaryState(isAutomatic = true)) {
+        onNodeWithTag("book-glossary-auto").performClick()
+        assertEquals(listOf("auto false"), calls)
     }
 
     @Test

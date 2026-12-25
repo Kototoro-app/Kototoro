@@ -93,4 +93,18 @@ class TranslationDictionaryPolicyTest {
             select("優希…", DictPair("和倉優希", "和仓优希"), DictPair("優希", "优希", excluded = true)),
         )
     }
+
+    @Test
+    fun `a large glossary does not fill the prompt`() {
+        val pairs = List(5_000) { DictPair("term$it.", "译$it") }
+
+        assertEquals(
+            listOf(DictPair("term7.", "译7")),
+            TranslationDictionaryPolicy.selectForPrompt(listOf("a term7. here", "again term7."), pairs),
+        )
+        assertEquals(
+            TranslationDictionaryPolicy.MAX_PROMPT_TERMS,
+            TranslationDictionaryPolicy.selectForPrompt(pairs.map(DictPair::original), pairs.take(200)).size,
+        )
+    }
 }

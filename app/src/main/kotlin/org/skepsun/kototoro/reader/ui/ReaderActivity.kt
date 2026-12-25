@@ -847,6 +847,9 @@ class ReaderActivity :
         viewModel.isInfoBarEnabled.observe(this, ::onReaderBarChanged)
         viewModel.isBookmarkAdded.observe(this, MenuInvalidator(this))
         viewModel.onAskNsfwIncognito.observeEvent(this) { askForIncognitoMode() }
+        viewModel.onGlossaryFilled.observeEvent(this) { count ->
+            composeReaderController.showMessage(getString(R.string.book_glossary_auto_added, count), TOAST_DURATION)
+        }
         viewModel.onShowToast.observeEvent(this) { msgId ->
             if (msgId == R.string.bookmark_added || msgId == R.string.bookmark_removed) {
                 window.decorView.performConfirmHapticFeedback()

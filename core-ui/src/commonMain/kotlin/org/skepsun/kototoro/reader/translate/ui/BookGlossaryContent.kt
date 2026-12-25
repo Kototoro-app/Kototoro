@@ -54,6 +54,7 @@ import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.text.uiString
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionDivider
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionGroup
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionSwitchRow
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.reader.ui.compose.design.currentReaderPanelColors
 
@@ -76,6 +77,8 @@ data class BookGlossaryState(
     val trackers: List<String> = emptyList(),
     /** Whether a model that can look for names is selected and downloaded. */
     val canSearchText: Boolean = false,
+    /** Whether character names of linked works are added without asking. */
+    val isAutomatic: Boolean = true,
     val task: GlossaryTask? = null,
     val notice: GlossaryNotice? = null,
     /** The term removed last, which can be brought back. */
@@ -88,6 +91,7 @@ interface BookGlossaryActions {
     fun save(previous: GlossaryTerm?, term: GlossaryTerm)
     fun remove(term: GlossaryTerm)
     fun undoRemove()
+    fun setAutomatic(value: Boolean)
     fun loadTrackerNames()
     fun searchText()
     fun toggle(suggestion: GlossarySuggestion)
@@ -143,6 +147,17 @@ fun BookGlossaryContent(
         ) {
             item(key = "actions") {
                 AddTermsGroup(state, actions, onAdd = { editor = TermEditor() })
+            }
+            item(key = "automatic") {
+                ReaderOptionGroup {
+                    ReaderOptionSwitchRow(
+                        label = uiString("book_glossary_auto"),
+                        subtitle = uiString("book_glossary_auto_summary"),
+                        checked = state.isAutomatic,
+                        onCheckedChange = actions::setAutomatic,
+                        modifier = Modifier.testTag("book-glossary-auto"),
+                    )
+                }
             }
             if (state.suggestions.isNotEmpty()) {
                 item(key = "suggestions") {

@@ -25,4 +25,7 @@
     <string name="book_glossary_add_from_bubble">将词语加入词库</string>
     <string name="book_glossary_added">已加入词库</string>
     <string name="book_glossary_tracking_hint">关联后可获取角色名，用作翻译词库</string>
+    <string name="book_glossary_auto">自动获取角色名</string>
+    <string name="book_glossary_auto_summary">翻译漫画时加入已关联作品的角色名</string>
+    <string name="book_glossary_auto_added">已将 %1$d 个角色名加入词库</string>
 </resources>

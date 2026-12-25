@@ -54,6 +54,7 @@ import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.prefs.observeAsStateFlow
 import org.skepsun.kototoro.core.util.ext.MutableEventFlow
+import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.core.util.ext.firstNotNull
 import org.skepsun.kototoro.core.util.ext.requireValue
@@ -79,6 +80,7 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.sizeOrZero
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
 import org.skepsun.kototoro.reader.domain.AdjacentChapterLoad
+import org.skepsun.kototoro.reader.translate.data.BookGlossaryAutoFill
 import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
 import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase
@@ -144,6 +146,7 @@ class ReaderViewModel @Inject constructor(
     readerSettingsProducerFactory: ReaderSettings.Producer.Factory,
     chapterTranslationStore: org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore,
     videoQualitySizeProber: org.skepsun.kototoro.video.player.VideoQualitySizeProber,
+    private val glossaryAutoFill: BookGlossaryAutoFill,
 ) : ChaptersPagesViewModel(
     settings = settings,
     interactor = interactor,
@@ -208,6 +211,9 @@ class ReaderViewModel @Inject constructor(
     val onPageSaved = MutableEventFlow<Collection<Uri>>()
     val onLoadingError = MutableEventFlow<Throwable>()
     val onShowToast = MutableEventFlow<Int>()
+
+    /** How many character names were added to the glossary. */
+    val onGlossaryFilled = MutableEventFlow<Int>()
     val onAskNsfwIncognito = MutableEventFlow<Unit>()
     val onRedirectToReader = MutableEventFlow<Content>()
     val uiState = MutableStateFlow<ReaderUiState?>(null)
@@ -357,6 +363,7 @@ class ReaderViewModel @Inject constructor(
         observeMergeRepeatedChapters()
         observeWebtoonBoundaryMode()
         loadImpl()
+        fillGlossary()
         launchJob(Dispatchers.Default) {
             val mangaId = manga.filterNotNull().first().id
             if (!isIncognitoMode.firstNotNull()) {
@@ -486,6 +493,25 @@ class ReaderViewModel @Inject constructor(
 
     /** The glossary of the work that is open. */
     internal fun glossaryBook(): GlossaryBook? = getContentOrNull()?.glossaryBook()
+
+    /** Reads the character names of a linked comic while it is translated, unless nothing of it is to be recorded. */
+    private fun fillGlossary() = launchJob(Dispatchers.Default) {
+        val isWanted = settings.observeAsFlow(
+            setOf(
+                AppSettings.KEY_READER_TRANSLATION_ENABLED,
+                AppSettings.KEY_BOOK_GLOSSARY_AUTO_FILL,
+                AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
+            ),
+        ) { readerTranslationTargetLanguage.takeIf { isReaderTranslationEnabled && isBookGlossaryAutoFillEnabled } }
+        val openBook = content.map { if (it.pages.isEmpty()) null else glossaryBook() }
+        combine(isWanted, openBook, isIncognitoMode) { targetLang, book, isIncognito ->
+            if (targetLang == null || book == null || isIncognito != false) null else book to targetLang
+        }.distinctUntilChanged().filterNotNull().collect { (book, targetLang) ->
+            runCatchingCancellable { glossaryAutoFill.fill(book.key, book.mangaId, targetLang) }
+                .onFailure { it.printStackTraceDebug() }
+                .onSuccess { if (it > 0) onGlossaryFilled.call(it) }
+        }
+    }
 
     private fun Content.glossaryBook() = GlossaryBook(key = "${source.name}:$id", mangaId = id)
 

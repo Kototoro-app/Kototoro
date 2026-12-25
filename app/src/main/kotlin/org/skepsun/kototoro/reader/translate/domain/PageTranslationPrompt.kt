@@ -57,7 +57,7 @@ internal object PageTranslationPrompt {
             append(languageName(targetLang))
             append(". Keep the numbering, write exactly one line per item, and output only the translations without ")
             append("explanations.\n")
-            val terms = texts.flatMap { TranslationDictionaryPolicy.selectRelevant(it, glossary) }.distinct()
+            val terms = TranslationDictionaryPolicy.selectForPrompt(texts, glossary)
             if (terms.isNotEmpty()) {
                 append("\nUse these fixed translations for names and terms:\n")
                 terms.forEach { append("${it.original} = ${it.translation}\n") }
