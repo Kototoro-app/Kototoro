@@ -2,9 +2,19 @@
 // both newer than the built-in baseline (2.2.10), so they are declared on the top-level
 // buildscript classpath per https://kotl.in/gradle/agp-built-in-kotlin.
 buildscript {
+	repositories {
+		google()
+		maven { url = 'https://maven-central.storage-download.googleapis.com/maven2' }
+		mavenCentral()
+		gradlePluginPortal()
+	}
 	dependencies {
 		classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.0")
 		classpath("com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.11")
+		// Opt-in dev-only Compose Hot Reload (0 KB in Android APK; requires JBR at dev runtime).
+		if (providers.gradleProperty('withComposeHotReload').map { it == 'true' }.getOrElse(false)) {
+			classpath("org.jetbrains.compose.hot-reload:hot-reload-gradle-plugin:1.4.0-alpha01")
+		}
 	}
 }
 
@@ -14,6 +24,7 @@ plugins {
 	alias(libs.plugins.hilt) apply false
 	alias(libs.plugins.ksp) apply false
 	alias(libs.plugins.kotlin.compose) apply false
+	id 'org.jetbrains.compose' version '1.13.0-beta02' apply false
 	alias(libs.plugins.room) apply false
 	alias(libs.plugins.kotlinx.serizliation) apply false
 //	alias(libs.plugins.decoroutinator) apply false

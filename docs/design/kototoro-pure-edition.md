@@ -28,6 +28,15 @@
 
 - **Compose BOM `2026.11.01`** (Material 3 `1.5.0` stable) on Android and **Compose Multiplatform `1.13`** in `:core-ui`.
 - **`com.materialkolor:material-kolor-core:6.1.0`** added directly to `:core-ui` `commonMain` (`implementation`) — explicitly avoiding `material-kolor-material3` so there is **no transitive Material 3 version conflict** with Compose BOM / CMP 1.13.
+- **Lightweight Pure UI Primitives (`:core-ui` `commonMain`)**:
+  - **`io.github.dokar3:sonner:0.6.0`** (`libs.compose.sonner`): stacked, swipe-to-dismiss floating toasts so Pure feedback ("Added to bookmarks", "Downloading N chapters", palette switch) never collides with the floating SplitButton Continue Reading bar + 4-tab dock.
+  - **`com.composables:composeunstyled-scrollbars:2.11.0`** & **`com.composables:composeunstyled-modal-bottom-sheet:2.11.0`**: single-primitive modules only (NOT the full Compose Unstyled bundle), supplying lightweight cross-platform fast scrollbars and minimal sheet primitives for the 4-control dark reader overlay.
+- **Dev-Only Compose Hot Reload (`org.jetbrains.compose.hot-reload:1.4.0-alpha01`, 0 KB in Android APK)**:
+  - Gated behind `-PwithComposeHotReload=true` (defaults to `false`) in root `build.gradle`, `core-ui/build.gradle`, and `desktop-app/build.gradle` so CI and standard Android builds never resolve or apply it.
+  - Local invocation on a JetBrains Runtime (JBR) JDK for rapid shared `core-ui` iteration:
+    ```bash
+    ./gradlew :desktop-app:hotRunJvm -PwithDesktopApp=true -PwithComposeHotReload=true --auto
+    ```
 - **Zero `:backdrop` / Liquid Glass**: `UiEditionPolicy.Pure` sets `disableLiquidGlassBackdrop = true` and `useFixedMd3Expressive = true`. All surfaces rely on native Material 3 tonal surface container elevation (`surfaceContainerLowest` through `surfaceContainerHighest`), expressive shapes, and `MotionScheme.expressive()`.
 
 ### 2.2 MaterialKolor HCT Monet Engine (`MaterialKolorScheme.kt`)

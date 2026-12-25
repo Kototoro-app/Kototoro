@@ -4,7 +4,11 @@ plugins {
     id 'com.android.kotlin.multiplatform.library'
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'org.jetbrains.kotlin.plugin.serialization'
-    id 'org.jetbrains.compose' version '1.13.0-beta02'
+    id 'org.jetbrains.compose'
+}
+
+if (providers.gradleProperty('withComposeHotReload').map { it == 'true' }.getOrElse(false)) {
+    apply plugin: 'org.jetbrains.compose.hot-reload'
 }
 
 // Android's own vector drawables, generated into shared ImageVectors so both hosts draw the same reader-panel and
@@ -82,11 +86,22 @@ kotlin {
         commonMain.dependencies {
             api compose.runtime
             api compose.foundation
+            api compose.ui
             api libs.jetbrains.compose.material3
             // The wizard header slides its title when a host turns the page, as Android's AnimatedContent does.
             api compose.animation
             implementation libs.reorderable
             implementation libs.material.kolor.core
+            // Keep core-ui pinned to the repo's CMP 1.13.0-beta02 / Android Compose BOM line;
+            // sonner 0.6.0 otherwise transitively bumps org.jetbrains.compose.* to 1.13.0.
+            api("io.github.dokar3:sonner:${libs.versions.composeSonner.get()}") {
+                exclude group: 'org.jetbrains.compose.ui'
+                exclude group: 'org.jetbrains.compose.foundation'
+                exclude group: 'org.jetbrains.compose.runtime'
+                exclude group: 'org.jetbrains.compose.animation'
+            }
+            api libs.compose.unstyled.scrollbars
+            api libs.compose.unstyled.modal.bottom.sheet
             api project(':backdrop')
             // Paged transition semantics (slot motion inputs) shared with the reader scenes.
             api project(':reader-core')
