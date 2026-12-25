@@ -30,4 +30,5 @@
     <string name="book_glossary_auto_added">Added %1$d character names to the glossary</string>
     <string name="book_glossary_presets">Built-in common terms</string>
     <string name="book_glossary_presets_summary">Unless your own terms differ</string>
+    <string name="backup_glossaries">Translation glossaries</string>
 </resources>

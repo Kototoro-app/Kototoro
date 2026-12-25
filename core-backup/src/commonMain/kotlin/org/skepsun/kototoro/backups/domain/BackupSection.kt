@@ -32,6 +32,8 @@ enum class BackupSection(
     WORK_STATS("work_stats"),
     /** Optional Kototoro section; older readers ignore it without affecting other sections. */
     TRACKING_BINDINGS("tracking_bindings"),
+    /** Translation glossaries of books; written only when there are some, ignored by older readers. */
+    GLOSSARIES("glossaries"),
     ;
 
     companion object {

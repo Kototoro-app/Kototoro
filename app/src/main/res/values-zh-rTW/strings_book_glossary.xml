@@ -30,4 +30,5 @@
     <string name="book_glossary_auto_added">已將 %1$d 個角色名加入詞庫</string>
     <string name="book_glossary_presets">內建通用譯名</string>
     <string name="book_glossary_presets_summary">日漫、韓漫常用詞，以作品詞庫為準</string>
+    <string name="backup_glossaries">翻譯詞庫</string>
 </resources>

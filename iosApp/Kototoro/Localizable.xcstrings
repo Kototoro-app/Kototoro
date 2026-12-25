@@ -28773,6 +28773,22 @@
         }
       }
     },
+    "翻译词库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation glossaries"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯詞庫"
+          }
+        }
+      }
+    },
     "翻译本章": {
       "localizations": {
         "en": {
