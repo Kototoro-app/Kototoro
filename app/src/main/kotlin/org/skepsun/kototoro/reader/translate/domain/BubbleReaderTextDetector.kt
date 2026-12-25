@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
+import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,7 +32,10 @@ class BubbleReaderTextDetector @Inject constructor(
     }
 
     override suspend fun detect(bitmap: Bitmap): List<TextRegion> {
+        // Automatic selection has no ID of its own in settings and only uses this detector with RT-DETR.
         val modelId = settings.readerTranslationPaddleDetModelId
+            .takeIf { OnnxOfficialModelCatalog.findById(it)?.category == OnnxModelCategory.BUBBLE_DETECTION }
+            ?: COMIC_TEXT_RT_DETR_MODEL_ID
         val attempt = onnxBubbleDetectorEngine.detectAttempt(bitmap, modelId)
         log {
             "metric.ocr.bubble.detector.status=${attempt.status.name.lowercase()} " +
@@ -58,7 +63,7 @@ class BubbleReaderTextDetector @Inject constructor(
             TextRegion(
                 rect = box.rect,
                 confidence = box.score,
-                detectorId = if (result.modelId == COMIC_TEXT_AND_BUBBLE_DETECTOR_ID) {
+                detectorId = if (result.modelId in RT_DETR_MODEL_IDS) {
                     "bubble_detector:${result.modelId}:${box.classId}"
                 } else {
                     "bubble_detector:${result.modelId}"
@@ -116,7 +121,7 @@ class BubbleReaderTextDetector @Inject constructor(
 
     private fun OnnxBubbleDetectorEngine.DetectedBox.isTextDetectionBox(modelId: String): Boolean {
         return when (modelId) {
-            COMIC_TEXT_AND_BUBBLE_DETECTOR_ID -> classId == 1 || classId == 2
+            in RT_DETR_MODEL_IDS -> classId != RtDetrTextBoxes.CLASS_BUBBLE
             else -> true
         }
     }
@@ -136,11 +141,12 @@ class BubbleReaderTextDetector @Inject constructor(
         }
     }
 
-    private companion object {
-        const val LOG_TAG = "ReaderTranslate"
-        const val COMIC_TEXT_AND_BUBBLE_DETECTOR_ID = "comic_text_and_bubble_detector_detr"
-        const val OCR_TEXT_NMS_IOU_THRESHOLD = 0.35f
-        const val OCR_TEXT_CONTAINMENT_THRESHOLD = 0.86f
-        const val OCR_TEXT_CENTER_OVERLAP_THRESHOLD = 0.55f
+    companion object {
+        const val COMIC_TEXT_RT_DETR_MODEL_ID = "comic_text_rtdetr_v4s_int8"
+        private val RT_DETR_MODEL_IDS = setOf(COMIC_TEXT_RT_DETR_MODEL_ID, "comic_text_and_bubble_detector_detr")
+        private const val LOG_TAG = "ReaderTranslate"
+        private const val OCR_TEXT_NMS_IOU_THRESHOLD = 0.35f
+        private const val OCR_TEXT_CONTAINMENT_THRESHOLD = 0.86f
+        private const val OCR_TEXT_CENTER_OVERLAP_THRESHOLD = 0.55f
     }
 }

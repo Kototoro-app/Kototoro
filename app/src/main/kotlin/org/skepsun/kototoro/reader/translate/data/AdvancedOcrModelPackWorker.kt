@@ -131,6 +131,7 @@ class AdvancedOcrModelPackWorker @AssistedInject constructor(
 
         val REQUIRED_MODEL_IDS = listOf(
             "manga_default_det_20241225_onnx",
+            "comic_text_rtdetr_v4s_int8",
             "charspot_base_q8_fast",
             "ppocrv6_medium_rec_onnx",
             "latin_ppocrv5_mobile_rec_onnx",

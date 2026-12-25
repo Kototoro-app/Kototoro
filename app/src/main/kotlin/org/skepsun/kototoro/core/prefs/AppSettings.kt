@@ -2172,12 +2172,25 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             ReaderOcrMode.ADVANCED -> readerTranslationAdvancedRecModelId
         }
 
-    val readerTranslationAdvancedDetModelId: String
-        get() = prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID)
+    /** The detector chosen in settings, or `AUTO`. */
+    val readerTranslationDetModelSelection: String
+        get() = prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, "AUTO")
             ?.takeIf {
                 it == "comic_text_detector_onnx" ||
+                    it == "comic_text_rtdetr_v4s_int8" ||
                     it == "manga_default_det_20241225_onnx"
             }
+            ?: "AUTO"
+
+    val isReaderTranslationDetModelAutomatic: Boolean
+        get() = readerTranslationOcrMode == ReaderOcrMode.ADVANCED && readerTranslationDetModelSelection == "AUTO"
+
+    /**
+     * Automatic selection reads as the general detector here, so that translations cached before it existed stay
+     * valid. The page pipeline replaces it for Japanese.
+     */
+    val readerTranslationAdvancedDetModelId: String
+        get() = readerTranslationDetModelSelection.takeUnless { it == "AUTO" }
             ?: DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID
 
     val readerTranslationPaddleDetModelId: String
@@ -2259,10 +2272,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         return "reader_translation_bubble_detector_nms_${modelId.replace(Regex("[^a-zA-Z0-9]"), "_")}"
     }
 
-    fun getBubbleDetectorNms(modelId: String, defaultIsDetr: Boolean): Float {
-        val key = getReaderTranslationBubbleDetectorNmsKey(modelId)
-        val defaultVal = if (defaultIsDetr) 85 else 45
-        return prefs.getSafeInt(key, defaultVal) / 100f
+    fun getBubbleDetectorNms(modelId: String): Float {
+        return prefs.getSafeInt(getReaderTranslationBubbleDetectorNmsKey(modelId), 45) / 100f
     }
 
     fun setBubbleDetectorNms(modelId: String, value: Float) {

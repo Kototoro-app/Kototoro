@@ -140,6 +140,21 @@ object OnnxOfficialModelCatalog {
             description = "RT-DETR-v2 model fine-tuned on 11k manga/comics. Differentiates between text bubbles and free text.",
         ),
         OnnxOfficialModel(
+            id = "comic_text_rtdetr_v4s_int8",
+            title = "Comic Text Detector RT-DETR v4-S (INT8)",
+            version = "16e8a622f91f",
+            category = OnnxModelCategory.BUBBLE_DETECTION,
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "detector-v4-s_int8.onnx",
+                    downloadUrl = "https://huggingface.co/ogkalu/comic-text-and-bubble-detector/resolve/16e8a622f91fabc6b5b65c96d32d1183f8843546/detector-v4-s_int8.onnx",
+                    sha256 = "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79",
+                ),
+            ),
+            description = "Small detector (11 MB) that finds whole text blocks on comic pages. Used for Japanese; " +
+                "pages in other languages are detected with Manga Text Detector 2024-12-25.",
+        ),
+        OnnxOfficialModel(
             id = "comic_text_detector_onnx",
             title = "Comic Text Detector ONNX",
             version = "hf-main",

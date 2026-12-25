@@ -2120,7 +2120,7 @@
     <string name="reader_translation_ocr_advanced_settings">高级 OCR 设置</string>
     <string name="reader_translation_ocr_advanced_settings_summary">选择文字检测和识别模型</string>
     <string name="reader_translation_ocr_pack_title">下载高级 OCR 模型？</string>
-    <string name="reader_translation_ocr_pack_message">高级 OCR 需要五个离线模型，用于文字检测和按语言自动识别。只有全部模型下载并校验成功后才会切换到高级模式。</string>
+    <string name="reader_translation_ocr_pack_message">高级 OCR 需要多个离线模型，用于文字检测和按语言自动识别。只有全部模型下载并校验成功后才会切换到高级模式。</string>
     <string name="reader_translation_ocr_pack_download">下载模型</string>
     <string name="reader_translation_ocr_pack_started">高级 OCR 模型正在后台下载</string>
     <string name="reader_translation_ocr_pack_ready">高级 OCR 已就绪</string>

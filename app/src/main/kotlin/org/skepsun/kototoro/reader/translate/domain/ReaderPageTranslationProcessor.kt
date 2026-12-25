@@ -211,6 +211,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
     private val charSpotDownloadRequested = AtomicBoolean()
+    private val rtDetrDownloadRequested = AtomicBoolean()
     @Volatile
     private var renderCacheEpoch: Int = 0
     @Volatile
@@ -518,7 +519,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val processStartLog =
             "process start page=${page.id} sourceLang=$sourceLang targetLang=$targetLang " +
                 "ocr=${settings.readerTranslationOcrEngine.name} " +
-                "det=${settings.readerTranslationPaddleDetModelId} " +
+                "det=${settings.readerTranslationPaddleDetModelId} auto=${settings.isReaderTranslationDetModelAutomatic} " +
                 "rec=${settings.readerTranslationPaddleOfficialModelId} " +
                 "autoRecLang=${normalizedAutoRecognizerLanguage ?: "none"}"
         log { processStartLog }
@@ -1073,7 +1074,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             if (result.isNotEmpty()) {
                 val qualityIssue = findOcrQualityIssue(result)
                 // The minimum counts lines; a complete page can be a single grouped block.
-                val requiredBlocks = if (route.recognizer.readsWholeBlocks) 1 else minAcceptableBlocks
+                val requiredBlocks = if (route.returnsWholeBlocks) 1 else minAcceptableBlocks
                 val qualityStats = buildOcrQualityStats(result)
                 log { "metric.ocr.attempt.${route.metricKey}.chars=${qualityStats.nonWhitespaceChars}" }
                 log { "metric.ocr.attempt.${route.metricKey}.avg_confidence=${qualityStats.averageConfidence}" }
@@ -1123,7 +1124,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     ): Boolean {
         // Block and line counts are not comparable, so mixed results are compared by text only.
         val sameUnit = currentRoute == null ||
-            candidateRoute.recognizer.readsWholeBlocks == currentRoute.recognizer.readsWholeBlocks
+            candidateRoute.returnsWholeBlocks == currentRoute.returnsWholeBlocks
         if (sameUnit && candidate.size != current.size) return candidate.size > current.size
         return countNonWhitespaceChars(candidate) > countNonWhitespaceChars(current)
     }
@@ -1167,7 +1168,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun resolvePageOcrRouteOrder(): List<PageOcrRoute> {
-        val detModelId = settings.readerTranslationPaddleDetModelId
         val configuredRecModelId = settings.readerTranslationPaddleOfficialModelId
         val recModelId = if (configuredRecModelId == "AUTO") {
             resolveAutomaticRecognizerModelId().also { modelId ->
@@ -1178,13 +1178,27 @@ class ReaderPageTranslationProcessor @Inject constructor(
         } else {
             configuredRecModelId
         }
-        val detBackend = resolveDetectorBackend(detModelId)
         val recBackend = when (recModelId) {
             "MLKIT" -> OcrRecognizerBackend.MLKIT
             MANGA_OCR_RECOGNIZER_MODEL_ID -> OcrRecognizerBackend.MANGA_OCR
             BaberuOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.BABERU
             CharSpotOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.CHARSPOT
             else -> OcrRecognizerBackend.PADDLE
+        }
+        val detModelId = resolveDetectorModelId(recModelId)
+        if (settings.isReaderTranslationDetModelAutomatic &&
+            recBackend == OcrRecognizerBackend.CHARSPOT &&
+            detModelId != BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID &&
+            rtDetrDownloadRequested.compareAndSet(false, true)
+        ) {
+            OnnxModelDownloadWorker.enqueue(context, BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID)
+        }
+        val selectedDetector = resolveDetectorBackend(detModelId)
+        // Line recognizers cannot read the whole blocks that the bubble detector returns.
+        val detBackend = if (selectedDetector == OcrDetectorBackend.BUBBLE && recBackend.readsOnlyLines) {
+            OcrDetectorBackend.DBNET
+        } else {
+            selectedDetector
         }
         if (configuredRecModelId == "AUTO") {
             log {
@@ -1214,6 +1228,17 @@ class ReaderPageTranslationProcessor @Inject constructor(
             language = automaticRecognizerLanguage.get(),
             isModelInstalled = onnxModelManager::isModelDownloaded,
         )
+    }
+
+    private fun resolveDetectorModelId(recognizerModelId: String): String {
+        if (!settings.isReaderTranslationDetModelAutomatic) return settings.readerTranslationPaddleDetModelId
+        return resolveAutomaticReaderDetectorModelId(recognizerModelId, onnxModelManager::isModelDownloaded)
+    }
+
+    /** Keeps text cached from RT-DETR and DBNet apart. */
+    private fun detectorCacheId(): String {
+        val recognizer = settings.readerTranslationPaddleOfficialModelId
+        return resolveDetectorModelId(if (recognizer == "AUTO") resolveAutomaticRecognizerModelId() else recognizer)
     }
 
     /** Keeps results cached while AUTO meant MangaOCR apart from the ones CharSpot produces. */
@@ -4082,7 +4107,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             OCR_STRATEGY_PAGE_DET_REC,
             recognizerCacheId(),
             automaticRecognizerLanguage.get().orEmpty(),
-            settings.readerTranslationPaddleDetModelId,
+            detectorCacheId(),
             settings.readerTranslationPaddleRecModelUrl,
             settings.readerTranslationPaddleRecModelVersion,
             settings.readerTranslationPaddleRecModelSha256,
@@ -4259,6 +4284,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
             /** Reads whole text blocks, so detected lines are grouped before recognition. */
             val readsWholeBlocks: Boolean
                 get() = this == CHARSPOT
+
+            val readsOnlyLines: Boolean
+                get() = this == MLKIT || this == PADDLE
         }
 
         private data class OcrQualityStats(
@@ -4280,6 +4308,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
         ) {
             val metricKey: String
                 get() = "${detector.name.lowercase()}_${recognizer.name.lowercase()}"
+
+            val returnsWholeBlocks: Boolean
+                get() = recognizer.readsWholeBlocks || detector == OcrDetectorBackend.BUBBLE
         }
 
         private data class OcrRecognitionOutcome(

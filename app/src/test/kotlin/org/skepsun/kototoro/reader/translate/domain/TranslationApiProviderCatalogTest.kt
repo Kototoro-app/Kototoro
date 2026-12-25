@@ -158,8 +158,9 @@ class TranslationApiProviderCatalogTest {
 	fun `advanced OCR pack contains every automatic recognizer model`() {
 		val requiredIds = AdvancedOcrModelPackWorker.REQUIRED_MODEL_IDS
 
-		assertEquals(6, requiredIds.size)
+		assertEquals(7, requiredIds.size)
 		assertTrue("manga_default_det_20241225_onnx" in requiredIds)
+		assertTrue(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID in requiredIds)
 		listOf("ko", "th", "en", "ja").forEach { language ->
 			assertTrue(resolveAutomaticReaderRecognizerModelId(language) in requiredIds)
 		}
@@ -182,6 +183,15 @@ class TranslationApiProviderCatalogTest {
 			model.files.first().sha256,
 		)
 		assertTrue(model.files.all { it.downloadUrl.startsWith("https://huggingface.co/Skepsun/") })
+	}
+
+	@Test
+	fun `catalog exposes the pinned RT-DETR text detector`() {
+		val model = requireNotNull(OnnxOfficialModelCatalog.findById(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID))
+
+		assertEquals("BUBBLE_DETECTION", model.category.name)
+		assertTrue(model.files.single().downloadUrl.contains("/16e8a622f91fabc6b5b65c96d32d1183f8843546/"))
+		assertEquals(64, model.files.single().sha256?.length)
 	}
 
 	@Test

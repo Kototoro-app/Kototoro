@@ -96,6 +96,23 @@ internal fun resolveAutomaticReaderRecognizerModelId(
     }
 }
 
+/**
+ * CharSpot reads whole blocks, which the RT-DETR detector returns directly. The other recognizers keep DBNet, and so
+ * does CharSpot while RT-DETR is still missing, so that a page does not have to wait for the download.
+ */
+internal fun resolveAutomaticReaderDetectorModelId(
+    recognizerModelId: String,
+    isModelInstalled: (String) -> Boolean = { true },
+): String {
+    val waitsForRtDetr = !isModelInstalled(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID) &&
+        isModelInstalled(DefaultDbNetTextDetector.MODEL_ID)
+    return if (recognizerModelId == CharSpotOcrReaderTextRecognizer.MODEL_ID && !waitsForRtDetr) {
+        BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID
+    } else {
+        DefaultDbNetTextDetector.MODEL_ID
+    }
+}
+
 internal fun resolveReaderBranchLanguage(branch: String?): String? {
     val normalizedBranch = branch?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
     val matches = branchLanguageMarkers.mapNotNull { (language, markers) ->
