@@ -71,6 +71,8 @@ enum class GlossaryNotice { NOTHING_NEW, FAILED, NO_TEXT }
 data class BookGlossaryState(
     val terms: List<GlossaryTerm> = emptyList(),
     val suggestions: List<GlossarySuggestion> = emptyList(),
+    /** Whether translations are being proposed for the [suggestions] that have none. */
+    val isProposing: Boolean = false,
     /** Originals of the chosen [suggestions]. */
     val selected: Set<String> = emptySet(),
     /** Titles of the linked tracking sites that list characters; empty when the work is not linked. */
@@ -381,7 +383,13 @@ private fun SuggestionsGroup(
                             },
                         ),
                 ) {
-                    if (needsTranslation) {
+                    if (needsTranslation && state.isProposing) {
+                        CircularProgressIndicator(
+                            color = colors.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else if (needsTranslation) {
                         Icon(
                             ReaderPanelIcons.ArrowForward,
                             contentDescription = null,

@@ -103,14 +103,37 @@ class BookGlossaryViewModel @Inject constructor(
                 )
             }
             showWaitingNames(book.key, pairs)
+            propose(book)
         }
     }
 
-    /** Offers the names found while reading, unless other names are being looked at. */
+    private suspend fun propose(book: GlossaryBook) {
+        if (!nameFinder.canPropose(book.key, targetLang)) return
+        _state.update { it.copy(isProposing = true) }
+        try {
+            nameFinder.propose(book.key, targetLang)
+        } finally {
+            if (this.book == book) _state.update { it.copy(isProposing = false) }
+        }
+    }
+
+    /**
+     * Offers the names found while reading. If other names are being looked at, only translations that were proposed
+     * since are filled in.
+     */
     private fun showWaitingNames(bookKey: String, pairs: List<DictPair>) {
         val suggestions = GlossarySuggestions.of(nameFinder.waitingNames(bookKey), targetLang, pairs)
         _state.update {
-            if (it.task == null && it.suggestions.isEmpty()) it.copy(suggestions = suggestions) else it
+            when {
+                it.task != null -> it
+                it.suggestions.isEmpty() -> it.copy(suggestions = suggestions)
+                else -> it.copy(
+                    suggestions = it.suggestions.map { shown ->
+                        suggestions.takeIf { shown.translation.isEmpty() }
+                            ?.firstOrNull { new -> new.original == shown.original } ?: shown
+                    },
+                )
+            }
         }
     }
 
