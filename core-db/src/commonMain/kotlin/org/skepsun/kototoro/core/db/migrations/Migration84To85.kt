@@ -23,4 +23,4 @@ open class Migration84To85 : Migration(84, 85) {
 /** Migrations that run on every platform's driver; desktop and iOS builders register exactly these. */
 fun sharedDatabaseMigrations(): Array<Migration> =
     arrayOf(Migration84To85(), Migration85To86(), Migration86To87(), Migration87To88(), Migration88To89(), Migration89To90(),
-        Migration90To91(), Migration91To92(), Migration92To93(), Migration93To94(), Migration94To95())
+        Migration90To91(), Migration91To92(), Migration92To93(), Migration93To94(), Migration94To95(), Migration95To96())

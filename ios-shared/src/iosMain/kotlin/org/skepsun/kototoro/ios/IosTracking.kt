@@ -40,6 +40,7 @@ import org.skepsun.kototoro.tracking.discovery.TrackingCommunityPost
 import org.skepsun.kototoro.tracking.discovery.TrackingEpisode
 import org.skepsun.kototoro.tracking.discovery.TrackingMetadata
 import org.skepsun.kototoro.tracking.discovery.TrackingPage
+import org.skepsun.kototoro.tracking.discovery.TrackingSectionIds
 import org.skepsun.kototoro.tracking.discovery.TrackingEntityExternalWork
 import org.skepsun.kototoro.tracking.discovery.TrackingEntityKind
 import org.skepsun.kototoro.tracking.discovery.TrackingEntityProfile
@@ -67,7 +68,7 @@ class IosFavouriteMatch internal constructor(candidate: FavouriteCandidate, val 
     val source = candidate.work.source
     val remoteTitle = iosDisplayTrackerTitle(candidate.item.title,
         org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(candidate.item.titleVariantsJson))
-    val remoteId = candidate.item.remoteId.toString()
+    val remoteId = candidate.item.remoteHid ?: candidate.item.remoteId.toString()
 }
 
 class IosFavouriteSitePage internal constructor(val service: Int, val searched: Int, val failed: Int, val remaining: Int) {
@@ -89,11 +90,15 @@ class IosTrackingSite internal constructor(private val value: PublicTrackingSite
     val pageSize: Int get() = value.pageSize
     val supportsAccount: Boolean get() = value.supportsAccount
     val supportsCharts: Boolean get() = value.supportsCharts
-    /** False on TMDB, whose account keeps only a watchlist and ratings: hide progress editing and sync there. */
-    val supportsProgress: Boolean get() = value.supportsProgress
-    val supportsNotes: Boolean get() = value.supportsAccount && id !in listOf(6, 7, 9)
+    /** Automatic integer-progress sync is deliberately unavailable on ComicK; its manual editor is lossless. */
+    val supportsProgress: Boolean get() = value.supportsProgress && value != PublicTrackingSite.COMICK
+    val supportsManualProgress: Boolean get() = supportsProgress || value == PublicTrackingSite.COMICK
+    val supportsNotes: Boolean get() = value.supportsAccount && id !in listOf(6, 7, 9, PublicTrackingSite.COMICK.id)
     val catalogTypes: List<String> = value.catalogTypes.map { it.name }
     fun supports(mediaKind: String): Boolean = value.supports(mediaKind)
+    /** Searchable media kinds may exceed the site's public discovery feeds (ComicK anime, for example). */
+    fun supportsDiscovery(mediaKind: String): Boolean =
+        value.supportsCharts(mediaKind) && TrackingDiscoveryCatalog.sections(value.id, mediaKind).isNotEmpty()
 }
 
 data class IosTrackingSection(val id: String, val title: String)
@@ -250,6 +255,7 @@ class IosTrackingItem internal constructor(
     val key: String get() = "${value.service}:${value.remoteId}"
     val service: Int get() = value.service
     val remoteId: String get() = value.remoteId.toString()
+    val remoteHid: String? get() = value.rawHid
     val siteTitle: String get() = trackingSiteTitle(service)
     val title: String get() = iosDisplayTrackerTitle(value.title, value.titleVariants)
     val canonicalTitle: String get() = value.title
@@ -302,6 +308,7 @@ private data class CachedTrackingItem(
     val logoUrl: String? = null,
     val detailed: Boolean = false,
     val titleVariants: Map<String, String> = emptyMap(),
+    val rawHid: String? = null,
 )
 
 @Serializable
@@ -338,6 +345,7 @@ private fun IosTrackingItem.toCached() = CachedTrackingItem(
     logoUrl = value.logoUrl,
     detailed = detailed,
     titleVariants = value.titleVariants,
+    rawHid = value.rawHid,
 )
 
 private fun CachedTrackingItem.toIosItem() = IosTrackingItem(
@@ -361,6 +369,7 @@ private fun CachedTrackingItem.toIosItem() = IosTrackingItem(
         seriesId = seriesId,
         logoUrl = logoUrl,
         titleVariants = titleVariants,
+        rawHid = rawHid,
     ),
     detailed = detailed,
 )
@@ -602,16 +611,18 @@ class IosTracking internal constructor(
     val sites: List<IosTrackingSite> = listOf(PublicTrackingSite.BANGUMI, PublicTrackingSite.ANILIST,
         PublicTrackingSite.MAL, PublicTrackingSite.KITSU, PublicTrackingSite.SHIKIMORI,
         PublicTrackingSite.MANGAUPDATES, PublicTrackingSite.SIMKL, PublicTrackingSite.TMDB,
-        PublicTrackingSite.DOUBAN, PublicTrackingSite.MANGABAKA).map(::IosTrackingSite)
+        PublicTrackingSite.DOUBAN, PublicTrackingSite.MANGABAKA, PublicTrackingSite.COMICK).map(::IosTrackingSite)
     val accounts by lazy { IosTrackingAccounts(library, client) }
 
     fun recommendationSections(service: Int, mediaKind: String): List<IosTrackingSection> {
-        if (!site(service).supports(mediaKind) || !site(service).supportsCharts) return emptyList()
+        val provider = site(service)
+        if (!provider.supportsCharts(mediaKind)) return emptyList()
+        val supported = TrackingSectionIds.supported(provider, mediaKind)
         return buildList {
-            add(IosTrackingSection("popular", localized("热门作品")))
-            if (service != 7) add(IosTrackingSection("rating", localized("高分作品")))
-            if (site(service).supportsCalendar(mediaKind)) add(IosTrackingSection("calendar", localized("每日放送")))
-            if (service == 7 && mediaKind == "VIDEO") add(IosTrackingSection("calendar_tv", localized("每日播出 · 剧集")))
+            if (TrackingSectionIds.POPULAR in supported) add(IosTrackingSection("popular", localized("热门作品")))
+            if (TrackingSectionIds.RATING in supported) add(IosTrackingSection("rating", localized("高分作品")))
+            if (TrackingSectionIds.CALENDAR in supported) add(IosTrackingSection("calendar", localized("每日放送")))
+            if (TrackingSectionIds.CALENDAR_TV in supported) add(IosTrackingSection("calendar_tv", localized("每日播出 · 剧集")))
         }
     }
 
@@ -890,6 +901,7 @@ internal fun TrackingMetadata.toEntity(): TrackingSiteItemEntity {
         siteUrl = url,
         cachedAt = now,
         updatedAt = now,
+        remoteHid = rawHid,
     )
 }
 
@@ -905,4 +917,4 @@ private fun TrackingSiteItemEntity.toMetadata(kind: String) = TrackingMetadata(s
         9 -> if (remoteId and 1L == 1L) "tv" else "movie"
         10 -> if (kind != "VIDEO" || siteUrl?.contains("book.douban.com") == true) "book" else "movie"
         else -> null
-    }, titleVariants = org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(titleVariantsJson))
+    }, titleVariants = org.skepsun.kototoro.tracking.domain.decodeTrackerTitles(titleVariantsJson), rawHid = remoteHid)

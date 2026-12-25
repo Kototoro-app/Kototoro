@@ -88,6 +88,14 @@
 				<string>anikku</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>org.skepsun.kototoro.comick</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>org.skepsun.kototoro</string>
+			</array>
+		</dict>
 	</array>
 	<key>GIDClientID</key>
 	<string>$(KOTOTORO_GOOGLE_CLIENT_ID)</string>

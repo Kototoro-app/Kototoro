@@ -102,8 +102,10 @@ object TrackingDiscoveryCatalog {
     const val BANGUMI = 5
     const val MANGAUPDATES = 6
     const val SIMKL = 7
+    const val MANGABAKA = 8
     const val TMDB = 9
     const val DOUBAN = 10
+    const val COMICK = 11
 
     const val CALENDAR = "calendar"
     const val CALENDAR_TV = "calendar_tv"
@@ -321,6 +323,19 @@ object TrackingDiscoveryCatalog {
         section(SIMKL, CALENDAR_MOVIES, video, "上映日历 · 电影", day, Time.DAILY, paged = false,
             note = "按 SIMKL 记录的上映日期，各地区可能不同", simklType = "movies")
         section(SIMKL, CATALOG_MOVIES, video, "目录 · 电影", timeliness = Time.CATALOG, simklType = "movies")
+
+        // MangaBaka: anonymous v2 series ranking for comics and novels is native and independently paginated.
+        section(MANGABAKA, TRENDING, books, "近期趋势", timeliness = Time.RECENT,
+            note = "MangaBaka 近 7 日趋势")
+        section(MANGABAKA, POPULAR, books, "人气榜", timeliness = Time.ALL_TIME, note = ALL_TIME_NOTE)
+        section(MANGABAKA, RATING, books, "高分榜", timeliness = Time.ALL_TIME,
+            note = "全时期按加权评分排序")
+
+        // ComicK: the public top endpoint supplies one manga ranking and a seven-day trend list.
+        // Anime search does not imply public anime charts, and the lists have no pagination.
+        section(COMICK, WEEKLY, manga, "周榜", timeliness = Time.RECENT, paged = false,
+            note = "ComicK 近 7 日趋势")
+        section(COMICK, POPULAR, manga, "人气榜", timeliness = Time.SITE_TRENDING, paged = false)
 
         // TMDB: live-action movies/shows and anime are separated into two modes; movies and TV share one video space.
         section(TMDB, TRENDING, video, "今日趋势", timeliness = Time.RECENT, note = "TMDB 今日趋势（影视剧集）",

@@ -211,6 +211,10 @@ class ScrobblingSelectorViewModel @Inject constructor(
             val prevInfo = currentScrobbler.getScrobblingInfoOrNull(manga.id)
             val initializeFromLocal = currentScrobbler.linkContent(manga.id, selectedContent)
             var linkedInfo = currentScrobbler.getScrobblingInfoOrNull(manga.id)
+            if (linkedInfo == null && !currentScrobbler.isWriteEnabled) {
+                // This screen links account entries only, and a read-only grant cannot add a missing one.
+                error(context.getString(org.skepsun.kototoro.R.string.comick_read_only_hint))
+            }
             if (linkedInfo == null) {
                 currentScrobbler.syncLibrary()
                 linkedInfo = currentScrobbler.getScrobblingInfoOrNull(manga.id)

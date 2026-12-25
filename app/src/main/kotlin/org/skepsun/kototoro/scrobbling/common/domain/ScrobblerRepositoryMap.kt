@@ -24,6 +24,7 @@ class ScrobblerRepositoryMap @Inject constructor(
     private val simklRepository: Provider<SimklRepository>,
     private val mangaBakaRepository: Provider<MangaBakaRepository>,
     private val tmdbRepository: Provider<TmdbRepository>,
+    private val comickRepository: Provider<org.skepsun.kototoro.scrobbling.comick.data.ComickRepository>,
 ) {
 
     operator fun get(scrobblerService: ScrobblerService): ScrobblerRepository = when (scrobblerService) {
@@ -36,5 +37,6 @@ class ScrobblerRepositoryMap @Inject constructor(
         ScrobblerService.SIMKL -> simklRepository
         ScrobblerService.MANGABAKA -> mangaBakaRepository
         ScrobblerService.TMDB -> tmdbRepository
+        ScrobblerService.COMICK -> comickRepository
     }.get()
 }
