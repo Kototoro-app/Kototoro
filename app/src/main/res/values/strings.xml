@@ -5169,4 +5169,12 @@
     <string name="video_subtitle_save_adjusted">Save adjusted</string>
     <string name="video_subtitle_online_failure_encoding_required">Subtitle encoding could not be determined</string>
     <string name="video_subtitle_timing_failed">Could not adjust subtitle timing</string>
+    <string name="comick" translatable="false">ComicK</string>
+    <string name="comick_manga_weekly">Popular manga this week</string>
+    <string name="comick_volume_value">Volume: %1$s</string>
+    <string name="comick_browser_login">Sign in with ComicK</string>
+    <string name="comick_auth_failed">ComicK sign-in failed or was cancelled. Please try again.</string>
+    <string name="comick_progress_value">Progress: %1$s</string>
+    <string name="comick_unknown_progress">Progress unknown</string>
+    <string name="comick_read_only_hint">Progress editing requires a linked account entry with library write permission.</string>
 </resources>

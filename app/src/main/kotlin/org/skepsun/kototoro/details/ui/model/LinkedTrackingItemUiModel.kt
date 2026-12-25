@@ -16,4 +16,7 @@ data class LinkedTrackingItemUiModel(
     val isPreferred: Boolean,
     val communityScore: Float? = null,
     val progress: Int = 0,
+    val rawProgress: String? = null,
+    val rawVolume: String? = null,
+    val canEdit: Boolean = true,
 )

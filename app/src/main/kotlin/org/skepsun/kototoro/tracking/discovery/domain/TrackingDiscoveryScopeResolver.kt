@@ -71,6 +71,7 @@ object TrackingDiscoveryScopeResolver {
             ScrobblerService.SIMKL -> tab == BrowseGroupTab.Video
             ScrobblerService.MANGAUPDATES,
             ScrobblerService.MANGABAKA -> tab == BrowseGroupTab.Content || tab == BrowseGroupTab.Novel
+            ScrobblerService.COMICK -> tab == BrowseGroupTab.Content || tab == BrowseGroupTab.Video
             else -> true
         }
     }
