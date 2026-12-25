@@ -139,9 +139,9 @@ struct BookGlossarySheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if !AITranslationSettings.isActive {
+                if !ModelTranslation.isActive {
                     Section {
-                        Label("系统翻译不能指定译名。在「设置 → 翻译 → AI 接口」配置并开启后，词库才会生效。",
+                        Label("系统翻译不能指定译名。在「设置 → 翻译」开启 AI 接口或离线模型后，词库才会生效。",
                               systemImage: "info.circle")
                             .font(.footnote).foregroundStyle(.secondary)
                     }

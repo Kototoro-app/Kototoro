@@ -1,6 +1,342 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "系统翻译不能指定译名。在「设置 → 翻译」开启 AI 接口或离线模型后，词库才会生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system translator cannot use fixed terms. The glossary takes effect once the AI interface or the offline model is turned on in Settings → Translation."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統翻譯不能指定譯名。在「設定 → 翻譯」開啟 AI 介面或離線模型後，詞庫才會生效。"
+          }
+        }
+      }
+    },
+    "固定人名和专有名词的译法，用于 AI 接口和离线模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixed translations for names and terms, used by the AI interface and the offline model."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "固定人名和專有名詞的譯法，用於 AI 介面和離線模型。"
+          }
+        }
+      }
+    },
+    "在「设置 → 翻译」配置 AI 接口或下载离线模型后，可以改用它们翻译。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up the AI interface or download the offline model in Settings → Translation to translate with them instead."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「設定 → 翻譯」設定 AI 介面或下載離線模型後，可以改用它們翻譯。"
+          }
+        }
+      }
+    },
+    "翻译引擎": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation engine"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯引擎"
+          }
+        }
+      }
+    },
+    "系统翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System translation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統翻譯"
+          }
+        }
+      }
+    },
+    "离线模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線模型"
+          }
+        }
+      }
+    },
+    "离线翻译模型尚未下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The offline translation model has not been downloaded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線翻譯模型尚未下載"
+          }
+        }
+      }
+    },
+    "离线模型运行失败：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The offline model failed: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線模型執行失敗：%@"
+          }
+        }
+      }
+    },
+    "存储空间不足，至少需要 %@ 可用空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough storage. At least %@ of free space is needed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存空間不足，至少需要 %@ 可用空間。"
+          }
+        }
+      }
+    },
+    "使用离线模型翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate with the offline model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用離線模型翻譯"
+          }
+        }
+      }
+    },
+    "漫画和小说的文字只在本机翻译，不会发送到网络。开启后不再使用系统翻译或 AI 接口；作品词库同样生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manga and novel text is translated on this device only and is never sent over the network. When on, the system translator and the AI interface are not used. Glossaries work here too."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫畫和小說的文字只在本機翻譯，不會傳送到網路。開啟後不再使用系統翻譯或 AI 介面；作品詞庫同樣生效。"
+          }
+        }
+      }
+    },
+    "模型说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About this model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型說明"
+          }
+        }
+      }
+    },
+    "模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
+          }
+        }
+      }
+    },
+    "只在 Wi-Fi 下下载，离开应用后会继续。翻译时会占用较多内存并增加耗电，应用退到后台时暂停。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads on Wi-Fi only and continues after you leave the app. Translating uses a lot of memory and more battery, and pauses while the app is in the background."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在 Wi-Fi 下下載，離開應用程式後會繼續。翻譯時會佔用較多記憶體並增加耗電，應用程式退到背景時暫停。"
+          }
+        }
+      }
+    },
+    "删除离线模型？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the offline model?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除離線模型？"
+          }
+        }
+      }
+    },
+    "之后需要重新下载才能离线翻译。已翻译的小说章节会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has to be downloaded again to translate with it. Novel chapters that are already translated are kept."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之後需要重新下載才能離線翻譯。已翻譯的小說章節會保留。"
+          }
+        }
+      }
+    },
+    "从 %@ 下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download from %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 %@ 下載"
+          }
+        }
+      }
+    },
+    "此设备内存不足，无法运行离线模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device does not have enough memory for the offline model."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此裝置記憶體不足，無法執行離線模型。"
+          }
+        }
+      }
+    },
+    "正在校验…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在驗證…"
+          }
+        }
+      }
+    },
+    "删除模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除模型"
+          }
+        }
+      }
+    },
+    "下载语言模型后在本机翻译，能联系上下文并使用作品词库。需要约 2.5 GB 存储空间和至少 6 GB 内存的设备。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download a language model to translate on this device, with context and glossaries. Needs about 2.5 GB of storage and a device with at least 6 GB of memory."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載語言模型後在本機翻譯，能聯繫上下文並使用作品詞庫。需要約 2.5 GB 儲存空間和至少 6 GB 記憶體的裝置。"
+          }
+        }
+      }
+    },
     "已关联 %@。当前账号仅允许读取，未写入网站。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. This account is read-only; nothing was written to the site."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@。目前帳號僅允許讀取，未寫入網站。"}}}},
     "卷数" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Volume"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "卷數"}}}},
     "已关联 %@，可手动编辑进度" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. Progress can be edited manually."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@，可手動編輯進度"}}}},
@@ -28800,22 +29136,6 @@
         }
       }
     },
-    "固定人名和专有名词的译法，用于 AI 接口翻译。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fixed translations for names and terms, used when translating with the AI interface."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "固定人名和專有名詞的譯法，用於 AI 介面翻譯。"
-          }
-        }
-      }
-    },
     "人名和专有名词使用固定的译法。每次只把当前文字里出现的词条发送给 AI 接口。": {
       "localizations": {
         "en": {
@@ -29052,22 +29372,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "還沒有詞條"
-          }
-        }
-      }
-    },
-    "系统翻译不能指定译名。在「设置 → 翻译 → AI 接口」配置并开启后，词库才会生效。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The system translator cannot use fixed terms. The glossary takes effect once the AI interface is set up and turned on in Settings → Translation → AI interface."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系統翻譯不能指定譯名。在「設定 → 翻譯 → AI 介面」配置並開啟後，詞庫才會生效。"
           }
         }
       }
@@ -40261,22 +40565,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "自定義模板"
-          }
-        }
-      }
-    },
-    "在「设置 → 翻译 → AI 接口」配置后，可以用 AI 翻译。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set up Settings → Translation → AI interface to translate with AI."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在「設定 → 翻譯 → AI 介面」配置後，可以用 AI 翻譯。"
           }
         }
       }

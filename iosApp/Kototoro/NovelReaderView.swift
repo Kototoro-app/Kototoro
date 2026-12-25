@@ -102,7 +102,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
         UserDefaults.standard.string(forKey: NovelTranslationSettings.sourceKey) ?? "")
     var translationKey: String {
         NovelTranslationCache.key(content: content.id, chapter: chapter.id, target: translationTarget,
-                                  source: translationSource, engine: AITranslationSettings.cacheTag)
+                                  source: translationSource, engine: ModelTranslation.cacheTag)
     }
     /// The running AI translation of the open chapter (the system translator runs in the view's task instead).
     var aiTranslationTask: Task<Void, Never>?
@@ -641,7 +641,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
             translationStatus = .sameLanguage
             return
         }
-        if AITranslationSettings.isActive {
+        if ModelTranslation.isActive {
             translationConfiguration = nil
             translateWithAI(source: source)
             return
@@ -654,8 +654,8 @@ final class NovelReaderModel: NSObject, ObservableObject {
         }
     }
 
-    /// Whether the chapter is translated by the AI interface, so that a changed glossary is worth translating again.
-    var followsGlossary: Bool { translationEnabled && AITranslationSettings.isActive }
+    /// Whether the chapter is translated by a language model, so that a changed glossary is worth translating again.
+    var followsGlossary: Bool { translationEnabled && ModelTranslation.isActive }
 
     /// Translates the open chapter again after the glossary changed, instead of showing its cached lines.
     func retranslate() {
@@ -792,6 +792,7 @@ struct NovelReaderView: View {
     @AppStorage(NovelTranslationSettings.targetKey) private var translationTarget = ""
     @AppStorage(NovelTranslationSettings.sourceKey) private var translationSource = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
+    @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
     @AppStorage(ReplaceRulesRevision.key) private var replaceRulesRevision = 0
@@ -1029,7 +1030,7 @@ struct NovelReaderView: View {
             // Edited rules apply to the open chapter at the line being read.
             Task { await model.persist(); await model.load() }
         }
-        .onChange(of: "\(aiEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { _, _ in
+        .onChange(of: "\(aiEnabled)|\(offlineEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { _, _ in
             model.aiTranslationSettingsChanged()
         }
         .onChange(of: "\(translationBilingual)|\(translationTarget)|\(translationSource)") { _, _ in

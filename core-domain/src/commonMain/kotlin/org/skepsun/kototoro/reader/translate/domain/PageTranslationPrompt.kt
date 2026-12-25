@@ -2,13 +2,12 @@ package org.skepsun.kototoro.reader.translate.domain
 
 import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
-import java.util.Locale
 
 /**
  * Asks a general language model for several lines at once, so that it can use the lines around each one, for example
  * to correct characters that were misread.
  */
-internal object PageTranslationPrompt {
+object PageTranslationPrompt {
     private const val MAX_LINES = 12
     private const val MAX_CHARS = 1200
     private const val MAX_CONTEXT_LINES = 12
@@ -152,12 +151,22 @@ internal object PageTranslationPrompt {
         return result.map { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
     }
 
-    private fun languageName(tag: String): String {
-        val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
-        if (locale.language == "zh") {
-            val isTraditional = locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO")
-            return if (isTraditional) "Traditional Chinese" else "Simplified Chinese"
+    /** The English name of the language, which is what the model is told; others are given by their tag, and "auto" is unknown. */
+    internal fun languageName(tag: String): String {
+        val parts = tag.trim().lowercase().split('-', '_')
+        if (parts.first() == "zh") {
+            return if (parts.any { it in traditionalTags }) "Traditional Chinese" else "Simplified Chinese"
         }
-        return locale.getDisplayLanguage(Locale.ENGLISH).ifBlank { tag }
+        if (parts.first() == "auto") return "foreign-language"
+        return languageNames[parts.first()] ?: tag
     }
+
+    private val traditionalTags = setOf("hant", "tw", "hk", "mo")
+    private val languageNames = """
+        ar=Arabic bg=Bulgarian bn=Bangla ca=Catalan cs=Czech da=Danish de=German el=Greek en=English es=Spanish
+        fa=Persian fi=Finnish fil=Filipino fr=French he=Hebrew hi=Hindi hr=Croatian hu=Hungarian id=Indonesian
+        it=Italian ja=Japanese ko=Korean ms=Malay nb=Norwegian nl=Dutch no=Norwegian pl=Polish pt=Portuguese
+        ro=Romanian ru=Russian sk=Slovak sr=Serbian sv=Swedish ta=Tamil te=Telugu th=Thai tl=Filipino tr=Turkish
+        uk=Ukrainian ur=Urdu vi=Vietnamese
+    """.trim().split(Regex("""\s+""")).associate { it.substringBefore('=') to it.substringAfter('=') }
 }

@@ -1,9 +1,11 @@
 package org.skepsun.kototoro.reader.translate.domain
 
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.dictionary.DictPair
+import java.util.Locale
 
 class PageTranslationPromptTest {
     @Test
@@ -85,5 +87,30 @@ class PageTranslationPromptTest {
         val prompt = PageTranslationPrompt.buildNames(List(500) { "台詞その$it です。これは長い行です。" })
         assertTrue(prompt.length < 3000)
         assertTrue("台詞その0 " in prompt)
+    }
+
+    @Test
+    fun `languages have the names the platform gives them`() {
+        for (tag in "ar bg bn ca cs da de el en es fi fr hi hr id it ja ko nl pl pt ro ru sk sv th tr uk vi".split(' ')) {
+            val name = Locale.forLanguageTag(tag).getDisplayLanguage(Locale.ENGLISH)
+            assertEquals(name.replace("Bengali", "Bangla"), PageTranslationPrompt.languageName(tag))
+        }
+        assertEquals("Japanese", PageTranslationPrompt.languageName("ja-Jpan-JP"))
+        assertEquals("Traditional Chinese", PageTranslationPrompt.languageName("zh-Hant-HK"))
+        assertEquals("xx", PageTranslationPrompt.languageName("xx"))
+        assertTrue("1 numbered lines of foreign-language text" in PageTranslationPrompt.build(listOf("x"), "auto", "zh"))
+    }
+
+    @Test
+    fun `a line that was skipped is asked for again alone`() = runBlocking {
+        val prompts = mutableListOf<String>()
+        val translator = PageTranslator { prompt ->
+            prompts += prompt
+            if (prompts.size == 1) "1. 一\n3. 三" else "二"
+        }
+        val result = translator.translate(PageTranslationRequest(listOf("one", "two", "three"), "en", "zh"))
+        assertEquals(mapOf("one" to "一", "three" to "三", "two" to "二"), result)
+        assertEquals(2, prompts.size)
+        assertTrue("again:\none\n" in prompts[1] && prompts[1].endsWith("1. two"), prompts[1])
     }
 }
