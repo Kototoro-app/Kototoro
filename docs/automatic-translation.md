@@ -115,7 +115,8 @@ throughout a work. Its entries only apply to that work:
   only finds them; it does not suggest a translation.
 - **Add term** takes an entry by hand. A word can also be added while editing the text of a bubble in the task panel.
 
-Names are added only after you confirm them. Pages that are already translated have to be translated again. ML Kit and
+Names are added only after you confirm them. For Chinese translations, a name in Chinese characters is also
+recognized when only its first or last two or more characters occur, such as the given name alone. Pages that are already translated have to be translated again. ML Kit and
 offline models that translate line by line, such as Hy-MT3, do not use the glossary.
 
 ### Novel Translation

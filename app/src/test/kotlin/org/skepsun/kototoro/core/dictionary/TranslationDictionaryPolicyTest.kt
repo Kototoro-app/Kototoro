@@ -63,4 +63,34 @@ class TranslationDictionaryPolicyTest {
         )
     }
 
+    @Test
+    fun `a name is recognized by its first or last characters`() {
+        val pairs = listOf(
+            DictPair("和倉優希", "和仓优希"),
+            DictPair("和倉青羽", "和仓青羽"),
+            DictPair("東風舞希", "东风舞希"),
+            DictPair("東八千穂", "东八千穂"),
+        )
+        fun select(text: String) = TranslationDictionaryPolicy.selectRelevant(text, pairs)
+
+        assertEquals(listOf(DictPair("優希", "优希")), select("優希…っ"))
+        assertEquals(listOf(DictPair("和倉", "和仓")), select("和倉さん"))
+        assertEquals(listOf(DictPair("風舞希", "风舞希")), select("風舞希さん"))
+        assertEquals(listOf(DictPair("八千穂", "八千穂")), select("母様!八千穂!"))
+        assertEquals(listOf(DictPair("和倉優希", "和仓优希")), select("ルールは簡単よ和倉優希"))
+        assertEquals(emptyList<DictPair>(), select("東の空"))
+    }
+
+    @Test
+    fun `parts of other terms are not guessed`() {
+        fun select(text: String, vararg pairs: DictPair) = TranslationDictionaryPolicy.selectRelevant(text, pairs.toList())
+
+        assertEquals(emptyList<DictPair>(), select("組長が来た", DictPair("総組長", "总指挥")))
+        assertEquals(emptyList<DictPair>(), select("めぐみ", DictPair("座覇めぐみ", "座霸惠美")))
+        assertEquals(emptyList<DictPair>(), select("Smith arrived", DictPair("Doctor Smith", "史密斯医生")))
+        assertEquals(
+            emptyList<DictPair>(),
+            select("優希…", DictPair("和倉優希", "和仓优希"), DictPair("優希", "优希", excluded = true)),
+        )
+    }
 }

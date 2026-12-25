@@ -15,6 +15,7 @@ data class GlossarySuggestion(val original: String, val translation: String, val
 
 /** Turns names of characters into glossary entries. */
 object GlossarySuggestions {
+    private const val MIN_PART = 2
     private const val HAN = """[\u3400-\u9fff\uf900-\ufaff々〆〇]"""
     private const val KATAKANA = """[ァ-ヺー]"""
     private val han = Regex("$HAN+")
@@ -70,6 +71,38 @@ object GlossarySuggestions {
         val name = original.replace(space, "").replace(repeated, "$1$1")
         if (!isChinese(targetLang) || !han.matches(name)) return ""
         return inScript(name.map { japaneseForms[it] ?: it }.joinToString(""), targetLang)
+    }
+
+    /**
+     * The start and the end of the name [pair] that occur in [text] without the rest of it, such as only the given
+     * name. Limited to names in Chinese characters that keep them in the translation, where each character of the
+     * translation belongs to one of the original.
+     */
+    fun shortenedIn(text: String, pair: DictPair): List<DictPair> {
+        val original = pair.original
+        val translation = pair.translation
+        val length = original.length
+        if (length <= MIN_PART || translation.length != length || original in text) return emptyList()
+        if (!han.matches(original) || !han.matches(translation)) return emptyList()
+        val sizes = length - 1 downTo MIN_PART
+        val start = sizes.firstOrNull { original.take(it) in text }
+        val end = sizes.firstOrNull { original.takeLast(it) in text }
+        if (start == null && end == null || !keepsCharacters(original, translation)) return emptyList()
+        return listOfNotNull(
+            start?.let { DictPair(original.take(it), translation.take(it)) },
+            end?.let { DictPair(original.takeLast(it), translation.takeLast(it)) },
+        )
+    }
+
+    /** A few characters may differ, since sites do not always convert all of them. */
+    private fun keepsCharacters(original: String, translation: String): Boolean {
+        val simplified = defaultTranslation(original, "zh")
+        val traditional = defaultTranslation(original, "zh-Hant")
+        val kept = translation.indices.count {
+            translation[it] == original[it] || translation[it] == simplified.getOrNull(it) ||
+                translation[it] == traditional.getOrNull(it)
+        }
+        return kept * 2 > translation.length
     }
 
     private fun parts(
