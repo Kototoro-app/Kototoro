@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_glossary_title">Book glossary</string>
+    <string name="book_glossary_summary">Names and terms are always translated the same way</string>
+    <string name="book_glossary_open_summary">Fixed translations for names and terms</string>
+    <string name="book_glossary_from_trackers">Get character names</string>
+    <string name="book_glossary_from_trackers_unlinked">Link this work to a tracking site such as Bangumi, AniList or MyAnimeList first</string>
+    <string name="book_glossary_from_text">Find names in this chapter</string>
+    <string name="book_glossary_from_text_summary">Reads the pages translated so far with the offline model</string>
+    <string name="book_glossary_add">Add term</string>
+    <string name="book_glossary_add_summary">Enter the original and its translation</string>
+    <string name="book_glossary_edit">Edit term</string>
+    <string name="book_glossary_terms">Terms (%1$d)</string>
+    <string name="book_glossary_found">Names found (%1$d)</string>
+    <string name="book_glossary_enter_translation">Enter translation</string>
+    <string name="book_glossary_add_selected">Add selected (%1$d)</string>
+    <string name="book_glossary_nothing_new">No new names found.</string>
+    <string name="book_glossary_failed">Could not get names. Please try again.</string>
+    <string name="book_glossary_no_text">No recognized text in this chapter yet. Translate a few pages first.</string>
+    <string name="book_glossary_removed">Removed “%1$s”</string>
+    <string name="book_glossary_changed">Pages already translated keep the old text until they are translated again.</string>
+    <string name="book_glossary_choose_word">Choose a word from the text, or enter it below</string>
+    <string name="book_glossary_original">Original</string>
+    <string name="book_glossary_translation">Translation</string>
+    <string name="book_glossary_add_from_bubble">Add a word to the glossary</string>
+    <string name="book_glossary_added">Added to the glossary</string>
+    <string name="book_glossary_tracking_hint">After linking, character names can be used as a translation glossary</string>
+    <string name="book_glossary_auto">Get names automatically</string>
+    <string name="book_glossary_auto_summary">For linked works, while translating a comic. If a site lists no characters, names found in the text are suggested.</string>
+    <string name="book_glossary_auto_added">Added %1$d character names to the glossary</string>
+    <string name="book_glossary_presets">Built-in common terms</string>
+    <string name="book_glossary_presets_summary">Unless your own terms differ</string>
+    <string name="backup_glossaries">Translation glossaries</string>
+    <string name="book_glossary_names_found">Names found in the text: %1$d. Confirm their translations to keep them the same.</string>
+    <string name="book_glossary_names_found_action">View</string>
+    <string name="book_glossary_names_found_later">Later</string>
+    <string name="book_glossary_names_waiting">Names waiting to be confirmed: %1$d</string>
+    <string name="book_glossary_guess">Automatic, tap to edit</string>
+</resources>

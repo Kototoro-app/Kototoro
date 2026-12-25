@@ -1765,6 +1765,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
             ScrobblerService.TMDB,
             ScrobblerService.SIMKL,
             ScrobblerService.MANGABAKA,
+            ScrobblerService.COMICK,
             -> listOf(EntityType.WORK)
         }
 

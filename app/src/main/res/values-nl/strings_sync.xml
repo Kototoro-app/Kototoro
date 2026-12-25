@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Downloaden</string>
     <string name="google_drive_stage_merge">Samenvoegen</string>
     <string name="google_drive_stage_upload">Uploaden</string>
-    <string name="google_drive_desktop_scope">Synchroniseert je bibliotheek, categorieën, leesvoortgang, statistieken en geschiedenis. Instellingen en extensies staan in de cloud maar werken nog niet op desktop. Automatisch syncen werkt als Kototoro open is.</string>
     <string name="google_drive_authorization_pending">Wachten op Google-autorisatie in je browser…</string>
     <string name="google_drive_client_configuration_failed">Google heeft de OAuth-clientconfiguratie geweigerd. Controleer het desktopclienttype, het Google Cloud-project en de toestemmingsinstellingen.</string>
     <string name="google_drive_client_secret_required">Deze build mist het OAuth-clientgeheim voor Google-desktop. Configureer dit en herbouw; opnieuw inloggen verhelpt dit niet.</string>

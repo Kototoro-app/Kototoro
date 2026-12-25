@@ -383,6 +383,19 @@
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true" />
 		<activity
+			android:name="org.skepsun.kototoro.scrobbling.comick.ui.ComickAuthActivity"
+			android:exported="true"
+			android:launchMode="singleTop"
+			android:label="@string/comick">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<category android:name="android.intent.category.BROWSABLE" />
+				<!-- The registered private-use URI omits an authority. The Activity checks the exact path. -->
+				<data android:scheme="org.skepsun.kototoro" />
+			</intent-filter>
+		</activity>
+		<activity
 			android:name="org.skepsun.kototoro.scrobbling.mangabaka.ui.MangaBakaAuthActivity"
 			android:exported="true"
 			android:launchMode="singleTop"
@@ -1855,6 +1868,10 @@
 			</intent-filter>
 
 		</activity-alias>
+
+		<!-- LiteRT-LM reaches the GPU through these vendor libraries. -->
+		<uses-native-library android:name="libOpenCL.so" android:required="false" />
+		<uses-native-library android:name="libvndksupport.so" android:required="false" />
 
 	</application>
 

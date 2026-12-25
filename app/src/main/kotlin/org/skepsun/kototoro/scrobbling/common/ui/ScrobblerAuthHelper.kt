@@ -36,6 +36,8 @@ class ScrobblerAuthHelper @Inject constructor(
     fun startAuth(context: Context, scrobbler: ScrobblerService) = runCatching {
         if (scrobbler == ScrobblerService.MANGABAKA) {
             context.startActivity(Intent(context, MangaBakaAuthActivity::class.java))
+        } else if (scrobbler == ScrobblerService.COMICK) {
+            context.startActivity(Intent(context, org.skepsun.kototoro.scrobbling.comick.ui.ComickAuthActivity::class.java))
         } else if (scrobbler == ScrobblerService.KITSU) {
             launchKitsuAuth(context)
         } else if (scrobbler == ScrobblerService.MANGAUPDATES) {

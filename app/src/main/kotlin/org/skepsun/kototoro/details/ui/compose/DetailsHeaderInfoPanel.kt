@@ -6,6 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.FilledTonalButton
+import org.skepsun.kototoro.tracking.discovery.CharacterNamesApi
 import org.skepsun.kototoro.details.ui.SuggestionDismissal
 import org.skepsun.kototoro.details.ui.asCatalogItem
 import org.skepsun.kototoro.tracking.discovery.domain.displayTitle
@@ -326,7 +327,12 @@ internal fun LinkedTrackingStrip(
     ) {
         items(ordered, key = { "${it.service.id}:${it.remoteId}" }) { item ->
             val siteTitle = stringResource(item.service.titleResId)
-            val progressText = item.progress.takeIf { it > 0 }?.let {
+            val progressText = if (item.service == ScrobblerService.COMICK) {
+                listOfNotNull(item.rawProgress?.let { stringResource(R.string.comick_progress_value, it) }
+                    ?: stringResource(R.string.comick_unknown_progress).takeIf { item.hasScrobblingBinding },
+                    item.rawVolume?.let { stringResource(R.string.comick_volume_value, it) })
+                    .takeIf { it.isNotEmpty() }?.joinToString(" · ")
+            } else item.progress.takeIf { it > 0 }?.let {
                 stringResource(if (isVideo) R.string.episodes_watched_short else R.string.chapters_read_short, it)
             }
             val detail = if (item.hasScrobblingBinding) {
@@ -443,6 +449,8 @@ private fun LinkedTrackingCover(item: LinkedTrackingItemUiModel, siteTitle: Stri
 @Composable
 internal fun TrackingSuggestionRow(
     match: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult,
+    /** Whether this is a comic or a novel, for which a link also gives a translation glossary. */
+    isRead: Boolean,
     onBindClick: () -> Unit,
     onOpenClick: () -> Unit,
     onIgnoreClick: (SuggestionDismissal) -> Unit,
@@ -480,6 +488,13 @@ internal fun TrackingSuggestionRow(
                             item.displayTitle(), style = MaterialTheme.typography.titleSmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
+                        if (isRead && CharacterNamesApi.sites.any { it.id == match.service.id }) {
+                            Text(
+                                stringResource(R.string.book_glossary_tracking_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
                 Box {
@@ -935,7 +950,8 @@ internal fun SourceOptionCard(
                 textAlign = TextAlign.Center,
             )
             val linkedTrackingItem = displayModel.linkedTrackingItem
-            if (linkedTrackingItem != null && linkedTrackingItem.status != null && onTrackingStatusClick != null) {
+            if (linkedTrackingItem != null && linkedTrackingItem.status != null &&
+                linkedTrackingItem.canEdit && onTrackingStatusClick != null) {
                 Spacer(Modifier.height(6.dp))
                     Box(
                         modifier = Modifier.onGloballyPositioned { statusMenuAnchorBounds = it.boundsInRoot() },
@@ -1014,6 +1030,7 @@ private fun supportedStatusesForService(service: ScrobblerService): List<Scrobbl
         ScrobblerService.SIMKL,
         ScrobblerService.TMDB,
         ScrobblerService.MANGABAKA,
+        ScrobblerService.COMICK,
         ScrobblerService.ANILIST,
         ScrobblerService.SHIKIMORI,
         -> listOf(

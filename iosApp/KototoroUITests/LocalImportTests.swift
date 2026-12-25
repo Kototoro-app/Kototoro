@@ -3166,6 +3166,19 @@ final class LocalImportTests: XCTestCase {
         attach("提示词风格")
     }
 
+    /// The offline model can't be turned on before it is downloaded.
+    @MainActor
+    func testOfflineTranslationNeedsItsModel() throws {
+        app.terminate()
+        app.launch()
+        app.openSettings("settings.translation", "settings.translation.offline")
+        let toggle = app.switches["settings.translation.offline.enabled"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(toggle.isEnabled, app.debugDescription)
+        XCTAssertTrue(app.buttons["settings.translation.offline.download.ModelScope"].exists, app.debugDescription)
+        attach("离线模型")
+    }
+
     @MainActor
     func testNovelFloatingActionsPersistAndOperateFromTheMorePanel() throws {
         openNovelControls(mode: "SCROLL")

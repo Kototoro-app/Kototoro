@@ -130,7 +130,6 @@ class OnnxBubbleDetectorEngine @Inject constructor(
         YSG_YOLO_OBB("ysg_yolo_obb"),
         YOLO26_E2E("yolo26_e2e"),
         RT_DETR("rt_detr"),
-        AUTO_RT_DETR("auto_rt_detr"),
     }
 
     private val runtimeLock = Mutex()
@@ -316,9 +315,11 @@ class OnnxBubbleDetectorEngine @Inject constructor(
             stage = "session_not_attempted",
             error = modelPath.absolutePath,
         )
-        for (useGpu in listOf(true, false)) {
+        // Only checked on the CPU, like the other 8-bit models.
+        val gpuOptions = if (parserKind == ParserKind.RT_DETR) listOf(false) else listOf(true, false)
+        for (useGpu in gpuOptions) {
             val backend = if (useGpu) "NNAPI" else "CPU"
-            val options = createSessionOptions(useGpu)
+            val options = createSessionOptions(useGpu, parserKind)
             try {
                 val env = OrtEnvironment.getEnvironment()
                 val session = env.createSession(modelPath.absolutePath, options)
@@ -426,11 +427,17 @@ class OnnxBubbleDetectorEngine @Inject constructor(
         return lastFailure
     }
 
-    private fun createSessionOptions(useGpu: Boolean): OrtSession.SessionOptions {
+    private fun createSessionOptions(useGpu: Boolean, parser: ParserKind): OrtSession.SessionOptions {
         val options = OrtSession.SessionOptions()
         options.setMemoryPatternOptimization(false)
         options.setCPUArenaAllocator(false)
-        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
+        if (parser == ParserKind.RT_DETR) {
+            // Same options as the other detectors and recognizers that run on the CPU.
+            options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            options.setIntraOpNumThreads(java.lang.Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
+        } else {
+            options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
+        }
         if (useGpu) {
             runCatching { options.addNnapi() }
         }
@@ -439,8 +446,14 @@ class OnnxBubbleDetectorEngine @Inject constructor(
 
     private fun detectInternal(source: Bitmap, runtime: Runtime): DecodedDetections {
         val readableSource = ensureReadableBitmap(source)
-        val isDetr = runtime.parser == ParserKind.RT_DETR || runtime.parser == ParserKind.AUTO_RT_DETR
-        val isResizeOnly = isDetr || runtime.parser == ParserKind.GENERIC_YOLO
+        if (runtime.parser == ParserKind.RT_DETR) {
+            return try {
+                detectRtDetr(readableSource, runtime)
+            } finally {
+                if (readableSource !== source) readableSource.recycle()
+            }
+        }
+        val isResizeOnly = runtime.parser == ParserKind.GENERIC_YOLO
         val letterboxed = if (isResizeOnly) null else createLetterboxBitmap(
             source = readableSource,
             targetWidth = resolveDynamicInputWidth(readableSource, runtime),
@@ -462,11 +475,7 @@ class OnnxBubbleDetectorEngine @Inject constructor(
             inputs[runtime.inputName] = inputTensor
             if ("orig_target_sizes" in runtime.session.inputNames) {
                 val env = OrtEnvironment.getEnvironment()
-                val targetSizes = if (isDetr) {
-                    longArrayOf(readableSource.height.toLong(), readableSource.width.toLong())
-                } else {
-                    longArrayOf(preparedHeight.toLong(), preparedWidth.toLong())
-                }
+                val targetSizes = longArrayOf(preparedHeight.toLong(), preparedWidth.toLong())
                 sizesTensor = OnnxTensor.createTensor(
                     env,
                     java.nio.LongBuffer.wrap(targetSizes),
@@ -476,20 +485,7 @@ class OnnxBubbleDetectorEngine @Inject constructor(
             }
             sessionResult = runtime.session.run(inputs)
 
-            val nmsThreshold = settings.getBubbleDetectorNms(runtime.modelId, isDetr)
-
-            if (isDetr) {
-                return decodeRtDetrOutput(
-                    sessionResult = sessionResult,
-                    parser = runtime.parser,
-                    sourceWidth = readableSource.width,
-                    sourceHeight = readableSource.height,
-                    inputWidth = preparedWidth,
-                    inputHeight = preparedHeight,
-                    nmsThreshold = nmsThreshold,
-                )
-            }
-
+            val nmsThreshold = settings.getBubbleDetectorNms(runtime.modelId)
             val outputTensor = sessionResult.get(runtime.outputName).orElse(null) as? OnnxTensor
                 ?: return DecodedDetections(
                     boxes = emptyList(),
@@ -525,21 +521,11 @@ class OnnxBubbleDetectorEngine @Inject constructor(
 
     private fun resolveDynamicInputWidth(source: Bitmap, runtime: Runtime): Int {
         runtime.inputWidth?.let { return it }
-        if (runtime.modelId == COMIC_TEXT_AND_BUBBLE_DETECTOR_ID &&
-            (runtime.parser == ParserKind.RT_DETR || runtime.parser == ParserKind.AUTO_RT_DETR)
-        ) {
-            return COMIC_TEXT_AND_BUBBLE_DETECTOR_INPUT_SIZE
-        }
         return chooseDynamicInputSize(source.width, source.height)
     }
 
     private fun resolveDynamicInputHeight(source: Bitmap, runtime: Runtime): Int {
         runtime.inputHeight?.let { return it }
-        if (runtime.modelId == COMIC_TEXT_AND_BUBBLE_DETECTOR_ID &&
-            (runtime.parser == ParserKind.RT_DETR || runtime.parser == ParserKind.AUTO_RT_DETR)
-        ) {
-            return COMIC_TEXT_AND_BUBBLE_DETECTOR_INPUT_SIZE
-        }
         return chooseDynamicInputSize(source.height, source.width)
     }
 
@@ -708,13 +694,13 @@ class OnnxBubbleDetectorEngine @Inject constructor(
                 nmsThreshold = nmsThreshold,
                 isObb = true,
             )
-            ParserKind.RT_DETR, ParserKind.AUTO_RT_DETR -> error("RT_DETR is handled externally")
+            ParserKind.RT_DETR -> error("RT_DETR is handled externally")
         }
         val finalBoxes = when (parser) {
             ParserKind.YOLO26_E2E -> scored.sortedByDescending { it.score }.take(MAX_OUTPUT_BOXES)
             ParserKind.YSG_YOLO_OBB -> applyNms(scored, kotlin.math.max(nmsThreshold, 0.85f), MAX_OUTPUT_BOXES_OBB)
             ParserKind.GENERIC_YOLO -> applyNms(scored, nmsThreshold)
-            ParserKind.RT_DETR, ParserKind.AUTO_RT_DETR -> error("RT_DETR is handled externally")
+            ParserKind.RT_DETR -> error("RT_DETR is handled externally")
         }
             return DecodedDetections(
                 boxes = finalBoxes.map { DetectedBox(rect = it.rect, classId = it.classId, score = it.score) },
@@ -724,169 +710,59 @@ class OnnxBubbleDetectorEngine @Inject constructor(
             )
         }
 
-    private fun decodeRtDetrOutput(
-        sessionResult: OrtSession.Result,
-        parser: ParserKind,
-        sourceWidth: Int,
-        sourceHeight: Int,
-        inputWidth: Int,
-        inputHeight: Int,
-        nmsThreshold: Float,
-    ): DecodedDetections {
-        val labelsTensor = sessionResult.get("labels").orElse(null) as? OnnxTensor
-        val boxesTensor = sessionResult.get("boxes").orElse(null) as? OnnxTensor
-        val scoresTensor = sessionResult.get("scores").orElse(null) as? OnnxTensor
-
-        if (labelsTensor == null || boxesTensor == null || scoresTensor == null) {
-            return DecodedDetections(
-                boxes = emptyList(),
-                parser = parser.wireName,
-                rawBoxCount = 0,
-                decodedBoxCount = 0,
-            )
-        }
-
-        val labelsShape = (labelsTensor?.info as? TensorInfo)?.shape ?: longArrayOf()
-        val boxesShape = (boxesTensor?.info as? TensorInfo)?.shape ?: longArrayOf()
-        val scoresShape = (scoresTensor?.info as? TensorInfo)?.shape ?: longArrayOf()
-
-        val labelsFlat = mutableListOf<Float>()
-        flattenNumericTensor(labelsTensor.value, labelsFlat)
-
-        val boxesFlat = mutableListOf<Float>()
-        flattenNumericTensor(boxesTensor.value, boxesFlat)
-
-        val scoresFlat = mutableListOf<Float>()
-        flattenNumericTensor(scoresTensor.value, scoresFlat)
-
-        val numQueries = boxesShape.getOrNull(1)?.toInt() ?: 300
-        val isScores3D = scoresShape.size == 3
-        val numClasses = if (isScores3D) scoresShape.getOrNull(2)?.toInt() ?: 1 else 1
-        val count = if (isScores3D) numQueries else scoresFlat.size
-
-        var isCxCyWh = false
-        var isNormalized = true
-        var maxCoord = -1f
-        for (i in 0 until (boxesFlat.size / 4)) {
-            val x1 = boxesFlat.getOrNull(i * 4) ?: 0f
-            val x2 = boxesFlat.getOrNull(i * 4 + 2) ?: 0f
-            if (x2 < x1) isCxCyWh = true
-            maxCoord = maxOf(maxCoord, x1, boxesFlat.getOrNull(i * 4 + 1) ?: 0f, x2, boxesFlat.getOrNull(i * 4 + 3) ?: 0f)
-        }
-        if (maxCoord > 2.5f) isNormalized = false
-
-        var isLogits = false
-        for (i in 0 until min(100, scoresFlat.size)) {
-            val s = scoresFlat[i]
-            if (s < 0f || s > 1.05f) {
-                isLogits = true
-                break
-            }
-        }
-
-        val scored = ArrayList<ScoredBox>(count)
-        for (index in 0 until count) {
-            val rawScore: Float
-            val label: Int
-
-            if (isScores3D) {
-                var maxScore = -Float.MAX_VALUE
-                var bestClass = 0
-                // Skip the last class (usually background no_object in DETR models)
-                val trueClasses = if (numClasses > 1) numClasses - 1 else numClasses
-                for (c in 0 until trueClasses) {
-                    val s = scoresFlat.getOrNull(index * numClasses + c) ?: -Float.MAX_VALUE
-                    if (s > maxScore) {
-                        maxScore = s
-                        bestClass = c
+    /** Long strips are read in overlapping slices, because the model input is a fixed square. */
+    private fun detectRtDetr(source: Bitmap, runtime: Runtime): DecodedDetections {
+        val slices = RtDetrTextBoxes.slices(source.width, source.height)
+        val inputBitmap = Bitmap.createBitmap(
+            RtDetrTextBoxes.INPUT_SIZE,
+            RtDetrTextBoxes.INPUT_SIZE,
+            Bitmap.Config.ARGB_8888,
+        )
+        var rawBoxCount = 0
+        val decoded = ArrayList<RtDetrTextBoxes.Box>()
+        try {
+            val canvas = Canvas(inputBitmap)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val target = Rect(0, 0, inputBitmap.width, inputBitmap.height)
+            for (slice in slices) {
+                if (Thread.interrupted()) throw InterruptedException()
+                canvas.drawColor(android.graphics.Color.WHITE)
+                canvas.drawBitmap(source, Rect(0, slice.top, source.width, slice.bottom), target, paint)
+                val sizes = longArrayOf(source.width.toLong(), (slice.bottom - slice.top).toLong())
+                createInputTensor(inputBitmap, inputBitmap.width, inputBitmap.height).use { image ->
+                    OnnxTensor.createTensor(
+                        OrtEnvironment.getEnvironment(),
+                        java.nio.LongBuffer.wrap(sizes),
+                        longArrayOf(1L, 2L),
+                    ).use { targetSizes ->
+                        val inputs = mapOf(runtime.inputName to image, "orig_target_sizes" to targetSizes)
+                        runtime.session.run(inputs).use { result ->
+                            fun output(name: String) = result.get(name)
+                                .orElseThrow { IllegalStateException("Missing RT-DETR output $name") } as OnnxTensor
+                            val scores = output("scores").floatBuffer.let { FloatArray(it.remaining()).also(it::get) }
+                            rawBoxCount += scores.size
+                            decoded += RtDetrTextBoxes.decode(
+                                labels = output("labels").longBuffer.let { LongArray(it.remaining()).also(it::get) },
+                                boxes = output("boxes").floatBuffer.let { FloatArray(it.remaining()).also(it::get) },
+                                scores = scores,
+                                slice = slice,
+                                pageWidth = source.width,
+                                pageHeight = source.height,
+                            )
+                        }
                     }
                 }
-                rawScore = maxScore
-                label = bestClass
-            } else {
-                rawScore = scoresFlat.getOrNull(index) ?: 0f
-                label = labelsFlat.getOrNull(index)?.toInt() ?: 0
             }
-
-            val score = if (isLogits) (1f / (1f + kotlin.math.exp(-rawScore))) else rawScore
-
-            // DETR predictions are often lower confidence initially but highly accurate spatially.
-            if (score < 0.15f) continue
-
-            val bx = index * 4
-            val c1 = boxesFlat.getOrNull(bx) ?: 0f
-            val c2 = boxesFlat.getOrNull(bx + 1) ?: 0f
-            val c3 = boxesFlat.getOrNull(bx + 2) ?: 0f
-            val c4 = boxesFlat.getOrNull(bx + 3) ?: 0f
-
-            val scaleX = if (isNormalized) inputWidth.toFloat() else 1f
-            val scaleY = if (isNormalized) inputHeight.toFloat() else 1f
-
-            val rX1: Float
-            val rX2: Float
-            val rY1: Float
-            val rY2: Float
-
-            if (isCxCyWh) {
-                val cx = c1 * scaleX
-                val cy = c2 * scaleY
-                val w = c3 * scaleX
-                val h = c4 * scaleY
-                rX1 = cx - w / 2f
-                rY1 = cy - h / 2f
-                rX2 = cx + w / 2f
-                rY2 = cy + h / 2f
-            } else {
-                rX1 = c1 * scaleX
-                rY1 = c2 * scaleY
-                rX2 = c3 * scaleX
-                rY2 = c4 * scaleY
-            }
-
-            val left = if (isNormalized) {
-                min(rX1, rX2) * sourceWidth
-            } else {
-                (min(rX1, rX2) / inputWidth) * sourceWidth
-            }
-            val top = if (isNormalized) {
-                min(rY1, rY2) * sourceHeight
-            } else {
-                (min(rY1, rY2) / inputHeight) * sourceHeight
-            }
-            val right = if (isNormalized) {
-                max(rX1, rX2) * sourceWidth
-            } else {
-                (max(rX1, rX2) / inputWidth) * sourceWidth
-            }
-            val bottom = if (isNormalized) {
-                max(rY1, rY2) * sourceHeight
-            } else {
-                (max(rY1, rY2) / inputHeight) * sourceHeight
-            }
-
-            val rect = Rect(
-                left.roundToInt().coerceIn(0, sourceWidth - 1),
-                top.roundToInt().coerceIn(0, sourceHeight - 1),
-                right.roundToInt().coerceIn(1, sourceWidth),
-                bottom.roundToInt().coerceIn(1, sourceHeight),
-            )
-            if (rect.width() < MIN_BOX_SIDE || rect.height() < MIN_BOX_SIDE) continue
-            val areaRatio = rect.width().toFloat() * rect.height().toFloat() / (sourceWidth * sourceHeight).toFloat().coerceAtLeast(1f)
-            if (areaRatio !in MIN_AREA_RATIO..MAX_AREA_RATIO) continue
-
-            scored += ScoredBox(rect = rect, classId = label, score = score)
+        } finally {
+            inputBitmap.recycle()
         }
-
-        // DETR natively produces discrete predictions and does not require NMS.
-        // Applying aggressive IoU=0.45 NMS destroys naturally connecting bubbles or two-part dialogue balloons!
-        // We use the dynamic NMS threshold matching the default of 0.85 (unless configured by user).
-        val finalBoxes = applyNms(scored, nmsThreshold)
-
         return DecodedDetections(
-            boxes = finalBoxes.map { DetectedBox(rect = it.rect, classId = it.classId, score = it.score) },
-            parser = parser.wireName,
-            rawBoxCount = count,
-            decodedBoxCount = finalBoxes.size,
+            boxes = RtDetrTextBoxes.merge(decoded).map { box ->
+                DetectedBox(Rect(box.left, box.top, box.right, box.bottom), box.classId, box.score)
+            },
+            parser = runtime.parser.wireName,
+            rawBoxCount = rawBoxCount,
+            decodedBoxCount = decoded.size,
         )
     }
 
@@ -1125,8 +1001,6 @@ class OnnxBubbleDetectorEngine @Inject constructor(
         const val MODEL_STRIDE = 32
         const val MIN_DYNAMIC_INPUT_SIZE = 640
         const val MAX_DYNAMIC_INPUT_SIZE = 1280
-        const val COMIC_TEXT_AND_BUBBLE_DETECTOR_ID = "comic_text_and_bubble_detector_detr"
-        const val COMIC_TEXT_AND_BUBBLE_DETECTOR_INPUT_SIZE = 640
         const val MIN_BOX_SIDE = 24
         const val MIN_BOX_SIDE_OBB = 12
         const val MAX_OUTPUT_BOXES = 24

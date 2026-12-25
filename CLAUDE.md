@@ -158,6 +158,12 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   授权、事务、仓库、扩展安装与 Hilt 仍在 `app`；Google Drive 与 WebDAV HTTP 协议进入 `core-net`。
   `SyncContentStore` 保留既有存储边界，
   `MigrationContentInput` 隔离 parser JVM 模型，`TitleMatchingRules` 通过函数回调消费平台文本处理
+  作品词库的选词规则 `TranslationDictionaryPolicy`、内置通用译名也在这里；`core-library` 的 `BookGlossaryStore`（bundled 驱动平台的
+  读写）、`WorkCharacterNames`（从追踪网站读角色名）、`GlossaryNameFill`（自动加入）供 iOS 使用，后两者 Android 也在用；
+  iOS 入口是 `IosGlossary` 与 `BookGlossaryView.swift`，词条进 AI 接口和离线模型的请求，系统翻译不支持。
+  整页翻译的提示词、分组与漏行重试（`PageTranslationPrompt`/`PageTranslator`，包 `reader.translate.domain`）也在 `core-domain`，
+  Android 的 `LiteRtPageTranslator` 与 iOS 的 `IosPageTranslator` 共用。iOS 的翻译引擎由 `ModelTranslation` 选择（系统 / AI 接口 / 离线模型）；
+  离线模型是 LiteRT-LM + Gemma 4 E2B，`OfflineLanguageModel.swift` 直接调用 C 接口，运行库由本地包 `iosApp/Packages/LiteRTLM` 固定版本与校验和。
 - `core-backup/` - 共享备份格式（KMP）：Kototoro 备份数据类（`backups/data/model`）、Mihon/Aniyomi/Usagi 格式模型与 protobuf 解码（`backups/external`，入口 `readExternalBackupBytes`、`decodeMihonOrAniyomiBackup`）；包名不变。依赖 Android 的部分留在 `app`：`Uri` 读取与 Venera(SQLite) 解码（`ExternalBackupDecoder`）、导出服务、`BackupRepository`、`BackupIndex(...)` 工厂函数（需要 `BuildConfig`）
 - `reader-core/` - 阅读器几何/场景语义（KMP，纯 Kotlin）；PagedCameraTransform 提供独立于进度的
   指针锚点缩放/平移限界，复用 PagedPanBoundsResolver 与 PagedSlot 视口反算，Windows 已消费。

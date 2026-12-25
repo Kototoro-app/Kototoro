@@ -1,3 +1,4 @@
+import KototoroShared
 import NaturalLanguage
 import SwiftUI
 import Translation
@@ -247,6 +248,9 @@ final class ReaderPageTranslator: ObservableObject {
     private(set) var texts: [String: [String]] = [:]
     /// Called when a page's translated copy is ready.
     var onRendered: (() -> Void)?
+    /// The open work and its glossary, which a language model follows.
+    var glossary: (store: IosGlossary, content: IosSourceContent, addsNames: Bool)?
+    private var addedNames = false
 
     private var sources: [String: UIImage] = [:]
     private var order: [String] = []
@@ -257,8 +261,8 @@ final class ReaderPageTranslator: ObservableObject {
     private var target = NovelTranslationSettings.target(
         UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
     private var options = PageTranslationOptions.current
-    /// The AI interface's settings when the pages were last translated; a change redoes them.
-    private var aiSignature = AITranslationSettings.signature
+    /// The language model's settings when the pages were last translated; a change redoes them.
+    private var aiSignature = ModelTranslation.signature
     private var aiTask: Task<Void, Never>?
     private var aiToken = 0
     /// Bumped when the options change, so recognition and translation started before are dropped.
@@ -272,7 +276,7 @@ final class ReaderPageTranslator: ObservableObject {
             aiTask?.cancel(); aiTask = nil
             status = .idle
         } else {
-            aiSignature = AITranslationSettings.signature
+            aiSignature = ModelTranslation.signature
             target = NovelTranslationSettings.target(
                 UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
             options = .current
@@ -285,7 +289,7 @@ final class ReaderPageTranslator: ObservableObject {
         let target = NovelTranslationSettings.target(
             UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
         let options = PageTranslationOptions.current
-        let ai = AITranslationSettings.signature
+        let ai = ModelTranslation.signature
         guard target != self.target || options != self.options || ai != aiSignature else { return }
         self.target = target
         self.options = options
@@ -306,6 +310,23 @@ final class ReaderPageTranslator: ObservableObject {
             guard generation == self.generation else { return }
             self.recognizeNext()
         }
+    }
+
+    /// Whether the pages are translated by a language model, so that a changed glossary is worth translating again.
+    var followsGlossary: Bool { enabled && ModelTranslation.isActive }
+
+    /// Translates the loaded pages again from the text already recognized, after the glossary changed. The current
+    /// translations stay on the pages until each is replaced.
+    func retranslate() {
+        guard followsGlossary else { return }
+        aiTask?.cancel(); aiTask = nil
+        generation += 1
+        finished = Set(recognized.filter { $0.value.isEmpty }.keys)
+        recognizing = false
+        status = .idle
+        updateStatus()
+        startAI()
+        recognizeNext()
     }
 
     /// Asks for page [key] (its loaded [image]) to be translated; repeated requests are ignored.
@@ -342,7 +363,7 @@ final class ReaderPageTranslator: ObservableObject {
             } else if Self.fixture {
                 let texts = blocks.map { "[\(target.minimalIdentifier)] \($0.text)" }
                 finish(key, image: PageTranslationRenderer.render(image, blocks: blocks, translations: texts), texts: texts)
-            } else if AITranslationSettings.isActive {
+            } else if ModelTranslation.isActive {
                 startAI()
             } else {
                 startSession(sample: blocks.map(\.text))
@@ -352,19 +373,23 @@ final class ReaderPageTranslator: ObservableObject {
         }
     }
 
-    /// Translates recognized pages with the AI interface, in order, until none is ready; each recognized page starts
+    /// Translates recognized pages with a language model, in order, until none is ready; each recognized page starts
     /// the loop again.
     private func startAI() {
         if case .failed = status { return }
-        guard aiTask == nil, let configuration = AITranslationSettings.configuration else { return }
+        guard aiTask == nil, let translator = ModelTranslation.current else { return }
         aiToken += 1
         let token = aiToken
         let generation = generation
-        aiTask = Task { await runAI(configuration, generation: generation, token: token) }
+        if !addedNames, let glossary, glossary.addsNames {
+            addedNames = true
+            // Pages don't wait for the sites; those translated from then on use the names.
+            Task { [target] in await glossary.store.addTrackerNames(glossary.content, target: target) }
+        }
+        aiTask = Task { await runAI(translator, generation: generation, token: token) }
     }
 
-    private func runAI(_ configuration: AITranslationClient.Configuration, generation: Int, token: Int) async {
-        let client = AITranslationClient(configuration: configuration)
+    private func runAI(_ translator: ModelTranslator, generation: Int, token: Int) async {
         defer { if token == aiToken { aiTask = nil } }
         while enabled, generation == self.generation, !Task.isCancelled,
               let key = order.first(where: { recognized[$0]?.isEmpty == false && !finished.contains($0) }),
@@ -375,7 +400,13 @@ final class ReaderPageTranslator: ObservableObject {
                     finish(key, image: nil)
                     continue
                 }
-                let texts = try await client.translate(blocks.map(\.text), source: source, target: target, kind: .manga)
+                // Read for every page: names may have been added since the last one.
+                var terms: AITranslationTerms?
+                if let glossary {
+                    terms = await glossary.store.translationTerms(glossary.content, source: source, target: target)
+                }
+                let texts = try await translator.translate(blocks.map(\.text), source: source, target: target,
+                                                           kind: .manga, terms: terms, before: text(before: key))
                 let page = await Task.detached(priority: .userInitiated) {
                     PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
                 }.value
@@ -389,6 +420,12 @@ final class ReaderPageTranslator: ObservableObject {
                 return
             }
         }
+    }
+
+    /// The text recognized on the page before [key], which tells the model what the conversation is about.
+    private func text(before key: String) -> [String] {
+        guard let index = order.firstIndex(of: key), index > 0 else { return [] }
+        return recognized[order[index - 1]]?.map(\.text) ?? []
     }
 
     /// The first page with text tells the source language the session is prepared for.
@@ -553,15 +590,24 @@ struct PageTranslationOptionControls: DynamicProperty {
 /// the page. [onChange] runs after a value is committed.
 struct PageTranslationSettingsView: View {
     var onChange: () -> Void
+    var onGlossary: () -> Void = {}
     @AppStorage(NovelTranslationSettings.targetKey) private var target = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
+    @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
     private let options = PageTranslationOptionControls()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            AITranslationReaderControls()
+            TranslationEngineControls()
+            Button(action: onGlossary) {
+                LabeledContent("作品词库") { Image(systemName: "chevron.right").accessibilityHidden(true) }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reader.translation.glossary")
+            note("固定人名和专有名词的译法，用于 AI 接口和离线模型。")
             LabeledContent("目标语言") {
                 TranslationTargetPicker().labelsHidden().accessibilityIdentifier("reader.translation.target")
             }
@@ -577,7 +623,7 @@ struct PageTranslationSettingsView: View {
             note(PageTranslationOptionControls.spacingNote)
             options.resetButton.buttonStyle(.glass)
         }
-        .onChange(of: "\(target)|\(options.signature)|\(aiEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { onChange() }
+        .onChange(of: "\(target)|\(options.signature)|\(aiEnabled)|\(offlineEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { onChange() }
     }
 
     private func note(_ text: LocalizedStringKey) -> some View {
@@ -590,6 +636,8 @@ struct PageTranslationSettingsView: View {
 struct TranslationSettingsView: View {
     @AppStorage(NovelTranslationSettings.bilingualKey) private var bilingual = false
     @AppStorage(NovelTranslationSettings.sourceKey) private var novelSource = ""
+    @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
+    @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     private let options = PageTranslationOptionControls()
     @State private var cleared = false
 
@@ -612,11 +660,19 @@ struct TranslationSettingsView: View {
             }
             Section {
                 NavigationLink { AITranslationSettingsView() } label: {
-                    LabeledContent("AI 接口") { Text(AITranslationSettings.isActive ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
+                    LabeledContent("AI 接口") { Text(ModelTranslation.engine == .api ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
                 }
                 .accessibilityIdentifier("settings.translation.ai")
             } footer: {
                 Text("用自己的 API Key 通过 OpenAI 兼容接口翻译漫画与小说，并可自定义提示词风格；默认使用系统翻译。")
+            }
+            Section {
+                NavigationLink { OfflineTranslationSettingsView() } label: {
+                    LabeledContent("离线模型") { Text(ModelTranslation.engine == .offline ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
+                }
+                .accessibilityIdentifier("settings.translation.offline")
+            } footer: {
+                Text("下载语言模型后在本机翻译，能联系上下文并使用作品词库。需要约 2.5 GB 存储空间和至少 6 GB 内存的设备。")
             }
             Section {
                 PageRecognitionLanguagePicker().accessibilityIdentifier("reader.translation.language")

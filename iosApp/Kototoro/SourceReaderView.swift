@@ -1578,6 +1578,7 @@ struct SourceReaderView: View {
     @State private var scroll = ReaderScrollTracker()
     @State private var downloadStatus: String?
     @State private var showingDownloads = false
+    @State private var showingGlossary = false
     @State private var isReaderVisible = false
     @State private var savedIdleTimerDisabled: Bool?
     /// Hardware keys turn pages only while the reading canvas itself has the keyboard focus.
@@ -1721,7 +1722,11 @@ struct SourceReaderView: View {
         .task {
             // A reader shown again keeps its model: it continues where it is rather than where this model began.
             let shownAgain = model.loaded
-            model.library = library.library; await model.load()
+            model.library = library.library
+            if let glossary = library.library?.glossary {
+                model.translator.glossary = (glossary, model.content, !model.incognito)
+            }
+            await model.load()
             if shownAgain && settings.value.mode >= 3 { model.stripAttached() }
             if panel == nil { canvasFocused = true }
         }
@@ -1821,6 +1826,12 @@ struct SourceReaderView: View {
         .overlay(alignment: .top) { ReaderTranslationHost(translator: model.translator) }
         .readerPresence(directories: model.storageDirectories)
         .sheet(isPresented: $showingDownloads, onDismiss: restoreCanvasFocus) { ReaderDownloadsSheet() }
+        .sheet(isPresented: $showingGlossary, onDismiss: restoreCanvasFocus) {
+            if let glossary = library.library?.glossary {
+                BookGlossarySheet(store: glossary, content: model.content,
+                                  onRetranslate: model.translator.followsGlossary ? { model.translator.retranslate() } : nil)
+            }
+        }
         .fileExporter(isPresented: $exporting, document: export, contentType: .png,
                       defaultFilename: "\(model.content.title)-\(model.index + 1)") { result in
             if case .failure(let error) = result { downloadStatus = error.localizedDescription }
@@ -2277,7 +2288,8 @@ struct SourceReaderView: View {
                                     translating: model.translator.enabled,
                                     status: currentDownloadStatus, downloading: downloading,
                                     onAction: moreAction,
-                                    onTranslationOptions: { model.translator.reloadOptions() })
+                                    onTranslationOptions: { model.translator.reloadOptions() },
+                                    onGlossary: { showingGlossary = true })
                 }
             }
             .frame(maxHeight: 540)
@@ -2503,7 +2515,7 @@ struct SourceReaderView: View {
     /// The "阅读" menu's commands, only while this reader is in front, unlocked, with no sheet over it and no scrub.
     private func menuActions(size: CGSize) -> ReaderMenuActions? {
         guard isReaderVisible, scenePhase == .active, appUnlocked == true, !scrubbing,
-              !showingDownloads, !exporting, !cropping, sharing == nil else {
+              !showingDownloads, !showingGlossary, !exporting, !cropping, sharing == nil else {
             return nil
         }
         return ReaderMenuActions(

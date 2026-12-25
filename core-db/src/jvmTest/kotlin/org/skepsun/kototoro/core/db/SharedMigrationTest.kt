@@ -135,6 +135,45 @@ class SharedMigrationTest {
         }
     }
 
+    @Test
+    fun `version 95 stores nullable ComicK identity and exact progress without changing prior records`(@TempDir dir: File) = runBlocking {
+        val path = File(dir, "library95.db").absolutePath
+        val schema = Json.parseToJsonElement(File(SCHEMA_DIR, "95.json").readText()).jsonObject.getValue("database").jsonObject
+        BundledSQLiteDriver().open(path).use { connection ->
+            for (entity in schema.getValue("entities").jsonArray) {
+                val table = entity.jsonObject.getValue("tableName").jsonPrimitive.content
+                connection.execSQL(entity.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                entity.jsonObject["indices"]?.jsonArray?.forEach { index ->
+                    connection.execSQL(index.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                }
+            }
+            schema.getValue("setupQueries").jsonArray.forEach { connection.execSQL(it.jsonPrimitive.content) }
+            connection.execSQL("INSERT INTO scrobblings (scrobbler, id, manga_id, target_id, status, chapter, rating, media_type) " +
+                "VALUES (2, 42, 0, 42, 'READING', 12, 8.5, 'manga')")
+            connection.execSQL("PRAGMA user_version = 95")
+        }
+        val db = Room.databaseBuilder<MangaDatabase>(name = path).setDriver(BundledSQLiteDriver())
+            .addMigrations(*sharedDatabaseMigrations()).setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val dao = db.getScrobblingDao()
+            val original = dao.findAllByTargetId(2, 42L).single()
+            assertEquals(12, original.chapter)
+            assertEquals(8.5f, original.rating)
+            assertEquals(null, original.remoteHid)
+            assertEquals(null, original.rawProgress)
+            assertEquals(null, original.rawVolume)
+            val comic = original.copy(scrobbler = 11, id = 43, targetId = 1001,
+                chapter = 0, remoteHid = "A8b_C0d-", rawProgress = "12.5", rawVolume = "Volume 2")
+            dao.upsert(comic)
+            assertEquals(comic, dao.findAllByTargetId(11, 1001L).single())
+            assertEquals(original, dao.findAllByTargetId(2, 42L).single())
+            dao.upsert(comic.copy(rawProgress = null, rawVolume = null))
+            assertEquals(null, dao.findAllByTargetId(11, 1001L).single().rawProgress)
+            dao.upsert(comic.copy(rawProgress = "0"))
+            assertEquals("0", dao.findAllByTargetId(11, 1001L).single().rawProgress)
+        } finally { db.close() }
+    }
+
     private fun createVersion84(path: String) {
         val schema = File(SCHEMA_DIR, "84.json").readText()
         val database = Json.parseToJsonElement(schema).jsonObject.getValue("database").jsonObject

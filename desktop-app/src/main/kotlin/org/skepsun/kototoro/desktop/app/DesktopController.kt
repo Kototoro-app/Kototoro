@@ -539,6 +539,9 @@ class DesktopController(
         site = org.skepsun.kototoro.tracking.discovery.PublicTrackingSite.BANGUMI,
         progressAllowed = trackerProgressAllowed,
     )
+    internal val comickAccount = DesktopComicKAccount(
+        desktopAdditionalTrackerCredentialStore(session.storage.paths.root, "comick"),
+    )
     internal val progressTrackerAccounts
         get() = listOf(aniListAccount, malAccount, kitsuAccount, shikimoriAccount, bangumiAccount)
 
@@ -627,7 +630,7 @@ class DesktopController(
     /** Android's WebDAV backup destination: same shared protocol, uploaded by hand or by the timer below. */
     private val webDav = DesktopWebDavOperations(session.storage, backups)
     internal val webDavUi = webDav.ui
-    private val googleDrive = DesktopGoogleDriveOperations(session.storage)
+    private val googleDrive = DesktopGoogleDriveOperations(session.storage, restoreExtensions = ::restoreDriveExtensions)
     internal val googleDriveUi = googleDrive.ui
     private var autoDriveJob: Job? = null
     private var autoBackupJob: Job? = null
@@ -3905,6 +3908,21 @@ class DesktopController(
             disabledSources = session.disabledSources()) }
     }
 
+    /** Runs after a Drive sync: adds the repositories and extensions of the other devices that are missing here. */
+    private suspend fun restoreDriveExtensions(
+        snapshot: org.skepsun.kototoro.sync.google.data.model.GoogleDriveSyncSnapshot,
+    ): List<String> {
+        val result = DesktopDriveExtensionRestore(DesktopSessionDriveExtensions(session),
+            session.storage.preferences.open("desktop_google_drive"), installLock).restore(snapshot)
+        if (result.changed) {
+            val descriptors = sourceDescriptors()
+            mutableState.update { it.copy(sources = descriptors, installedExtensions = installedVersions(),
+                repositories = session.repositories.saved(), installedEntries = session.installedEntries(),
+                jsonSources = session.jsonSourceList(), disabledSources = session.disabledSources()) }
+        }
+        return result.failed
+    }
+
     internal fun googleDriveSignIn() = scope.launch {
         if (googleDrive.signIn()) startAutoDriveSync()
     }
@@ -5055,6 +5073,7 @@ class DesktopController(
         runCatching { kitsuAccount.close() }
         runCatching { shikimoriAccount.close() }
         runCatching { bangumiAccount.close() }
+        runCatching { comickAccount.close() }
 
         runCatching { community.close() }
         withContext(NonCancellable + Dispatchers.IO) {

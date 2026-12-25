@@ -12,12 +12,20 @@ class OfflineTranslationModelTest {
         for (model in OfflineTranslationModel.entries) {
             val pkg = requireNotNull(OnnxOfficialModelCatalog.findById(model.id))
             assertEquals(OnnxModelCategory.CLASSIC_TRANSLATION, pkg.category)
-            assertTrue(pkg.files.any { it.fileName == "tokenizer.json" })
+            assertTrue(pkg.files.any { it.fileName == "tokenizer.json" || it.fileName.endsWith(".litertlm") })
             assertTrue(model.downloadMiB > 0)
             assertTrue(model.supports("ar-SA"))
             assertTrue(model.supports("ja"))
             assertEquals(model, OfflineTranslationModel.find(model.id))
         }
+    }
+
+    @Test
+    fun `the offered packages cover what the retired ones did`() {
+        val offered = OfflineTranslationModel.entries.filterNot { it.isRetired }
+        assertEquals(listOf(OfflineTranslationModel.HY_MT3, OfflineTranslationModel.GEMMA_4), offered)
+        "ar bg bn ca cs da de el en es fi fr hi hr id it ja ko nl pl pt ro ru sk sv th tl tr uk vi zh".split(' ')
+            .forEach { language -> assertTrue(offered.all { it.supports(language) }, language) }
     }
 
     @Test

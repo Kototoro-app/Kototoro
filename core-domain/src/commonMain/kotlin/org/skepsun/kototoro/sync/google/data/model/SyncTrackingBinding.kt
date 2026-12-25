@@ -40,11 +40,12 @@ data class SyncTrackingCatalogItem(
     @SerialName("publish_date") val publishDate: String? = null,
     @SerialName("site_url") val siteUrl: String? = null,
     @SerialName("updated_at") val updatedAt: Long = 0L,
+    @SerialName("remote_hid") val remoteHid: String? = null,
 ) {
     constructor(row: TrackingSiteItemEntity) : this(
         row.title, row.altTitles, row.primaryTitle, row.secondaryTitle, row.rating, row.scoreMax, row.rank,
         row.summary, row.tags, row.year, row.authors, row.coverUrl, row.totalEpisodes, row.publishDate,
-        row.siteUrl, row.updatedAt,
+        row.siteUrl, row.updatedAt, row.remoteHid,
     )
 
     fun toEntity(service: Int, remoteId: Long) = TrackingSiteItemEntity(
@@ -52,6 +53,6 @@ data class SyncTrackingCatalogItem(
         secondaryTitle = secondaryTitle, rating = rating, scoreMax = scoreMax, rank = rank, summary = summary,
         progressText = null, updatedAtText = null, tags = tags, year = year, authors = authors, coverUrl = coverUrl,
         totalEpisodes = totalEpisodes, publishDate = publishDate, siteUrl = siteUrl, cachedAt = updatedAt,
-        updatedAt = updatedAt,
+        updatedAt = updatedAt, remoteHid = remoteHid,
     )
 }

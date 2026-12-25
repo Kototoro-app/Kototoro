@@ -5,6 +5,7 @@ import SwiftUI
 struct AITranslationSettingsView: View {
     @AppStorage(AITranslationSettings.enabledKey) private var enabled = false
     @AppStorage(AITranslationSettings.consentKey) private var consented = false
+    @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.providerKey) private var provider = AITranslationSettings.defaultProvider
     @AppStorage(AITranslationSettings.customEndpointKey) private var endpoint = ""
     @AppStorage(AITranslationSettings.retryKey) private var retryEnabled = false
@@ -26,9 +27,9 @@ struct AITranslationSettingsView: View {
         Form {
             Section {
                 Toggle("使用 AI 接口翻译", isOn: Binding(
-                    get: { enabled && consented },
+                    get: { enabled && consented && !offlineEnabled },
                     set: { on in
-                        if on && !consented { confirming = true } else { enabled = on }
+                        if on && !consented { confirming = true } else { ModelTranslation.engine = on ? .api : .system }
                     }))
                     .accessibilityIdentifier("settings.translation.ai.enabled")
             } footer: {
@@ -98,9 +99,9 @@ struct AITranslationSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .alert("发送文字到第三方接口？", isPresented: $confirming) {
             Button("取消", role: .cancel) {}
-            Button("同意并开启") { consented = true; enabled = true }
+            Button("同意并开启") { consented = true; ModelTranslation.engine = .api }
         } message: {
-            Text("翻译时，页面上识别出的文字或章节正文会发送到你所配置的接口，由其服务商按其条款处理。")
+            Text("翻译时，页面上识别出的文字或章节正文，以及作品词库中的相关词条，会发送到你所配置的接口，由其服务商按其条款处理。")
         }
     }
 
@@ -290,29 +291,6 @@ private struct AITranslationStyleEditor: View {
                     }
                 }
             }
-        }
-    }
-}
-
-/// The reader panel's share of the AI settings: the engine switch and the style, once the API is set up in Settings.
-struct AITranslationReaderControls: View {
-    @AppStorage(AITranslationSettings.enabledKey) private var enabled = false
-    @AppStorage(AITranslationSettings.consentKey) private var consented = false
-    @AppStorage(AITranslationSettings.styleKey) private var styleID = AITranslationStyle.standardID
-    @AppStorage(AITranslationSettings.customStylesKey) private var customStyles = Data()
-
-    var body: some View {
-        if AITranslationSettings.configuration != nil, consented {
-            Toggle("使用 AI 接口翻译", isOn: $enabled).accessibilityIdentifier("reader.translation.ai")
-            if enabled {
-                Picker("提示词风格", selection: $styleID) {
-                    ForEach(AITranslationSettings.allStyles) { Text($0.displayName).tag($0.id) }
-                }
-                .accessibilityIdentifier("reader.translation.ai.style")
-            }
-        } else {
-            Text("在「设置 → 翻译 → AI 接口」配置后，可以用 AI 翻译。")
-                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }

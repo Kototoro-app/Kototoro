@@ -72,7 +72,7 @@ class MALSyncMappingRepository @Inject constructor(
         ScrobblerService.SHIKIMORI -> MALSyncService.SHIKIMORI
         ScrobblerService.BANGUMI -> MALSyncService.BANGUMI
         ScrobblerService.MANGAUPDATES -> MALSyncService.MANGAUPDATES
-        ScrobblerService.SIMKL, ScrobblerService.MANGABAKA, ScrobblerService.TMDB -> null
+        ScrobblerService.SIMKL, ScrobblerService.MANGABAKA, ScrobblerService.TMDB, ScrobblerService.COMICK -> null
     }
 
     private fun MALSyncService.toScrobblerService(): ScrobblerService = when (this) {

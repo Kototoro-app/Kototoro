@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings
 
+import android.os.Process
 import android.widget.Toast
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,7 +14,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,6 +25,8 @@ import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
+import org.skepsun.kototoro.reader.translate.data.sources
+import org.skepsun.kototoro.settings.compose.ModelDownloadPreference
 import org.skepsun.kototoro.settings.compose.SettingsActionPreference
 import org.skepsun.kototoro.settings.compose.SettingsAlertDialog
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
@@ -45,8 +47,9 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
     val languageCodes = stringArrayResource(R.array.values_reader_translation_target_languages)
     val locale = context.resources.configuration.locales[0]
     val options = mutableListOf(SettingsChoiceOption("", stringResource(R.string.reader_translation_local_model_mlkit)))
-    val models = OfflineTranslationModel.entries.map { model ->
-        val title = checkNotNull(OnnxOfficialModelCatalog.findById(model.id)).title
+    val models = OfflineTranslationModel.entries.mapNotNull { model ->
+        val official = checkNotNull(OnnxOfficialModelCatalog.findById(model.id))
+        val title = official.title
         val work by remember(context, model) {
             WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(
                 OnnxModelDownloadWorker.uniqueWorkName(model.id),
@@ -56,23 +59,31 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
         val installed by produceState<Boolean?>(null, model, revision, work.map { it.state }) {
             value = withContext(Dispatchers.IO) { manager.isModelDownloaded(model.id) }
         }
+        if (model.needs64Bit && !Process.is64Bit()) return@mapNotNull null
+        if (model.isRetired && installed != true && active == null) return@mapNotNull null
         if (installed == true) options += SettingsChoiceOption(model.id, title)
         val languages = remember(model, locale) {
             languageCodes.filter(model::supports).joinToString(", ") { Locale.forLanguageTag(it).getDisplayLanguage(locale) }
         }
         val action = when {
             active != null -> android.R.string.cancel
-            installed == true -> R.string.delete
-            work.any { it.state == WorkInfo.State.FAILED } -> R.string.retry
-            else -> R.string.download
+            else -> R.string.delete
         }
         val total = active?.progress?.getLong(OnnxModelDownloadWorker.KEY_TOTAL_BYTES, 0L) ?: 0L
         val done = active?.progress?.getLong(OnnxModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L) ?: 0L
         val progress = if (total > 0) " · ${(done * 100 / total).coerceIn(0, 100)}%" else ""
         val label = stringResource(action)
-        val summary = "≈ ${model.downloadMiB} MiB$progress\n$languages"
+        val hint = if (model == OfflineTranslationModel.GEMMA_4) {
+            stringResource(R.string.reader_translation_page_model_hint) + "\n"
+        } else ""
+        val summary = "≈ ${model.downloadMiB} MiB$progress\n$hint$languages"
         @Composable {
-            SettingsActionPreference(
+            if (active == null && installed == false) {
+                ModelDownloadPreference(title = title, summary = summary, sources = official.sources) { source ->
+                    settings.onnxModelSource = source
+                    OnnxModelDownloadWorker.enqueue(context, model.id)
+                }
+            } else SettingsActionPreference(
                 title = "$title · $label",
                 summary = summary,
                 enabled = installed != null,
@@ -81,7 +92,6 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
                 when {
                     active != null -> OnnxModelDownloadWorker.cancel(context, model.id)
                     installed == true -> deleting = model
-                    else -> OnnxModelDownloadWorker.enqueue(context, model.id)
                 }
             }
         }

@@ -18,6 +18,8 @@ data class ScrobblingInfo(
     val externalUrl: String,
     val mediaType: String? = null,
     val titleVariants: Map<String, String> = emptyMap(),
+    val rawProgress: String? = null,
+    val rawVolume: String? = null,
 ) : ListModel {
 
     fun displayTitle(): String = org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.display(title, titleVariants)

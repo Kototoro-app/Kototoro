@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Afhlaþi</string>
     <string name="google_drive_stage_merge">Gafuhdi</string>
     <string name="google_drive_stage_upload">Ufhlaþi</string>
-    <string name="google_drive_desktop_scope">Gaggaizos bokari, flokos, raginassus, raida jah niujaidans. Gasatidins jah aukans sind in himina jah ni usfullida bi staiwn. Silbo gagga gaggand bi Kototoro opans.</string>
     <string name="google_drive_authorization_pending">Beida Google afandida in þizei atgagg...</string>
     <string name="google_drive_client_configuration_failed">Google afswikaida OAuth client gadrausi. Atgagg Desktop client, Google Cloud project jah gasatida.</string>
     <string name="google_drive_client_secret_required">Þata gauns ni habaiþ Google desktop OAuth client secret. Gasatida jah aftra gauns; aftra inatgagg ni nasjiþ.</string>

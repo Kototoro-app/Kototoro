@@ -75,6 +75,7 @@ class ReaderPageEnhancementController @Inject constructor(
 
     fun currentWorkSignature(): String {
         val backend = settings.resolveEffectiveTranslationBackend()
+        val ocrLanguage = resolveAutoRecognizerLanguage()
         return buildString {
             append(settings.isReaderTranslationEnabled)
             append('|')
@@ -102,9 +103,9 @@ class ReaderPageEnhancementController @Inject constructor(
             append('|')
             append(backend.onnxModelId)
             append('|')
-            append(settings.readerTranslationPaddleOfficialModelId)
+            append(settings.readerTranslationRecModelId(ocrLanguage))
             append('|')
-            append(settings.readerTranslationPaddleDetModelId)
+            append(settings.readerTranslationDetModelId(ocrLanguage))
             append('|')
             append(translatedLanguage.orEmpty())
             append('|')

@@ -757,7 +757,7 @@ struct TrackingWorkLanding: View {
                     Text("\(displayed.siteTitle) 追踪")
                         .font(.subheadline.weight(.semibold))
                     Spacer(minLength: 0)
-                    Text(verbatim: "#\(displayed.remoteId)")
+                    Text(verbatim: "#\(displayed.remoteHid ?? displayed.remoteId)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }

@@ -80,5 +80,11 @@ fun trackerTitleVariants(service: Int, row: JsonObject): Map<String, String> = b
             }
         }
         10 -> putTitle("native", row.str("original_title") ?: row.str("origin_title"))
+        11 -> {
+            val labels = (row.arr("titles") + row.arr("md_titles")).filterIsInstance<JsonObject>()
+                .sortedByDescending { it.str("is_default") == "true" }
+            labels.forEach { putTitle(it.str("lang"), it.str("title")) }
+            putTitle("romaji", get("ja-latn"))
+        }
     }
 }

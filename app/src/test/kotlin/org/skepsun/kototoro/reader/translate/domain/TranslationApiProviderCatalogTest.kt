@@ -158,9 +158,10 @@ class TranslationApiProviderCatalogTest {
 	fun `advanced OCR pack contains every automatic recognizer model`() {
 		val requiredIds = AdvancedOcrModelPackWorker.REQUIRED_MODEL_IDS
 
-		assertEquals(6, requiredIds.size)
+		assertEquals(7, requiredIds.size)
 		assertTrue("manga_default_det_20241225_onnx" in requiredIds)
-		listOf("ko", "th", "en", "ja").forEach { language ->
+		assertTrue(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID in requiredIds)
+		listOf("ko", "th", "en", "ja", "zh", "fr", null).forEach { language ->
 			assertTrue(resolveAutomaticReaderRecognizerModelId(language) in requiredIds)
 		}
 		requiredIds.forEach { modelId ->
@@ -182,6 +183,15 @@ class TranslationApiProviderCatalogTest {
 			model.files.first().sha256,
 		)
 		assertTrue(model.files.all { it.downloadUrl.startsWith("https://huggingface.co/Skepsun/") })
+	}
+
+	@Test
+	fun `catalog exposes the pinned RT-DETR text detector`() {
+		val model = requireNotNull(OnnxOfficialModelCatalog.findById(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID))
+
+		assertEquals("BUBBLE_DETECTION", model.category.name)
+		assertTrue(model.files.single().downloadUrl.contains("/16e8a622f91fabc6b5b65c96d32d1183f8843546/"))
+		assertEquals(64, model.files.single().sha256?.length)
 	}
 
 	@Test
@@ -215,5 +225,18 @@ class TranslationApiProviderCatalogTest {
 			model.files.associate { it.fileName to it.sha256 },
 		)
 		assertTrue(model.files.all { it.downloadUrl.contains("/2727722459d7878ea17440ca8e47612179ba47cc/") })
+	}
+
+	@Test
+	fun `catalog exposes pinned Hayai recognizer files`() {
+		val model = requireNotNull(OnnxOfficialModelCatalog.findById(HayaiOcrReaderTextRecognizer.MODEL_ID))
+
+		assertEquals("OCR_RECOGNIZER", model.category.name)
+		assertEquals(
+			listOf("hayai_prefill_int4.onnx", "hayai_decode_int4.onnx", "pos_embedding.npy", "tokenizer.json"),
+			model.files.map { it.fileName },
+		)
+		assertTrue(model.files.all { it.downloadUrl.contains("/de8c4518d0ed25fe6d4b54de79fdf3db062de304/") })
+		assertTrue(model.files.all { it.sha256?.length == 64 })
 	}
 }

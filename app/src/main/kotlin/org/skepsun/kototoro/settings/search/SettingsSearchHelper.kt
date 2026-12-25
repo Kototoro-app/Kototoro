@@ -316,6 +316,7 @@ class SettingsSearchHelper @Inject constructor(
         val ocrModelsBreadcrumbs = listOf(context.getString(R.string.ai_settings), context.getString(R.string.reader_translation_ocr_models_title))
         val ocrModelsKeys = listOf(
             "reader_translation_onnx_models" to R.string.reader_translation_onnx_models_title,
+            "reader_translation_ocr_language_models" to R.string.reader_translation_ocr_language_models_title,
             "reader_translation_ocr_detector_models" to R.string.reader_translation_ocr_detector_models_title,
             "reader_translation_ocr_recognizer_models" to R.string.reader_translation_ocr_recognizer_models_title,
             "reader_translation_onnx_bubble_detector_models" to R.string.reader_translation_onnx_bubble_detector_models_title,

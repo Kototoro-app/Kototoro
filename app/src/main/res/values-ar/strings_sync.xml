@@ -17,7 +17,6 @@
     <string name="google_drive_stage_download">جاري التنزيل</string>
     <string name="google_drive_stage_merge">جاري الدمج</string>
     <string name="google_drive_stage_upload">جاري الرفع</string>
-    <string name="google_drive_desktop_scope">يزامن مكتبتك، الفئات، تقدم القراءة، الإحصائيات وسجلات التحديث. يتم الاحتفاظ بالإعدادات والضافات في السحابة ولكن لا يتم تطبيقها على سطح المكتب بعد. تعمل المزامنة التلقائية أثناء فتح Kototoro.</string>
     <string name="google_drive_authorization_pending">في انتظار تفويض Google في متصفحك...</string>
     <string name="google_drive_client_configuration_failed">رفض Google تكوين عميل OAuth. تحقق من نوع عميل سطح المكتب، مشروع Google Cloud وإعدادات الموافقة.</string>
     <string name="google_drive_client_secret_required">هذا الإصدار يفتقر إلى سر عميل سطح المكتب OAuth لـ Google. قم بتكوينه وإعادة البناء؛ تسجيل الدخول مرة أخرى لن يحل هذا.</string>

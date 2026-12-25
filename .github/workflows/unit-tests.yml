@@ -57,7 +57,9 @@ jobs:
             FILTER="org.skepsun.kototoro.reader.*"
           fi
           echo "filter: $FILTER"
-          if [ -n "$FILTER" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --tests "$FILTER" --tests "*ComickRepositoryPolicyTest*"
+          elif [ -n "$FILTER" ]; then
             ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --tests "$FILTER"
           else
             ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
+import org.skepsun.kototoro.reader.translate.data.OnnxModelSource
 import org.skepsun.kototoro.core.image.AvifAnimationDeviceProfile
 import org.skepsun.kototoro.core.image.AvifAnimationPolicy
 import org.skepsun.kototoro.core.extensions.DEFAULT_JAR_PRIORITY_ORDER_VALUE
@@ -41,6 +42,7 @@ import org.skepsun.kototoro.core.model.SourceNsfwOverrides
 import org.skepsun.kototoro.core.ui.preview.TabletPreviewCardStyle
 import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.reader.translate.domain.GeminiModels
+import org.skepsun.kototoro.reader.translate.domain.ReaderOcrLanguageGroup
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.core.network.DoHProvider
 import org.skepsun.kototoro.core.ui.glass.GlassTuning
@@ -949,6 +951,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
                 entries.find { it.value == value } ?: NATIVE
         }
     }
+
+    /** The source chosen last on a model card; downloads that start on their own use it too. */
+    var onnxModelSource: OnnxModelSource
+        get() = prefs.getEnumValue(KEY_ONNX_MODEL_SOURCE, OnnxModelSource.HUGGING_FACE)
+        set(value) = prefs.edit { putEnumValue(KEY_ONNX_MODEL_SOURCE, value) }
 
     var huggingFaceMirror: HuggingFaceMirror
         get() = HuggingFaceMirror.fromValue(prefs.getString(KEY_HUGGINGFACE_MIRROR, HuggingFaceMirror.NATIVE.value))
@@ -2052,6 +2059,16 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_READER_TRANSLATION_QUALITY_FILTER_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_READER_TRANSLATION_QUALITY_FILTER_ENABLED, value) }
 
+    /** Whether the names of the characters of a linked comic are added to its glossary without asking. */
+    var isBookGlossaryAutoFillEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, true)
+        set(value) = prefs.edit { putBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, value) }
+
+    /** Whether common terms of comics are translated with the built-in glossary. */
+    var isPresetGlossaryEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PRESET_GLOSSARY, true)
+        set(value) = prefs.edit { putBoolean(KEY_PRESET_GLOSSARY, value) }
+
     var readerTranslationSourceLanguage: String
         get() = prefs.getString(KEY_READER_TRANSLATION_SOURCE_LANG, "auto") ?: "auto"
         set(value) = prefs.edit { putString(KEY_READER_TRANSLATION_SOURCE_LANG, value) }
@@ -2150,40 +2167,70 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     val readerTranslationPaddleModelPath: String
         get() = prefs.getString(KEY_READER_TRANSLATION_PADDLE_MODEL_PATH, "") ?: ""
 
-    val readerTranslationAdvancedRecModelId: String
-        get() = when (val modelId = prefs.getString(KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID, "AUTO")) {
-            "en_ppocrv5_mobile_rec_onnx" -> "latin_ppocrv5_mobile_rec_onnx"
-            "korean_ppocrv3_mobile_rec_onnx" -> "korean_ppocrv5_mobile_rec_onnx"
-            "AUTO",
-            "mangaocr_2025_onnx",
-            "charspot_base_q8_fast",
-            "manga_48px_ctc_onnx",
-            "ppocrv6_medium_rec_onnx",
-            "latin_ppocrv5_mobile_rec_onnx",
-            "korean_ppocrv5_mobile_rec_onnx",
-            "thai_ppocrv5_mobile_rec_onnx",
-            -> modelId
-            else -> "AUTO"
-        }
-
-    val readerTranslationPaddleOfficialModelId: String
-        get() = when (readerTranslationOcrMode) {
-            ReaderOcrMode.BASIC -> "MLKIT"
-            ReaderOcrMode.ADVANCED -> readerTranslationAdvancedRecModelId
-        }
-
-    val readerTranslationAdvancedDetModelId: String
-        get() = prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID)
-            ?.takeIf {
-                it == "comic_text_detector_onnx" ||
-                    it == "manga_default_det_20241225_onnx"
+    /**
+     * The recognizer chosen for the languages of [group], or `AUTO`.
+     *
+     * Until a group has its own choice, the single recognizer that older versions stored for every language still
+     * applies to the groups it can read.
+     */
+    fun getReaderTranslationRecModelSelection(group: ReaderOcrLanguageGroup): String {
+        val stored = prefs.getString(readerTranslationRecModelKey(group), null)
+            ?: when (val shared = prefs.getString(KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID, null)) {
+                "en_ppocrv5_mobile_rec_onnx" -> "latin_ppocrv5_mobile_rec_onnx"
+                "korean_ppocrv3_mobile_rec_onnx" -> "korean_ppocrv5_mobile_rec_onnx"
+                else -> shared
             }
-            ?: DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID
+        return stored?.takeIf { it in group.recognizerModelIds } ?: OCR_MODEL_AUTO
+    }
 
-    val readerTranslationPaddleDetModelId: String
-        get() = when (readerTranslationOcrMode) {
-            ReaderOcrMode.BASIC -> "MLKIT"
-            ReaderOcrMode.ADVANCED -> readerTranslationAdvancedDetModelId
+    fun setReaderTranslationRecModelSelection(group: ReaderOcrLanguageGroup, modelId: String) {
+        prefs.edit { putString(readerTranslationRecModelKey(group), modelId) }
+    }
+
+    /** The detector chosen for the languages of [group], or `AUTO`. Falls back like the recognizer. */
+    fun getReaderTranslationDetModelSelection(group: ReaderOcrLanguageGroup): String {
+        val stored = prefs.getString(readerTranslationDetModelKey(group), null)
+            ?: prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, null)
+        return stored?.takeIf {
+            it == "comic_text_detector_onnx" ||
+                it == "comic_text_rtdetr_v4s_int8" ||
+                it == "manga_default_det_20241225_onnx"
+        } ?: OCR_MODEL_AUTO
+    }
+
+    fun setReaderTranslationDetModelSelection(group: ReaderOcrLanguageGroup, modelId: String) {
+        prefs.edit { putString(readerTranslationDetModelKey(group), modelId) }
+    }
+
+    /** The recognizer for a page in [language]: a model, `AUTO`, or `MLKIT` in the basic mode. */
+    fun readerTranslationRecModelId(language: String?): String = when (readerTranslationOcrMode) {
+        ReaderOcrMode.BASIC -> "MLKIT"
+        ReaderOcrMode.ADVANCED -> getReaderTranslationRecModelSelection(ReaderOcrLanguageGroup.of(language))
+    }
+
+    fun isReaderTranslationDetModelAutomatic(language: String?): Boolean =
+        readerTranslationOcrMode == ReaderOcrMode.ADVANCED &&
+            getReaderTranslationDetModelSelection(ReaderOcrLanguageGroup.of(language)) == OCR_MODEL_AUTO
+
+    /**
+     * The detector for a page in [language], or `MLKIT` in the basic mode.
+     *
+     * Automatic selection reads as the general detector here, so that translations cached before it existed stay
+     * valid. The page pipeline replaces it where another detector fits the recognizer better.
+     */
+    fun readerTranslationDetModelId(language: String?): String = when (readerTranslationOcrMode) {
+        ReaderOcrMode.BASIC -> "MLKIT"
+        ReaderOcrMode.ADVANCED -> getReaderTranslationDetModelSelection(ReaderOcrLanguageGroup.of(language))
+            .takeUnless { it == OCR_MODEL_AUTO }
+            ?: DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID
+    }
+
+    /** Changes whenever the models of any language do. */
+    val readerTranslationOcrModelsSignature: String
+        get() = ReaderOcrLanguageGroup.entries.joinToString(",") { group ->
+            val language = group.representativeLanguage
+            "${readerTranslationRecModelId(language)}/${readerTranslationDetModelId(language)}/" +
+                isReaderTranslationDetModelAutomatic(language)
         }
 
     val readerTranslationOcrDetectionMaxSide: Int
@@ -2259,10 +2306,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         return "reader_translation_bubble_detector_nms_${modelId.replace(Regex("[^a-zA-Z0-9]"), "_")}"
     }
 
-    fun getBubbleDetectorNms(modelId: String, defaultIsDetr: Boolean): Float {
-        val key = getReaderTranslationBubbleDetectorNmsKey(modelId)
-        val defaultVal = if (defaultIsDetr) 85 else 45
-        return prefs.getSafeInt(key, defaultVal) / 100f
+    fun getBubbleDetectorNms(modelId: String): Float {
+        return prefs.getSafeInt(getReaderTranslationBubbleDetectorNmsKey(modelId), 45) / 100f
     }
 
     fun setBubbleDetectorNms(modelId: String, value: Float) {
@@ -3568,6 +3613,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_SHOW_TRANSLATED = "reader_translation_show_translated"
         const val KEY_READER_TRANSLATION_DEBUG_LOGS = "reader_translation_debug_logs"
         const val KEY_READER_TRANSLATION_QUALITY_FILTER_ENABLED = "reader_translation_quality_filter_enabled"
+        const val KEY_BOOK_GLOSSARY_AUTO_FILL = "book_glossary_auto_fill"
+        const val KEY_PRESET_GLOSSARY = "preset_glossary"
         const val KEY_READER_TRANSLATION_SOURCE_LANG = "reader_translation_source_lang"
         const val KEY_READER_TRANSLATION_TARGET_LANG = "reader_translation_target_lang"
         const val KEY_READER_TRANSLATION_OCR_ENGINE = "reader_translation_ocr_engine"
@@ -3589,6 +3636,16 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_READER_TRANSLATION_PADDLE_MODEL_PATH = "reader_translation_paddle_model_path"
         const val KEY_READER_TRANSLATION_OCR_QUALITY = "reader_translation_ocr_quality"
         const val KEY_READER_TRANSLATION_OCR_MODE = "reader_translation_ocr_mode"
+        const val OCR_MODEL_AUTO = "AUTO"
+
+        fun readerTranslationRecModelKey(group: ReaderOcrLanguageGroup) = "reader_translation_ocr_rec_model_${group.key}"
+
+        fun readerTranslationDetModelKey(group: ReaderOcrLanguageGroup) = "reader_translation_ocr_det_model_${group.key}"
+
+        val READER_TRANSLATION_OCR_MODEL_KEYS: Set<String> = ReaderOcrLanguageGroup.entries.flatMapTo(
+            linkedSetOf(KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID, KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID),
+        ) { listOf(readerTranslationRecModelKey(it), readerTranslationDetModelKey(it)) }
+
         const val KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID = "reader_translation_paddle_official_model_id"
         const val KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID = "reader_translation_paddle_det_model_id"
         const val DEFAULT_READER_TRANSLATION_PADDLE_DET_MODEL_ID = "manga_default_det_20241225_onnx"
@@ -3813,6 +3870,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
         fun extraInfoKeysOf(section: ListDisplaySection?): Set<String> =
             setOfNotNull(KEY_SHOW_EXTRA_INFO_ON_CARDS, section?.let(::extraInfoKeyOf))
+        const val KEY_ONNX_MODEL_SOURCE = "onnx_model_source"
         const val KEY_HUGGINGFACE_MIRROR = "huggingface_mirror"
         const val KEY_BANGUMI_MIRROR = "bangumi_mirror"
         const val KEY_BANGUMI_MIRROR_CUSTOM_BASE = "bangumi_mirror_custom_base"

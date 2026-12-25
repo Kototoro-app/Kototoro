@@ -39,6 +39,8 @@ extension XCUIApplication {
         let entry = buttons["browse.sources"]
         XCTAssertTrue(entry.waitForExistence(timeout: 30), debugDescription, file: file, line: line)
         entry.tap()
+        // Right after an install the home is still filling in and can drop the toolbar tap; retry it once.
+        if !navigationBars["内容源"].waitForExistence(timeout: 5), entry.isHittable { entry.tap() }
         XCTAssertTrue(navigationBars["内容源"].waitForExistence(timeout: 10), debugDescription, file: file, line: line)
     }
 
@@ -192,6 +194,11 @@ extension XCUIApplication {
                 collapsed.tap()
                 _ = tab.waitForExistence(timeout: 5)
             }
+        } else if tab.value as? String == "已折叠" {
+            // Scrolled down, the bar shows only the current tab, and the first tap merely expands it.
+            tab.tap()
+            let expanded = NSPredicate { _, _ in tab.exists && tab.value as? String != "已折叠" }
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: expanded, object: nil)], timeout: 5)
         }
         return tab
     }

@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.reader.translate.domain
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
@@ -69,8 +71,45 @@ class ReaderAutomaticOcrLanguageTest {
 	}
 
 	@Test
-	fun `non-Japanese automatic recognition keeps using Paddle recognizers`() {
-		listOf("ko-KR", "th_TH", "en", "zh-CN", null).forEach { language ->
+	fun `Chinese, English and Korean select Hayai but keep an installed PP OCR until it is installed`() {
+		mapOf(
+			"en-US" to "latin_ppocrv5_mobile_rec_onnx",
+			"ko" to "korean_ppocrv5_mobile_rec_onnx",
+			"zh-Hant" to "ppocrv6_medium_rec_onnx",
+		).forEach { (language, former) ->
+			assertEquals("hayai_ocr_v27_zh_int4", resolveAutomaticReaderRecognizerModelId(language))
+			assertEquals("hayai_ocr_v27_zh_int4", resolveAutomaticReaderRecognizerModelId(language) { false })
+			assertEquals(former, resolveAutomaticReaderRecognizerModelId(language) { it == former })
+		}
+		assertEquals("ppocrv6_medium_rec_onnx", resolveAutomaticReaderRecognizerModelId("ru"))
+		assertEquals("latin_ppocrv5_mobile_rec_onnx", resolveAutomaticReaderRecognizerModelId("fr"))
+	}
+
+	@Test
+	fun `only pages read as whole blocks are detected with RT-DETR`() {
+		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast"))
+		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("hayai_ocr_v27_zh_int4"))
+		listOf("mangaocr_2025_onnx", "ppocrv6_medium_rec_onnx", "korean_ppocrv5_mobile_rec_onnx").forEach { recognizer ->
+			assertEquals("manga_default_det_20241225_onnx", resolveAutomaticReaderDetectorModelId(recognizer))
+		}
+	}
+
+	@Test
+	fun `an installed DBNet is used until RT-DETR is installed`() {
+		val installed = mutableSetOf("manga_default_det_20241225_onnx")
+		fun detector() = resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast", installed::contains)
+		assertEquals("manga_default_det_20241225_onnx", detector())
+
+		installed += "comic_text_rtdetr_v4s_int8"
+		assertEquals("comic_text_rtdetr_v4s_int8", detector())
+
+		installed.clear()
+		assertEquals("comic_text_rtdetr_v4s_int8", detector())
+	}
+
+	@Test
+	fun `automatic recognition of other languages keeps using Paddle recognizers`() {
+		listOf("th_TH", "ru", null).forEach { language ->
 			assertEquals(
 				resolveAutomaticPaddleRecognizerModelId(language),
 				resolveAutomaticReaderRecognizerModelId(language),
@@ -105,6 +144,36 @@ class ReaderAutomaticOcrLanguageTest {
 				"ppocrv6_medium_rec_onnx",
 				resolveAutomaticPaddleRecognizerModelId(language),
 			)
+		}
+	}
+
+	@Test
+	fun `the default recognizer of every language group is one of its choices`() {
+		ReaderOcrLanguageGroup.entries.forEach { group ->
+			assertEquals(group, ReaderOcrLanguageGroup.of(group.representativeLanguage))
+			assertEquals(
+				group.recognizerModelIds.first(),
+				resolveAutomaticReaderRecognizerModelId(group.representativeLanguage),
+			)
+		}
+	}
+
+	@Test
+	fun `languages are grouped by the script they use`() {
+		assertEquals(ReaderOcrLanguageGroup.ENGLISH, ReaderOcrLanguageGroup.of("en-US"))
+		assertEquals(ReaderOcrLanguageGroup.LATIN, ReaderOcrLanguageGroup.of("pt_BR"))
+		assertEquals(ReaderOcrLanguageGroup.CHINESE, ReaderOcrLanguageGroup.of("zh-Hant"))
+		listOf(null, "", "ru", "ar").forEach { assertEquals(ReaderOcrLanguageGroup.OTHER, ReaderOcrLanguageGroup.of(it)) }
+	}
+
+	@Test
+	fun `RT-DETR is only paired with recognizers that read whole blocks`() {
+		listOf("charspot_base_q8_fast", "hayai_ocr_v27_zh_int4", "mangaocr_2025_onnx").forEach {
+			assertTrue(canReadDetector(it, "comic_text_rtdetr_v4s_int8"))
+		}
+		listOf("ppocrv6_medium_rec_onnx", "manga_48px_ctc_onnx").forEach {
+			assertFalse(canReadDetector(it, "comic_text_rtdetr_v4s_int8"))
+			assertTrue(canReadDetector(it, "manga_default_det_20241225_onnx"))
 		}
 	}
 }

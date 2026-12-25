@@ -477,7 +477,7 @@ struct TrackingSitesView: View {
                                     if content != nil {
                                         metadataSite = Int(site.id)
                                         if showingSuggestions { submit() }
-                                    } else if site.supportsCharts {
+                                    } else if site.supportsDiscovery(mediaKind: mediaKind) {
                                         searchOnlySite = nil
                                         preferences.select(Int(site.id), for: mediaKind)
                                     } else { searchOnlySite = Int(site.id) }
@@ -636,7 +636,7 @@ struct TrackingSitesView: View {
             preferences.migrate(allSites.filter(\.supportsCharts))
             if let initialService, content == nil,
                let site = availableSites.first(where: { Int($0.id) == initialService }) {
-                if site.supportsCharts { preferences.select(initialService, for: mediaKind) }
+                if site.supportsDiscovery(mediaKind: mediaKind) { preferences.select(initialService, for: mediaKind) }
                 else { searchOnlySite = initialService }
             }
             category = initialCategory ?? "popular"
@@ -787,6 +787,9 @@ enum TrackingBindNotice {
         switch outcome {
         case .linkedAccount: return String(localized: "已关联 \(site)，阅读进度会自动同步") + shown
         case .noAccount: return String(localized: "已关联 \(site)。连接账号后可自动同步进度") + shown
+        case .linkedManual: return String(localized: "已关联 \(site)，可手动编辑进度") + shown
+        case .noAccountManual: return String(localized: "已关联 \(site)。连接账号后可手动编辑进度") + shown
+        case .readOnlyManual: return String(localized: "已关联 \(site)。当前账号仅允许读取，未写入网站。") + shown
         case .discoveryOnly: return String(localized: "已关联 \(site)") + shown
         case .accountFailed(let reason): return String(localized: "已关联 \(site)，但同步失败：\(reason)") + shown
         }
@@ -830,7 +833,7 @@ struct TrackingItemRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title).font(.headline)
                 if let alternate = item.alternateTitles.first { Text(alternate).font(.caption).foregroundStyle(.secondary) }
-                Text("\(item.siteTitle) · #\(item.remoteId)").font(.caption).foregroundStyle(.secondary)
+                Text("\(item.siteTitle) · #\(item.remoteHid ?? item.remoteId)").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     if let year = item.year { Text(String(year.intValue)) }
                     if let score = item.score { StarScore(value: String(format: "%.1f", score.floatValue / item.scoreMax * 10), spacing: 2) }
@@ -1192,10 +1195,12 @@ private struct TrackingAccountRows: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(site.title).font(.headline)
                             Text(site.catalogLabel()).font(.caption).foregroundStyle(.secondary)
-                            if !site.supportsProgress && model.accounts[site.id] != nil {
+                            if site.id == TrackingAccountsModel.comickService && model.accounts[site.id] != nil {
+                                Text("手动同步").font(.caption).foregroundStyle(.secondary)
+                            } else if !site.supportsProgress && model.accounts[site.id] != nil {
                                 Text("仅同步想看与评分").font(.caption).foregroundStyle(.secondary)
                             }
-                            Text(model.accounts[site.id] ?? (site.supportsProgress
+                            Text(model.accounts[site.id] ?? (site.supportsManualProgress
                                  ? String(localized: "连接账号以同步进度")
                                  : String(localized: "连接账号以同步想看与评分")))
                                 .font(.caption).foregroundStyle(.secondary)

@@ -1,6 +1,353 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "系统翻译不能指定译名。在「设置 → 翻译」开启 AI 接口或离线模型后，词库才会生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system translator cannot use fixed terms. The glossary takes effect once the AI interface or the offline model is turned on in Settings → Translation."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統翻譯不能指定譯名。在「設定 → 翻譯」開啟 AI 介面或離線模型後，詞庫才會生效。"
+          }
+        }
+      }
+    },
+    "固定人名和专有名词的译法，用于 AI 接口和离线模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixed translations for names and terms, used by the AI interface and the offline model."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "固定人名和專有名詞的譯法，用於 AI 介面和離線模型。"
+          }
+        }
+      }
+    },
+    "在「设置 → 翻译」配置 AI 接口或下载离线模型后，可以改用它们翻译。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up the AI interface or download the offline model in Settings → Translation to translate with them instead."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「設定 → 翻譯」設定 AI 介面或下載離線模型後，可以改用它們翻譯。"
+          }
+        }
+      }
+    },
+    "翻译引擎": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation engine"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯引擎"
+          }
+        }
+      }
+    },
+    "系统翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System translation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統翻譯"
+          }
+        }
+      }
+    },
+    "离线模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線模型"
+          }
+        }
+      }
+    },
+    "离线翻译模型尚未下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The offline translation model has not been downloaded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線翻譯模型尚未下載"
+          }
+        }
+      }
+    },
+    "离线模型运行失败：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The offline model failed: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線模型執行失敗：%@"
+          }
+        }
+      }
+    },
+    "存储空间不足，至少需要 %@ 可用空间。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough storage. At least %@ of free space is needed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存空間不足，至少需要 %@ 可用空間。"
+          }
+        }
+      }
+    },
+    "使用离线模型翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate with the offline model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用離線模型翻譯"
+          }
+        }
+      }
+    },
+    "漫画和小说的文字只在本机翻译，不会发送到网络。开启后不再使用系统翻译或 AI 接口；作品词库同样生效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manga and novel text is translated on this device only and is never sent over the network. When on, the system translator and the AI interface are not used. Glossaries work here too."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫畫和小說的文字只在本機翻譯，不會傳送到網路。開啟後不再使用系統翻譯或 AI 介面；作品詞庫同樣生效。"
+          }
+        }
+      }
+    },
+    "模型说明": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About this model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型說明"
+          }
+        }
+      }
+    },
+    "模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
+          }
+        }
+      }
+    },
+    "只在 Wi-Fi 下下载，离开应用后会继续。翻译时会占用较多内存并增加耗电，应用退到后台时暂停。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads on Wi-Fi only and continues after you leave the app. Translating uses a lot of memory and more battery, and pauses while the app is in the background."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在 Wi-Fi 下下載，離開應用程式後會繼續。翻譯時會佔用較多記憶體並增加耗電，應用程式退到背景時暫停。"
+          }
+        }
+      }
+    },
+    "删除离线模型？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the offline model?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除離線模型？"
+          }
+        }
+      }
+    },
+    "之后需要重新下载才能离线翻译。已翻译的小说章节会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has to be downloaded again to translate with it. Novel chapters that are already translated are kept."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之後需要重新下載才能離線翻譯。已翻譯的小說章節會保留。"
+          }
+        }
+      }
+    },
+    "从 %@ 下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download from %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 %@ 下載"
+          }
+        }
+      }
+    },
+    "此设备内存不足，无法运行离线模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device does not have enough memory for the offline model."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此裝置記憶體不足，無法執行離線模型。"
+          }
+        }
+      }
+    },
+    "正在校验…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifying…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在驗證…"
+          }
+        }
+      }
+    },
+    "删除模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除模型"
+          }
+        }
+      }
+    },
+    "下载语言模型后在本机翻译，能联系上下文并使用作品词库。需要约 2.5 GB 存储空间和至少 6 GB 内存的设备。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download a language model to translate on this device, with context and glossaries. Needs about 2.5 GB of storage and a device with at least 6 GB of memory."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載語言模型後在本機翻譯，能聯繫上下文並使用作品詞庫。需要約 2.5 GB 儲存空間和至少 6 GB 記憶體的裝置。"
+          }
+        }
+      }
+    },
+    "已关联 %@。当前账号仅允许读取，未写入网站。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. This account is read-only; nothing was written to the site."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@。目前帳號僅允許讀取，未寫入網站。"}}}},
+    "卷数" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Volume"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "卷數"}}}},
+    "已关联 %@，可手动编辑进度" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. Progress can be edited manually."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@，可手動編輯進度"}}}},
+    "已关联 %@。连接账号后可手动编辑进度" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. Connect your account to edit progress manually."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@。連線帳號後可手動編輯進度"}}}},
+    "连接后，可手动同步 ComicK 阅读或观看进度、状态和评分。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect to manually synchronize ComicK reading or watching progress, status and ratings."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "連線後，可手動同步 ComicK 閱讀或觀看進度、狀態和評分。"}}}},
+    "目前只有读取权限。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This connection has read-only access."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前只有讀取許可權。"}}}},
+    "重新授权" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Authorize again"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "重新授權"}}}},
+    "ComicK 的章节编号和本地计数可能不同，因此仅支持手动编辑。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "ComicK chapter numbers may differ from local counts; only manual editing is supported."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "ComicK 的章節編號和本機計數可能不同，因此僅支援手動編輯。"}}}},
+    "已看第 %@ 集" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Watched episode %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已看第 %@ 集"}}}},
+    "已读第 %@ 章" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Read chapter %@"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已讀第 %@ 章"}}}},
+    "手动同步" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Manual sync"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "手動同步"}}}},
     "extension.select.turnOff" : {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "关闭"}}, "en": {"stringUnit": {"state": "translated", "value": "Turn off"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "關閉"}}}},
     "没有可选择的扩展" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No extensions to select"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "沒有可選擇的擴充"}}}},
     "当前搜索和筛选下没有可开关来源的已安装扩展。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No installed extension with sources to switch matches the current search and filters."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "目前搜尋和篩選下沒有可開關來源的已安裝擴充。"}}}},
@@ -28773,6 +29120,342 @@
         }
       }
     },
+    "作品词库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Book glossary"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作品詞庫"
+          }
+        }
+      }
+    },
+    "人名和专有名词使用固定的译法。每次只把当前文字里出现的词条发送给 AI 接口。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and terms are always translated the same way. Only the terms that occur in the text being translated are sent to the AI interface."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人名和專有名詞使用固定的譯法。每次只把當前文字裡出現的詞條傳送給 AI 介面。"
+          }
+        }
+      }
+    },
+    "先将作品关联到 Bangumi、AniList、MyAnimeList 等追踪网站，才能获取角色名。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To get character names, first link this work to a tracking site such as Bangumi, AniList or MyAnimeList."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先將作品關聯到 Bangumi、AniList、MyAnimeList 等追蹤網站，才能獲取角色名。"
+          }
+        }
+      }
+    },
+    "内置通用译名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in common terms"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內建通用譯名"
+          }
+        }
+      }
+    },
+    "内置通用译名是日漫、韩漫的常用词，以作品词库为准。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The built-in terms are common in Japanese and Korean comics; your own terms take precedence."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "內建通用譯名是日漫、韓漫的常用詞，以作品詞庫為準。"
+          }
+        }
+      }
+    },
+    "填写译名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter translation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填寫譯名"
+          }
+        }
+      }
+    },
+    "已翻译的内容需要重新翻译才会使用新词库。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text already translated only uses the new glossary once it is translated again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已翻譯的內容需要重新翻譯才會使用新詞庫。"
+          }
+        }
+      }
+    },
+    "找到的名字（%lld）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names found (%lld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到的名字（%lld）"
+          }
+        }
+      }
+    },
+    "没有找到新的名字。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new names found."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有找到新的名字。"
+          }
+        }
+      }
+    },
+    "添加所选（%lld）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add selected (%lld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增所選（%lld）"
+          }
+        }
+      }
+    },
+    "添加词条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add term"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增詞條"
+          }
+        }
+      }
+    },
+    "编辑词条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit term"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯詞條"
+          }
+        }
+      }
+    },
+    "词条（%lld）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terms (%lld)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詞條（%lld）"
+          }
+        }
+      }
+    },
+    "词条原文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詞條原文"
+          }
+        }
+      }
+    },
+    "译名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "譯名"
+          }
+        }
+      }
+    },
+    "还没有词条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No terms yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有詞條"
+          }
+        }
+      }
+    },
+    "自动获取角色名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get names automatically"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動獲取角色名"
+          }
+        }
+      }
+    },
+    "获取角色名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get character names"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "獲取角色名"
+          }
+        }
+      }
+    },
+    "角色名来自 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Character names come from %@."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "角色名來自 %@。"
+          }
+        }
+      }
+    },
+    "重新翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate again"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新翻譯"
+          }
+        }
+      }
+    },
+    "翻译词库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation glossaries"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯詞庫"
+          }
+        }
+      }
+    },
     "翻译本章": {
       "localizations": {
         "en": {
@@ -36606,6 +37289,54 @@
         }
       }
     },
+    "ComicK 近 7 日趋势": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ComicK’s 7-day trends"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ComicK 近 7 日趨勢"
+          }
+        }
+      }
+    },
+    "MangaBaka 近 7 日趋势": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaBaka’s 7-day trends"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MangaBaka 近 7 日趨勢"
+          }
+        }
+      }
+    },
+    "全时期按加权评分排序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All-time ranking by vote-weighted score"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全時期按加權評分排序"
+          }
+        }
+      }
+    },
     "近期趋势": {
       "localizations": {
         "en": {
@@ -39582,18 +40313,18 @@
         }
       }
     },
-    "翻译时，页面上识别出的文字或章节正文会发送到你所配置的接口，由其服务商按其条款处理。": {
+    "翻译时，页面上识别出的文字或章节正文，以及作品词库中的相关词条，会发送到你所配置的接口，由其服务商按其条款处理。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When translating, text recognized on the page or the chapter text is sent to the interface you set up, and handled by its provider under its terms."
+            "value": "When translating, text recognized on the page or the chapter text, and the matching terms of the book glossary, are sent to the interface you set up, and handled by its provider under its terms."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "翻譯時，頁面上識別出的文字或章節正文會傳送到你所配置的介面，由其服務商按其條款處理。"
+            "value": "翻譯時，頁面上識別出的文字或章節正文，以及作品詞庫中的相關詞條，會傳送到你所配置的介面，由其服務商按其條款處理。"
           }
         }
       }
@@ -39834,22 +40565,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "自定義模板"
-          }
-        }
-      }
-    },
-    "在「设置 → 翻译 → AI 接口」配置后，可以用 AI 翻译。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set up Settings → Translation → AI interface to translate with AI."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在「設定 → 翻譯 → AI 介面」配置後，可以用 AI 翻譯。"
           }
         }
       }

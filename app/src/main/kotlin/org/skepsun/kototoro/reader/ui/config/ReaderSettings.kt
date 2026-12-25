@@ -61,8 +61,7 @@ data class ReaderSettings(
     val translationOverlayCompactness: String,
     val translationRenderStyle: String,
     val translationPaddleModelPath: String,
-    val translationPaddleOfficialModelId: String,
-    val translationPaddleDetModelId: String,
+    val translationOcrModelsSignature: String,
     val translationOcrDetectionMaxSide: Int,
     val translationOcrDetectionThreshold: Float,
     val translationOcrMinBoxSize: Int,
@@ -125,8 +124,7 @@ data class ReaderSettings(
         translationOverlayCompactness = settings.readerTranslationOverlayCompactness,
         translationRenderStyle = settings.readerRenderSignature,
         translationPaddleModelPath = settings.readerTranslationPaddleModelPath,
-        translationPaddleOfficialModelId = settings.readerTranslationPaddleOfficialModelId,
-        translationPaddleDetModelId = settings.readerTranslationPaddleDetModelId,
+        translationOcrModelsSignature = settings.readerTranslationOcrModelsSignature,
         translationOcrDetectionMaxSide = settings.readerTranslationOcrDetectionMaxSide,
         translationOcrDetectionThreshold = settings.readerTranslationOcrDetectionThreshold,
         translationOcrMinBoxSize = settings.readerTranslationOcrMinBoxSize,
@@ -200,9 +198,7 @@ data class ReaderSettings(
         append('|')
         append(translationPaddleModelPath)
         append('|')
-        append(translationPaddleOfficialModelId)
-        append('|')
-        append(translationPaddleDetModelId)
+        append(translationOcrModelsSignature)
         append('|')
         append(translationOcrDetectionMaxSide)
         append('|')
@@ -284,9 +280,7 @@ data class ReaderSettings(
             append('|')
             append(translationPaddleModelPath)
             append('|')
-            append(translationPaddleOfficialModelId)
-            append('|')
-            append(translationPaddleDetModelId)
+            append(translationOcrModelsSignature)
             append('|')
             append(translationOcrDetectionMaxSide)
             append('|')
@@ -372,8 +366,6 @@ data class ReaderSettings(
             AppSettings.KEY_READER_TRANSLATION_BUBBLE_GROUPING_TUNING,
             AppSettings.KEY_READER_TRANSLATION_OVERLAY_COMPACTNESS,
             AppSettings.KEY_READER_TRANSLATION_PADDLE_MODEL_PATH,
-            AppSettings.KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID,
-            AppSettings.KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID,
             AppSettings.KEY_READER_TRANSLATION_PADDLE_MODEL_URL,
             AppSettings.KEY_READER_TRANSLATION_PADDLE_MODEL_VERSION,
             AppSettings.KEY_READER_TRANSLATION_PADDLE_MODEL_SHA256,
@@ -392,6 +384,7 @@ data class ReaderSettings(
             AppSettings.KEY_READER_SUPER_RESOLUTION_MODEL,
             AppSettings.KEY_READER_SUPER_RESOLUTION_NOISE_LEVEL,
             AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT,
+            *AppSettings.READER_TRANSLATION_OCR_MODEL_KEYS.toTypedArray(),
         )
         private var job: Job? = null
 

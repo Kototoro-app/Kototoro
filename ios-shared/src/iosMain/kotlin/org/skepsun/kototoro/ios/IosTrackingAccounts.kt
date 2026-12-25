@@ -1,11 +1,14 @@
 package org.skepsun.kototoro.ios
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.DarwinHttpRequestException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,6 +32,12 @@ import org.skepsun.kototoro.tracking.domain.TrackingChapter
 import org.skepsun.kototoro.tracking.domain.TrackingProgressDirection
 import org.skepsun.kototoro.tracking.domain.TrackingProgressHoldReason
 import platform.Foundation.NSString
+import platform.Foundation.NSURLErrorCannotConnectToHost
+import platform.Foundation.NSURLErrorCannotFindHost
+import platform.Foundation.NSURLErrorDNSLookupFailed
+import platform.Foundation.NSURLErrorDataNotAllowed
+import platform.Foundation.NSURLErrorNotConnectedToInternet
+import platform.Foundation.NSURLErrorSecureConnectionFailed
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.Foundation.precomposedStringWithCompatibilityMapping
@@ -45,15 +54,18 @@ class IosTrackingAccount internal constructor(
     val username: String,
     val userId: String,
     val avatarUrl: String? = null,
+    val canWrite: Boolean = true,
 ) {
     /** False on TMDB: its account keeps only a watchlist and ratings. */
     val supportsProgress: Boolean
-        get() = PublicTrackingSite.entries.firstOrNull { it.id == service }?.supportsProgress == true
+        get() = PublicTrackingSite.entries.firstOrNull { it.id == service && it != PublicTrackingSite.COMICK }?.supportsProgress == true
 }
 
 class IosTrackingProgress internal constructor(internal val value: TrackingEntry, val exists: Boolean) {
     val status: String get() = value.status
     val progress: Int get() = value.progress
+    val rawProgress: String? get() = value.rawProgress
+    val rawVolume: String? get() = value.rawVolume
     val score: Float get() = value.score
     val note: String get() = value.note
 }
@@ -86,6 +98,8 @@ class IosTrackingCollectionPage(val items: List<IosTrackingCollectionItem>, val 
 class IosTrackingCollectionItem internal constructor(value: TrackingCollectionItem) {
     val item = IosTrackingItem(value.item)
     val progress = value.entry.progress
+    val rawProgress = value.entry.rawProgress
+    val rawVolume = value.entry.rawVolume
     val status = value.entry.status
     val score = value.entry.score
 }
@@ -101,10 +115,27 @@ class IosPersonalFavouritePreview internal constructor(
 /** Swift persists only session JSON in Keychain; passwords and authorization codes are never retained. */
 class IosTrackingAccounts internal constructor(private val library: IosLibrary, client: HttpClient) {
     private val mangaBakaId = PublicTrackingSite.MANGABAKA.id
+    private val comickId = PublicTrackingSite.COMICK.id
     private val api = TrackingAccountApi(client, trackingClients,
         mangaBakaClientId = "vCGYJtdnDzunRzShmuaKlkjwVKkMIwcA", mangaBakaRedirect = "kototoro://mangabaka-auth", titleLanguage = ::iosTrackerRequestLanguage)
     private var mangaBakaStore: IosMangaBakaKeychainStore? = null
     private var mangaBakaSession: MangaBakaSessionCoordinator? = null
+    private var comickStore: IosComickKeychainStore? = null
+
+    /** A dedicated device-only Keychain slot also durably records pending token rotations. */
+    fun setComickKeychain(read: () -> String?, write: (String?) -> String?) {
+        comickStore = IosComickKeychainStore(read, write)
+    }
+
+    @Throws(Exception::class)
+    suspend fun authorizeComick(callback: String, state: String, verifier: String) = mutex.withLock {
+        val store = requireNotNull(comickStore)
+        val session = friendly { api.authorizeComickCallback(callback, state, verifier) }
+        // Reconnecting after an interrupted token rotation is not an account switch.
+        val previous = store.lastAccount()
+        if (previous != null && previous != session.userId) library.database.getScrobblingDao().deleteByScrobbler(comickId)
+        store.save(session)
+    }
 
     /** Only the platform's device-only Keychain callbacks are installed here; never use defaults or file storage. */
     fun setMangaBakaKeychain(read: () -> String?, write: (String?) -> String?) {
@@ -127,21 +158,23 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     @Throws(Exception::class)
     suspend fun restore(serialized: String) = mutex.withLock {
         val session = Json.decodeFromString<TrackingSession>(serialized)
-        require(session.service != mangaBakaId && supportsAccount(session.service) && session.accessToken.isNotBlank()
+        require(session.service !in listOf(mangaBakaId, comickId) && supportsAccount(session.service) && session.accessToken.isNotBlank()
             && session.userId.toLongOrNull()?.let { it > 0 } == true)
         sessions[session.service] = session
     }
 
     @Throws(Exception::class)
     suspend fun serialized(service: Int): String? = mutex.withLock {
-        if (service == mangaBakaId || !supportsAccount(service)) return@withLock null
+        if (service in listOf(mangaBakaId, comickId) || !supportsAccount(service)) return@withLock null
         sessions[service]?.let { Json.encodeToString(it) }
     }
 
     @Throws(Exception::class)
     suspend fun accounts(): List<IosTrackingAccount> = mutex.withLock {
-        (sessions.values + listOfNotNull(runCatching { mangaBakaStore?.load() }.getOrNull()))
-            .map { IosTrackingAccount(it.service, it.username, it.userId, it.avatarUrl) }
+        (sessions.values + listOfNotNull(runCatching { mangaBakaStore?.load() }.getOrNull(),
+            runCatching { comickStore?.load() }.getOrNull()))
+            .map { IosTrackingAccount(it.service, it.username, it.userId, it.avatarUrl,
+                it.service != comickId || it.canWriteComick) }
     }
 
     /**
@@ -182,7 +215,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     @Throws(Exception::class)
     suspend fun authorize(service: Int, code: String, verifier: String) = mutex.withLock {
         requireAccountSupport(service)
-        require(service != mangaBakaId)
+        require(service !in listOf(mangaBakaId, comickId))
         sessions[service] = friendly { api.authorize(service, code, verifier) }
     }
 
@@ -195,7 +228,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     @Throws(Exception::class)
     suspend fun connectToken(service: Int, token: String) = mutex.withLock {
         requireAccountSupport(service)
-        require(service != mangaBakaId)
+        require(service !in listOf(mangaBakaId, comickId))
         sessions[service] = friendly { api.connectToken(service, token) }
     }
 
@@ -207,6 +240,15 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
             library.database.getScrobblingDao().deleteByScrobbler(service)
             store.load()?.let { api.revokeMangaBaka(it) }
             store.clear()
+        } else if (service == comickId) {
+            val store = requireNotNull(comickStore)
+            // A user's disconnect must retire local credentials even when the server revocation fails.
+            try {
+                library.database.getScrobblingDao().deleteByScrobbler(service)
+                store.load()?.let { friendly { api.revokeComick(it) } }
+            } finally {
+                store.clear()
+            }
         } else sessions.remove(service)
         Unit
     }
@@ -232,6 +274,10 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
             val result = api.mangaBakaCollectionPage(session, mediaKind, status, page)
             IosTrackingCollectionPage(result.items.map(::IosTrackingCollectionItem), result.hasMore)
         }
+        if (service == comickId) return authenticated(service) { session ->
+            val result = api.comickCollectionPage(session, mediaKind, status, page)
+            IosTrackingCollectionPage(result.items.map(::IosTrackingCollectionItem), result.hasMore)
+        }
         val items = collection(service, mediaKind, status, page)
         return IosTrackingCollectionPage(items, items.size >= 20)
     }
@@ -252,7 +298,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         return withTimeoutOrNull(90_000) {
             authenticated(service) { session ->
                 val kinds = buildList {
-                    if (works.any { if (provider == PublicTrackingSite.MANGABAKA) it.kind == "MANGA" else it.kind != "VIDEO" }) add("MANGA")
+                    if (works.any { if (provider in listOf(PublicTrackingSite.MANGABAKA, PublicTrackingSite.COMICK)) it.kind == "MANGA" else it.kind != "VIDEO" }) add("MANGA")
                     if (provider == PublicTrackingSite.MANGABAKA && works.any { it.kind == "NOVEL" }) add("NOVEL")
                     if (works.any { it.kind == "VIDEO" }) {
                         if (provider != PublicTrackingSite.TMDB) add("VIDEO")
@@ -274,11 +320,14 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                     var previous = emptyList<Long>()
                     while (true) {
                         check(++requests <= 120) { localized("作品库太大，暂时无法完成匹配。") }
-                        val mangaBakaPage = if (provider == PublicTrackingSite.MANGABAKA)
-                            api.mangaBakaCollectionPage(session, kind, status, page++) else null
-                        val slice = mangaBakaPage?.items ?: api.collection(session, kind, status, page++)
+                        val nativePage = when (provider) {
+                            PublicTrackingSite.MANGABAKA -> api.mangaBakaCollectionPage(session, kind, status, page++)
+                            PublicTrackingSite.COMICK -> api.comickCollectionPage(session, kind, status, page++)
+                            else -> null
+                        }
+                        val slice = nativePage?.items ?: api.collection(session, kind, status, page++)
                         if (slice.isEmpty()) {
-                            if (mangaBakaPage?.hasMore == true) continue
+                            if (nativePage?.hasMore == true) continue
                             break
                         }
                         val ids = slice.map { it.item.remoteId }
@@ -292,11 +341,14 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                                 else -> if (video) "anime" else "manga"
                             }
                             if (item.remoteId <= 0 || item.title.isBlank()) return@forEach
+                            // This preview row is never stored with owner 0; applying it supplies the local owner.
+                            // For ComicK, the compound owner/service/type key needs no truncation of the title HID.
                             val row = ScrobblingEntity(
-                                service, entry.entryId.toInt(), 0L, item.remoteId,
+                                service, if (service == comickId) 0 else entry.entryId.toInt(), 0L, item.remoteId,
                                 entry.remoteStatus ?: api.wireStatus(service, entry.status, kind),
-                                entry.progress, entry.note, entry.score / 10f,
+                                if (service == comickId) 0 else entry.progress, entry.note, entry.score / 10f,
                                 type, item.title, item.coverUrl, item.url,
+                                remoteHid = entry.rawHid, rawProgress = entry.rawProgress, rawVolume = entry.rawVolume,
                             )
                             val key = type to item.remoteId
                             val existing = rows[key]
@@ -307,7 +359,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
                                 rows[key] = existing.copy(accountRow = existing.accountRow.copy(rating = row.rating))
                             }
                         }
-                        if (mangaBakaPage?.hasMore == false) break
+                        if (nativePage?.hasMore == false) break
                     }
                 }
                 val matches = FavouritePersonalLibrary(library.database).preview(service, works, rows.values.toList()) {
@@ -358,6 +410,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     suspend fun update(content: IosSourceContent, item: IosTrackingItem, status: String, progress: Int,
         score: Float, note: String): IosTrackingProgress {
         requireAccountSupport(item.service)
+        require(item.service != comickId) { "Use the lossless ComicK editor" }
         return authenticated(item.service) { session ->
             require(item.mediaKind == content.mediaKind) { localized("作品类型不匹配") }
             requireTrackingCatalogIdentity(library.database.getTrackingSiteDao().findItem(item.service, item.value.remoteId),
@@ -374,6 +427,27 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         }
     }
 
+    /** Explicit ComicK editing. Null fields are omitted rather than replacing an unknown or unchanged value. */
+    @Throws(Exception::class)
+    suspend fun updateComick(content: IosSourceContent, item: IosTrackingItem, status: String?,
+        progress: String?, volume: String?, score: Float?): IosTrackingProgress = authenticated(comickId) { session ->
+        require(item.service == comickId && item.mediaKind == content.mediaKind) { localized("作品类型不匹配") }
+        require(item.value.rawHid == ComicKTitleId.decode(item.value.remoteId))
+        require(session.canWriteComick) { localized("授权无效或已过期，请重新连接账号") }
+        requireTrackingCatalogIdentity(library.database.getTrackingSiteDao().findItem(item.service, item.value.remoteId),
+            item.value.toEntity())
+        val kind = accountKind(content.mediaKind, item.remoteType)
+        val old = api.entry(session, item.value.remoteId, kind)
+        val updated = if (old != null && status == null && progress == null && score == null) old else
+            requireNotNull(api.editComick(session, item.value.remoteId, status = status ?: if (old == null) "PLANNED" else null,
+                progress = progress, volume = volume, score = score, existing = old != null,
+                expectedEntry = old, checkExpected = true))
+        library.saveDetails(content)
+        SourceTracking(library.database).bind(content.value, item.value.toEntity(), useMetadata = false)
+        save(content, comickId, updated)
+        IosTrackingProgress(updated, true)
+    }
+
     /**
      * One-step binding: when the account is connected, attach its list entry to this work so reading syncs from
      * now on. An existing entry keeps its status, score and progress; a missing one is created as planned (or
@@ -383,23 +457,31 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     suspend fun link(content: IosSourceContent, item: IosTrackingItem): Boolean {
         if (!supportsAccount(item.service)) return false
         if (mutex.withLock { accountSession(item.service) } == null) return false
-        authenticated(item.service) { session ->
+        return authenticated(item.service) { session ->
             require(item.mediaKind == content.mediaKind) { localized("作品类型不匹配") }
+            if (item.service == comickId) require(item.value.rawHid == ComicKTitleId.decode(item.value.remoteId))
             val kind = accountKind(content.mediaKind, item.remoteType)
             val entry = api.entry(session, item.value.remoteId, kind) ?: run {
-                val local = if (kind == "VIDEO_MOVIE" || !supportsProgress(item.service)) 0 else localProgress(content)
-                api.update(session, kind, TrackingEntry(item.value.remoteId)
-                    .copy(status = if (local > 0) "READING" else "PLANNED", progress = local), false)
+                if (item.service == comickId) {
+                    if (!session.canWriteComick) return@authenticated false
+                    // Do not infer an exact remote chapter from the local integer count.
+                    requireNotNull(api.editComick(session, item.value.remoteId, status = "PLANNED", existing = false))
+                } else {
+                    val local = if (kind == "VIDEO_MOVIE" || !supportsProgress(item.service)) 0 else localProgress(content)
+                    api.update(session, kind, TrackingEntry(item.value.remoteId)
+                        .copy(status = if (local > 0) "READING" else "PLANNED", progress = local), false)
+                }
             }
             save(content, item.service, entry)
+            true
         }
-        return true
     }
 
     /** The trackers this work is bound to on an account the reader has connected, with the score last saved (0–10). */
     @Throws(Exception::class)
     suspend fun ratingTargets(content: IosSourceContent): List<IosTrackingRatingTarget> {
-        val services = mutex.withLock { (sessions.keys + listOfNotNull(accountSession(mangaBakaId)?.service)).sorted() }
+        val services = mutex.withLock { (sessions.keys + listOfNotNull(accountSession(mangaBakaId)?.service,
+            accountSession(comickId)?.takeIf { it.canWriteComick }?.service)).sorted() }
         return services.mapNotNull { service ->
             library.database.getScrobblingDao().findByLocalManga(service, content.value.id)?.let { stored ->
                 IosTrackingRatingTarget(service, trackingSiteTitle(service), stored.rating * 10f)
@@ -414,9 +496,11 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
         return authenticated(service) { session ->
             val stored = library.database.getScrobblingDao().findByLocalManga(service, content.value.id)
                 ?: return@authenticated false
+            if (service == comickId) require(stored.remoteHid == ComicKTitleId.decode(stored.targetId))
             val kind = accountKind(content.mediaKind, stored.mediaType)
             val remote = api.entry(session, stored.targetId, kind) ?: return@authenticated false
-            val updated = if (service == mangaBakaId) api.rateMangaBaka(session, stored.targetId, score.coerceIn(0f, 10f))
+            val updated = if (service == comickId) api.editComick(session, stored.targetId, score = score.coerceIn(0f, 10f))
+                ?: return@authenticated false else if (service == mangaBakaId) api.rateMangaBaka(session, stored.targetId, score.coerceIn(0f, 10f))
                 ?: return@authenticated false else api.update(session, kind, remote.copy(score = score.coerceIn(0f, 10f)), true)
             save(content, service, updated)
             true
@@ -515,7 +599,7 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     /** Called after reading only for sites explicitly opted into automatic progress updates. */
     @Throws(Exception::class)
     suspend fun syncProgress(content: IosSourceContent, service: Int): Boolean {
-        if (!supportsProgress(service)) return false
+        if (service == comickId || !supportsProgress(service)) return false
         return authenticated(service) { session ->
             val local = localProgress(content)
             if (local <= 0) return@authenticated false
@@ -570,13 +654,15 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     private suspend fun save(content: IosSourceContent, service: Int, entry: TrackingEntry) {
         val item = SourceTracking(library.database).bindings(content.value.id)
             .firstOrNull { it.service == service && it.remoteId == entry.remoteId }
-        val entity = ScrobblingEntity(service, entry.entryId.toInt(), content.value.id,
-            entry.remoteId, api.wireStatus(service, entry.status, content.mediaKind), entry.progress, entry.note, entry.score / 10f,
+        val entity = ScrobblingEntity(service, if (service == comickId) 0 else entry.entryId.toInt(), content.value.id,
+            entry.remoteId, api.wireStatus(service, entry.status, content.mediaKind),
+            if (service == comickId) 0 else entry.progress, entry.note, entry.score / 10f,
             if (service == 7) when { item?.siteUrl?.contains("/movies/") == true -> "movies"
                 item?.siteUrl?.contains("/tv/") == true -> "tv"; else -> "anime" }
             // Android's TMDB media type; odd ids are shows.
             else if (service == 9) if (entry.remoteId and 1L == 1L) "tv" else "movie"
-            else if (content.mediaKind == "VIDEO") "anime" else "manga", item?.title, item?.coverUrl, item?.siteUrl)
+            else if (content.mediaKind == "VIDEO") "anime" else "manga", item?.title, item?.coverUrl, item?.siteUrl,
+            remoteHid = entry.rawHid, rawProgress = entry.rawProgress, rawVolume = entry.rawVolume)
         library.database.useWriterConnection { connection -> connection.immediateTransaction {
             library.database.getScrobblingDao().deleteByLocalManga(service, content.value.id)
             library.database.getScrobblingDao().upsert(entity)
@@ -588,10 +674,47 @@ class IosTrackingAccounts internal constructor(private val library: IosLibrary, 
     }
 
     private suspend fun accountSession(service: Int): TrackingSession? =
-        if (service == mangaBakaId) mangaBakaStore?.load() else sessions[service]
+        when (service) {
+            mangaBakaId -> mangaBakaStore?.load()
+            comickId -> comickStore?.load()
+            else -> sessions[service]
+        }
+
+    /**
+     * A crash must never cause the retired refresh token to be replayed, and leaving the page must not interrupt
+     * the exchange. The old pair is kept only when the request was never processed.
+     */
+    private suspend fun rotateComick(store: IosComickKeychainStore, session: TrackingSession): TrackingSession {
+        store.beginRotation(session)
+        try {
+            val replacement = api.refresh(session)
+            require(replacement.service == session.service && replacement.userId == session.userId &&
+                !replacement.accessToken.isBlank() && !replacement.refreshToken.isNullOrBlank() &&
+                replacement.refreshToken != session.refreshToken)
+            store.finishRotation(replacement)
+            return replacement
+        } catch (error: Exception) {
+            if (isComicKRefreshUnsent(error, ::isConnectFailure)) store.cancelRotation(session)
+            throw error
+        }
+    }
+
+    private fun isConnectFailure(error: Throwable) = error is DarwinHttpRequestException && error.origin.code in listOf(
+        NSURLErrorNotConnectedToInternet, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed,
+        NSURLErrorCannotConnectToHost, NSURLErrorDataNotAllowed, NSURLErrorSecureConnectionFailed)
 
     private suspend fun <T> authenticated(service: Int, action: suspend (TrackingSession) -> T): T = friendly { mutex.withLock {
         if (service == mangaBakaId) return@withLock requireNotNull(mangaBakaSession).withSession(action)
+        if (service == comickId) {
+            val store = requireNotNull(comickStore)
+            val session = store.load() ?: error(localized("请先连接 %@ 账号", trackingSiteTitle(service)))
+            return@withLock try {
+                action(session)
+            } catch (error: ResponseException) {
+                if (error.response.status.value != 401 || session.refreshToken.isNullOrBlank()) throw error
+                action(withContext(NonCancellable) { rotateComick(store, session) })
+            }
+        }
         val session = sessions[service] ?: error(localized("请先连接 %@ 账号", trackingSiteTitle(service)))
         try {
             action(session)
@@ -650,4 +773,49 @@ private class IosMangaBakaKeychainStore(private val read: () -> String?, private
     private fun replace(value: String?) { write(value)?.let { error(it) } }
 
     private companion object { const val PENDING = "mangabaka-reauthorization-required" }
+}
+
+
+/** Durable rotation state for ComicK, kept separately from the MangaBaka credential slot. */
+internal class IosComickKeychainStore(private val read: () -> String?, private val write: (String?) -> String?) {
+    fun load(): TrackingSession? = read()?.takeUnless { it.startsWith(PENDING) }?.let {
+        Json.decodeFromString<TrackingSession>(it).also { session ->
+            require(session.service == PublicTrackingSite.COMICK.id)
+            require(session.userId.matches(uuidPattern))
+            require(session.accessToken.isNotBlank())
+            check("library:read" in session.grantedScopes.orEmpty().split(' '))
+        }
+    }
+
+    fun beginRotation(expected: TrackingSession) {
+        check(load() == expected)
+        // The marker carries no credential, only which account has to reconnect.
+        replace("$PENDING:${expected.userId}")
+    }
+
+    /** Only for an exchange that never reached the server. */
+    fun cancelRotation(expected: TrackingSession) {
+        check(read() == "$PENDING:${expected.userId}")
+        save(expected)
+    }
+
+    fun lastAccount(): String? {
+        val value = read() ?: return null
+        if (value.startsWith(PENDING)) return value.substringAfter(':', "").takeIf { it.matches(uuidPattern) }
+        return runCatching { load() }.getOrNull()?.userId
+    }
+
+    fun finishRotation(replacement: TrackingSession) {
+        check(read() == "$PENDING:${replacement.userId}")
+        save(replacement)
+    }
+
+    fun save(session: TrackingSession) = replace(Json.encodeToString(session))
+    fun clear() = replace(null)
+    private fun replace(value: String?) { write(value)?.let { error(it) } }
+
+    private companion object {
+        const val PENDING = "comick-reauthorization-required"
+        val uuidPattern = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+    }
 }

@@ -25,6 +25,9 @@ class ScrobblingBackup(
     @SerialName("remote_title") val remoteTitle: String? = null,
     @SerialName("remote_cover_url") val remoteCoverUrl: String? = null,
     @SerialName("remote_url") val remoteUrl: String? = null,
+    @SerialName("remote_hid") val remoteHid: String? = null,
+    @SerialName("raw_progress") val rawProgress: String? = null,
+    @SerialName("raw_volume") val rawVolume: String? = null,
 ) {
 
     constructor(entity: ScrobblingEntity) : this(
@@ -42,6 +45,9 @@ class ScrobblingBackup(
         remoteTitle = entity.remoteTitle,
         remoteCoverUrl = entity.remoteCoverUrl,
         remoteUrl = entity.remoteUrl,
+        remoteHid = entity.remoteHid,
+        rawProgress = entity.rawProgress,
+        rawVolume = entity.rawVolume,
     )
 
     fun toEntity() = ScrobblingEntity(
@@ -57,5 +63,8 @@ class ScrobblingBackup(
         remoteTitle = remoteTitle,
         remoteCoverUrl = remoteCoverUrl,
         remoteUrl = remoteUrl,
+        remoteHid = remoteHid,
+        rawProgress = rawProgress,
+        rawVolume = rawVolume,
     )
 }

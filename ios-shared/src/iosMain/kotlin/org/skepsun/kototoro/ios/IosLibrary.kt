@@ -61,6 +61,8 @@ class IosLibrary {
     val markings by lazy { IosNovelMarkings(org.skepsun.kototoro.core.library.NovelMarkingStore(database)) }
     /** Panel crops and video time points (`media_notes`) and the notes overview. */
     val notes by lazy { IosNotes(org.skepsun.kototoro.core.library.BookNotesStore(database), this) }
+    /** Fixed translations of names and terms per book (`translation_dictionaries`), shared with Android. */
+    val glossary by lazy { IosGlossary(this) }
     val replaceRules by lazy { IosReplaceRules(org.skepsun.kototoro.core.library.ReplaceRuleStore(database)) }
     val duplicates by lazy { IosLibraryDuplicates(this) }
     val statistics by lazy { IosStatistics(this) }

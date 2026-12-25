@@ -358,6 +358,7 @@ struct ReaderMorePanel: View {
     let onAction: (String) -> Void
     /// Called when a page translation option changes, so translated pages are redone with it.
     var onTranslationOptions: () -> Void = {}
+    var onGlossary: () -> Void = {}
     @State private var section = 0
     @State private var savedDefault = false
 
@@ -401,7 +402,7 @@ struct ReaderMorePanel: View {
                     } else if section == 2 {
                         displayTab
                     } else if section == 4 {
-                        PageTranslationSettingsView(onChange: onTranslationOptions)
+                        PageTranslationSettingsView(onChange: onTranslationOptions, onGlossary: onGlossary)
                     } else {
                         controlsTab
                     }

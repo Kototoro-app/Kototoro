@@ -1491,7 +1491,7 @@ class DetailsViewModel @Inject constructor(
             -> entityType == EntityType.PERSON || entityType == EntityType.CHARACTER
 
             ScrobblerService.MANGAUPDATES -> entityType == EntityType.PERSON
-            ScrobblerService.SIMKL, ScrobblerService.MANGABAKA, ScrobblerService.TMDB -> false
+            ScrobblerService.SIMKL, ScrobblerService.MANGABAKA, ScrobblerService.TMDB, ScrobblerService.COMICK -> false
         }
     }
 
@@ -2613,6 +2613,8 @@ class DetailsViewModel @Inject constructor(
                                 targetId = entity.targetId,
                                 status = resolveScrobblingStatusOrNull(entity.status),
                                 chapter = entity.chapter,
+                                rawProgress = entity.rawProgress,
+                                rawVolume = entity.rawVolume,
                                 comment = entity.comment,
                                 rating = entity.rating,
                                 title = cached?.title ?: entity.remoteTitle ?: contentTitleFallback(selection.service),
@@ -2687,6 +2689,10 @@ class DetailsViewModel @Inject constructor(
                 isPreferred = service == settings.preferredTrackingSite,
                 communityScore = cached?.score,
                 progress = scrobbling?.chapter ?: 0,
+                rawProgress = scrobbling?.rawProgress,
+                rawVolume = scrobbling?.rawVolume,
+                canEdit = service != ScrobblerService.COMICK ||
+                    scrobblers.firstOrNull { it.scrobblerService == service }?.isWriteEnabled == true,
             )
         }
     }.stateIn(stateScope, SharingStarted.Eagerly, emptyList())
@@ -3280,10 +3286,28 @@ class DetailsViewModel @Inject constructor(
                 val mangaId = resolveCurrentLocalMangaId() ?: return@launchJob
                 val current = scrobbler.getScrobblingInfoOrNull(mangaId) ?: return@launchJob
                 check(current.targetId == linked.remoteId)
-                if (current.chapter != progress) scrobbler.updateProgress(mangaId, progress)
+                if (scrobbler.supportsIntegerProgress && current.chapter != progress) scrobbler.updateProgress(mangaId, progress)
                 if (current.rating != rating || current.status != status) {
                     scrobbler.updateScrobblingInfo(mangaId, rating, status, current.comment)
                 }
+            } finally {
+                trackingEditBusy.value = false
+            }
+        }
+    }
+
+    fun saveRawTrackingProgress(linked: LinkedTrackingItemUiModel, progress: String?, rating: Float, status: ScrobblingStatus?) {
+        val scrobbler = getScrobbler(linked.service.id) as?
+            org.skepsun.kototoro.scrobbling.comick.domain.ComickScrobbler ?: return
+        require(rating.isFinite() && rating in 0f..1f)
+        if (!scrobbler.isWriteEnabled) return
+        if (!trackingEditBusy.compareAndSet(false, true)) return
+        launchJob(Dispatchers.IO) {
+            try {
+                val mangaId = resolveCurrentLocalMangaId() ?: return@launchJob
+                scrobbler.updateExplicit(mangaId, linked.remoteId, progress,
+                    rating.takeIf { kotlin.math.abs(it - (linked.rating ?: 0f)) > 0.00001f },
+                    status.takeIf { it != linked.status })
             } finally {
                 trackingEditBusy.value = false
             }

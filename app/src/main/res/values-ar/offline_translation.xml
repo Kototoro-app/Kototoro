@@ -1,3 +1,4 @@
 <resources>
     <string name="reader_offline_model_fallback">نزّل النموذج ثم اختره هنا. إذا لم يكن زوج اللغات مدعومًا أو فشلت الترجمة، فسيتم استخدام ML Kit على الجهاز.</string>
+    <string name="reader_translation_page_model_hint">يترجم أسطر الصفحة معًا، فيستفيد من السياق ويصحح الأحرف المقروءة خطأً. أبطأ وأكبر من النماذج الأخرى.</string>
 </resources>

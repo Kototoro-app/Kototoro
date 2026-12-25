@@ -461,6 +461,7 @@ internal fun DesktopTabletDetails(controller: DesktopController, state: DesktopA
                     readingTime = state.detailsReadingTime, heroVisible = mediaStylePolicy.useCenteredHeroHeader)
                 if (content.source.contentType in setOf("MANGA", "NOVEL", "VIDEO")) {
                     DesktopTrackerProgressSection(controller, content, state.chapterBranch)
+                    DesktopComicKBinding(controller, content)
                 }
                 DesktopCommunityRating(controller, content)
                 DesktopDetailsRelated(controller, state)

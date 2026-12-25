@@ -49,14 +49,16 @@ When translation mode is `API only`, the settings button opens **Online Translat
 
 Basic OCR uses ML Kit on the device and does not require a manually managed OCR pack. Local translation can use the configured ONNX model when one is available, then uses the on-device ML Kit translation path for text that remains untranslated. Required language models may be downloaded by the underlying on-device services when first used.
 
+Offline translation models are at the bottom of the translation settings, under **Local Translation Models**. The section only appears when the translation mode is `Local`. **Gemma 4 E2B** (about 2.4 GB, 64-bit devices only) translates the lines of a page together, so it can use the surrounding dialogue and correct misread characters. It needs a phone with plenty of free memory and is slower than the dedicated translation models.
+
 ### Advanced Offline OCR
 
-Choose `Advanced` under **OCR mode** when the basic recognizer is not sufficient for your pages. Kototoro asks to download an advanced OCR pack before enabling this mode. The mode becomes available only after all five required detection and language-recognition models have downloaded and passed verification.
+Choose `Advanced` under **OCR mode** when the basic recognizer is not sufficient for your pages. Kototoro asks to download an advanced OCR pack before enabling this mode. The mode becomes available only after all required detection and language-recognition models have downloaded and passed verification.
 
 After the pack is ready, use the settings button on the OCR row to open **Local Model Management**. This screen lets you:
 
-- Choose the text detection and recognition models used by advanced OCR
-- Download or remove supported detector and recognizer models
+- Choose the text recognition and detection models for each language: Japanese, Korean, Chinese, English, other Latin-script languages, Thai, and everything else. `Default` names the model Kototoro picks
+- Download or remove supported detector and recognizer models. Models have a **Hugging Face** and a **ModelScope** button (MangaOCR is only on Hugging Face); the files are identical, so pick whichever is faster for you. If the chosen source fails, the other one is tried automatically, and later downloads start with the source you used last
 - Inspect model version and download status
 - Manage image super-resolution models shown on the same screen
 
@@ -100,6 +102,37 @@ For a work that needs translation:
 4. Open the configuration panel again for **Retranslate** and the **Translation task panel**.
 
 Retranslate supports the current page, failed pages in the current chapter, and the full current chapter. The task panel lists current-chapter pages with ready, running, and failed states, lets you filter the list, retry failed pages, and inspect page logs and chapter timing summaries.
+
+### Book Glossary
+
+**Book glossary** in the translation options of the comic reader keeps the translation of names and terms the same
+throughout a work. Its entries only apply to that work:
+
+- **Get names automatically** (on by default) adds names with a reliable translation from the linked sites while a comic
+  is translated, once for each link. Only the id of the work is sent, and nothing is requested in incognito mode. Terms
+  you changed or removed stay as they are.
+  When the linked sites have no names that can be added, Gemma 4, if selected, looks through each chapter once after eight
+  pages were read, and suggests names that occur more than once and need a translation. For names in katakana
+  it proposes a transliteration into Chinese or a spelling in English, which can be wrong; tap it to change it, or tick it to
+  use it. Names are added only after you confirm them; cancelling the suggestions stops them from coming back. Until then the message returns in later chapters, and the
+  glossary entry in the translation options shows how many names are waiting.
+- **Built-in common terms** (on by default, only for translation into Chinese) fixes 60 common manga and manhwa terms that
+  Gemma 4 tends to get wrong. A term of the book glossary always comes first.
+- **Get character names** reads them from Bangumi, AniList, MyAnimeList, Shikimori, Kitsu or MangaBaka once the work is
+  linked there. Only Bangumi has Chinese names. For Chinese, names written in Chinese characters are converted and names
+  in kana are left for you to fill in.
+- **Find names in this chapter** lets Gemma 4, when it is selected, look for names in the pages translated so far. It
+  only finds them; it does not suggest a translation.
+- **Add term** takes an entry by hand. A word can also be added while editing the text of a bubble in the task panel.
+
+Names from a manual search are added only after you confirm them. Only terms that occur in the text being translated are
+given to the model, so a large glossary does not fill its context. For Chinese translations, a name in Chinese characters is also
+recognized when only its first or last two or more characters occur, such as the given name alone. Pages that are already translated have to be translated again. ML Kit and
+offline models that translate line by line, such as Hy-MT3, do not use the glossary.
+
+Glossaries are part of Kototoro backups, including WebDAV backups. Restoring merges them book by book: terms of both sides
+are kept, the glossary changed last decides where they differ, and removed terms stay removed. Google Drive sync does not
+carry them yet.
 
 ### Novel Translation
 

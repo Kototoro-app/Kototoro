@@ -1005,6 +1005,7 @@ internal fun DetailsHeader(
                 TrackingSuggestionRow(
                     modifier = Modifier.detailsReveal(RevealGroup.Metadata),
                     match = suggestion,
+                    isRead = resolvedContentType != ContentType.VIDEO && resolvedContentType != ContentType.HENTAI_VIDEO,
                     onBindClick = { onBindTrackingSuggestion(suggestion) },
                     onOpenClick = { onOpenTrackingSuggestion(suggestion) },
                     onIgnoreClick = { onIgnoreTrackingSuggestion(suggestion, it) },

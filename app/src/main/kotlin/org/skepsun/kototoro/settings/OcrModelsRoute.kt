@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings
 
+import android.content.Context
 import android.widget.Toast
 import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
@@ -19,9 +20,16 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModel
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
+import org.skepsun.kototoro.reader.translate.data.sources
 import org.skepsun.kototoro.reader.translate.domain.BaberuOcrReaderTextRecognizer
+import org.skepsun.kototoro.reader.translate.domain.BubbleReaderTextDetector
 import org.skepsun.kototoro.reader.translate.domain.DefaultDbNetTextDetector
 import org.skepsun.kototoro.reader.translate.domain.ComicTextDetectorOnnx
+import org.skepsun.kototoro.reader.translate.domain.ReaderOcrLanguageGroup
+import org.skepsun.kototoro.reader.translate.domain.canReadDetector
+import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderDetectorModelId
+import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderRecognizerModelId
+import org.skepsun.kototoro.settings.compose.OcrLanguageUiState
 import org.skepsun.kototoro.settings.compose.OcrModelItemUiState
 import org.skepsun.kototoro.settings.compose.OcrModelSectionUiState
 import org.skepsun.kototoro.settings.compose.OcrModelsSettingsScreen
@@ -32,17 +40,17 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.reader.translate.data.AdvancedOcrModelPackWorker
-import androidx.core.content.edit
+import org.skepsun.kototoro.parsers.util.toTitleCase
+import java.util.Locale
 
-internal val READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS = linkedSetOf(
-    "mangaocr_2025_onnx",
-    "charspot_base_q8_fast",
-    "manga_48px_ctc_onnx",
-    "ppocrv6_medium_rec_onnx",
-    "latin_ppocrv5_mobile_rec_onnx",
-    "korean_ppocrv5_mobile_rec_onnx",
-    "thai_ppocrv5_mobile_rec_onnx",
+internal val READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS = listOf(
+    ComicTextDetectorOnnx.MODEL_ID,
+    DefaultDbNetTextDetector.MODEL_ID,
+    BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID,
 )
+
+internal val READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS: Set<String> =
+    ReaderOcrLanguageGroup.entries.flatMapTo(linkedSetOf()) { it.recognizerModelIds }
 
 @Keep
 @Composable
@@ -90,19 +98,21 @@ fun OcrModelsRoute(
                 title = model.title,
                 summary = "${model.description}\n$statusText",
                 enabled = activeDownload == null,
+                isDownloaded = model.id in downloadedModelIds,
+                sources = model.sources,
             )
         }
 
         fun buildSection(
             title: String,
-            category: OnnxModelCategory,
+            categories: Set<OnnxModelCategory>,
             visibleModelIds: Set<String>? = null,
         ): OcrModelSectionUiState {
             return OcrModelSectionUiState(
                 title = title,
                 items = OnnxOfficialModelCatalog.models
                     .filter { model ->
-                        model.category == category &&
+                        model.category in categories &&
                             (visibleModelIds == null || model.id in visibleModelIds)
                     }
                     .map(::buildItemState),
@@ -112,67 +122,67 @@ fun OcrModelsRoute(
         listOf(
             buildSection(
                 title = context.getString(R.string.reader_translation_ocr_detector_models_title),
-                category = OnnxModelCategory.OCR_DETECTOR,
-                visibleModelIds = setOf(
-                    ComicTextDetectorOnnx.MODEL_ID,
-                    DefaultDbNetTextDetector.MODEL_ID,
-                ),
+                categories = setOf(OnnxModelCategory.OCR_DETECTOR, OnnxModelCategory.BUBBLE_DETECTION),
+                visibleModelIds = READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS.toSet(),
             ),
             buildSection(
                 title = context.getString(R.string.reader_translation_ocr_recognizer_models_title),
-                category = OnnxModelCategory.OCR_RECOGNIZER,
+                categories = setOf(OnnxModelCategory.OCR_RECOGNIZER),
                 // Baberu cannot be selected, so it is only listed where its files still need deleting.
                 visibleModelIds = READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS +
                     listOf(BaberuOcrReaderTextRecognizer.MODEL_ID).filter(onnxModelManager::isModelDownloaded),
             ),
             buildSection(
                 title = context.getString(R.string.reader_translation_onnx_super_resolution_models_title),
-                category = OnnxModelCategory.IMAGE_SUPER_RESOLUTION,
+                categories = setOf(OnnxModelCategory.IMAGE_SUPER_RESOLUTION),
             ),
         )
     }
-    val detectorOptions = listOf(
-        ComicTextDetectorOnnx.MODEL_ID,
-        DefaultDbNetTextDetector.MODEL_ID,
-    ).mapNotNull(OnnxOfficialModelCatalog::findById).map { model ->
-        SettingsChoiceOption(model.id, model.title)
+    val languageModels = settings.observeAsState(*AppSettings.READER_TRANSLATION_OCR_MODEL_KEYS.toTypedArray()) {
+        ReaderOcrLanguageGroup.entries.map { group ->
+            Triple(group, getReaderTranslationRecModelSelection(group), getReaderTranslationDetModelSelection(group))
+        }
+    }.value.map { (group, recognizer, detector) ->
+        buildOcrLanguageUiState(context, group, recognizer, detector, downloadedModelIds)
     }
-    val recognizerOptions = buildList {
-        add(SettingsChoiceOption("AUTO", context.getString(R.string.reader_translation_ocr_rec_model_auto)))
-        READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS
-            .mapNotNull(OnnxOfficialModelCatalog::findById)
-            .forEach { model -> add(SettingsChoiceOption(model.id, model.title)) }
+
+    fun downloadModel(modelId: String) {
+        OnnxModelDownloadWorker.enqueue(context, modelId)
+        Toast.makeText(context, R.string.reader_translation_model_download_started_background, Toast.LENGTH_LONG).show()
     }
-    val selectedDetector = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID) {
-        settings.readerTranslationAdvancedDetModelId
-    }.value
-    val selectedRecognizer = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID) {
-        settings.readerTranslationAdvancedRecModelId
-    }.value
+
+    /** Downloads what [group] now uses, including the default models. */
+    fun downloadMissing(group: ReaderOcrLanguageGroup) {
+        val recognizer = settings.getReaderTranslationRecModelSelection(group)
+            .takeUnless { it == AppSettings.OCR_MODEL_AUTO }
+            ?: resolveAutomaticReaderRecognizerModelId(group.representativeLanguage)
+        val detector = settings.getReaderTranslationDetModelSelection(group)
+            .takeIf { it != AppSettings.OCR_MODEL_AUTO && canReadDetector(recognizer, it) }
+            ?: resolveAutomaticReaderDetectorModelId(recognizer)
+        listOf(recognizer, detector).filterNot(onnxModelManager::isModelDownloaded).forEach(::downloadModel)
+    }
 
     fun handleModelClick(modelId: String) {
         val model = OnnxOfficialModelCatalog.findById(modelId) ?: return
-        if (onnxModelManager.isModelDownloaded(model.id)) {
-            modelPendingDeletion = model
-        } else {
-            OnnxModelDownloadWorker.enqueue(context, model.id)
-            Toast.makeText(context, R.string.reader_translation_model_download_started_background, Toast.LENGTH_LONG).show()
-        }
+        if (onnxModelManager.isModelDownloaded(model.id)) modelPendingDeletion = model
     }
 
     OcrModelsSettingsScreen(
         sections = sections,
-        detectorOptions = detectorOptions,
-        recognizerOptions = recognizerOptions,
-        selectedDetector = selectedDetector,
-        selectedRecognizer = selectedRecognizer,
-        onDetectorChange = { modelId ->
-            settings.prefs.edit { putString(AppSettings.KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, modelId) }
+        languages = languageModels,
+        onRecognizerChange = { group, modelId ->
+            settings.setReaderTranslationRecModelSelection(group, modelId)
+            downloadMissing(group)
         },
-        onRecognizerChange = { modelId ->
-            settings.prefs.edit { putString(AppSettings.KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID, modelId) }
+        onDetectorChange = { group, modelId ->
+            settings.setReaderTranslationDetModelSelection(group, modelId)
+            downloadMissing(group)
         },
         onModelClick = ::handleModelClick,
+        onDownload = { modelId, source ->
+            settings.onnxModelSource = source
+            downloadModel(modelId)
+        },
         modifier = modifier,
     )
 
@@ -211,4 +221,53 @@ fun OcrModelsRoute(
             },
         )
     }
+}
+
+private fun buildOcrLanguageUiState(
+    context: Context,
+    group: ReaderOcrLanguageGroup,
+    recognizer: String,
+    detector: String,
+    downloadedModelIds: Set<String>,
+): OcrLanguageUiState {
+    fun title(modelId: String): String {
+        val suffix = if (modelId in downloadedModelIds) {
+            ""
+        } else {
+            context.getString(R.string.reader_translation_ocr_model_selection_not_downloaded_suffix)
+        }
+        return (OnnxOfficialModelCatalog.findById(modelId)?.title ?: modelId) + suffix
+    }
+
+    fun options(defaultModelId: String, modelIds: List<String>) = buildList {
+        add(
+            SettingsChoiceOption(
+                AppSettings.OCR_MODEL_AUTO,
+                context.getString(R.string.reader_translation_ocr_model_default, title(defaultModelId)),
+            ),
+        )
+        modelIds.mapTo(this) { modelId -> SettingsChoiceOption(modelId, title(modelId)) }
+    }
+
+    val defaultRecognizer = resolveAutomaticReaderRecognizerModelId(group.representativeLanguage)
+    val activeRecognizer = recognizer.takeUnless { it == AppSettings.OCR_MODEL_AUTO } ?: defaultRecognizer
+    val detectors = READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS.filter { canReadDetector(activeRecognizer, it) }
+    return OcrLanguageUiState(
+        group = group,
+        title = when (group) {
+            ReaderOcrLanguageGroup.LATIN -> context.getString(R.string.reader_translation_ocr_language_latin)
+            ReaderOcrLanguageGroup.OTHER -> context.getString(R.string.reader_translation_ocr_language_other)
+            else -> {
+                val locale = context.resources.configuration.locales[0]
+                Locale.forLanguageTag(group.key).getDisplayLanguage(locale).toTitleCase(locale)
+            }
+        },
+        recognizer = recognizer,
+        recognizerOptions = options(defaultRecognizer, group.recognizerModelIds),
+        detector = detector.takeIf { it in detectors } ?: AppSettings.OCR_MODEL_AUTO,
+        detectorOptions = options(
+            resolveAutomaticReaderDetectorModelId(activeRecognizer),
+            detectors,
+        ),
+    )
 }

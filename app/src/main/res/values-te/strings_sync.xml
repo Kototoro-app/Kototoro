@@ -15,7 +15,6 @@
     <string name="google_drive_browser_complete">బ్రౌజర్ కాల్‌బ్యాక్ వచ్చింది. ఖాతా కనెక్షన్ ఫలితాన్ని తనిఖీ చేయడానికి Kototoroకి వెళ్లండి.</string>
     <string name="google_drive_browser_rejected">ఈ ఆథరైజేషన్ తిరస్కరించబడింది. Kototoroకి తిరిగి వచ్చి మళ్లీ కనెక్ట్ చేయడానికి ప్రయత్నించండి.</string>
     <string name="google_drive_stage_merge">కలుపుతోంది</string>
-    <string name="google_drive_desktop_scope">మీ లైబ్రరీ, వర్గాలు, పఠన పురోగతి, గణాంకాలు మరియు అప్‌డేట్ రికార్డ్‌లను సింక్ చేస్తుంది. సెట్టింగ్‌లు మరియు పొడిగింపులు క్లౌడ్‌లో భద్రపరచబడతాయి కానీ డెస్క్‌టాప్‌లో ఇంకా వర్తించవు. Kototoro తెరిచి ఉన్నప్పుడు ఆటోమేటిక్ సింక్ నడుస్తుంది.</string>
     <string name="google_drive_authorization_pending">మీ బ్రౌజర్‌లో Google అధికారీకరణ కోసం వేచి ఉంది…</string>
     <string name="google_drive_client_configuration_failed">Google OAuth క్లైంట్ కాన్ఫిగరేషన్‌ని తిరస్కరించింది. డెస్క్‌టాప్ క్లైంట్ రకం, Google Cloud ప్రాజెక్ట్ మరియు సమ్మతి సెట్టింగ్‌లను తనిఖీ చేయండి.</string>
     <string name="google_drive_client_secret_required">ఈ బిల్డ్‌లో Google డెస్క్‌టాప్ OAuth క్లైంట్ రహస్యం లేదు. దాన్ని కాన్ఫిగర్ చేసి రీబిల్డ్ చేయండి; మళ్లీ సైన్ ఇన్ చేయడం వల్ల ఇది పరిష్కరించబడదు.</string>

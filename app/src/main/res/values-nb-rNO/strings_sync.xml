@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Laster ned</string>
     <string name="google_drive_stage_merge">Slår sammen</string>
     <string name="google_drive_stage_upload">Laster opp</string>
-    <string name="google_drive_desktop_scope">Synkroniserer bibliotek, kategorier, lesefremgang, statistikk og oppdateringslogg. Innstillinger og utvidelser bevares i skyen, men brukes ikke på datamaskin ennå. Automatisk synkronisering kjører mens Kototoro er åpen.</string>
     <string name="google_drive_authorization_pending">Venter på Google-autorisering i nettleseren …</string>
     <string name="google_drive_client_configuration_failed">Google avviste OAuth-klientkonfigurasjonen. Sjekk stasjonær klienttype, Google Cloud-prosjekt og samtykkeinnstillinger.</string>
     <string name="google_drive_client_secret_required">Denne byggetypen mangler Google-klienthemmeligheten for skrivebord. Konfigurer den og bygg på nytt; ny pålogging løser ikke dette.</string>

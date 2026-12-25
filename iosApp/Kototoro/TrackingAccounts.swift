@@ -7,7 +7,13 @@ import SwiftUI
 /// One account owner for all screens; refreshed credentials are saved after every account operation.
 @MainActor
 final class TrackingAccountsModel: ObservableObject {
+    static let comickService: Int32 = 11
+    static let comickScheme = "org.skepsun.kototoro"
+    static let comickRedirect = "org.skepsun.kototoro:/oauth/comick"
+
     static func isAuthorizationCallback(_ url: URL) -> Bool {
+        // The provider requires a private-use scheme with no authority (single slash).
+        if url.scheme?.lowercased() == comickScheme { return true }
         if url.absoluteString.components(separatedBy: "?").first == "kototoro://mangabaka-auth" { return true }
         return url.scheme == "kototoro" && ["shikimori-auth", "anilist-auth", "mal-auth", "bangumi-auth", "simkl-auth", "tmdb-auth"].contains(url.host ?? "")
     }
@@ -22,6 +28,7 @@ final class TrackingAccountsModel: ObservableObject {
     private var preparing: Task<Void, Never>?
     private var syncing: Set<String> = []
     private var accountIdentities: [Int32: String] = [:]
+    @Published private(set) var writableAccounts: Set<Int32> = []
 
     func prepare(_ tracking: IosTracking?) async {
         if let preparing { await preparing.value; return }
@@ -39,8 +46,19 @@ final class TrackingAccountsModel: ObservableObject {
                 return nil
             } catch { return error.localizedDescription }
         })
+        tracking.accounts.setComickKeychain(read: {
+            do {
+                guard let value = try TrackingKeychain.read(Self.comickService) else { return nil }
+                return String(data: value, encoding: .utf8) ?? ""
+            } catch { return "" }
+        }, write: { value in
+            do {
+                try TrackingKeychain.write(value?.data(using: .utf8), Self.comickService)
+                return nil
+            } catch { return error.localizedDescription }
+        })
         let task = Task {
-            for site in tracking.sites where site.supportsAccount && site.id != 8 {
+            for site in tracking.sites where site.supportsAccount && site.id != 8 && site.id != Self.comickService {
                 do {
                     if let data = try TrackingKeychain.read(site.id), let value = String(data: data, encoding: .utf8) {
                         try await tracking.accounts.restore(serialized: value)
@@ -70,6 +88,7 @@ final class TrackingAccountsModel: ObservableObject {
                 account.avatarUrl.flatMap { url in url.isEmpty ? nil : (account.service, url) }
             })
             accountIdentities = Dictionary(uniqueKeysWithValues: values.map { ($0.service, $0.userId) })
+            writableAccounts = Set(values.filter(\.canWrite).map(\.service))
             revision += 1
         }
     }
@@ -78,17 +97,24 @@ final class TrackingAccountsModel: ObservableObject {
     func connect(_ site: IosTrackingSite, username: String, password: String, token: String,
                  using open: AuthorizationOpener) async throws {
         guard let api else { throw TrackingError.message(String(localized: "正在准备账号，请稍后重试")) }
-        if site.id == 8 {
+        if site.id == 8 || site.id == Self.comickService {
             let state = try Self.mangaBakaRandom()
             let verifier = try Self.mangaBakaRandom()
             let deadline = ContinuousClock().now.advanced(by: .seconds(600))
             let address = try await api.authorizationUrl(service: site.id, state: state, verifier: verifier)
             guard let url = URL(string: address) else { throw TrackingError.message(String(localized: "授权地址无效")) }
-            let callback = try await authenticate(url, using: open)
+            let callback = try await authenticate(url, scheme: site.id == Self.comickService ? Self.comickScheme : "kototoro", using: open)
             guard ContinuousClock().now < deadline else {
                 throw TrackingError.message(String(localized: "授权回调无法验证，请重新连接"))
             }
-            try await api.authorizeMangaBaka(callback: callback.absoluteString, state: state, verifier: verifier)
+            if site.id == Self.comickService {
+                guard callback.absoluteString.components(separatedBy: "?").first == Self.comickRedirect else {
+                    throw TrackingError.message(String(localized: "授权回调无法验证，请重新连接"))
+                }
+                try await api.authorizeComick(callback: callback.absoluteString, state: state, verifier: verifier)
+            } else {
+                try await api.authorizeMangaBaka(callback: callback.absoluteString, state: state, verifier: verifier)
+            }
         } else if !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             try await api.connectToken(service: site.id, token: token)
         } else if site.id == 4 || site.id == 6 {
@@ -133,26 +159,32 @@ final class TrackingAccountsModel: ObservableObject {
     }
 
     func disconnect(_ service: Int32) async throws {
-        if service != 8 { try TrackingKeychain.write(nil, service) }
-        try await api?.disconnect(service: service)
-        await refresh()
+        if service != 8 && service != Self.comickService { try TrackingKeychain.write(nil, service) }
+        do {
+            try await api?.disconnect(service: service)
+            await refresh()
+        } catch {
+            // ComicK retires the local credential even when revocation is not confirmed.
+            if service == Self.comickService { await refresh() }
+            throw error
+        }
     }
 
     func automatic(_ service: Int32) -> Bool {
-        guard let userID = accountIdentities[service] else { return false }
+        guard service != Self.comickService, let userID = accountIdentities[service] else { return false }
         // Connected accounts sync by default; the switch only exists to opt a site out.
         let key = "tracking.auto.\(service).\(userID)"
         return UserDefaults.standard.object(forKey: key) == nil ? true : UserDefaults.standard.bool(forKey: key)
     }
 
     func setAutomatic(_ value: Bool, service: Int32) {
-        guard let userID = accountIdentities[service] else { return }
+        guard service != Self.comickService, let userID = accountIdentities[service] else { return }
         UserDefaults.standard.set(value, forKey: "tracking.auto.\(service).\(userID)")
         revision += 1
     }
 
     /// What one binding action achieved, so the UI can say it plainly.
-    enum BindOutcome { case linkedAccount, noAccount, discoveryOnly, accountFailed(String) }
+    enum BindOutcome { case linkedAccount, noAccount, linkedManual, noAccountManual, readOnlyManual, discoveryOnly, accountFailed(String) }
 
     /// One step: bind the work, optionally show the site's data, and, when that site's account is connected,
     /// attach the account's list entry so reading keeps it in sync. A site failure never undoes the binding.
@@ -160,18 +192,24 @@ final class TrackingAccountsModel: ObservableObject {
         try await tracking.bind(content: content, item: item, useMetadata: useMetadata)
         guard tracking.sites.first(where: { $0.id == item.service })?.supportsAccount == true else { return .discoveryOnly }
         await prepare(tracking)
-        guard let api, accounts[item.service] != nil else { return .noAccount }
+        guard let api, accounts[item.service] != nil else { return item.service == Self.comickService ? .noAccountManual : .noAccount }
         do {
             let linked = try await api.link(content: content, item: item).boolValue
             try await persist(item.service)
             revision += 1
-            if linked {
+            if linked && (item.service != Self.comickService || writableAccounts.contains(item.service)) {
                 syncMessages[content.id] = String(localized: "已关联并同步到 \(item.siteTitle)")
                 syncFailures.remove(content.id); saveSyncState()
+            }
+            if item.service == Self.comickService {
+                if !writableAccounts.contains(item.service) { return .readOnlyManual }
+                return linked ? .linkedManual : .noAccountManual
             }
             return linked ? .linkedAccount : .noAccount
         } catch {
             try? await persist(item.service)
+            // This provider only has explicit manual sync; do not offer the automatic reading retry.
+            if item.service == Self.comickService { return .accountFailed(error.localizedDescription) }
             syncMessages[content.id] = String(localized: "已关联，但未能同步到 \(item.siteTitle)：\(error.localizedDescription)")
             syncFailures.insert(content.id); saveSyncState()
             return .accountFailed(error.localizedDescription)
@@ -205,6 +243,21 @@ final class TrackingAccountsModel: ObservableObject {
         guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
         do {
             _ = try await api.update(content: content, item: item, status: status, progress: progress, score: score, note: note)
+            try await persist(item.service)
+            syncMessages[content.id] = String(localized: "已同步到 \(item.siteTitle)")
+            syncFailures.remove(content.id)
+            saveSyncState()
+            revision += 1
+        } catch { try? await persist(item.service); throw error }
+    }
+
+    /// ComicK never rounds fractional progress or writes an unchanged imported value.
+    func updateComick(content: IosSourceContent, item: IosTrackingItem, status: String?,
+                      progress: String?, volume: String?, score: Float?) async throws {
+        guard let api else { throw TrackingError.message(String(localized: "请先连接账号")) }
+        do {
+            _ = try await api.updateComick(content: content, item: item, status: status,
+                                           progress: progress, volume: volume, score: score.map { KotlinFloat(value: $0) })
             try await persist(item.service)
             syncMessages[content.id] = String(localized: "已同步到 \(item.siteTitle)")
             syncFailures.remove(content.id)
@@ -336,7 +389,7 @@ final class TrackingAccountsModel: ObservableObject {
     }
 
     private func persist(_ service: Int32) async throws {
-        if service == 8 { await refresh(); return }
+        if service == 8 || service == Self.comickService { await refresh(); return }
         guard let api else { return }
         let value = try await api.serialized(service: service)
         try TrackingKeychain.write(value?.data(using: .utf8), service)
@@ -354,9 +407,9 @@ final class TrackingAccountsModel: ObservableObject {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    private func authenticate(_ url: URL, using open: AuthorizationOpener) async throws -> URL {
+    private func authenticate(_ url: URL, scheme: String = "kototoro", using open: AuthorizationOpener) async throws -> URL {
         try await authorizationPage.callback(
-            from: url, scheme: "kototoro", using: open,
+            from: url, scheme: scheme, using: open,
             busy: TrackingError.message(String(localized: "正在连接…")),
             unavailable: TrackingError.message(String(localized: "无法打开授权页面")))
     }
@@ -415,10 +468,14 @@ struct TrackingAccountView: View {
         Form {
             Section {
                 Label(site.title, systemImage: "person.crop.circle.badge.checkmark").font(.title2.weight(.semibold))
-                Text(site.supportsProgress
-                     ? "连接后，可在作品详情关联条目、同步阅读或观看进度，并管理状态和评分。"
-                     : "连接后，可在作品详情关联条目，并同步想看列表与个人评分。")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                if site.id == TrackingAccountsModel.comickService {
+                    Text("连接后，可手动同步 ComicK 阅读或观看进度、状态和评分。").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Text(site.supportsProgress
+                         ? "连接后，可在作品详情关联条目、同步阅读或观看进度，并管理状态和评分。"
+                         : "连接后，可在作品详情关联条目，并同步想看列表与个人评分。")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             if let name = model.accounts[site.id] {
                 Section {
@@ -427,15 +484,25 @@ struct TrackingAccountView: View {
                         TrackingCollectionView(site: site, model: model)
                     } label: { Label("我的网站列表", systemImage: "list.bullet.rectangle") }
                         .accessibilityIdentifier("tracking.collection")
+                    if site.id == TrackingAccountsModel.comickService && !model.writableAccounts.contains(site.id) {
+                        Text("目前只有读取权限。").font(.caption).foregroundStyle(.secondary)
+                        Button("重新授权") { Task { await connect() } }.disabled(busy)
+                    }
                     if site.supportsProgress {
                         Toggle("阅读后自动同步进度", isOn: Binding(get: { model.automatic(site.id) },
                                                               set: { model.setAutomatic($0, service: site.id) }))
                             .accessibilityIdentifier("tracking.automatic")
                     }
                 } header: { Text("已连接") }
-                footer: { Text(site.supportsProgress
-                               ? "仅同步已明确开启追踪的作品。网站状态、评分与短评保持原有设置；失败时在作品详情显示重试入口。"
-                               : "TMDB 账号仅同步想看列表与个人评分，不记录播放进度。") }
+                footer: {
+                    if site.id == TrackingAccountsModel.comickService {
+                        Text("ComicK 的章节编号和本地计数可能不同，因此仅支持手动编辑。")
+                    } else {
+                        Text(site.supportsProgress
+                             ? "仅同步已明确开启追踪的作品。网站状态、评分与短评保持原有设置；失败时在作品详情显示重试入口。"
+                             : "TMDB 账号仅同步想看列表与个人评分，不记录播放进度。")
+                    }
+                }
                 Section {
                     Button("断开账号连接", role: .destructive) { disconnecting = true }.disabled(busy)
                 }
@@ -457,7 +524,7 @@ struct TrackingAccountView: View {
                     .disabled(busy || ((site.id == 4 || site.id == 6) && (username.isEmpty || password.isEmpty) && token.isEmpty))
                     .accessibilityIdentifier("tracking.connect")
                 }
-                if site.id != 8 { Section {
+                if site.id != 8 && site.id != TrackingAccountsModel.comickService { Section {
                     DisclosureGroup("使用访问令牌连接", isExpanded: $advanced) {
                         SecureField("访问令牌", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .accessibilityIdentifier("tracking.token")
@@ -529,6 +596,11 @@ private struct TrackingCollectionView: View {
                         Text("漫画").tag("MANGA")
                         Text("小说").tag("NOVEL")
                     }
+                } else if site.id == TrackingAccountsModel.comickService {
+                    Picker("作品类型", selection: $kind) {
+                        Text("漫画").tag("MANGA")
+                        Text("动画").tag("VIDEO")
+                    }
                 } else if site.id != 7 && site.id != 6 && site.id != 9 {
                     Picker("作品类型", selection: $kind) {
                         Text("漫画 / 小说").tag("MANGA")
@@ -571,7 +643,14 @@ private struct TrackingCollectionView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(entry.item.title).foregroundStyle(.primary)
-                            if site.id == 9 || !site.supportsProgress {
+                            if site.id == TrackingAccountsModel.comickService {
+                                if let raw = entry.rawProgress {
+                                    Text(kind.hasPrefix("VIDEO") ? String(localized: "已看第 \(raw) 集") : String(localized: "已读第 \(raw) 章"))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    Text("未知").font(.caption).foregroundStyle(.secondary)
+                                }
+                            } else if site.id == 9 || !site.supportsProgress {
                                 if entry.score > 0 {
                                     Text("我的评分 \(Double(entry.score).formatted(.number.precision(.fractionLength(0...1)))) / 10")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -643,12 +722,33 @@ struct TrackingProgressView: View {
     @State private var error: String?
     @State private var local: Int32 = 0
     @State private var completionCount: Int32 = -1
+    @State private var originalComickProgress = ""
+    @State private var comickVolume = ""
+    @State private var originalComickVolume = ""
+    @State private var originalComickStatus = "PLANNED"
+    @State private var originalComickScore: Double = 0
     @State private var syncNotice: String?
     @State private var syncReport: IosAniListProgressReport?
     @State private var showSyncConfirmation = false
 
     private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
     private var supportsProgress: Bool { site?.supportsProgress ?? true }
+    private var isComick: Bool { item.service == TrackingAccountsModel.comickService }
+    private var canEdit: Bool { !isComick || model.writableAccounts.contains(item.service) }
+    /// ComicK has no documented way to clear a volume, so an emptied field keeps the saved one (shown as placeholder).
+    private var comickProgressChanged: Bool {
+        progress != originalComickProgress || (!comickVolume.isEmpty && comickVolume != originalComickVolume)
+    }
+    private var validComickProgress: Bool {
+        if !comickProgressChanged { return true }
+        return isDecimalProgress(progress) &&
+            (comickVolume == originalComickVolume || comickVolume.isEmpty || isDecimalProgress(comickVolume))
+    }
+
+    private func isDecimalProgress(_ value: String) -> Bool {
+        !value.isEmpty && value.count <= 32 &&
+            value.range(of: #"^[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil
+    }
     @AppStorage(IosTrackerProgressSettings.shared.enabledKey) private var progressSyncEnabled = false
 
     private var supportsProgressComparison: Bool {
@@ -696,6 +796,14 @@ struct TrackingProgressView: View {
                         }
                     }
                 }
+                if !canEdit {
+                    Section {
+                        Text("目前只有读取权限。").font(.subheadline).foregroundStyle(.secondary)
+                        if let site {
+                            NavigationLink { TrackingAccountView(site: site, model: model) } label: { Text("重新授权") }
+                        }
+                    }
+                }
                 Section {
                     Picker("状态", selection: $status) {
                         if item.service == 9 {
@@ -710,7 +818,22 @@ struct TrackingProgressView: View {
                             if item.service == 1 || item.service == 2 || item.service == 8 { Text("重读 / 重看").tag("RE_READING") }
                         }
                     }
-                    if supportsProgress && !isMovie { HStack {
+                    if isComick {
+                        HStack {
+                            Text(content.mediaKind == "VIDEO" ? "已看集数" : "已读章节")
+                            TextField(String(localized: "未知"), text: $progress).keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .accessibilityIdentifier("tracking.progress")
+                        }
+                        if content.mediaKind == "MANGA" {
+                            HStack {
+                                Text("卷数")
+                                TextField(originalComickVolume.isEmpty ? String(localized: "未知") : originalComickVolume, text: $comickVolume).keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .accessibilityIdentifier("tracking.volume")
+                            }
+                        }
+                    } else if supportsProgress && !isMovie { HStack {
                         Text(content.mediaKind == "VIDEO" ? "已看集数" : "已读章节")
                         TextField("0", text: $progress).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("tracking.progress")
@@ -720,9 +843,22 @@ struct TrackingProgressView: View {
                                : String(localized: "使用本地进度 · 第 \(local) 章")) { progress = String(local) }
                             .accessibilityIdentifier("tracking.useLocalProgress")
                     }
-                    Stepper(value: $score, in: 0...10, step: scoreStep) {
-                        LabeledContent("我的评分", value: score == 0 ? String(localized: "未评分") :
-                            "\(score.formatted(.number.precision(.fractionLength(0...1)))) / 10")
+                    if isComick {
+                        Picker("我的评分", selection: $score) {
+                            Text("未评分").tag(0.0)
+                            if originalComickScore > 0 && originalComickScore.rounded() != originalComickScore {
+                                Text(verbatim: "\(originalComickScore.formatted(.number.precision(.fractionLength(0...3)))) / 10")
+                                    .tag(originalComickScore)
+                            }
+                            ForEach(1...10, id: \.self) { value in
+                                Text(verbatim: "\(value) / 10").tag(Double(value))
+                            }
+                        }
+                    } else {
+                        Stepper(value: $score, in: 0...10, step: scoreStep) {
+                            LabeledContent("我的评分", value: score == 0 ? String(localized: "未评分") :
+                                "\(score.formatted(.number.precision(.fractionLength(0...1)))) / 10")
+                        }
                     }
                     if site?.supportsNotes == true { TextField("短评 / 备注", text: $note, axis: .vertical).lineLimit(3...6) }
                     if exists && !tracked {
@@ -737,9 +873,10 @@ struct TrackingProgressView: View {
                         Text("保存后写入 \(item.siteTitle) 的账号列表。\(item.service == 7 ? String(localized: "SIMKL 当前仅支持增加已看集数。") : "")")
                     }
                 }
+                .disabled(!canEdit)
                 Section {
                     Button(saving ? "正在同步…" : (tracked ? "保存并同步" : "开始追踪")) { Task { await save() } }
-                        .disabled(saving || validProgress == nil)
+                        .disabled(saving || !canEdit || (isComick ? !validComickProgress : validProgress == nil))
                         .accessibilityIdentifier("tracking.saveProgress")
                 }
                 if tracked {
@@ -799,10 +936,14 @@ struct TrackingProgressView: View {
         do {
             let value = try await model.progress(content: content, item: item)
             guard !Task.isCancelled else { return }
-            status = value.status; progress = String(value.progress); score = Double(value.score); note = value.note
+            status = value.status; progress = isComick ? (value.rawProgress ?? "") : String(value.progress)
+            score = Double(value.score); note = value.note
+            comickVolume = value.rawVolume ?? ""
+            originalComickProgress = progress; originalComickVolume = comickVolume
+            originalComickStatus = status; originalComickScore = score
             exists = value.exists; loaded = true
             tracked = (try? await tracking.accounts.isTracked(content: content, item: item))?.boolValue ?? false
-            local = (try? await tracking.accounts.localProgress(content: content))?.int32Value ?? 0
+            local = isComick ? 0 : ((try? await tracking.accounts.localProgress(content: content))?.int32Value ?? 0)
             if supportsProgressComparison {
                 completionCount = (try? await tracking.accounts.aniListCompletedChapters(content: content, item: item))?.int32Value ?? -1
             }
@@ -847,11 +988,20 @@ struct TrackingProgressView: View {
     }
 
     private func save() async {
-        guard let progress = validProgress else { return }
+        guard canEdit, (isComick ? validComickProgress : validProgress != nil) else { return }
         saving = true; error = nil
         defer { saving = false }
         do {
-            try await model.update(content: content, item: item, status: status, progress: progress, score: Float(score), note: note)
+            if isComick {
+                let changedProgress = comickProgressChanged
+                try await model.updateComick(content: content, item: item,
+                    status: !exists || status != originalComickStatus ? status : nil,
+                    progress: changedProgress ? progress : nil,
+                    volume: changedProgress && !comickVolume.isEmpty ? comickVolume : nil,
+                    score: score != originalComickScore ? Float(score) : nil)
+            } else if let value = validProgress {
+                try await model.update(content: content, item: item, status: status, progress: value, score: Float(score), note: note)
+            }
             onSaved(); dismiss()
         } catch { self.error = error.localizedDescription }
     }

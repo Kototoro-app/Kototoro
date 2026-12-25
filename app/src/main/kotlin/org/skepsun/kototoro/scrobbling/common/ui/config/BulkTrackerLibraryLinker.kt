@@ -104,6 +104,8 @@ class BulkTrackerLibraryLinker @Inject constructor(
 
         val local = favouritesRepository.getAllContent().mapNotNull { content ->
             if (content.id == 0L || content.id !in favouriteIds || content.id in boundLocalIds) return@mapNotNull null
+            if (service == ScrobblerService.COMICK &&
+                (content.looksLikeLocalNovelContent() || content.source.getContentType().contentFamily() == ContentTypeFamily.NOVEL)) return@mapNotNull null
             LocalWork(content, localKind(content) ?: return@mapNotNull null)
         }
         if (local.isEmpty()) return MatchState(unboundEntries, emptyList())
@@ -180,6 +182,7 @@ private val SHARED_ID_SPACE_SERVICES = setOf(
     ScrobblerService.BANGUMI,
     ScrobblerService.MANGAUPDATES,
     ScrobblerService.MANGABAKA,
+    ScrobblerService.COMICK,
 )
 
 private fun ScrobblingEntity.targetKey() = ScrobblingTargetKey(targetId, mediaType.lowercase(Locale.ROOT))
@@ -207,7 +210,7 @@ private fun localKind(content: Content): TrackerTitleKind? = when {
 internal fun trackerKind(service: ScrobblerService, mediaType: String): TrackerTitleKind? {
     val type = mediaType.trim().lowercase(Locale.ROOT)
     return when (service) {
-        ScrobblerService.ANILIST, ScrobblerService.MAL, ScrobblerService.KITSU, ScrobblerService.SHIKIMORI ->
+        ScrobblerService.ANILIST, ScrobblerService.MAL, ScrobblerService.KITSU, ScrobblerService.SHIKIMORI, ScrobblerService.COMICK ->
             when (type) {
                 "anime", "animes" -> TrackerTitleKind.WATCH
                 "manga", "mangas", "ranobe" -> TrackerTitleKind.READ

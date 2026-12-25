@@ -1837,9 +1837,13 @@
 	<string name="reader_translation_ocr_mode_advanced">Advanced</string>
 	<string name="reader_translation_ocr_mode_advanced_summary">Uses the 2024-12-25 detector and automatic language-specific recognition</string>
 	<string name="reader_translation_ocr_advanced_settings">Advanced OCR settings</string>
-	<string name="reader_translation_ocr_advanced_settings_summary">Choose text detection and recognition models</string>
+	<string name="reader_translation_ocr_advanced_settings_summary">Choose text recognition and detection models for each language</string>
+	<string name="reader_translation_ocr_language_models_title">OCR models by language</string>
+	<string name="reader_translation_ocr_model_default">Default (%1$s)</string>
+	<string name="reader_translation_ocr_language_latin">Other Latin-script languages</string>
+	<string name="reader_translation_ocr_language_other">Other or unknown languages</string>
 	<string name="reader_translation_ocr_pack_title">Download advanced OCR models?</string>
-	<string name="reader_translation_ocr_pack_message">Advanced OCR needs five offline models for text detection and automatic language recognition. The mode will switch only after every model is downloaded and verified.</string>
+	<string name="reader_translation_ocr_pack_message">Advanced OCR needs several offline models for text detection and automatic language recognition. The mode will switch only after every model is downloaded and verified.</string>
 	<string name="reader_translation_ocr_pack_download">Download models</string>
 	<string name="reader_translation_ocr_pack_started">Advanced OCR models are downloading in the background</string>
 	<string name="reader_translation_ocr_pack_ready">Advanced OCR is ready</string>
@@ -5169,4 +5173,12 @@
     <string name="video_subtitle_save_adjusted">Save adjusted</string>
     <string name="video_subtitle_online_failure_encoding_required">Subtitle encoding could not be determined</string>
     <string name="video_subtitle_timing_failed">Could not adjust subtitle timing</string>
+    <string name="comick" translatable="false">ComicK</string>
+    <string name="comick_manga_weekly">Popular manga this week</string>
+    <string name="comick_volume_value">Volume: %1$s</string>
+    <string name="comick_browser_login">Sign in with ComicK</string>
+    <string name="comick_auth_failed">ComicK sign-in failed or was cancelled. Please try again.</string>
+    <string name="comick_progress_value">Progress: %1$s</string>
+    <string name="comick_unknown_progress">Progress unknown</string>
+    <string name="comick_read_only_hint">Progress editing requires a linked account entry with library write permission.</string>
 </resources>

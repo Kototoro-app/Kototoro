@@ -21,5 +21,4 @@
     <string name="google_drive_network_failed">Nabigo ang Google Drive sync. Suriin ang koneksyon at subukan ulit.</string>
     <string name="google_drive_access_failed">Tinanggihan ng Google Drive ang access. Suriin ang mga pahintulot at Drive API.</string>
     <string name="google_drive_browser_complete">Natanggap ang callback ng browser. Bumalik sa Kototoro para suriin ang account.</string>
-    <string name="google_drive_desktop_scope">Sine-sync ang library, kategorya, progreso, istatistika, at kasaysayan. Naka-save ang mga setting at extension sa cloud pero hindi pa nalalapat sa desktop. Tumatakbo ang auto-sync habang bukas ang Kototoro.</string>
 </resources>

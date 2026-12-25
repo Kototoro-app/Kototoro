@@ -1,3 +1,4 @@
 <resources>
     <string name="reader_offline_model_fallback">下载模型后可在这里选择。若不支持所选语言或翻译失败，将使用设备上的 ML Kit。</string>
+    <string name="reader_translation_page_model_hint">整页一起翻译，可结合上下文并纠正识别错误。比其他模型更慢、体积更大。</string>
 </resources>

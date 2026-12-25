@@ -59,6 +59,10 @@ abstract class Scrobbler(
     /** Binding imports the remote entry; callers must not initialize it from a local snapshot. */
     open val preservesRemoteStateOnBinding: Boolean = false
 
+    /** Integer chapter-count reconciliation cannot represent all tracker progress formats. */
+    open val supportsIntegerProgress: Boolean = true
+    open val isWriteEnabled: Boolean get() = isEnabled
+
     suspend fun authorize(authCode: String): ScrobblerUser {
         repository.authorize(authCode)
         return repository.loadUser().also { user ->
@@ -74,8 +78,8 @@ abstract class Scrobbler(
      */
     open suspend fun syncLibrary(): Int = -1
 
-    fun logout() {
-        repository.logout()
+    suspend fun logout() {
+        repository.disconnect()
     }
 
     open suspend fun findBindingCandidates(
@@ -91,6 +95,7 @@ abstract class Scrobbler(
     }
 
     suspend fun scrobble(manga: Content, chapterId: Long) {
+        if (!supportsIntegerProgress) return
         var chapters = manga.chapters
         if (chapters.isNullOrEmpty()) {
             chapters = mangaRepositoryFactory.create(manga.source).getDetails(manga).chapters
@@ -110,7 +115,7 @@ abstract class Scrobbler(
     }
 
     suspend fun updateProgress(mangaId: Long, progress: Int) {
-        require(progress >= 0)
+        require(supportsIntegerProgress && progress >= 0)
         val entity = requireScrobblingEntity(mangaId)
         repository.updateRate(entity.id, entity.mangaId, progress)
     }
@@ -221,6 +226,8 @@ abstract class Scrobbler(
             targetId = targetId,
             status = statuses.findKeyByValue(status),
             chapter = chapter,
+            rawProgress = rawProgress,
+            rawVolume = rawVolume,
             comment = comment,
             rating = rating,
             title = title,

@@ -26,6 +26,9 @@ data class ScrobblingEntity(
     @ColumnInfo(name = "remote_url") val remoteUrl: String? = null,
     /** Presentation-only account list cache; remoteTitle remains the canonical matching input. */
     @ColumnInfo(name = "remote_title_variants") val remoteTitleVariantsJson: String? = null,
+    @ColumnInfo(name = "remote_hid") val remoteHid: String? = null,
+    @ColumnInfo(name = "raw_progress") val rawProgress: String? = null,
+    @ColumnInfo(name = "raw_volume") val rawVolume: String? = null,
 ) {
     val ownerId: Long
         get() = mangaId

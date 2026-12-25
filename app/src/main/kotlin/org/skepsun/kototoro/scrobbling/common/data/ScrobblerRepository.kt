@@ -18,6 +18,8 @@ interface ScrobblerRepository {
 
     fun logout()
 
+    suspend fun disconnect() = logout()
+
     suspend fun unregister(mangaId: Long)
 
     suspend fun findContent(query: String, offset: Int, isAnime: Boolean = false): List<ScrobblerContent>

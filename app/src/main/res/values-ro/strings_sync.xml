@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Se descarcă</string>
     <string name="google_drive_stage_merge">Se îmbină</string>
     <string name="google_drive_stage_upload">Se încarcă</string>
-    <string name="google_drive_desktop_scope">Sincronizează biblioteca, categoriile, progresul, statisticile și istoricul. Setările și extensiile sunt salvate în cloud, dar nu se aplică încă pe desktop. Sincronizarea automată rulează când Kototoro este deschis.</string>
     <string name="google_drive_authorization_pending">Se așteaptă autorizarea Google în browser…</string>
     <string name="google_drive_client_configuration_failed">Google a respins configurația clientului OAuth. Verifică tipul clientului și setările proiectului.</string>
     <string name="google_drive_client_secret_required">Această versiune nu are secretul clientului OAuth Google. Configurează-l și reconstruiește aplicația.</string>

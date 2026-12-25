@@ -40,6 +40,7 @@ import org.skepsun.kototoro.backups.data.model.CategoryBackup
 import org.skepsun.kototoro.backups.data.model.ContentBackup
 import org.skepsun.kototoro.backups.data.model.ExtensionRepoBackup
 import org.skepsun.kototoro.backups.data.model.FavouriteBackup
+import org.skepsun.kototoro.backups.data.model.GlossaryBackup
 import org.skepsun.kototoro.backups.data.model.HistoryBackup
 import org.skepsun.kototoro.backups.data.model.ScrobblingBackup
 import org.skepsun.kototoro.backups.data.model.SourceBackup
@@ -60,6 +61,8 @@ import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.of
 import org.skepsun.kototoro.backups.domain.SourceOriginMaterializer
 import org.skepsun.kototoro.core.library.applyBackupTrackingBindings
+import org.skepsun.kototoro.core.library.dumpGlossaries
+import org.skepsun.kototoro.core.library.restoreGlossary
 import org.skepsun.kototoro.core.library.dumpDriveTrackingBindings
 import org.skepsun.kototoro.core.model.ContentIdentityKeys
 import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
@@ -477,6 +480,17 @@ class BackupRepository @Inject constructor(
                     }
                 }
 
+                BackupSection.GLOSSARIES -> {
+                    val glossaries = database.dumpGlossaries()
+                    if (glossaries.isNotEmpty()) {
+                        output.writeJsonArray(
+                            section = BackupSection.GLOSSARIES,
+                            data = glossaries.asFlow(),
+                            serializer = serializer(),
+                        )
+                    }
+                }
+
                 BackupSection.TRACK_LOGS -> output.writeJsonArray(
                     section = BackupSection.TRACK_LOGS,
                     data = database.getTrackLogsDao().dump().asFlow().map { TrackLogBackup(it) },
@@ -740,6 +754,12 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.SCROBBLING -> sectionInput.readJsonArray<ScrobblingBackup>(serializer()).restoreToDb("SCROBBLING") {
+                        if (it.scrobbler == 11) {
+                            require(it.mediaType in setOf("manga", "anime")) { "Invalid ComicK backup media type" }
+                            require(org.skepsun.kototoro.tracking.discovery.ComicKTitleId.encode(
+                                requireNotNull(it.remoteHid) { "Missing ComicK backup HID" },
+                            ) == it.targetId) { "ComicK backup identity mismatch" }
+                        }
                         getScrobblingDao().upsert(it.toEntity())
                     }
 
@@ -755,6 +775,10 @@ class BackupRepository @Inject constructor(
                         .restoreToDb("TRACKING_BINDINGS", batchSize = 1) { rows ->
                             applyBackupTrackingBindings(rows)
                         }
+
+                    BackupSection.GLOSSARIES -> sectionInput.readJsonArray<GlossaryBackup>(serializer()).restoreToDb("GLOSSARIES") {
+                        restoreGlossary(it)
+                    }
 
                     BackupSection.TRACK_LOGS -> sectionInput.readJsonArray<TrackLogBackup>(serializer()).restoreToDb("TRACK_LOGS") {
                         mergeRestoredTrackLog(it.toEntity())

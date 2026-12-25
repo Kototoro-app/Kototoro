@@ -104,6 +104,10 @@ class BangumiRepository @Inject constructor(
             }
         }
 
+    /** The API of the site, or of the mirror the reader chose. */
+    val publicApiUrl: String
+        get() = publicEndpoints.apiBaseUrl
+
     override val oauthUrl: String
         get() = "${OFFICIAL_WEB_URL}oauth/authorize?client_id=$clientId&" +
             "redirect_uri=${REDIRECT_URI}&response_type=code"

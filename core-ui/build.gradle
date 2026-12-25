@@ -24,7 +24,9 @@ def readerPanelIcons = ['ic_arrow_forward', 'ic_settings', 'ic_reader_ltr', 'ic_
     // The shared video player controls (note and rotation buttons).
     'ic_comment', 'ic_play',
     // The community comment composer.
-    'ic_send']
+    'ic_send',
+    // The book glossary's new term.
+    'ic_add']
 def generatedIconSources = layout.buildDirectory.dir('generated/reader-panel-icons/kotlin')
 def generateReaderPanelIcons = tasks.register('generateReaderPanelIcons') {
     def vectors = readerPanelIcons.collect { rootProject.file("app/src/main/res/drawable/${it}.xml") }

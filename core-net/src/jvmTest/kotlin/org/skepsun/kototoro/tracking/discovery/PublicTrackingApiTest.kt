@@ -191,7 +191,7 @@ class PublicTrackingApiTest {
         for (site in PublicTrackingSite.entries) {
             val expectedAccount = site != PublicTrackingSite.DOUBAN
             assertEquals(expectedAccount, site.supportsAccount, "$site supportsAccount")
-            assertEquals(expectedAccount && site != PublicTrackingSite.TMDB, site.supportsProgress, "$site supportsProgress")
+            assertEquals(expectedAccount && site !in setOf(PublicTrackingSite.TMDB, PublicTrackingSite.COMICK), site.supportsProgress, "$site supportsProgress")
         }
     }
 

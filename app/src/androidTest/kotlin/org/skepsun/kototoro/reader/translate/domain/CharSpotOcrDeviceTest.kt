@@ -26,7 +26,7 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
 /**
  * Runs the real models, which are downloaded on first use, so it needs `-e ocrModels true`.
  * `-e ocrCrops <dir>` also reads every PNG in that directory with each recognizer and writes
- * `<recognizer>.tsv` (name, milliseconds, text) next to them.
+ * `<recognizer>.tsv` (name, milliseconds, text) next to them; `-e ocrRecognizers hayai` limits the recognizers.
  */
 @RunWith(AndroidJUnit4::class)
 class CharSpotOcrDeviceTest {
@@ -51,6 +51,23 @@ class CharSpotOcrDeviceTest {
         assertEquals("text_block:test", block.detectorId)
         // A blank area must be dropped instead of failing on empty model outputs.
         assertEquals(0, recognizer.recognize(page(200, 200) {}, listOf(TextRegion(Rect(0, 0, 200, 200)))).size)
+    }
+
+    @Test
+    fun hayaiReadsMultiLineBlocks() = runBlocking {
+        val bitmap = page(700, 700) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = GLYPH_SIZE
+            }
+            listOf("Where did", "you go?").forEachIndexed { row, line -> drawText(line, 60f, 100f + row * 54, paint) }
+            listOf("어디에", "갔었어?").forEachIndexed { row, line -> drawText(line, 400f, 500f + row * 54, paint) }
+        }
+        val regions = listOf(Rect(40, 50, 300, 180), Rect(380, 450, 600, 580)).map { TextRegion(it) }
+
+        val blocks = HayaiOcrReaderTextRecognizer(modelManager).recognize(bitmap, regions)
+
+        assertEquals(listOf("Where did you go?", "어디에 갔었어?"), blocks.map { it.text.replace('\n', ' ') })
     }
 
     @Test
@@ -93,7 +110,8 @@ class CharSpotOcrDeviceTest {
         val recognizers = mapOf(
             "charspot" to CharSpotOcrReaderTextRecognizer(modelManager),
             "mangaocr" to MangaOcrReaderTextRecognizer(modelManager),
-        )
+            "hayai" to HayaiOcrReaderTextRecognizer(modelManager),
+        ).filterKeys { it in (arguments.getString("ocrRecognizers") ?: "charspot,mangaocr,hayai").split(',') }
         for ((name, recognizer) in recognizers) {
             // Load the session outside the timing.
             recognizer.recognize(page(64, 64) {}, listOf(TextRegion(Rect(0, 0, 64, 64))))

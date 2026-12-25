@@ -54,6 +54,11 @@ class ScrobblerStorage(context: Context, service: ScrobblerService) {
 
     operator fun set(key: String, value: String?) = prefs.edit { putString(key, value) }
 
+    /** Persist related rotating credentials together in one atomic preference entry. */
+    fun setSync(key: String, value: String?) {
+        check(prefs.edit().putString(key, value).commit()) { "Could not persist tracker session" }
+    }
+
     fun clear() = prefs.edit {
         clear()
     }

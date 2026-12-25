@@ -26,7 +26,12 @@ data class TrackingSession(
     val username: String = "",
     val avatarUrl: String? = null,
     val accountHandle: String? = null,
-)
+    /** Explicit provider grant. Do not infer a write grant from the requested scope. */
+    val grantedScopes: String? = null,
+) {
+    val canWriteComick: Boolean get() = service == PublicTrackingSite.COMICK.id &&
+        grantedScopes.orEmpty().split(' ').contains("library:write")
+}
 
 /** Scores use 0..10; statuses use stable names, independent of a site's wire representation. */
 data class TrackingEntry(
@@ -37,6 +42,10 @@ data class TrackingEntry(
     val score: Float = 0f,
     val note: String = "",
     val remoteStatus: String? = null,
+    val rawHid: String? = null,
+    /** ComicK chapter/episode number and volume are opaque nullable strings, not integer counts. */
+    val rawProgress: String? = null,
+    val rawVolume: String? = null,
 )
 
 data class TrackingCollectionItem(val item: TrackingMetadata, val entry: TrackingEntry)
@@ -44,7 +53,29 @@ data class TrackingAccountPage(val items: List<TrackingCollectionItem>, val hasM
 
 /** Account protocol, isolated from Keychain, UI and local source identities. */
 class TrackingAccountApi(private val client: HttpClient, private val configs: Map<Int, TrackingClientConfig>,
-    mangaBakaClientId: String? = null, mangaBakaRedirect: String? = null, private val titleLanguage: () -> String? = { null }) {
+    mangaBakaClientId: String? = null, mangaBakaRedirect: String? = null, private val titleLanguage: () -> String? = { null },
+    comickClientId: String = ComicKOAuth.CLIENT_ID, comickRedirect: String = ComicKOAuth.REDIRECT_URI) {
+    private val comickConfig = ComicKOAuthConfig(comickClientId, comickRedirect)
+    private val comick by lazy { ComicKAccountProtocol(client, comickConfig) }
+
+    suspend fun authorizeComickCallback(callback: String, state: String, verifier: String): TrackingSession =
+        comick.authorize(ComicKOAuth.callback(comickConfig, callback, state), verifier)
+
+    suspend fun revokeComick(session: TrackingSession) = comick.revoke(session)
+
+    suspend fun comickCollectionPage(session: TrackingSession, kind: String, status: String, page: Int): TrackingAccountPage =
+        comick.collection(session, kind, status, page)
+
+    suspend fun editComick(session: TrackingSession, id: Long, status: String? = null, score: Float? = null,
+        progress: String? = null, volume: String? = null, existing: Boolean = true,
+        expectedEntry: TrackingEntry? = null, checkExpected: Boolean = false): TrackingEntry? =
+        comick.edit(session, id, status, score, progress, volume, existing, expectedEntry, checkExpected)
+
+    suspend fun comickSearch(session: TrackingSession, query: String, kind: String): TrackingPage =
+        comick.search(session, query, kind)
+
+    suspend fun comickDetails(session: TrackingSession, id: Long, kind: String): TrackingMetadata =
+        comick.details(session, id, kind)
     private val mangaBakaConfig = if (mangaBakaClientId != null && mangaBakaRedirect != null)
         MangaBakaOAuthConfig(mangaBakaClientId, mangaBakaRedirect) else null
     private val mangaBaka by lazy { MangaBakaAccountProtocol(client, requireNotNull(mangaBakaConfig)) }
@@ -70,6 +101,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
      * as the redirect's `request_token`, which is then the `code` for [authorize].
      */
     suspend fun authorizationUrl(service: Int, state: String, verifier: String): String {
+        if (service == 11) return ComicKOAuth.url(comickConfig, state, verifier)
         if (service == 8) return MangaBakaOAuth.url(requireNotNull(mangaBakaConfig), state, verifier)
         if (service == TMDB) {
             val token = requireNotNull(tmdb(null, "/authentication/token/new").str("request_token")) { "网站未返回有效授权" }
@@ -92,6 +124,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
 
     suspend fun authorize(service: Int, code: String, verifier: String): TrackingSession {
         require(code.isNotBlank())
+        require(service != 11) { "ComicK requires a verified native OAuth callback" }
         if (service == TMDB) {
             // The approved request token becomes a permanent session; TMDB sessions have no refresh token.
             val data = tmdb(null, "/authentication/session/new", "POST",
@@ -128,6 +161,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     }
 
     suspend fun refresh(session: TrackingSession): TrackingSession {
+        if (session.service == 11) return comick.refresh(session)
         if (session.service == 8) return mangaBaka.refresh(session)
         val token = session.refreshToken ?: error("授权已过期，请重新连接账号")
         val endpoint = if (session.service == 4) "https://kitsu.app/api/oauth/token" else oauthEndpoints(session.service).second
@@ -147,6 +181,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
     suspend fun profile(session: TrackingSession): TrackingSession = identify(session)
 
     private suspend fun identify(session: TrackingSession): TrackingSession {
+        if (session.service == 11) return comick.profile(session)
         val data = when (session.service) {
             1 -> request("https://shikimori.io/api/users/whoami", session = session).jsonObject
             2 -> graphql("query { Viewer { id name avatar { large medium } } }", session).obj("Viewer")
@@ -203,6 +238,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
             6 -> mangaUpdatesEntry(session, id)
             7 -> simklEntry(session, id, kind)
             8 -> mangaBaka.entry(session, id)
+            11 -> comick.entry(session, id, kind)
             TMDB -> tmdbEntry(session, id)
             else -> error("Unsupported account")
         }
@@ -609,6 +645,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         require(page > 0 && site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))
         if (session.service == TMDB) return tmdbCollection(session, kind, status, page)
         if (session.service == 8) return mangaBaka.collection(session, kind, status, page).items
+        if (session.service == 11) return comick.collection(session, kind, status, page).items
         val wire = status(session.service, status, kind)
         val type = if (kind == "VIDEO") "anime" else "manga"
         val offset = (page - 1) * 20
@@ -669,6 +706,11 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         require(value.remoteId > 0 && value.progress in 0..100_000 && value.score.isFinite() && value.score in 0f..10f)
         require(site(session).supports(if (kind.startsWith("VIDEO")) "VIDEO" else kind))
         if (session.service == 7 && kind == "VIDEO_MOVIE") require(value.progress <= 1)
+        if (session.service == 11) {
+            // Legacy integer callers cannot express decimal, nonnumeric, or missing progress. Preserve the
+            // complete remote progress (and rating) unless the dedicated explicit-edit API is used.
+            return requireNotNull(comick.edit(session, value.remoteId, status = value.status, existing = existing))
+        }
         if (session.service == TMDB) return tmdbUpdate(session, value)
         if (session.service == 8) return if (existing) requireNotNull(mangaBaka.edit(session, value.remoteId,
             value.status, value.score, value.note, value.progress)) else mangaBaka.create(session, value)
@@ -1206,6 +1248,7 @@ class TrackingAccountApi(private val client: HttpClient, private val configs: Ma
         5 -> listOf("1", "3", "2", "4", "5")
         6 -> listOf("1", "0", "2", "4", "3")
         8 -> listOf("plan_to_read", "reading", "completed", "paused", "dropped")
+        11 -> listOf("5", "1", "2", "3", "4")
         7 -> listOf("plantowatch", "watching", "completed", "hold", "dropped")
         // TMDB only has the watchlist (planned) and ratings; on hold and dropped are simply off the watchlist.
         TMDB -> listOf("watchlist", "watching", "watched", "none", "none")
