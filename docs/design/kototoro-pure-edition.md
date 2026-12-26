@@ -208,6 +208,46 @@ Because `pure` is manga-only (no AI/OCR/Translation/Super-Resolution, Video, Tor
 | `assets/` | 82 files · 3.52 MiB comp / 5.13 MiB uncomp | **5 files** · 0.06 MiB comp / 0.17 MiB uncomp | **−77 files · −3.46 MiB comp** |
 | `com/sun/jna/**`, `nlp/**`, `native/` | 17 files · 0.75 MiB comp / 2.63 MiB uncomp | **0 files** | **−17 files · −0.75 MiB comp** |
 
+#### Release pass: languages, keep rules and unreachable code
+
+Measured on the signed `app-pure-arm64-v8a-release.apk` (same debug certificate and v2 signature on both sides):
+
+| Metric | Before | After | Delta |
+| --- | --- | --- | --- |
+| APK file | 39,950,714 B | **22,816,039 B** | **−17,134,675 B (−42.9%)** |
+| `resources.arsc` (stored) | 17,984,776 B | 3,823,772 B | −14,161,004 B |
+| `classes*.dex` uncompressed | 34,901,408 B | 27,591,428 B | −7,309,980 B |
+| `classes*.dex` compressed | 15,226,815 B | 12,448,212 B | −2,778,603 B |
+
+- **Languages**: `pureLocaleFilters` in `app/build.gradle` (variant `localeFilters`, so library translations are filtered
+  too) keeps default English plus `ar`, `de`, `es`, `fr`, `in`, `it`, `ja`, `ko`, `pt-rBR` (with `pt`), `ru`, `tr`, `vi`,
+  `zh`, `zh-rCN` and `zh-rTW`. This step alone took the APK to 26,421,910 B. Almost every translation in the repository
+  is 82–86% complete (Simplified Chinese 98%), so completeness does not separate them; the list was chosen by audience.
+  The sources stay in `res/values-*` for `standard`. `src/pure/res/xml/locales_config.xml` offers the same languages in
+  the system and in-app pickers (`PureLocalesTest` compares the two lists). A removed system language falls back to the
+  next system language or English; a stored choice that is no longer offered shows its base language or "follow system".
+- **ML Kit** (`com.google.mlkit`, `com.google.android.datatransport`) is excluded from the Pure runtime classpath. Its own
+  keep rules held the whole text pipeline although the native libraries were already gone. Shared code still compiles
+  against it, and R8 fails the build on a missing class if Pure ever reaches that code again.
+- **Unreachable features** return early behind `EditionProfile.isPure` (a `const`; in `standard` the compiler drops the
+  guard, leaving at most a `nop` or an equivalent boolean branch): JSON/Legado/TVBox/LNReader, Aniyomi, IReader, Tsundoku and Cloudstream repositories, page translation, super
+  resolution, model downloads and the novel/video download paths. The details page no longer offers its ML Kit
+  translate action, which could not work without the stripped libraries.
+- **Settings pages** that `PureSettingsPolicy` blocks are dropped with `-assumenosideeffects` rules in
+  `proguard-rules-pure.pro`, because guards inside composables would change what the Compose compiler emits for `standard`.
+  Allowing a page in the policy requires deleting its rule; `PureR8RulesTest` fails otherwise.
+- **Narrowed keep rules**: `io.reactivex.**` (RxJava 2/3; Mihon's ABI is RxJava 1, `rx.**`), the host-only
+  `org.skepsun.kototoro.core.parser.**`, `eu.kanade.tachiyomi.animesource.**` and `eu.kanade.tachiyomi.torrentutils.**`
+  are no longer kept. All other extension ABI packages stay kept in full.
+- **ABI check**: 244 Keiyoushi Mihon APKs, a UMA (Tsuki) JAR, a Kotatsu-Redo JAR and a kototoro-parsers JAR were linked
+  against the old and new dex. No host class, method or field they reference went missing, and no public or protected
+  member of the kept ABI packages disappeared.
+- **Files**: `_venera_.js`, commons-codec phonetic tables, `ai/djl/**`, `cv/**`, `META-INF/native-image/**` and
+  `log4j.properties`. License texts and the ruler font (`fonts/oxanium_digits.ttf`) stay.
+- **Left in place**: `kotlin-reflect` internals (about 0.7 MB of dex; none of the sampled plugins use them, but Mihon ships
+  the library) and epublib (reachable through local EPUB import). Sparse `resources.arsc` needs API 32, and
+  `AndroidUiStrings` resolves names with `getIdentifier`, so resource names are not collapsed.
+
 ---
 
 ## 5. Four-Phase Rollout Plan

@@ -31,6 +31,7 @@ import org.json.JSONObject
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.dictionary.DictPair
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.network.ContentHttpClient
@@ -116,6 +117,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val bubbleEdits = context.getSharedPreferences("reader_bubble_edits", Context.MODE_PRIVATE)
 
     internal suspend fun editableBubbleTexts(pageId: Long): List<String> {
+        if (EditionProfile.isPure) return emptyList()
         val key = viewedRenderKeys[pageId] ?: return emptyList()
         val snapshot = editingPages[pageId]?.takeIf { it.renderKey == key } ?: run {
             val stored = loadPageSnapshot(editablePageKey(pageId, editedRenderKey(pageId, key) ?: key))
@@ -135,6 +137,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         originalText: String,
         bookKey: String? = null,
     ): Boolean {
+        if (EditionProfile.isPure) return false
         if (!settings.isRemoteTranslationAllowed(isNovel = false)) {
             appendPageLog(pageId, "retranslateBubble skip: remote translation consent required")
             return false
@@ -262,6 +265,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private val bubbleRenderCoordinator by lazy(LazyThreadSafetyMode.NONE) {
+        if (EditionProfile.isPure) throw UnsupportedOperationException()
         ReaderBubbleRenderCoordinator(
             isLikelyGarbledText = ::isLikelyGarbledText,
             shouldSuppressRenderedBubble = ::shouldSuppressRenderedBubble,
@@ -273,6 +277,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         )
     }
     private val textMergeCoordinator by lazy(LazyThreadSafetyMode.NONE) {
+        if (EditionProfile.isPure) throw UnsupportedOperationException()
         ReaderTextMergeCoordinator(
             shouldMergeFragments = ReaderTextMergeRules(::dp)::shouldMerge,
             mergeRects = ::mergeRects,
@@ -294,6 +299,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val hayaiTextRecognizer: ReaderTextRecognizer
         get() = hayaiOcrReaderTextRecognizer
     private val translationCoordinator by lazy(LazyThreadSafetyMode.NONE) {
+        if (EditionProfile.isPure) throw UnsupportedOperationException()
         ReaderTranslationCoordinator(
             settings = settings,
             textCache = textCache,
@@ -313,6 +319,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         )
     }
     private val ocrPipelineCoordinator by lazy(LazyThreadSafetyMode.NONE) {
+        if (EditionProfile.isPure) throw UnsupportedOperationException()
         ReaderOcrPipelineCoordinator(
             loadPageText = ::loadPageTextWithCache,
             mergePageTextBlocks = ::mergePageTextBlocks,
@@ -350,7 +357,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         autoRecognizerLanguage: String? = null,
         bookKey: String? = null,
     ): Uri? {
-        if (!settings.isReaderTranslationEnabled) {
+        if (EditionProfile.isPure || !settings.isReaderTranslationEnabled) {
             return null
         }
         val normalizedAutoRecognizerLanguage = autoRecognizerLanguage.normalizeReaderTranslationLanguageTag()
@@ -392,6 +399,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         sourceUri: Uri,
         background: suspend () -> Uri?,
     ): Uri? {
+        if (EditionProfile.isPure) return null
         val key = viewedRenderKeys[pageId] ?: return null
         val snapshot = loadPageSnapshot(editablePageKey(pageId, editedRenderKey(pageId, key) ?: key))
             ?: return null
@@ -477,6 +485,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         bookKey: String? = null,
         forceRefresh: Boolean = false,
     ): Uri {
+        if (EditionProfile.isPure) return sourceUri // Pure ships no OCR or translation runtime.
         val enabled = forceEnabled || settings.isReaderTranslationEnabled
         val showTranslated = settings.isReaderTranslationShowTranslated
         Log.d(LOG_TAG, "process debug: page=${page.id} enabled=$enabled showTranslated=$showTranslated")
@@ -621,6 +630,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         bookKey: String? = null,
         onProgress: suspend (phase: ChapterTranslationPhase, index: Int, total: Int) -> Unit = { _, _, _ -> },
     ): ChapterTranslationOutcome {
+        if (EditionProfile.isPure) throw UnsupportedOperationException("Translation is not part of this edition")
         val normalizedAutoRecognizerLanguage = autoRecognizerLanguage.normalizeReaderTranslationLanguageTag()
         val targetLang = settings.readerTranslationTargetLanguage.normalizeReaderTranslationLanguageTag() ?: "zh"
         val renderedPageIds = LinkedHashSet<Long>()

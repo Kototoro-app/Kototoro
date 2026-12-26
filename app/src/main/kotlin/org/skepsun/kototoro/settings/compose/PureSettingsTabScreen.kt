@@ -88,6 +88,7 @@ import org.skepsun.kototoro.settings.protect.ProtectSetupActivity
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import java.util.Locale
 
 /**
  * Single-page 14-item Kototoro Pure settings UI.
@@ -330,7 +331,7 @@ internal fun PureSettingsTabContentInternal(
                 item {
                     SettingsChoicePreference(
                         title = stringResource(R.string.language),
-                        value = appLocaleTag,
+                        value = matchAppLocaleTag(appLocaleTag, localeOptions.map { it.value }),
                         options = localeOptions,
                         iconRes = R.drawable.ic_language,
                         onValueChange = { tag ->
@@ -487,6 +488,18 @@ private data class PureSegmentOption<T>(
     val label: String,
     val icon: ImageVector? = null,
 )
+
+/**
+ * The option to show for a stored language that is no longer offered: resources then resolve through the same
+ * language (en-GB reads the default English), or through the system languages when nothing matches.
+ */
+internal fun matchAppLocaleTag(stored: String, options: List<String>): String = when {
+    stored in options -> stored
+    else -> {
+        val language = Locale.forLanguageTag(stored).language
+        options.firstOrNull { it.isNotEmpty() && Locale.forLanguageTag(it).language == language }.orEmpty()
+    }
+}
 
 @Composable
 private fun PureThemeModePreferenceRow(

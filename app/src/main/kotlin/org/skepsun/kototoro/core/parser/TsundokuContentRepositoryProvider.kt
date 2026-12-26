@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.parser
 
 import org.skepsun.kototoro.core.cache.MemoryContentCache
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.extensions.recovery.SourceRefreshReporter
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.tsundoku.TsundokuNovelRepository
@@ -15,10 +16,10 @@ class TsundokuContentRepositoryProvider @Inject constructor(
     private val refreshReporter: SourceRefreshReporter,
 ) : ContentRepositoryProvider {
 
-    override fun supports(source: ContentSource): Boolean = source is TsundokuNovelSource
+    override fun supports(source: ContentSource): Boolean = !EditionProfile.isPure && source is TsundokuNovelSource
 
     override fun create(source: ContentSource): ContentRepository? {
-        if (source !is TsundokuNovelSource) {
+        if (EditionProfile.isPure || source !is TsundokuNovelSource) {
             return null
         }
         return TsundokuNovelRepository(
