@@ -31,6 +31,18 @@ object PureBrowseHomePolicy {
     const val CHOICE_LOCAL = "local"
     const val CHOICE_SITE = "site"
 
+    const val BANGUMI_MANGA_HEAT = "bangumi_manga_heat"
+    const val BANGUMI_MANGA_RECENT = "bangumi_manga_recent"
+    const val BANGUMI_MANGA_COMPLETED = "bangumi_manga_completed"
+    const val BANGUMI_MANGA_RANK = "bangumi_manga_rank"
+
+    val bangumiPureMangaCategories: List<String> = listOf(
+        BANGUMI_MANGA_HEAT,
+        BANGUMI_MANGA_RECENT,
+        BANGUMI_MANGA_COMPLETED,
+        BANGUMI_MANGA_RANK,
+    )
+
     private val PREFERRED_TRACKER_ORDER = listOf(
         ScrobblerService.BANGUMI,
         ScrobblerService.ANILIST,

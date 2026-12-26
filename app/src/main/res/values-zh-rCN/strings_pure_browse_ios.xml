@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_browse_category_bangumi_manga_popular">热门漫画</string>
+    <string name="pure_browse_category_bangumi_manga_top_rated">高分漫画</string>
+    <string name="pure_browse_category_bangumi_manga_completed">经典完结</string>
+    <string name="pure_browse_hero_page_indicator_desc">第 %1$d 页，共 %2$d 页</string>
+</resources>

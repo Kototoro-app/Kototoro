@@ -213,29 +213,102 @@ class BangumiRepository @Inject constructor(
     ): List<ScrobblerContent> {
         val limit = 20
         val offset = ((page - 1).coerceAtLeast(0)) * limit
-        val sort = when (category) {
-            "bangumi_manga_rank" -> "rank"
-            "bangumi_manga_recent" -> "heat"
-            else -> "heat"
-        }
         val apiItems = runCatching {
-            val primary = requestBangumiMangaSearch(
-                sort = sort,
-                offset = offset,
-                limit = limit,
-                allowNsfw = allowNsfw,
-                recentDays = if (category == "bangumi_manga_recent") 60 else null,
-            )
-            if (primary.isNotEmpty() || category != "bangumi_manga_recent") {
-                primary
-            } else {
-                // Fallback when a device clock is skewed or the 60-day release window has no matches.
-                requestBangumiMangaSearch(
-                    sort = "score",
+            when (category) {
+                "bangumi_manga_rank" -> requestBangumiMangaSearch(
+                    sort = "rank",
                     offset = offset,
                     limit = limit,
                     allowNsfw = allowNsfw,
+                    extraTags = emptyList(),
                     recentDays = null,
+                    sortByDateDesc = false,
+                )
+
+                "bangumi_manga_recent" -> {
+                    val primary = requestBangumiMangaSearch(
+                        sort = "heat",
+                        offset = offset,
+                        limit = limit,
+                        allowNsfw = allowNsfw,
+                        extraTags = emptyList(),
+                        recentDays = 60,
+                        sortByDateDesc = true,
+                    )
+                    if (primary.size >= 6 || page > 1) {
+                        primary
+                    } else {
+                        val wider = requestBangumiMangaSearch(
+                            sort = "heat",
+                            offset = offset,
+                            limit = limit,
+                            allowNsfw = allowNsfw,
+                            extraTags = emptyList(),
+                            recentDays = 180,
+                            sortByDateDesc = true,
+                        )
+                        if (wider.isNotEmpty()) {
+                            wider
+                        } else {
+                            requestBangumiMangaSearch(
+                                sort = "score",
+                                offset = offset,
+                                limit = limit,
+                                allowNsfw = allowNsfw,
+                                extraTags = emptyList(),
+                                recentDays = null,
+                                sortByDateDesc = false,
+                            )
+                        }
+                    }
+                }
+
+                "bangumi_manga_completed" -> {
+                    val completedRanked = requestBangumiMangaSearch(
+                        sort = "rank",
+                        offset = offset,
+                        limit = limit,
+                        allowNsfw = allowNsfw,
+                        extraTags = listOf("完结"),
+                        recentDays = null,
+                        sortByDateDesc = false,
+                    )
+                    if (completedRanked.isNotEmpty()) {
+                        completedRanked
+                    } else {
+                        val completedHot = requestBangumiMangaSearch(
+                            sort = "heat",
+                            offset = offset,
+                            limit = limit,
+                            allowNsfw = allowNsfw,
+                            extraTags = listOf("完结"),
+                            recentDays = null,
+                            sortByDateDesc = false,
+                        )
+                        if (completedHot.isNotEmpty()) {
+                            completedHot
+                        } else {
+                            requestBangumiMangaSearch(
+                                sort = "score",
+                                offset = offset,
+                                limit = limit,
+                                allowNsfw = allowNsfw,
+                                extraTags = emptyList(),
+                                recentDays = null,
+                                sortByDateDesc = false,
+                            )
+                        }
+                    }
+                }
+
+                else -> requestBangumiMangaSearch(
+                    sort = "heat",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    extraTags = emptyList(),
+                    recentDays = null,
+                    sortByDateDesc = false,
                 )
             }
         }.getOrNull()
@@ -245,6 +318,7 @@ class BangumiRepository @Inject constructor(
         val fallbackOrder = when (category) {
             "bangumi_manga_rank" -> SortOrder.RATING
             "bangumi_manga_recent" -> SortOrder.NEWEST
+            "bangumi_manga_completed" -> SortOrder.ADDED
             else -> SortOrder.POPULARITY
         }
         return getRankings(category = category, page = page, sortOrder = fallbackOrder)
@@ -256,11 +330,20 @@ class BangumiRepository @Inject constructor(
         offset: Int,
         limit: Int,
         allowNsfw: Boolean,
+        extraTags: List<String>,
         recentDays: Long?,
+        sortByDateDesc: Boolean,
     ): List<ScrobblerContent> {
+        val tagArray = JSONArray().put("漫画").apply {
+            extraTags.forEach { tag ->
+                if (tag.isNotBlank() && tag != "漫画") {
+                    put(tag)
+                }
+            }
+        }
         val filter = JSONObject().apply {
             put("type", JSONArray().put(1))
-            put("tag", JSONArray().put("漫画"))
+            put("tag", tagArray)
             if (!allowNsfw) {
                 put("nsfw", false)
             }
@@ -289,9 +372,11 @@ class BangumiRepository @Inject constructor(
             response.body.string()
         }
         val data = JSONObject(raw).optJSONArray("data") ?: return emptyList()
-        val items = ArrayList<ScrobblerContent>(data.length())
+        val items = ArrayList<Pair<String, ScrobblerContent>>(data.length())
         for (i in 0 until data.length()) {
             val json = data.optJSONObject(i) ?: continue
+            val subjectType = json.optInt("type", 1)
+            if (subjectType != 1) continue
             val platform = json.optString("platform").trim()
             if (platform.contains("小说") || platform.contains("画集") ||
                 platform.equals("novel", ignoreCase = true)
@@ -312,7 +397,7 @@ class BangumiRepository @Inject constructor(
                 ?.takeIf { !it.isNaN() && it > 0.0 }?.toFloat()
             val date = json.optString("date").trim().takeIf { it.isNotBlank() }
             val startYear = date?.take(4)?.toIntOrNull()
-            items += ScrobblerContent(
+            items += (date.orEmpty() to ScrobblerContent(
                 titleVariants = json.workTitleVariants(5),
                 id = id,
                 name = rawName.ifBlank { primaryName },
@@ -327,9 +412,13 @@ class BangumiRepository @Inject constructor(
                 score = score,
                 scoreMax = 10f,
                 totalEpisodes = json.optInt("volumes", 0).takeIf { it > 0 },
-            )
+            ))
         }
-        return items
+        return if (sortByDateDesc) {
+            items.sortedByDescending { it.first }.map { it.second }
+        } else {
+            items.map { it.second }
+        }
     }
 
     suspend fun getRankings(
@@ -579,6 +668,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
         "bangumi_manga_heat",
         "bangumi_manga_rank",
         "bangumi_manga_recent",
+        "bangumi_manga_completed",
         -> "book/browser/comic"
         "music" -> "music/browser"
         "game" -> "game/browser"

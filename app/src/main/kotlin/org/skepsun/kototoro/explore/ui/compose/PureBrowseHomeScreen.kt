@@ -4,6 +4,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -20,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -42,24 +43,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,12 +83,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -111,9 +112,10 @@ import org.skepsun.kototoro.core.ui.compose.VerticalScrollbar
 import org.skepsun.kototoro.core.ui.compose.clearFailedContentSourceIcons
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
-import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
+import org.skepsun.kototoro.core.ui.theme.LocalAmoledTheme
 import org.skepsun.kototoro.core.ui.theme.buildCoverTintedGradientColors
+import org.skepsun.kototoro.core.ui.theme.buildMaterialKolorScheme
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.util.ext.mangaExtra
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
@@ -142,12 +144,12 @@ import org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
-import org.skepsun.kototoro.scrobbling.common.ui.scrobblerIconTint
 import kotlin.math.roundToInt
 
 private const val PURE_HERO_LIMIT = 6
 private const val PURE_RAIL_LIMIT = 12
 private const val PURE_COVER_WALL_LIMIT = 6
+private const val PURE_THEME_TRANSITION_MS = 350
 
 private data class PureTrackingRail(
     val row: DiscoverCarouselRow,
@@ -198,17 +200,24 @@ private fun preparePureTrackingContent(items: List<ListModel>): PureTrackingPrep
  *
  * Mirrors iOS `BrowseHomeView` + `LocalHomeView` + `HomeShelves` in MD3E 1.5 + MaterialKolor HCT
  * Monet (120Hz zero blur):
- * - Always-accessible top Site / Mode selector pill switching between `本地推荐` and all
- *   manga-capable tracking sites (`Bangumi`, `AniList`, `MyAnimeList`, `Kitsu`, `Shikimori`,
- *   `MangaUpdates`, `MangaBaka`, `ComicK`; strictly excluding TMDB / SIMKL).
+ * - Site / Mode switching (`本地推荐` and manga-capable tracking sites) lives in the top bar chrome
+ *   so there is no duplicate second-row switcher or redundant `全部来源 / 收起` strip.
  * - Smart default choice (`pure_browse_home_choice`): tracking site before reading history exists,
  *   `本地推荐` once reading history exists, while respecting any explicit user selection.
- * - Multi-tracker mode: HCT cover-tinted manga lead carousel -> Quick Manga Source Capsules (or
- *   3-action zero-onboarding card) -> Native manga-only discovery rails (`全部 >` drill-down).
- * - Local recommendation mode: HCT cover-tinted local manga lead carousel -> Quick Manga Source
- *   Capsules -> `最近更新`, `继续阅读`, and `书架精选 / 猜你喜欢` (all strictly manga-only).
+ * - Dynamic cover-adaptive HCT `MaterialExpressiveTheme`: extracts the dominant color of the active
+ *   hero slide and smoothly crossfades key theme tokens across the Browse surface, hero CTA,
+ *   quick source capsules, and section controls (zero blur, 120Hz smooth).
+ * - Multi-tracker mode: iOS-style tall full-bleed immersive manga poster carousel -> Quick Manga
+ *   Source Capsules (or 3-action zero-onboarding card) -> Native manga-only discovery rails.
+ * - Local recommendation mode: iOS-style tall full-bleed local manga lead carousel -> Quick Manga
+ *   Source Capsules -> `最近更新`, `继续阅读`, and `书架精选` (all strictly manga-only).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 internal fun PureBrowseHomeRoute(
     appRouter: AppRouter,
@@ -241,12 +250,21 @@ internal fun PureBrowseHomeRoute(
     val storedBrowseChoice by settings.observeAsState(AppSettings.KEY_PURE_BROWSE_HOME_CHOICE) {
         pureBrowseHomeChoice
     }
+    val storedPreferredSite by settings.observeAsState(AppSettings.KEY_PREFERRED_TRACKING_SITE) {
+        preferredTrackingSite
+    }
     val coverAdaptiveTintEnabled by settings.observeAsState(AppSettings.KEY_PURE_COVER_ADAPTIVE_TINT) {
         isPureCoverAdaptiveTintEnabled
     }
 
     val mangaServices = remember(rawAvailableServices) {
         PureBrowseHomePolicy.resolveMangaTrackingServices(rawAvailableServices)
+    }
+    LaunchedEffect(storedPreferredSite, mangaServices, activeService) {
+        val target = storedPreferredSite.takeIf { it in mangaServices } ?: return@LaunchedEffect
+        if (target != activeService) {
+            discoverViewModel.selectService(target)
+        }
     }
     val effectiveMode = remember(storedBrowseChoice, localState.hasReadingHistory) {
         PureBrowseHomePolicy.resolveEffectiveMode(
@@ -389,36 +407,31 @@ internal fun PureBrowseHomeRoute(
         PureBrowseHomeMode.TRACKING -> currentTrackingHeroItem?.manga
         PureBrowseHomeMode.LOCAL -> currentLocalHeroEntry?.content
     }
-    val tintCoverUrl = remember(tintContent?.coverUrl, tintContent?.largeCoverUrl) {
-        tintContent?.coverUrl?.takeIfUsableImageUri()
-            ?: tintContent?.largeCoverUrl?.takeIfUsableImageUri()
+    val tintCoverUrl = remember(tintContent?.largeCoverUrl, tintContent?.coverUrl) {
+        tintContent?.largeCoverUrl?.takeIfUsableImageUri()
+            ?: tintContent?.coverUrl?.takeIfUsableImageUri()
     }
     val dominantColor = if (coverAdaptiveTintEnabled && tintCoverUrl != null) {
         rememberCoverDominantColor(content = tintContent, coverUrl = tintCoverUrl)
     } else {
         null
     }
-    val isDark = MaterialTheme.colorScheme.isDarkTheme()
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val topWashBrush = remember(coverAdaptiveTintEnabled, dominantColor, primaryColor, backgroundColor, isDark) {
+    val baseColorScheme = MaterialTheme.colorScheme
+    val isDark = baseColorScheme.isDarkTheme()
+    val isAmoled = LocalAmoledTheme.current
+    val targetColorScheme = remember(coverAdaptiveTintEnabled, dominantColor, isDark, isAmoled, baseColorScheme) {
         if (coverAdaptiveTintEnabled && dominantColor != null) {
-            val (topTint, midTint) = buildCoverTintedGradientColors(
-                coverColor = dominantColor,
-                fallbackPrimary = primaryColor,
+            buildMaterialKolorScheme(
+                seedColor = dominantColor,
                 darkTheme = isDark,
-            )
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0f to topTint.copy(alpha = if (isDark) 0.42f else 0.34f),
-                    0.55f to midTint.copy(alpha = if (isDark) 0.16f else 0.12f),
-                    1f to backgroundColor,
-                ),
+                isAmoled = isAmoled,
+                expressive = true,
             )
         } else {
-            null
+            baseColorScheme
         }
     }
+    val animatedColorScheme = rememberAnimatedBrowseColorScheme(targetColorScheme)
 
     val startPadding = contentPadding.calculateStartPadding(layoutDirection) + 16.dp
     val endPadding = contentPadding.calculateEndPadding(layoutDirection) + 16.dp
@@ -456,537 +469,402 @@ internal fun PureBrowseHomeRoute(
         selectedSourceIds = selectedSourceIds.toggleSourceId(source.id)
     }
 
-    KototoroPullToRefreshBox(
-        isRefreshing = effectiveMode == PureBrowseHomeMode.TRACKING &&
-            isDiscoverLoading &&
-            !trackingPrepared.isLoadingOnly,
-        onRefresh = {
-            clearFailedContentSourceIcons()
-            if (effectiveMode == PureBrowseHomeMode.TRACKING) {
-                discoverViewModel.refresh()
-            }
-        },
-        modifier = modifier.fillMaxSize(),
-        indicatorTopInset = contentPadding,
+    MaterialExpressiveTheme(
+        colorScheme = animatedColorScheme,
+        motionScheme = remember { MotionScheme.expressive() },
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(backgroundColor),
-        ) {
-            if (topWashBrush != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp + contentPadding.calculateTopPadding())
-                        .background(topWashBrush),
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val backgroundColor = MaterialTheme.colorScheme.background
+        val topWashBrush = remember(coverAdaptiveTintEnabled, dominantColor, primaryColor, backgroundColor, isDark) {
+            if (coverAdaptiveTintEnabled && dominantColor != null) {
+                val (topTint, midTint) = buildCoverTintedGradientColors(
+                    coverColor = dominantColor,
+                    fallbackPrimary = primaryColor,
+                    darkTheme = isDark,
                 )
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to topTint.copy(alpha = if (isDark) 0.50f else 0.36f),
+                        0.55f to midTint.copy(alpha = if (isDark) 0.18f else 0.12f),
+                        1f to backgroundColor,
+                    ),
+                )
+            } else {
+                null
             }
+        }
 
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(
-                    top = contentPadding.calculateTopPadding() + 4.dp,
-                    bottom = contentPadding.calculateBottomPadding() + 124.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.fillMaxSize(),
+        KototoroPullToRefreshBox(
+            isRefreshing = effectiveMode == PureBrowseHomeMode.TRACKING &&
+                isDiscoverLoading &&
+                !trackingPrepared.isLoadingOnly,
+            onRefresh = {
+                clearFailedContentSourceIcons()
+                if (effectiveMode == PureBrowseHomeMode.TRACKING) {
+                    discoverViewModel.refresh()
+                }
+            },
+            modifier = modifier.fillMaxSize(),
+            indicatorTopInset = contentPadding,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(backgroundColor),
             ) {
-                // 1. iOS-aligned Site / Mode Selector Bar (`本地推荐` + Multi-Tracker Picker)
-                item(key = "pure_browse_site_bar", contentType = "pure_browse_site_bar") {
-                    PureBrowseSiteSelectorRow(
-                        mode = effectiveMode,
-                        activeService = activeService,
-                        mangaServices = mangaServices,
-                        isSourcesExpanded = isSourcesExpanded,
-                        hasSources = sources.isNotEmpty(),
-                        onSelectLocal = {
-                            settings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_LOCAL
-                        },
-                        onSelectService = { service ->
-                            settings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_SITE
-                            discoverViewModel.selectService(service)
-                        },
-                        onToggleAllSources = {
-                            if (sources.isNotEmpty()) {
-                                isSourcesExpanded = !isSourcesExpanded
-                            } else {
-                                appRouter.openManageSources()
-                            }
-                        },
+                if (topWashBrush != null) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = startPadding, end = endPadding),
+                            .height(440.dp + contentPadding.calculateTopPadding())
+                            .background(topWashBrush),
                     )
                 }
 
-                when (effectiveMode) {
-                    PureBrowseHomeMode.TRACKING -> {
-                        // 2a. Multi-Tracker Immersive Manga Lead Carousel
-                        item(
-                            key = "pure_tracking_hero_${activeService.id}",
-                            contentType = "pure_tracking_hero",
-                        ) {
-                            when {
-                                trackingPrepared.heroItems.isNotEmpty() -> {
-                                    PureTrackingHeroCarousel(
-                                        service = activeService,
-                                        heroRow = trackingPrepared.heroRow,
-                                        items = trackingPrepared.heroItems,
-                                        coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
-                                        onActiveItemChanged = { currentTrackingHeroItem = it },
-                                        onSectionClick = { row ->
-                                            appRouter.openTrackingDiscoveryCategory(
-                                                activeService,
-                                                row.category.id,
-                                                row.category.nameResId,
-                                            )
-                                        },
-                                        onItemClick = openTrackingDetails,
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                }
-
-                                trackingPrepared.isLoadingOnly || isDiscoverLoading -> {
-                                    PureBrowseHeroSkeleton(
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                }
-
-                                else -> {
-                                    PureTrackingEmptyCard(
-                                        onRetry = discoverViewModel::refresh,
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                }
-                            }
-                        }
-
-                        // 3. Quick Manga Source Capsules (or 3-action zero-onboarding card)
-                        pureBrowseSourceShortcutsSection(
-                            sources = sources,
-                            isLoading = isSourcesLoading,
-                            emptyHint = sourcesEmptyHint,
-                            isExpanded = isSourcesExpanded,
-                            selectedSourceIds = selectedSourceIds,
-                            isWideScreen = isWideScreen,
-                            startPadding = startPadding,
-                            endPadding = endPadding,
-                            onToggleExpanded = {
-                                if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
-                                    isSourcesExpanded = !isSourcesExpanded
-                                } else {
-                                    appRouter.openManageSources()
-                                }
-                            },
-                            onManageSources = appRouter::openManageSources,
-                            onImportLocal = appRouter::showImportDialog,
-                            onRestoreBackup = launchBackupRestore,
-                            onSourceClick = handleSourceClick,
-                            onSourceLongClick = handleSourceLongClick,
-                        )
-
-                        // 4. Native Manga Discovery Rails
-                        val rails = trackingPrepared.rails
-                        val siteLabel = context.getString(activeService.titleResId)
-                        rails.forEachIndexed { index, rail ->
-                            val isCoverWall = rails.size >= 2 && index == rails.lastIndex
-                            val isFeaturedMix = index == 0 && rail.items.size >= 3
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        top = contentPadding.calculateTopPadding() + 6.dp,
+                        bottom = contentPadding.calculateBottomPadding() + 124.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    when (effectiveMode) {
+                        PureBrowseHomeMode.TRACKING -> {
+                            // 1a. Multi-Tracker iOS Immersive Manga Poster Carousel
                             item(
-                                key = "pure_rail_${activeService.id}_${rail.row.category.id}",
-                                contentType = when {
-                                    isCoverWall -> "pure_rail_wall"
-                                    isFeaturedMix -> "pure_rail_featured_mix"
-                                    else -> "pure_rail_posters"
-                                },
+                                key = "pure_tracking_hero_${activeService.id}",
+                                contentType = "pure_tracking_hero",
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    PureShelfHeader(
-                                        title = stringResource(rail.row.category.nameResId),
-                                        caption = siteLabel,
-                                        onSeeAllClick = {
-                                            appRouter.openTrackingDiscoveryCategory(
-                                                activeService,
-                                                rail.row.category.id,
-                                                rail.row.category.nameResId,
-                                            )
-                                        },
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                    when {
-                                        isCoverWall -> PureCompactCoverWall(
-                                            items = rail.items.take(if (isWideScreen) 10 else PURE_COVER_WALL_LIMIT),
-                                            columns = if (isWideScreen) 5 else 3,
-                                            sectionId = rail.row.category.id,
+                                when {
+                                    trackingPrepared.heroItems.isNotEmpty() -> {
+                                        PureTrackingHeroCarousel(
+                                            service = activeService,
+                                            heroRow = trackingPrepared.heroRow,
+                                            items = trackingPrepared.heroItems,
+                                            coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
+                                            isWideScreen = isWideScreen,
+                                            onActiveItemChanged = { currentTrackingHeroItem = it },
+                                            onSectionClick = { row ->
+                                                appRouter.openTrackingDiscoveryCategory(
+                                                    activeService,
+                                                    row.category.id,
+                                                    row.category.nameResId,
+                                                )
+                                            },
                                             onItemClick = openTrackingDetails,
                                             modifier = Modifier.padding(start = startPadding, end = endPadding),
                                         )
+                                    }
 
-                                        isFeaturedMix -> PureFeaturedMixRail(
-                                            items = rail.items,
-                                            sectionId = rail.row.category.id,
-                                            startPadding = startPadding,
-                                            endPadding = endPadding,
-                                            onItemClick = openTrackingDetails,
+                                    trackingPrepared.isLoadingOnly || isDiscoverLoading -> {
+                                        PureBrowseHeroSkeleton(
+                                            isWideScreen = isWideScreen,
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
                                         )
+                                    }
 
-                                        else -> PureImmersivePosterRail(
-                                            items = rail.items,
-                                            sectionId = rail.row.category.id,
-                                            startPadding = startPadding,
-                                            endPadding = endPadding,
-                                            onItemClick = openTrackingDetails,
+                                    else -> {
+                                        PureTrackingEmptyCard(
+                                            onRetry = discoverViewModel::refresh,
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
                                         )
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    PureBrowseHomeMode.LOCAL -> {
-                        // 2b. Local Immersive Manga Lead Carousel
-                        if (localState.heroEntries.isNotEmpty()) {
-                            item(key = "pure_local_hero", contentType = "pure_local_hero") {
-                                PureLocalHeroCarousel(
-                                    entries = localState.heroEntries,
-                                    coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
-                                    onActiveEntryChanged = { currentLocalHeroEntry = it },
-                                    onResumeClick = { entry -> appRouter.openReader(entry.content) },
-                                    onDetailsClick = { entry, sharedKey ->
-                                        onNavigateToDetailsWithContent(entry.content, sharedKey)
+                            // 2. Quick Manga Source Capsules (or 3-action zero-onboarding card)
+                            pureBrowseSourceShortcutsSection(
+                                sources = sources,
+                                isLoading = isSourcesLoading,
+                                emptyHint = sourcesEmptyHint,
+                                isExpanded = isSourcesExpanded,
+                                selectedSourceIds = selectedSourceIds,
+                                isWideScreen = isWideScreen,
+                                startPadding = startPadding,
+                                endPadding = endPadding,
+                                onToggleExpanded = {
+                                    if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
+                                        isSourcesExpanded = !isSourcesExpanded
+                                    } else {
+                                        appRouter.openManageSources()
+                                    }
+                                },
+                                onManageSources = appRouter::openManageSources,
+                                onImportLocal = appRouter::showImportDialog,
+                                onRestoreBackup = launchBackupRestore,
+                                onSourceClick = handleSourceClick,
+                                onSourceLongClick = handleSourceLongClick,
+                            )
+
+                            // 3. Native Manga Discovery Rails
+                            val rails = trackingPrepared.rails
+                            val siteLabel = context.getString(activeService.titleResId)
+                            rails.forEachIndexed { index, rail ->
+                                val isCoverWall = rails.size >= 2 && index == rails.lastIndex
+                                val isFeaturedMix = index == 0 && rail.items.size >= 3
+                                item(
+                                    key = "pure_rail_${activeService.id}_${rail.row.category.id}",
+                                    contentType = when {
+                                        isCoverWall -> "pure_rail_wall"
+                                        isFeaturedMix -> "pure_rail_featured_mix"
+                                        else -> "pure_rail_posters"
                                     },
-                                    modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                )
-                            }
-                        }
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PureShelfHeader(
+                                            title = stringResource(rail.row.category.nameResId),
+                                            caption = siteLabel,
+                                            onSeeAllClick = {
+                                                appRouter.openTrackingDiscoveryCategory(
+                                                    activeService,
+                                                    rail.row.category.id,
+                                                    rail.row.category.nameResId,
+                                                )
+                                            },
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                        when {
+                                            isCoverWall -> PureCompactCoverWall(
+                                                items = rail.items.take(if (isWideScreen) 10 else PURE_COVER_WALL_LIMIT),
+                                                columns = if (isWideScreen) 5 else 3,
+                                                sectionId = rail.row.category.id,
+                                                onItemClick = openTrackingDetails,
+                                                modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                            )
 
-                        // 3. Quick Manga Source Capsules (shared directly under the lead, matching iOS LocalHomeView)
-                        pureBrowseSourceShortcutsSection(
-                            sources = sources,
-                            isLoading = isSourcesLoading,
-                            emptyHint = sourcesEmptyHint,
-                            isExpanded = isSourcesExpanded,
-                            selectedSourceIds = selectedSourceIds,
-                            isWideScreen = isWideScreen,
-                            startPadding = startPadding,
-                            endPadding = endPadding,
-                            onToggleExpanded = {
-                                if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
-                                    isSourcesExpanded = !isSourcesExpanded
-                                } else {
-                                    appRouter.openManageSources()
-                                }
-                            },
-                            onManageSources = appRouter::openManageSources,
-                            onImportLocal = appRouter::showImportDialog,
-                            onRestoreBackup = launchBackupRestore,
-                            onSourceClick = handleSourceClick,
-                            onSourceLongClick = handleSourceLongClick,
-                        )
+                                            isFeaturedMix -> PureFeaturedMixRail(
+                                                items = rail.items,
+                                                sectionId = rail.row.category.id,
+                                                startPadding = startPadding,
+                                                endPadding = endPadding,
+                                                onItemClick = openTrackingDetails,
+                                            )
 
-                        // 4a. Recent Updates (`最近更新`)
-                        if (localState.updates.isNotEmpty()) {
-                            item(key = "pure_local_updates", contentType = "pure_local_updates") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    PureShelfHeader(
-                                        title = stringResource(R.string.pure_browse_local_updates_title),
-                                        caption = stringResource(
-                                            R.string.pure_browse_local_updates_caption,
-                                            localState.updates.size,
-                                        ),
-                                        onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                    PureLocalUpdatesRail(
-                                        updates = localState.updates,
-                                        startPadding = startPadding,
-                                        endPadding = endPadding,
-                                        onItemClick = { item, sharedKey ->
-                                            onNavigateToDetailsWithContent(item.content, sharedKey)
-                                        },
-                                    )
+                                            else -> PureImmersivePosterRail(
+                                                items = rail.items,
+                                                sectionId = rail.row.category.id,
+                                                startPadding = startPadding,
+                                                endPadding = endPadding,
+                                                onItemClick = openTrackingDetails,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        // 4b. Continue Reading (`继续阅读`)
-                        if (localState.continueReading.isNotEmpty()) {
-                            item(key = "pure_local_continue", contentType = "pure_local_continue") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    PureShelfHeader(
-                                        title = stringResource(R.string.pure_browse_local_continue_title),
-                                        caption = null,
-                                        onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                    PureLocalContinueReadingRail(
-                                        items = localState.continueReading,
-                                        startPadding = startPadding,
-                                        endPadding = endPadding,
-                                        onResumeClick = { item -> appRouter.openReader(item.content) },
-                                        onDetailsClick = { item, sharedKey ->
-                                            onNavigateToDetailsWithContent(item.content, sharedKey)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-
-                        // 4c. Library Picks / Local Recommendations (`书架精选`)
-                        if (localState.libraryPicks.isNotEmpty()) {
-                            item(key = "pure_local_picks", contentType = "pure_local_picks") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    PureShelfHeader(
-                                        title = stringResource(R.string.pure_browse_local_picks_title),
-                                        caption = stringResource(R.string.pure_browse_local_picks_caption),
-                                        onSeeAllClick = { mainNavigator.openTopLevel(FavoritesNavKey) },
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                    PureLocalPicksGrid(
-                                        items = localState.libraryPicks,
-                                        columns = if (isWideScreen) 5 else 3,
-                                        onItemClick = { content, sharedKey ->
-                                            onNavigateToDetailsWithContent(content, sharedKey)
+                        PureBrowseHomeMode.LOCAL -> {
+                            // 1b. Local iOS Immersive Manga Poster Carousel
+                            if (localState.heroEntries.isNotEmpty()) {
+                                item(key = "pure_local_hero", contentType = "pure_local_hero") {
+                                    PureLocalHeroCarousel(
+                                        entries = localState.heroEntries,
+                                        coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
+                                        isWideScreen = isWideScreen,
+                                        onActiveEntryChanged = { currentLocalHeroEntry = it },
+                                        onResumeClick = { entry -> appRouter.openReader(entry.content) },
+                                        onDetailsClick = { entry, sharedKey ->
+                                            onNavigateToDetailsWithContent(entry.content, sharedKey)
                                         },
                                         modifier = Modifier.padding(start = startPadding, end = endPadding),
                                     )
                                 }
                             }
-                        }
 
-                        // 4d. Local Empty Notice (when history, updates, and favourites are all empty)
-                        val isLocalEmpty = localState.isInitialized &&
-                            localState.heroEntries.isEmpty() &&
-                            localState.updates.isEmpty() &&
-                            localState.continueReading.isEmpty() &&
-                            localState.libraryPicks.isEmpty()
-                        if (isLocalEmpty) {
-                            item(key = "pure_local_empty", contentType = "pure_local_empty") {
-                                PureLocalEmptyNoticeCard(
-                                    onBrowseTracking = {
-                                        settings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_SITE
-                                    },
-                                    modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                )
+                            // 2. Quick Manga Source Capsules (shared directly under the lead, matching iOS LocalHomeView)
+                            pureBrowseSourceShortcutsSection(
+                                sources = sources,
+                                isLoading = isSourcesLoading,
+                                emptyHint = sourcesEmptyHint,
+                                isExpanded = isSourcesExpanded,
+                                selectedSourceIds = selectedSourceIds,
+                                isWideScreen = isWideScreen,
+                                startPadding = startPadding,
+                                endPadding = endPadding,
+                                onToggleExpanded = {
+                                    if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
+                                        isSourcesExpanded = !isSourcesExpanded
+                                    } else {
+                                        appRouter.openManageSources()
+                                    }
+                                },
+                                onManageSources = appRouter::openManageSources,
+                                onImportLocal = appRouter::showImportDialog,
+                                onRestoreBackup = launchBackupRestore,
+                                onSourceClick = handleSourceClick,
+                                onSourceLongClick = handleSourceLongClick,
+                            )
+
+                            // 3a. Recent Updates (`最近更新`)
+                            if (localState.updates.isNotEmpty()) {
+                                item(key = "pure_local_updates", contentType = "pure_local_updates") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PureShelfHeader(
+                                            title = stringResource(R.string.pure_browse_local_updates_title),
+                                            caption = stringResource(
+                                                R.string.pure_browse_local_updates_caption,
+                                                localState.updates.size,
+                                            ),
+                                            onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                        PureLocalUpdatesRail(
+                                            updates = localState.updates,
+                                            startPadding = startPadding,
+                                            endPadding = endPadding,
+                                            onItemClick = { item, sharedKey ->
+                                                onNavigateToDetailsWithContent(item.content, sharedKey)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3b. Continue Reading (`继续阅读`)
+                            if (localState.continueReading.isNotEmpty()) {
+                                item(key = "pure_local_continue", contentType = "pure_local_continue") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PureShelfHeader(
+                                            title = stringResource(R.string.pure_browse_local_continue_title),
+                                            caption = null,
+                                            onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                        PureLocalContinueReadingRail(
+                                            items = localState.continueReading,
+                                            startPadding = startPadding,
+                                            endPadding = endPadding,
+                                            onResumeClick = { item -> appRouter.openReader(item.content) },
+                                            onDetailsClick = { item, sharedKey ->
+                                                onNavigateToDetailsWithContent(item.content, sharedKey)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3c. Library Picks / Local Recommendations (`书架精选`)
+                            if (localState.libraryPicks.isNotEmpty()) {
+                                item(key = "pure_local_picks", contentType = "pure_local_picks") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PureShelfHeader(
+                                            title = stringResource(R.string.pure_browse_local_picks_title),
+                                            caption = stringResource(R.string.pure_browse_local_picks_caption),
+                                            onSeeAllClick = { mainNavigator.openTopLevel(FavoritesNavKey) },
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                        PureLocalPicksGrid(
+                                            items = localState.libraryPicks,
+                                            columns = if (isWideScreen) 5 else 3,
+                                            onItemClick = { content, sharedKey ->
+                                                onNavigateToDetailsWithContent(content, sharedKey)
+                                            },
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3d. Local Empty Notice (when history, updates, and favourites are all empty)
+                            val isLocalEmpty = localState.isInitialized &&
+                                localState.heroEntries.isEmpty() &&
+                                localState.updates.isEmpty() &&
+                                localState.continueReading.isEmpty() &&
+                                localState.libraryPicks.isEmpty()
+                            if (isLocalEmpty) {
+                                item(key = "pure_local_empty", contentType = "pure_local_empty") {
+                                    PureLocalEmptyNoticeCard(
+                                        onBrowseTracking = {
+                                            settings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_SITE
+                                        },
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            VerticalScrollbar(
-                state = listState,
-                contentPadding = contentPadding,
-            )
+                VerticalScrollbar(
+                    state = listState,
+                    contentPadding = contentPadding,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PureBrowseSiteSelectorRow(
-    mode: PureBrowseHomeMode,
-    activeService: ScrobblerService,
-    mangaServices: List<ScrobblerService>,
-    isSourcesExpanded: Boolean,
-    hasSources: Boolean,
-    onSelectLocal: () -> Unit,
-    onSelectService: (ScrobblerService) -> Unit,
-    onToggleAllSources: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            Surface(
-                onClick = { menuExpanded = true },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                ),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (mode == PureBrowseHomeMode.LOCAL) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoStories,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.pure_browse_local_home),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Icon(
-                            painter = rememberSafePainter(activeService.iconResId),
-                            contentDescription = null,
-                            tint = scrobblerIconTint(activeService.iconResId),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(activeService.titleResId),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
-                        contentDescription = stringResource(R.string.pure_browse_site_picker_desc),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                shape = RoundedCornerShape(22.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.widthIn(min = 228.dp),
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.pure_browse_local_home),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (mode == PureBrowseHomeMode.LOCAL) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                            Text(
-                                text = stringResource(R.string.pure_browse_local_home_subtitle),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoStories,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    trailingIcon = if (mode == PureBrowseHomeMode.LOCAL) {
-                        {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onSelectLocal()
-                    },
-                )
-
-                if (mangaServices.isNotEmpty()) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                    mangaServices.forEach { candidate ->
-                        val isSelected = mode == PureBrowseHomeMode.TRACKING && candidate == activeService
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(candidate.titleResId),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    painter = rememberSafePainter(candidate.iconResId),
-                                    contentDescription = null,
-                                    tint = scrobblerIconTint(candidate.iconResId),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            },
-                            trailingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onSelectService(candidate)
-                            },
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            onClick = onToggleAllSources,
-            shape = CircleShape,
-            color = if (isSourcesExpanded) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-            contentColor = if (isSourcesExpanded) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Apps,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = if (isSourcesExpanded && hasSources) {
-                        stringResource(R.string.pure_browse_collapse_sources)
-                    } else {
-                        stringResource(R.string.pure_browse_all_sources)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+private fun rememberAnimatedBrowseColorScheme(target: ColorScheme): ColorScheme {
+    val spec = remember { tween<Color>(durationMillis = PURE_THEME_TRANSITION_MS) }
+    val primary by animateColorAsState(target.primary, spec, label = "pure_browse_primary")
+    val onPrimary by animateColorAsState(target.onPrimary, spec, label = "pure_browse_onPrimary")
+    val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "pure_browse_primaryContainer")
+    val onPrimaryContainer by animateColorAsState(
+        target.onPrimaryContainer,
+        spec,
+        label = "pure_browse_onPrimaryContainer",
+    )
+    val secondary by animateColorAsState(target.secondary, spec, label = "pure_browse_secondary")
+    val onSecondary by animateColorAsState(target.onSecondary, spec, label = "pure_browse_onSecondary")
+    val secondaryContainer by animateColorAsState(
+        target.secondaryContainer,
+        spec,
+        label = "pure_browse_secondaryContainer",
+    )
+    val onSecondaryContainer by animateColorAsState(
+        target.onSecondaryContainer,
+        spec,
+        label = "pure_browse_onSecondaryContainer",
+    )
+    val background by animateColorAsState(target.background, spec, label = "pure_browse_background")
+    val surface by animateColorAsState(target.surface, spec, label = "pure_browse_surface")
+    val surfaceContainerLow by animateColorAsState(
+        target.surfaceContainerLow,
+        spec,
+        label = "pure_browse_surfaceContainerLow",
+    )
+    val surfaceContainer by animateColorAsState(
+        target.surfaceContainer,
+        spec,
+        label = "pure_browse_surfaceContainer",
+    )
+    val surfaceContainerHigh by animateColorAsState(
+        target.surfaceContainerHigh,
+        spec,
+        label = "pure_browse_surfaceContainerHigh",
+    )
+    val surfaceContainerHighest by animateColorAsState(
+        target.surfaceContainerHighest,
+        spec,
+        label = "pure_browse_surfaceContainerHighest",
+    )
+    val outlineVariant by animateColorAsState(
+        target.outlineVariant,
+        spec,
+        label = "pure_browse_outlineVariant",
+    )
+    return target.copy(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        onSecondary = onSecondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        background = background,
+        surface = surface,
+        surfaceContainerLow = surfaceContainerLow,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHighest,
+        outlineVariant = outlineVariant,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -996,6 +874,7 @@ private fun PureTrackingHeroCarousel(
     heroRow: DiscoverCarouselRow?,
     items: List<ContentListModel>,
     coverAdaptiveTintEnabled: Boolean,
+    isWideScreen: Boolean,
     onActiveItemChanged: (ContentListModel) -> Unit,
     onSectionClick: (DiscoverCarouselRow) -> Unit,
     onItemClick: (ContentListModel, String) -> Unit,
@@ -1008,47 +887,28 @@ private fun PureTrackingHeroCarousel(
     }
 
     val context = LocalContext.current
-    val isDark = MaterialTheme.colorScheme.isDarkTheme()
     val primaryColor = MaterialTheme.colorScheme.primary
-    val coverUrl = remember(activeItem.coverUrl, activeItem.manga.largeCoverUrl) {
-        activeItem.coverUrl?.takeIfUsableImageUri()
-            ?: activeItem.manga.largeCoverUrl?.takeIfUsableImageUri()
-    }
-    val dominantColor = if (coverAdaptiveTintEnabled && coverUrl != null) {
-        rememberCoverDominantColor(content = activeItem.manga, coverUrl = coverUrl)
-    } else {
-        null
-    }
-    val cardGradient = remember(coverAdaptiveTintEnabled, dominantColor, primaryColor, isDark) {
-        if (coverAdaptiveTintEnabled) {
-            val (top, bottom) = buildCoverTintedGradientColors(
-                coverColor = dominantColor,
-                fallbackPrimary = primaryColor,
-                darkTheme = isDark,
-            )
-            Brush.verticalGradient(listOf(top, bottom))
-        } else {
-            null
-        }
-    }
-
+    val heroHeight = if (isWideScreen) 360.dp else 388.dp
     val cardShape = RoundedCornerShape(28.dp)
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heroHeight),
         shape = cardShape,
-        color = if (cardGradient != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (cardGradient != null) Modifier.background(cardGradient, cardShape) else Modifier),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val item = items[page]
+                val resolvedCoverUrl = remember(item.manga.largeCoverUrl, item.coverUrl) {
+                    item.manga.largeCoverUrl?.takeIfUsableImageUri()
+                        ?: item.coverUrl?.takeIfUsableImageUri()
+                }
                 val sharedKey = remember(item.id, page) {
                     contentCoverSharedKey(
                         item.manga.source.name,
@@ -1056,31 +916,88 @@ private fun PureTrackingHeroCarousel(
                         instanceKey = "pure_hero_${service.id}_${item.id}_$page",
                     )
                 }
-                val posterRequest = remember(item.id, item.coverUrl) {
+                val posterRequest = remember(item.id, resolvedCoverUrl) {
                     val cacheKey = sharedCoverMemoryCacheKey(
                         sourceName = item.manga.source.name,
                         ownerKey = item.manga.url,
-                        url = item.coverUrl,
+                        url = resolvedCoverUrl,
                     )
                     ImageRequest.Builder(context)
-                        .data(item.coverUrl)
+                        .data(resolvedCoverUrl)
                         .memoryCacheKey(cacheKey)
                         .diskCacheKey(cacheKey)
                         .crossfade(true)
                         .apply { mangaExtra(item.manga) }
                         .build()
                 }
+                val slideDominantColor = if (coverAdaptiveTintEnabled && resolvedCoverUrl != null) {
+                    rememberCoverDominantColor(content = item.manga, coverUrl = resolvedCoverUrl)
+                } else {
+                    null
+                }
+                val (scrimMid, scrimDeep) = remember(coverAdaptiveTintEnabled, slideDominantColor, primaryColor) {
+                    if (coverAdaptiveTintEnabled) {
+                        buildCoverTintedGradientColors(
+                            coverColor = slideDominantColor,
+                            fallbackPrimary = primaryColor,
+                            darkTheme = true,
+                        )
+                    } else {
+                        Color(0xFF141418) to Color(0xFF0A0A0D)
+                    }
+                }
 
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onItemClick(item, sharedKey) }
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .fillMaxSize()
+                        .clickable { onItemClick(item, sharedKey) },
                 ) {
-                    // Eyebrow row: "Site · Section >" + "1/N" badge
+                    AsyncImage(
+                        model = posterRequest,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    // Subtle top scrim for crisp badge legibility over bright cover art
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        scrimDeep.copy(alpha = 0.50f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            ),
+                    )
+
+                    // Rich cover-tinted lower scrim (zero blur, 120Hz smooth)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0f to Color.Transparent,
+                                        0.36f to Color.Transparent,
+                                        0.62f to scrimMid.copy(alpha = 0.56f),
+                                        0.84f to scrimDeep.copy(alpha = 0.90f),
+                                        1f to scrimDeep.copy(alpha = 0.97f),
+                                    ),
+                                ),
+                            ),
+                    )
+
+                    // Top overlay: category/site pill on left + index badge (1/N) on right
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1091,8 +1008,13 @@ private fun PureTrackingHeroCarousel(
                                 append(stringResource(it.category.nameResId))
                             }
                         }
-                        Row(
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.44f),
+                            contentColor = Color.White,
+                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
                             modifier = Modifier
+                                .weight(1f, fill = false)
                                 .clip(CircleShape)
                                 .then(
                                     if (heroRow != null) {
@@ -1100,114 +1022,114 @@ private fun PureTrackingHeroCarousel(
                                     } else {
                                         Modifier
                                     },
-                                )
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ),
                         ) {
-                            Text(
-                                text = eyebrowLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (heroRow != null) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
+                            Row(
+                                modifier = Modifier.padding(start = 11.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = eyebrowLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                if (heroRow != null) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
 
                         if (items.size > 1) {
+                            Spacer(modifier = Modifier.width(8.dp))
                             PureHeroPageBadge(index = page, count = items.size)
                         }
                     }
 
-                    // Cover + Metadata + Details CTA
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // Bottom overlay: bold 25sp title, metadata row, expressive pill CTA + indicators
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomStart)
+                            .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(104.dp)
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                        ) {
-                            AsyncImage(
-                                model = posterRequest,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                        Text(
+                            text = item.title,
+                            fontSize = 25.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-
+                        val secondaryMeta = item.secondaryTitleText()?.takeIf { it.isNotBlank() }
+                        val supportingMeta = item.supportingText()?.takeIf { it.isNotBlank() }
+                        val scoreText = item.scoreText?.takeIf { it.isNotBlank() }
+                        if (scoreText != null || secondaryMeta != null || supportingMeta != null) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                item.scoreText?.takeIf { it.isNotBlank() }?.let { score ->
-                                    PureScorePill(score = score)
+                                if (scoreText != null) {
+                                    PureHeroScorePill(score = scoreText)
                                 }
-                                item.secondaryTitleText()?.takeIf { it.isNotBlank() }?.let { secondary ->
+                                val metaLine = listOfNotNull(secondaryMeta, supportingMeta).joinToString(" · ")
+                                if (metaLine.isNotBlank()) {
                                     Text(
-                                        text = secondary,
+                                        text = metaLine,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = Color.White.copy(alpha = 0.84f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
+                        }
 
-                            item.supportingText()?.takeIf { it.isNotBlank() }?.let { supporting ->
-                                Text(
-                                    text = supporting,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                        Spacer(modifier = Modifier.height(2.dp))
 
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            FilledTonalButton(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
                                 onClick = { onItemClick(item, sharedKey) },
                                 shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.height(36.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                                modifier = Modifier.height(40.dp),
                             ) {
                                 Text(
                                     text = stringResource(R.string.pure_browse_view_details),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Spacer(modifier = Modifier.width(2.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+
+                            if (items.size > 1) {
+                                PureHeroPagerIndicators(
+                                    count = items.size,
+                                    currentPage = pagerState.currentPage,
                                 )
                             }
                         }
@@ -1223,6 +1145,7 @@ private fun PureTrackingHeroCarousel(
 private fun PureLocalHeroCarousel(
     entries: List<PureLocalHeroEntry>,
     coverAdaptiveTintEnabled: Boolean,
+    isWideScreen: Boolean,
     onActiveEntryChanged: (PureLocalHeroEntry) -> Unit,
     onResumeClick: (PureLocalHeroEntry) -> Unit,
     onDetailsClick: (PureLocalHeroEntry, String) -> Unit,
@@ -1235,47 +1158,28 @@ private fun PureLocalHeroCarousel(
     }
 
     val context = LocalContext.current
-    val isDark = MaterialTheme.colorScheme.isDarkTheme()
     val primaryColor = MaterialTheme.colorScheme.primary
-    val coverUrl = remember(activeEntry.content.coverUrl, activeEntry.content.largeCoverUrl) {
-        activeEntry.content.coverUrl?.takeIfUsableImageUri()
-            ?: activeEntry.content.largeCoverUrl?.takeIfUsableImageUri()
-    }
-    val dominantColor = if (coverAdaptiveTintEnabled && coverUrl != null) {
-        rememberCoverDominantColor(content = activeEntry.content, coverUrl = coverUrl)
-    } else {
-        null
-    }
-    val cardGradient = remember(coverAdaptiveTintEnabled, dominantColor, primaryColor, isDark) {
-        if (coverAdaptiveTintEnabled) {
-            val (top, bottom) = buildCoverTintedGradientColors(
-                coverColor = dominantColor,
-                fallbackPrimary = primaryColor,
-                darkTheme = isDark,
-            )
-            Brush.verticalGradient(listOf(top, bottom))
-        } else {
-            null
-        }
-    }
-
+    val heroHeight = if (isWideScreen) 360.dp else 388.dp
     val cardShape = RoundedCornerShape(28.dp)
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heroHeight),
         shape = cardShape,
-        color = if (cardGradient != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (cardGradient != null) Modifier.background(cardGradient, cardShape) else Modifier),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val entry = entries[page]
+                val resolvedCoverUrl = remember(entry.content.largeCoverUrl, entry.content.coverUrl) {
+                    entry.content.largeCoverUrl?.takeIfUsableImageUri()
+                        ?: entry.content.coverUrl?.takeIfUsableImageUri()
+                }
                 val sharedKey = remember(entry.content.id, page) {
                     contentCoverSharedKey(
                         entry.content.source.name,
@@ -1283,12 +1187,28 @@ private fun PureLocalHeroCarousel(
                         instanceKey = "pure_local_hero_${entry.content.id}_$page",
                     )
                 }
-                val posterRequest = remember(entry.content.id, entry.content.coverUrl) {
+                val posterRequest = remember(entry.content.id, resolvedCoverUrl) {
                     ImageRequest.Builder(context)
-                        .data(entry.content.coverUrl ?: entry.content.largeCoverUrl)
+                        .data(resolvedCoverUrl)
                         .crossfade(true)
                         .apply { mangaExtra(entry.content) }
                         .build()
+                }
+                val slideDominantColor = if (coverAdaptiveTintEnabled && resolvedCoverUrl != null) {
+                    rememberCoverDominantColor(content = entry.content, coverUrl = resolvedCoverUrl)
+                } else {
+                    null
+                }
+                val (scrimMid, scrimDeep) = remember(coverAdaptiveTintEnabled, slideDominantColor, primaryColor) {
+                    if (coverAdaptiveTintEnabled) {
+                        buildCoverTintedGradientColors(
+                            coverColor = slideDominantColor,
+                            fallbackPrimary = primaryColor,
+                            darkTheme = true,
+                        )
+                    } else {
+                        Color(0xFF141418) to Color(0xFF0A0A0D)
+                    }
                 }
                 val labelText = when {
                     entry.newChapters > 0 -> stringResource(R.string.pure_browse_local_has_update)
@@ -1305,87 +1225,137 @@ private fun PureLocalHeroCarousel(
                     add(entry.content.source.getTitle(context))
                 }.joinToString(" · ")
 
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onDetailsClick(entry, sharedKey) }
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .fillMaxSize()
+                        .clickable { onDetailsClick(entry, sharedKey) },
                 ) {
+                    AsyncImage(
+                        model = posterRequest,
+                        contentDescription = entry.content.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    // Subtle top scrim for badge legibility
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        scrimDeep.copy(alpha = 0.50f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            ),
+                    )
+
+                    // Rich cover-tinted lower scrim (zero blur, 120Hz smooth)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0f to Color.Transparent,
+                                        0.36f to Color.Transparent,
+                                        0.62f to scrimMid.copy(alpha = 0.56f),
+                                        0.84f to scrimDeep.copy(alpha = 0.90f),
+                                        1f to scrimDeep.copy(alpha = 0.97f),
+                                    ),
+                                ),
+                            ),
+                    )
+
+                    // Top overlay: status pill + index badge
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = labelText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.44f),
+                            contentColor = Color.White,
+                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+                        ) {
+                            Text(
+                                text = labelText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            )
+                        }
+
                         if (entries.size > 1) {
                             PureHeroPageBadge(index = page, count = entries.size)
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // Bottom overlay: bold 25sp title, metadata, progress bar, CTA + indicators
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomStart)
+                            .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(104.dp)
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AsyncImage(
-                                model = posterRequest,
-                                contentDescription = entry.content.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                        Text(
+                            text = entry.content.title.ifBlank { stringResource(R.string.untitled_content) },
+                            fontSize = 25.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = entry.content.title.ifBlank { stringResource(R.string.untitled_content) },
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-
+                        if (detailParts.isNotBlank()) {
                             Text(
                                 text = detailParts,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
+                                color = Color.White.copy(alpha = 0.86f),
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
 
-                            if (entry.progress != null && entry.progress > 0f && entry.progress < 0.995f) {
-                                LinearProgressIndicator(
-                                    progress = { entry.progress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(4.dp)
-                                        .clip(CircleShape),
-                                )
-                            }
+                        if (entry.progress != null && entry.progress > 0f && entry.progress < 0.995f) {
+                            LinearProgressIndicator(
+                                progress = { entry.progress },
+                                color = Color.White,
+                                trackColor = Color.White.copy(alpha = 0.28f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(CircleShape),
+                            )
+                        }
 
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             if (entry.resumable) {
                                 Button(
                                     onClick = { onResumeClick(entry) },
                                     shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                    modifier = Modifier.height(36.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                                    modifier = Modifier.height(40.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
@@ -1400,24 +1370,35 @@ private fun PureLocalHeroCarousel(
                                     )
                                 }
                             } else {
-                                FilledTonalButton(
+                                Button(
                                     onClick = { onDetailsClick(entry, sharedKey) },
                                     shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                    modifier = Modifier.height(36.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                                    modifier = Modifier.height(40.dp),
                                 ) {
                                     Text(
                                         text = stringResource(R.string.pure_browse_view_details),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                     )
-                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
+                            }
+
+                            if (entries.size > 1) {
+                                PureHeroPagerIndicators(
+                                    count = entries.size,
+                                    currentPage = pagerState.currentPage,
+                                )
                             }
                         }
                     }
@@ -1432,26 +1413,62 @@ private fun PureHeroPageBadge(
     index: Int,
     count: Int,
 ) {
+    val badgeDescription = stringResource(R.string.pure_browse_hero_page_indicator_desc, index + 1, count)
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = Color.Black.copy(alpha = 0.44f),
+        contentColor = Color.White,
+        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+        modifier = Modifier.semantics { contentDescription = badgeDescription },
     ) {
         Text(
             text = "${index + 1}/$count",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
         )
     }
 }
 
 @Composable
-private fun PureScorePill(score: String) {
+private fun PureHeroPagerIndicators(
+    count: Int,
+    currentPage: Int,
+    modifier: Modifier = Modifier,
+) {
+    val visibleCount = count.coerceAtMost(8)
+    val activeDot = currentPage.coerceIn(0, (visibleCount - 1).coerceAtLeast(0))
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 0 until visibleCount) {
+            val isSelected = i == activeDot
+            val dotWidth by animateDpAsState(
+                targetValue = if (isSelected) 18.dp else 6.dp,
+                animationSpec = tween(durationMillis = 220),
+                label = "pure_hero_dot_width_$i",
+            )
+            Box(
+                modifier = Modifier
+                    .width(dotWidth)
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelected) Color.White else Color.White.copy(alpha = 0.38f),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PureHeroScorePill(score: String) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = Color.White.copy(alpha = 0.16f),
+        contentColor = Color.White,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -1461,13 +1478,14 @@ private fun PureScorePill(score: String) {
             Icon(
                 imageVector = Icons.Filled.Star,
                 contentDescription = null,
-                tint = Color(0xFFFFB300),
+                tint = Color(0xFFFFCA28),
                 modifier = Modifier.size(13.dp),
             )
             Text(
                 text = score,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
+                color = Color.White,
             )
         }
     }
@@ -2356,61 +2374,84 @@ private fun PureLocalPicksGrid(
 
 @Composable
 private fun PureBrowseHeroSkeleton(
+    isWideScreen: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val heroHeight = if (isWideScreen) 360.dp else 388.dp
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(216.dp),
+            .height(heroHeight),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(20.dp),
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .width(104.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(124.dp)
+                        .height(26.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(42.dp)
+                        .height(24.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                )
+            }
+
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomStart),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.5f)
-                        .height(14.dp)
-                        .clip(CircleShape)
+                        .fillMaxWidth(0.76f)
+                        .height(28.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .height(22.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.7f)
+                        .fillMaxWidth(0.48f)
                         .height(16.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 )
-                Box(
-                    modifier = Modifier
-                        .width(108.dp)
-                        .height(34.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(118.dp)
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    )
+                }
             }
         }
     }

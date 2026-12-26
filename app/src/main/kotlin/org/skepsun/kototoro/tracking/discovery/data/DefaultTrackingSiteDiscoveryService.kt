@@ -680,11 +680,18 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             return emptyList()
         }
 
-        val requestCategory = catalog.category ?: if (EditionProfile.isPure) "bangumi_manga_heat" else "anime"
+        val requestCategory = catalog.category ?: if (EditionProfile.isPure) PureBrowseHomePolicy.BANGUMI_MANGA_HEAT else "anime"
 
         if (requestCategory.startsWith("bangumi_manga_")) {
+            val effectiveCategory = when (catalog.trackingSortKey) {
+                "rank" -> PureBrowseHomePolicy.BANGUMI_MANGA_RANK
+                "date" -> PureBrowseHomePolicy.BANGUMI_MANGA_RECENT
+                "collection" -> PureBrowseHomePolicy.BANGUMI_MANGA_COMPLETED
+                "popularity" -> PureBrowseHomePolicy.BANGUMI_MANGA_HEAT
+                else -> requestCategory
+            }
             return bangumiRepository.getMangaDiscovery(
-                category = requestCategory,
+                category = effectiveCategory,
                 page = catalog.page + 1,
                 allowNsfw = !appSettings.isNsfwContentDisabled,
             ).map { item -> item.toTrackingListItem(ScrobblerService.BANGUMI) }
