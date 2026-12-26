@@ -55,7 +55,7 @@ jobs:
 
     - name: Build Release APK
       run: |
-        ./gradlew assembleRelease --no-daemon --stacktrace \
+        ./gradlew :app:assembleStandardRelease --no-daemon --stacktrace \
           -PRELEASE_STORE_FILE=../release.keystore \
           -PRELEASE_STORE_PASSWORD="${{ secrets.KEYSTORE_PASSWORD || 'password' }}" \
           -PRELEASE_KEY_ALIAS="${{ secrets.KEY_ALIAS || 'release' }}" \
@@ -81,15 +81,15 @@ jobs:
       run: |
         mkdir -p release
         shopt -s nullglob
-        APK_FILES=(app/build/outputs/apk/release/*.apk)
+        APK_FILES=(app/build/outputs/apk/standard/release/*.apk)
         if [ ${#APK_FILES[@]} -eq 0 ]; then
-          echo "Error: No APK file found in app/build/outputs/apk/release"
+          echo "Error: No APK file found in app/build/outputs/apk/standard/release"
           exit 1
         fi
 
         for apk in "${APK_FILES[@]}"; do
           filename=$(basename "$apk")
-          abi="${filename#app-}"
+          abi="${filename#app-standard-}"
           abi="${abi%-release-unsigned.apk}"
           abi="${abi%-release.apk}"
           if [ "$abi" = "$filename" ] || [ -z "$abi" ]; then

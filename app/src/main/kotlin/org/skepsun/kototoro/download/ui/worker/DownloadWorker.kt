@@ -61,6 +61,7 @@ import org.skepsun.kototoro.aniyomi.AniyomiAnimeRepository
 import org.skepsun.kototoro.aniyomi.AniyomiHostedStream
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.BuildConfig
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.ids
@@ -428,7 +429,7 @@ class DownloadWorker @AssistedInject constructor(
         excludedIds: Set<Long>,
     ) {
         val contentType = subject.source.getContentType()
-        if (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) {
+        if (!EditionProfile.isPure && (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO)) {
             downloadVideoImpl(subject, task, excludedIds)
             return
         }
@@ -452,11 +453,11 @@ class DownloadWorker @AssistedInject constructor(
                 Log.d("DownloadWorker", "downloadContentImpl repo=${repo.source.name}")
                 Log.d("DownloadWorker", "downloadContentImpl detailsChapters=${executionDetails.chapters?.size ?: 0}")
                 val contentType = executionDetails.source.getContentType()
-                val isNovel = when (contentType) {
+                val isNovel = !EditionProfile.isPure && (when (contentType) {
                     ContentType.NOVEL, ContentType.HENTAI_NOVEL -> true
                     else -> false
                 } || executionDetails.source.name.uppercase() in setOf("BILINOVEL", "LKNOVEL_US", "LIGHTNOVEL_WIKI", "NOVELIA", "WENKU8", "BIQUGE") ||
-                    executionDetails.source.name.startsWith("JSON_LEGADO", ignoreCase = true)
+                    executionDetails.source.name.startsWith("JSON_LEGADO", ignoreCase = true))
 
                 // 检测是否包含电子书章节（仅小说需要，漫画全量扫描会导致长时间阻塞）
                 // 优先用解析器填充的规范化格式候选；旧解析器回退 pages.preview 标记
@@ -588,6 +589,7 @@ class DownloadWorker @AssistedInject constructor(
         context: DownloadExecutionContext,
         task: DownloadTask,
     ) {
+        if (EditionProfile.isPure) throw UnsupportedOperationException("translateContentImpl is not part of this edition")
         val subject = context.executionManga
         val contentType = subject.source.getContentType()
         check(contentType != ContentType.VIDEO && contentType != ContentType.HENTAI_VIDEO) {
@@ -826,6 +828,7 @@ class DownloadWorker @AssistedInject constructor(
         subject: Content,
         task: DownloadTask,
     ) {
+        if (EditionProfile.isPure) throw UnsupportedOperationException("prepareContentImpl is not part of this edition")
         require(task.kind != DownloadTaskKind.DOWNLOAD) { "Prepare flow cannot use DOWNLOAD task kind" }
         val contentType = subject.source.getContentType()
         mangaLock.withLock(subject) {

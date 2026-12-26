@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_unsupported_repository_deep_link">Kototoro Pure only supports JAR and Mihon manga extension repositories.</string>
+    <string name="pure_unsupported_repository_kind">Kototoro Pure only supports JAR and Mihon manga repositories.</string>
+    <string name="pure_unified_sources_address_hint">JAR or Mihon repository index URL — the format is read from the address and its content. For a local JAR file, import it from the packages tab.</string>
+</resources>

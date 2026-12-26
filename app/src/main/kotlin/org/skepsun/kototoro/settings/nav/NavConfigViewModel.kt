@@ -16,6 +16,8 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.MainNavigationRules
 import org.skepsun.kototoro.core.prefs.NavItem
+import org.skepsun.kototoro.core.prefs.pureOnlyNavItems
+import org.skepsun.kototoro.core.prefs.standardConfigurableNavItems
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.ui.util.ActivityRecreationHandle
 import org.skepsun.kototoro.list.ui.model.ListModel
@@ -32,8 +34,8 @@ class NavConfigViewModel @Inject constructor(
 
     private val items = MutableStateFlow(settings.mainNavItems)
 
-    /** DISCOVER is a browsing destination the bar never took; it stays out of both the list and the picker. */
-    private val excludedNavItems = listOf(NavItem.DISCOVER)
+    /** DISCOVER and Pure-only tabs stay out of both the configured list and the Standard picker. */
+    private val excludedNavItems = listOf(NavItem.DISCOVER) + pureOnlyNavItems
 
     val configuredItems: StateFlow<List<NavItemConfigModel>> = items.map { snapshot ->
         snapshot.map {
@@ -54,11 +56,11 @@ class NavConfigViewModel @Inject constructor(
     )
 
     val canShowAddAction: StateFlow<Boolean> = items.map { snapshot ->
-        snapshot.size < NavItem.entries.size
+        snapshot.size < standardConfigurableNavItems.size
     }.stateIn(
         viewModelScope + Dispatchers.Default,
         SharingStarted.WhileSubscribed(5000),
-        items.value.size < NavItem.entries.size,
+        items.value.size < standardConfigurableNavItems.size,
     )
 
     val canAddAction: StateFlow<Boolean> = items.map { snapshot ->
@@ -156,7 +158,7 @@ class NavConfigViewModel @Inject constructor(
         snapshot.mapTo(this) {
             NavItemConfigModel(it, getUnavailabilityHint(it))
         }
-        if (size < NavItem.entries.size) {
+        if (size < standardConfigurableNavItems.size) {
             add(NavItemAddModel(MainNavigationRules.canAdd(snapshot)))
         }
     }

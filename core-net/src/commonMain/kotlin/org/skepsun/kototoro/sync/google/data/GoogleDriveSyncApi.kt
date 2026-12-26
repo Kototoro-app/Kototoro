@@ -66,7 +66,8 @@ class GoogleDriveSyncApi(private val httpClient: HttpClient) {
 
     suspend fun findLegacySyncFiles(token: String): List<DriveFile> = findSyncFiles(token, LEGACY_FILE_NAME)
 
-    suspend fun findSettingsSyncFiles(token: String): List<DriveFile> = findSyncFiles(token, SETTINGS_FILE_NAME)
+    /** [fileName] is [SETTINGS_FILE_NAME], or [PURE_SETTINGS_FILE_NAME] in Kototoro Pure. */
+    suspend fun findSettingsSyncFiles(token: String, fileName: String): List<DriveFile> = findSyncFiles(token, fileName)
 
     private suspend fun findSyncFiles(token: String, fileName: String): List<DriveFile> {
         val files = mutableListOf<DriveFile>()
@@ -213,14 +214,18 @@ class GoogleDriveSyncApi(private val httpClient: HttpClient) {
         )
     }
 
-    private companion object {
-        const val CURRENT_FILE_NAME = "kototoro_sync_content_v3.json"
-        const val WORK_V2_FILE_NAME = "kototoro_sync_work_v2.json"
-        const val LEGACY_FILE_NAME = "kototoro_sync.json"
+    companion object {
         const val SETTINGS_FILE_NAME = "kototoro_sync_settings_v1.json"
-        const val DRIVE_BASE = "https://www.googleapis.com/drive/v3"
-        const val UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
-        const val MAX_NETWORK_ATTEMPTS = 2
-        val JSON_MEDIA_TYPE = ContentType.parse("application/json; charset=UTF-8")
+
+        /** Kototoro Pure shares the library file with the full app, never its settings. */
+        const val PURE_SETTINGS_FILE_NAME = "kototoro_pure_sync_settings_v1.json"
+
+        private const val CURRENT_FILE_NAME = "kototoro_sync_content_v3.json"
+        private const val WORK_V2_FILE_NAME = "kototoro_sync_work_v2.json"
+        private const val LEGACY_FILE_NAME = "kototoro_sync.json"
+        private const val DRIVE_BASE = "https://www.googleapis.com/drive/v3"
+        private const val UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
+        private const val MAX_NETWORK_ATTEMPTS = 2
+        private val JSON_MEDIA_TYPE = ContentType.parse("application/json; charset=UTF-8")
     }
 }

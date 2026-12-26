@@ -63,7 +63,7 @@
    ./gradlew assembleRelease
    ```
    
-   APK位置：`Kototoro/app/build/outputs/apk/release/app-release.apk`
+   APK位置：`Kototoro/app/build/outputs/apk/standard/release/`
 
 2. **在GitHub上创建Release**
    - 访问仓库页面

@@ -2649,7 +2649,7 @@
     <string name="webdav_password">WebDAV 密码</string>
     <string name="webdav_remote_path">远端路径</string>
     <string name="webdav_auto_restore">启动时自动恢复</string>
-    <string name="webdav_auto_restore_summary">应用每天首次启动时合并恢复 WebDAV 上最新备份一次，恢复完成后立即把合并后的快照上传回 WebDAV。</string>
+    <string name="webdav_auto_restore_summary">应用每天首次启动时合并恢复 WebDAV 上最新备份一次，恢复完成后立即把合并后的快照上传回 WebDAV。如果主应用与 Kototoro Pure 共用此路径，也会合并另一版的漫画库，但不带入其设置。</string>
     <string name="webdav_auto_sync">自动备份到 WebDAV</string>
     <string name="webdav_auto_sync_summary">仅在非计量网络下自动上传整包备份到 WebDAV，每天最多一次。</string>
     <string name="webdav_sync_attention_title">同步注意事项</string>
@@ -4424,8 +4424,8 @@
     <string name="webdav_remote_backups_inspect">检查远程备份</string>
     <string name="webdav_remote_backups_inspect_summary">下载并验证每个远程备份是否可以安全恢复。</string>
     <string name="webdav_remote_backups_clear">清除远程 WebDAV 备份</string>
-    <string name="webdav_remote_backups_clear_summary">删除已配置的 WebDAV 路径上的所有 Kototoro 备份文件。本地数据不受影响。</string>
-    <string name="webdav_remote_backups_clear_confirm">删除已配置的 WebDAV 路径上的所有 Kototoro 备份文件吗？本地数据将保持不变。</string>
+    <string name="webdav_remote_backups_clear_summary">删除本应用写入已配置 WebDAV 路径的备份文件。另一版 Kototoro 的备份和本地数据不受影响。</string>
+    <string name="webdav_remote_backups_clear_confirm">删除本应用写入已配置 WebDAV 路径的备份文件吗？另一版 Kototoro 的备份会保留，可在列表中逐个删除。本地数据将保持不变。</string>
     <string name="webdav_remote_backups_loading">正在加载 WebDAV 备份…</string>
     <string name="webdav_remote_backup_status_unknown">未检查</string>
     <string name="webdav_remote_backup_status_restorable">可恢复</string>
@@ -5066,4 +5066,12 @@
     <string name="video_subtitle_save_adjusted">保存调整后的字幕</string>
     <string name="video_subtitle_online_failure_encoding_required">无法确定字幕编码</string>
     <string name="video_subtitle_timing_failed">无法调整字幕时间</string>
+    <string name="backup_edition_full">Kototoro 主应用</string>
+    <string name="backup_edition_pure">Kototoro Pure</string>
+    <string name="backup_other_edition_note">此备份来自 %1$s，只能将其中的作品库合并到现有数据，不会带入设置、来源和扩展。</string>
+    <string name="webdav_restore_success_from_full">已合并 Kototoro 主应用备份中的作品库，设置未改动</string>
+    <string name="webdav_restore_success_from_pure">已合并 Kototoro Pure 备份中的作品库，设置未改动</string>
+    <string name="sync_delete_pure_settings">清除远程 Pure 设置</string>
+    <string name="sync_delete_pure_settings_summary">仅删除 Kototoro Pure 存放在 Google Drive 上的设置，与主应用共享的作品库会保留。</string>
+    <string name="sync_delete_pure_settings_confirm">删除 Kototoro Pure 存放在 Google Drive 上的设置吗？与主应用共享的作品库不会被删除；如需删除，请在主应用中操作。本地数据不变；只要设置同步仍开启，下次同步会重新上传设置。</string>
 </resources>

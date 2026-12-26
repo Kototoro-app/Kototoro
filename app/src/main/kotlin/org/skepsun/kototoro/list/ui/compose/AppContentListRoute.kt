@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import org.skepsun.kototoro.core.ui.compose.suppressTransitionInput
+import org.skepsun.kototoro.core.edition.EditionProfile
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -128,6 +129,7 @@ fun AppContentListRoute(
     quickFilterOverride: QuickFilter? = null,
     enableItemAnimations: Boolean = true,
     retainPagingSnapshotOnDetailsNavigation: Boolean = false,
+    gridStateOverride: androidx.compose.foundation.lazy.grid.LazyGridState? = null,
 ) {
     val pagingFlow = viewModel.pagingContent
     val lazyPagingItems = pagingFlow?.collectAsLazyPagingItems()
@@ -223,7 +225,7 @@ fun AppContentListRoute(
         lazyPagingItems = lazyPagingItems,
         listMode = listMode,
     )
-    val gridState = retainedPagingState.gridState
+    val gridState = gridStateOverride ?: retainedPagingState.gridState
     val listState = retainedPagingState.listState
     val detailedListState = retainedPagingState.detailedListState
     val displayed = if (retainedPagingState.displayedPagingItems == null) {
@@ -506,6 +508,7 @@ fun AppContentListRoute(
     }
 
     LaunchedEffect(viewModel.onContentActionHostRequest) {
+        if (EditionProfile.isPure) return@LaunchedEffect
         viewModel.onContentActionHostRequest.collect { event ->
             event?.consume(eventCollector { request ->
                 val hostActivity = activity ?: return@eventCollector

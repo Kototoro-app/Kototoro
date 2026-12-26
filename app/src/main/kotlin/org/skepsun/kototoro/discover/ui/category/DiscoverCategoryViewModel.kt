@@ -13,9 +13,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.BaseViewModel
+import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
+import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.list.domain.ContentListMapper
 import org.skepsun.kototoro.list.ui.model.ContentCompactListModel
 import org.skepsun.kototoro.list.ui.model.ContentDetailedListModel
@@ -76,6 +79,12 @@ class DiscoverCategoryViewModel @Inject constructor(
     private var isFilterObserverPrimed = false
     private var canLoadMore = true
 
+    private fun effectiveGroupTab(): BrowseGroupTab? = if (EditionProfile.isPure) {
+        BrowseGroupTab.Content
+    } else {
+        spaceBrowseScope.groupTab.value
+    }
+
     fun initialize(serviceName: String, categoryId: String) {
         val service = ScrobblerService.entries.find { it.name == serviceName } ?: return
         if (currentService == service && currentCategory == categoryId) return
@@ -94,7 +103,8 @@ class DiscoverCategoryViewModel @Inject constructor(
             resolveCacheKey(categoryId),
             nsfwRestricted = appSettings.isNsfwContentDisabled,
         )
-        val visible = TrackingDiscoveryScopeResolver.visibleRecommendations(cached.orEmpty(), spaceBrowseScope.groupTab.value)
+        val visible = TrackingDiscoveryScopeResolver.visibleRecommendations(cached.orEmpty(), effectiveGroupTab())
+            .let { if (EditionProfile.isPure) it.filter(PureBrowseHomePolicy::isAllowedTrackingItem) else it }
         if (visible.isNotEmpty()) {
             _items.value = visible
             viewModelScope.launch {
@@ -168,7 +178,7 @@ class DiscoverCategoryViewModel @Inject constructor(
     fun getCurrentSortOptions(): List<TrackingSiteSortOption> {
         val service = currentService ?: return emptyList()
         val category = currentCategory ?: return emptyList()
-        val tab = spaceBrowseScope.groupTab.value
+        val tab = effectiveGroupTab()
         return findCategoryMeta(service, category)?.sortOptions.orEmpty().filter { option ->
             val target = option.targetCategoryId
             target == null || tab == null || TrackingDiscoveryScopeResolver.isCategoryVisibleInTab(target, service, tab)
@@ -245,7 +255,7 @@ class DiscoverCategoryViewModel @Inject constructor(
                 discoveryService.getTrending(
                     TrackingSiteCatalog(
                         service = service,
-                        contentType = spaceBrowseScope.groupTab.value?.toPrimaryContentType(),
+                        contentType = effectiveGroupTab()?.toPrimaryContentType(),
                         category = category,
                         page = pageRequested,
                         sortOrder = filterSnapshot.sortOrder,
@@ -266,7 +276,8 @@ class DiscoverCategoryViewModel @Inject constructor(
             }
             val currentItems = if (isFirstPage) emptyList() else _items.value
             val seenRemoteIds = currentItems.mapTo(HashSet()) { it.remoteId }
-            val appendedItems = TrackingDiscoveryScopeResolver.visibleRecommendations(newItems, spaceBrowseScope.groupTab.value)
+            val appendedItems = TrackingDiscoveryScopeResolver.visibleRecommendations(newItems, effectiveGroupTab())
+                .let { if (EditionProfile.isPure) it.filter(PureBrowseHomePolicy::isAllowedTrackingItem) else it }
                 .filter { seenRemoteIds.add(it.remoteId) }
             // A raw page containing only out-of-scope titles or restored duplicates isn't the end of the chart.
             if (appendedItems.isEmpty() && newItems.isNotEmpty() && skippedPages < MAX_SKIPPED_PAGES) {

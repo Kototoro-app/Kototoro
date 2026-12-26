@@ -24,6 +24,11 @@ class AppWidgetConfig(
         get() = prefs.getBoolean(BACKGROUND, Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         set(value) = prefs.edit { putBoolean(BACKGROUND, value) }
 
+    /** Follows the shown category to its new number, once per [token]. */
+    fun remapCategories(mapping: Map<Long, Long>, token: String) = prefs.remapOnce(token) {
+        mapping[categoryId]?.let { putLong(CATEGORY_ID, it) }
+    }
+
     fun clear() {
         prefs.edit { clear() }
     }

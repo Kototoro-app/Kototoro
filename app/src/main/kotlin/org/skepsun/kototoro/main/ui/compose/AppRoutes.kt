@@ -2,6 +2,7 @@ package org.skepsun.kototoro.main.ui.compose
 
 import androidx.annotation.IdRes
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.main.ui.navigation3.BookmarksNavKey
 import org.skepsun.kototoro.main.ui.navigation3.DiscoverNavKey
 import org.skepsun.kototoro.main.ui.navigation3.ExploreNavKey
@@ -10,6 +11,8 @@ import org.skepsun.kototoro.main.ui.navigation3.FeedNavKey
 import org.skepsun.kototoro.main.ui.navigation3.HistoryNavKey
 import org.skepsun.kototoro.main.ui.navigation3.HomeNavKey
 import org.skepsun.kototoro.main.ui.navigation3.LocalNavKey
+import org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey
+import org.skepsun.kototoro.main.ui.navigation3.SettingsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.SuggestionsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.TopLevelNavKey
 import org.skepsun.kototoro.main.ui.navigation3.UpdatedNavKey
@@ -37,7 +40,9 @@ fun topLevelKeyForBottomNavItem(@IdRes itemId: Int): TopLevelNavKey = when (item
     R.id.nav_suggestions -> SuggestionsNavKey
     R.id.nav_bookmarks -> BookmarksNavKey
     R.id.nav_updated -> UpdatedNavKey
-    else -> HomeNavKey
+    R.id.nav_records -> RecordsNavKey
+    R.id.nav_settings -> SettingsNavKey
+    else -> if (EditionProfile.isPure) ExploreNavKey else HomeNavKey
 }
 
 fun bottomNavItemIdForTopLevelKey(key: TopLevelNavKey): Int = when (key) {
@@ -51,4 +56,6 @@ fun bottomNavItemIdForTopLevelKey(key: TopLevelNavKey): Int = when (key) {
     SuggestionsNavKey -> R.id.nav_suggestions
     BookmarksNavKey -> R.id.nav_bookmarks
     UpdatedNavKey -> R.id.nav_updated
+    RecordsNavKey -> R.id.nav_records
+    SettingsNavKey -> R.id.nav_settings
 }

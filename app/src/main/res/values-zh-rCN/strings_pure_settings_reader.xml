@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Single-page 14-item Pure Settings -->
+    <string name="pure_settings_group_sources">漫画源与插件</string>
+    <string name="pure_settings_extensions_title">插件与仓库管理</string>
+    <string name="pure_settings_extensions_summary">JAR / Mihon</string>
+    <string name="pure_settings_show_nsfw_title">显示成人漫画（18+）</string>
+    <string name="pure_settings_show_nsfw_summary">在目录与搜索中包含 18+ 漫画源与作品</string>
+
+    <string name="pure_settings_group_appearance">外观与语言</string>
+    <string name="pure_settings_theme_mode_title">外观模式</string>
+    <string name="pure_settings_theme_system">跟随系统</string>
+    <string name="pure_settings_theme_light">浅色</string>
+    <string name="pure_settings_theme_dark">深色</string>
+
+    <string name="pure_settings_color_palette_title">主题配色（Monet HCT）</string>
+    <string name="pure_palette_warm_terracotta">暖陶红</string>
+    <string name="pure_palette_sunset_gold">落日金</string>
+    <string name="pure_palette_totoro_sage">森野绿</string>
+    <string name="pure_palette_cobalt_blue">钴蓝</string>
+    <string name="pure_palette_plum_berry">梅莓紫</string>
+    <string name="pure_palette_wallpaper_dynamic">跟随壁纸</string>
+
+    <string name="pure_settings_amoled_title">AMOLED 纯黑模式</string>
+    <string name="pure_settings_amoled_summary">深色模式下使用 #000000 纯黑背景</string>
+    <string name="pure_settings_cover_tint_title">封面氛围动态取色</string>
+    <string name="pure_settings_cover_tint_summary">根据漫画封面色彩渲染详情页与续读栏氛围</string>
+
+    <string name="pure_settings_group_reading_downloads">漫画阅读与下载</string>
+    <string name="pure_settings_reading_direction_title">默认翻页方向</string>
+    <string name="pure_settings_reading_direction_summary">条漫自动识别常开</string>
+    <string name="pure_settings_direction_rtl">左翻</string>
+    <string name="pure_settings_direction_ltr">右翻</string>
+    <string name="pure_settings_double_page_title">横屏 / 折叠屏展开双页</string>
+    <string name="pure_settings_double_page_summary">横屏或折叠屏展开时自动双页显示分页漫画</string>
+
+    <string name="pure_settings_background_updates_title">后台检查新章节</string>
+    <string name="pure_settings_background_updates_summary">定期在后台检查作品库中的漫画更新</string>
+
+    <string name="pure_settings_wifi_only_download_title">仅 Wi-Fi 下载</string>
+    <string name="pure_settings_wifi_only_download_summary">移动网络下暂停章节下载</string>
+    <string name="pure_settings_download_location_title">下载目录与管理</string>
+    <string name="pure_settings_download_location_summary">设置存储路径、本地漫画目录与下载格式</string>
+
+    <string name="pure_settings_group_data_tracking">数据与追踪</string>
+    <string name="pure_settings_local_backup_title">本地备份与恢复</string>
+    <string name="pure_settings_local_backup_summary">导出、恢复本地备份或导入 Mihon 备份</string>
+    <string name="pure_settings_cloud_sync_title">云同步</string>
+    <string name="pure_settings_cloud_sync_summary">跨设备同步作品库与阅读记录</string>
+    <string name="pure_settings_tracking_accounts_title">进度追踪账号</string>
+    <string name="pure_settings_tracking_accounts_summary">绑定漫画追踪平台（AniList、MAL、Bangumi 等）</string>
+    <string name="pure_settings_clear_cache_title">清理缓存</string>
+    <string name="pure_settings_clear_cache_summary">清理页面缓存、缩略图与已读章节</string>
+
+    <string name="pure_settings_group_privacy_about">隐私与关于</string>
+    <string name="pure_settings_app_lock_summary">打开应用时验证访问密码</string>
+    <string name="pure_settings_about_title">关于与检查更新</string>
+    <string name="pure_settings_about_summary">Kototoro Pure · v%s</string>
+
+    <!-- 4-Control Dark Manga Reader -->
+    <string name="pure_reader_control_mode">阅读模式</string>
+    <string name="pure_reader_control_brightness">亮度</string>
+    <string name="pure_reader_control_chapters">章节</string>
+    <string name="pure_reader_control_bookmark">书签</string>
+
+    <string name="pure_reader_mode_sheet_title">阅读模式</string>
+    <string name="pure_reader_mode_auto">自动</string>
+    <string name="pure_reader_mode_auto_subtitle">自动识别条漫，其余按默认翻页方向阅读</string>
+    <string name="pure_reader_mode_webtoon">条漫</string>
+    <string name="pure_reader_mode_webtoon_subtitle">竖向连续滚动阅读</string>
+    <string name="pure_reader_mode_rtl">左翻</string>
+    <string name="pure_reader_mode_rtl_subtitle">日漫从右向左分页翻阅</string>
+    <string name="pure_reader_mode_ltr">右翻</string>
+    <string name="pure_reader_mode_ltr_subtitle">从左向右分页翻阅</string>
+
+    <string name="pure_reader_brightness_title">亮度</string>
+    <string name="pure_reader_brightness_system">跟随系统</string>
+    <string name="pure_reader_double_page_title">横屏 / 折叠屏展开双页</string>
+    <string name="pure_reader_double_page_summary">横屏或折叠屏展开时自动双页排版</string>
+    <string name="pure_reader_double_page_paged_only">仅分页阅读模式下生效</string>
+
+    <!-- Pure Details compact rating/comments & unbound tracking source auto-match -->
+    <string name="pure_details_rating_comments_pill">%1$s · 评论</string>
+    <string name="pure_details_comments_pill_count">评论 · %1$d</string>
+    <string name="pure_details_comments_pill">评分与评论</string>
+    <string name="pure_details_rating_sheet_title">评分与评论</string>
+    <string name="pure_details_available_sources_title">可用漫画源</string>
+    <string name="pure_details_matching_sources_progress">正在匹配已启用的漫画源（%1$d/%2$d）…</string>
+    <string name="pure_details_matching_sources_empty">在 %1$d 个已启用来源中未找到匹配作品</string>
+    <string name="pure_details_matching_sources_found">在 %2$d 个来源中找到 %1$d 个匹配</string>
+    <string name="pure_details_matching_sources_none_enabled">暂无已启用的漫画源，可在「设置 → 插件与仓库管理」中安装或启用。</string>
+    <string name="pure_details_match_exact_badge">标题一致</string>
+    <string name="pure_details_match_show_all">显示全部 %1$d 个结果</string>
+    <string name="pure_details_match_collapse">收起</string>
+    <string name="pure_details_match_retry">重新匹配</string>
+    <string name="pure_details_match_manual_search">手动搜索</string>
+    <string name="pure_details_match_bind_and_read">关联并阅读</string>
+</resources>

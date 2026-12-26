@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.ui.settings.ExtensionInstallPromptDialog
 import org.skepsun.kototoro.settings.compose.AndroidPreferenceDialog
 import org.skepsun.kototoro.core.extensions.SelectedSourcesDeletePlan
@@ -177,7 +178,13 @@ internal fun UnifiedSourceAddressDialog(
                     label = { Text(stringResource(R.string.repository_url)) },
                 )
                 Text(
-                    text = stringResource(R.string.unified_sources_address_hint),
+                    text = stringResource(
+                        if (EditionProfile.isPure) {
+                            R.string.pure_unified_sources_address_hint
+                        } else {
+                            R.string.unified_sources_address_hint
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -242,17 +249,24 @@ internal fun UnifiedEditRepositoryDialog(
     var selectedKind by rememberSaveable(repository) { mutableStateOf(repository.kind) }
     var urlValue by rememberSaveable(repository) { mutableStateOf(repository.url) }
     var nameValue by rememberSaveable(repository) { mutableStateOf(repository.name) }
-    val selectableKinds = listOf(
-        UnifiedSourceKind.MIHON,
-        UnifiedSourceKind.ANIYOMI,
-        UnifiedSourceKind.IREADER,
-        UnifiedSourceKind.TSUNDOKU,
-        UnifiedSourceKind.CLOUDSTREAM,
-        UnifiedSourceKind.JAR,
-        UnifiedSourceKind.LNREADER,
-        UnifiedSourceKind.LEGADO,
-        UnifiedSourceKind.TVBOX,
-    )
+    val selectableKinds = if (EditionProfile.isPure) {
+        listOf(
+            UnifiedSourceKind.MIHON,
+            UnifiedSourceKind.JAR,
+        )
+    } else {
+        listOf(
+            UnifiedSourceKind.MIHON,
+            UnifiedSourceKind.ANIYOMI,
+            UnifiedSourceKind.IREADER,
+            UnifiedSourceKind.TSUNDOKU,
+            UnifiedSourceKind.CLOUDSTREAM,
+            UnifiedSourceKind.JAR,
+            UnifiedSourceKind.LNREADER,
+            UnifiedSourceKind.LEGADO,
+            UnifiedSourceKind.TVBOX,
+        )
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     SettingsAlertDialog(
         title = stringResource(R.string.edit_repository),

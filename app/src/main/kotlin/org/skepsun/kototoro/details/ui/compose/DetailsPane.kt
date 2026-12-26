@@ -59,6 +59,7 @@ import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassBottomBarContainer
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
@@ -192,11 +193,12 @@ private fun rememberChapterPanelMotion(
     // Read through state, so that a replaced clock cannot leave the chapters waiting for the old one.
     val reveal by rememberUpdatedState(LocalDetailsReveal.current)
     val prefs = LocalGlassPrefs.current
-    val blurRadius = immersiveEdgeBlurRadius()
+    val disableBlur = LocalUiEditionPolicy.current.disableLiquidGlassBackdrop
+    val blurRadius = if (disableBlur) 0.dp else immersiveEdgeBlurRadius()
     // The same radius and switches as the main tabs' immersive edges.
     val edgeBlur = ChapterEdgeBlur(
-        top = if (prefs?.isTopImmersiveEdgeEnabled ?: true) blurRadius else 0.dp,
-        bottom = if (prefs?.isBottomImmersiveEdgeEnabled ?: false) blurRadius else 0.dp,
+        top = if (!disableBlur && (prefs?.isTopImmersiveEdgeEnabled ?: true)) blurRadius else 0.dp,
+        bottom = if (!disableBlur && (prefs?.isBottomImmersiveEdgeEnabled ?: false)) blurRadius else 0.dp,
     )
     val motion = remember(enabled, paneState, edgeBlur) {
         if (!enabled) return@remember null

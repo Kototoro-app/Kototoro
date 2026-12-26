@@ -58,7 +58,7 @@ jobs:
 
       - name: Build Nightly APK
         run: |
-          ./gradlew :app:assembleNightly --no-daemon --stacktrace \
+          ./gradlew :app:assembleStandardNightly --no-daemon --stacktrace \
             -PRELEASE_STORE_FILE=../release.keystore \
             -PRELEASE_STORE_PASSWORD="${{ secrets.KEYSTORE_PASSWORD }}" \
             -PRELEASE_KEY_ALIAS="${{ secrets.KEY_ALIAS }}" \
@@ -72,7 +72,7 @@ jobs:
           version_name="N${date_utc}"
           mkdir -p release
           shopt -s nullglob
-          apk_files=(app/build/outputs/apk/nightly/*.apk)
+          apk_files=(app/build/outputs/apk/standard/nightly/*.apk)
           test "${#apk_files[@]}" -gt 0
 
           for apk in "${apk_files[@]}"; do

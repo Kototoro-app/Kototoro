@@ -42,6 +42,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.model.ContentTypeFamily
+import org.skepsun.kototoro.core.model.contentFamily
 import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
 import org.skepsun.kototoro.core.db.entity.JsonSourceType
@@ -798,6 +801,10 @@ class UnifiedSourcesViewModel @Inject constructor(
             val link = if (uri.host == "add-repo" && uri.scheme in setOf("kototoro", "tachiyomi", "aniyomi", "anikku")) {
                 UnifiedAddRepoDeepLinkParser.fromUri(uri)
             } else null
+            if (link != null && UnifiedAddRepoDeepLinkParser.isSchemeRejected(uri.scheme, EditionProfile.isPure)) {
+                emitMessage(appContext.getString(R.string.pure_unsupported_repository_deep_link))
+                return@launchLoadingJob
+            }
             val cleanUrl = link?.url ?: input
             if (detectSourceInput(cleanUrl) == SourceInputIntent.EXTENSION_FILE) {
                 emitMessage(appContext.getString(R.string.unified_sources_address_is_file))
@@ -808,6 +815,10 @@ class UnifiedSourcesViewModel @Inject constructor(
                 return@launchLoadingJob
             }
             val explicit = link?.kind ?: link?.let { UnifiedAddRepoDeepLinkParser.kindFromScheme(uri.scheme) }
+            if (explicit != null && !UnifiedAddRepoDeepLinkParser.isKindAllowed(explicit)) {
+                emitMessage(appContext.getString(R.string.pure_unsupported_repository_kind))
+                return@launchLoadingJob
+            }
             var missingStatus: Int? = null
             val result = try {
                 resolveRepositoryAddress(cleanUrl, explicit) { candidate ->
@@ -835,6 +846,10 @@ class UnifiedSourcesViewModel @Inject constructor(
                 emitMessage(missingStatus?.let { appContext.getString(R.string.unified_sources_http_error, it) }
                     ?: appContext.getString(R.string.unified_sources_address_unrecognised))
                 _events.emit(UnifiedSourcesEvent.SourceAddressUnrecognised(cleanUrl, title))
+                return@launchLoadingJob
+            }
+            if (!UnifiedAddRepoDeepLinkParser.isKindAllowed(result.kind)) {
+                emitMessage(appContext.getString(R.string.pure_unsupported_repository_kind))
                 return@launchLoadingJob
             }
             val names = result.preview?.let { previewSourceNames(result.kind, it, result.url) }.orEmpty()
@@ -913,6 +928,10 @@ class UnifiedSourcesViewModel @Inject constructor(
     ): Boolean {
         val cleanUrl = url.trim()
         if (cleanUrl.isBlank()) return false
+        if (!UnifiedAddRepoDeepLinkParser.isKindAllowed(kind)) {
+            emitMessage(appContext.getString(R.string.pure_unsupported_repository_kind))
+            return false
+        }
         return when (kind) {
             UnifiedSourceKind.LEGADO -> {
                 if (settings.legadoRepoUrls.containsRepositoryUrl(cleanUrl)) {
@@ -969,6 +988,10 @@ class UnifiedSourcesViewModel @Inject constructor(
 
     fun addRepositoryFromFile(kind: UnifiedSourceKind, uri: Uri, enableImportedSources: Boolean = true) {
         launchLoadingJob(Dispatchers.IO) {
+            if (!UnifiedAddRepoDeepLinkParser.isKindAllowed(kind)) {
+                emitMessage(appContext.getString(R.string.pure_unsupported_repository_kind))
+                return@launchLoadingJob
+            }
             val title = resolveDisplayName(uri)
             val content = appContext.contentResolver.openInputStream(uri)
                 ?.bufferedReader()
@@ -993,6 +1016,10 @@ class UnifiedSourcesViewModel @Inject constructor(
         val cleanContent = content.trim()
         if (cleanContent.isBlank()) return
         launchLoadingJob(Dispatchers.Default) {
+            if (!UnifiedAddRepoDeepLinkParser.isKindAllowed(kind)) {
+                emitMessage(appContext.getString(R.string.pure_unsupported_repository_kind))
+                return@launchLoadingJob
+            }
             val inlineLocator = title
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
@@ -2055,6 +2082,10 @@ class UnifiedSourcesViewModel @Inject constructor(
      * screen open pay the summed latency of every index — including dead repositories.
      */
     private suspend fun refreshAllCatalogPackages(types: List<ExternalExtensionType>) = coroutineScope {
+        if (EditionProfile.isPure) {
+            refreshAvailableExternalPackages(types)
+            return@coroutineScope
+        }
         listOf(
             async { refreshAvailableExternalPackages(types) },
             async { refreshAvailableLnReaderPackages() },
@@ -2222,9 +2253,11 @@ class UnifiedSourcesViewModel @Inject constructor(
 
     private suspend fun reloadExternalExtensionManagers(only: ExternalExtensionType? = null) {
         if (only == null || only == ExternalExtensionType.MIHON) mihonExtensionManager.loadExtensions()
-        if (only == null || only == ExternalExtensionType.ANIYOMI) aniyomiExtensionManager.loadExtensions()
-        if (only == null || only == ExternalExtensionType.IREADER) ireaderExtensionManager.loadExtensions()
-        if (only == null || only == ExternalExtensionType.TSUNDOKU) tsundokuExtensionManager.loadExtensions()
+        if (!EditionProfile.isPure) {
+            if (only == null || only == ExternalExtensionType.ANIYOMI) aniyomiExtensionManager.loadExtensions()
+            if (only == null || only == ExternalExtensionType.IREADER) ireaderExtensionManager.loadExtensions()
+            if (only == null || only == ExternalExtensionType.TSUNDOKU) tsundokuExtensionManager.loadExtensions()
+        }
     }
 
     private fun UnifiedSourceCatalogState.withAvailableExternalPackages(
@@ -2476,8 +2509,12 @@ class UnifiedSourcesViewModel @Inject constructor(
             packagesById = packagesById,
             availableKinds = (
                 repositories.map { it.kind } + enrichedPackages.map { it.kind } + enrichedSources.map { it.kind }
-            ).distinct().sortedBy { it.ordinal },
-            availableContentTypes = enrichedSources.map { it.contentType }.distinct().sortedBy { it.ordinal },
+            ).filter { UnifiedAddRepoDeepLinkParser.isKindAllowed(it) }.distinct().sortedBy { it.ordinal },
+            availableContentTypes = enrichedSources
+                .map { it.contentType }
+                .filter { !EditionProfile.isPure || it.contentFamily() == ContentTypeFamily.MANGA }
+                .distinct()
+                .sortedBy { it.ordinal },
             availableLocationTypes = repositories.map { it.locationType }.distinct().sortedBy { it.ordinal },
             availableLanguages = availableLanguages,
             recommendedPackages = recommendations.recommendedPackages,
@@ -2512,7 +2549,7 @@ class UnifiedSourcesViewModel @Inject constructor(
             referencedSourceKeys = referencedSourceKeys,
             displayNamesByKey = sourceOrigins.associate { it.sourceKey to it.displayName },
             installedSourceIds = installedSourceIds,
-        )
+        ).filter { UnifiedAddRepoDeepLinkParser.isKindAllowed(it.kind) }
         if (missingCandidates.isEmpty()) {
             return MissingRecommendations()
         }
@@ -2895,6 +2932,12 @@ private val packageItemComparator = compareByDescending<UnifiedSourcePackageItem
     .thenBy { it.name.lowercase() }
 
 private fun externalExtensionTypes(): List<ExternalExtensionType> {
+    if (EditionProfile.isPure) {
+        return listOf(
+            ExternalExtensionType.JAR,
+            ExternalExtensionType.MIHON,
+        )
+    }
     return listOf(
         ExternalExtensionType.JAR,
         ExternalExtensionType.CLOUDSTREAM,

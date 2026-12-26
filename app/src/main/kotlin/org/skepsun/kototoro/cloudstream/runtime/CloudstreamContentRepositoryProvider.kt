@@ -2,6 +2,7 @@ package org.skepsun.kototoro.cloudstream.runtime
 
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
 import org.skepsun.kototoro.core.cache.MemoryContentCache
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.network.cookies.MutableCookieJar
 import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -17,10 +18,10 @@ class CloudstreamContentRepositoryProvider @Inject constructor(
     private val settings: AppSettings,
 ) : ContentRepositoryProvider {
 
-    override fun supports(source: ContentSource): Boolean = source is CloudstreamSource
+    override fun supports(source: ContentSource): Boolean = !EditionProfile.isPure && source is CloudstreamSource
 
     override fun create(source: ContentSource): ContentRepository? {
-        if (source !is CloudstreamSource) return null
+        if (EditionProfile.isPure || source !is CloudstreamSource) return null
         return CloudstreamContentRepository(
             source = source,
             cache = contentCache,

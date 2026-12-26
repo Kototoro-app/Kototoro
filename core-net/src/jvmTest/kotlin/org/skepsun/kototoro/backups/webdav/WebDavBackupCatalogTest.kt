@@ -68,7 +68,7 @@ class WebDavBackupCatalogTest {
     @Test
     fun `remote names preserve platform formatted timestamp`() {
         assertEquals(listOf("kototoro-v8-20261002-231500.zip", "kototoro-v2-data-v8-20261002-231500.zip",
-            "kototoro-v3-work-v8-20261002-231500.zip"),
+            "kototoro-v3-work-v8-20261002-231500.zip", "kototoro-pure-work-v8-20261002-231500.purebk"),
             RemoteNamespace.entries.map { WebDavBackupCatalog.remoteName(8, it, "20261002-231500") })
     }
 
@@ -78,5 +78,28 @@ class WebDavBackupCatalogTest {
         assertEquals("https://fixture.test/base/backup/path/", endpoint.url())
         assertEquals("https://fixture.test/base/backup/path/a%20b.zip", endpoint.url("a%20b.zip"))
         assertEquals("https://fixture.test/", WebDavEndpoint("https://fixture.test/", "").url())
+    }
+
+    @Test
+    fun `a Pure backup is its own category`() {
+        val files = classify("kototoro-v3-work-v8-a.zip", "kototoro-pure-work-v9-old.purebk", "kototoro-pure-work-v10-new.purebk")
+        assertEquals(listOf(RemoteNamespace.PURE, RemoteNamespace.PURE, RemoteNamespace.V3), files.map { it.namespace })
+        assertEquals(listOf(10, 9, 8), files.map { it.dataVersion })
+        assertEquals(listOf("kototoro-pure-work-v9-old.purebk"),
+            WebDavBackupCatalog.retired(files, 1, RemoteNamespace.PURE).map { it.name })
+        assertEquals(emptyList<WebDavBackupFile>(), WebDavBackupCatalog.retired(files, 1, RemoteNamespace.V3))
+        assertEquals("kototoro-v3-work-v8-a.zip", WebDavBackupCatalog.latest(files)?.name)
+        assertEquals(listOf("kototoro-v3-work-v8-a.zip"), WebDavBackupCatalog.withoutPure(files).map { it.name })
+        assertNull(WebDavBackupCatalog.latest(classify("kototoro-pure-work-v9-a.purebk")))
+    }
+
+    /** The rules of every full app released before Kototoro Pure had its own name; they cannot be changed any more. */
+    @Test
+    fun `released full apps never see a Pure backup`() {
+        val name = WebDavBackupCatalog.remoteName(8, RemoteNamespace.PURE, "20261002-231500")
+        assertEquals("kototoro-pure-work-v8-20261002-231500.purebk", name)
+        assertEquals(false, name.endsWith(".zip", ignoreCase = true))
+        assertEquals(false, name.startsWith("kototoro-v3-work-v"))
+        assertEquals(false, name.startsWith("kototoro-v2-data-v"))
     }
 }

@@ -64,8 +64,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.model.ContentTypeFamily
+import org.skepsun.kototoro.core.model.contentFamily
 import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.ui.compose.KototoroPullToRefreshBox
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
 import org.skepsun.kototoro.settings.compose.SettingsContentHorizontalPadding
 import org.skepsun.kototoro.settings.compose.settingsContentTopInset
@@ -305,6 +309,21 @@ private fun UnifiedSourcesContextualFilterTabs(
     onRepositoryFilterClick: (String?) -> Unit,
     onPackageStatusClick: (UnifiedPackageStatusFilter) -> Unit,
 ) {
+    val mangaOnly = EditionProfile.isPure || LocalUiEditionPolicy.current.mangaOnly
+    val visibleContentTypes = remember(state.availableContentTypes, mangaOnly) {
+        if (mangaOnly) {
+            state.availableContentTypes.filter { it.contentFamily() == ContentTypeFamily.MANGA }
+        } else {
+            state.availableContentTypes
+        }
+    }
+    val visibleKinds = remember(state.availableKinds, mangaOnly) {
+        if (mangaOnly) {
+            state.availableKinds.filter { it in UnifiedAddRepoDeepLinkParser.PURE_ALLOWED_KINDS }
+        } else {
+            state.availableKinds
+        }
+    }
     val packagesById = remember(state.allPackages) { state.allPackages.associateBy { it.id } }
     val repositoryOptions = remember(tab, state.allRepositories, state.allPackages, state.allSources) {
         val referencedRepositoryIds = when (tab) {
@@ -356,7 +375,7 @@ private fun UnifiedSourcesContextualFilterTabs(
                             },
                         )
                     }
-                    items(state.availableContentTypes, key = { it.name }) { type ->
+                    items(visibleContentTypes, key = { it.name }) { type ->
                         CompactFilterChip(
                             selected = type in state.filters.contentTypes,
                             onClick = { onContentTypeClick(type) },
@@ -390,7 +409,7 @@ private fun UnifiedSourcesContextualFilterTabs(
                             },
                         )
                     }
-                    items(state.availableKinds, key = { it.name }) { kind ->
+                    items(visibleKinds, key = { it.name }) { kind ->
                         CompactFilterChip(
                             selected = kind in state.filters.kinds,
                             onClick = { onKindClick(kind) },
@@ -426,7 +445,7 @@ private fun UnifiedSourcesContextualFilterTabs(
                             },
                         )
                     }
-                    items(state.availableKinds, key = { it.name }) { kind ->
+                    items(visibleKinds, key = { it.name }) { kind ->
                         CompactFilterChip(
                             selected = kind in state.filters.kinds,
                             onClick = { onKindClick(kind) },
@@ -554,7 +573,7 @@ private fun UnifiedSourcesContextualFilterTabs(
                             },
                         )
                     }
-                    items(state.availableKinds, key = { it.name }) { kind ->
+                    items(visibleKinds, key = { it.name }) { kind ->
                         CompactFilterChip(
                             selected = kind in state.filters.kinds,
                             onClick = { onKindClick(kind) },

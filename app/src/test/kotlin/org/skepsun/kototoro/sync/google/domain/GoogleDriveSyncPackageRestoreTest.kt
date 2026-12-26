@@ -48,6 +48,7 @@ class GoogleDriveSyncPackageRestoreTest {
         cloudstreamRuntimeManager = mockk(),
         settingsStore = mockk(),
         sourceStateModifiedStore = mockk(),
+        pureCategoryReconciler = mockk(),
     )
 
     @Test

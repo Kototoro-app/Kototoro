@@ -1,8 +1,11 @@
 package org.skepsun.kototoro.explore.ui.compose
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,13 +16,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,20 +36,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.jsonsource.TVBoxRepositorySelection
+import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
+import org.skepsun.kototoro.core.ui.compose.ContentSourceResolvedIcon
 import org.skepsun.kototoro.core.ui.compose.TvDropdownMenuItem
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.discover.ui.compose.DiscoverHeroCarousel
 import org.skepsun.kototoro.discover.ui.compose.discoverHeroHeight
 import org.skepsun.kototoro.explore.domain.browseHeroHasContent
@@ -210,7 +225,7 @@ private fun SourceQuickAccessHeader(
             horizontalArrangement = Arrangement.End,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (tvBoxRepositorySelection.options.isNotEmpty()) {
+            if (!LocalUiEditionPolicy.current.mangaOnly && tvBoxRepositorySelection.options.isNotEmpty()) {
                 TVBoxRepositorySelector(
                     selection = tvBoxRepositorySelection,
                     onRepositorySelected = onTvBoxRepositorySelected,
@@ -302,6 +317,147 @@ private fun TVBoxRepositorySelector(
                         onRepositorySelected(repository.id)
                     },
                 )
+            }
+        }
+    }
+}
+
+internal const val PURE_QUICK_SOURCE_CAPSULE_LIMIT = 8
+
+/**
+ * Compact Pure quick manga source capsules row: up to 8 pinned/recent manga sources plus an
+ * "All Sources" capsule that expands the full list or opens extension management.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+internal fun LazyListScope.pureQuickSourceCapsuleItems(
+    sources: List<ContentSourceItem>,
+    selectedSourceIds: Set<Long>,
+    startPadding: Dp,
+    endPadding: Dp,
+    topBackgroundOverlap: Dp,
+    maxItems: Int = PURE_QUICK_SOURCE_CAPSULE_LIMIT,
+    onAllSourcesClick: () -> Unit,
+    onManageClick: () -> Unit,
+    onSourceClick: (ContentSourceItem) -> Unit,
+    onSourceLongClick: (ContentSourceItem) -> Unit,
+) {
+    val quickSources = sources
+        .sortedByDescending { it.source.isPinned }
+        .let { ordered -> if (maxItems == Int.MAX_VALUE) ordered else ordered.take(maxItems) }
+
+    item(key = "pure_quick_sources_capsule_block", contentType = "pure_quick_sources_capsule_block") {
+        val context = LocalContext.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(top = topBackgroundOverlap, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = startPadding, end = endPadding),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.pure_browse_quick_sources_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                TvTextButton(
+                    onClick = onManageClick,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.extension_management),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            LazyRow(
+                contentPadding = PaddingValues(start = startPadding, end = endPadding),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(quickSources, key = { "pure_cap_${it.id}" }) { item ->
+                    val isSelected = item.id in selectedSourceIds
+                    val title = item.source.mangaSource.getTitle(context)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                role = Role.Button,
+                                onClick = { onSourceClick(item) },
+                                onLongClick = { onSourceLongClick(item) },
+                            ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ContentSourceResolvedIcon(
+                                source = item.source.mangaSource,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape),
+                                styleResId = R.style.FaviconDrawable_SourceIcon,
+                                throttleNetworkLoad = true,
+                                contentDescription = null,
+                            )
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                item(key = "pure_cap_all_sources") {
+                    Surface(
+                        onClick = onAllSourcesClick,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Apps,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.pure_browse_all_sources),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

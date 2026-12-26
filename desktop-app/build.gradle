@@ -2,7 +2,11 @@ plugins {
     id 'org.jetbrains.kotlin.jvm'
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'org.jetbrains.kotlin.plugin.serialization'
-    id 'org.jetbrains.compose' version '1.13.0-beta02'
+    id 'org.jetbrains.compose'
+}
+
+if (providers.gradleProperty('withComposeHotReload').map { it == 'true' }.getOrElse(false)) {
+    apply plugin: 'org.jetbrains.compose.hot-reload'
 }
 
 kotlin {

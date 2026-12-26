@@ -38,6 +38,7 @@ import coil3.size.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorFilter
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.image.PageArtworkBlur
 import org.skepsun.kototoro.core.ui.theme.ArtworkBackdropPresets
 import org.skepsun.kototoro.core.ui.theme.forStyle
@@ -65,6 +66,12 @@ fun DynamicArtworkBackdrop(
     prepareStaticBlur: Boolean = true,
     children: @Composable BoxScope.() -> Unit,
 ) {
+    if (LocalUiEditionPolicy.current.disableLiquidGlassBackdrop) {
+        Box(modifier = modifier.fillMaxSize()) {
+            children()
+        }
+        return
+    }
     val backgroundStyle = LocalBackgroundStyle.current
     val isArtworkBackground = backgroundStyle.usesArtworkBackdrop
     val preset = ArtworkBackdropPresets.forStyle(backgroundStyle)

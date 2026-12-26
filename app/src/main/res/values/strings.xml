@@ -2646,7 +2646,7 @@
     <string name="webdav_password">WebDAV password</string>
     <string name="webdav_remote_path">Remote path</string>
     <string name="webdav_auto_restore">Auto restore on startup</string>
-    <string name="webdav_auto_restore_summary">On the first app startup of each day, merges the latest WebDAV backup once, then uploads the merged snapshot back to WebDAV.</string>
+    <string name="webdav_auto_restore_summary">On the first app startup of each day, merges the latest WebDAV backup once, then uploads the merged snapshot back to WebDAV. If Kototoro and Kototoro Pure share this path, the library from the other app is merged as well, without its settings.</string>
     <string name="webdav_auto_sync">Auto backup to WebDAV</string>
     <string name="webdav_auto_sync_summary">Uploads a backup package to WebDAV on unmetered networks, at most once per day.</string>
     <string name="webdav_sync_attention_title">Sync attention</string>
@@ -2671,8 +2671,8 @@
     <string name="webdav_remote_backups_inspect">Check remote backups</string>
     <string name="webdav_remote_backups_inspect_summary">Download and verify whether each remote backup can be safely restored.</string>
     <string name="webdav_remote_backups_clear">Clear remote WebDAV backups</string>
-    <string name="webdav_remote_backups_clear_summary">Delete all Kototoro backup files on the configured WebDAV path. Local data is not changed.</string>
-    <string name="webdav_remote_backups_clear_confirm">Delete all Kototoro backup files from the configured WebDAV path? Local data will not be changed.</string>
+    <string name="webdav_remote_backups_clear_summary">Delete the backup files this app has written to the configured WebDAV path. Backups of the other Kototoro edition and local data are not changed.</string>
+    <string name="webdav_remote_backups_clear_confirm">Delete the backup files this app has written to the configured WebDAV path? Backups of the other Kototoro edition stay and can be deleted one by one. Local data will not be changed.</string>
     <string name="webdav_remote_backups_loading">Loading WebDAV backups…</string>
     <string name="webdav_remote_backup_status_unknown">Not checked</string>
     <string name="webdav_remote_backup_status_restorable">Restorable</string>
@@ -5181,4 +5181,12 @@
     <string name="comick_progress_value">Progress: %1$s</string>
     <string name="comick_unknown_progress">Progress unknown</string>
     <string name="comick_read_only_hint">Progress editing requires a linked account entry with library write permission.</string>
+    <string name="backup_edition_full">Kototoro (main app)</string>
+    <string name="backup_edition_pure">Kototoro Pure</string>
+    <string name="backup_other_edition_note">This backup was made by %1$s. Only its library can be merged into your current data. Settings, sources and extensions are not taken over.</string>
+    <string name="webdav_restore_success_from_full">Library merged from a backup of the main Kototoro app. Settings were not changed.</string>
+    <string name="webdav_restore_success_from_pure">Library merged from a Kototoro Pure backup. Settings were not changed.</string>
+    <string name="sync_delete_pure_settings">Clear remote Pure settings</string>
+    <string name="sync_delete_pure_settings_summary">Delete only the settings Kototoro Pure has stored on Google Drive. The library shared with the main app stays.</string>
+    <string name="sync_delete_pure_settings_confirm">Delete the Kototoro Pure settings stored on Google Drive? The library shared with the main app is not deleted; to delete it, use the main app. Local data stays unchanged, and the next sync uploads the settings again while settings sync is on.</string>
 </resources>

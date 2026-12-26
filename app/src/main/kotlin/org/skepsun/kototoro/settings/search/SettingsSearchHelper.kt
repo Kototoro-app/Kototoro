@@ -4,7 +4,9 @@ import android.content.Context
 import dagger.Reusable
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.LocalizedAppContext
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.settings.PureSettingsPolicy
 import org.skepsun.kototoro.settings.SettingsDestination
 import javax.inject.Inject
 
@@ -826,6 +828,6 @@ class SettingsSearchHelper @Inject constructor(
             )
         }
 
-        return result
+        return PureSettingsPolicy.filterSearchItems(result, isPure = EditionProfile.isPure)
     }
 }

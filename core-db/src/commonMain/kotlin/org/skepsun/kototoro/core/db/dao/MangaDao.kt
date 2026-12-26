@@ -22,6 +22,11 @@ abstract class MangaDao {
         val source: String,
     )
 
+    data class SourceContentTypeRow(
+        val source: String,
+        val contentType: String?,
+    )
+
     data class LibrarySourceReferenceRow(val id: Long, val source: String, val favourite: Boolean)
 
     /** Active library references for source recovery, independent of the History screen’s display limit. */
@@ -327,6 +332,38 @@ abstract class MangaDao {
         """,
     )
     abstract suspend fun deleteUnidentifiableRemote(): Int
+
+    @Query("SELECT DISTINCT source, content_type AS contentType FROM manga")
+    abstract suspend fun findSourceContentTypes(): List<SourceContentTypeRow>
+
+    /**
+     * Hard-deletes every work of [source] stored with exactly [contentType], without leaving tombstones for sync.
+     * User state cascades with the manga row; the two binding tables without a foreign key are cleared here.
+     */
+    @Transaction
+    open suspend fun purgeWorks(source: String, contentType: String?): Int {
+        purgeScrobblings(source, contentType)
+        purgeTrackingLinks(source, contentType)
+        return purgeManga(source, contentType)
+    }
+
+    @Query("DELETE FROM scrobblings WHERE manga_id IN (:ids)")
+    abstract suspend fun deleteScrobblingsOf(ids: Collection<Long>)
+
+    @Query(
+        "DELETE FROM scrobblings WHERE manga_id IN " +
+            "(SELECT manga_id FROM manga WHERE source = :source AND content_type IS :contentType)",
+    )
+    protected abstract suspend fun purgeScrobblings(source: String, contentType: String?)
+
+    @Query(
+        "DELETE FROM tracking_site_links WHERE manga_id IN " +
+            "(SELECT manga_id FROM manga WHERE source = :source AND content_type IS :contentType)",
+    )
+    protected abstract suspend fun purgeTrackingLinks(source: String, contentType: String?)
+
+    @Query("DELETE FROM manga WHERE source = :source AND content_type IS :contentType")
+    protected abstract suspend fun purgeManga(source: String, contentType: String?): Int
 
     @Transaction
     open suspend fun upsert(manga: MangaEntity, tags: Iterable<TagEntity>? = null) {

@@ -96,6 +96,9 @@ class MangaBakaRepository(
     override suspend fun findContent(query: String, offset: Int, isAnime: Boolean): List<ScrobblerContent> =
         if (isAnime) emptyList() else api.search(query, offset)
 
+    suspend fun browseManga(sortBy: String, page: Int, allowAdult: Boolean = false): List<ScrobblerContent> =
+        api.browseManga(sortBy = sortBy, page = page, allowAdult = allowAdult)
+
     override suspend fun getContentInfo(id: Long): ScrobblerContentInfo = api.details(id)
 
     override suspend fun createRate(mangaId: Long, content: ScrobblerContent) = mutex.withLock {

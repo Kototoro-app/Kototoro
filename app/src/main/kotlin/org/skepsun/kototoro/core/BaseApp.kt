@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttp
+import okhttp3.OkHttpClient
 import org.acra.ACRA
 import org.acra.ReportField
 import org.acra.config.dialog
@@ -36,7 +37,9 @@ import org.skepsun.kototoro.R
 import com.github.tvbox.osc.base.App
 import org.skepsun.kototoro.aniyomi.AniyomiExtensionManager
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.installTraditionalLabels
+import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.os.AppValidator
 import org.skepsun.kototoro.core.os.RomCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -89,7 +92,9 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         entryPoint.settingsSyncStore()
         entryPoint.settings().reconcileAfterAppUpgrade(BuildConfig.VERSION_CODE)
         AppCompatDelegate.setDefaultNightMode(entryPoint.settings().theme)
-        bindBackdropQuality(entryPoint.settings())
+        if (!EditionProfile.isPure) {
+            bindBackdropQuality(entryPoint.settings())
+        }
         // TLS 1.3 support for Android < 10
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             try {
@@ -99,6 +104,13 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             }
         }
         setupActivityLifecycleCallbacks()
+        processLifecycleScope.launch(Dispatchers.IO) {
+            try {
+                entryPoint.baseHttpClient()
+            } catch (e: Throwable) {
+                e.printStackTrace()
+            }
+        }
         processLifecycleScope.launch {
             runCatching {
                 ACRA.errorReporter.putCustomData("isOriginalApp", entryPoint.appValidator().isOriginalApp.getOrNull().toString())
@@ -119,6 +131,7 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
+            if (EditionProfile.isPure) purgeWorksUnsupportedInPure()
             try {
                 entryPoint.legacyLaterCategoryRename()()
             } catch (e: Throwable) {
@@ -138,34 +151,48 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
-            try {
-                entryPoint.aniyomiExtensionManager().initialize()
-            } catch (e: Throwable) {
-                e.printStackTrace()
-            }
-            try {
-                entryPoint.ireaderExtensionManager().initialize()
-            } catch (e: Throwable) {
-                e.printStackTrace()
-            }
-            try {
-                entryPoint.tsundokuExtensionManager().initialize()
-            } catch (e: Throwable) {
-                e.printStackTrace()
+            if (!EditionProfile.isPure) {
+                try {
+                    entryPoint.aniyomiExtensionManager().initialize()
+                } catch (e: Throwable) {
+                    e.printStackTrace()
+                }
+                try {
+                    entryPoint.ireaderExtensionManager().initialize()
+                } catch (e: Throwable) {
+                    e.printStackTrace()
+                }
+                try {
+                    entryPoint.tsundokuExtensionManager().initialize()
+                } catch (e: Throwable) {
+                    e.printStackTrace()
+                }
             }
         }
         processLifecycleScope.launch(Dispatchers.IO) {
-            try {
-                BaseAppHolder.setCloudstreamRuntimeManager(entryPoint.cloudstreamRuntimeManager())
-                entryPoint.cloudstreamRuntimeManager().initialize()
-            } catch (e: Throwable) {
-                e.printStackTrace()
+            if (!EditionProfile.isPure) {
+                try {
+                    BaseAppHolder.setCloudstreamRuntimeManager(entryPoint.cloudstreamRuntimeManager())
+                    entryPoint.cloudstreamRuntimeManager().initialize()
+                } catch (e: Throwable) {
+                    e.printStackTrace()
+                }
             }
             try {
                 org.skepsun.kototoro.core.extensions.GlobalExtensionManager.initialize(this@BaseApp)
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
+            // The installed parser sources now tell which works without a stored type are novels or videos.
+            if (EditionProfile.isPure) purgeWorksUnsupportedInPure()
+        }
+    }
+
+    private suspend fun purgeWorksUnsupportedInPure() {
+        try {
+            entryPoint.pureLibraryGuard().purgeUnsupportedWorks()
+        } catch (e: Throwable) {
+            e.printStackTrace()
         }
     }
 
@@ -268,8 +295,12 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         fun extensionInstallService(): org.skepsun.kototoro.extensions.install.ExtensionInstallService
         fun contentSourcesRepository(): org.skepsun.kototoro.explore.data.ContentSourcesRepository
         fun favouritesRepository(): org.skepsun.kototoro.favourites.domain.FavouritesRepository
+        fun pureLibraryGuard(): org.skepsun.kototoro.core.edition.PureLibraryGuard
+
         fun legacyLaterCategoryRename(): org.skepsun.kototoro.favourites.domain.LegacyLaterCategoryRename
         fun historyRepository(): org.skepsun.kototoro.history.data.HistoryRepository
+        @BaseHttpClient
+        fun baseHttpClient(): OkHttpClient
         fun imageLoader(): ImageLoader
     }
 }

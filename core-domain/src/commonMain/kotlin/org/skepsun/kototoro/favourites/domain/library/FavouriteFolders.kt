@@ -101,6 +101,16 @@ data class FavouriteFolderSortPrefs(
         return copy(orders = nextOrders, manualOrders = nextManual)
     }
 
+    /** Moves the folders of renumbered categories along; a folder the target already sorts keeps its order. */
+    fun remapCategories(mapping: Map<Long, Long>): FavouriteFolderSortPrefs {
+        fun <T> Map<Pair<Long, String>, T>.remapped(): Map<Pair<Long, String>, T> {
+            val (moved, kept) = entries.partition { it.key.first in mapping }
+            return moved.associate { (key, value) -> (mapping.getValue(key.first) to key.second) to value } +
+                kept.associate { it.key to it.value }
+        }
+        return copy(orders = orders.remapped(), manualOrders = manualOrders.remapped())
+    }
+
     companion object {
         fun encodeOrders(orders: Map<Pair<Long, String>, ListSortOrder>): String =
             orders.entries.joinToString("\n") { (key, order) ->

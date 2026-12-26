@@ -50,6 +50,7 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
         val serviceName = intent.getStringExtra(AppRouter.KEY_ID) ?: return finish()
         val initialCategoryId = intent.getStringExtra(AppRouter.KEY_KIND) ?: return finish()
         val initialTitleRes = intent.getIntExtra(AppRouter.KEY_TITLE, 0)
+        val initialTitleText = intent.getStringExtra(AppRouter.KEY_TITLE_TEXT)
         viewModel.initialize(serviceName, initialCategoryId)
         setComposeContent {
             val service = remember(serviceName) { ScrobblerService.entries.firstOrNull { it.name == serviceName } }
@@ -59,6 +60,7 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
             val selectedDate by viewModel.selectedCalendarDateMillis.collectAsStateWithLifecycle()
             var categoryId by remember { mutableStateOf(initialCategoryId) }
             var titleRes by remember { mutableStateOf(initialTitleRes) }
+            var titleText by remember { mutableStateOf(initialTitleText) }
             var showSort by remember { mutableStateOf(false) }
             var showDatePicker by remember { mutableStateOf(false) }
             val sortOptions = viewModel.getCurrentSortOptions()
@@ -66,7 +68,11 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
             Scaffold(
                 topBar = {
                     TopAppBar(
-                        title = { Text(if (titleRes != 0) getString(titleRes) else getString(R.string.app_name)) },
+                        title = {
+                            val resolvedTitle = titleText?.takeIf { it.isNotBlank() }
+                                ?: if (titleRes != 0) getString(titleRes) else getString(R.string.app_name)
+                            Text(resolvedTitle)
+                        },
                         navigationIcon = {
                             IconButton(onClick = ::finishAfterTransition, modifier = Modifier.tvIconButtonRing()) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null)
@@ -122,6 +128,7 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                                     viewModel.applySortOption(option.id)?.let {
                                         categoryId = it.targetCategoryId ?: categoryId
                                         titleRes = it.nameResId
+                                        titleText = null
                                     }
                                     showSort = false
                                 }) {

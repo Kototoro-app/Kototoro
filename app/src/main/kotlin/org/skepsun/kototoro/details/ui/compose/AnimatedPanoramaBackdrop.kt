@@ -173,7 +173,7 @@ fun AnimatedPanoramaBackdrop(
         minHeightPx = 1280,
         maxWidthPx = 2560,
         maxHeightPx = 2200,
-        widthOverscan = 1.42f,
+        widthOverscan = if (prefs.isAnimationEnabled) 1.42f else 1.0f,
         heightOverscan = 1.0f,
         downsample = prefs.downsampleEnabled,
     )
@@ -257,11 +257,15 @@ fun AnimatedPanoramaBackdrop(
             blur
         }
     } else Modifier
-    val motion = Modifier.graphicsLayer {
-        val backgroundScale = backgroundScaleState?.value ?: 1f
-        scaleX = backgroundScale
-        scaleY = backgroundScale
-        translationX = (backgroundTranslationXState?.value ?: 0f) * effectScale
+    val motion = if (prefs.isAnimationEnabled) {
+        Modifier.graphicsLayer {
+            val backgroundScale = backgroundScaleState?.value ?: 1f
+            scaleX = backgroundScale
+            scaleY = backgroundScale
+            translationX = (backgroundTranslationXState?.value ?: 0f) * effectScale
+        }
+    } else {
+        Modifier
     }
     // Move the already filtered layer on compact Details so the pan can reuse its blurred pixels.
     val artworkModifier = if (cacheMovingArtwork) {

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.backups.data.BackupRepository
+import org.skepsun.kototoro.backups.data.model.BackupEdition
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -15,7 +16,7 @@ class BackupPayloadGuardTest {
 
 	@Test
 	fun `current Kototoro backups are detected by app id and semantic schema`() {
-		for (appId in listOf("org.skepsun.kototoro", "org.skepsun.kototoro.nightly", "org.skepsun.kototoro.debug")) {
+		for (appId in KOTOTORO_APP_IDS + PURE_APP_IDS) {
 			for (schema in listOf(3, 4)) {
 				assertEquals(
 					BackupRestoreFormat.KOTOTORO_CURRENT,
@@ -23,6 +24,17 @@ class BackupPayloadGuardTest {
 				)
 			}
 		}
+	}
+
+	@Test
+	fun `the application id tells the editions apart`() {
+		fun edition(appId: String) = BackupPayloadGuard.detectEdition(indexedBackup(appId, semanticSchemaVersion = 4))
+
+		KOTOTORO_APP_IDS.forEach { assertEquals(BackupEdition.FULL, edition(it)) }
+		PURE_APP_IDS.forEach { assertEquals(BackupEdition.PURE, edition(it)) }
+		assertEquals(null, edition("io.github.kotatsuredo.kotatsu"))
+		assertEquals(null, edition("org.skepsun.kototoropure"))
+		assertEquals(null, BackupPayloadGuard.detectEdition(backupFile(BackupSection.HISTORY to "[]")))
 	}
 
 	@Test
@@ -186,4 +198,10 @@ class BackupPayloadGuardTest {
 			}]
 		""".trimIndent(),
 	)
+
+	private companion object {
+		val KOTOTORO_APP_IDS = listOf("org.skepsun.kototoro", "org.skepsun.kototoro.nightly", "org.skepsun.kototoro.debug")
+		val PURE_APP_IDS =
+			listOf("org.skepsun.kototoro.pure", "org.skepsun.kototoro.pure.nightly", "org.skepsun.kototoro.pure.debug")
+	}
 }

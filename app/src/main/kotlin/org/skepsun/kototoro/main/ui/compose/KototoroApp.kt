@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.util.Log
 import android.widget.Toast
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -71,6 +72,7 @@ import org.skepsun.kototoro.core.prefs.SpaceSwitcherPosition
 import org.skepsun.kototoro.core.prefs.limitMainNavigationItems
 import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
 import org.skepsun.kototoro.core.ui.compose.LocalScrollbarActive
+import org.skepsun.kototoro.core.ui.compose.resolvePureTopImmersiveScrimAlpha
 import org.skepsun.kototoro.core.ui.compose.resolveTopImmersiveAlpha
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -93,14 +95,18 @@ import org.skepsun.kototoro.search.domain.resolveInitialSearchOverlayScope
 import kotlinx.coroutines.flow.StateFlow
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.BuildConfig
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
+import com.dokar.sonner.rememberToasterState
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.widgets.BottomNavState
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefs
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalPullToRefreshTopOverscrollObserver
 import org.skepsun.kototoro.core.ui.compose.LocalScrollToTopEvents
 import org.skepsun.kototoro.core.ui.compose.LiquidGlassBackdropHost
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdropHost
@@ -200,7 +206,9 @@ import org.skepsun.kototoro.main.ui.navigation3.FeedNavKey
 import org.skepsun.kototoro.main.ui.navigation3.HistoryNavKey
 import org.skepsun.kototoro.main.ui.navigation3.HomeNavKey
 import org.skepsun.kototoro.main.ui.navigation3.LocalNavKey
+import org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.SearchNavKey
+import org.skepsun.kototoro.main.ui.navigation3.SettingsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.BookmarksNavKey
 import org.skepsun.kototoro.main.ui.navigation3.MainNavigator
 import org.skepsun.kototoro.main.ui.navigation3.MainStateNavigator
@@ -320,6 +328,8 @@ private fun routeOwnerKeyForTopLevelKey(
     SuggestionsNavKey -> "suggestions"
     BookmarksNavKey -> "bookmarks"
     UpdatedNavKey -> "updated"
+    RecordsNavKey -> "records"
+    SettingsNavKey -> "settings"
     else -> null
 }
 
@@ -336,6 +346,8 @@ private fun topLevelKeyForRouteOwnerKey(
     "suggestions" -> SuggestionsNavKey
     "bookmarks" -> BookmarksNavKey
     "updated" -> UpdatedNavKey
+    "records" -> RecordsNavKey
+    "settings" -> SettingsNavKey
     else -> null
 }
 
@@ -378,6 +390,40 @@ private fun TopLevelNavKey?.supportsGridSizeSlider(): Boolean = when (this) {
     else -> false
 }
 
+internal fun shouldHidePureTopBarActions(
+    key: TopLevelNavKey?,
+    isPureEdition: Boolean,
+): Boolean = isPureEdition && (key == RecordsNavKey || key == SettingsNavKey)
+
+internal data class TopBarDisplayOptionsCapabilities(
+    val supportsDisplayModeMenu: Boolean,
+    val supportsGridSizeSlider: Boolean,
+    val supportsExtraInfoToggle: Boolean,
+    val supportsBrowseTrackingToggles: Boolean,
+)
+
+internal fun resolveTopBarDisplayOptionsCapabilities(
+    key: TopLevelNavKey?,
+    isPureEdition: Boolean,
+): TopBarDisplayOptionsCapabilities {
+    val isBrowseRoute = key == ExploreNavKey || key == DiscoverNavKey
+    val isPureBrowseRoute = isPureEdition && isBrowseRoute
+    return TopBarDisplayOptionsCapabilities(
+        supportsDisplayModeMenu = !isPureEdition && key.supportsDisplayModeMenu(),
+        supportsGridSizeSlider = key.supportsGridSizeSlider() && !isPureBrowseRoute,
+        supportsExtraInfoToggle = !isPureBrowseRoute,
+        supportsBrowseTrackingToggles = isBrowseRoute && !isPureEdition,
+    )
+}
+
+internal fun shouldReserveFavoritesBottomTabsRail(
+    isFavoritesRoute: Boolean,
+    useConnectedButtonGroups: Boolean,
+    favoritesTabsPosition: FavoritesTabsPosition,
+): Boolean = isFavoritesRoute &&
+    !useConnectedButtonGroups &&
+    favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL
+
 private fun TopLevelNavKey?.titleRes(): Int? = when (this) {
     HomeNavKey -> R.string.home
     HistoryNavKey -> R.string.history
@@ -389,6 +435,8 @@ private fun TopLevelNavKey?.titleRes(): Int? = when (this) {
     SuggestionsNavKey -> R.string.suggestions
     BookmarksNavKey -> R.string.bookmarks
     UpdatedNavKey -> R.string.updated
+    RecordsNavKey -> R.string.pure_nav_records
+    SettingsNavKey -> R.string.settings
     else -> null
 }
 
@@ -583,7 +631,8 @@ fun KototoroApp(
     val isSourceTagFilterVisibleSetting = filterVisibilityPrefs.isSourceTagFilterVisible
 
     val effectiveLanguagePresetFilterVisible = isLanguagePresetFilterVisible && isLanguagePresetFilterVisibleSetting
-    val effectiveContentTypeFilterVisible = isContentTypeFilterVisible &&
+    val effectiveContentTypeFilterVisible = !EditionProfile.uiPolicy.mangaOnly &&
+        isContentTypeFilterVisible &&
         isContentTypeFilterVisibleSetting &&
         !spaceUiState.switcherEnabled
     val effectiveSourceTagFilterVisible = isSourceTagFilterVisible && isSourceTagFilterVisibleSetting
@@ -592,12 +641,20 @@ fun KototoroApp(
     // A fixed startup page wins over the saved navigation session; it only applies while that page
     // is still one of the configured main destinations.
     val fixedStartupItem = remember(startupPage, mainNavItems) {
-        mainNavItems.firstOrNull { it.name == startupPage }
+        if (EditionProfile.isPure) {
+            null
+        } else {
+            mainNavItems.firstOrNull { it.name == startupPage }
+        }
     }
     val initialTopLevel = remember(mainNavItems, fixedStartupItem) {
-        topLevelKeyForBottomNavItem(
-            (fixedStartupItem ?: mainNavItems.firstOrNull())?.id ?: org.skepsun.kototoro.R.id.nav_home,
-        )
+        if (EditionProfile.isPure) {
+            ExploreNavKey
+        } else {
+            topLevelKeyForBottomNavItem(
+                (fixedStartupItem ?: mainNavItems.firstOrNull())?.id ?: org.skepsun.kototoro.R.id.nav_home,
+            )
+        }
     }
     val spaceNavigationStates = rememberSpaceNavigationStates(
         initialTopLevel = initialTopLevel,
@@ -693,9 +750,13 @@ fun KototoroApp(
             scrollContentWhileRevealingTopBar(materialTopBarConnection)
         }
     }
+    val usePurePortraitBottomChrome = EditionProfile.uiPolicy.useFourTabWithDetachedSearch &&
+        !isLandscapeNavigation &&
+        !presentationConfig.isTv
     val nestedScrollConnection = remember(
         isNavBarPinned,
         isLandscapeNavigation,
+        usePurePortraitBottomChrome,
         isLandscapeRailInteracting,
         bottomNavHeightPx,
         isSearchOverlayMounted,
@@ -712,7 +773,11 @@ fun KototoroApp(
                     return androidx.compose.ui.geometry.Offset.Zero
                 }
                 val dy = available.y
-                if (!isNavBarPinned && dy != 0f) {
+                if (usePurePortraitBottomChrome) {
+                    // Pure portrait morphs the bottom dock in place (iOS 26 minimized tab bar)
+                    // instead of translating it off-screen.
+                    bottomNavOffsetState.floatValue = 0f
+                } else if (!isNavBarPinned && dy != 0f) {
                     bottomNavOffsetState.floatValue = if (isLandscapeNavigation) {
                         0f
                     } else {
@@ -730,6 +795,7 @@ fun KototoroApp(
     val navBarRevealConnection = remember(
         isNavBarPinned,
         isLandscapeNavigation,
+        usePurePortraitBottomChrome,
         isLandscapeRailInteracting,
         bottomNavHeightPx,
         isSearchOverlayMounted,
@@ -737,7 +803,13 @@ fun KototoroApp(
     ) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                if (!isNavBarPinned && !isLandscapeNavigation && !isSearchOverlayMounted && !isLandscapeRailInteracting) {
+                if (
+                    !usePurePortraitBottomChrome &&
+                    !isNavBarPinned &&
+                    !isLandscapeNavigation &&
+                    !isSearchOverlayMounted &&
+                    !isLandscapeRailInteracting
+                ) {
                     bottomNavOffsetState.floatValue = revealNavBarOffset(bottomNavOffsetState.floatValue, available.y, bottomNavHeightPx.toFloat())
                 }
                 return androidx.compose.ui.geometry.Offset.Zero
@@ -1087,13 +1159,20 @@ fun KototoroApp(
     // all, and consumers read this State lazily (deferred layout / effects) instead of at the root.
     val effectiveBottomNavOffsetState = remember(
         bottomNavOffsetState,
+        usePurePortraitBottomChrome,
         currentDestinationRoute,
         currentTopBarOwnerKey,
         chromeTopBarOwnerKey,
         glassOriginChromeActive,
     ) {
         derivedStateOf {
-            if (isChromeOffsetFromCurrentDestination() || useOriginOffset()) bottomNavOffsetState.floatValue else 0f
+            if (usePurePortraitBottomChrome) {
+                0f
+            } else if (isChromeOffsetFromCurrentDestination() || useOriginOffset()) {
+                bottomNavOffsetState.floatValue
+            } else {
+                0f
+            }
         }
     }
     val scrollAlpha by remember(chromeScrollState, effectiveTopBarOffsetState) {
@@ -1127,8 +1206,6 @@ fun KototoroApp(
     )
     val chromeAlpha = if (suppressSpaceContentMotion || glassOriginChromeActive) effectiveChromeAlphaTarget else animatedChromeAlpha
     val isHomeRoute = chromeTopLevelKey == HomeNavKey
-    val supportsDisplayModeMenu = chromeTopLevelKey.supportsDisplayModeMenu()
-    val supportsGridSizeSlider = chromeTopLevelKey.supportsGridSizeSlider()
     val isFavoritesRoute = chromeTopLevelKey == FavoritesNavKey
     val fallbackFavoritesSortOrders = if (isFavoritesRoute) ListSortOrder.FAVORITES.sortedByOrdinal() else emptyList()
     val sortOrders = layeredTopBarOverrideState?.sortOrders?.takeIf { it.isNotEmpty() } ?: fallbackFavoritesSortOrders
@@ -1238,10 +1315,37 @@ fun KototoroApp(
     )
 
     KototoroTheme(cornerRadius = cornerRadius) {
+        val uiPolicy = LocalUiEditionPolicy.current
+        val isPureCoverAdaptiveTintEnabled by appSettings.observeAsState(
+            AppSettings.KEY_PURE_COVER_ADAPTIVE_TINT,
+        ) { isPureCoverAdaptiveTintEnabled }
+        var browseHeroCoverColor by remember(navigationSpaceId) {
+            mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
+        }
+        val onBrowseHeroCoverColorChanged = remember(navigationSpaceId) {
+            { color: androidx.compose.ui.graphics.Color? ->
+                if (browseHeroCoverColor != color) {
+                    browseHeroCoverColor = color
+                }
+            }
+        }
+        val isPureBrowseHeroThemeActive = shouldApplyPureBrowseHeroTheme(
+            isPureEdition = uiPolicy.isPureEdition,
+            isCoverAdaptiveTintEnabled = isPureCoverAdaptiveTintEnabled,
+            isExploreRoute = currentTopLevelKey == ExploreNavKey,
+            hasCoverColor = browseHeroCoverColor != null,
+        )
+        PureBrowseAdaptiveChromeTheme(
+            enabled = uiPolicy.isPureEdition,
+            active = isPureBrowseHeroThemeActive,
+            coverColor = browseHeroCoverColor,
+            onHeroCoverColorChanged = onBrowseHeroCoverColorChanged,
+        ) {
+        val pureToasterState = rememberToasterState()
         val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
         val isReducedMotion = reducedMotion
         val isLandscapeOrientation = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val useIosFloatingContinueBar = shouldUseIosFloatingContinueBar(
+        val useIosFloatingContinueBar = !uiPolicy.useSplitButtonContinueBar && shouldUseIosFloatingContinueBar(
             isIosStyle = isIosStyle,
             isNavFloating = isFloating,
             isLayeredSurface = isLayeredSurface,
@@ -1251,6 +1355,16 @@ fun KototoroApp(
             hasResumeContent = effectiveResumeContent != null,
             isLandscapeOrientation = isLandscapeOrientation,
         )
+        val usePureBottomChromeCollapse = uiPolicy.useFourTabWithDetachedSearch &&
+            !isLandscapeNavigation &&
+            !presentationConfig.isTv
+        val usePureSplitContinueBar = uiPolicy.useSplitButtonContinueBar &&
+            !isLandscapeNavigation &&
+            !presentationConfig.isTv &&
+            effectiveResumeEnabled &&
+            effectiveResumeContent != null &&
+            currentTopLevelKey != SettingsNavKey
+        val useScrollCollapsingContinueBar = useIosFloatingContinueBar || usePureBottomChromeCollapse
         val expandedContinueBarHeightDp = resolveExpandedContinueBarHeightDp(
             titleLineHeightDp = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() },
             subtitleLineHeightDp = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() },
@@ -1258,6 +1372,10 @@ fun KototoroApp(
         val expandedContinueBarHeightPx = with(density) { expandedContinueBarHeightDp.toPx() }
         val expandedContinueBarGapPx = with(density) { FloatingContinueBarMetrics.BarNavGap.toPx() }
         val continueBarCollapseController = rememberContinueBarCollapseController(
+            reducedMotion = isReducedMotion,
+            key = navigationSpaceId,
+        )
+        val pureBottomChromeCollapseController = rememberPureBottomChromeCollapseController(
             reducedMotion = isReducedMotion,
             key = navigationSpaceId,
         )
@@ -1282,31 +1400,43 @@ fun KototoroApp(
                 immediate = suppressSpaceContentMotion,
                 confirmAtTop = confirmAtTop,
             )
+            pureBottomChromeCollapseController.expand(immediate = suppressSpaceContentMotion)
         }
-        LaunchedEffect(scrollToTopEvents, continueBarCollapseController) {
+        LaunchedEffect(scrollToTopEvents, continueBarCollapseController, pureBottomChromeCollapseController) {
             scrollToTopEvents.collect {
                 continueBarCollapseController.animateToExpanded(confirmAtTop = true)
+                pureBottomChromeCollapseController.expand()
             }
         }
-        LaunchedEffect(isSearchOverlayMounted, continueBarCollapseController) {
-            if (isSearchOverlayMounted) {
+        LaunchedEffect(
+            isSearchOverlayMounted,
+            selectionMotion.active,
+            continueBarCollapseController,
+            pureBottomChromeCollapseController,
+        ) {
+            if (isSearchOverlayMounted || selectionMotion.active) {
                 continueBarCollapseController.snapToExpanded(confirmAtTop = false)
+                pureBottomChromeCollapseController.expand()
             }
         }
-        LaunchedEffect(useIosFloatingContinueBar, continueBarCollapseController) {
-            if (!useIosFloatingContinueBar) {
+        LaunchedEffect(useScrollCollapsingContinueBar, continueBarCollapseController, pureBottomChromeCollapseController) {
+            if (!useScrollCollapsingContinueBar) {
                 continueBarCollapseController.snapToExpanded(confirmAtTop = true)
             }
+            pureBottomChromeCollapseController.expand(immediate = true)
         }
         val continueBarNestedScrollConnection = remember(
             useIosFloatingContinueBar,
+            usePureBottomChromeCollapse,
             shouldShowChrome,
             isNavBarPinned,
             isSearchOverlayMounted,
             isLandscapeRailInteracting,
             continueBarCollapseController,
+            pureBottomChromeCollapseController,
             topAppBarState,
             bottomNavOffsetState,
+            mainNavState.selectedTopLevel,
         ) {
             var lastObservedTopBarOffset = topAppBarState.heightOffset
             object : NestedScrollConnection {
@@ -1315,16 +1445,25 @@ fun KototoroApp(
                     val topBarDeltaY = currentTopBarOffset - lastObservedTopBarOffset
                     lastObservedTopBarOffset = currentTopBarOffset
                     if (
-                        useIosFloatingContinueBar &&
-                        shouldShowChrome &&
-                        !isSearchOverlayMounted &&
-                        !isLandscapeRailInteracting &&
-                        topBarDeltaY != 0f
+                        !shouldShowChrome ||
+                        isSearchOverlayMounted ||
+                        isLandscapeRailInteracting ||
+                        topBarDeltaY == 0f
                     ) {
+                        return Offset.Zero
+                    }
+                    if (useIosFloatingContinueBar) {
                         val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
                         if (topBarDeltaY < 0f || !bottomNavHidden) {
                             continueBarCollapseController.onScrollDelta(topBarDeltaY)
                         }
+                    }
+                    // For Pure, `scrollContentWhileRevealingTopBar` leaves upward scroll intact
+                    // for the list (`onPostScroll`), while downward scroll consumed by the top bar
+                    // is removed from the list — so capture downward top-bar deltas here at the
+                    // chrome level (even when no resume item exists).
+                    if (usePureBottomChromeCollapse && topBarDeltaY < 0f) {
+                        pureBottomChromeCollapseController.onScrollDelta(topBarDeltaY)
                     }
                     return Offset.Zero
                 }
@@ -1335,38 +1474,56 @@ fun KototoroApp(
                     source: NestedScrollSource,
                 ): Offset {
                     if (
-                        !useIosFloatingContinueBar ||
                         !shouldShowChrome ||
                         isSearchOverlayMounted ||
                         isLandscapeRailInteracting
                     ) {
                         return Offset.Zero
                     }
-                    val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
                     val dy = consumed.y
-                    if (dy != 0f) {
-                        if (dy < 0f || !bottomNavHidden) {
-                            continueBarCollapseController.onScrollDelta(dy)
+                    if (useIosFloatingContinueBar) {
+                        val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
+                        if (dy != 0f) {
+                            if (dy < 0f || !bottomNavHidden) {
+                                continueBarCollapseController.onScrollDelta(dy)
+                            }
+                        } else if (
+                            source == NestedScrollSource.UserInput &&
+                            available.y > 0f &&
+                            !bottomNavHidden
+                        ) {
+                            // Pulling deliberately past the top of the list re-expands a collapsed bar.
+                            continueBarCollapseController.onTopOverscroll(available.y)
                         }
-                    } else if (
-                        source == NestedScrollSource.UserInput &&
-                        available.y > 0f &&
-                        !bottomNavHidden
-                    ) {
-                        // Pulling deliberately past the top of the list re-expands a collapsed bar.
-                        continueBarCollapseController.onTopOverscroll(available.y)
+                    }
+                    if (usePureBottomChromeCollapse) {
+                        val reachedTop = available.y > 0f
+                        if (dy != 0f || reachedTop) {
+                            pureBottomChromeCollapseController.onScrollDelta(
+                                deltaY = dy,
+                                reachedTop = reachedTop,
+                            )
+                        }
                     }
                     return Offset.Zero
                 }
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                     if (
-                        useIosFloatingContinueBar &&
                         shouldShowChrome &&
                         !isSearchOverlayMounted &&
                         !isLandscapeRailInteracting
                     ) {
-                        continueBarCollapseController.onScrollEnded(consumed.y + available.y)
+                        val totalVelocityY = consumed.y + available.y
+                        if (useIosFloatingContinueBar) {
+                            continueBarCollapseController.onScrollEnded(totalVelocityY)
+                        }
+                        if (usePureBottomChromeCollapse) {
+                            pureBottomChromeCollapseController.onScrollFling(
+                                velocityY = totalVelocityY,
+                                reachedTop = available.y > 0f,
+                            )
+                        }
                     }
                     return Velocity.Zero
                 }
@@ -1378,22 +1535,38 @@ fun KototoroApp(
         val reserveListInsets = shouldReserveChromeInsets || glassDetailsActive
         // A short list may reach its end before the scroll threshold can collapse the bar.
         // Reserve its expanded footprint for the whole morph; only hiding the nav releases it.
-        val accessoryInsetPx = if (useIosFloatingContinueBar && reserveListInsets) {
-            resolveContinueBarOverlayClearancePx(
+        val accessoryInsetPx = when {
+            useIosFloatingContinueBar && reserveListInsets -> resolveContinueBarOverlayClearancePx(
                 collapseProgress = 0f,
                 expandedBarHeightPx = expandedContinueBarHeightPx,
                 barNavGapPx = expandedContinueBarGapPx,
                 bottomNavOffsetPx = (bottomNavHeightPx - visibleBottomNavInsetPx).toFloat(),
                 bottomNavHeightPx = bottomNavHeightPx.toFloat(),
             ).roundToInt()
+            usePureSplitContinueBar && reserveListInsets -> with(density) { 80.dp.roundToPx() }
+            else -> 0
+        }
+        val pureBottomChromeExtraInsetPx = if (uiPolicy.useFourTabWithDetachedSearch && !isLandscapeNavigation && reserveListInsets) {
+            with(density) { (24.dp).roundToPx() } + navigationBarHeightPx
         } else {
             0
         }
-        val contentPadding = remember(reserveListInsets, listTopInsetPx, listBottomInsetPx, accessoryInsetPx, density) {
+        val contentPadding = remember(
+            reserveListInsets,
+            listTopInsetPx,
+            listBottomInsetPx,
+            accessoryInsetPx,
+            pureBottomChromeExtraInsetPx,
+            density,
+        ) {
             with(density) {
                 androidx.compose.foundation.layout.PaddingValues(
                     top = if (reserveListInsets) listTopInsetPx.toDp() else 0.dp,
-                    bottom = if (reserveListInsets) (listBottomInsetPx + accessoryInsetPx).toDp() else 0.dp,
+                    bottom = if (reserveListInsets) {
+                        (listBottomInsetPx + accessoryInsetPx + pureBottomChromeExtraInsetPx).toDp()
+                    } else {
+                        0.dp
+                    },
                 )
             }
         }
@@ -1439,6 +1612,7 @@ fun KototoroApp(
             SelectionRail(isTabletNavBarOnLeft, visibleStartInsetDp.takeIf { it >= 60.dp } ?: 76.dp).fittingWindow()
         } else null
         CompositionLocalProvider(
+            LocalPureToaster provides if (uiPolicy.isPureEdition) pureToasterState else null,
             LocalSelectionRail provides selectionRail,
             LocalSelectionOverlay provides remember { SelectionOverlayState() },
             LocalSelectionFeedback provides selectionFeedback,
@@ -1600,8 +1774,19 @@ fun KototoroApp(
                                             )
                                         }
                                     },
-                                height = topEdgeHeight,
-                                color = if (surfaceStyle == SurfaceStyle.BACKDROP) {
+                                height = if (uiPolicy.isPureEdition) {
+                                    topEdgeHeight + ImmersiveEdgeFeatherExtension
+                                } else {
+                                    topEdgeHeight
+                                },
+                                color = if (uiPolicy.isPureEdition) {
+                                    // Pure: zero-blur transparent top bar with a smooth GPU-cheap
+                                    // vertical surface gradient that intensifies gently as cards
+                                    // scroll underneath.
+                                    immersiveBaseColor.copy(
+                                        alpha = resolvePureTopImmersiveScrimAlpha(chromeScrollOverlap),
+                                    )
+                                } else if (surfaceStyle == SurfaceStyle.BACKDROP) {
                                     // iOS: backdrop strength ramps 0.65 → 1.0 and the scrim lifts
                                     // 0.02 → 0.08 as overlap grows under the floating chrome.
                                     val overlap = chromeScrollOverlap
@@ -1673,6 +1858,25 @@ fun KototoroApp(
                         } else {
                             query
                         }
+                        val hidePureTopBarActions = shouldHidePureTopBarActions(
+                            key = chromeTopLevelKey,
+                            isPureEdition = uiPolicy.isPureEdition,
+                        )
+                        val displayOptionsCapabilities = resolveTopBarDisplayOptionsCapabilities(
+                            key = chromeTopLevelKey,
+                            isPureEdition = uiPolicy.isPureEdition,
+                        )
+                        val visibleSourceTagEntries = if (uiPolicy.isPureEdition) {
+                            sourceTagEntries.filter { it in SourceTag.pureQuickFilterEntries }
+                        } else {
+                            sourceTagEntries
+                        }
+                        val visibleEnabledSourceTags = if (uiPolicy.isPureEdition) {
+                            enabledSourceTags.filterTo(linkedSetOf()) { it in SourceTag.pureQuickFilterEntries }
+                        } else {
+                            enabledSourceTags
+                        }
+                        val leadingPickerState = layeredTopBarOverrideState?.leadingPickerState
                         MainTopChrome(
                         effectiveTopBarOverrideState = effectiveTopBarOverrideState,
                         selectionMotion = selectionMotion,
@@ -1725,7 +1929,7 @@ fun KototoroApp(
                         } else {
                             null
                         },
-                        hideSearchTrigger = isSearchOverlayMounted,
+                        hideSearchTrigger = isSearchOverlayMounted || uiPolicy.useFourTabWithDetachedSearch,
                         onSearchAnchorBoundsChanged = { bounds ->
                             if (!isSearchOverlayMounted) {
                                 chromeState.setSearchAnchorBoundsInRoot(bounds)
@@ -1742,12 +1946,16 @@ fun KototoroApp(
                         onAppUpdateClick = onAppUpdateClick,
                         isIncognitoModeEnabled = isIncognitoModeEnabled,
                         onIncognitoToggle = onIncognitoToggle,
-                        isLanguagePresetFilterVisible = effectiveLanguagePresetFilterVisible,
+                        isLanguagePresetFilterVisible = !hidePureTopBarActions && effectiveLanguagePresetFilterVisible,
                         languagePresetEntries = languagePresetEntries,
                         activeLanguagePresetId = activeSourcePresetId,
                         onLanguagePresetSelected = onLanguagePresetSelected,
                         onManageLanguagePresets = onManageLanguagePresets,
-                        reserveCompactTabsRail = isFavoritesRoute && favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL,
+                        reserveCompactTabsRail = shouldReserveFavoritesBottomTabsRail(
+                            isFavoritesRoute = isFavoritesRoute,
+                            useConnectedButtonGroups = uiPolicy.useConnectedButtonGroups,
+                            favoritesTabsPosition = favoritesTabsPosition,
+                        ),
                         topTabsOverrideState = topTabsOverrideState,
                         topSegmentedSwitcherState = topSegmentedSwitcherState,
                         topFilterRailOverrideState = topFilterRailOverrideState,
@@ -1755,16 +1963,16 @@ fun KototoroApp(
                         favoritesTabsPosition = favoritesTabsPosition,
                         selectedContentType = selectedContentType,
                         enabledContentTypes = enabledContentTypes,
-                        isContentTypeFilterVisible = effectiveContentTypeFilterVisible,
+                        isContentTypeFilterVisible = !hidePureTopBarActions && effectiveContentTypeFilterVisible,
                         onContentTypeSelected = onContentTypeSelected,
                         selectedSourceTags = selectedSourceTags,
-                        sourceTagEntries = sourceTagEntries,
-                        enabledSourceTags = enabledSourceTags,
-                        isSourceTagFilterVisible = effectiveSourceTagFilterVisible,
+                        sourceTagEntries = visibleSourceTagEntries,
+                        enabledSourceTags = visibleEnabledSourceTags,
+                        isSourceTagFilterVisible = !hidePureTopBarActions && effectiveSourceTagFilterVisible,
                         onSourceTagFilterClick = onSourceTagFilterClick,
                         onSourceTagSelected = onSourceTagSelected,
                         sourceTagCustomMenuContent = sourceTagCustomMenuContent,
-                        supportsDisplayModeMenu = supportsDisplayModeMenu,
+                        supportsDisplayModeMenu = displayOptionsCapabilities.supportsDisplayModeMenu,
                         currentListMode = when {
                             isHomeRoute -> appSettings.homeListMode
                             displaySection != null -> displayPrefs.sectionListModes.getValue(displaySection)
@@ -1777,31 +1985,32 @@ fun KototoroApp(
                                 appSettings.setListModeOf(displaySection, it)
                             }
                         },
-                        supportsGridSizeSlider = supportsGridSizeSlider,
+                        supportsGridSizeSlider = displayOptionsCapabilities.supportsGridSizeSlider,
                         gridSize = gridSize,
                         displaySection = displaySection,
                         onGridSizeChange = { appSettings.setGridSizeOf(displaySection, it) },
-                        isBrowseTrackingRecommendationsEnabled = if (showBrowseSourceSettingsEntry) {
+                        isBrowseTrackingRecommendationsEnabled = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             isBrowseTrackingRecommendationsEnabled
                         } else {
                             null
                         },
-                        onBrowseTrackingRecommendationsChange = if (showBrowseSourceSettingsEntry) {
+                        onBrowseTrackingRecommendationsChange = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             { appSettings.isBrowseTrackingRecommendationsEnabled = it }
                         } else {
                             null
                         },
-                        isBrowseMoreTrackingRecommendationsEnabled = if (showBrowseSourceSettingsEntry) {
+                        isBrowseMoreTrackingRecommendationsEnabled = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             isBrowseMoreTrackingRecommendationsEnabled
                         } else {
                             null
                         },
-                        onBrowseMoreTrackingRecommendationsChange = if (showBrowseSourceSettingsEntry) {
+                        onBrowseMoreTrackingRecommendationsChange = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             { appSettings.isBrowseMoreTrackingRecommendationsEnabled = it }
                         } else {
                             null
                         },
                         showSourceSettingsEntry = showBrowseSourceSettingsEntry,
+                        showMoreActions = !hidePureTopBarActions,
                         contextualMenuActions = contextualMenuActions,
                         sortOrders = sortOrders,
                         videoSortLabels = isFavoritesRoute && layeredTopBarOverrideState?.videoSortLabels == true,
@@ -1809,6 +2018,20 @@ fun KototoroApp(
                         onSortOrderSelected = onDisplaySortOrderSelected,
                         displayOptionsExtraContent = displayOptionsExtraContent,
                         supportsSourceHealthToggle = isFavoritesRoute,
+                        supportsExtraInfoToggle = displayOptionsCapabilities.supportsExtraInfoToggle,
+                        topBarLeadingContent = when {
+                            uiPolicy.isPureEdition && showBrowseSourceSettingsEntry -> {
+                                {
+                                    PureBrowseTopBarSiteSwitcher(appSettings = appSettings)
+                                }
+                            }
+                            uiPolicy.isPureEdition && isFavoritesRoute && leadingPickerState != null -> {
+                                {
+                                    PureFavoritesTopBarCategorySwitcher(state = leadingPickerState)
+                                }
+                            }
+                            else -> null
+                        },
                     )
                     MainBottomChrome(
                         selectionMotion = selectionMotion,
@@ -1923,7 +2146,77 @@ fun KototoroApp(
                         bottomNavHeightPx = bottomNavHeightPx,
                         expandedContinueBarHeightPx = expandedContinueBarHeightPx,
                         expandedContinueBarGapPx = expandedContinueBarGapPx,
+                        pureSearchClick = if (uiPolicy.useFourTabWithDetachedSearch) {
+                            {
+                                chromeState.setSearchOverlayInitialExtensionRequest(null)
+                                chromeState.setSearchOverlayInitialQuery(query)
+                                if (selectedLibrarySearchScope != null && activeLibraryQuery.isNotEmpty()) {
+                                    onQueryChanged(activeLibraryQuery)
+                                }
+                                chromeState.setSearchOverlayQueryCommitted(false)
+                                chromeState.setSearchOverlayMounted(true)
+                                chromeState.setSearchOverlayVisible(true)
+                            }
+                        } else {
+                            null
+                        },
+                        pureSearchAnchorBoundsChanged = if (uiPolicy.useFourTabWithDetachedSearch) {
+                            { bounds ->
+                                if (!isSearchOverlayMounted) {
+                                    chromeState.setSearchAnchorBoundsInRoot(bounds)
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        pureSplitContinueBar = if (usePureSplitContinueBar && effectiveResumeContent != null) {
+                            PureSplitContinueBarData(
+                                content = effectiveResumeContent,
+                                coverModel = effectiveResumeCoverModel,
+                                onContinueClick = { effectiveResumeClick() },
+                                onOpenDetailsClick = {
+                                    topLevelNavigator.openDetails(effectiveResumeContent, sharedElementKey = null)
+                                },
+                            )
+                        } else {
+                            null
+                        },
+                        pureBottomChromeCollapseProgress = if (usePureBottomChromeCollapse) {
+                            { pureBottomChromeCollapseController.progress }
+                        } else {
+                            null
+                        },
+                        pureBottomChromeMinimized = usePureBottomChromeCollapse &&
+                            pureBottomChromeCollapseController.isMinimized,
+                        onPureBottomChromeExpand = if (usePureBottomChromeCollapse) {
+                            { pureBottomChromeCollapseController.onTapCollapsedActiveTab() }
+                        } else {
+                            null
+                        },
+                        appSettings = appSettings,
                     )
+                    if (uiPolicy.isPureEdition) {
+                        val targetToasterClearance = with(density) {
+                            val navPx = if (isLandscapeNavigation) navigationBarHeightPx else (listBottomInsetPx + pureBottomChromeExtraInsetPx)
+                            val continuePx = if (usePureSplitContinueBar && !pureBottomChromeCollapseController.isMinimized) {
+                                accessoryInsetPx
+                            } else {
+                                0
+                            }
+                            (navPx + continuePx).toDp() + 12.dp
+                        }
+                        val toasterBottomClearance by animateDpAsState(
+                            targetValue = targetToasterClearance,
+                            label = "pure_toaster_clearance",
+                        )
+                        PureToasterHost(
+                            toasterState = pureToasterState,
+                            bottomClearance = toasterBottomClearance,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .zIndex(15f),
+                        )
+                    }
                     SelectionFeedbackHost(selectionFeedback, contentPadding, selectionMotion.toolbar != null)
                     }
                 }
@@ -1968,6 +2261,31 @@ fun KototoroApp(
                             },
                         )
                     }
+                    val latestShouldShowChrome by rememberUpdatedState(shouldShowChrome)
+                    val latestIsSearchOverlayMounted by rememberUpdatedState(isSearchOverlayMounted)
+                    val latestIsLandscapeRailInteracting by rememberUpdatedState(isLandscapeRailInteracting)
+                    val purePullToRefreshTopOverscrollObserver = remember(
+                        usePureBottomChromeCollapse,
+                        pureBottomChromeCollapseController,
+                    ) {
+                        if (usePureBottomChromeCollapse) {
+                            { overscrollY: Float ->
+                                if (
+                                    overscrollY > 0f &&
+                                    latestShouldShowChrome &&
+                                    !latestIsSearchOverlayMounted &&
+                                    !latestIsLandscapeRailInteracting
+                                ) {
+                                    pureBottomChromeCollapseController.onScrollDelta(
+                                        deltaY = 0f,
+                                        reachedTop = true,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    }
                     CompositionLocalProvider(
                         LocalGlassDetailsMotion provides glassMotion,
                         // `…InProgress` stays false on purpose: it gates the details-cover
@@ -1977,6 +2295,7 @@ fun KototoroApp(
                         LocalHeroTransitionInProgress provides false,
                         LocalHeroReturnTransitionInProgress provides false,
                         LocalHeroTransitionPhase provides heroTransitionPhase,
+                        LocalPullToRefreshTopOverscrollObserver provides purePullToRefreshTopOverscrollObserver,
                         LocalSharedTransitionScope provides if (effectiveSharedElementTransitionsEnabled) {
                             this@SharedTransitionLayout
                         } else {
@@ -2108,7 +2427,7 @@ fun KototoroApp(
                 val isSidekickOnRight = (isTabletVerticalBar && !isTabletNavBarOnLeft) ||
                     sidekickPosition == SpaceSwitcherPosition.TOP_RIGHT ||
                     sidekickPosition == SpaceSwitcherPosition.CENTER_RIGHT
-                if (LocalSelectionOverlay.current?.nestedSelections == 0) SpaceSidekick(
+                if (!uiPolicy.hideSpaces && LocalSelectionOverlay.current?.nestedSelections == 0) SpaceSidekick(
                     state = spaceUiState,
                     onAction = onSpaceAction,
                     resumeItems = spaceResumeUiState.items,
@@ -2133,6 +2452,11 @@ fun KototoroApp(
                             detailsBottomPanelExpansion <= 0.01f),
                     modifier = Modifier.matchParentSize(),
                 )
+                LaunchedEffect(isSearchOverlayVisible) {
+                    if (isSearchOverlayVisible && rootGlassMenuHost.request != null) {
+                        rootGlassMenuHost.request = null
+                    }
+                }
                 RootGlassMenuOverlay(
                     host = rootGlassMenuHost,
                     modifier = Modifier.matchParentSize(),
@@ -2321,6 +2645,7 @@ fun KototoroApp(
                 onOpenDetails = topLevelNavigator::openDetails,
             )
         }
+        }
     }
 
     LaunchedEffect(pendingSearchNavigation?.requestId) {
@@ -2331,7 +2656,11 @@ fun KototoroApp(
 
 
     var lastBackTime by remember { mutableLongStateOf(0L) }
-    val primaryNavItemId = mainNavItems.firstOrNull()?.id ?: org.skepsun.kototoro.R.id.nav_home
+    val primaryNavItemId = mainNavItems.firstOrNull()?.id ?: if (EditionProfile.isPure) {
+        org.skepsun.kototoro.R.id.nav_explore
+    } else {
+        org.skepsun.kototoro.R.id.nav_home
+    }
 
     BackHandler(
         enabled = !isSearchRoute && !isImmersiveRoute && !isSearchOverlayMounted && !spaceUiState.switcherVisible,

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Single-page 14-item Pure Settings -->
+    <string name="pure_settings_group_sources">Sources &amp; extensions</string>
+    <string name="pure_settings_extensions_title">Extensions &amp; repositories</string>
+    <string name="pure_settings_extensions_summary">JAR / Mihon manga sources</string>
+    <string name="pure_settings_show_nsfw_title">Show adult manga (18+)</string>
+    <string name="pure_settings_show_nsfw_summary">Include 18+ sources and titles in catalog and search</string>
+
+    <string name="pure_settings_group_appearance">Appearance &amp; language</string>
+    <string name="pure_settings_theme_mode_title">Appearance mode</string>
+    <string name="pure_settings_theme_system">System</string>
+    <string name="pure_settings_theme_light">Light</string>
+    <string name="pure_settings_theme_dark">Dark</string>
+
+    <string name="pure_settings_color_palette_title">Color palette (Monet HCT)</string>
+    <string name="pure_palette_warm_terracotta">Warm Terracotta</string>
+    <string name="pure_palette_sunset_gold">Sunset Gold</string>
+    <string name="pure_palette_totoro_sage">Totoro Sage</string>
+    <string name="pure_palette_cobalt_blue">Cobalt Blue</string>
+    <string name="pure_palette_plum_berry">Plum Berry</string>
+    <string name="pure_palette_wallpaper_dynamic">Wallpaper Dynamic</string>
+
+    <string name="pure_settings_amoled_title">AMOLED pure black</string>
+    <string name="pure_settings_amoled_summary">True #000000 canvas in dark mode</string>
+    <string name="pure_settings_cover_tint_title">Cover-adaptive tinting</string>
+    <string name="pure_settings_cover_tint_summary">Tint headers and resume bar from manga cover color</string>
+
+    <string name="pure_settings_group_reading_downloads">Reading &amp; downloads</string>
+    <string name="pure_settings_reading_direction_title">Default page direction</string>
+    <string name="pure_settings_reading_direction_summary">Webtoon auto-detection is always on</string>
+    <string name="pure_settings_direction_rtl">Left turn (R→L)</string>
+    <string name="pure_settings_direction_ltr">Right turn (L→R)</string>
+    <string name="pure_settings_double_page_title">Landscape &amp; foldable double-page</string>
+    <string name="pure_settings_double_page_summary">Show two pages side by side on landscape or unfolded screens</string>
+
+    <string name="pure_settings_background_updates_title">Background chapter checks</string>
+    <string name="pure_settings_background_updates_summary">Periodically check library manga for new chapters</string>
+
+    <string name="pure_settings_wifi_only_download_title">Wi-Fi only downloads</string>
+    <string name="pure_settings_wifi_only_download_summary">Pause chapter downloads on metered mobile networks</string>
+    <string name="pure_settings_download_location_title">Download directory &amp; options</string>
+    <string name="pure_settings_download_location_summary">Storage folder, format, and local manga paths</string>
+
+    <string name="pure_settings_group_data_tracking">Data &amp; tracking</string>
+    <string name="pure_settings_local_backup_title">Local backup &amp; restore</string>
+    <string name="pure_settings_local_backup_summary">Export, restore, or import Mihon backups</string>
+    <string name="pure_settings_cloud_sync_title">Cloud sync</string>
+    <string name="pure_settings_cloud_sync_summary">Sync library and reading history across devices</string>
+    <string name="pure_settings_tracking_accounts_title">Tracking accounts</string>
+    <string name="pure_settings_tracking_accounts_summary">Manga progress trackers (AniList, MAL, Bangumi, etc.)</string>
+    <string name="pure_settings_clear_cache_title">Clear cache</string>
+    <string name="pure_settings_clear_cache_summary">Free page cache, thumbnails, and read chapters</string>
+
+    <string name="pure_settings_group_privacy_about">Privacy &amp; about</string>
+    <string name="pure_settings_app_lock_summary">Require passcode when opening the app</string>
+    <string name="pure_settings_about_title">About &amp; updates</string>
+    <string name="pure_settings_about_summary">Kototoro Pure · v%s</string>
+
+    <!-- 4-Control Dark Manga Reader -->
+    <string name="pure_reader_control_mode">Mode</string>
+    <string name="pure_reader_control_brightness">Brightness</string>
+    <string name="pure_reader_control_chapters">Chapters</string>
+    <string name="pure_reader_control_bookmark">Bookmark</string>
+
+    <string name="pure_reader_mode_sheet_title">Reading mode</string>
+    <string name="pure_reader_mode_auto">Auto</string>
+    <string name="pure_reader_mode_auto_subtitle">Automatically detects webtoon or uses default direction</string>
+    <string name="pure_reader_mode_webtoon">Webtoon</string>
+    <string name="pure_reader_mode_webtoon_subtitle">Continuous vertical scrolling strip</string>
+    <string name="pure_reader_mode_rtl">Left turn (R→L)</string>
+    <string name="pure_reader_mode_rtl_subtitle">Paged manga reading from right to left</string>
+    <string name="pure_reader_mode_ltr">Right turn (L→R)</string>
+    <string name="pure_reader_mode_ltr_subtitle">Paged reading from left to right</string>
+
+    <string name="pure_reader_brightness_title">Brightness</string>
+    <string name="pure_reader_brightness_system">System</string>
+    <string name="pure_reader_double_page_title">Landscape &amp; foldable double-page</string>
+    <string name="pure_reader_double_page_summary">Automatically show two pages on landscape or unfolded screens</string>
+    <string name="pure_reader_double_page_paged_only">Available in paged reading modes only</string>
+
+    <!-- Pure Details compact rating/comments & unbound tracking source auto-match -->
+    <string name="pure_details_rating_comments_pill">%1$s · Reviews</string>
+    <string name="pure_details_comments_pill_count">Reviews · %1$d</string>
+    <string name="pure_details_comments_pill">Reviews</string>
+    <string name="pure_details_rating_sheet_title">Ratings &amp; reviews</string>
+    <string name="pure_details_available_sources_title">Available manga sources</string>
+    <string name="pure_details_matching_sources_progress">Searching enabled sources (%1$d/%2$d)…</string>
+    <string name="pure_details_matching_sources_empty">No matching manga found across %1$d sources</string>
+    <string name="pure_details_matching_sources_found">Found %1$d matches across %2$d sources</string>
+    <string name="pure_details_matching_sources_none_enabled">No enabled manga sources. Install or enable sources in Settings → Extensions &amp; repositories.</string>
+    <string name="pure_details_match_exact_badge">Exact match</string>
+    <string name="pure_details_match_show_all">Show all %1$d matches</string>
+    <string name="pure_details_match_collapse">Show fewer</string>
+    <string name="pure_details_match_retry">Retry</string>
+    <string name="pure_details_match_manual_search">Manual search</string>
+    <string name="pure_details_match_bind_and_read">Bind &amp; read</string>
+</resources>

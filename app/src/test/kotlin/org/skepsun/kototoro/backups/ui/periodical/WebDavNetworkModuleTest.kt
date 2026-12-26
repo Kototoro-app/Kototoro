@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.backups.webdav.WebDavBackupClient
 import org.skepsun.kototoro.core.prefs.AppSettings
 import java.io.File
@@ -88,7 +89,12 @@ class WebDavNetworkModuleTest {
             val second = server.takeRequest(5, TimeUnit.SECONDS)!!
             assertEquals("PUT", first.method)
             assertEquals(first.path, second.path)
-            assertTrue(first.path!!.matches(Regex("/dav/backups/kototoro-v3-work-v8-[0-9]{8}-[0-9]{6}\\.zip")))
+            val name = if (EditionProfile.isPure) {
+                "kototoro-pure-work-v8-[0-9]{8}-[0-9]{6}\\.purebk"
+            } else {
+                "kototoro-v3-work-v8-[0-9]{8}-[0-9]{6}\\.zip"
+            }
+            assertTrue(first.path!!.matches(Regex("/dav/backups/$name")))
             assertEquals(Credentials.basic("fixture-ü", "fixture-password"), first.getHeader("Authorization"))
             assertEquals("application/zip", first.getHeader("Content-Type"))
             assertEquals(bytes.size.toString(), first.getHeader("Content-Length"))
@@ -118,7 +124,7 @@ class WebDavNetworkModuleTest {
     }
 
     @Test
-    fun `actual XML listing maps Date and latest prefers V3 with a single listing`() = runBlocking {
+    fun `actual XML listing maps Date and recognises the writer generation`() = runBlocking {
         MockWebServer().use { server ->
             server.start()
             val xml = """<D:multistatus xmlns:D="DAV:">
@@ -132,7 +138,7 @@ class WebDavNetworkModuleTest {
             </D:multistatus>"""
             server.enqueue(MockResponse().setResponseCode(207).setBody(xml))
             withUploader(server) { uploader ->
-                val selected = uploader.getLatestBackup()!!
+                val selected = uploader.listAllBackupFiles().first { it.name == "kototoro-v3-work-v8-old.zip" }
                 assertEquals(RemoteNamespace.V3, selected.namespace)
                 assertEquals(3, selected.writerGeneration)
                 assertEquals(8, selected.dataVersion)

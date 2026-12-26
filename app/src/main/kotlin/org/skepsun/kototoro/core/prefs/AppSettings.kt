@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.ui.theme.PureSeedPalette
 import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import org.skepsun.kototoro.reader.translate.data.OnnxModelSource
 import org.skepsun.kototoro.core.image.AvifAnimationDeviceProfile
@@ -301,11 +303,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean("has_seen_plugin_welcome", value) }
 
     var listMode: ListMode
-        get() = prefs.getEnumValue(KEY_LIST_MODE, ListMode.GRID)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE, ListMode.GRID)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE, value) }
 
     var browseListMode: ListMode
-        get() = prefs.getEnumValue(KEY_LIST_MODE_BROWSE, ListMode.GRID)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_BROWSE, ListMode.GRID)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_BROWSE, value) }
 
     var homeListMode: ListMode
@@ -397,8 +399,26 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_THEME_AMOLED, false)
         set(value) = prefs.edit { putBoolean(KEY_THEME_AMOLED, value) }
 
+    var pureSeedColorKey: String
+        get() = prefs.getString(KEY_PURE_SEED_COLOR, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: PureSeedPalette.Default.key
+        set(value) = prefs.edit { putString(KEY_PURE_SEED_COLOR, value) }
+
+    var isPureCoverAdaptiveTintEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PURE_COVER_ADAPTIVE_TINT, true)
+        set(value) = prefs.edit { putBoolean(KEY_PURE_COVER_ADAPTIVE_TINT, value) }
+
+    var pureBrowseHomeChoice: String
+        get() = prefs.getString(KEY_PURE_BROWSE_HOME_CHOICE, "").orEmpty()
+        set(value) = prefs.edit { putString(KEY_PURE_BROWSE_HOME_CHOICE, value) }
+
     var backgroundStyle: BackgroundStyle
-        get() = prefs.getEnumValue(KEY_BACKGROUND_STYLE, BackgroundStyle.DEFAULT)
+        get() = if (EditionProfile.isPure) {
+            BackgroundStyle.DEFAULT
+        } else {
+            prefs.getEnumValue(KEY_BACKGROUND_STYLE, BackgroundStyle.DEFAULT)
+        }
         set(value) = prefs.edit { putEnumValue(KEY_BACKGROUND_STYLE, value) }
 
     var backgroundArtworkOpacity: Int
@@ -444,6 +464,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     var mainNavItems: List<NavItem>
         get() {
+            if (EditionProfile.isPure) {
+                return pureMainNavItems
+            }
             val rawStr = prefs.getString(KEY_NAV_MAIN, null)
             val legacyThreeItemDefault = MainNavigationRules.format(migratedLegacyThreeNavItems) { it.name }
             val isLegacyThreeItemMigrationPending = !prefs.getBoolean(
@@ -459,10 +482,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
                 }
                 else -> MainNavigationRules.parse(
                     raw = rawStr,
-                    // 2.0.1 stored the local library tab as DOWNLOADS; DISCOVER left this list for good.
+                    // 2.0.1 stored the local library tab as DOWNLOADS; DISCOVER and Pure-only tabs stay out of Standard.
                     resolve = { key -> if (key == "DOWNLOADS") NavItem.LOCAL else NavItem.entries.find(key) },
                     fallback = defaultMainNavItems,
-                    excluded = listOf(NavItem.DISCOVER),
+                    excluded = listOf(NavItem.DISCOVER) + pureOnlyNavItems,
                 )
             }
             return MainNavigationRules.limit(items).also { limitedItems ->
@@ -522,7 +545,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_NAV_FLOATING, value) }
 
     var isNavLayeredSurface: Boolean
-        get() = prefs.getBoolean(KEY_NAV_LAYERED_SURFACE, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_NAV_LAYERED_SURFACE, false)
         set(value) = prefs.edit { putBoolean(KEY_NAV_LAYERED_SURFACE, value) }
 
     var isMainFabEnabled: Boolean
@@ -580,10 +603,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_NAV_ACCENT_SAMPLE_BLUE, value) }
 
     var interfaceStyle: InterfaceStyle
-        get() = prefs.getEnumValue(
-            KEY_INTERFACE_STYLE,
-            InterfaceStyle.IOS,
-        ).normalized()
+        get() = if (EditionProfile.isPure) {
+            InterfaceStyle.MATERIAL_3_EXPRESSIVE
+        } else {
+            prefs.getEnumValue(
+                KEY_INTERFACE_STYLE,
+                InterfaceStyle.IOS,
+            ).normalized()
+        }
         set(value) {
             val normalizedValue = value.normalized()
             prefs.edit {
@@ -603,11 +630,19 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
 
     var appFontPreset: AppFontPreset
-        get() = prefs.getEnumValue(KEY_APP_FONT_PRESET, AppFontPreset.INTER)
+        get() = if (EditionProfile.isPure) {
+            AppFontPreset.SYSTEM
+        } else {
+            prefs.getEnumValue(KEY_APP_FONT_PRESET, AppFontPreset.INTER)
+        }
         set(value) = prefs.edit { putEnumValue(KEY_APP_FONT_PRESET, value) }
 
     var expressiveAppFontPreset: AppFontPreset
-        get() = prefs.getEnumValue(KEY_EXPRESSIVE_APP_FONT_PRESET, AppFontPreset.INTER)
+        get() = if (EditionProfile.isPure) {
+            AppFontPreset.SYSTEM
+        } else {
+            prefs.getEnumValue(KEY_EXPRESSIVE_APP_FONT_PRESET, AppFontPreset.INTER)
+        }
         set(value) = prefs.edit { putEnumValue(KEY_EXPRESSIVE_APP_FONT_PRESET, value) }
 
     var navHeight: Int
@@ -716,11 +751,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_COLLAPSE_DESCRIPTION, !value) }
 
     var isDetailsSummaryCardsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DETAILS_SUMMARY_CARDS, false)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_DETAILS_SUMMARY_CARDS, false)
         set(value) = prefs.edit { putBoolean(KEY_DETAILS_SUMMARY_CARDS, value) }
 
     var isPanoramaCoverEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PANORAMA_ENABLED, true)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_PANORAMA_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_PANORAMA_ENABLED, value) }
 
     var panoramaCoverBlur: Int
@@ -736,11 +771,15 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putInt(KEY_PANORAMA_TOP_OPACITY, value.coerceIn(0, 100)) }
 
     var isPanoramaCoverAnimationEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PANORAMA_ANIMATION_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_PANORAMA_ANIMATION_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_PANORAMA_ANIMATION_ENABLED, value) }
 
     var isDetailsPanoramaLimitedToInfoCardMidpoint: Boolean
-        get() = prefs.getBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, false)
+        get() = if (EditionProfile.isPure) {
+            true
+        } else {
+            prefs.getBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, false)
+        }
         set(value) = prefs.edit { putBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, value) }
 
     var isDetailsPanoramaScrollLinkedEnabled: Boolean
@@ -750,31 +789,34 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
 
     var historyListMode: ListMode
-        get() = prefs.getEnumValue(KEY_LIST_MODE_HISTORY, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_HISTORY, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_HISTORY, value) }
 
     var suggestionsListMode: ListMode
-        get() = prefs.getEnumValue(KEY_LIST_MODE_SUGGESTIONS, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_SUGGESTIONS, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_SUGGESTIONS, value) }
 
     var favoritesListMode: ListMode
-        get() = prefs.getEnumValue(KEY_LIST_MODE_FAVORITES, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_FAVORITES, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_FAVORITES, value) }
 
     var updatedListMode: ListMode
-        get() = prefs.getEnumValue(KEY_LIST_MODE_UPDATED, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_UPDATED, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_UPDATED, value) }
 
     /** List layout of one page; [section] null is the general value. */
-    fun listModeOf(section: ListDisplaySection?): ListMode = when (section) {
-        ListDisplaySection.FAVORITES -> favoritesListMode
-        ListDisplaySection.HISTORY -> historyListMode
-        ListDisplaySection.SUGGESTIONS -> suggestionsListMode
-        ListDisplaySection.UPDATED -> updatedListMode
-        ListDisplaySection.BROWSE -> browseListMode
-        ListDisplaySection.SEARCH -> prefs.getEnumValue(KEY_LIST_MODE_SEARCH, listMode)
-        ListDisplaySection.LOCAL, ListDisplaySection.FEED -> prefs.getEnumValue(listModeKeyOf(section), listMode)
-        null -> listMode
+    fun listModeOf(section: ListDisplaySection?): ListMode {
+        if (EditionProfile.isPure) return ListMode.COMPACT_GRID
+        return when (section) {
+            ListDisplaySection.FAVORITES -> favoritesListMode
+            ListDisplaySection.HISTORY -> historyListMode
+            ListDisplaySection.SUGGESTIONS -> suggestionsListMode
+            ListDisplaySection.UPDATED -> updatedListMode
+            ListDisplaySection.BROWSE -> browseListMode
+            ListDisplaySection.SEARCH -> prefs.getEnumValue(KEY_LIST_MODE_SEARCH, listMode)
+            ListDisplaySection.LOCAL, ListDisplaySection.FEED -> prefs.getEnumValue(listModeKeyOf(section), listMode)
+            null -> listMode
+        }
     }
 
     fun setListModeOf(section: ListDisplaySection?, value: ListMode) {
@@ -1639,7 +1681,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_READER_MODE, ReaderMode.STANDARD)
 
     val isReaderModeDetectionEnabled: Boolean
-        get() = prefs.getBoolean(KEY_READER_MODE_DETECT, true)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_READER_MODE_DETECT, true)
 
     /**
      * Reading direction of the continuous-horizontal mode.
@@ -1740,24 +1782,28 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Whether the main shell draws its top immersive layer (tint and blur under the status bar and top bar). */
     var isGlassImmersiveTopEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GLASS_IMMERSIVE_TOP, true)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_GLASS_IMMERSIVE_TOP, true)
         set(value) = prefs.edit { putBoolean(KEY_GLASS_IMMERSIVE_TOP, value) }
 
     /** Whether the main shell draws its bottom immersive layer; the floating glass bottom bar does not need it. */
     var isGlassImmersiveBottomEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GLASS_IMMERSIVE_BOTTOM, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_GLASS_IMMERSIVE_BOTTOM, false)
         set(value) = prefs.edit { putBoolean(KEY_GLASS_IMMERSIVE_BOTTOM, value) }
 
     /** Blur radius (dp) of the main shell's top/bottom immersive edges; 0 keeps the plain tint gradient. */
     var glassEdgeBlurRadiusDp: Int
-        get() = prefs.getSafeInt(
-            KEY_GLASS_EDGE_BLUR,
-            GLASS_EDGE_BLUR_DEFAULT_DP,
-        ).coerceIn(0, GLASS_EDGE_BLUR_MAX_DP)
+        get() = if (EditionProfile.isPure) {
+            0
+        } else {
+            prefs.getSafeInt(
+                KEY_GLASS_EDGE_BLUR,
+                GLASS_EDGE_BLUR_DEFAULT_DP,
+            ).coerceIn(0, GLASS_EDGE_BLUR_MAX_DP)
+        }
         set(value) = prefs.edit { putInt(KEY_GLASS_EDGE_BLUR, value.coerceIn(0, GLASS_EDGE_BLUR_MAX_DP)) }
 
     var isGlassEffectEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GLASS_EFFECT_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_GLASS_EFFECT_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_GLASS_EFFECT_ENABLED, value) }
 
     // --- Glass Finish Tuner (ADR 0001) ---
@@ -2003,7 +2049,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putInt(KEY_DETAILS_TRANSITION_SPEED, value.coerceIn(DETAILS_TRANSITION_SPEED_RANGE)) }
 
     var isReducedVisualEffectsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_REDUCED_VISUAL_EFFECTS, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_REDUCED_VISUAL_EFFECTS, false)
         set(value) = prefs.edit { putBoolean(KEY_REDUCED_VISUAL_EFFECTS, value) }
 
     var sourcesVersion: Int
@@ -2045,7 +2091,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = org.skepsun.kototoro.search.domain.SearchScopePrefs(prefs)
 
     var isReaderTranslationEnabled: Boolean
-        get() = prefs.getBoolean(KEY_READER_TRANSLATION_ENABLED, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_READER_TRANSLATION_ENABLED, false)
         set(value) = prefs.edit { putBoolean(KEY_READER_TRANSLATION_ENABLED, value) }
 
     var isReaderTranslationShowTranslated: Boolean
@@ -2500,26 +2546,26 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putInt(KEY_DOWNLOADS_CHAPTER_DELAY, value.coerceIn(0, 10)) }
 
     var isSuggestionsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SUGGESTIONS, false)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_SUGGESTIONS, false)
         set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS, value) }
 
     var isBrowseTrackingRecommendationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BROWSE_TRACKING_RECOMMENDATIONS, true)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_BROWSE_TRACKING_RECOMMENDATIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_BROWSE_TRACKING_RECOMMENDATIONS, value) }
 
     var isBrowseMoreTrackingRecommendationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS, false)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS, false)
         set(value) = prefs.edit { putBoolean(KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS, value) }
 
     val isSuggestionsWiFiOnly: Boolean
         get() = prefs.getBoolean(KEY_SUGGESTIONS_WIFI_ONLY, false)
 
     var isSuggestionsExcludeNsfw: Boolean
-        get() = prefs.getBoolean(KEY_SUGGESTIONS_EXCLUDE_NSFW, false)
+        get() = if (EditionProfile.isPure) isNsfwContentDisabled else prefs.getBoolean(KEY_SUGGESTIONS_EXCLUDE_NSFW, false)
         set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS_EXCLUDE_NSFW, value) }
 
     val isSuggestionsIncludeDisabledSources: Boolean
-        get() = prefs.getBoolean(KEY_SUGGESTIONS_DISABLED_SOURCES, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_SUGGESTIONS_DISABLED_SOURCES, false)
 
     val isSuggestionsNotificationAvailable: Boolean
         get() = prefs.getBoolean(KEY_SUGGESTIONS_NOTIFICATIONS, false)
@@ -2655,7 +2701,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_READER_CHAPTER_TITLE_BOTTOM, value) }
 
     var isReaderMenuBlurHidden: Boolean
-        get() = prefs.getBoolean(KEY_READER_HIDE_MENU_BLUR, false)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_READER_HIDE_MENU_BLUR, false)
         set(value) = prefs.edit { putBoolean(KEY_READER_HIDE_MENU_BLUR, value) }
 
     /**
@@ -2671,7 +2717,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_READER_KEEP_BACK_IN_IMMERSIVE, value) }
 
     var isReaderSuperResolutionEnabled: Boolean
-        get() = prefs.getBoolean(KEY_READER_SUPER_RESOLUTION_ENABLED, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_READER_SUPER_RESOLUTION_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_READER_SUPER_RESOLUTION_ENABLED, value).apply()
 
     val readerSuperResolutionEngine: String
@@ -2842,6 +2888,20 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_FAVORITES_ORDER, ListSortOrder.NEWEST)
         set(value) = prefs.edit { putEnumValue(KEY_FAVORITES_ORDER, value) }
 
+    /** Follows favourite categories to their new numbers, once per [token]. */
+    internal fun remapFavouriteCategories(mapping: Map<Long, Long>, token: String) = prefs.remapOnce(token) {
+        mapping[defaultFavouriteCategoryId]?.let { putLong(KEY_DEFAULT_FAVOURITE_CATEGORY, it) }
+        val folders = favouritesFolderSortPrefs.remapCategories(mapping)
+        putString(
+            KEY_FAVOURITES_FOLDER_SORT_ORDERS,
+            org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeOrders(folders.orders),
+        )
+        putString(
+            KEY_FAVOURITES_FOLDER_MANUAL_ORDERS,
+            org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeManualOrders(folders.manualOrders),
+        )
+    }
+
     var favouritesFolderSortPrefs: org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs
         get() = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs(
             orders = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.decodeOrders(
@@ -2956,7 +3016,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_32BIT_COLOR, false)
 
     val isDiscordRpcEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DISCORD_RPC, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_DISCORD_RPC, false)
 
     val isDiscordRpcSkipNsfw: Boolean
         get() = prefs.getBoolean(KEY_DISCORD_RPC_SKIP_NSFW, false)
@@ -3122,7 +3182,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Community ratings and comments; off until the reader opts in, since everything they publish is public. */
     var isCommunityEnabled: Boolean
-        get() = prefs.getBoolean(KEY_COMMUNITY_ENABLED, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_COMMUNITY_ENABLED, false)
         set(value) = prefs.edit { putBoolean(KEY_COMMUNITY_ENABLED, value) }
 
     /** Whether ratings of adult works may be published; off by default (community plan §8). */
@@ -3207,7 +3267,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putEnumValue(KEY_CARD_PROGRESS_STYLE, value) }
 
     var topBarStyle: TopBarStyle
-        get() = prefs.getEnumValue(KEY_TOP_BAR_STYLE, TopBarStyle.EXPANDED_SEARCH)
+        get() = if (EditionProfile.isPure) {
+            TopBarStyle.COMPACT
+        } else {
+            prefs.getEnumValue(KEY_TOP_BAR_STYLE, TopBarStyle.EXPANDED_SEARCH)
+        }
         set(value) = prefs.edit { putEnumValue(KEY_TOP_BAR_STYLE, value) }
 
     var favoritesTabsPosition: FavoritesTabsPosition
@@ -3484,6 +3548,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_THEME = "theme"
         const val KEY_COLOR_THEME = "color_theme"
         const val KEY_THEME_AMOLED = "amoled_theme"
+        const val KEY_PURE_SEED_COLOR = "pure_seed_color"
+        const val KEY_PURE_COVER_ADAPTIVE_TINT = "pure_cover_adaptive_tint"
         const val KEY_BACKGROUND_STYLE = "background_style"
         const val KEY_BACKGROUND_ARTWORK_OPACITY = "background_artwork_opacity"
         const val KEY_BACKGROUND_ARTWORK_OVERLAY_STRENGTH = "background_artwork_overlay_strength"
@@ -3681,6 +3747,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SUGGESTIONS = "suggestions"
         const val KEY_BROWSE_TRACKING_RECOMMENDATIONS = "browse_tracking_recommendations"
         const val KEY_BROWSE_MORE_TRACKING_RECOMMENDATIONS = "browse_more_tracking_recommendations"
+        const val KEY_PURE_BROWSE_HOME_CHOICE = "pure_browse_home_choice"
         const val KEY_SUGGESTIONS_WIFI_ONLY = "suggestions_wifi"
         const val KEY_SUGGESTIONS_EXCLUDE_NSFW = "suggestions_exclude_nsfw"
         const val KEY_SUGGESTIONS_EXCLUDE_TAGS = "suggestions_exclude_tags"
@@ -4143,23 +4210,23 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putString(KEY_ACTIVE_SPACE, value) }
 
     var isEntitySpaceEnabled: Boolean
-        get() = prefs.getBoolean(KEY_ENTITY_SPACE_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_ENTITY_SPACE_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_ENTITY_SPACE_ENABLED, value) }
 
     var isSpaceSwitcherEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SPACE_SWITCHER_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_SPACE_SWITCHER_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_SPACE_SWITCHER_ENABLED, value) }
 
     var isSpacePersistentNavigationEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SPACE_PERSISTENT_NAVIGATION_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_SPACE_PERSISTENT_NAVIGATION_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_SPACE_PERSISTENT_NAVIGATION_ENABLED, value) }
 
     var isSpaceImmersiveSwitchEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SPACE_IMMERSIVE_SWITCH_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_SPACE_IMMERSIVE_SWITCH_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_SPACE_IMMERSIVE_SWITCH_ENABLED, value) }
 
     var isSpaceRoutePreferencesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SPACE_ROUTE_PREFERENCES_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_SPACE_ROUTE_PREFERENCES_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_SPACE_ROUTE_PREFERENCES_ENABLED, value) }
 
     var spaceSwitcherPosition: SpaceSwitcherPosition

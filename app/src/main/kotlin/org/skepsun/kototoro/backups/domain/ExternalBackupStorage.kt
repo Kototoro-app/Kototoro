@@ -27,7 +27,7 @@ class ExternalBackupStorage @Inject constructor(
             if (it.isFile && it.canRead()) {
                 BackupFile(
                     uri = it.uri,
-                    dateTime = it.name?.let { fileName ->
+                    dateTime = it.name?.takeIf { name -> BackupUtils.isWrittenBy(ownBackupEdition, name) }?.let { fileName ->
                         BackupUtils.parseBackupDateTime(fileName)
                     } ?: return@mapNotNull null,
                 )

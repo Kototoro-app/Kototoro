@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_unsupported_repository_deep_link">Kototoro Pure 仅支持 JAR 与 Mihon 漫画扩展仓库链接。</string>
+    <string name="pure_unsupported_repository_kind">Kototoro Pure 仅支持 JAR 与 Mihon 漫画仓库。</string>
+    <string name="pure_unified_sources_address_hint">JAR 或 Mihon 仓库索引地址——格式会从地址及其内容中读取。本地 JAR 插件请从扩展包页导入。</string>
+</resources>

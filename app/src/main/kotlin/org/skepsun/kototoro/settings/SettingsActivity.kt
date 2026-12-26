@@ -74,6 +74,7 @@ import org.skepsun.kototoro.backups.ui.periodical.PeriodicalBackupSettingsViewMo
 import org.skepsun.kototoro.backups.ui.restore.ExternalBackupImportService
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.model.getTitle
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.SystemInstallLauncherHost
 import org.skepsun.kototoro.core.nav.applyHorizontalRouteCloseTransition
@@ -118,6 +119,7 @@ import org.skepsun.kototoro.settings.about.changelog.ChangelogViewModel
 import org.skepsun.kototoro.settings.compose.SourcesSettingsPage
 import org.skepsun.kototoro.settings.compose.SettingsAdaptiveShell
 import org.skepsun.kototoro.settings.compose.AppearanceSettingsPage
+import org.skepsun.kototoro.settings.compose.PureSettingsTabContentInternal
 import org.skepsun.kototoro.settings.compose.SettingsAlertDialog
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
 import org.skepsun.kototoro.settings.compose.SettingsDialogActionButton
@@ -420,7 +422,7 @@ class SettingsActivity :
     private val aniyomiBackupExportCall = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
-        if (uri != null && !AniyomiBackupExportService.start(this, uri)) {
+        if (!EditionProfile.isPure && uri != null && !AniyomiBackupExportService.start(this, uri)) {
             Toast.makeText(this, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
         }
     }
@@ -493,7 +495,9 @@ class SettingsActivity :
         )
         onBackPressedDispatcher.addCallback(this, composeBackCallback)
         val restoredDestination = savedInstanceState?.toComposeDestination()
-        val initialComposeDestination = restoredDestination ?: resolveDefaultComposeDestination(intent)
+        val initialComposeDestination = (restoredDestination ?: resolveDefaultComposeDestination(intent))?.let {
+            PureSettingsPolicy.resolveDestination(it, EditionProfile.isPure)
+        }
         composeDestination = initialComposeDestination
         setComposeContent {
             val backgroundArtwork by backgroundArtworkRepository.observe()
@@ -764,15 +768,16 @@ class SettingsActivity :
     }
 
     fun openDestination(destination: SettingsDestination, args: Bundle?, isFromRoot: Boolean) {
+        val resolvedDestination = PureSettingsPolicy.resolveDestination(destination, EditionProfile.isPure)
         if (isFromRoot) {
             composeNavigationStack.clear()
-            if (destination != SettingsDestination.Root) {
+            if (resolvedDestination != SettingsDestination.Root) {
                 composeNavigationStack.addLast(SettingsDestination.Root)
             }
         }
-        when (destination) {
+        when (resolvedDestination) {
             SettingsDestination.Root -> openComposeDestination(
-                destination,
+                resolvedDestination,
                 shouldRestoreFragment = false,
                 pushCurrentToStack = false,
             )
@@ -818,7 +823,7 @@ class SettingsActivity :
             SettingsDestination.AboutSettings,
             is SettingsDestination.SourceSettings,
             is SettingsDestination.UnifiedSources -> openComposeDestination(
-                destination,
+                resolvedDestination,
                 shouldRestoreFragment = false,
                 pushCurrentToStack = !isFromRoot,
             )
@@ -834,7 +839,9 @@ class SettingsActivity :
     }
 
     private fun resolveDefaultComposeDestination(intent: Intent?): SettingsDestination? {
-        return resolveInitialUnifiedSourcesDestination(intent) ?: when (intent?.action) {
+        val explicitDestination = intent?.getStringExtra(EXTRA_SETTINGS_DESTINATION)
+            ?.let(::decodeSimpleComposeDestination)
+        val rawDestination = explicitDestination ?: resolveInitialUnifiedSourcesDestination(intent) ?: when (intent?.action) {
             AppRouter.ACTION_SUGGESTIONS -> SettingsDestination.SuggestionsSettings
             AppRouter.ACTION_SYNC_SETTINGS,
             AppRouter.ACTION_PERIODIC_BACKUP,
@@ -860,6 +867,7 @@ class SettingsActivity :
             }
             else -> SettingsDestination.Root
         }
+        return rawDestination?.let { PureSettingsPolicy.resolveDestination(it, EditionProfile.isPure) }
     }
 
     private fun navigateToPreference(item: SettingsItem) {
@@ -880,34 +888,35 @@ class SettingsActivity :
         shouldRestoreFragment: Boolean,
         pushCurrentToStack: Boolean = true,
     ) {
-        if (keepSearchForDestination == destination) {
+        val targetDestination = PureSettingsPolicy.resolveDestination(destination, EditionProfile.isPure)
+        if (keepSearchForDestination == targetDestination) {
             keepSearchForDestination = null
-        } else if (destination == SettingsDestination.Root && returnToSearchResults) {
+        } else if (targetDestination == SettingsDestination.Root && returnToSearchResults) {
             returnToSearchResults = false
         } else {
             returnToSearchResults = false
             viewModel.discardSearch()
         }
-        if (destination !is SettingsDestination.UnifiedSources) {
+        if (targetDestination !is SettingsDestination.UnifiedSources) {
             updateUnifiedSourcesSearchActive(false)
             unifiedSourcesActivePanel = null
         }
         val currentComposeDestination = composeDestination
-        if (destination == SettingsDestination.Root) {
+        if (targetDestination == SettingsDestination.Root) {
             composeNavigationStack.clear()
         } else if (
             pushCurrentToStack &&
             shouldKeepComposeHistory() &&
             currentComposeDestination != null &&
-            currentComposeDestination != destination
+            currentComposeDestination != targetDestination
         ) {
             composeNavigationStack.addLast(currentComposeDestination)
         } else if (!shouldKeepComposeHistory()) {
             composeNavigationStack.clear()
         }
-        composeDestination = destination
-        prepareComposeDestination(destination)
-        renderComposeContent(showLegacyTopBar = false, destination = destination)
+        composeDestination = targetDestination
+        prepareComposeDestination(targetDestination)
+        renderComposeContent(showLegacyTopBar = false, destination = targetDestination)
         composeBackCallback.isEnabled = true
     }
 
@@ -1238,7 +1247,9 @@ class SettingsActivity :
                         openDestination(SettingsDestination.ReplaceRulesSettings, null, false)
                     },
                     onDictionaryRulesClick = {
-                        startActivity(Intent(this, DictionaryRulesActivity::class.java))
+                        if (!EditionProfile.isPure) {
+                            startActivity(Intent(this, DictionaryRulesActivity::class.java))
+                        }
                     },
                 )
             }
@@ -1653,22 +1664,39 @@ class SettingsActivity :
                 )
             },
         ) { innerPadding ->
-            SettingsRootScreen(
-                sections = buildSettingsRootSections(
-                    context = this,
-                    onOpenDestination = { composeDestination ->
-                        openDestination(composeDestination, null, true)
+            if (EditionProfile.isPure && !isSearchActive) {
+                PureSettingsTabContentInternal(
+                    contentPadding = innerPadding,
+                    appRouter = router,
+                    settings = kototoroAppSettings,
+                    listState = listState,
+                    onOpenDestination = { destination ->
+                        openDestination(destination, null, true)
                     },
-                ),
-                searchQuery = searchQuery,
-                searchResults = searchResults,
-                onSearchResultClick = { item -> navigateToPreference(item) },
-                searchActive = isSearchActive,
-                listState = listState,
-                topInset = innerPadding.calculateTopPadding(),
-                applyHorizontalDisplayCutoutPadding = false,
-                modifier = Modifier.fillMaxSize(),
-            )
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                SettingsRootScreen(
+                    sections = if (EditionProfile.isPure) {
+                        emptyList()
+                    } else {
+                        buildSettingsRootSections(
+                            context = this,
+                            onOpenDestination = { composeDestination ->
+                                openDestination(composeDestination, null, true)
+                            },
+                        )
+                    },
+                    searchQuery = searchQuery,
+                    searchResults = searchResults,
+                    onSearchResultClick = { item -> navigateToPreference(item) },
+                    searchActive = isSearchActive,
+                    listState = listState,
+                    topInset = innerPadding.calculateTopPadding(),
+                    applyHorizontalDisplayCutoutPadding = false,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 
@@ -2223,6 +2251,7 @@ class SettingsActivity :
         private const val HOST_ADD_REPO = "add-repo"
         const val EXTRA_USE_HORIZONTAL_ROUTE_TRANSITION = "use_horizontal_route_transition"
         const val ARG_PREF_KEY = "pref_key"
+        private const val EXTRA_SETTINGS_DESTINATION = "extra_settings_destination"
         private const val EXTRA_UNIFIED_SOURCES_KIND = "extra_unified_sources_kind"
         private const val EXTRA_UNIFIED_SOURCES_URL = "extra_unified_sources_url"
         private const val STATE_COMPOSE_DESTINATION = "compose_destination"
@@ -2274,6 +2303,49 @@ class SettingsActivity :
         private const val COMPOSE_DESTINATION_ABOUT_SETTINGS = "about_settings"
         private const val COMPOSE_DESTINATION_SOURCE_SETTINGS = "source_settings"
         private const val COMPOSE_DESTINATION_UNIFIED_SOURCES = "unified_sources"
+
+        fun newDestinationIntent(
+            context: Context,
+            destination: SettingsDestination,
+        ): Intent {
+            return when (destination) {
+                is SettingsDestination.UnifiedSources -> newUnifiedSourcesIntent(
+                    context = context,
+                    initialRepositoryKind = destination.initialRepositoryKind,
+                    initialRepositoryUrl = destination.initialRepositoryUrl,
+                )
+                is SettingsDestination.SourceSettings -> Intent(context, SettingsActivity::class.java)
+                    .setAction(AppRouter.ACTION_SOURCE)
+                    .putExtra(AppRouter.KEY_SOURCE, destination.sourceName)
+                else -> Intent(context, SettingsActivity::class.java)
+                    .putExtra(EXTRA_SETTINGS_DESTINATION, encodeSimpleComposeDestination(destination))
+                    .putExtra(EXTRA_USE_HORIZONTAL_ROUTE_TRANSITION, true)
+            }
+        }
+
+        private fun encodeSimpleComposeDestination(destination: SettingsDestination): String = when (destination) {
+            SettingsDestination.Root -> COMPOSE_DESTINATION_ROOT
+            SettingsDestination.UsersSettings -> COMPOSE_DESTINATION_USERS_SETTINGS
+            SettingsDestination.SyncSettings -> COMPOSE_DESTINATION_SYNC_SETTINGS
+            SettingsDestination.BackupsSettings -> COMPOSE_DESTINATION_BACKUPS_SETTINGS
+            SettingsDestination.DataCleanupSettings -> COMPOSE_DESTINATION_DATA_CLEANUP_SETTINGS
+            SettingsDestination.DownloadsSettings -> COMPOSE_DESTINATION_DOWNLOADS_SETTINGS
+            SettingsDestination.ChangelogSettings -> COMPOSE_DESTINATION_CHANGELOG_SETTINGS
+            SettingsDestination.AboutSettings -> COMPOSE_DESTINATION_ABOUT_SETTINGS
+            else -> COMPOSE_DESTINATION_ROOT
+        }
+
+        private fun decodeSimpleComposeDestination(encoded: String): SettingsDestination? = when (encoded) {
+            COMPOSE_DESTINATION_ROOT -> SettingsDestination.Root
+            COMPOSE_DESTINATION_USERS_SETTINGS -> SettingsDestination.UsersSettings
+            COMPOSE_DESTINATION_SYNC_SETTINGS -> SettingsDestination.SyncSettings
+            COMPOSE_DESTINATION_BACKUPS_SETTINGS -> SettingsDestination.BackupsSettings
+            COMPOSE_DESTINATION_DATA_CLEANUP_SETTINGS -> SettingsDestination.DataCleanupSettings
+            COMPOSE_DESTINATION_DOWNLOADS_SETTINGS -> SettingsDestination.DownloadsSettings
+            COMPOSE_DESTINATION_CHANGELOG_SETTINGS -> SettingsDestination.ChangelogSettings
+            COMPOSE_DESTINATION_ABOUT_SETTINGS -> SettingsDestination.AboutSettings
+            else -> null
+        }
 
         fun newUnifiedSourcesIntent(
             context: Context,

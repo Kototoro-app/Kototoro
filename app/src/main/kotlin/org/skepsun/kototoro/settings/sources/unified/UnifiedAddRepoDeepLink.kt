@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.settings.sources.unified
 
 import android.net.Uri
+import org.skepsun.kototoro.core.edition.EditionProfile
 import java.util.Locale
 
 /**
@@ -21,10 +22,79 @@ data class UnifiedAddRepoDeepLink(
     }
 }
 
+sealed interface UnifiedAddRepoDeepLinkResolution {
+    data object None : UnifiedAddRepoDeepLinkResolution
+    data class Accepted(
+        val kind: UnifiedSourceKind?,
+        val url: String?,
+    ) : UnifiedAddRepoDeepLinkResolution
+    data class Rejected(
+        val scheme: String?,
+        val kind: UnifiedSourceKind?,
+    ) : UnifiedAddRepoDeepLinkResolution
+}
+
 object UnifiedAddRepoDeepLinkParser {
 
     const val PARAM_KIND = "kind"
     const val PARAM_URL = "url"
+
+    val PURE_ALLOWED_KINDS: Set<UnifiedSourceKind> = setOf(
+        UnifiedSourceKind.JAR,
+        UnifiedSourceKind.MIHON,
+    )
+
+    private val PURE_REJECTED_SCHEMES: Set<String> = setOf("aniyomi", "anikku")
+
+    fun isKindAllowed(
+        kind: UnifiedSourceKind,
+        isPure: Boolean = EditionProfile.isPure,
+    ): Boolean = !isPure || kind in PURE_ALLOWED_KINDS
+
+    fun isSchemeRejected(
+        scheme: String?,
+        isPure: Boolean = EditionProfile.isPure,
+    ): Boolean {
+        if (!isPure) return false
+        val normalized = scheme?.trim()?.lowercase(Locale.ROOT) ?: return false
+        return normalized in PURE_REJECTED_SCHEMES
+    }
+
+    /**
+     * Resolves an `add-repo` deep link (plus optional explicit extras) under edition rules.
+     * In Pure edition, `aniyomi://`/`anikku://` schemes and any repository kind other than
+     * [UnifiedSourceKind.JAR] or [UnifiedSourceKind.MIHON] are rejected.
+     */
+    fun resolve(
+        uri: Uri?,
+        extraKind: UnifiedSourceKind? = null,
+        extraUrl: String? = null,
+        isPure: Boolean = EditionProfile.isPure,
+    ): UnifiedAddRepoDeepLinkResolution {
+        val scheme = uri?.scheme?.trim()?.lowercase(Locale.ROOT)
+        val parsed = fromUri(uri)
+        val resolvedKind = extraKind ?: parsed.kind ?: kindFromScheme(scheme)
+        val resolvedUrl = extraUrl?.trim()?.takeIf { it.isNotEmpty() } ?: parsed.url
+        if (isSchemeRejected(scheme, isPure)) {
+            return UnifiedAddRepoDeepLinkResolution.Rejected(
+                scheme = scheme,
+                kind = resolvedKind,
+            )
+        }
+        if (resolvedKind != null && !isKindAllowed(resolvedKind, isPure)) {
+            return UnifiedAddRepoDeepLinkResolution.Rejected(
+                scheme = scheme,
+                kind = resolvedKind,
+            )
+        }
+        if (resolvedKind == null && resolvedUrl == null) {
+            return UnifiedAddRepoDeepLinkResolution.None
+        }
+        return UnifiedAddRepoDeepLinkResolution.Accepted(
+            kind = resolvedKind,
+            url = resolvedUrl,
+        )
+    }
 
     /**
      * Parses `kind` and `url` query parameters from an `add-repo` deep-link [Uri].

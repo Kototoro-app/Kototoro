@@ -11,11 +11,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
-import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
 import org.skepsun.kototoro.backups.domain.BackupUtils
 import org.skepsun.kototoro.backups.domain.ExternalBackupStorage
-import org.skepsun.kototoro.backups.data.model.BackupIndex
+import org.skepsun.kototoro.backups.data.model.BackupEdition
+import org.skepsun.kototoro.backups.domain.CrossEditionRestore
+import org.skepsun.kototoro.backups.domain.edition
+import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
+import org.skepsun.kototoro.backups.ui.webdav.WebDavManualRestore
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.ui.util.ReversibleAction
@@ -26,13 +29,18 @@ import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings
 import org.skepsun.kototoro.sync.google.work.GoogleDriveSyncWorker
 import java.util.Date
 import java.io.File
-import java.io.FileInputStream
 import javax.inject.Inject
 
 data class WebDavRemoteBackupState(
     val file: BackupFileInfo,
     val restoreStatus: WebDavRemoteBackupRestoreStatus = WebDavRemoteBackupRestoreStatus.UNKNOWN,
-)
+    /** As the file name says until the archive itself has been inspected. */
+    val edition: BackupEdition = file.namespace.edition,
+) {
+    /** Such a backup can only be merged, and without its settings. */
+    val isFromOtherEdition: Boolean
+        get() = CrossEditionRestore.isForeign(edition)
+}
 
 enum class WebDavRemoteBackupRestoreStatus {
     UNKNOWN,
@@ -51,7 +59,7 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     private val telegramUploader: TelegramBackupUploader,
     private val webDavUploader: WebDavBackupUploader,
     private val backupWebDavUploadCoordinator: BackupWebDavUploadCoordinator,
-    private val backupWebDavRestoreCoordinator: BackupWebDavRestoreCoordinator,
+    private val webDavManualRestore: WebDavManualRestore,
     private val backupStorage: ExternalBackupStorage,
     private val repository: org.skepsun.kototoro.backups.data.BackupRepository,
     private val googleDriveSyncSettings: GoogleDriveSyncSettings,
@@ -165,14 +173,13 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             try {
                 webDavRestoreBusyMessageRes.value = R.string.webdav_restore_in_progress
-                Log.d(TAG, "restoreWebDavNow: listing current work backups once...")
-                val latest = webDavUploader.getLatestBackup(RemoteNamespace.V3)
-                if (latest == null) {
-                    Log.w(TAG, "restoreWebDavNow: no current work backups found")
-                    throw IllegalStateException("No current WebDAV work backups found")
-                }
-                Log.d(TAG, "restoreWebDavNow: found ${latest.name} (ns=${latest.namespace}, ${latest.size}b)")
-                restoreWebDavBackup(latest, restoreMode)
+                val message = webDavManualRestore.restoreLatest(
+                    mode = restoreMode.toRepositoryRestoreMode(),
+                    includeOldGenerations = false,
+                    includeSources = true,
+                ) ?: throw IllegalStateException("No current WebDAV work backups found")
+                onActionDone.call(ReversibleAction(message, null))
+                updateWebDavLastAction()
             } catch (e: Exception) {
                 Log.e(TAG, "restoreWebDavNow: failed", e)
                 errorEvent.call(e)
@@ -210,7 +217,9 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             try {
                 webDavRestoreBusyMessageRes.value = R.string.webdav_restore_in_progress
-                restoreWebDavBackup(file, restoreMode)
+                val message = webDavManualRestore.restore(file, restoreMode.toRepositoryRestoreMode())
+                onActionDone.call(ReversibleAction(message, null))
+                updateWebDavLastAction()
             } catch (e: Exception) {
                 Log.e(TAG, "restoreWebDavRemoteBackup: failed name=${file.name}", e)
                 errorEvent.call(e)
@@ -239,11 +248,10 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             try {
                 isWebDavRemoteBackupBusy.value = true
-                val files = webDavUploader.listAllBackupFiles()
-                files.forEach { file ->
+                webDavUploader.listAllBackupFiles().filter { it.isClearedByThisApp() }.forEach { file ->
                     webDavUploader.deleteRemote(file.name, file.namespace)
                 }
-                webDavRemoteBackups.value = emptyList()
+                webDavRemoteBackups.value = webDavRemoteBackups.value.filterNot { it.file.isClearedByThisApp() }
                 onActionDone.call(ReversibleAction(R.string.webdav_remote_backups_cleared, null))
             } catch (e: Exception) {
                 errorEvent.call(e)
@@ -252,6 +260,9 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
             }
         }
     }
+
+    /** The other edition's backups stay; one of them can still be deleted on its own from the list. */
+    private fun BackupFileInfo.isClearedByThisApp() = namespace.edition == ownRemoteNamespace.edition
 
     private suspend fun inspectWebDavRemoteBackups(files: List<BackupFileInfo>) {
         val inspected = files.map { file ->
@@ -263,8 +274,9 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
                         file = tempFile,
                         operation = "WebDAV backup inspection",
                     )
+                    BackupPayloadGuard.detectEdition(tempFile) ?: file.namespace.edition
                 }.fold(
-                    onSuccess = { WebDavRemoteBackupState(file, WebDavRemoteBackupRestoreStatus.RESTORABLE) },
+                    onSuccess = { WebDavRemoteBackupState(file, WebDavRemoteBackupRestoreStatus.RESTORABLE, it) },
                     onFailure = { WebDavRemoteBackupState(file, WebDavRemoteBackupRestoreStatus.UNRESTORABLE) },
                 )
             } finally {
@@ -274,86 +286,12 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         webDavRemoteBackups.value = inspected
     }
 
-    private suspend fun restoreWebDavBackup(
-        file: BackupFileInfo,
-        restoreMode: ManualWebDavRestoreMode,
-    ) {
-        val tempFile = File.createTempFile("webdav_backup_manual", ".bk.zip", appContext.cacheDir)
-        try {
-            Log.d(TAG, "restoreWebDavBackup: downloading ${file.name}...")
-            webDavUploader.downloadBackup(file.name, tempFile, file.namespace)
-            val inspection = BackupPayloadGuard.requireRestorableWorkSnapshot(
-                file = tempFile,
-                operation = "manual WebDAV restore",
-            )
-            Log.d(
-                TAG,
-                "restoreWebDavBackup: downloaded name=${file.name} size=${tempFile.length()}b " +
-                    "entries=${inspection.describe()}",
-            )
-            Log.d(TAG, "restoreWebDavBackup: starting restore from zip...")
-            val restoreResult = java.util.zip.ZipInputStream(FileInputStream(tempFile)).use { zis ->
-                repository.restoreBackup(
-                    input = zis,
-                    sections = buildManualRestoreSections(),
-                    progress = null,
-                    restoreMode = restoreMode.toRepositoryRestoreMode(),
-                )
-            }
-            Log.d(TAG, "restoreWebDavBackup: restore complete, committing...")
-            val restoreContext = repository.resolveRestoreSemanticContext(restoreResult.backupIndex)
-            backupWebDavRestoreCoordinator.commitManualRestore(
-                state = BackupWebDavRestoreCoordinator.RestoreSemanticState(
-                    semanticSchemaVersion = restoreContext.semanticSchemaVersion,
-                    transportGeneration = restoreContext.transportGeneration,
-                ),
-            )
-            Log.d(TAG, "restoreWebDavBackup: committed, done")
-            onActionDone.call(
-                ReversibleAction(
-                    if (restoreResult.legacyJarReposImported) {
-                        R.string.webdav_restore_success_legacy_jar_hint
-                    } else {
-                        R.string.webdav_restore_success
-                    },
-                    null,
-                ),
-            )
-            updateWebDavLastAction()
-        } finally {
-            if (tempFile.exists()) tempFile.delete()
-        }
-    }
-
     private fun ManualWebDavRestoreMode.toRepositoryRestoreMode(): BackupRepository.RestoreMode {
         return when (this) {
             ManualWebDavRestoreMode.SNAPSHOT_REPLACE -> BackupRepository.RestoreMode.SNAPSHOT_REPLACE
             ManualWebDavRestoreMode.MERGE -> BackupRepository.RestoreMode.MERGE
         }
     }
-
-    private fun buildManualRestoreSections() = setOf(
-        org.skepsun.kototoro.backups.domain.BackupSection.INDEX,
-        org.skepsun.kototoro.backups.domain.BackupSection.HISTORY,
-        org.skepsun.kototoro.backups.domain.BackupSection.TRACKING_BINDINGS,
-        org.skepsun.kototoro.backups.domain.BackupSection.GLOSSARIES,
-        org.skepsun.kototoro.backups.domain.BackupSection.CATEGORIES,
-        org.skepsun.kototoro.backups.domain.BackupSection.FAVOURITES,
-        org.skepsun.kototoro.backups.domain.BackupSection.BOOKMARKS,
-        org.skepsun.kototoro.backups.domain.BackupSection.STATS,
-        org.skepsun.kototoro.backups.domain.BackupSection.WORK_HISTORY,
-        org.skepsun.kototoro.backups.domain.BackupSection.WORK_FAVOURITES,
-        org.skepsun.kototoro.backups.domain.BackupSection.WORK_STATS,
-        org.skepsun.kototoro.backups.domain.BackupSection.SOURCES,
-        org.skepsun.kototoro.backups.domain.BackupSection.EXTENSION_REPOS,
-        org.skepsun.kototoro.backups.domain.BackupSection.EXTENSION_GROUPS,
-        org.skepsun.kototoro.backups.domain.BackupSection.SETTINGS,
-        org.skepsun.kototoro.backups.domain.BackupSection.SETTINGS_READER_GRID,
-        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_ENTITIES,
-        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_BINDINGS,
-        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_RELATIONS,
-        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_PREFS,
-    )
 
     fun updateSummaryData() {
         updateBackupsDirectory()

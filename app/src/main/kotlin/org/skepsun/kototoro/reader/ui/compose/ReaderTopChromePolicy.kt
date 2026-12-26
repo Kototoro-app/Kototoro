@@ -14,8 +14,9 @@ internal fun resolveReaderTopChrome(
     keepBackInThisWindow: Boolean,
     expandedPanelVisible: Boolean,
     isTv: Boolean,
+    simplifiedFourControlReader: Boolean = false,
 ): ReaderTopChrome = when {
-    expandedPanelVisible && (isTv || keepBackInThisWindow) -> ReaderTopChrome.Hidden
+    expandedPanelVisible && (isTv || keepBackInThisWindow || simplifiedFourControlReader) -> ReaderTopChrome.Hidden
     controlsVisible -> ReaderTopChrome.Full
     keepBackInThisWindow -> ReaderTopChrome.BackOnly
     else -> ReaderTopChrome.Hidden

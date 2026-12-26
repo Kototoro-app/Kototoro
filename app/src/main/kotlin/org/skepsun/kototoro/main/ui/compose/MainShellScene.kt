@@ -57,6 +57,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.runtime.State
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.compose.KototoroExploreHostRoute
+import org.skepsun.kototoro.explore.ui.compose.PureBrowseHomeRoute
 import org.skepsun.kototoro.explore.ui.compose.ExploreSourceSelectionTopBarState
 import org.skepsun.kototoro.favourites.ui.compose.FavouriteCategoryDisplayDialog
 import org.skepsun.kototoro.favourites.ui.compose.FavoritesFilterPanelRoute
@@ -102,6 +103,7 @@ import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ExplorePage
@@ -518,6 +520,29 @@ private fun MainShellTopLevelEntryContent(
             navigateToDetailsWithContent = navigateToDetailsWithContent,
             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
         )
+        org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey -> PureRecordsTopLevelRouteContent(
+            animatedVisibilityScope = animatedVisibilityScope,
+            appRouter = appRouter,
+            rootView = rootView,
+            contentPadding = contentPadding,
+            pageSaveHelper = requireNotNull(pageSaveHelper) {
+                "PureRecordsRoute requires a pre-registered PageSaveHelper"
+            },
+            onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
+            onContextualMenuActionsChanged = onContextualMenuActionsChanged,
+            navigateToDetailsWithContent = navigateToDetailsWithContent,
+            navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
+        )
+        org.skepsun.kototoro.main.ui.navigation3.SettingsNavKey -> {
+            val pureSettings = remember(activity.applicationContext) {
+                AppSettings(activity.applicationContext)
+            }
+            PureSettingsTabSlot(
+                contentPadding = contentPadding,
+                appRouter = appRouter,
+                settings = pureSettings,
+            )
+        }
         is org.skepsun.kototoro.main.ui.navigation3.ContentListNavKey -> {
             val pendingFilter = remember(key.sourceName) { PendingContentListNavigation.consumeFilter() }
             val pendingSortOrder = remember(key.sourceName) { PendingContentListNavigation.consumeSortOrder() }
@@ -742,6 +767,140 @@ private fun MainShellTopLevelEntryContent(
 }
 
 @Composable
+private fun PureBrowseTopLevelRouteContent(
+    animatedVisibilityScope: androidx.compose.animation.AnimatedVisibilityScope,
+    appRouter: org.skepsun.kototoro.core.nav.AppRouter,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues,
+    mainNavigator: MainNavigator,
+    ownerRoute: String,
+    onExploreSourceSelectionTopBarChanged: (TopBarOverrideState?) -> Unit,
+    onContextualMenuActionsChanged: (RouteScopedTopBarMenuActions) -> Unit,
+    navigateToDetailsWithContent: (Content, String?) -> Unit,
+    navigateToDetailsWithOrigin: (org.skepsun.kototoro.details.ui.model.DetailsOrigin, String?) -> Unit,
+) {
+    val exploreViewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.explore.ui.ExploreViewModel>("explore")
+    val discoverViewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.discover.ui.DiscoverViewModel>("discover")
+    val selectedGroupTab by exploreViewModel.currentGroupTab.collectAsStateWithLifecycle()
+    val selectedSourceTags by exploreViewModel.currentSourceTags.collectAsStateWithLifecycle()
+    val isEmptySourcesHidden by exploreViewModel.isEmptySourcesHidden.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+    var sourceOrder by remember { mutableStateOf<List<org.skepsun.kototoro.core.ui.compose.ReorderItem>?>(null) }
+    var loadingOrder by remember { mutableStateOf(false) }
+    var sourceSelectionTopBarState by remember { mutableStateOf<ExploreSourceSelectionTopBarState?>(null) }
+
+    sourceOrder?.let { items ->
+        org.skepsun.kototoro.core.ui.compose.ReorderDialog(
+            items = items,
+            onDismissRequest = { sourceOrder = null },
+            onSave = exploreViewModel::saveSourceOrder,
+        )
+    }
+
+    val currentSourceSelectionTopBarState = sourceSelectionTopBarState
+    SideEffect {
+        onExploreSourceSelectionTopBarChanged(
+            RouteScopedTopBarOverrideState(
+                ownerRoute = ownerRoute,
+                state = LayeredTopBarOverrideState(
+                    segmentedSwitcherState = null,
+                    contextualOverrideState = currentSourceSelectionTopBarState,
+                    keepTopBarPinned = true,
+                ),
+            ),
+        )
+    }
+    DisposableEffect(ownerRoute) {
+        onDispose {
+            onExploreSourceSelectionTopBarChanged(RouteScopedTopBarOverrideState(ownerRoute, null))
+        }
+    }
+
+    DisposableEffect(ownerRoute, exploreViewModel, isEmptySourcesHidden) {
+        val actions = listOf(
+            KototoroTopBarMenuAction(
+                org.skepsun.kototoro.R.string.reorder,
+                org.skepsun.kototoro.R.drawable.ic_reorder_handle,
+            ) {
+                if (!loadingOrder) {
+                    loadingOrder = true
+                    coroutineScope.launch {
+                        try {
+                            sourceOrder = exploreViewModel.loadSourceOrder()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // ignore
+                        } finally {
+                            loadingOrder = false
+                        }
+                    }
+                }
+            },
+            KototoroTopBarMenuAction(
+                if (isEmptySourcesHidden) {
+                    org.skepsun.kototoro.R.string.show_empty_sources
+                } else {
+                    org.skepsun.kototoro.R.string.hide_empty_sources
+                },
+                if (isEmptySourcesHidden) {
+                    org.skepsun.kototoro.R.drawable.ic_eye
+                } else {
+                    org.skepsun.kototoro.R.drawable.ic_eye_off
+                },
+            ) {
+                exploreViewModel.setEmptySourcesHidden(!isEmptySourcesHidden)
+            },
+        )
+        onContextualMenuActionsChanged(RouteScopedTopBarMenuActions(ownerRoute, actions))
+        onDispose {
+            onContextualMenuActionsChanged(RouteScopedTopBarMenuActions(ownerRoute, emptyList()))
+        }
+    }
+
+    val mainChromeController = LocalMainChromeController.current
+    DisposableEffect(exploreViewModel, selectedGroupTab, selectedSourceTags) {
+        val callback = object : SearchBarFilterCallback {
+            override fun isContentTypeFilterVisible(): Boolean = false
+
+            override fun getSelectedContentType(): BrowseGroupTab = BrowseGroupTab.Content
+
+            override fun onContentTypeSelected(tab: BrowseGroupTab) = Unit
+
+            override fun getSelectedSourceTags(): Set<org.skepsun.kototoro.explore.ui.model.SourceTag> =
+                selectedSourceTags
+
+            override fun onSourceTagSelected(tag: org.skepsun.kototoro.explore.ui.model.SourceTag?) {
+                exploreViewModel.setSelectedSourceTags(
+                    org.skepsun.kototoro.explore.ui.model.SourceTag.toggle(selectedSourceTags, tag),
+                )
+            }
+        }
+        mainChromeController?.setActiveFilterCallback(callback)
+        onDispose {
+            mainChromeController?.clearActiveFilterCallback(callback)
+        }
+    }
+
+    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
+        PureBrowseHomeRoute(
+            appRouter = appRouter,
+            mainNavigator = mainNavigator,
+            contentPadding = contentPadding,
+            exploreViewModel = exploreViewModel,
+            discoverViewModel = discoverViewModel,
+            onSourceSelectionTopBarChanged = { selectionState ->
+                sourceSelectionTopBarState = selectionState
+            },
+            onNavigateToDetailsWithContent = navigateToDetailsWithContent,
+            onNavigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
+            onOpenSourceList = { source ->
+                mainNavigator.openContentList(source, null, null)
+            },
+        )
+    }
+}
+
+@Composable
 internal fun BrowseTopLevelRouteContent(
     animatedVisibilityScope: androidx.compose.animation.AnimatedVisibilityScope,
     appRouter: org.skepsun.kototoro.core.nav.AppRouter,
@@ -753,6 +912,20 @@ internal fun BrowseTopLevelRouteContent(
     navigateToDetailsWithContent: (Content, String?) -> Unit,
     navigateToDetailsWithOrigin: (org.skepsun.kototoro.details.ui.model.DetailsOrigin, String?) -> Unit,
 ) {
+    if (LocalUiEditionPolicy.current.isPureEdition) {
+        PureBrowseTopLevelRouteContent(
+            animatedVisibilityScope = animatedVisibilityScope,
+            appRouter = appRouter,
+            contentPadding = contentPadding,
+            mainNavigator = mainNavigator,
+            ownerRoute = ownerRoute,
+            onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
+            onContextualMenuActionsChanged = onContextualMenuActionsChanged,
+            navigateToDetailsWithContent = navigateToDetailsWithContent,
+            navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
+        )
+        return
+    }
     val exploreViewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.explore.ui.ExploreViewModel>("explore")
     val discoverViewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.discover.ui.DiscoverViewModel>("discover")
     val discoveryFeedViewModel = hiltViewModel<org.skepsun.kototoro.explore.ui.DiscoveryFeedViewModel>()
@@ -1093,8 +1266,11 @@ internal fun BrowseTopLevelRouteContent(
     }
 
     val mainChromeController = LocalMainChromeController.current
-    DisposableEffect(exploreViewModel, selectedGroupTab, selectedSourceTags) {
+    val isPureMangaOnly = LocalUiEditionPolicy.current.mangaOnly
+    DisposableEffect(exploreViewModel, selectedGroupTab, selectedSourceTags, isPureMangaOnly) {
         val callback = object : SearchBarFilterCallback {
+            override fun isContentTypeFilterVisible(): Boolean = !isPureMangaOnly
+
             override fun getSelectedContentType(): BrowseGroupTab = selectedGroupTab
 
             override fun onContentTypeSelected(tab: BrowseGroupTab) {
@@ -1679,6 +1855,7 @@ internal fun SuggestionsTopLevelRouteContent(
                     org.skepsun.kototoro.core.ui.suggestions.SuggestionsHeader(
                         selected = suggestionDirection,
                         hasCommunity = hasCommunity,
+                        showSettings = !org.skepsun.kototoro.core.edition.EditionProfile.isPure,
                         language = suggestionLanguage,
                         languageOnly = suggestionLanguageOnly,
                         count = suggestionCount,
@@ -1702,8 +1879,10 @@ internal fun SuggestionsTopLevelRouteContent(
                         )
                     }
                     // The community's ratings belong with everything and with its own tab, not the source directions.
-                    if (suggestionDirection == null ||
-                        suggestionDirection == org.skepsun.kototoro.suggestions.domain.SuggestionDirection.COMMUNITY
+                    if (hasCommunity && (
+                        suggestionDirection == null ||
+                            suggestionDirection == org.skepsun.kototoro.suggestions.domain.SuggestionDirection.COMMUNITY
+                        )
                     ) {
                         org.skepsun.kototoro.community.ui.CommunitySuggestionsSection(
                             onSearchTitle = { title -> appRouter.openSearch(title) },
@@ -1737,7 +1916,8 @@ internal fun SuggestionsTopLevelRouteContent(
                     }
 
                     override fun onPrepareMenu(menu: android.view.Menu) {
-                        menu.findItem(org.skepsun.kototoro.R.id.action_settings_suggestions)?.isVisible = true
+                        menu.findItem(org.skepsun.kototoro.R.id.action_settings_suggestions)?.isVisible =
+                            !org.skepsun.kototoro.core.edition.EditionProfile.isPure
                     }
 
                     override fun onMenuItemSelected(menuItem: android.view.MenuItem): Boolean = when (menuItem.itemId) {
@@ -2666,8 +2846,11 @@ internal fun FavoritesTopLevelRouteContent(
     }
 
     val mainChromeController = LocalMainChromeController.current
-    DisposableEffect(viewModel, selectedGroupTab, selectedSourceTags) {
+    val isPureMangaOnly = LocalUiEditionPolicy.current.mangaOnly
+    DisposableEffect(viewModel, selectedGroupTab, selectedSourceTags, isPureMangaOnly) {
         val callback = object : SearchBarFilterCallback {
+            override fun isContentTypeFilterVisible(): Boolean = !isPureMangaOnly
+
             override fun isSourceTagFilterVisible(): Boolean = true
 
             override fun getSourceTagEntries(): List<org.skepsun.kototoro.explore.ui.model.SourceTag> =
