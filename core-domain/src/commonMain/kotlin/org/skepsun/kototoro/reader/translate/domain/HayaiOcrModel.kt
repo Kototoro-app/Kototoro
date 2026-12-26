@@ -1,8 +1,5 @@
 package org.skepsun.kototoro.reader.translate.domain
 
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -12,12 +9,15 @@ import kotlin.math.min
  * Platform-independent half of the Hayai recognizer: input preprocessing and token decoding.
  * Mirrors `inference_onnx.py` of the reference implementation.
  */
-internal object HayaiOcrModel {
+object HayaiOcrModel {
 
     const val PAD_ID = 16000
     const val BOS_ID = 16001
     const val EOS_ID = 16002
     const val PATCH_VALUES = 768
+
+    /** The most tokens read for one block. */
+    const val MAX_NEW_TOKENS = 128
     private const val PATCH_SIZE = 16
     private const val POSITION_SIDE = 16
     private const val MIN_PATCHES = 64
@@ -142,18 +142,35 @@ internal object HayaiOcrModel {
         val size = POSITION_SIDE * POSITION_SIDE * PATCH_VALUES
         val offset = npy.size - size * Float.SIZE_BYTES
         require(offset > 0) { "Unexpected Hayai position table of ${npy.size} bytes" }
-        val values = ByteBuffer.wrap(npy, offset, size * Float.SIZE_BYTES).slice().order(ByteOrder.LITTLE_ENDIAN)
-        return FloatArray(size).also { values.asFloatBuffer().get(it) }
+        return FloatArray(size) { index ->
+            val at = offset + index * Float.SIZE_BYTES
+            Float.fromBits(
+                (npy[at].toInt() and 0xFF) or ((npy[at + 1].toInt() and 0xFF) shl 8) or
+                    ((npy[at + 2].toInt() and 0xFF) shl 16) or ((npy[at + 3].toInt() and 0xFF) shl 24),
+            )
+        }
+    }
+
+    /**
+     * The tokens by id, from `model.vocab` of `tokenizer.json` (token to id). Ids beyond the number of entries are
+     * left out and gaps stay empty.
+     */
+    fun vocabulary(entries: Map<String, Int>): List<String> {
+        val vocabulary = MutableList(entries.size) { "" }
+        for ((token, id) in entries) {
+            if (id in vocabulary.indices) vocabulary[id] = token
+        }
+        return vocabulary
     }
 
     /** Joins byte-level BPE tokens, whose characters each stand for one UTF-8 byte. */
     fun decode(ids: List<Int>, vocabulary: List<String>): String {
-        val bytes = ByteArrayOutputStream()
+        val bytes = ArrayList<Byte>()
         for (id in ids) {
             if (id < SPECIAL_TOKENS) continue
-            vocabulary.getOrNull(id)?.forEach { char -> BYTE_VALUES[char]?.let(bytes::write) }
+            vocabulary.getOrNull(id)?.forEach { char -> BYTE_VALUES[char]?.let { bytes += it.toByte() } }
         }
-        return bytes.toString(Charsets.UTF_8.name())
+        return bytes.toByteArray().decodeToString()
     }
 
     /** GPT-2's mapping: printable bytes stand for themselves, the others start at U+0100. */

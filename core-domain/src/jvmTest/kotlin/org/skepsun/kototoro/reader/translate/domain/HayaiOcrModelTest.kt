@@ -62,6 +62,13 @@ class HayaiOcrModelTest {
     }
 
     @Test
+    fun `vocabulary is indexed by id and ignores ids out of range`() {
+        val vocabulary = HayaiOcrModel.vocabulary(mapOf("b" to 1, "a" to 0, "far" to 9, "d" to 3))
+
+        assertEquals(listOf("a", "b", "", "d"), vocabulary)
+    }
+
+    @Test
     fun `tokens are joined as UTF-8 bytes`() {
         // "네" is EB 84 A4 and may be split between tokens; "Ġ" stands for a space.
         val vocabulary = listOf("[PAD]", "[UNK]", "[BOS]", "[EOS]", "OK", "Ġ", "ë", "Ħ¤", "!")
