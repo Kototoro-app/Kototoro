@@ -4,10 +4,22 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP
+import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC
+import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP
+import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP
+import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC
+import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP
 import org.skepsun.kototoro.main.ui.compose.PURE_CONTINUE_BAR_HIDE_THRESHOLD_DP
 import org.skepsun.kototoro.main.ui.compose.PURE_CONTINUE_BAR_SHOW_THRESHOLD_DP
+import org.skepsun.kototoro.main.ui.compose.PureBottomChromeCollapsePolicy
 import org.skepsun.kototoro.main.ui.compose.PureContinueBarScrollVisibility
 import org.skepsun.kototoro.main.ui.compose.PureContinueBarVisibilityController
+import org.skepsun.kototoro.main.ui.compose.resolvePureBottomChromeDockGeometry
+import org.skepsun.kototoro.main.ui.compose.resolvePureExpandedContinueAlpha
+import org.skepsun.kototoro.main.ui.compose.resolvePureExpandedTabsAlpha
+import org.skepsun.kototoro.main.ui.compose.resolvePureInlineContinueAlpha
+import org.skepsun.kototoro.main.ui.compose.resolvePureMinimizedTabAlpha
 
 class PureContinueBarVisibilityTest {
 
@@ -252,5 +264,189 @@ class PureContinueBarVisibilityTest {
         assertFalse(controller.isVisible)
         controller.onReachedTop()
         assertTrue(controller.isVisible)
+    }
+
+    @Test
+    fun `iOS 26 bottom chrome minimizes on 44dp downward scroll or fast downward fling`() {
+        val density = 3f
+        val minimizePx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP * density // 132px
+        val expandPx = PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP * density // 60px
+        val minFlingVel = PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC * density
+        val expFlingVel = PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC * density
+        val minFlingDist = PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP * density
+        val expFlingDist = PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP * density
+
+        var state = PureBottomChromeCollapsePolicy.initial()
+        assertFalse(state.isMinimized)
+
+        // Sub-threshold downward drag stays expanded
+        state = PureBottomChromeCollapsePolicy.onScroll(state, -minimizePx * 0.5f, minimizePx, expandPx)
+        assertFalse(state.isMinimized)
+
+        // Crossing 44dp minimizes
+        state = PureBottomChromeCollapsePolicy.onScroll(state, -minimizePx * 0.55f, minimizePx, expandPx)
+        assertTrue(state.isMinimized)
+
+        // Fast downward fling after >= 20dp downward drag minimizes cleanly
+        var flingState = PureBottomChromeCollapsePolicy.initial()
+        flingState = PureBottomChromeCollapsePolicy.onScroll(flingState, -(minFlingDist + 2f), minimizePx, expandPx)
+        assertFalse(flingState.isMinimized)
+        flingState = PureBottomChromeCollapsePolicy.onFling(
+            state = flingState,
+            velocityY = -(minFlingVel + 100f),
+            minimizeFlingVelocityPxPerSec = minFlingVel,
+            expandFlingVelocityPxPerSec = expFlingVel,
+            minimizeFlingMinDistancePx = minFlingDist,
+            expandFlingMinDistancePx = expFlingDist,
+        )
+        assertTrue(flingState.isMinimized)
+    }
+
+    @Test
+    fun `tapping collapsed active-tab circle immediately restores expanded without tab reselection`() {
+        val minimizePx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP * 3f
+        val expandPx = PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP * 3f
+
+        var state = PureBottomChromeCollapsePolicy.onScroll(
+            PureBottomChromeCollapsePolicy.initial(),
+            -(minimizePx + 4f),
+            minimizePx,
+            expandPx,
+        )
+        assertTrue(state.isMinimized)
+        assertFalse(PureBottomChromeCollapsePolicy.shouldTriggerTabReselection(state.isMinimized))
+
+        state = PureBottomChromeCollapsePolicy.onTapCollapsedActiveTab(state)
+        assertFalse(state.isMinimized)
+        assertTrue(PureBottomChromeCollapsePolicy.shouldTriggerTabReselection(state.isMinimized))
+    }
+
+    @Test
+    fun `minimized bottom chrome restores on 20dp upward scroll anywhere, upward fling, or reaching top`() {
+        val density = 3f
+        val minimizePx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP * density
+        val expandPx = PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP * density
+        val minFlingVel = PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC * density
+        val expFlingVel = PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC * density
+        val minFlingDist = PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP * density
+        val expFlingDist = PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP * density
+
+        val minimized = PureBottomChromeCollapsePolicy.onScroll(
+            PureBottomChromeCollapsePolicy.initial(),
+            -(minimizePx + 10f),
+            minimizePx,
+            expandPx,
+        )
+        assertTrue(minimized.isMinimized)
+
+        // Upward scroll < 20dp stays minimized
+        var midPage = PureBottomChromeCollapsePolicy.onScroll(minimized, expandPx * 0.5f, minimizePx, expandPx)
+        assertTrue(midPage.isMinimized)
+
+        // Upward scroll crossing 20dp expands even with reachedTop = false
+        midPage = PureBottomChromeCollapsePolicy.onScroll(midPage, expandPx * 0.6f, minimizePx, expandPx, reachedTop = false)
+        assertFalse(midPage.isMinimized)
+
+        // Reaching top restores immediately even with 0 upward delta
+        val atTop = PureBottomChromeCollapsePolicy.onScroll(minimized, 0f, minimizePx, expandPx, reachedTop = true)
+        assertFalse(atTop.isMinimized)
+
+        // Upward fling restores cleanly
+        var flingUp = PureBottomChromeCollapsePolicy.onScroll(minimized, expFlingDist + 2f, minimizePx, expandPx)
+        assertTrue(flingUp.isMinimized)
+        flingUp = PureBottomChromeCollapsePolicy.onFling(
+            state = flingUp,
+            velocityY = expFlingVel + 100f,
+            minimizeFlingVelocityPxPerSec = minFlingVel,
+            expandFlingVelocityPxPerSec = expFlingVel,
+            minimizeFlingMinDistancePx = minFlingDist,
+            expandFlingMinDistancePx = expFlingDist,
+        )
+        assertFalse(flingUp.isMinimized)
+    }
+
+    @Test
+    fun `dock morph geometry handles both with-resume inline row and no-resume two-circle minimize`() {
+        val dockWidth = 380f
+        val expandedNavH = 64f
+        val minimizedH = 56f
+        val searchSize = 56f
+        val expandedGap = 12f
+        val inlineGap = 10f
+        val expandedContinueH = 68f
+        val continueRowGap = 10f
+
+        // With resume item: Expanded (p = 0f) -> 2-row stack
+        val withResumeExpanded = resolvePureBottomChromeDockGeometry(
+            progress = 0f,
+            dockWidth = dockWidth,
+            hasContinueBar = true,
+            expandedNavHeight = expandedNavH,
+            minimizedRowHeight = minimizedH,
+            searchFabSize = searchSize,
+            expandedNavSearchGap = expandedGap,
+            inlineItemGap = inlineGap,
+            expandedContinueHeight = expandedContinueH,
+            expandedContinueRowGap = continueRowGap,
+        )
+        assertEquals(dockWidth, withResumeExpanded.continueWidth, 0.001f)
+        assertEquals(0f, withResumeExpanded.continueY, 0.001f)
+        assertEquals(dockWidth - expandedGap - searchSize, withResumeExpanded.navWidth, 0.001f)
+        assertEquals(expandedNavH, withResumeExpanded.navHeight, 0.001f)
+        assertEquals(dockWidth - searchSize, withResumeExpanded.searchX, 0.001f)
+
+        // With resume item: Minimized (p = 1f) -> single aligned 56dp row [tab circle | inline continue | search]
+        val withResumeMinimized = resolvePureBottomChromeDockGeometry(
+            progress = 1f,
+            dockWidth = dockWidth,
+            hasContinueBar = true,
+            expandedNavHeight = expandedNavH,
+            minimizedRowHeight = minimizedH,
+            searchFabSize = searchSize,
+            expandedNavSearchGap = expandedGap,
+            inlineItemGap = inlineGap,
+            expandedContinueHeight = expandedContinueH,
+            expandedContinueRowGap = continueRowGap,
+        )
+        assertEquals(minimizedH, withResumeMinimized.navWidth, 0.001f)
+        assertEquals(minimizedH, withResumeMinimized.navHeight, 0.001f)
+        assertEquals(0f, withResumeMinimized.navX, 0.001f)
+        assertEquals(minimizedH + inlineGap, withResumeMinimized.continueX, 0.001f)
+        assertEquals(dockWidth - (minimizedH + inlineGap) - (searchSize + inlineGap), withResumeMinimized.continueWidth, 0.001f)
+        assertEquals(minimizedH, withResumeMinimized.continueHeight, 0.001f)
+        // All three controls align on the exact same bottom centerline; Search FAB does not move!
+        assertEquals(withResumeMinimized.navY, withResumeMinimized.continueY, 0.001f)
+        assertEquals(withResumeMinimized.navY, withResumeMinimized.searchY, 0.001f)
+        assertEquals(withResumeExpanded.searchX, withResumeMinimized.searchX, 0.001f)
+        assertEquals(withResumeExpanded.searchY, withResumeMinimized.searchY, 0.001f)
+
+        // Without resume item (e.g. empty history or Settings): left circle & right Search circle at opposite ends
+        val noResumeMinimized = resolvePureBottomChromeDockGeometry(
+            progress = 1f,
+            dockWidth = dockWidth,
+            hasContinueBar = false,
+            expandedNavHeight = expandedNavH,
+            minimizedRowHeight = minimizedH,
+            searchFabSize = searchSize,
+            expandedNavSearchGap = expandedGap,
+            inlineItemGap = inlineGap,
+            expandedContinueHeight = expandedContinueH,
+            expandedContinueRowGap = continueRowGap,
+        )
+        assertEquals(expandedNavH, noResumeMinimized.totalHeight, 0.001f)
+        assertEquals(0f, noResumeMinimized.navX, 0.001f)
+        assertEquals(minimizedH, noResumeMinimized.navWidth, 0.001f)
+        assertEquals(dockWidth - searchSize, noResumeMinimized.searchX, 0.001f)
+        assertEquals(noResumeMinimized.navY, noResumeMinimized.searchY, 0.001f)
+
+        // Crossfade opacity schedules stay clamped to [0, 1]
+        assertEquals(1f, resolvePureExpandedTabsAlpha(0f), 0.001f)
+        assertEquals(0f, resolvePureExpandedTabsAlpha(0.35f), 0.001f)
+        assertEquals(0f, resolvePureMinimizedTabAlpha(0.18f), 0.001f)
+        assertEquals(1f, resolvePureMinimizedTabAlpha(0.60f), 0.001f)
+        assertEquals(1f, resolvePureExpandedContinueAlpha(0f), 0.001f)
+        assertEquals(0f, resolvePureExpandedContinueAlpha(0.30f), 0.001f)
+        assertEquals(0f, resolvePureInlineContinueAlpha(0.35f), 0.001f)
+        assertEquals(1f, resolvePureInlineContinueAlpha(0.80f), 0.001f)
     }
 }

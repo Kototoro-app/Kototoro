@@ -184,7 +184,9 @@ internal fun BoxScope.MainBottomChrome(
     pureSearchClick: (() -> Unit)? = null,
     pureSearchAnchorBoundsChanged: ((Rect) -> Unit)? = null,
     pureSplitContinueBar: PureSplitContinueBarData? = null,
-    pureSplitContinueBarVisible: Boolean = false,
+    pureBottomChromeCollapseProgress: (() -> Float)? = null,
+    pureBottomChromeMinimized: Boolean = false,
+    onPureBottomChromeExpand: (() -> Unit)? = null,
     appSettings: AppSettings? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
@@ -312,17 +314,11 @@ internal fun BoxScope.MainBottomChrome(
                             onSearchClick = pureSearchClick ?: {},
                             onSearchAnchorBoundsChanged = pureSearchAnchorBoundsChanged ?: {},
                             onNavBarHeightMeasured = onBottomNavHeightMeasured,
-                            continueBarContent = if (pureSplitContinueBar != null && appSettings != null) {
-                                {
-                                    PureSplitContinueBar(
-                                        data = pureSplitContinueBar,
-                                        appSettings = appSettings,
-                                        visible = pureSplitContinueBarVisible,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                            collapseProgressProvider = pureBottomChromeCollapseProgress ?: { 0f },
+                            isMinimized = pureBottomChromeMinimized,
+                            onExpandFromMinimized = onPureBottomChromeExpand ?: {},
+                            continueBar = pureSplitContinueBar,
+                            appSettings = appSettings,
                         )
                     }
                 } else {
