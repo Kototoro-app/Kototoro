@@ -31,6 +31,8 @@
     <string name="pure_settings_reading_direction_summary">Webtoon auto-detection is always on</string>
     <string name="pure_settings_direction_rtl">Left turn (R→L)</string>
     <string name="pure_settings_direction_ltr">Right turn (L→R)</string>
+    <string name="pure_settings_double_page_title">Landscape &amp; foldable double-page</string>
+    <string name="pure_settings_double_page_summary">Show two pages side by side on landscape or unfolded screens</string>
 
     <string name="pure_settings_background_updates_title">Background chapter checks</string>
     <string name="pure_settings_background_updates_summary">Periodically check library manga for new chapters</string>
@@ -73,4 +75,24 @@
 
     <string name="pure_reader_brightness_title">Brightness</string>
     <string name="pure_reader_brightness_system">System</string>
+    <string name="pure_reader_double_page_title">Landscape &amp; foldable double-page</string>
+    <string name="pure_reader_double_page_summary">Automatically show two pages on landscape or unfolded screens</string>
+    <string name="pure_reader_double_page_paged_only">Available in paged reading modes only</string>
+
+    <!-- Pure Details compact rating/comments & unbound tracking source auto-match -->
+    <string name="pure_details_rating_comments_pill">%1$s · Reviews</string>
+    <string name="pure_details_comments_pill_count">Reviews · %1$d</string>
+    <string name="pure_details_comments_pill">Reviews</string>
+    <string name="pure_details_rating_sheet_title">Ratings &amp; reviews</string>
+    <string name="pure_details_available_sources_title">Available manga sources</string>
+    <string name="pure_details_matching_sources_progress">Searching enabled sources (%1$d/%2$d)…</string>
+    <string name="pure_details_matching_sources_empty">No matching manga found across %1$d sources</string>
+    <string name="pure_details_matching_sources_found">Found %1$d matches across %2$d sources</string>
+    <string name="pure_details_matching_sources_none_enabled">No enabled manga sources. Install or enable sources in Settings → Extensions &amp; repositories.</string>
+    <string name="pure_details_match_exact_badge">Exact match</string>
+    <string name="pure_details_match_show_all">Show all %1$d matches</string>
+    <string name="pure_details_match_collapse">Show fewer</string>
+    <string name="pure_details_match_retry">Retry</string>
+    <string name="pure_details_match_manual_search">Manual search</string>
+    <string name="pure_details_match_bind_and_read">Bind &amp; read</string>
 </resources>

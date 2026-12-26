@@ -31,6 +31,8 @@
     <string name="pure_settings_reading_direction_summary">条漫自动识别常开</string>
     <string name="pure_settings_direction_rtl">左翻</string>
     <string name="pure_settings_direction_ltr">右翻</string>
+    <string name="pure_settings_double_page_title">横屏 / 折叠屏展开双页</string>
+    <string name="pure_settings_double_page_summary">横屏或折叠屏展开时自动双页显示分页漫画</string>
 
     <string name="pure_settings_background_updates_title">后台检查新章节</string>
     <string name="pure_settings_background_updates_summary">定期在后台检查作品库中的漫画更新</string>
@@ -73,4 +75,24 @@
 
     <string name="pure_reader_brightness_title">亮度</string>
     <string name="pure_reader_brightness_system">跟随系统</string>
+    <string name="pure_reader_double_page_title">横屏 / 折叠屏展开双页</string>
+    <string name="pure_reader_double_page_summary">横屏或折叠屏展开时自动双页排版</string>
+    <string name="pure_reader_double_page_paged_only">仅分页阅读模式下生效</string>
+
+    <!-- Pure Details compact rating/comments & unbound tracking source auto-match -->
+    <string name="pure_details_rating_comments_pill">%1$s · 评论</string>
+    <string name="pure_details_comments_pill_count">评论 · %1$d</string>
+    <string name="pure_details_comments_pill">评分与评论</string>
+    <string name="pure_details_rating_sheet_title">评分与评论</string>
+    <string name="pure_details_available_sources_title">可用漫画源</string>
+    <string name="pure_details_matching_sources_progress">正在匹配已启用的漫画源（%1$d/%2$d）…</string>
+    <string name="pure_details_matching_sources_empty">在 %1$d 个已启用来源中未找到匹配作品</string>
+    <string name="pure_details_matching_sources_found">在 %2$d 个来源中找到 %1$d 个匹配</string>
+    <string name="pure_details_matching_sources_none_enabled">暂无已启用的漫画源，可在「设置 → 插件与仓库管理」中安装或启用。</string>
+    <string name="pure_details_match_exact_badge">标题一致</string>
+    <string name="pure_details_match_show_all">显示全部 %1$d 个结果</string>
+    <string name="pure_details_match_collapse">收起</string>
+    <string name="pure_details_match_retry">重新匹配</string>
+    <string name="pure_details_match_manual_search">手动搜索</string>
+    <string name="pure_details_match_bind_and_read">关联并阅读</string>
 </resources>
