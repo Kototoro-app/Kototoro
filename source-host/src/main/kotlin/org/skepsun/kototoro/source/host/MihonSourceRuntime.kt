@@ -51,7 +51,7 @@ class MihonSourceRuntime @JvmOverloads constructor(
     }
     private class Session(val execution: Execution) {
         val mangas = lru<String>(100)
-        val chapters = lru<Long>(500)
+        val chapters = lru<String>(500)
         var preferences: MihonNativePreferences? = null
     }
     // The registry owns sessions with the extension generation. Native snapshots may refer back to their source.
@@ -163,11 +163,33 @@ class MihonSourceRuntime @JvmOverloads constructor(
     override suspend fun getDetails(content: SourceContent, fetchMode: SourceDetailsFetchMode) =
         execute(content.source.name) { lease, session ->
             val adapter = MihonModelAdapter(lease)
-            val original = session.mangas[content.url]?.let(::snapshot) ?: adapter.manga(content)
+            val cachedManga = session.mangas[content.url]?.let(::snapshot)
+            var original = cachedManga ?: adapter.manga(content)
             val chaptersOnly = fetchMode == SourceDetailsFetchMode.CHAPTERS_REFRESH
-            val update = requireNotNull(invoke(
-                lease, session, "getMangaUpdate", original, content.chapters.orEmpty().map(adapter::chapter), !chaptersOnly, true,
-            ))
+            val nativeChapters = content.chapters.orEmpty().map(adapter::chapter)
+            val update = requireNotNull(try {
+                invoke(lease, session, "getMangaUpdate", original, nativeChapters, !chaptersOnly, true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val baseUrl = MihonModelAdapter.read(lease.instance, "getBaseUrl") as? String ?: ""
+                val stripped = MihonModelRules.mangaUrl(baseUrl, content.url)
+                if (
+                    cachedManga == null &&
+                    stripped != MihonModelAdapter.read(original, "getUrl") &&
+                    MihonModelRules.isStrippedUrlRetryError(error)
+                ) {
+                    val strippedOriginal = adapter.manga(content, stripBaseUrl = true)
+                    try {
+                        invoke(lease, session, "getMangaUpdate", strippedOriginal, nativeChapters, !chaptersOnly, true)
+                            .also { original = strippedOriginal }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        throw error
+                    }
+                } else throw error
+            })
             val details = requireNotNull(MihonReflection.call(update, "getManga"))
             val parentUrl = MihonReflection.call(original, "getUrl") as String
             val chapters = (MihonReflection.call(update, "getChapters") as List<*>).asReversed()
@@ -175,7 +197,10 @@ class MihonSourceRuntime @JvmOverloads constructor(
                     val nativeChapter = requireNotNull(value)
                     val declared = (MihonReflection.call(nativeChapter, "getChapter_number") as Number).toFloat()
                     adapter.chapter(nativeChapter, parentUrl, if (declared >= 0) declared else (index + 1).toFloat())
-                        .also { session.chapters[it.id] = snapshotChapter(nativeChapter, lease) }
+                        .also {
+                            val key = chapterSnapshotKey(it.id, it.url)
+                            session.chapters[key] = snapshotChapter(nativeChapter, lease)
+                        }
                 }
                 .let { list ->
                     if (MihonModelRules.scanlatorBranches(list, SourceChapter::branch, SourceChapter::number)) list
@@ -192,7 +217,8 @@ class MihonSourceRuntime @JvmOverloads constructor(
 
     override suspend fun getPages(chapter: SourceChapter, nextChapterUrl: String?) =
         execute(chapter.source.name) { lease, session ->
-            val original = session.chapters[chapter.id]?.let { snapshotChapter(it, lease) }
+            val snapshotKey = chapterSnapshotKey(chapter.id, chapter.url)
+            val original = session.chapters[snapshotKey]?.let { snapshotChapter(it, lease) }
                 ?: MihonModelAdapter(lease).chapter(chapter)
             val result = invoke(lease, session, "getPageList", original) as List<*>
             val http = isHttp(lease)
@@ -228,7 +254,8 @@ class MihonSourceRuntime @JvmOverloads constructor(
     override suspend fun getChapterContent(chapter: SourceChapter, nextChapterUrl: String?): SourceChapterContent? =
         execute(chapter.source.name) { lease, session ->
             if (!isNovel(lease)) throw SourceOperationUnsupportedException()
-            val original = session.chapters[chapter.id]?.let { snapshotChapter(it, lease) }
+            val snapshotKey = chapterSnapshotKey(chapter.id, chapter.url)
+            val original = session.chapters[snapshotKey]?.let { snapshotChapter(it, lease) }
                 ?: MihonModelAdapter(lease).chapter(chapter)
             val pages = invoke(lease, session, "getPageList", original) as? List<*> ?: return@execute null
             val parts = mutableListOf<String>()
@@ -431,6 +458,7 @@ class MihonSourceRuntime @JvmOverloads constructor(
         /** Block or inline tags that mark a chapter text as HTML; a lone `<two>` in prose is not one. */
         private val HTML_MARKUP = Regex("<\\s*/?\\s*(p|br|div|span|img|h[1-6]|strong|em|b|i|u|ul|ol|li|blockquote|a|hr|section|article|pre|table|tr|td)\\b[^>]*>", RegexOption.IGNORE_CASE)
         private val executionOwner = Any()
+        private fun chapterSnapshotKey(chapterId: Long, chapterUrl: String): String = "$chapterId|$chapterUrl"
         private fun <K> lru(maximum: Int) = object : LinkedHashMap<K, Any>(maximum, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Any>) = size > maximum
         }

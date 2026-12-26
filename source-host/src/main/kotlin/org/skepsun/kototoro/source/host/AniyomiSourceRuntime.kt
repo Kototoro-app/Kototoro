@@ -55,7 +55,7 @@ class AniyomiSourceRuntime @JvmOverloads constructor(
     }
     private class Session(val execution: Execution) {
         val animes = lru<String>(100)
-        val episodes = lru<Long>(500)
+        val episodes = lru<String>(500)
         var preferences: MihonNativePreferences? = null
     }
     private val sessionOwner = Any()
@@ -167,8 +167,33 @@ class AniyomiSourceRuntime @JvmOverloads constructor(
     override suspend fun getDetails(content: SourceContent, fetchMode: SourceDetailsFetchMode) =
         execute(content.source.name) { lease, session ->
             val adapter = AniyomiModelAdapter(lease)
-            val original = session.animes[content.url]?.let(adapter::copy) ?: adapter.anime(content)
-            val details = requireNotNull(retrying { invoke(lease, session, "getAnimeDetails", adapter.copy(original)) })
+            val cachedAnime = session.animes[content.url]?.let(adapter::copy)
+            var original = cachedAnime ?: adapter.anime(content)
+            val details = requireNotNull(retrying {
+                try {
+                    invoke(lease, session, "getAnimeDetails", adapter.copy(original))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val baseUrl = AniyomiModelAdapter.read(lease.instance, "getBaseUrl") as? String ?: ""
+                    val stripped = MihonModelRules.mangaUrl(baseUrl, content.url)
+                    if (
+                        cachedAnime == null &&
+                        stripped != AniyomiModelAdapter.read(original, "getUrl") &&
+                        MihonModelRules.isStrippedUrlRetryError(error)
+                    ) {
+                        val strippedOriginal = adapter.anime(content, stripBaseUrl = true)
+                        try {
+                            invoke(lease, session, "getAnimeDetails", adapter.copy(strippedOriginal))
+                                .also { original = strippedOriginal }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (_: Exception) {
+                            throw error
+                        }
+                    } else throw error
+                }
+            })
             val parentUrl = AniyomiModelAdapter.read(original, "getUrl") as String
             val episodes = (retrying { invoke(lease, session, "getEpisodeList", adapter.copy(original)) } as? List<*>).orEmpty()
             // Sources list newest first; numbers missing from the extension follow the oldest-first order.
@@ -176,7 +201,7 @@ class AniyomiSourceRuntime @JvmOverloads constructor(
                 val native = requireNotNull(value)
                 val declared = (AniyomiModelAdapter.read(native, "getEpisode_number") as? Number)?.toFloat() ?: -1f
                 adapter.episode(native, parentUrl, if (declared > 0) declared else (index + 1).toFloat())
-                    .also { session.episodes[it.id] = adapter.copyEpisode(native) }
+                    .also { session.episodes[episodeSnapshotKey(it.id, it.url)] = adapter.copyEpisode(native) }
             }.let { list -> // Source order (oldest first), not by extension-declared numbers, as Aniyomi lists them.
                 if (MihonModelRules.scanlatorBranches(list, SourceChapter::branch, SourceChapter::number)) list
                 else list.map { if (it.branch == null) it else it.copy(branch = null) }
@@ -192,7 +217,8 @@ class AniyomiSourceRuntime @JvmOverloads constructor(
         try {
             return execute(chapter.source.name) { lease, session ->
                 val adapter = AniyomiModelAdapter(lease)
-                val episode = session.episodes[chapter.id]?.let(adapter::copyEpisode) ?: adapter.episode(chapter)
+                val episode = session.episodes[episodeSnapshotKey(chapter.id, chapter.url)]?.let(adapter::copyEpisode)
+                    ?: adapter.episode(chapter)
                 val videos = retrying { compatibleVideos(lease, session, episode) }
                 // The extension's own preference decides which stream is offered first; the sort is stable.
                 val pages = videos.mapIndexedNotNull { index, video -> adapter.page(video, chapter, index)?.let { video to it } }
@@ -344,6 +370,7 @@ class AniyomiSourceRuntime @JvmOverloads constructor(
 
     private companion object {
         val executionOwner = Any()
+        fun episodeSnapshotKey(episodeId: Long, episodeUrl: String): String = "$episodeId|$episodeUrl"
         fun <K> lru(maximum: Int) = object : LinkedHashMap<K, Any>(maximum, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Any>) = size > maximum
         }

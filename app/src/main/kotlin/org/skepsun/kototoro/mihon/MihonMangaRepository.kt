@@ -137,10 +137,10 @@ class MihonMangaRepository(
     }
 
     override suspend fun getDetailsImpl(manga: Content): Content = withContext(Dispatchers.IO) {
-        val (details, chapters) = fetchUpdate(manga, fetchDetails = true)
+        val (details, chapters, original) = fetchUpdate(manga, fetchDetails = true)
 
         // Legacy sources may return a partial SManga whose required lateinit fields are unset.
-        details.applyDetailFallbacks(mangaSnapshots[manga.url]?.copy() ?: manga.toMihonManga())
+        details.applyDetailFallbacks(original)
         rememberMihonManga(details)
 
         android.util.Log.d("MihonMangaRepository", "Final details thumbnail: ${try { details.thumbnail_url } catch (e: Exception) { "uninitialized" }}")
@@ -162,13 +162,17 @@ class MihonMangaRepository(
     }
 
     /** The source's details (the given ones when not [fetchDetails]) and its chapters mapped to Kototoro's. */
-    private suspend fun fetchUpdate(manga: Content, fetchDetails: Boolean): Pair<SManga, List<ContentChapter>> {
-        val sContent = mangaSnapshots[manga.url]?.copy() ?: manga.toMihonManga()
+    private suspend fun fetchUpdate(
+        manga: Content,
+        fetchDetails: Boolean,
+    ): Triple<SManga, List<ContentChapter>, SManga> {
+        val cachedSnapshot = mangaSnapshots[manga.url]?.copy()
+        var sContent = cachedSnapshot ?: manga.toMihonManga()
 
-        suspend fun fetchUpdate() = rethrowMihonWrappedExceptions {
+        suspend fun fetchUpdate(target: SManga) = rethrowMihonWrappedExceptions {
             withMihonSourceContext {
                 mihonSource.getMangaUpdate(
-                    manga = sContent,
+                    manga = target,
                     chapters = manga.chapters.orEmpty().map(ContentChapter::toMihonChapter),
                     fetchDetails = fetchDetails,
                     fetchChapters = true,
@@ -177,19 +181,43 @@ class MihonMangaRepository(
         }
 
         val update = try {
-            fetchUpdate()
+            fetchUpdate(sContent)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            val ioException = when {
-                e is java.io.IOException -> e
-                e.cause is java.io.IOException -> e.cause as java.io.IOException
-                else -> null
-            }
-
-            if (ioException != null) {
-                kotlinx.coroutines.delay(500)
-                fetchUpdate()
+            val baseUrl = (mihonSource as? HttpSource)?.baseUrl.orEmpty()
+            val strippedUrl = MihonModelRules.mangaUrl(baseUrl, manga.url)
+            val strippedResult = if (
+                cachedSnapshot == null &&
+                strippedUrl != sContent.url &&
+                MihonModelRules.isStrippedUrlRetryError(e)
+            ) {
+                val strippedContent = manga.toMihonManga(stripBaseUrl = true)
+                try {
+                    fetchUpdate(strippedContent).also { sContent = strippedContent }
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    null
+                }
             } else {
-                throw e
+                null
+            }
+            if (strippedResult != null) {
+                strippedResult
+            } else {
+                val ioException = when {
+                    e is java.io.IOException -> e
+                    e.cause is java.io.IOException -> e.cause as java.io.IOException
+                    else -> null
+                }
+
+                if (ioException != null) {
+                    kotlinx.coroutines.delay(500)
+                    fetchUpdate(sContent)
+                } else {
+                    throw e
+                }
             }
         }
 
@@ -213,7 +241,7 @@ class MihonMangaRepository(
                     (index + 1).toFloat()
                 }
                 sChapter.toKotoChapter(source, chapterNumber, sContent.url).also { chapter ->
-                    rememberMihonChapter(chapter.id, sChapter)
+                    rememberMihonChapter(chapter.id, chapter.url, sChapter)
                 }
             }
             .sortedBy { it.number } // Kototoro 内部列表始终保持升序
@@ -222,7 +250,7 @@ class MihonMangaRepository(
                 else list.map { if (it.branch == null) it else it.copy(branch = null) }
             }
 
-        return details to chapters
+        return Triple(details, chapters, sContent)
     }
 
     suspend fun getChapterBrowserUrl(chapter: ContentChapter): String? {
@@ -233,7 +261,7 @@ class MihonMangaRepository(
     }
 
     private fun mihonChapter(chapter: ContentChapter): SChapter =
-        chapterSnapshots[chapter.id.toString()]?.snapshot() ?: chapter.toMihonChapter()
+        chapterSnapshots[chapterSnapshotKey(chapter.id, chapter.url)]?.snapshot() ?: chapter.toMihonChapter()
 
     override suspend fun getPagesImpl(chapter: ContentChapter, nextChapterUrl: String?): List<ContentPage> = withContext(Dispatchers.IO) {
         val sChapter = mihonChapter(chapter)
@@ -510,9 +538,11 @@ class MihonMangaRepository(
         }
     }
 
-    private fun rememberMihonChapter(chapterId: Long, chapter: SChapter) {
-        chapterSnapshots.put(chapterId.toString(), chapter.snapshot())
+    private fun rememberMihonChapter(chapterId: Long, chapterUrl: String, chapter: SChapter) {
+        chapterSnapshots.put(chapterSnapshotKey(chapterId, chapterUrl), chapter.snapshot())
     }
+
+    private fun chapterSnapshotKey(chapterId: Long, chapterUrl: String): String = "$chapterId|$chapterUrl"
 
     private fun SChapter.snapshot(): SChapter = SChapter.create().also { it.copyFrom(this) }
 

@@ -23,6 +23,7 @@ import org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException
 import org.skepsun.kototoro.core.model.isAdultTagKeyword
 import org.skepsun.kototoro.core.parser.CachingContentRepository
 import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.extensions.recovery.NoOpSourceRefreshReporter
 import org.skepsun.kototoro.extensions.recovery.SourceRefreshReporter
 import org.skepsun.kototoro.mihon.MihonFilterMapper
@@ -45,7 +46,6 @@ import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.NovelChapterContent
 import org.skepsun.kototoro.parsers.model.RATING_UNKNOWN
 import org.skepsun.kototoro.parsers.model.SortOrder
-import org.skepsun.kototoro.parsers.util.longHashCode
 import org.skepsun.kototoro.reader.novel.NovelHtmlNormalizer
 import org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource
 import java.net.URLEncoder
@@ -315,7 +315,7 @@ class TsundokuNovelRepository(
                     (index + 1).toFloat()
                 }
                 sChapter.toKotoChapter(source, chapterNumber, sContent.url).also { chapter ->
-                    rememberChapter(chapter.id, sChapter)
+                    rememberChapter(chapter.id, chapter.url, sChapter)
                 }
             }
             .sortedBy { it.number } // Kototoro 内部列表始终保持升序
@@ -325,7 +325,7 @@ class TsundokuNovelRepository(
 
     override suspend fun getPagesImpl(chapter: ContentChapter, nextChapterUrl: String?): List<ContentPage> =
         withContext(Dispatchers.IO) {
-            val sChapter = chapterSnapshots[chapter.id.toString()]?.snapshot()
+            val sChapter = chapterSnapshots[chapterSnapshotKey(chapter.id, chapter.url)]?.snapshot()
                 ?: chapter.toMihonChapter()
             val pages = rethrowTsundokuWrappedExceptions {
                 withTsundokuSourceContext {
@@ -375,7 +375,7 @@ class TsundokuNovelRepository(
         if (!isNovelSource) {
             return@withContext null
         }
-        val sChapter = chapterSnapshots[chapter.id.toString()]?.snapshot()
+        val sChapter = chapterSnapshots[chapterSnapshotKey(chapter.id, chapter.url)]?.snapshot()
             ?: chapter.toMihonChapter()
         val pages = rethrowTsundokuWrappedExceptions {
             withTsundokuSourceContext {
@@ -656,9 +656,11 @@ class TsundokuNovelRepository(
         }
     }
 
-    private fun rememberChapter(chapterId: Long, chapter: SChapter) {
-        chapterSnapshots.put(chapterId.toString(), chapter.snapshot())
+    private fun rememberChapter(chapterId: Long, chapterUrl: String, chapter: SChapter) {
+        chapterSnapshots.put(chapterSnapshotKey(chapterId, chapterUrl), chapter.snapshot())
     }
+
+    private fun chapterSnapshotKey(chapterId: Long, chapterUrl: String): String = "$chapterId|$chapterUrl"
 
     private fun SChapter.snapshot(): SChapter = SChapter.create().also { it.copyFrom(this) }
 
@@ -817,8 +819,7 @@ class TsundokuNovelRepository(
     }
 
     private fun generateContentId(url: String, sourceName: String, title: String): Long {
-        val identity = url.ifBlank { title.ifBlank { "unknown" } }
-        return "$sourceName|manga|$identity".longHashCode() and Long.MAX_VALUE
+        return MihonModelRules.contentId(url, sourceName, title)
     }
 
     private fun resolveUrl(baseUrl: String, url: String?): String? {
@@ -846,7 +847,7 @@ class TsundokuNovelRepository(
 
     private fun pageId(sChapter: SChapter, chapterId: Long, index: Int): Long {
         // Mirrors Mihon's Page.toKotoPage id hashing so ids stay unique per chapter.
-        return "${chapterId}|page|$index".hashCode().toLong() and Long.MAX_VALUE
+        return MihonModelRules.pageId(chapterId.toString(), index)
     }
 
     private fun encodeChapterHtml(text: String): String {

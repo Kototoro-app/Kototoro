@@ -61,6 +61,92 @@ class MihonModelRulesTest {
         assertEquals("/path", MihonModelRules.mangaUrl("https://a/", "https://a/path"))
         assertEquals("https://ab/path", MihonModelRules.mangaUrl("https://a", "https://ab/path"))
         assertEquals("/path", MihonModelRules.mangaUrl("https://a", "https://ahttps//a/path"))
+        assertEquals(
+            "https://komga.example/api/v1/series/0S5MR89VZZ4XE",
+            MihonModelRules.repairMangaUrl("https://komga.example/api/v1/series/0S5MR89VZZ4XE"),
+        )
+        assertEquals(
+            "https://a/path",
+            MihonModelRules.repairMangaUrl("https://ahttps//a/path"),
+        )
+    }
+
+    @Test
+    fun `sequential Crockford Base32 TSIDs never collide on content chapter or page IDs`() {
+        val alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+        val sourceName = "MIHON_6903152116398407246"
+        val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+
+        // Confirm legacy base-31 hashing collides on adjacent Crockford Base32 pairs like 0P vs 11 ('P' - '1' == 31).
+        val legacyBookA = "https://komga.example/api/v1/books/0S5MR89VZZ00P"
+        val legacyBookB = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+        assertEquals(
+            MihonModelRules.legacyChapterId(legacyBookA, sourceName, seriesUrl),
+            MihonModelRules.legacyChapterId(legacyBookB, sourceName, seriesUrl),
+        )
+        assertEquals(
+            MihonModelRules.legacyContentId(legacyBookA, sourceName, "A"),
+            MihonModelRules.legacyContentId(legacyBookB, sourceName, "B"),
+        )
+
+        // New SHA-256 63-bit IDs must produce 100% distinct positive non-zero IDs across 256 consecutive TSIDs.
+        val tsids = (0 until 256).map { i ->
+            val hi = alphabet[i / 32]
+            val lo = alphabet[i % 32]
+            "0S5MR89VZZ0$hi$lo"
+        }
+        val contentIds = tsids.map { tsid ->
+            MihonModelRules.contentId("https://komga.example/api/v1/series/$tsid", sourceName, tsid)
+        }
+        val chapterIds = tsids.map { tsid ->
+            MihonModelRules.chapterId("https://komga.example/api/v1/books/$tsid", sourceName, seriesUrl)
+        }
+        val pageIds = chapterIds.map { chapterId -> MihonModelRules.pageId(chapterId.toString(), 0) }
+
+        assertEquals(tsids.size, contentIds.toSet().size)
+        assertEquals(tsids.size, chapterIds.toSet().size)
+        assertEquals(tsids.size, pageIds.toSet().size)
+        assertTrue(contentIds.all { it > 0L })
+        assertTrue(chapterIds.all { it > 0L })
+        assertTrue(pageIds.all { it > 0L })
+    }
+
+    @Test
+    fun `legacy chapter ID shape and candidate variants cover absolute stripped proxy and Aniyomi forms`() {
+        val mihon = "MIHON_6903152116398407246"
+        val aniyomi = "ANIYOMI_42"
+        val proxySeries = "https://komga.example/komga/api/v1/series/0S5MR89VZZ4XE"
+        val bookUrl = "https://komga.example/komga/api/v1/books/0S5MR89VZZ011"
+
+        assertTrue(MihonModelRules.isExtensionSourceName(mihon))
+        assertTrue(MihonModelRules.isExtensionSourceName(aniyomi))
+        assertTrue(MihonModelRules.isExtensionSourceName("TSUNDOKU_1"))
+        assertFalse(MihonModelRules.isExtensionSourceName("LNREADER_1"))
+
+        val positiveLegacy = 123_456L
+        val negativeLegacy = (-123_456).toLong() and Long.MAX_VALUE
+        val shaId = MihonModelRules.chapterId(bookUrl, mihon, proxySeries)
+        assertTrue(MihonModelRules.isLegacyChapterIdShape(positiveLegacy))
+        assertTrue(MihonModelRules.isLegacyChapterIdShape(negativeLegacy))
+        assertFalse(MihonModelRules.isLegacyChapterIdShape(shaId))
+
+        val candidates = MihonModelRules.legacyChapterIds(bookUrl, mihon, proxySeries)
+        assertTrue(MihonModelRules.legacyChapterId(bookUrl, mihon, proxySeries) in candidates)
+        assertTrue(MihonModelRules.legacyChapterId(bookUrl, mihon, "/komga/api/v1/series/0S5MR89VZZ4XE") in candidates)
+        assertTrue(MihonModelRules.legacyChapterId(bookUrl, mihon, "/api/v1/series/0S5MR89VZZ4XE") in candidates)
+        assertTrue(MihonModelRules.legacyChapterId(bookUrl, mihon, null) in candidates)
+        assertTrue(MihonModelRules.isLegacyChapterId(
+            MihonModelRules.legacyChapterId(bookUrl, mihon, "/api/v1/series/0S5MR89VZZ4XE"),
+            bookUrl,
+            mihon,
+            proxySeries,
+        ))
+        assertFalse(MihonModelRules.isLegacyChapterId(shaId, bookUrl, mihon, proxySeries))
+
+        val epUrl = "https://anime.example/ep/1"
+        val aniyomiCandidates = MihonModelRules.legacyChapterIds(epUrl, aniyomi, "https://anime.example/show/1")
+        assertTrue(MihonModelRules.legacyAniyomiEpisodeId(epUrl, aniyomi) in aniyomiCandidates)
+        assertTrue(MihonModelRules.legacyAniyomiEpisodeId("/ep/1", aniyomi) in aniyomiCandidates)
     }
 
     @Test

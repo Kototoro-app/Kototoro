@@ -101,27 +101,50 @@ class AniyomiAnimeRepository(
     }
 
     override suspend fun getDetailsImpl(manga: Content): Content = withContext(Dispatchers.IO) {
-        val sAnime = manga.toAniyomiAnime()
+        val baseUrl = (aniyomiSource as? AnimeHttpSource)?.baseUrl.orEmpty()
+        var sAnime = manga.toAniyomiAnime()
 
         val details = try {
             aniyomiSource.getAnimeDetails(sAnime)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             rethrowAniyomiWrappedExceptions(e)
-            val ioException = when {
-                e is java.io.IOException -> e
-                e.cause is java.io.IOException -> e.cause as java.io.IOException
-                else -> null
-            }
-            if (ioException != null) {
-                kotlinx.coroutines.delay(500)
+            val strippedUrl = MihonModelRules.mangaUrl(baseUrl, manga.url)
+            val strippedResult = if (
+                strippedUrl != sAnime.url &&
+                MihonModelRules.isStrippedUrlRetryError(e)
+            ) {
+                val strippedAnime = manga.toAniyomiAnime(stripBaseUrl = true)
                 try {
-                    aniyomiSource.getAnimeDetails(sAnime)
-                } catch (retryError: Exception) {
-                    rethrowAniyomiWrappedExceptions(retryError)
-                    throw retryError
+                    aniyomiSource.getAnimeDetails(strippedAnime).also { sAnime = strippedAnime }
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    null
                 }
             } else {
-                throw e
+                null
+            }
+            if (strippedResult != null) {
+                strippedResult
+            } else {
+                val ioException = when {
+                    e is java.io.IOException -> e
+                    e.cause is java.io.IOException -> e.cause as java.io.IOException
+                    else -> null
+                }
+                if (ioException != null) {
+                    kotlinx.coroutines.delay(500)
+                    try {
+                        aniyomiSource.getAnimeDetails(sAnime)
+                    } catch (retryError: Exception) {
+                        rethrowAniyomiWrappedExceptions(retryError)
+                        throw retryError
+                    }
+                } else {
+                    throw e
+                }
             }
         }
 
@@ -155,7 +178,7 @@ class AniyomiAnimeRepository(
                 } else {
                     (index + 1).toFloat()
                 }
-                sEpisode.toKotoChapter(source, episodeNumber)
+                sEpisode.toKotoChapter(source, episodeNumber, sAnime.url)
             }
             .sortedBy { it.number }
             .let { list ->
@@ -195,7 +218,7 @@ class AniyomiAnimeRepository(
 
         videos.mapIndexed { index, video ->
             android.util.Log.d("AniyomiRepo", "Video $index: url=${video.videoUrl}, quality=${video.videoTitle}")
-            video.toKotoPage(source, sEpisode, index)
+            video.toKotoPage(source, sEpisode, index, chapter.id)
         }
     }
 
