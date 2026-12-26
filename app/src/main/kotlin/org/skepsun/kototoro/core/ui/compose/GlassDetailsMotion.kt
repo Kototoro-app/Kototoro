@@ -207,6 +207,9 @@ internal class CoverFlight(initial: CoverPath) {
     var path by mutableStateOf(initial)
         private set
 
+    /** Where the cover is right now, for a layer in front of the page that has to leave it visible. */
+    var bounds by mutableStateOf<Rect?>(null)
+
     fun retarget(source: Rect, destination: Rect): CoverPath {
         val current = path
         if (current.source == source && current.destination == destination) return current
@@ -237,7 +240,7 @@ private class CoverBoundsSpec(
                 val first = converter.convertFromVector(initialValue)
                 val last = converter.convertFromVector(targetValue)
                 val path = if (opening) flight.retarget(first, last) else flight.retarget(last, first)
-                return converter.convertToVector(sample(playTimeNanos, path))
+                return converter.convertToVector(sample(playTimeNanos, path).also { flight.bounds = it })
             }
 
             override fun getVelocityFromNanos(

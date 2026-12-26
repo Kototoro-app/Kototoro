@@ -22,11 +22,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.kyant.backdrop.CachedGlassShape
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.ResizingBackdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -45,6 +47,8 @@ import androidx.compose.ui.graphics.luminance
 private const val GlassStaticHighlightAngleDeg = 45f
 
 /** The Android liquid-glass renderer. Hosts resolve preferences and same-window availability before calling it. */
+
+private val NoMinBlur: () -> Dp = { 0.dp }
 
 /** `vibrancy()`'s saturation, applied by the lens shader when a lens is drawn. */
 private const val GlassLensVibrancySaturation = 1.5f
@@ -74,6 +78,8 @@ fun SharedLiquidGlassSurface(
     lensEnabled: Boolean = true,
     pressFeedbackEnabled: Boolean = true,
     exportedBackdrop: LayerBackdrop? = null,
+    /** Least blur whatever the tuning says, for glass that carries text over a page. Read while drawing. */
+    minBlurRadius: () -> Dp = NoMinBlur,
     content: @Composable BoxScope.() -> Unit,
 ) {
     // Backdrop sets its clip in the placement layer, which only follows a morphing shape through a state read.
@@ -141,6 +147,7 @@ fun SharedLiquidGlassSurface(
     } else {
         Color.Unspecified
     }
+    val isResizing = backdrop is ResizingBackdrop && backdrop.prefersAutoCompositing
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Box(
             modifier = modifier
@@ -205,7 +212,7 @@ fun SharedLiquidGlassSurface(
                         if (saturation != 1f || brightness != 0f) {
                             colorControls(brightness = brightness, saturation = saturation)
                         }
-                        blur(tuning.value(tuningScope, GlassTuningParam.BLUR_RADIUS_DP).dp.toPx())
+                        blur(maxOf(tuning.value(tuningScope, GlassTuningParam.BLUR_RADIUS_DP).dp, minBlurRadius()).toPx())
                         if (lensParams != null) {
                             val depthEffect = tuning.isOn(tuningScope, GlassTuningParam.DEPTH_EFFECT)
                             val chromaticAberration = tuning.isOn(
@@ -254,12 +261,14 @@ fun SharedLiquidGlassSurface(
                             pressRimOn -> Highlight(
                                 style = edgeStyle,
                                 alpha = press * tuning.value(tuningScope, GlassTuningParam.PRESS_HIGHLIGHT_ALPHA),
+                                isUnbuffered = isResizing,
                             )
                             idleRimOn -> {
                                 val rimAlpha = tuning.value(tuningScope, GlassTuningParam.RIM_ALPHA)
                                 Highlight(
                                     style = edgeStyle,
                                     alpha = rimAlpha + (1f - rimAlpha) * press,
+                                    isUnbuffered = isResizing,
                                 )
                             }
                             else -> null
@@ -278,6 +287,7 @@ fun SharedLiquidGlassSurface(
                                 color = Color.Black.copy(
                                     alpha = tuning.value(tuningScope, GlassTuningParam.SHADOW_ALPHA),
                                 ),
+                                isUnbuffered = isResizing,
                             )
                         }
                     } else {

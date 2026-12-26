@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import org.skepsun.kototoro.list.ui.compose.GlassSelectionMotion
 import org.skepsun.kototoro.list.ui.compose.GlassSelectionToolbar
 import androidx.compose.ui.AbsoluteAlignment
@@ -60,6 +62,9 @@ import org.skepsun.kototoro.core.ui.continuebar.resolveContinueBarHideExtraOffse
 import org.skepsun.kototoro.main.ui.compose.tv.TvNavigationRail
 import kotlin.math.roundToInt
 
+/** Keeps the button's icon readable over any cover. */
+internal const val ContinueReadingCoverScrimAlpha = 0.38f
+
 @Composable
 internal fun ContinueReadingFab(
     onClick: () -> Unit,
@@ -67,6 +72,7 @@ internal fun ContinueReadingFab(
     coverModel: Any?,
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
+    onClickLabel: String? = null,
 ) {
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val hasCover = coverModel != null
@@ -87,6 +93,7 @@ internal fun ContinueReadingFab(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = pressIndication,
                         role = Role.Button,
+                        onClickLabel = onClickLabel,
                         onClick = onClick,
                     ),
                 contentAlignment = Alignment.Center,
@@ -101,7 +108,8 @@ internal fun ContinueReadingFab(
     } else {
         Surface(
             onClick = onClick,
-            modifier = modifier.size(size),
+            // Only names the action; the surface below brings the action itself.
+            modifier = modifier.size(size).semantics { onClick(label = onClickLabel, action = null) },
             shape = CircleShape,
             color = if (hasCover) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -135,7 +143,7 @@ private fun BoxScope.ResumeActionArtwork(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Color.Black.copy(alpha = 0.38f)),
+                .background(Color.Black.copy(alpha = ContinueReadingCoverScrimAlpha)),
         )
     }
     Icon(
@@ -175,6 +183,7 @@ internal fun BoxScope.MainBottomChrome(
     adjacentAction: (@Composable () -> Unit)?,
     floatingContinueBar: IosFloatingContinueBarData? = null,
     floatingContinueBarCollapseProgress: (() -> Float)? = null,
+    floatingContinueBarModifier: Modifier = Modifier,
     bottomNavHeightPx: Int = 0,
     expandedContinueBarHeightPx: Float = 0f,
     expandedContinueBarGapPx: Float = 0f,
@@ -297,7 +306,7 @@ internal fun BoxScope.MainBottomChrome(
                                     data = barData,
                                     collapseProgressProvider = collapseProgressProvider,
                                     expandedBarWidthPxProvider = expandedBarWidthPxProvider,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.fillMaxSize().then(floatingContinueBarModifier),
                                 )
                             }
                         },

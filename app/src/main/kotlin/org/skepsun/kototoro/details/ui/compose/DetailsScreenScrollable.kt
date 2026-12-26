@@ -423,136 +423,140 @@ internal fun DetailsScrollableContent(
         // This unbounded column can span many viewports. Apply opacity to
         // the separate sections without rasterizing one tall intermediate layer.
         Column(Modifier.detailsReveal(RevealGroup.Tags, modulateAlpha = true)) {
-            if (!preferLightweightFirstFrame &&
-                mediaStylePolicy.useInlineEpisodePreview &&
-                !isWideAdaptiveLayout &&
-                isWorkActionEnabled &&
-                (chapters.isNotEmpty() || historyInfo.totalChapters > 0)
-            ) {
-                val defaultLineLabel = stringResource(R.string.system_default)
-                val previewItems = remember(chapters, selectedBranch, context) {
-                    chapters.map { item ->
-                        VideoEpisodePreviewItem(
-                            id = item.chapter.id,
-                            title = stripEpisodeLinePrefix(item.getTitle(context.resources), selectedBranch),
-                            subtitle = item.description,
-                            isCurrent = item.isCurrent,
-                            isWatched = item.isDimmed && !item.isCurrent,
-                        )
-                    }
-                }
-                val lineOptions = remember(branches, defaultLineLabel) {
-                    branches.map { branch ->
-                        VideoLineOption(
-                            branch = branch.name,
-                            label = branch.name ?: defaultLineLabel,
-                            isSelected = branch.isSelected,
-                        )
-                    }
-                }
-                DetailsSectionDivider(
-                    horizontalPadding = outerHorizontalPadding,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                VideoEpisodePreviewSection(
-                    episodes = previewItems,
-                    totalCount = chapters.size.coerceAtLeast(historyInfo.totalChapters),
-                    lines = lineOptions,
-                    isReversed = isChaptersReversed,
-                    onSelectLine = onSelectBranch,
-                    onToggleReverse = onToggleChaptersReversed,
-                    onShowAllClick = { onActionClick(DetailsAction.ToggleList) },
-                    onEpisodeClick = { episode -> onOpenChapter(episode.id) },
-                    modifier = Modifier.padding(horizontal = outerHorizontalPadding, vertical = 12.dp),
-                )
-            }
-            if (!preferLightweightFirstFrame &&
-                mediaStylePolicy.style == DetailsMediaStyle.NOVEL &&
-                !isWideAdaptiveLayout &&
-                isWorkActionEnabled &&
-                chapters.isNotEmpty()
-            ) {
-                NovelCatalogSummary(
-                    chapters = chapters,
-                    totalCount = chapters.size.coerceAtLeast(historyInfo.totalChapters),
-                    isReversed = isChaptersReversed,
-                    horizontalPadding = outerHorizontalPadding,
-                    onShowAll = { onActionClick(DetailsAction.ToggleList) },
-                )
-            }
-            if (!preferLightweightFirstFrame && communityContent != null) {
-                DetailsRatingHost(
-                    content = communityContent,
-                    community = communityState,
-                    communityViewModel = communityViewModel,
-                    trackerRefs = communityTrackerRefs,
-                    sourceScore = sourceScore,
-                    linkedTrackingItems = linkedTrackingItems,
-                    trackerRating = unifiedRating,
-                    onUpdateTrackerRating = onUpdateTrackerRating,
-                    horizontalPadding = outerHorizontalPadding,
-                    onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
-                    onOpenContent = { content -> onActionClick(DetailsAction.OpenContent(content)) },
-                    trackerCommentCount = trackerCommentCount,
-                    trackerReviewCount = trackerReviewCount,
-                    onOpenTrackerComments = { onActionClick(DetailsAction.ShowTrackerComments) },
-                    onOpenTrackerReviews = { onActionClick(DetailsAction.ShowTrackerReviews) },
-                    modifier = Modifier.bringIntoViewRequester(ratingBringIntoView),
-                )
-            }
-            if (!preferLightweightFirstFrame && relatedContent.isNotEmpty()) {
-                DetailsRelatedContentSection(
-                    items = relatedContent,
-                    outerHorizontalPadding = outerHorizontalPadding,
-                    onItemClick = { item ->
-                        onActionClick(DetailsAction.OpenContent(item.toContentWithOverride()))
-                    },
-                )
-            }
-            if (visibleSupplementalSections.isNotEmpty()) {
-                DetailsRelationSections(
-                    sections = visibleSupplementalSections,
-                    outerHorizontalPadding = outerHorizontalPadding,
-                    onItemClick = { item ->
-                        val service = item.trackingService
-                        val remoteId = item.remoteId
-                        when {
-                            item.type != null -> {
-                                onEntityClick(item)
-                            }
-                            service != null && remoteId != null -> {
-                                onActionClick(DetailsAction.OpenTrackingDetails(service, remoteId, item.url))
-                            }
-                            shouldOpenTrackingRelationSheet(item) -> {
-                                onSupplementalRelationClick(item)
-                            }
-                            !item.url.isNullOrBlank() -> {
-                                onSupplementalRelationClick(item)
-                            }
+            DetailsLowerPartHost(DetailsPart.Rating) {
+                if (!preferLightweightFirstFrame &&
+                    mediaStylePolicy.useInlineEpisodePreview &&
+                    !isWideAdaptiveLayout &&
+                    isWorkActionEnabled &&
+                    (chapters.isNotEmpty() || historyInfo.totalChapters > 0)
+                ) {
+                    val defaultLineLabel = stringResource(R.string.system_default)
+                    val previewItems = remember(chapters, selectedBranch, context) {
+                        chapters.map { item ->
+                            VideoEpisodePreviewItem(
+                                id = item.chapter.id,
+                                title = stripEpisodeLinePrefix(item.getTitle(context.resources), selectedBranch),
+                                subtitle = item.description,
+                                isCurrent = item.isCurrent,
+                                isWatched = item.isDimmed && !item.isCurrent,
+                            )
                         }
-                    },
-                )
-            }
-            if (!preferLightweightFirstFrame && entityRelationSections.isNotEmpty()) {
-                DetailsRelationSections(
-                    sections = entityRelationSections,
-                    outerHorizontalPadding = outerHorizontalPadding,
-                    onItemClick = { item ->
-                        val service = item.trackingService
-                        val remoteId = item.remoteId
-                        when {
-                            item.type != null -> {
-                                onEntityClick(item)
-                            }
-                            service != null && remoteId != null -> {
-                                onActionClick(DetailsAction.OpenTrackingDetails(service, remoteId, item.url))
-                            }
-                            !item.url.isNullOrBlank() -> {
-                                onSupplementalRelationClick(item)
-                            }
+                    }
+                    val lineOptions = remember(branches, defaultLineLabel) {
+                        branches.map { branch ->
+                            VideoLineOption(
+                                branch = branch.name,
+                                label = branch.name ?: defaultLineLabel,
+                                isSelected = branch.isSelected,
+                            )
                         }
-                    },
-                )
+                    }
+                    DetailsSectionDivider(
+                        horizontalPadding = outerHorizontalPadding,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    VideoEpisodePreviewSection(
+                        episodes = previewItems,
+                        totalCount = chapters.size.coerceAtLeast(historyInfo.totalChapters),
+                        lines = lineOptions,
+                        isReversed = isChaptersReversed,
+                        onSelectLine = onSelectBranch,
+                        onToggleReverse = onToggleChaptersReversed,
+                        onShowAllClick = { onActionClick(DetailsAction.ToggleList) },
+                        onEpisodeClick = { episode -> onOpenChapter(episode.id) },
+                        modifier = Modifier.padding(horizontal = outerHorizontalPadding, vertical = 12.dp),
+                    )
+                }
+                if (!preferLightweightFirstFrame &&
+                    mediaStylePolicy.style == DetailsMediaStyle.NOVEL &&
+                    !isWideAdaptiveLayout &&
+                    isWorkActionEnabled &&
+                    chapters.isNotEmpty()
+                ) {
+                    NovelCatalogSummary(
+                        chapters = chapters,
+                        totalCount = chapters.size.coerceAtLeast(historyInfo.totalChapters),
+                        isReversed = isChaptersReversed,
+                        horizontalPadding = outerHorizontalPadding,
+                        onShowAll = { onActionClick(DetailsAction.ToggleList) },
+                    )
+                }
+                if (!preferLightweightFirstFrame && communityContent != null) {
+                    DetailsRatingHost(
+                        content = communityContent,
+                        community = communityState,
+                        communityViewModel = communityViewModel,
+                        trackerRefs = communityTrackerRefs,
+                        sourceScore = sourceScore,
+                        linkedTrackingItems = linkedTrackingItems,
+                        trackerRating = unifiedRating,
+                        onUpdateTrackerRating = onUpdateTrackerRating,
+                        horizontalPadding = outerHorizontalPadding,
+                        onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
+                        onOpenContent = { content -> onActionClick(DetailsAction.OpenContent(content)) },
+                        trackerCommentCount = trackerCommentCount,
+                        trackerReviewCount = trackerReviewCount,
+                        onOpenTrackerComments = { onActionClick(DetailsAction.ShowTrackerComments) },
+                        onOpenTrackerReviews = { onActionClick(DetailsAction.ShowTrackerReviews) },
+                        modifier = Modifier.bringIntoViewRequester(ratingBringIntoView),
+                    )
+                }
+            }
+            DetailsLowerPartHost(DetailsPart.Related) {
+                if (!preferLightweightFirstFrame && relatedContent.isNotEmpty()) {
+                    DetailsRelatedContentSection(
+                        items = relatedContent,
+                        outerHorizontalPadding = outerHorizontalPadding,
+                        onItemClick = { item ->
+                            onActionClick(DetailsAction.OpenContent(item.toContentWithOverride()))
+                        },
+                    )
+                }
+                if (visibleSupplementalSections.isNotEmpty()) {
+                    DetailsRelationSections(
+                        sections = visibleSupplementalSections,
+                        outerHorizontalPadding = outerHorizontalPadding,
+                        onItemClick = { item ->
+                            val service = item.trackingService
+                            val remoteId = item.remoteId
+                            when {
+                                item.type != null -> {
+                                    onEntityClick(item)
+                                }
+                                service != null && remoteId != null -> {
+                                    onActionClick(DetailsAction.OpenTrackingDetails(service, remoteId, item.url))
+                                }
+                                shouldOpenTrackingRelationSheet(item) -> {
+                                    onSupplementalRelationClick(item)
+                                }
+                                !item.url.isNullOrBlank() -> {
+                                    onSupplementalRelationClick(item)
+                                }
+                            }
+                        },
+                    )
+                }
+                if (!preferLightweightFirstFrame && entityRelationSections.isNotEmpty()) {
+                    DetailsRelationSections(
+                        sections = entityRelationSections,
+                        outerHorizontalPadding = outerHorizontalPadding,
+                        onItemClick = { item ->
+                            val service = item.trackingService
+                            val remoteId = item.remoteId
+                            when {
+                                item.type != null -> {
+                                    onEntityClick(item)
+                                }
+                                service != null && remoteId != null -> {
+                                    onActionClick(DetailsAction.OpenTrackingDetails(service, remoteId, item.url))
+                                }
+                                !item.url.isNullOrBlank() -> {
+                                    onSupplementalRelationClick(item)
+                                }
+                            }
+                        },
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(bottomSpacerHeight))
