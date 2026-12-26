@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.details.ui
 
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 import org.skepsun.kototoro.tracking.domain.decodeTrackerTitles
 import org.skepsun.kototoro.tracking.discovery.domain.supportsBinding
@@ -1854,7 +1855,8 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun refreshTranslateActionVisibility(metadataLanguage: String?) {
-        if (!settings.isDetailsTranslateButtonVisible) {
+        // Pure ships no ML Kit runtime, so there is nothing to offer.
+        if (EditionProfile.isPure || !settings.isDetailsTranslateButtonVisible) {
             lastTranslateVisibilityRequest = null
             translateAvailabilityJob?.cancel()
             showTranslateAction.value = false
@@ -4394,6 +4396,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun translateTitleAndDescription(forceRefresh: Boolean = false) {
+        if (EditionProfile.isPure) return
         viewModelScope.launch(Dispatchers.IO) {
             if (!forceRefresh && hasTranslationCache.value) {
                 isShowingTranslation.value = true

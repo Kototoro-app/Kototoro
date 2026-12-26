@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import okio.ByteString.Companion.encodeUtf8
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.util.ContentZipArchive
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
 import org.skepsun.kototoro.core.util.ext.isFileUri
@@ -80,7 +81,7 @@ class ReaderSuperResolutionManager @Inject constructor(
         cacheLimitMb: Int,
         skipFromWidth: Int = 0,
         outputQuality: Int = DEFAULT_OUTPUT_QUALITY,
-    ): Uri? = withContext(Dispatchers.IO) {
+    ): Uri? = if (EditionProfile.isPure) null else withContext(Dispatchers.IO) {
         val source = resolveSource(originalUri) ?: return@withContext null
         val effectiveQuality = normalizeOutputQuality(outputQuality)
 

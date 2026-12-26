@@ -74,9 +74,10 @@
 -keep class org.acra.attachment.DefaultAttachmentProvider { *; }
 -keep class org.acra.sender.JobSenderService
 
-# Bangumi tracking discovery – prevent R8 from stripping HTML-parsing code paths
--keep class org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository { *; }
--keep class org.skepsun.kototoro.tracking.discovery.** { *; }
+# Bangumi tracking discovery – prevent R8 from stripping HTML-parsing code paths;
+# nothing looks these classes up by name, so unused ones may go
+-keep,allowshrinking,allowobfuscation class org.skepsun.kototoro.scrobbling.bangumi.data.BangumiRepository { *; }
+-keep,allowshrinking,allowobfuscation class org.skepsun.kototoro.tracking.discovery.** { *; }
 
 # zstd-kmp resolves these classes from native code via JNI FindClass.
 -keep class com.squareup.zstd.** { *; }
@@ -98,9 +99,10 @@
 }
 
 # Mihon Manga Extension ABI
--keep class eu.kanade.tachiyomi.** { *; }
--keep interface eu.kanade.tachiyomi.** { *; }
--keepclassmembers class eu.kanade.tachiyomi.** {
+# The anime half of the package (Aniyomi sources and their torrent helpers) has no plugin to serve here.
+-keep class !eu.kanade.tachiyomi.animesource.**,!eu.kanade.tachiyomi.torrentutils.**,eu.kanade.tachiyomi.** { *; }
+-keep interface !eu.kanade.tachiyomi.animesource.**,eu.kanade.tachiyomi.** { *; }
+-keepclassmembers class !eu.kanade.tachiyomi.animesource.**,!eu.kanade.tachiyomi.torrentutils.**,eu.kanade.tachiyomi.** {
     public <init>(...);
     public protected *;
 }
@@ -121,11 +123,10 @@
     public protected *;
 }
 
-# RxJava 1/2/3 (used by Mihon extensions)
+# RxJava 1, the only version in the Mihon extension ABI: Mihon ships no RxJava 2/3 (io.reactivex.**),
+# so an extension that wants one has to bundle it.
 -keep class rx.** { *; }
 -keep interface rx.** { *; }
--keep class io.reactivex.** { *; }
--keep interface io.reactivex.** { *; }
 
 # OkHttp and Okio (used by Mihon and JAR extensions)
 -keep class okhttp3.** { *; }
@@ -197,12 +198,8 @@
     public protected *;
 }
 
--keep class org.skepsun.kototoro.core.parser.** { *; }
--keep interface org.skepsun.kototoro.core.parser.** { *; }
--keepclassmembers class org.skepsun.kototoro.core.parser.** {
-    public <init>(...);
-    public protected *;
-}
+# org.skepsun.kototoro.core.parser.** is the host's own repository layer (it also holds Legado, TVBox and the
+# JS sources). Parser JARs never link against it, so it is left to the shrinker.
 
 -keep class org.koitharu.kotatsu.parsers.** { *; }
 -keep interface org.koitharu.kotatsu.parsers.** { *; }
@@ -226,4 +223,76 @@
 -keepclassmembers class tsuki.** {
     public <init>(...);
     public protected *;
+}
+
+# Settings pages that PureSettingsPolicy redirects to the root page. SettingsActivity still names them in one
+# `when`, which would keep every page and the AI, glass and Spaces code behind it. Each has that single call
+# site, so removing the call removes the page. When PureSettingsPolicy.allowedDestinations gains a page, delete
+# its line here, or the page opens blank (PureR8RulesTest checks this).
+-assumenosideeffects class org.skepsun.kototoro.settings.AppearanceSettingsRouteKt {
+	public static void AppearanceSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.PanoramaSettingsRouteKt {
+	public static void PanoramaSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.compose.SpacesSettingsScreenKt {
+	public static void SpacesSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.AISettingsRouteKt {
+	public static void AISettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.OcrModelsRouteKt {
+	public static void OcrModelsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.AIImageEnhancementSettingsRouteKt {
+	public static void AIImageEnhancementSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.AIVideoEnhancementSettingsRouteKt {
+	public static void AIVideoEnhancementSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.TtsSettingsRouteKt {
+	public static void TtsSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.PlaybackSettingsRouteKt {
+	public static void PlaybackSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.ReaderSettingsRouteKt {
+	public static void ReaderSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.replace.ReplaceRulesSettingsRouteKt {
+	public static void ReplaceRulesSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.StorageAndNetworkSettingsRouteKt {
+	public static void StorageAndNetworkSettingsRoute(...);
+	public static void CacheLimitsSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.SuggestionsSettingsRouteKt {
+	public static void SuggestionsSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.TranslationSettingsRouteKt {
+	public static void TranslationSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.TranslationApiSettingsRouteKt {
+	public static void TranslationApiSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.tracker.TrackerSettingsRouteKt {
+	public static void TrackerSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.NotificationSettingsRouteKt {
+	public static void NotificationSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.ServicesSettingsRouteKt {
+	public static void ServicesSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.discord.DiscordSettingsRouteKt {
+	public static void DiscordSettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.ProxySettingsRouteKt {
+	public static void ProxySettingsRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.nav.NavConfigRouteKt {
+	public static void NavConfigRoute(...);
+}
+-assumenosideeffects class org.skepsun.kototoro.settings.sources.SourcesSettingsRouteKt {
+	public static void SourcesSettingsRoute(...);
 }
