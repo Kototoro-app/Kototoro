@@ -129,11 +129,13 @@ android {
 		standard {
 			dimension 'edition'
 			isDefault = true
+			proguardFiles 'proguard-rules.pro'
 		}
 		pure {
 			dimension 'edition'
 			applicationIdSuffix '.pure'
 			resValue 'string', 'app_name', 'Kototoro Pure'
+			proguardFiles 'proguard-rules-pure.pro'
 		}
 	}
 	buildTypes {
@@ -145,7 +147,7 @@ android {
 			buildConfigField 'boolean', 'LAN_SYNC_AVAILABLE', lanSyncRelease ? 'true' : 'false'
 			minifyEnabled true
 			shrinkResources = true
-			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
 			// Only apply signing config if it's properly configured
 			if (project.hasProperty('RELEASE_STORE_FILE')) {
 				signingConfig = signingConfigs.release
@@ -387,6 +389,11 @@ android {
 					'nlp/**',
 					'native/lib/tokenizers.properties',
 					'native/lib/sentencepiece.properties',
+					'dtd/**',
+					'org/mozilla/javascript/**',
+					'google/protobuf/*.proto',
+					'play-services-mlkit-*.properties',
+					'text-recognition-bundled-common.properties',
 				)
 				variant.androidResources.ignoreAssetsPatterns.addAll(
 					'!mlkit-google-ocr-models',

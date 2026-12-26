@@ -45,6 +45,32 @@
 				<data android:host="add-repo" />
 			</intent-filter>
 		</activity>
+
+		<!-- Prune non-manga Activities/Services so R8 does not treat them as GC roots in Pure. -->
+		<activity
+			android:name="org.skepsun.kototoro.core.parser.tvbox.TVBoxActionHostActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.reader.novel.NovelReaderActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.dictionary.DictionaryActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.dictionary.DictionaryRulesActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.settings.sources.jsonsource.edit.JsonSourceEditActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.video.ui.VideoPlayerActivity"
+			tools:node="remove" />
+		<service
+			android:name="org.skepsun.kototoro.reader.novel.tts.TtsService"
+			tools:node="remove" />
+		<service
+			android:name="org.skepsun.kototoro.backups.ui.backup.AniyomiBackupExportService"
+			tools:node="remove" />
 	</application>
 
 </manifest>

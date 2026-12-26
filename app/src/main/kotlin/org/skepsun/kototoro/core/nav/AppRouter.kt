@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
+import org.skepsun.kototoro.core.edition.EditionProfile
 import android.util.Log
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.annotation.CheckResult
@@ -374,7 +375,7 @@ class AppRouter(
             manga.looksLikeLocalNovelContent() -> ContentType.NOVEL
             else -> getContentType(source)
         }
-        if (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL) {
+        if (!EditionProfile.isPure && (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL)) {
             val intent = Intent(contextOrNull() ?: return, NovelReaderActivity::class.java)
                 .putExtra(KEY_MANGA, ParcelableContent(manga))
                 .putExtra(KEY_ID, manga.id)
@@ -389,7 +390,7 @@ class AppRouter(
             )
             return
         }
-        if (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) {
+        if (!EditionProfile.isPure && (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO)) {
             openVideoContent(manga, anchor, state)
         } else {
             openReader(
@@ -460,7 +461,7 @@ class AppRouter(
                     else -> getContentType(source)
                 }
 
-                if (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL) {
+                if (!EditionProfile.isPure && (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL)) {
                     val state = if (history != null) {
                         // 浣跨敤鍘嗗彶璁板綍涓殑鐘舵€侊紙鍖呭惈姝ｇ‘鐨勭珷鑺侷D?
                         history
@@ -481,7 +482,7 @@ class AppRouter(
                     )
                     return
                 }
-                if (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) {
+                if (!EditionProfile.isPure && (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO)) {
                     val state = activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
                     openVideoContent(manga, anchor, state)
                     return
@@ -592,6 +593,7 @@ class AppRouter(
         anchor: View? = null,
         state: ReaderState? = null,
     ) {
+        if (EditionProfile.isPure) return
         val ctx = contextOrNull() ?: return
         startActivity(
             prepareImmersiveIntent(
@@ -613,6 +615,7 @@ class AppRouter(
         state: ReaderState? = null,
         positionMs: Long? = null,
     ) {
+        if (EditionProfile.isPure) return
         val ctx = contextOrNull() ?: return
         val intent = prepareImmersiveIntent(
             Intent(ctx, org.skepsun.kototoro.video.ui.VideoPlayerActivity::class.java)

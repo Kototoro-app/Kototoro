@@ -422,7 +422,7 @@ class SettingsActivity :
     private val aniyomiBackupExportCall = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
-        if (uri != null && !AniyomiBackupExportService.start(this, uri)) {
+        if (!EditionProfile.isPure && uri != null && !AniyomiBackupExportService.start(this, uri)) {
             Toast.makeText(this, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
         }
     }
@@ -1247,7 +1247,9 @@ class SettingsActivity :
                         openDestination(SettingsDestination.ReplaceRulesSettings, null, false)
                     },
                     onDictionaryRulesClick = {
-                        startActivity(Intent(this, DictionaryRulesActivity::class.java))
+                        if (!EditionProfile.isPure) {
+                            startActivity(Intent(this, DictionaryRulesActivity::class.java))
+                        }
                     },
                 )
             }
