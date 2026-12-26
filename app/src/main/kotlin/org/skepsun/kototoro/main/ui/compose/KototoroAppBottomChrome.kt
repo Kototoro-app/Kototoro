@@ -194,6 +194,7 @@ internal fun BoxScope.MainBottomChrome(
     val usePureBottomChrome = uiPolicy.useFourTabWithDetachedSearch && !isTvPresentation
     val glassMotion = LocalGlassDetailsMotion.current
     val fadeOriginBottomChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
+    val suppressChromeInput = fadeOriginBottomChrome || selectionMotion.active
     val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
     // Keep the measured nav and its resume controller alive. Sequence the two surfaces through
     // the same edge so their shadows never intersect and no alpha layer clips the glass.
@@ -221,7 +222,16 @@ internal fun BoxScope.MainBottomChrome(
                         !fadeOriginBottomChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
                     },
                 )
-                .suppressTransitionInput(fadeOriginBottomChrome || selectionMotion.active)
+                .then(
+                    // An attached pointer node is hit across its whole bounds even while it lets
+                    // events through, which hides the list underneath from hit testing. Pure's dock
+                    // keeps its expanded height when minimized, so only attach the node while blocking.
+                    if (usePureBottomChrome && !isLandscapeNavigation && !suppressChromeInput) {
+                        Modifier
+                    } else {
+                        Modifier.suppressTransitionInput(suppressChromeInput)
+                    },
+                )
                 .graphicsLayer {
                     val hide = selectionMotion.navigationHiddenFraction
                     if (isLandscapeNavigation) {
