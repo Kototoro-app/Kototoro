@@ -117,6 +117,15 @@ jobs:
             iosApp/Packages/OnnxRuntime/ThirdPartyNotices.txt
           key: onnxruntime-ios-${{ hashFiles('iosApp/Scripts/fetch-onnxruntime.sh') }}
 
+      - name: Cache llama.cpp
+        uses: actions/cache@v5
+        with:
+          path: |
+            iosApp/Packages/LlamaCpp/llama.xcframework
+            iosApp/Packages/LlamaCpp/.llama-commit
+            iosApp/Packages/LlamaCpp/LICENSE
+          key: llama-ios-${{ hashFiles('iosApp/Scripts/build-llama.sh') }}
+
       - name: Resolve version
         id: version
         env:

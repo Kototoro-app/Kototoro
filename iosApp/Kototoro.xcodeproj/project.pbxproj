@@ -104,6 +104,10 @@
 		C0FFEE0000000000000A1009 /* OfflineLanguageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */; };
 		C0FFEE0000000000000A100B /* DownloadedModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A100C /* DownloadedModel.swift */; };
 		C0FFEE0000000000000A1012 /* Native/KototoroOnnx.mm in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1013 /* Native/KototoroOnnx.mm */; };
+		C0FFEE0000000000000A1030 /* PlamoTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1031 /* PlamoTranslation.swift */; };
+		C0FFEE0000000000000A1032 /* Native/KototoroLlama.mm in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */; };
+		C0FFEE0000000000000A1034 /* llama in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A1035 /* llama */; };
+		C0FFEE0000000000000A1037 /* PLAMO_COMMUNITY_LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */; };
 		C0FFEE0000000000000A1010 /* ComicTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */; };
 		C0FFEE0000000000000A100D /* CLiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A100E /* CLiteRTLM */; };
 		C0FFEE0000000000000A1014 /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A1015 /* onnxruntime */; };
@@ -322,6 +326,9 @@
 		C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineLanguageModel.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A100C /* DownloadedModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedModel.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1013 /* Native/KototoroOnnx.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Native/KototoroOnnx.mm; sourceTree = SOURCE_ROOT; };
+		C0FFEE0000000000000A1031 /* PlamoTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlamoTranslation.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Native/KototoroLlama.mm; sourceTree = SOURCE_ROOT; };
+		C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "../app/src/main/assets/licenses/PLAMO_COMMUNITY_LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 		C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicTextRecognition.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslationSettingsView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000000B2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -414,6 +421,7 @@
 			files = (
 				C0FFEE0000000000000A100D /* CLiteRTLM in Frameworks */,
 				C0FFEE0000000000000A1014 /* onnxruntime in Frameworks */,
+				C0FFEE0000000000000A1034 /* llama in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -444,6 +452,8 @@
 				B00000000000000000000011 /* Native/KototoroJVM.cpp */,
 				F90000000000000000000031 /* Native/KototoroNative.mm */,
 				C0FFEE0000000000000A1013 /* Native/KototoroOnnx.mm */,
+				C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */,
+				C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */,
 			);
 			sourceTree = "<group>";
 		};
@@ -519,6 +529,7 @@
 				C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */,
 				C0FFEE0000000000000A100C /* DownloadedModel.swift */,
 				C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */,
+				C0FFEE0000000000000A1031 /* PlamoTranslation.swift */,
 				C0FFEE0000000000000000B2 /* SettingsView.swift */,
 				AC3500000000000000000011 /* AppUpdates.swift */,
 				AC3500000000000000000012 /* AppUpdateView.swift */,
@@ -668,6 +679,7 @@
 			packageProductDependencies = (
 				C0FFEE0000000000000A100E /* CLiteRTLM */,
 				C0FFEE0000000000000A1015 /* onnxruntime */,
+				C0FFEE0000000000000A1035 /* llama */,
 			);
 			productName = Kototoro;
 			productReference = A00000000000000000000015 /* Kototoro.app */;
@@ -743,6 +755,7 @@
 			packageReferences = (
 				C0FFEE0000000000000A100F /* XCLocalSwiftPackageReference "Packages/LiteRTLM" */,
 				C0FFEE0000000000000A1016 /* XCLocalSwiftPackageReference "Packages/OnnxRuntime" */,
+				C0FFEE0000000000000A1036 /* XCLocalSwiftPackageReference "Packages/LlamaCpp" */,
 			);
 			productRefGroup = A00000000000000000000023 /* Products */;
 			projectDirPath = "";
@@ -765,6 +778,7 @@
 				A1011A00000000000000000C /* ambience_thunder.wav in Resources */,
 				A1011A00000000000000000D /* ambience_fire.wav in Resources */,
 				A1011A00000000000000000E /* ambience_waves.wav in Resources */,
+				C0FFEE0000000000000A1037 /* PLAMO_COMMUNITY_LICENSE.txt in Resources */,
 				F60000000000000000000002 /* Localizable.xcstrings in Resources */,
 				F60000000000000000000003 /* InfoPlist.xcstrings in Resources */,
 				F60000000000000000000004 /* AppShortcuts.xcstrings in Resources */,
@@ -877,6 +891,8 @@
 				C0FFEE0000000000000A1009 /* OfflineLanguageModel.swift in Sources */,
 				C0FFEE0000000000000A100B /* DownloadedModel.swift in Sources */,
 				C0FFEE0000000000000A1012 /* Native/KototoroOnnx.mm in Sources */,
+				C0FFEE0000000000000A1030 /* PlamoTranslation.swift in Sources */,
+				C0FFEE0000000000000A1032 /* Native/KototoroLlama.mm in Sources */,
 				C0FFEE0000000000000A1010 /* ComicTextRecognition.swift in Sources */,
 				C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */,
 				AC3500000000000000000001 /* AppUpdates.swift in Sources */,
@@ -1317,6 +1333,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/OnnxRuntime;
 		};
+		C0FFEE0000000000000A1036 /* XCLocalSwiftPackageReference "Packages/LlamaCpp" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LlamaCpp;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1327,6 +1347,10 @@
 		C0FFEE0000000000000A1015 /* onnxruntime */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = onnxruntime;
+		};
+		C0FFEE0000000000000A1035 /* llama */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = llama;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

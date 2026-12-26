@@ -717,7 +717,7 @@ struct TranslationSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.translation.offline")
             } footer: {
-                Text("下载语言模型后在本机翻译，能联系上下文并使用作品词库。需要约 2.5 GB 存储空间和至少 6 GB 内存的设备。")
+                Text("下载语言模型后在本机翻译，并使用作品词库。可选 Gemma 4（约 2.5 GB，需要至少 6 GB 内存的设备）或体积更小的 PLaMo 3 Translate。")
             }
             Section {
                 NavigationLink { ComicTextSettingsView() } label: {
