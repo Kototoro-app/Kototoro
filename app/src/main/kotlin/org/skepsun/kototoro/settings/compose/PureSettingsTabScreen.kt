@@ -170,6 +170,15 @@ internal fun PureSettingsTabContentInternal(
     val defaultReaderMode by settings.observeAsState(AppSettings.KEY_READER_MODE) {
         defaultReaderMode
     }
+    val isReaderDoublePageEnabled by settings.observeAsState(
+        AppSettings.KEY_READER_DOUBLE_PAGES,
+        AppSettings.KEY_READER_DOUBLE_FOLDABLE,
+    ) {
+        org.skepsun.kototoro.reader.ui.compose.isPureDoublePageEnabled(
+            landscapeEnabled = isReaderDoubleOnLandscape,
+            foldableEnabled = isReaderDoubleOnFoldable,
+        )
+    }
     val isTrackerEnabled by settings.observeAsState(AppSettings.KEY_TRACKER_ENABLED) {
         isTrackerEnabled
     }
@@ -342,6 +351,18 @@ internal fun PureSettingsTabContentInternal(
                         currentMode = defaultReaderMode,
                         onSelectMode = { mode ->
                             settings.prefs.edit { putString(AppSettings.KEY_READER_MODE, mode.name) }
+                        },
+                    )
+                }
+                item {
+                    SettingsSwitchPreference(
+                        title = stringResource(R.string.pure_settings_double_page_title),
+                        summary = stringResource(R.string.pure_settings_double_page_summary),
+                        iconRes = R.drawable.ic_split_horizontal,
+                        checked = isReaderDoublePageEnabled,
+                        onCheckedChange = { enabled ->
+                            settings.isReaderDoubleOnLandscape = enabled
+                            settings.isReaderDoubleOnFoldable = enabled
                         },
                     )
                 }

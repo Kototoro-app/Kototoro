@@ -49,9 +49,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -129,6 +132,7 @@ import org.skepsun.kototoro.core.ui.compose.ImmersiveEdge
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlur
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeBlurTintScale
 import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.glass.GlassTuningParam
 import org.skepsun.kototoro.core.ui.glass.GlassTuningScope
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
@@ -137,6 +141,7 @@ import org.skepsun.kototoro.core.ui.glass.currentGlassSurfaceRoute
 import org.skepsun.kototoro.core.ui.glass.emptyGlassTuningState
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 import org.skepsun.kototoro.core.ui.theme.CoverDominantColor
+import org.skepsun.kototoro.core.ui.theme.LocalAmoledTheme
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
@@ -225,7 +230,12 @@ internal const val PageThumbnailAspectRatioMax = 1f
 internal const val PageThumbnailHeightRatioMin = 1f
 internal const val PageThumbnailHeightRatioMax = 1f / PageThumbnailAspectRatioMin
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(
+    ExperimentalFoundationApi::class,
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 fun DetailsScreen(
     viewModel: DetailsViewModel,
@@ -242,20 +252,57 @@ fun DetailsScreen(
     onActionClick: (DetailsAction) -> Unit = {},
     isTemporaryReadOnly: Boolean = false,
 ) {
-    val isDarkTheme = isSystemInDarkTheme()
+    val editionPolicy = LocalUiEditionPolicy.current
     val baseColorScheme = MaterialTheme.colorScheme
-    val detailsColorScheme = remember(baseColorScheme, isDarkTheme) {
-        if (isDarkTheme) {
-            baseColorScheme.copy(
-                onBackground = Color.White,
-                onSurface = Color.White,
-                onSurfaceVariant = Color.White,
-            )
-        } else {
-            baseColorScheme
-        }
+    val isDarkTheme = if (editionPolicy.useCoverAdaptiveAccent) {
+        baseColorScheme.isDarkTheme()
+    } else {
+        isSystemInDarkTheme()
     }
-    MaterialTheme(colorScheme = detailsColorScheme) {
+    val isAmoledTheme = LocalAmoledTheme.current
+    val isCoverAdaptiveTintEnabled by settings.observeAsState(AppSettings.KEY_PURE_COVER_ADAPTIVE_TINT) {
+        isPureCoverAdaptiveTintEnabled
+    }
+    val reducedVisualEffects by settings.observeAsState(AppSettings.KEY_REDUCED_VISUAL_EFFECTS) {
+        isReducedVisualEffectsEnabled
+    }
+    val detailsPrimaryUiState by viewModel.detailsPrimaryUiState.collectAsStateWithLifecycle()
+    val currentCoverOptions by viewModel.detailsCoverOptions.collectAsStateWithLifecycle()
+    val mangaDetails = detailsPrimaryUiState.mangaDetails
+    val initialContent = remember { PendingDetailsNavigation.lastContent() }
+    val content = mangaDetails?.toContent() ?: initialContent
+    val chosenCover = currentCoverOptions?.takeIf { it.workId == mangaDetails?.id }?.selectedImage
+    val rootCoverUrl = chosenCover?.primary
+        ?: mangaDetails?.coverUrl?.takeIfUsableImageUri()
+        ?: content?.largeCoverUrl?.takeIfUsableImageUri()
+        ?: chosenCover?.fallback
+        ?: content?.coverUrl?.takeIfUsableImageUri()
+    val dominantCoverColor = rememberCoverDominantColor(
+        content = content,
+        coverUrl = rootCoverUrl,
+    )
+    val targetColorScheme = remember(
+        baseColorScheme,
+        dominantCoverColor,
+        editionPolicy.useCoverAdaptiveAccent,
+        isCoverAdaptiveTintEnabled,
+        isDarkTheme,
+        isAmoledTheme,
+    ) {
+        resolveDetailsCoverColorScheme(
+            baseColorScheme = baseColorScheme,
+            dominantCoverColor = dominantCoverColor,
+            useCoverAdaptiveAccent = editionPolicy.useCoverAdaptiveAccent,
+            isCoverAdaptiveTintEnabled = isCoverAdaptiveTintEnabled,
+            isDarkTheme = isDarkTheme,
+            isAmoledTheme = isAmoledTheme,
+        )
+    }
+    val activeColorScheme = rememberAnimatedDetailsColorScheme(
+        target = targetColorScheme,
+        animate = editionPolicy.useCoverAdaptiveAccent && !reducedVisualEffects,
+    )
+    val contentBlock: @Composable () -> Unit = {
         DetailsScreenContent(
             viewModel = viewModel,
             pagesViewModel = pagesViewModel,
@@ -270,6 +317,22 @@ fun DetailsScreen(
             sharedElementKey = sharedElementKey,
             onActionClick = onActionClick,
             isTemporaryReadOnly = isTemporaryReadOnly,
+            precomputedDominantCoverColor = dominantCoverColor,
+            isCoverAdaptiveTintEnabled = isCoverAdaptiveTintEnabled,
+        )
+    }
+    if (editionPolicy.useCoverAdaptiveAccent) {
+        MaterialExpressiveTheme(
+            colorScheme = activeColorScheme,
+            motionScheme = remember { MotionScheme.expressive() },
+            shapes = MaterialTheme.shapes,
+            typography = MaterialTheme.typography,
+            content = contentBlock,
+        )
+    } else {
+        MaterialTheme(
+            colorScheme = targetColorScheme,
+            content = contentBlock,
         )
     }
 }
@@ -290,6 +353,8 @@ private fun DetailsScreenContent(
     sharedElementKey: String? = null,
     onActionClick: (DetailsAction) -> Unit = {},
     isTemporaryReadOnly: Boolean = false,
+    precomputedDominantCoverColor: Color? = null,
+    isCoverAdaptiveTintEnabled: Boolean = true,
 ) {
     val detailsScreenState = rememberDetailsScreenState()
     val showDeleteLocalDialog by detailsScreenState.showDeleteLocalDialog
@@ -480,6 +545,33 @@ private fun DetailsScreenContent(
     val landscapeLeftScrollState = rememberScrollState()
     LaunchedEffect(activeSpaceId) {
         viewModel.setSpaceContext(activeSpaceId)
+    }
+    val editionPolicy = LocalUiEditionPolicy.current
+    val isUnboundTracking = remember(isWorkDetails, isTemporaryReadOnly, content?.source?.name, readingSourceOptions) {
+        isUnboundTrackingWork(
+            isWorkDetails = isWorkDetails,
+            isTemporaryReadOnly = isTemporaryReadOnly,
+            contentSourceName = content?.source?.name,
+            readingSourceOptions = readingSourceOptions,
+        )
+    }
+    var autoMatchedTrackingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val unboundTrackingKey = remember(editionPolicy.isPureEdition, isUnboundTracking, content?.source?.name, content?.id, content?.title) {
+        if (editionPolicy.isPureEdition && isUnboundTracking && !content?.title.isNullOrBlank()) {
+            "${content.source.name}:${content.id}:${content.title}"
+        } else {
+            null
+        }
+    }
+    LaunchedEffect(unboundTrackingKey, readingSearchHasSearched, readingSearchLoading) {
+        if (unboundTrackingKey != null &&
+            autoMatchedTrackingKey != unboundTrackingKey &&
+            !readingSearchHasSearched &&
+            !readingSearchLoading
+        ) {
+            autoMatchedTrackingKey = unboundTrackingKey
+            viewModel.searchReadingBindings()
+        }
     }
     LaunchedEffect(showReadingSourceDialog, isWorkDetails) {
         if (showReadingSourceDialog && isWorkDetails && !readingSearchHasSearched && !readingSearchLoading) {
@@ -1089,24 +1181,31 @@ private fun DetailsScreenContent(
     val reveal = rememberDetailsReveal()
     val routeTransition = LocalNavAnimatedVisibilityScope.current?.transition
     val baseDetailsSurfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
-    val dominantCoverColor = rememberCoverDominantColor(
+    val dominantCoverColor = precomputedDominantCoverColor ?: rememberCoverDominantColor(
         content = content,
         coverUrl = currentPanoramaCoverUrl ?: normalizedFallbackCoverUrl,
     )
     val isDetailsDark = MaterialTheme.colorScheme.isDarkTheme()
+    val isAmoledTheme = LocalAmoledTheme.current
     val targetDetailsBackgroundColor = remember(
         baseDetailsSurfaceColor,
         dominantCoverColor,
+        editionPolicy.useCoverAdaptiveAccent,
+        isCoverAdaptiveTintEnabled,
         isDetailsDark,
+        isAmoledTheme,
         reducedVisualEffects,
         mediaStylePolicy,
     ) {
-        CoverDominantColor.resolvePageBackground(
-            baseColor = baseDetailsSurfaceColor,
-            dominantColor = dominantCoverColor,
+        resolveDetailsPageBackgroundColor(
+            baseSurfaceColor = baseDetailsSurfaceColor,
+            dominantCoverColor = dominantCoverColor,
+            useCoverAdaptiveAccent = editionPolicy.useCoverAdaptiveAccent,
+            isCoverAdaptiveTintEnabled = isCoverAdaptiveTintEnabled,
             isDarkTheme = isDetailsDark,
-            increasedContrast = reducedVisualEffects,
-            strength = mediaStylePolicy.dominantBackgroundStrength,
+            isAmoledTheme = isAmoledTheme,
+            reducedVisualEffects = reducedVisualEffects,
+            dominantBackgroundStrength = mediaStylePolicy.dominantBackgroundStrength,
         )
     }
     val videoPlaybackCardColor = CoverDominantColor.resolvePageBackground(
@@ -1123,8 +1222,18 @@ private fun DetailsScreenContent(
     )
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     // The captured Box already paints the animated page color beneath the panorama.
-    val detailsBackgroundBackdrop = if (isIosStyle) rememberLayerBackdrop() else null
-    val detailsEdgeBlurRadius = if (effectiveGlassPrefs.isTopImmersiveEdgeEnabled) immersiveEdgeBlurRadius() else 0.dp
+    val detailsBackgroundBackdrop = if (!editionPolicy.disableLiquidGlassBackdrop && isIosStyle) {
+        rememberLayerBackdrop()
+    } else {
+        null
+    }
+    val detailsEdgeBlurRadius = if (!editionPolicy.disableLiquidGlassBackdrop &&
+        effectiveGlassPrefs.isTopImmersiveEdgeEnabled
+    ) {
+        immersiveEdgeBlurRadius()
+    } else {
+        0.dp
+    }
     val captureDetailsEdge = detailsEdgeBlurRadius > 0.dp && edgeVisible
     val compactGlass = if (!isWideAdaptiveLayout && isIosStyle && effectiveGlassPrefs.isGlassEffectEnabled) {
         LocalGlassTuning.current ?: remember { emptyGlassTuningState() }
@@ -1631,8 +1740,21 @@ private fun DetailsScreenContent(
                                         supplementalMetadataProperties = supplementalMetadataProperties,
                                         supplementalSections = supplementalSections,
                                         supplementalActions = supplementalActions,
+                                        supplementalCommentThreads = supplementalCommentThreads,
+                                        supplementalCommentsUrl = supplementalCommentsUrl,
+                                        supplementalReviews = supplementalReviews,
+                                        supplementalReviewsUrl = supplementalReviewsUrl,
                                         trackerCommentCount = supplementalCommentThreads.size,
                                         trackerReviewCount = supplementalReviews.size,
+                                        showUnboundTrackingAutoMatch = isUnboundTracking,
+                                        unboundMatchEnabledSources = readingSearchSources,
+                                        unboundMatchSearchSections = readingSearchSections,
+                                        unboundMatchIsLoading = readingSearchLoading,
+                                        unboundMatchHasSearched = readingSearchHasSearched,
+                                        onSelectAutoMatchedSource = { candidate ->
+                                            viewModel.switchReadingSource(candidate)
+                                        },
+                                        onRetryAutoMatch = viewModel::searchReadingBindings,
                                         resolvedContentType = contentType,
                                         resolvedMetadataLanguage = resolvedMetadataLanguage,
                                         resolvedReadingLanguage = resolvedReadingLanguage,
@@ -1859,8 +1981,21 @@ private fun DetailsScreenContent(
                                 supplementalMetadataProperties = supplementalMetadataProperties,
                                 supplementalSections = supplementalSections,
                                 supplementalActions = supplementalActions,
+                                supplementalCommentThreads = supplementalCommentThreads,
+                                supplementalCommentsUrl = supplementalCommentsUrl,
+                                supplementalReviews = supplementalReviews,
+                                supplementalReviewsUrl = supplementalReviewsUrl,
                                 trackerCommentCount = supplementalCommentThreads.size,
                                 trackerReviewCount = supplementalReviews.size,
+                                showUnboundTrackingAutoMatch = isUnboundTracking,
+                                unboundMatchEnabledSources = readingSearchSources,
+                                unboundMatchSearchSections = readingSearchSections,
+                                unboundMatchIsLoading = readingSearchLoading,
+                                unboundMatchHasSearched = readingSearchHasSearched,
+                                onSelectAutoMatchedSource = { candidate ->
+                                    viewModel.switchReadingSource(candidate)
+                                },
+                                onRetryAutoMatch = viewModel::searchReadingBindings,
                                 resolvedContentType = contentType,
                                 resolvedMetadataLanguage = resolvedMetadataLanguage,
                                 resolvedReadingLanguage = resolvedReadingLanguage,

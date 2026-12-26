@@ -98,42 +98,59 @@ internal fun ComposeReaderOptionsPanel(
     onDestinationChanged: (ReaderMenuDestination) -> Unit = {},
     onSettingsTabChanged: (ReaderSettingsTab) -> Unit = {},
     onCropSave: (() -> Unit)? = null,
+    isPureAutoModeSelected: Boolean? = null,
+    onPureAutoModeSelectedChanged: ((Boolean) -> Unit)? = null,
 ) {
     if (!state.visible) return
     if (LocalUiEditionPolicy.current.simplifiedFourControlReader) {
         val context = LocalContext.current
         val defaultMode = remember(context) { AppSettings(context.applicationContext).defaultReaderMode }
-        var isAutoMode by remember { mutableStateOf(false) }
+        var localAutoMode by remember { mutableStateOf(true) }
+        val effectiveAutoMode = isPureAutoModeSelected ?: localAutoMode
+        val setAutoMode: (Boolean) -> Unit = { selected ->
+            localAutoMode = selected
+            onPureAutoModeSelectedChanged?.invoke(selected)
+        }
         PureReaderModeModalSheet(
             visible = state.visible,
+            currentMode = state.mode,
             selectedChoice = resolvePureReaderModeChoice(
                 currentMode = state.mode,
-                isAutoModeSelected = isAutoMode,
+                isAutoModeSelected = effectiveAutoMode,
             ),
+            doublePageEnabled = isPureDoublePageEnabled(
+                landscapeEnabled = state.doublePage,
+                foldableEnabled = state.doublePageFoldable,
+            ),
+            eInkMode = eInkMode,
             onSelectChoice = { choice ->
                 when (choice) {
                     PureReaderModeChoice.AUTO -> {
-                        isAutoMode = true
-                        val autoTarget = if (state.mode == ReaderMode.WEBTOON) {
-                            ReaderMode.WEBTOON
-                        } else {
-                            defaultMode
-                        }
-                        callbacks.onModeChanged(autoTarget)
+                        setAutoMode(true)
+                        callbacks.onModeChanged(
+                            resolvePureReaderAutoTargetMode(
+                                currentMode = state.mode,
+                                defaultMode = defaultMode,
+                            ),
+                        )
                     }
                     PureReaderModeChoice.WEBTOON -> {
-                        isAutoMode = false
+                        setAutoMode(false)
                         callbacks.onModeChanged(ReaderMode.WEBTOON)
                     }
                     PureReaderModeChoice.RTL -> {
-                        isAutoMode = false
+                        setAutoMode(false)
                         callbacks.onModeChanged(ReaderMode.REVERSED)
                     }
                     PureReaderModeChoice.LTR -> {
-                        isAutoMode = false
+                        setAutoMode(false)
                         callbacks.onModeChanged(ReaderMode.STANDARD)
                     }
                 }
+            },
+            onDoublePageChanged = { enabled ->
+                callbacks.onDoublePageChanged(enabled)
+                callbacks.onDoublePageFoldableChanged(enabled)
             },
             onDismiss = callbacks.onDismiss,
         )
