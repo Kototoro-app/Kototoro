@@ -1196,6 +1196,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             MANGA_OCR_RECOGNIZER_MODEL_ID -> OcrRecognizerBackend.MANGA_OCR
             BaberuOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.BABERU
             CharSpotOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.CHARSPOT
+            CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID -> OcrRecognizerBackend.CHARSPOT_FORMER
             HayaiOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.HAYAI
             else -> OcrRecognizerBackend.PADDLE
         }
@@ -1499,6 +1500,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         log { "metric.ocr.$detectorKey.grouped_regions=${blocks.size}" }
         val textRecognizer = when (recognizer) {
             OcrRecognizerBackend.HAYAI -> hayaiTextRecognizer
+            OcrRecognizerBackend.CHARSPOT_FORMER -> charSpotOcrReaderTextRecognizer.former
             else -> charSpotTextRecognizer
         }
         val recognized = textRecognizer.recognize(sourceUri, blocks)
@@ -4305,12 +4307,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
             MANGA_OCR,
             BABERU,
             CHARSPOT,
+            CHARSPOT_FORMER,
             HAYAI,
             ;
 
             /** Reads whole text blocks, so detected lines are grouped before recognition. */
             val readsWholeBlocks: Boolean
-                get() = this == CHARSPOT || this == HAYAI
+                get() = this == CHARSPOT || this == CHARSPOT_FORMER || this == HAYAI
 
             val readsOnlyLines: Boolean
                 get() = this == MLKIT || this == PADDLE
