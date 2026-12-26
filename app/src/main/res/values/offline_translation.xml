@@ -1,4 +1,7 @@
 <resources>
     <string name="reader_offline_model_fallback">Download a model first, then select it here. If the language pair is unsupported or translation fails, ML Kit is used on device.</string>
     <string name="reader_translation_page_model_hint">Translates the lines of a page together, so it can use the context and correct misread characters. Slower and larger than the other models.</string>
+    <string name="reader_translation_plamo_hint">Built with PLaMo. Translates the lines of a page together and uses less memory than Gemma 4. Free for personal and non-commercial use.</string>
+    <string name="reader_translation_model_license">Read the license of the model. By downloading it, you agree to follow these terms. Commercial use has extra conditions, such as registering first.</string>
+    <string name="reader_translation_model_license_accept">Agree and download</string>
 </resources>

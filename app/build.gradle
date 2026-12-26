@@ -166,6 +166,10 @@ android {
 		// AGP 9: resValues defaults to false; tg_backup_bot_token is injected via resValue.
 		resValues = true
 	}
+	sourceSets {
+		// Prebuilt llama.cpp, see src/main/cpp/llama/README.md
+		main.jniLibs.srcDir('src/main/cpp/llama/jniLibs')
+	}
 	packaging {
 		jniLibs {
 			useLegacyPackaging = true

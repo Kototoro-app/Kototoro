@@ -62,3 +62,14 @@ set_source_files_properties(textdetector/text_detector.cpp textdetector/text_det
     COMPILE_OPTIONS "-O2;-ffunction-sections;-fdata-sections")
 target_link_options(realesrgan_ncnn PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 target_link_libraries(realesrgan_ncnn -Wl,--start-group ${OPENCV_MOBILE_LIBS} -Wl,--end-group)
+
+# llama.cpp runs the PLaMo translation models. The prebuilt libraries are packaged from llama/jniLibs, so they are linked
+# by name here: Gradle would add an imported library a second time.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    add_library(kototoro_llama SHARED llama/llama_jni.cpp)
+    target_include_directories(kototoro_llama PRIVATE llama/include)
+    target_compile_options(kototoro_llama PRIVATE -O2 -fvisibility=hidden)
+    target_link_directories(kototoro_llama PRIVATE llama/jniLibs/${ANDROID_ABI})
+    target_link_options(kototoro_llama PRIVATE -static-openmp -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+    target_link_libraries(kototoro_llama llama ggml ggml-base ${log-lib})
+endif()
