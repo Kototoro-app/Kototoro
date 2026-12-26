@@ -150,7 +150,10 @@ class AppSettingsPureLockTest {
         store[AppSettings.KEY_READER_HIDE_MENU_BLUR] = false
         store[AppSettings.KEY_READER_TRANSLATION_ENABLED] = true
         store[AppSettings.KEY_READER_SUPER_RESOLUTION_ENABLED] = true
-        store[AppSettings.KEY_SUGGESTIONS] = true
+        store[AppSettings.KEY_SUGGESTIONS] = false
+        store[AppSettings.KEY_SUGGESTIONS_DISABLED_SOURCES] = true
+        store[AppSettings.KEY_SUGGESTIONS_EXCLUDE_NSFW] = true
+        store[AppSettings.KEY_DISABLE_NSFW] = false
         store[AppSettings.KEY_COMMUNITY_ENABLED] = true
         store[AppSettings.KEY_DISCORD_RPC] = true
         store[AppSettings.KEY_NAV_MAIN] = "HOME,HISTORY,FEED"
@@ -191,7 +194,12 @@ class AppSettingsPureLockTest {
         settings.isReaderMenuBlurHidden shouldBe true
         settings.isReaderTranslationEnabled shouldBe false
         settings.isReaderSuperResolutionEnabled shouldBe false
-        settings.isSuggestionsEnabled shouldBe false
+        settings.isSuggestionsEnabled shouldBe true
+        settings.isSuggestionsIncludeDisabledSources shouldBe false
+        settings.isSuggestionsExcludeNsfw shouldBe false
+        settings.isNsfwContentDisabled = true
+        store[AppSettings.KEY_SUGGESTIONS_EXCLUDE_NSFW] = false
+        settings.isSuggestionsExcludeNsfw shouldBe true
         settings.isCommunityEnabled shouldBe false
         settings.isDiscordRpcEnabled shouldBe false
         settings.mainNavItems shouldBe pureMainNavItems

@@ -1,29 +1,42 @@
 package org.skepsun.kototoro.explore.ui
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.model.GlobalTagBlacklist
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.ui.BaseViewModel
+import org.skepsun.kototoro.core.ui.suggestions.suggestionReasonText
+import org.skepsun.kototoro.core.ui.text.AndroidUiStrings
+import org.skepsun.kototoro.explore.data.ContentSourcesRepository
 import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
 import org.skepsun.kototoro.favourites.domain.FavouritesRepository
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.history.domain.model.ContentWithHistory
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.suggestions.domain.SuggestionDirection
+import org.skepsun.kototoro.suggestions.domain.SuggestionRepository
+import org.skepsun.kototoro.suggestions.ui.SuggestionsWorker
 import org.skepsun.kototoro.tracker.domain.TrackingRepository
 import org.skepsun.kototoro.tracker.domain.model.ContentTracking
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @Immutable
@@ -32,7 +45,8 @@ data class PureLocalHeroEntry(
     val progress: Float?,
     val newChapters: Int,
     val resumable: Boolean,
-    val isLibraryPick: Boolean = false,
+    val isRecommendation: Boolean = false,
+    val recommendationReason: String? = null,
 )
 
 @Immutable
@@ -49,35 +63,55 @@ data class PureLocalHistoryItem(
 )
 
 @Immutable
+data class PureLocalRecommendationItem(
+    val content: Content,
+    val direction: SuggestionDirection?,
+    val reasonText: String?,
+)
+
+@Immutable
 data class PureLocalBrowseUiState(
     val isInitialized: Boolean = false,
     val hasReadingHistory: Boolean = false,
+    val hasFavourites: Boolean = false,
+    val hasEnabledOnlineMangaSources: Boolean = false,
+    val isRefreshingRecommendations: Boolean = false,
     val heroEntries: List<PureLocalHeroEntry> = emptyList(),
     val updates: List<PureLocalUpdateItem> = emptyList(),
     val continueReading: List<PureLocalHistoryItem> = emptyList(),
-    val libraryPicks: List<Content> = emptyList(),
+    val recommendations: List<PureLocalRecommendationItem> = emptyList(),
+    val totalRecommendationsCount: Int = 0,
 )
 
 /**
- * Manga-only local recommendation state for Kototoro Pure's `本地推荐` Browse view.
+ * Manga-only local home state for Kototoro Pure's `本地推荐` Browse view.
  *
- * Mirrors iOS `LocalHomeView.swift` using strictly local manga history, tracked chapter updates,
- * and favourite manga (with tag-affinity ranking), without re-enabling background suggestions.
+ * Mirrors iOS `LocalHomeView.swift` using Kototoro's real on-device recommendation engine
+ * ([SuggestionRepository] + [SuggestionsWorker]) alongside local manga history and tracked updates,
+ * strictly excluding already-favorited manga and non-manga/non-JAR-Mihon sources.
  */
 @HiltViewModel
 class PureLocalBrowseViewModel @Inject constructor(
     historyRepository: HistoryRepository,
     trackingRepository: TrackingRepository,
     favouritesRepository: FavouritesRepository,
+    suggestionRepository: SuggestionRepository,
+    private val suggestionsScheduler: SuggestionsWorker.Scheduler,
+    contentSourcesRepository: ContentSourcesRepository,
     settings: AppSettings,
+    @ApplicationContext private val context: Context,
 ) : BaseViewModel() {
+
+    private val reasonStrings = AndroidUiStrings(context)
+    private val hasAutoTriggeredSuggestions = AtomicBoolean(false)
+    private val isManualRefreshPending = MutableStateFlow(false)
+    private val rotationStep = MutableStateFlow(0)
 
     private val historyFlow = historyRepository
         .observeRecentWithHistory(
             limit = HISTORY_QUERY_LIMIT,
             tabTypes = PureBrowseHomePolicy.allowedLocalContentTypes,
         )
-        .onStart { emit(emptyList()) }
         .distinctUntilChanged()
 
     private val updatesFlow = trackingRepository
@@ -86,20 +120,31 @@ class PureLocalBrowseViewModel @Inject constructor(
             filterOptions = emptySet(),
             contentTypes = PureBrowseHomePolicy.allowedLocalContentTypeNames,
         )
-        .onStart { emit(emptyList()) }
         .distinctUntilChanged()
 
-    private val favouritesFlow = favouritesRepository
+    private val favouriteIdsFlow = favouritesRepository
         .observeAll(
             order = ListSortOrder.UPDATED,
             filterOptions = emptySet(),
-            limit = FAVOURITES_QUERY_LIMIT,
+            limit = Int.MAX_VALUE,
         )
-        .onStart { emit(emptyList()) }
+        .map { list -> list.mapTo(HashSet(list.size)) { it.id } }
         .distinctUntilChanged()
 
+    private val suggestionsFlow = suggestionRepository
+        .observeAll()
+        .distinctUntilChanged()
+
+    private val suggestionReasonsFlow = suggestionRepository
+        .observeReasons()
+        .onStart { emit(emptyMap()) }
+        .distinctUntilChanged()
+
+    private val enabledSourcesFlow = contentSourcesRepository
+        .observeEnabledSources()
+
     private val nsfwDisabledFlow = settings
-        .observeAsFlow(AppSettings.KEY_TRACKER_NO_NSFW) { isNsfwContentDisabled }
+        .observeAsFlow(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled }
         .onStart { emit(settings.isNsfwContentDisabled) }
         .distinctUntilChanged()
 
@@ -108,21 +153,105 @@ class PureLocalBrowseViewModel @Inject constructor(
         .onStart { emit(settings.globalTagBlacklist) }
         .distinctUntilChanged()
 
-    val uiState: StateFlow<PureLocalBrowseUiState> = combine(
+    private val isWorkerRunningFlow = suggestionsScheduler
+        .observeIsRunning()
+        .onStart { emit(false) }
+        .distinctUntilChanged()
+
+    private data class RecordsSnapshot(
+        val history: List<ContentWithHistory>,
+        val updates: List<ContentTracking>,
+        val favouriteIds: Set<Long>,
+    )
+
+    private data class SuggestionsSnapshot(
+        val suggestions: List<Content>,
+        val reasons: Map<Long, Pair<SuggestionDirection, String?>>,
+        val enabledOnlineSourceNames: Set<String>,
+        val hasEnabledOnlineSources: Boolean,
+    )
+
+    private data class PrefsAndRefreshSnapshot(
+        val isNsfwDisabled: Boolean,
+        val blacklist: GlobalTagBlacklist,
+        val isRefreshing: Boolean,
+        val rotationStep: Int,
+    )
+
+    private val recordsFlow = combine(
         historyFlow,
         updatesFlow,
-        favouritesFlow,
-        nsfwDisabledFlow,
-        tagBlacklistFlow,
-    ) { rawHistory, rawUpdates, rawFavourites, isNsfwDisabled, blacklistTags ->
-        buildState(
-            rawHistory = rawHistory,
-            rawUpdates = rawUpdates,
-            rawFavourites = rawFavourites,
-            isNsfwDisabled = isNsfwDisabled,
-            blacklist = GlobalTagBlacklist(blacklistTags),
+        favouriteIdsFlow,
+    ) { history, updates, favouriteIds ->
+        RecordsSnapshot(
+            history = history,
+            updates = updates,
+            favouriteIds = favouriteIds,
         )
     }
+
+    private val suggestionsDataFlow = combine(
+        suggestionsFlow,
+        suggestionReasonsFlow,
+        enabledSourcesFlow,
+        nsfwDisabledFlow,
+    ) { suggestions, reasons, enabledSources, isNsfwDisabled ->
+        val onlineMangaSources = enabledSources
+            .asSequence()
+            .map { it.mangaSource }
+            .filter { source ->
+                PureBrowseHomePolicy.isAllowedPureSuggestionSource(source) &&
+                    (!isNsfwDisabled || !source.isNsfw())
+            }
+            .mapTo(HashSet()) { it.name }
+        SuggestionsSnapshot(
+            suggestions = suggestions,
+            reasons = reasons,
+            enabledOnlineSourceNames = onlineMangaSources,
+            hasEnabledOnlineSources = onlineMangaSources.isNotEmpty(),
+        )
+    }
+
+    private val prefsAndRefreshFlow = combine(
+        nsfwDisabledFlow,
+        tagBlacklistFlow,
+        isWorkerRunningFlow,
+        isManualRefreshPending,
+        rotationStep,
+    ) { isNsfwDisabled, blacklistTags, isWorkerRunning, isManualPending, step ->
+        PrefsAndRefreshSnapshot(
+            isNsfwDisabled = isNsfwDisabled,
+            blacklist = GlobalTagBlacklist(blacklistTags),
+            isRefreshing = isWorkerRunning || isManualPending,
+            rotationStep = step,
+        )
+    }
+
+    val uiState: StateFlow<PureLocalBrowseUiState> = combine(
+        recordsFlow,
+        suggestionsDataFlow,
+        prefsAndRefreshFlow,
+    ) { records, suggestionsData, prefs ->
+        buildState(
+            records = records,
+            suggestionsData = suggestionsData,
+            prefs = prefs,
+        )
+    }
+        .onEach { state ->
+            if (
+                PureBrowseHomePolicy.shouldAutoTriggerSuggestions(
+                    isInitialized = state.isInitialized,
+                    alreadyAutoTriggered = hasAutoTriggeredSuggestions.get(),
+                    suggestionsEmpty = state.totalRecommendationsCount == 0,
+                    isWorkerRunning = state.isRefreshingRecommendations,
+                    hasEnabledOnlineMangaSources = state.hasEnabledOnlineMangaSources,
+                    hasLibrarySignal = state.hasReadingHistory || state.hasFavourites,
+                ) && hasAutoTriggeredSuggestions.compareAndSet(false, true)
+            ) {
+                triggerSuggestionsRefresh(advanceRotation = false)
+            }
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
@@ -130,29 +259,42 @@ class PureLocalBrowseViewModel @Inject constructor(
             initialValue = PureLocalBrowseUiState(),
         )
 
+    fun refreshRecommendations() {
+        triggerSuggestionsRefresh(advanceRotation = true)
+    }
+
+    private fun triggerSuggestionsRefresh(advanceRotation: Boolean) {
+        if (advanceRotation) {
+            rotationStep.value += 1
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            isManualRefreshPending.value = true
+            try {
+                suggestionsScheduler.startNow()
+            } finally {
+                isManualRefreshPending.value = false
+            }
+        }
+    }
+
     private fun buildState(
-        rawHistory: List<ContentWithHistory>,
-        rawUpdates: List<ContentTracking>,
-        rawFavourites: List<Content>,
-        isNsfwDisabled: Boolean,
-        blacklist: GlobalTagBlacklist,
+        records: RecordsSnapshot,
+        suggestionsData: SuggestionsSnapshot,
+        prefs: PrefsAndRefreshSnapshot,
     ): PureLocalBrowseUiState {
-        fun admits(content: Content): Boolean {
+        fun admitsLocal(content: Content): Boolean {
             if (!PureBrowseHomePolicy.isAllowedLocalManga(content)) return false
-            if (isNsfwDisabled && content.isNsfw()) return false
-            if (content in blacklist) return false
+            if (prefs.isNsfwDisabled && content.isNsfw()) return false
+            if (content in prefs.blacklist) return false
             return true
         }
 
-        val mangaHistory = rawHistory
-            .filter { admits(it.manga) }
+        val mangaHistory = records.history
+            .filter { admitsLocal(it.manga) }
             .distinctBy { it.manga.id }
-        val mangaUpdates = rawUpdates
-            .filter { it.newChapters > 0 && admits(it.manga) }
+        val mangaUpdates = records.updates
+            .filter { it.newChapters > 0 && admitsLocal(it.manga) }
             .distinctBy { it.manga.id }
-        val mangaFavourites = rawFavourites
-            .filter(::admits)
-            .distinctBy { it.id }
 
         val updatesById = mangaUpdates.associateBy { it.manga.id }
         val historyItems = mangaHistory
@@ -174,88 +316,126 @@ class PureLocalBrowseViewModel @Inject constructor(
                 )
             }
 
-        val libraryPicks = PureBrowseHomePolicy.rankLocalLibraryPicks(
-            favourites = mangaFavourites,
-            recentHistory = mangaHistory.map { it.manga },
-            limit = LIBRARY_PICKS_LIMIT,
+        val enabledSourceFilter = suggestionsData.enabledOnlineSourceNames
+            .takeIf { suggestionsData.hasEnabledOnlineSources }
+        val filteredSuggestions = PureBrowseHomePolicy.filterPureRecommendations(
+            suggestions = suggestionsData.suggestions,
+            favouriteIds = records.favouriteIds,
+            enabledOnlineSourceNames = enabledSourceFilter,
+            isNsfwDisabled = prefs.isNsfwDisabled,
+            blacklist = prefs.blacklist,
         )
 
-        val heroEntries = buildHeroEntries(
+        val language = context.resources.configuration.locales[0].language
+        val allRecommendationItems = filteredSuggestions.map { content ->
+            val reasonEntry = suggestionsData.reasons[content.id]
+            val direction = reasonEntry?.first
+            val reasonText = reasonEntry?.let { (dir, key) ->
+                suggestionReasonText(reasonStrings, dir, key, language)
+            }
+            PureLocalRecommendationItem(
+                content = content,
+                direction = direction,
+                reasonText = reasonText,
+            )
+        }
+        val displayedRecommendations = PureBrowseHomePolicy.rotateSuggestionsWindow(
+            items = allRecommendationItems,
+            rotationStep = prefs.rotationStep,
+            limit = RECOMMENDATIONS_DISPLAY_LIMIT,
+        )
+
+        val historyIds = mangaHistory.mapTo(HashSet(mangaHistory.size)) { it.manga.id }
+        val heroEntries = buildPureLocalHeroEntries(
             history = mangaHistory,
             updates = mangaUpdates,
-            libraryPicks = libraryPicks,
+            recommendations = displayedRecommendations,
+            favouriteIds = records.favouriteIds,
+            historyIds = historyIds,
         )
 
         return PureLocalBrowseUiState(
             isInitialized = true,
             hasReadingHistory = mangaHistory.isNotEmpty(),
+            hasFavourites = records.favouriteIds.isNotEmpty(),
+            hasEnabledOnlineMangaSources = suggestionsData.hasEnabledOnlineSources,
+            isRefreshingRecommendations = prefs.isRefreshing,
             heroEntries = heroEntries,
             updates = updateItems,
             continueReading = historyItems,
-            libraryPicks = libraryPicks,
-        )
-    }
-
-    private fun buildHeroEntries(
-        history: List<ContentWithHistory>,
-        updates: List<ContentTracking>,
-        libraryPicks: List<Content>,
-    ): List<PureLocalHeroEntry> {
-        val updatesById = updates.associateBy { it.manga.id }
-        val historyById = history.associateBy { it.manga.id }
-
-        val updateCandidates = updates.map { tracking ->
-            val hist = historyById[tracking.manga.id]
-            val progress = hist?.history?.percent?.takeIf { it >= 0f }?.coerceIn(0f, 1f)
-            PureLocalHeroEntry(
-                content = tracking.manga,
-                progress = progress,
-                newChapters = tracking.newChapters,
-                resumable = hist != null,
-                isLibraryPick = false,
-            )
-        }
-
-        val continueCandidates = history
-            .map { item ->
-                val progress = item.history.percent.takeIf { it >= 0f }?.coerceIn(0f, 1f)
-                val newCh = updatesById[item.manga.id]?.newChapters ?: 0
-                PureLocalHeroEntry(
-                    content = item.manga,
-                    progress = progress,
-                    newChapters = newCh,
-                    resumable = true,
-                    isLibraryPick = false,
-                )
-            }
-            .filter { it.newChapters > 0 || (it.progress ?: 0f) < FINISHED_PROGRESS }
-
-        val pickCandidates = libraryPicks.map { content ->
-            val hist = historyById[content.id]
-            val progress = hist?.history?.percent?.takeIf { it >= 0f }?.coerceIn(0f, 1f)
-            PureLocalHeroEntry(
-                content = content,
-                progress = progress,
-                newChapters = updatesById[content.id]?.newChapters ?: 0,
-                resumable = hist != null,
-                isLibraryPick = hist == null,
-            )
-        }
-
-        return PureBrowseHomePolicy.buildRoundRobinHeroItems(
-            lists = listOf(updateCandidates, continueCandidates, pickCandidates),
-            limit = PureBrowseHomePolicy.HERO_CAROUSEL_LIMIT,
-            keySelector = { it.content.id },
+            recommendations = displayedRecommendations,
+            totalRecommendationsCount = allRecommendationItems.size,
         )
     }
 
     private companion object {
         const val HISTORY_QUERY_LIMIT = 32
         const val UPDATES_QUERY_LIMIT = 32
-        const val FAVOURITES_QUERY_LIMIT = 48
         const val CONTINUE_READING_LIMIT = 15
         const val UPDATES_DISPLAY_LIMIT = 14
-        const val LIBRARY_PICKS_LIMIT = 18
-        const val FINISHED_PROGRESS = 0.995f
+        const val RECOMMENDATIONS_DISPLAY_LIMIT = 18
     }
+}
+
+private const val PURE_LOCAL_FINISHED_PROGRESS = 0.995f
+
+internal fun buildPureLocalHeroEntries(
+    history: List<ContentWithHistory>,
+    updates: List<ContentTracking>,
+    recommendations: List<PureLocalRecommendationItem>,
+    favouriteIds: Set<Long>,
+    historyIds: Set<Long>,
+    limit: Int = PureBrowseHomePolicy.HERO_CAROUSEL_LIMIT,
+): List<PureLocalHeroEntry> {
+    val updatesById = updates.associateBy { it.manga.id }
+    val historyById = history.associateBy { it.manga.id }
+
+    val updateCandidates = updates.map { tracking ->
+        val hist = historyById[tracking.manga.id]
+        val progress = hist?.history?.percent?.takeIf { it >= 0f }?.coerceIn(0f, 1f)
+        PureLocalHeroEntry(
+            content = tracking.manga,
+            progress = progress,
+            newChapters = tracking.newChapters,
+            resumable = hist != null,
+            isRecommendation = false,
+        )
+    }
+
+    val continueCandidates = history
+        .map { item ->
+            val progress = item.history.percent.takeIf { it >= 0f }?.coerceIn(0f, 1f)
+            val newCh = updatesById[item.manga.id]?.newChapters ?: 0
+            PureLocalHeroEntry(
+                content = item.manga,
+                progress = progress,
+                newChapters = newCh,
+                resumable = true,
+                isRecommendation = false,
+            )
+        }
+        .filter { it.newChapters > 0 || (it.progress ?: 0f) < PURE_LOCAL_FINISHED_PROGRESS }
+
+    val recommendationCandidates = recommendations
+        .asSequence()
+        .filter { item ->
+            item.content.id !in favouriteIds && item.content.id !in historyIds
+        }
+        .map { item ->
+            PureLocalHeroEntry(
+                content = item.content,
+                progress = null,
+                newChapters = 0,
+                resumable = false,
+                isRecommendation = true,
+                recommendationReason = item.reasonText,
+            )
+        }
+        .toList()
+
+    return PureBrowseHomePolicy.buildRoundRobinHeroItems(
+        lists = listOf(updateCandidates, continueCandidates, recommendationCandidates),
+        limit = limit,
+        keySelector = { it.content.id },
+    )
 }

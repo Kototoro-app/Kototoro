@@ -1,10 +1,18 @@
 package org.skepsun.kototoro.explore.domain
 
 import org.skepsun.kototoro.core.model.ContentTypeFamily
+import org.skepsun.kototoro.core.model.GlobalTagBlacklist
+import org.skepsun.kototoro.core.model.TestContentSource
+import org.skepsun.kototoro.core.model.UnknownContentSource
 import org.skepsun.kototoro.core.model.contentFamily
 import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.core.model.unwrap
+import org.skepsun.kototoro.core.parser.external.ExternalContentSource
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingDiscoveryScopeResolver
@@ -519,6 +527,113 @@ object PureBrowseHomePolicy {
             }
         }
         return true
+    }
+
+    private val DISALLOWED_PURE_SUGGESTION_SOURCE_PREFIXES = listOf(
+        "LOCAL_",
+        "JSON_",
+        "ANIYOMI_",
+        "IREADER_",
+        "CLOUDSTREAM_",
+        "TSUNDOKU_",
+        "TRACKING_",
+        "content:",
+    )
+
+    fun isAllowedPureSuggestionSource(source: ContentSource): Boolean {
+        val unwrapped = source.unwrap()
+        if (unwrapped.isLocal || unwrapped == UnknownContentSource || unwrapped == TestContentSource) {
+            return false
+        }
+        if (unwrapped is ExternalContentSource) {
+            return false
+        }
+        val name = unwrapped.name
+        if (name.isBlank() || DISALLOWED_PURE_SUGGESTION_SOURCE_PREFIXES.any { name.startsWith(it) }) {
+            return false
+        }
+        if (!isAllowedLocalContentType(unwrapped.getContentType())) {
+            return false
+        }
+        return when (unwrapped) {
+            is org.skepsun.kototoro.mihon.model.MihonMangaSource -> true
+            is org.skepsun.kototoro.core.extensions.PluginContentSource -> true
+            is org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource ->
+                unwrapped.delegate is org.skepsun.kototoro.core.extensions.PluginMangaSource
+            is org.skepsun.kototoro.core.jsonsource.JsonContentSource,
+            is org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource,
+            is org.skepsun.kototoro.ireader.model.IReaderMangaSource,
+            is org.skepsun.kototoro.cloudstream.model.CloudstreamSource,
+            -> false
+            else -> true
+        }
+    }
+
+    fun isAllowedPureSuggestion(content: Content): Boolean =
+        isAllowedLocalManga(content) && isAllowedPureSuggestionSource(content.source)
+
+    fun filterPureSuggestionSources(
+        sources: List<ContentSource>,
+        isPure: Boolean,
+    ): List<ContentSource> = if (!isPure) {
+        sources
+    } else {
+        sources.filter(::isAllowedPureSuggestionSource)
+    }
+
+    /**
+     * Filters real on-device recommendations from [org.skepsun.kototoro.suggestions.domain.SuggestionRepository]
+     * for Kototoro Pure:
+     * - strictly online manga JAR/Mihon sources ([ContentTypeFamily.MANGA]);
+     * - strictly excludes works already in the user's favourites;
+     * - respects currently enabled online sources (once loaded), the single 18+ toggle, and global tag blacklist.
+     */
+    fun filterPureRecommendations(
+        suggestions: List<Content>,
+        favouriteIds: Set<Long>,
+        enabledOnlineSourceNames: Set<String>?,
+        isNsfwDisabled: Boolean,
+        blacklist: GlobalTagBlacklist,
+    ): List<Content> {
+        if (suggestions.isEmpty()) return emptyList()
+        return suggestions.asSequence()
+            .filter { content ->
+                content.id !in favouriteIds &&
+                    isAllowedPureSuggestion(content) &&
+                    (enabledOnlineSourceNames == null || content.source.name in enabledOnlineSourceNames) &&
+                    (!isNsfwDisabled || (!content.isNsfw() && !content.source.isNsfw())) &&
+                    content !in blacklist
+            }
+            .distinctBy { it.id }
+            .toList()
+    }
+
+    fun shouldAutoTriggerSuggestions(
+        isInitialized: Boolean,
+        alreadyAutoTriggered: Boolean,
+        suggestionsEmpty: Boolean,
+        isWorkerRunning: Boolean,
+        hasEnabledOnlineMangaSources: Boolean,
+        hasLibrarySignal: Boolean,
+    ): Boolean = isInitialized &&
+        !alreadyAutoTriggered &&
+        suggestionsEmpty &&
+        !isWorkerRunning &&
+        hasEnabledOnlineMangaSources &&
+        hasLibrarySignal
+
+    fun <T> rotateSuggestionsWindow(
+        items: List<T>,
+        rotationStep: Int,
+        limit: Int,
+    ): List<T> {
+        if (items.isEmpty() || limit <= 0) return emptyList()
+        if (items.size <= limit || rotationStep <= 0) return items.take(limit)
+        val stride = (limit / 2).coerceAtLeast(1)
+        val start = (rotationStep * stride) % items.size
+        return List(minOf(limit, items.size)) { idx ->
+            items[(start + idx) % items.size]
+        }
     }
 
     /**

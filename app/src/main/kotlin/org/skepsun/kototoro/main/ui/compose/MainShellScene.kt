@@ -1838,6 +1838,7 @@ internal fun SuggestionsTopLevelRouteContent(
                     org.skepsun.kototoro.core.ui.suggestions.SuggestionsHeader(
                         selected = suggestionDirection,
                         hasCommunity = hasCommunity,
+                        showSettings = !org.skepsun.kototoro.core.edition.EditionProfile.isPure,
                         language = suggestionLanguage,
                         languageOnly = suggestionLanguageOnly,
                         count = suggestionCount,
@@ -1861,8 +1862,10 @@ internal fun SuggestionsTopLevelRouteContent(
                         )
                     }
                     // The community's ratings belong with everything and with its own tab, not the source directions.
-                    if (suggestionDirection == null ||
-                        suggestionDirection == org.skepsun.kototoro.suggestions.domain.SuggestionDirection.COMMUNITY
+                    if (hasCommunity && (
+                        suggestionDirection == null ||
+                            suggestionDirection == org.skepsun.kototoro.suggestions.domain.SuggestionDirection.COMMUNITY
+                        )
                     ) {
                         org.skepsun.kototoro.community.ui.CommunitySuggestionsSection(
                             onSearchTitle = { title -> appRouter.openSearch(title) },
@@ -1896,7 +1899,8 @@ internal fun SuggestionsTopLevelRouteContent(
                     }
 
                     override fun onPrepareMenu(menu: android.view.Menu) {
-                        menu.findItem(org.skepsun.kototoro.R.id.action_settings_suggestions)?.isVisible = true
+                        menu.findItem(org.skepsun.kototoro.R.id.action_settings_suggestions)?.isVisible =
+                            !org.skepsun.kototoro.core.edition.EditionProfile.isPure
                     }
 
                     override fun onMenuItemSelected(menuItem: android.view.MenuItem): Boolean = when (menuItem.itemId) {

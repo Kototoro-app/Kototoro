@@ -2507,7 +2507,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putInt(KEY_DOWNLOADS_CHAPTER_DELAY, value.coerceIn(0, 10)) }
 
     var isSuggestionsEnabled: Boolean
-        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_SUGGESTIONS, false)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_SUGGESTIONS, false)
         set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS, value) }
 
     var isBrowseTrackingRecommendationsEnabled: Boolean
@@ -2522,11 +2522,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_SUGGESTIONS_WIFI_ONLY, false)
 
     var isSuggestionsExcludeNsfw: Boolean
-        get() = prefs.getBoolean(KEY_SUGGESTIONS_EXCLUDE_NSFW, false)
+        get() = if (EditionProfile.isPure) isNsfwContentDisabled else prefs.getBoolean(KEY_SUGGESTIONS_EXCLUDE_NSFW, false)
         set(value) = prefs.edit { putBoolean(KEY_SUGGESTIONS_EXCLUDE_NSFW, value) }
 
     val isSuggestionsIncludeDisabledSources: Boolean
-        get() = prefs.getBoolean(KEY_SUGGESTIONS_DISABLED_SOURCES, false)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_SUGGESTIONS_DISABLED_SOURCES, false)
 
     val isSuggestionsNotificationAvailable: Boolean
         get() = prefs.getBoolean(KEY_SUGGESTIONS_NOTIFICATIONS, false)

@@ -42,11 +42,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -127,6 +130,7 @@ import org.skepsun.kototoro.explore.ui.PureLocalBrowseUiState
 import org.skepsun.kototoro.explore.ui.PureLocalBrowseViewModel
 import org.skepsun.kototoro.explore.ui.PureLocalHeroEntry
 import org.skepsun.kototoro.explore.ui.PureLocalHistoryItem
+import org.skepsun.kototoro.explore.ui.PureLocalRecommendationItem
 import org.skepsun.kototoro.explore.ui.PureLocalUpdateItem
 import org.skepsun.kototoro.explore.ui.model.ContentSourceItem
 import org.skepsun.kototoro.list.ui.compose.PureScallopedBadgeShape
@@ -137,9 +141,9 @@ import org.skepsun.kototoro.list.ui.model.LoadingState
 import org.skepsun.kototoro.list.ui.model.secondaryTitleText
 import org.skepsun.kototoro.list.ui.model.supportingText
 import org.skepsun.kototoro.main.ui.compose.LocalPureBrowseHeroCoverSetter
-import org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey
 import org.skepsun.kototoro.main.ui.navigation3.MainNavigator
 import org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey
+import org.skepsun.kototoro.main.ui.navigation3.SuggestionsNavKey
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -523,13 +527,15 @@ internal fun PureBrowseHomeRoute(
     }
 
     KototoroPullToRefreshBox(
-        isRefreshing = effectiveMode == PureBrowseHomeMode.TRACKING &&
-            isDiscoverLoading &&
-            !trackingPrepared.isLoadingOnly,
+        isRefreshing = when (effectiveMode) {
+            PureBrowseHomeMode.TRACKING -> isDiscoverLoading && !trackingPrepared.isLoadingOnly
+            PureBrowseHomeMode.LOCAL -> localState.isRefreshingRecommendations
+        },
         onRefresh = {
             clearFailedContentSourceIcons()
-            if (effectiveMode == PureBrowseHomeMode.TRACKING) {
-                discoverViewModel.refresh()
+            when (effectiveMode) {
+                PureBrowseHomeMode.TRACKING -> discoverViewModel.refresh()
+                PureBrowseHomeMode.LOCAL -> localBrowseViewModel.refreshRecommendations()
             }
         },
         modifier = modifier.fillMaxSize(),
@@ -858,38 +864,129 @@ internal fun PureBrowseHomeRoute(
                             }
                         }
 
-                        // 3c. Library Picks / Local Recommendations (`书架精选`)
-                        if (localState.libraryPicks.isNotEmpty()) {
-                            item(key = "pure_local_picks", contentType = "pure_local_picks") {
-                                Column(
-                                    modifier = Modifier.padding(top = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    PureShelfHeader(
-                                        title = stringResource(R.string.pure_browse_local_picks_title),
-                                        caption = stringResource(R.string.pure_browse_local_picks_caption),
-                                        onSeeAllClick = { mainNavigator.openTopLevel(FavoritesNavKey) },
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
-                                    PureLocalPicksGrid(
-                                        items = localState.libraryPicks,
-                                        columns = if (isWideScreen) 5 else 3,
-                                        onItemClick = { content, sharedKey ->
-                                            onNavigateToDetailsWithContent(content, sharedKey)
-                                        },
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
+                        // 3c. Real Local Manga Recommendations (`为你推荐` from SuggestionRepository)
+                        item(key = "pure_local_recommendations", contentType = "pure_local_recommendations") {
+                            Column(
+                                modifier = Modifier.padding(top = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                PureLocalRecommendationsHeader(
+                                    title = stringResource(R.string.pure_browse_local_recs_title),
+                                    caption = stringResource(R.string.pure_browse_local_recs_caption),
+                                    isRefreshing = localState.isRefreshingRecommendations,
+                                    canRefresh = localState.hasEnabledOnlineMangaSources,
+                                    onRefreshClick = localBrowseViewModel::refreshRecommendations,
+                                    onSeeAllClick = { mainNavigator.openTopLevel(SuggestionsNavKey) },
+                                    modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                )
+                                when {
+                                    localState.recommendations.isNotEmpty() -> {
+                                        if (localState.recommendations.size >= 4) {
+                                            PureLocalRecommendationsSpotlightRail(
+                                                items = localState.recommendations.take(4),
+                                                startPadding = startPadding,
+                                                endPadding = endPadding,
+                                                onItemClick = { item, sharedKey ->
+                                                    onNavigateToDetailsWithContent(item.content, sharedKey)
+                                                },
+                                            )
+                                            val rest = localState.recommendations.drop(4)
+                                            if (rest.isNotEmpty()) {
+                                                PureLocalRecommendationsGrid(
+                                                    items = rest,
+                                                    columns = if (isWideScreen) 5 else 3,
+                                                    onItemClick = { item, sharedKey ->
+                                                        onNavigateToDetailsWithContent(item.content, sharedKey)
+                                                    },
+                                                    modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                                )
+                                            }
+                                        } else {
+                                            PureLocalRecommendationsGrid(
+                                                items = localState.recommendations,
+                                                columns = if (isWideScreen) 5 else 3,
+                                                onItemClick = { item, sharedKey ->
+                                                    onNavigateToDetailsWithContent(item.content, sharedKey)
+                                                },
+                                                modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                            )
+                                        }
+
+                                        FilledTonalButton(
+                                            onClick = { mainNavigator.openTopLevel(SuggestionsNavKey) },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = startPadding, end = endPadding)
+                                                .height(44.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.pure_browse_local_recs_view_all),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+
+                                    localState.isRefreshingRecommendations -> {
+                                        PureLocalRecommendationsComputingCard(
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                    }
+
+                                    !localState.hasEnabledOnlineMangaSources -> {
+                                        PureLocalRecommendationsEmptyCard(
+                                            icon = Icons.Rounded.Extension,
+                                            title = stringResource(R.string.pure_browse_local_recs_no_sources_title),
+                                            subtitle = stringResource(R.string.pure_browse_local_recs_no_sources_subtitle),
+                                            actionLabel = stringResource(R.string.pure_browse_local_recs_manage_sources),
+                                            actionIcon = Icons.Rounded.Extension,
+                                            onActionClick = appRouter::openManageSources,
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                    }
+
+                                    !localState.hasReadingHistory && !localState.hasFavourites -> {
+                                        PureLocalRecommendationsEmptyCard(
+                                            icon = Icons.Rounded.AutoAwesome,
+                                            title = stringResource(R.string.pure_browse_local_recs_need_signal_title),
+                                            subtitle = stringResource(R.string.pure_browse_local_recs_need_signal_subtitle),
+                                            actionLabel = stringResource(R.string.pure_browse_local_recs_generate_now),
+                                            actionIcon = Icons.Rounded.Refresh,
+                                            onActionClick = localBrowseViewModel::refreshRecommendations,
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                    }
+
+                                    else -> {
+                                        PureLocalRecommendationsEmptyCard(
+                                            icon = Icons.Rounded.AutoAwesome,
+                                            title = stringResource(R.string.pure_browse_local_recs_empty_title),
+                                            subtitle = stringResource(R.string.pure_browse_local_recs_empty_subtitle),
+                                            actionLabel = stringResource(R.string.pure_browse_local_recs_refresh),
+                                            actionIcon = Icons.Rounded.Refresh,
+                                            onActionClick = localBrowseViewModel::refreshRecommendations,
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // 3d. Local Empty Notice (when history, updates, and favourites are all empty)
-                        val isLocalEmpty = localState.isInitialized &&
+                        // 3d. Quick switch to Tracking recommendations when the whole local home is still empty
+                        val isLocalCompletelyEmpty = localState.isInitialized &&
                             localState.heroEntries.isEmpty() &&
                             localState.updates.isEmpty() &&
                             localState.continueReading.isEmpty() &&
-                            localState.libraryPicks.isEmpty()
-                        if (isLocalEmpty) {
+                            localState.recommendations.isEmpty() &&
+                            !localState.isRefreshingRecommendations
+                        if (isLocalCompletelyEmpty) {
                             item(key = "pure_local_empty", contentType = "pure_local_empty") {
                                 PureLocalEmptyNoticeCard(
                                     onBrowseTracking = {
@@ -1244,10 +1341,11 @@ private fun PureLocalHeroCarousel(
             }
             val labelText = when {
                 entry.newChapters > 0 -> stringResource(R.string.pure_browse_local_has_update)
-                entry.isLibraryPick -> stringResource(R.string.pure_browse_local_picks_title)
+                entry.isRecommendation -> stringResource(R.string.pure_browse_local_recs_title)
                 else -> stringResource(R.string.pure_browse_local_continue_title)
             }
             val detailParts = buildList {
+                entry.recommendationReason?.takeIf { it.isNotBlank() }?.let { add(it) }
                 entry.progress?.takeIf { it > 0f }?.let { p ->
                     add("${(p * 100f).roundToInt().coerceIn(1, 100)}%")
                 }
@@ -3270,14 +3368,252 @@ private fun PureLocalContinueReadingRail(
 }
 
 /**
- * Medium-tall 2:3 book-spine poster grid for Local Home `书架精选`: clean unobstructed cover art
- * with subtle spine framing and crisp title/source caption below each volume.
+ * Header for Local Home `为你推荐` with compact `换一批` refresh pill + `全部 ›` navigation action.
  */
 @Composable
-private fun PureLocalPicksGrid(
-    items: List<Content>,
+private fun PureLocalRecommendationsHeader(
+    title: String,
+    caption: String,
+    isRefreshing: Boolean,
+    canRefresh: Boolean,
+    onRefreshClick: () -> Unit,
+    onSeeAllClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 1.dp),
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                onClick = onRefreshClick,
+                enabled = canRefresh && !isRefreshing,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isRefreshing) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            if (isRefreshing) {
+                                R.string.pure_browse_local_recs_refreshing
+                            } else {
+                                R.string.pure_browse_local_recs_refresh
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onSeeAllClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.pure_browse_see_all),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Wide editorial spotlight cards for the lead recommendations in Local Home `为你推荐`,
+ * displaying the cover artwork, localized recommendation reason pill, title, and source.
+ */
+@Composable
+private fun PureLocalRecommendationsSpotlightRail(
+    items: List<PureLocalRecommendationItem>,
+    startPadding: Dp,
+    endPadding: Dp,
+    onItemClick: (PureLocalRecommendationItem, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val cardShape = RoundedCornerShape(20.dp)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
+
+    LazyRow(
+        contentPadding = PaddingValues(start = startPadding, end = endPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .keepHorizontalScrollInside(),
+    ) {
+        itemsIndexed(
+            items = items,
+            key = { idx, item -> "local_rec_spot_${item.content.id}_$idx" },
+        ) { idx, item ->
+            val sharedKey = contentCoverSharedKey(
+                item.content.source.name,
+                item.content.coverUrl.orEmpty(),
+                instanceKey = "pure_local_rec_spot_${item.content.id}_$idx",
+            )
+            val request = remember(item.content.id, item.content.largeCoverUrl, item.content.coverUrl) {
+                ImageRequest.Builder(context)
+                    .data(item.content.largeCoverUrl ?: item.content.coverUrl)
+                    .crossfade(true)
+                    .apply { mangaExtra(item.content) }
+                    .build()
+            }
+            val sourceTitle = remember(item.content.source, context) {
+                item.content.source.getTitle(context)
+            }
+            Box(
+                modifier = Modifier
+                    .width(268.dp)
+                    .height(154.dp)
+                    .clip(cardShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .border(0.75.dp, borderColor, cardShape)
+                    .clickable { onItemClick(item, sharedKey) },
+            ) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = item.content.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Black.copy(alpha = 0.18f),
+                                    0.45f to Color.Black.copy(alpha = 0.12f),
+                                    1f to Color.Black.copy(alpha = 0.86f),
+                                ),
+                            ),
+                        ),
+                )
+                item.reasonText?.takeIf { it.isNotBlank() }?.let { reason ->
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.56f),
+                        contentColor = Color.White,
+                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.92f),
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = reason,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = item.content.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (sourceTitle.isNotBlank()) {
+                        Text(
+                            text = sourceTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Medium-tall 2:3 book-spine poster grid for Local Home `为你推荐`: clean unobstructed cover art
+ * with subtle spine framing and crisp title + reason/source caption below each volume.
+ */
+@Composable
+private fun PureLocalRecommendationsGrid(
+    items: List<PureLocalRecommendationItem>,
     columns: Int,
-    onItemClick: (Content, String) -> Unit,
+    onItemClick: (PureLocalRecommendationItem, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -3292,11 +3628,12 @@ private fun PureLocalPicksGrid(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                rowItems.forEachIndexed { colIdx, content ->
+                rowItems.forEachIndexed { colIdx, item ->
+                    val content = item.content
                     val sharedKey = contentCoverSharedKey(
                         content.source.name,
                         content.coverUrl.orEmpty(),
-                        instanceKey = "pure_local_pick_${content.id}_${rowIdx}_$colIdx",
+                        instanceKey = "pure_local_rec_${content.id}_${rowIdx}_$colIdx",
                     )
                     val request = remember(content.id, content.coverUrl, content.largeCoverUrl) {
                         ImageRequest.Builder(context)
@@ -3305,14 +3642,14 @@ private fun PureLocalPicksGrid(
                             .apply { mangaExtra(content) }
                             .build()
                     }
-                    val sourceTitle = remember(content.source, context) {
-                        content.source.getTitle(context)
+                    val subtitle = remember(item.reasonText, content.source, context) {
+                        item.reasonText?.takeIf { it.isNotBlank() } ?: content.source.getTitle(context)
                     }
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onItemClick(content, sharedKey) },
+                            .clickable { onItemClick(item, sharedKey) },
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Box(
@@ -3367,9 +3704,9 @@ private fun PureLocalPicksGrid(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (sourceTitle.isNotBlank()) {
+                            if (subtitle.isNotBlank()) {
                                 Text(
-                                    text = sourceTitle,
+                                    text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -3382,6 +3719,105 @@ private fun PureLocalPicksGrid(
                 repeat((columns - rowItems.size).coerceAtLeast(0)) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PureLocalRecommendationsComputingCard(
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(24.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.pure_browse_local_recs_computing_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.pure_browse_local_recs_computing_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PureLocalRecommendationsEmptyCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    actionIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    onActionClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(30.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = onActionClick,
+                shape = CircleShape,
+            ) {
+                Icon(
+                    imageVector = actionIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
