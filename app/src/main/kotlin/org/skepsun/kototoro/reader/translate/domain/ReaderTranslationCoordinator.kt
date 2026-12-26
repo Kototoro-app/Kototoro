@@ -135,7 +135,12 @@ internal class ReaderTranslationCoordinator(
 
         for (text in uniqueTexts) {
             val key = cacheKey(text)
-            val cached = if (useCache && !forceRefresh) textCache[key] else null
+            val cached = (if (useCache && !forceRefresh) textCache[key] else null)
+                // Pages that an offline model once left in the original language are translated again.
+                ?.takeUnless {
+                    settings.readerTranslationMode != ReaderTranslationMode.API_ONLY &&
+                        UntranslatedText.isUntranslated(text, it, targetLang, glossary)
+                }
             if (!cached.isNullOrBlank()) {
                 val sanitized = sanitizeTranslation(cached)
                 if (sanitized.isNotBlank()) {
@@ -198,7 +203,9 @@ internal class ReaderTranslationCoordinator(
                     android.util.Log.d("ReaderTranslationCoordinator", "translateBlocksCached: ONNX result for '${text.take(50)}...': '${onnxText.take(50)}...' (length=${onnxText.length})")
                     if (onnxText.isNotBlank()) {
                         val sanitized = sanitizeTranslation(onnxText)
-                        if (isAcceptableTranslation(text, sanitized, sourceLang, targetLang)) {
+                        if (isAcceptableTranslation(text, sanitized, sourceLang, targetLang) &&
+                            !UntranslatedText.isUntranslated(text, sanitized, targetLang, glossary)
+                        ) {
                             translated[text] = sanitized
                             if (useCache) textCache[cacheKey(text)] = sanitized
                             log { "translate onnx hit src=${oneLine(text, 140)} out=${oneLine(sanitized, 140)}" }

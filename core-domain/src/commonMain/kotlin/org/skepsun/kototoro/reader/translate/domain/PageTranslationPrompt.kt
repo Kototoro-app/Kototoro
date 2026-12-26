@@ -71,6 +71,12 @@ object PageTranslationPrompt {
                 append("\n${index + 1}. ")
                 append(text.trim().replace(lineBreak, separator))
             }
+            // Without a reminder after the text, Gemma answered some Japanese pages in Japanese.
+            append("\n\nWrite the translations in ${languageName(targetLang)} only")
+            if (sourceLang.substringBefore('-').lowercase() !in setOf("auto", targetLang.substringBefore('-').lowercase())) {
+                append(", never in ${languageName(sourceLang)}")
+            }
+            append('.')
         }
     }
 
