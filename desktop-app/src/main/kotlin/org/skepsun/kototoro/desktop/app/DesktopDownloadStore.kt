@@ -97,7 +97,8 @@ internal class DesktopDownloadStore(private val preferences: SourcePreferenceSto
      */
     @Synchronized
     fun delete(contentId: Long, chapter: SourceChapter, storage: FileSourcePreferenceStore): Boolean {
-        val identity = key(contentId, chapter)
+        val target = find(contentId, chapter) ?: return false
+        val identity = key(target.contentId, target.chapter)
         if (mutableRecords.value.none { key(it.contentId, it.chapter) == identity }) return false
         preferences.open("desktop_download_index_v2_${identity.first()}")
             .edit(SourcePreferenceEdit(changes = mapOf(identity to null)))
@@ -157,18 +158,39 @@ internal class DesktopDownloadStore(private val preferences: SourcePreferenceSto
 
     fun find(contentId: Long, chapter: SourceChapter) = records.value.firstOrNull {
         it.contentId == contentId && sameChapter(it.chapter, chapter)
+    } ?: records.value.firstOrNull {
+        it.contentId == contentId && matchesChapter(it.chapter, chapter)
     }
 
     /** Moving the viewport can also load neighbouring pages, so verify the whole chapter. */
     fun hasOfflinePages(contentId: Long, chapter: SourceChapter, pages: List<SourcePage>): Boolean {
         val saved = find(contentId, chapter) ?: return false
+        val legacyMatch = saved.chapter.id != chapter.id
         return saved.pages.size == pages.size && saved.isComplete && pages.indices.all {
-            saved.pages[it].page == pages[it]
+            val savedPage = saved.pages[it].page
+            savedPage == pages[it] || (
+                legacyMatch &&
+                    savedPage.url == pages[it].url &&
+                    savedPage.source == pages[it].source &&
+                    savedPage.requestContext?.index == pages[it].requestContext?.index
+                )
         }
     }
 
     fun page(page: SourcePage): SourceDownloadPage? = records.value.asReversed().firstNotNullOfOrNull { record ->
         record.pages.firstOrNull { it.page == page && it.artifact != null }
+    } ?: if (MihonModelRules.isExtensionSourceName(page.source.name) && page.url.isNotBlank()) {
+        records.value.asReversed().firstNotNullOfOrNull { record ->
+            record.pages.firstOrNull {
+                it.artifact != null &&
+                    it.page.source == page.source &&
+                    it.page.url == page.url &&
+                    it.page.requestContext?.index == page.requestContext?.index &&
+                    MihonModelRules.isLegacyChapterIdShape(it.page.id)
+            }
+        }
+    } else {
+        null
     }
 
     companion object {
@@ -179,5 +201,15 @@ internal class DesktopDownloadStore(private val preferences: SourcePreferenceSto
 
         internal fun sameChapter(first: SourceChapter, second: SourceChapter) = first.id == second.id &&
             first.source.name == second.source.name && first.url == second.url && first.branch == second.branch
+
+        /** Matches [sameChapter] or an extension chapter migrating between a legacy 32-bit ID and its 63-bit ID. */
+        internal fun matchesChapter(first: SourceChapter, second: SourceChapter): Boolean {
+            if (sameChapter(first, second)) return true
+            if (!MihonModelRules.isExtensionSourceName(first.source.name)) return false
+            if (first.source.name != second.source.name || first.url.isBlank() || first.url != second.url) return false
+            if (first.branch != second.branch) return false
+            return MihonModelRules.isLegacyChapterIdShape(first.id) !=
+                MihonModelRules.isLegacyChapterIdShape(second.id)
+        }
     }
 }

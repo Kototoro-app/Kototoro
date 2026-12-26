@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.desktop.runtime
 
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.source.SourceChapter
 
 /**
@@ -25,8 +26,23 @@ fun desktopReadChapterIds(chapters: List<SourceChapter>, currentChapterId: Long)
  * were downloaded (they carry their own number and branch, so a work whose source list never made it into the database
  * still yields an order). Android merges the same two lists and keeps the first row per id.
  */
-fun desktopChapterCandidates(saved: List<SourceChapter>, downloaded: List<SourceChapter>): List<SourceChapter> =
-    (saved + downloaded).distinctBy { it.id }
+fun desktopChapterCandidates(saved: List<SourceChapter>, downloaded: List<SourceChapter>): List<SourceChapter> {
+    val canonicalByKey = saved.asSequence()
+        .filter { MihonModelRules.isExtensionSourceName(it.source.name) && it.url.isNotBlank() }
+        .associateBy { Triple(it.source.name, it.url, it.branch) }
+    val normalizedDownloaded = downloaded.map { chapter ->
+        if (
+            MihonModelRules.isExtensionSourceName(chapter.source.name) &&
+            chapter.url.isNotBlank() &&
+            MihonModelRules.isLegacyChapterIdShape(chapter.id)
+        ) {
+            canonicalByKey[Triple(chapter.source.name, chapter.url, chapter.branch)] ?: chapter
+        } else {
+            chapter
+        }
+    }
+    return (saved + normalizedDownloaded).distinctBy { it.id }
+}
 
 /**
  * The saved chapters one work has already read: the walk above against the merged chapter universe, narrowed to the
@@ -38,6 +54,20 @@ fun desktopReadSavedChapters(
     downloaded: List<SourceChapter>,
     currentChapterId: Long,
 ): List<SourceChapter> {
+    val canonicalByKey = saved.asSequence()
+        .filter { MihonModelRules.isExtensionSourceName(it.source.name) && it.url.isNotBlank() }
+        .associateBy { Triple(it.source.name, it.url, it.branch) }
     val read = desktopReadChapterIds(desktopChapterCandidates(saved, downloaded), currentChapterId)
-    return downloaded.distinctBy { it.id }.filter { it.id in read }
+    return downloaded.distinctBy { it.id }.filter { chapter ->
+        val canonicalId = if (
+            MihonModelRules.isExtensionSourceName(chapter.source.name) &&
+            chapter.url.isNotBlank() &&
+            MihonModelRules.isLegacyChapterIdShape(chapter.id)
+        ) {
+            canonicalByKey[Triple(chapter.source.name, chapter.url, chapter.branch)]?.id ?: chapter.id
+        } else {
+            chapter.id
+        }
+        canonicalId != currentChapterId && canonicalId in read
+    }
 }

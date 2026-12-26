@@ -9,6 +9,8 @@ import androidx.room.useWriterConnection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 import org.skepsun.kototoro.bookmarks.data.BookmarkEntity
 import org.skepsun.kototoro.bookmarks.domain.novelBookmarkProgress
@@ -19,6 +21,7 @@ import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
 import org.skepsun.kototoro.favourites.data.FavouriteEntity
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.tracker.domain.completeUpdateChapter
+import org.skepsun.kototoro.tracker.domain.rekeyLegacyExtensionWorkInTransaction
 import org.skepsun.kototoro.tracker.domain.storeChapterSnapshot
 import org.skepsun.kototoro.tracker.domain.ChapterSnapshotResult
 import org.skepsun.kototoro.tracker.domain.recomputeLegacyUpdateCounter
@@ -62,6 +65,10 @@ class SourceLibrary(
     /** Apply the same duplicate-chapter policy to every chapter-list write, including details and reader saves. */
     var markDuplicateChaptersRead: Boolean = false
 
+    /** Works whose stored chapters were locally upgraded from legacy 32-bit IDs and await one recovery save. */
+    private val pendingLegacyRecoveryMutex = Mutex()
+    private val pendingLegacyRecoveryIds = HashSet<Long>()
+
     suspend fun favourites(withChapters: Boolean = true): List<SourceContent> = database.getFavouritesDao()
         .findAllWithActiveCategory(0, Int.MAX_VALUE).distinctBy { it.manga.id }
         .map { content(it.manga, it.tags, withChapters) }
@@ -70,6 +77,89 @@ class SourceLibrary(
         .map { content(it.manga, it.tags, withChapters) }
 
     suspend fun progress(id: Long): HistoryEntity? = database.getHistoryDao().find(id)
+
+    /**
+     * Re-anchors remote works from a source listing to their already-stored DB row by `(source, url)` /
+     * `(source, publicUrl)`, keeping existing desktop/iOS library rows intact across identity hash upgrades.
+     * Items whose own stored row already matches keep their existing ID without scanning URLs.
+     */
+    suspend fun resolveStoredContents(contents: List<SourceContent>): List<SourceContent> {
+        if (contents.isEmpty()) return contents
+        val dao = database.getMangaDao()
+        val ids = contents.mapNotNull { it.id.takeIf { id -> id != 0L } }.distinct()
+        val byId = if (ids.isEmpty()) emptyMap() else dao.findEntitiesByIds(ids).associateBy { it.id }
+        val unmatchedIndices = ArrayList<Int>()
+        for (i in contents.indices) {
+            val item = contents[i]
+            val existing = byId[item.id]
+            if (existing != null && hasSameIdentity(existing, item)) continue
+            if (item.url.isNotBlank() || item.publicUrl.isNotBlank()) {
+                unmatchedIndices += i
+            }
+        }
+        if (unmatchedIndices.isEmpty()) return contents
+        val urls = unmatchedIndices.mapNotNull { contents[it].url.takeIf(String::isNotBlank) }.distinct()
+        val publicUrls = unmatchedIndices.mapNotNull { contents[it].publicUrl.takeIf(String::isNotBlank) }.distinct()
+        val byUrl = if (urls.isEmpty()) {
+            emptyMap()
+        } else {
+            urls.chunked(500)
+                .flatMap { dao.findLanInternalUrls(it) }
+                .groupBy({ it.source to it.url }, { it.id })
+                .mapValues { it.value.min() }
+        }
+        val publicUrlCounts = HashMap<Pair<String, String>, Int>()
+        for (idx in unmatchedIndices) {
+            val item = contents[idx]
+            if (item.publicUrl.isNotBlank()) {
+                val key = item.source.name to item.publicUrl
+                publicUrlCounts[key] = (publicUrlCounts[key] ?: 0) + 1
+            }
+        }
+        val byPublicUrl = if (publicUrls.isEmpty()) {
+            emptyMap()
+        } else {
+            publicUrls.chunked(500)
+                .flatMap { dao.findLanIdentities(it) }
+                .groupBy({ it.source to it.publicUrl }, { it.id })
+                .filterValues { it.size == 1 }
+                .mapValues { it.value.single() }
+        }
+        val usedStoredIds = HashSet<Long>(contents.size)
+        for (item in contents) {
+            val existing = byId[item.id]
+            if (existing != null && hasSameIdentity(existing, item)) {
+                usedStoredIds += item.id
+            }
+        }
+        val unmatchedSet = unmatchedIndices.toHashSet()
+        return contents.mapIndexed { index, item ->
+            if (index !in unmatchedSet) return@mapIndexed item
+            val uniquePublicKey = item.publicUrl.takeIf(String::isNotBlank)?.let { item.source.name to it }
+                ?.takeIf { publicUrlCounts[it] == 1 }
+            val matchedId = item.url.takeIf(String::isNotBlank)?.let { byUrl[item.source.name to it] }
+                ?: uniquePublicKey?.let { byPublicUrl[it] }
+            if (matchedId != null && matchedId != item.id && usedStoredIds.add(matchedId)) {
+                item.copy(id = matchedId)
+            } else {
+                item
+            }
+        }
+    }
+
+    suspend fun resolveStoredContent(content: SourceContent): SourceContent =
+        resolveStoredContents(listOf(content)).single()
+
+    suspend fun rekeyLegacyExtensionWork(mangaId: Long): Boolean {
+        if (mangaId == 0L) return false
+        val upgraded = database.useWriterConnection { connection ->
+            connection.immediateTransaction { database.rekeyLegacyExtensionWorkInTransaction(mangaId) }
+        }
+        if (upgraded) {
+            pendingLegacyRecoveryMutex.withLock { pendingLegacyRecoveryIds += mangaId }
+        }
+        return upgraded
+    }
 
     /** Collection pages can defer full chapter lists; last-read captions and progress stay in the snapshot. */
     suspend fun snapshot(
@@ -269,15 +359,20 @@ class SourceLibrary(
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
                 val existing = database.getMangaDao().find(content.id)?.manga
-                if (existing == null) saveInTransaction(content) else requireSameIdentity(existing, content)
-                require(database.getChaptersDao().findAll(content.id).any {
+                val targetId = if (existing == null) {
+                    saveInTransaction(content).first
+                } else {
+                    requireSameIdentity(existing, content)
+                    content.id
+                }
+                require(database.getChaptersDao().findAll(targetId).any {
                     it.chapterId == chapter.id && it.branch == chapter.branch && it.url == chapter.url &&
                         it.source == chapter.source.name
                 }) { "Refresh details before bookmarking a changed chapter" }
                 val dao = database.getBookmarksDao()
-                if (dao.find(content.id, chapter.id) == null) {
+                if (dao.find(targetId, chapter.id) == null) {
                     val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                    dao.insert(BookmarkEntity(content.id, chapter.id, chapter.id, 0, 0,
+                    dao.insert(BookmarkEntity(targetId, chapter.id, chapter.id, 0, 0,
                         content.coverUrl.orEmpty(), now, 0f))
                 }
             }
@@ -297,19 +392,24 @@ class SourceLibrary(
         val chapterIndex = storedIndex * parts + (part?.index ?: 0)
         connection.immediateTransaction {
             val existing = database.getMangaDao().find(content.id)?.manga
-            if (existing == null) saveInTransaction(content) else requireSameIdentity(existing, content)
-            require(database.getChaptersDao().findAll(content.id).any {
+            val targetId = if (existing == null) {
+                saveInTransaction(content).first
+            } else {
+                requireSameIdentity(existing, content)
+                content.id
+            }
+            require(database.getChaptersDao().findAll(targetId).any {
                 it.chapterId == stored.id && it.branch == stored.branch && it.url == stored.url &&
                     it.source == stored.source.name
             }) { "Refresh details before bookmarking a changed chapter" }
             val dao = database.getBookmarksDao()
-            if (dao.observe(content.id, chapter.id, index).first() != null) {
-                dao.delete(content.id, chapter.id, index)
+            if (dao.observe(targetId, chapter.id, index).first() != null) {
+                dao.delete(targetId, chapter.id, index)
             } else {
                 val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
                 var id = pageId ?: now
-                if (pageId == null) while (dao.find(content.id, id) != null) id++
-                dao.insert(BookmarkEntity(content.id, id, chapter.id, index, scroll,
+                if (pageId == null) while (dao.find(targetId, id) != null) id++
+                dao.insert(BookmarkEntity(targetId, id, chapter.id, index, scroll,
                     preview, now,
                     novelBookmarkProgress(chapterIndex, branch.size * parts, index, pageCount)))
             }
@@ -386,14 +486,14 @@ class SourceLibrary(
         connection.immediateTransaction {
             val valid = database.getFavouriteCategoriesDao().findAll().map { it.categoryId.toLong() }.toSet()
             require(categoryIds.all { it in valid }) { "Category no longer exists" }
-            saveInTransaction(content)
+            val targetId = saveInTransaction(content).first
             val dao = database.getFavouritesDao()
-            dao.findActiveByMangaId(content.id).filter { it.categoryId !in categoryIds }.forEach {
-                dao.delete(content.id, it.categoryId)
+            dao.findActiveByMangaId(targetId).filter { it.categoryId !in categoryIds }.forEach {
+                dao.delete(targetId, it.categoryId)
             }
             val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             for (categoryId in categoryIds) {
-                addMembership(content.id, categoryId, now)
+                addMembership(targetId, categoryId, now)
             }
         }
     }
@@ -410,14 +510,15 @@ class SourceLibrary(
                 val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
                 for (content in contents) {
                     val existing = database.getMangaDao().find(content.id)?.manga
-                    if (existing == null) {
+                    val targetId = if (existing == null) {
                         if (included.isEmpty()) continue
-                        saveInTransaction(content)
+                        saveInTransaction(content).first
                     } else {
                         requireSameIdentity(existing, content)
+                        content.id
                     }
-                    for (categoryId in excluded) database.getFavouritesDao().delete(content.id, categoryId)
-                    for (categoryId in included) addMembership(content.id, categoryId, now)
+                    for (categoryId in excluded) database.getFavouritesDao().delete(targetId, categoryId)
+                    for (categoryId in included) addMembership(targetId, categoryId, now)
                 }
             }
         }
@@ -441,8 +542,11 @@ class SourceLibrary(
         content: SourceContent,
         fallbackBranch: String? = null,
         now: Long = clock(),
+        suppressRecoveredLegacyCollisions: Boolean = false,
     ): ChapterSnapshotResult? = database.useWriterConnection { connection ->
-        connection.immediateTransaction { saveInTransaction(content, fallbackBranch, now) }
+        connection.immediateTransaction {
+            saveInTransaction(content, fallbackBranch, now, suppressRecoveredLegacyCollisions).second
+        }
     }
 
     /** Android's migration plan, committed with target details in one transaction; files and bookmarks stay owned
@@ -549,7 +653,7 @@ class SourceLibrary(
             dao.findNotes(old.id), dao.findSessions(old.id), dao.findJumpPoints(old.id))
         val previousTargetChapters = database.getChaptersDao().findAll(target.id)
         val previousTargetHistory = history.find(target.id)
-        val snapshotResult = saveInTransaction(target)
+        val snapshotResult = saveInTransaction(target).second
         var persistedTargetChapters: List<ChapterEntity> = emptyList()
         val effectiveTarget = if (!keepTargetTrack) {
             require(snapshotResult !is ChapterSnapshotResult.Incomplete) { "The target chapter list was incomplete" }
@@ -680,9 +784,9 @@ class SourceLibrary(
                     val existing = database.getMangaDao().find(content.id)?.manga
                     if (existing != null && runCatching { requireSameIdentity(existing, content) }.isFailure) continue
                     // List results carry no description or chapters; a stored work keeps its richer row.
-                    if (existing == null) saveInTransaction(content)
-                    dao.upsert(org.skepsun.kototoro.suggestions.data.SuggestionEntity(content.id, item.relevance,
-                        ages[content.id] ?: createdAt, item.direction.name, item.reason))
+                    val targetId = if (existing == null) saveInTransaction(content).first else content.id
+                    dao.upsert(org.skepsun.kototoro.suggestions.data.SuggestionEntity(targetId, item.relevance,
+                        ages[targetId] ?: createdAt, item.direction.name, item.reason))
                     stored++
                 }
                 stored
@@ -691,7 +795,7 @@ class SourceLibrary(
 
     suspend fun addFavourite(content: SourceContent) = database.useWriterConnection { connection ->
         connection.immediateTransaction {
-            saveInTransaction(content)
+            val targetId = saveInTransaction(content).first
             val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             val categories = database.getFavouriteCategoriesDao()
             val category = categories.findAll().firstOrNull { it.title == "收藏" }
@@ -700,7 +804,7 @@ class SourceLibrary(
                 // Android creates categories with update tracking on; the subscriptions page relies on it.
                 title = "收藏", order = "NEWEST", track = true, isVisibleInLibrary = true, deletedAt = 0,
             ))
-            addMembership(content.id, categoryId, now)
+            addMembership(targetId, categoryId, now)
         }
     }
 
@@ -725,15 +829,20 @@ class SourceLibrary(
             val chapterIndex = storedIndex * parts + (part?.index ?: 0)
             connection.immediateTransaction {
                 val existing = database.getMangaDao().find(content.id)?.manga
-                if (existing == null) saveInTransaction(content) else requireSameIdentity(existing, content)
-                require(database.getChaptersDao().findAll(content.id).any {
+                val targetId = if (existing == null) {
+                    saveInTransaction(content).first
+                } else {
+                    requireSameIdentity(existing, content)
+                    content.id
+                }
+                require(database.getChaptersDao().findAll(targetId).any {
                     it.chapterId == stored.id && it.branch == stored.branch && it.url == stored.url
                 }) { "Refresh details before recording a changed chapter" }
                 val now = clock()
                 val percent = (chapterIndex + (lastVisiblePage + 1f) / pageCount) / (branch.size * parts)
-                val previous = database.getHistoryDao().find(content.id)
+                val previous = database.getHistoryDao().find(targetId)
                 database.getHistoryDao().upsert(HistoryEntity(
-                    mangaId = content.id, createdAt = previous?.createdAt ?: now, updatedAt = now,
+                    mangaId = targetId, createdAt = previous?.createdAt ?: now, updatedAt = now,
                     chapterId = chapter.id, page = page, scroll = scroll,
                     percent = percent,
                     deletedAt = 0, chaptersCount = branch.size, parentChapterId = part?.parent?.id,
@@ -748,15 +857,19 @@ class SourceLibrary(
                         )
                     },
                 ))
-                val write = if (statsRecording) readingSessions.onPage(content.id, stored.id, page, percent, now) else null
+                val write = if (statsRecording) {
+                    readingSessions.onPage(targetId, stored.id, page, percent, now)
+                } else {
+                    null
+                }
                 if (lastVisiblePage == pageCount - 1 && (part == null || part.index == part.count - 1)) {
-                    database.completeUpdateChapter(content.id, stored.id, now)
+                    database.completeUpdateChapter(targetId, stored.id, now)
                 }
                 // Android saves every reading position through `updateReadChapter`, which also rebuilds a badge whose
                 // chapters predate identities; without that call such a counter outlives the reading forever. The
                 // counter only depends on the chapter read, so staying on one page does not re-read the chapter list.
                 if (previous?.chapterId != chapter.id || lastVisiblePage == pageCount - 1) {
-                    database.recomputeLegacyUpdateCounter(content.id, stored.id)
+                    database.recomputeLegacyUpdateCounter(targetId, stored.id)
                 }
                 write
             }
@@ -867,18 +980,26 @@ class SourceLibrary(
         content: SourceContent,
         fallbackBranch: String? = null,
         now: Long = clock(),
-    ): ChapterSnapshotResult? {
-        database.getMangaDao().find(content.id)?.manga?.let { requireSameIdentity(it, content) }
+        suppressRecoveredLegacyCollisions: Boolean = false,
+    ): Pair<Long, ChapterSnapshotResult?> {
+        val existingAtId = database.getMangaDao().find(content.id)?.manga
+        val resolved = if (existingAtId != null) {
+            requireSameIdentity(existingAtId, content)
+            content
+        } else {
+            resolveStoredContent(content)
+        }
         val entity = MangaEntity(
-            id = content.id, title = content.title, altTitles = content.altTitles.joinToString("\n"),
-            url = content.url, publicUrl = content.publicUrl, rating = content.rating,
-            isNsfw = content.isNsfw,
-            contentRating = content.contentRating, coverUrl = content.coverUrl.orEmpty(),
-            largeCoverUrl = content.largeCoverUrl, state = content.state, authors = content.authors.joinToString("\n"),
-            source = content.source.name, description = content.description,
-            contentType = content.source.contentType, sourceData = content.sourceData,
+            id = resolved.id, title = resolved.title, altTitles = resolved.altTitles.joinToString("\n"),
+            url = resolved.url, publicUrl = resolved.publicUrl, rating = resolved.rating,
+            isNsfw = resolved.isNsfw,
+            contentRating = resolved.contentRating, coverUrl = resolved.coverUrl.orEmpty(),
+            largeCoverUrl = resolved.largeCoverUrl, state = resolved.state,
+            authors = resolved.authors.joinToString("\n"),
+            source = resolved.source.name, description = resolved.description,
+            contentType = resolved.source.contentType, sourceData = resolved.sourceData,
         )
-        val tags = content.tags.map { tag ->
+        val tags = resolved.tags.map { tag ->
             // Matches the existing Android TagEntity identity, including its signed 64-bit result.
             val id = "${tag.key}_${tag.source.name}".fold(1125899906842597L) { hash, char -> 31 * hash + char.code }
             TagEntity(id, tag.title, tag.key, tag.source.name, false)
@@ -893,24 +1014,36 @@ class SourceLibrary(
         }
         database.getTagsDao().upsert(stableTags)
         database.getMangaDao().upsert(entity, stableTags)
-        val chapters = content.chapters ?: return null
-        return database.storeChapterSnapshot(
-            mangaId = content.id,
-            workTitle = content.title,
+        val chapters = resolved.chapters ?: return resolved.id to null
+        val isPendingRecovery = pendingLegacyRecoveryMutex.withLock { resolved.id in pendingLegacyRecoveryIds }
+        val suppress = suppressRecoveredLegacyCollisions || isPendingRecovery
+        val snapshotResult = database.storeChapterSnapshot(
+            mangaId = resolved.id,
+            workTitle = resolved.title,
             chapters = chapters.mapIndexed { index, chapter ->
-                ChapterEntity(chapter.id, content.id, chapter.title.orEmpty(), chapter.number, chapter.volume,
+                ChapterEntity(chapter.id, resolved.id, chapter.title.orEmpty(), chapter.number, chapter.volume,
                     chapter.url, chapter.scanlator, chapter.uploadDate, chapter.branch, chapter.source.name,
                     index, chapter.sourceData)
             },
             now = now,
             fallbackBranch = fallbackBranch,
             markDuplicatesRead = markDuplicateChaptersRead,
+            suppressRecoveredLegacyCollisions = suppress,
         )
+        if (snapshotResult !is ChapterSnapshotResult.Incomplete && chapters.isNotEmpty() && isPendingRecovery) {
+            pendingLegacyRecoveryMutex.withLock { pendingLegacyRecoveryIds.remove(resolved.id) }
+        }
+        return resolved.id to snapshotResult
     }
 
+    private fun hasSameIdentity(existing: MangaEntity, content: SourceContent): Boolean =
+        existing.source == content.source.name && (
+            existing.url == content.url ||
+                (existing.publicUrl.isNotBlank() && existing.publicUrl == content.publicUrl)
+            )
+
     private fun requireSameIdentity(existing: MangaEntity, content: SourceContent) {
-        require(existing.source == content.source.name &&
-            (existing.url == content.url || (existing.publicUrl.isNotBlank() && existing.publicUrl == content.publicUrl))) {
+        require(hasSameIdentity(existing, content)) {
             "Content identity collision: ${content.id}"
         }
     }

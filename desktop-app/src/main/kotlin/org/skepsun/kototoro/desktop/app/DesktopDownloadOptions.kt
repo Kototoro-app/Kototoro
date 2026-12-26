@@ -45,7 +45,7 @@ internal fun desktopDownloadTargets(
     option: DesktopDownloadOption,
 ): List<SourceChapter> {
     val pending = chapters.indices.filter { index ->
-        downloaded.none { DesktopDownloadStore.sameChapter(it, chapters[index]) }
+        downloaded.none { DesktopDownloadStore.matchesChapter(it, chapters[index]) }
     }
     return when (option.scope) {
         DesktopDownloadScope.WHOLE -> pending.map(chapters::get)

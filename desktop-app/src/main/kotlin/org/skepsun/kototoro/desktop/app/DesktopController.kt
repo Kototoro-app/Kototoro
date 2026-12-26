@@ -1681,7 +1681,9 @@ class DesktopController(
             offsets.getOrNull(offset)
                 ?: (offsets.last() + (previous.browsePageSize.takeIf { it > 0 } ?: previous.items.size))
         } else offset
-        val items = session.sources.getList(source.source.name, requestOffset, order, filter)
+        val items = session.library.resolveStoredContents(
+            session.sources.getList(source.source.name, requestOffset, order, filter),
+        )
         val batch = browseRows(emptyList(), items)
         // A source that ignores the offset would repeat the batch it already sent; appending those rows would
         // duplicate grid keys and loop forever, so a batch with nothing new is the end of the list.
@@ -1894,19 +1896,21 @@ class DesktopController(
      * but a stale one is fetched and, when the source cannot answer (offline), the cached details are shown anyway.
      */
     private suspend fun detailsOnIo(content: SourceContent, refresh: Boolean = false, revalidate: Boolean = false) {
+        val resolved = session.library.resolveStoredContent(content)
+        val migratedLegacy = session.library.rekeyLegacyExtensionWork(resolved.id)
         val previous = state.value
         val origin = if (previous.screen == DesktopScreen.DETAILS) previous.detailsOrigin
             else previous.screen.takeIf { it in DetailsOrigins }
-        val key = "${content.source.name}\u0000${content.id}\u0000${content.url}"
+        val key = "${resolved.source.name}\u0000${resolved.id}\u0000${resolved.url}"
         val now = System.currentTimeMillis()
         val version = lastRun(LAST_TRACKER_RUN)
         // A tracker run may have learned new chapters for this work: the entry it predates is stale, not absent.
-        val cached = if (refresh) null else synchronized(detailsCache) { detailsCache[key] }
+        val cached = if (refresh || migratedLegacy) null else synchronized(detailsCache) { detailsCache[key] }
         val fresh = cached?.takeIf { it.version == version && now - it.at < DETAILS_CACHE_TTL_MILLIS }
         val details = when {
             fresh != null -> fresh.content
             else -> try {
-                fetchDetails(content, key, version, now)
+                fetchDetails(resolved, key, version, now, suppressRecoveredLegacyCollisions = migratedLegacy)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1931,10 +1935,15 @@ class DesktopController(
     }
 
     /** The one network path for an open: a successful fetch replaces the cached entry for [version]. */
-    private suspend fun fetchDetails(content: SourceContent, key: String, version: Long,
-        now: Long): SourceContent =
+    private suspend fun fetchDetails(
+        content: SourceContent,
+        key: String,
+        version: Long,
+        now: Long,
+        suppressRecoveredLegacyCollisions: Boolean = false,
+    ): SourceContent =
         session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH).also { fetched ->
-            session.library.save(fetched)
+            session.library.save(fetched, suppressRecoveredLegacyCollisions = suppressRecoveredLegacyCollisions)
             synchronized(detailsCache) { detailsCache[key] = CachedDetails(fetched, now, version) }
         }
 
@@ -1962,7 +1971,9 @@ class DesktopController(
 
     /** The source's own related list when the host can answer, Android's title search when it cannot. */
     private suspend fun relatedWorksOnIo(seed: SourceContent): List<SourceContent> {
-        val related = relatedAttempt { session.sources.getRelated(seed) }.orEmpty()
+        val related = relatedAttempt {
+            session.library.resolveStoredContents(session.sources.getRelated(seed))
+        }.orEmpty()
         val candidates = related.takeIf { it.isNotEmpty() } ?: relatedSearchOnIo(seed)
         return desktopRelatedWorks(seed, candidates)
     }
@@ -1979,13 +1990,14 @@ class DesktopController(
         }
         val sets = queries.mapNotNull { query ->
             relatedAttempt {
-                session.sources.getList(seed.source.name, 0, null, SourceFilter(query = query))
-                    .filter { candidate ->
-                        RelatedContentRules.isSearchCandidate(
-                            query,
-                            RelatedCandidate(candidate.title, candidate.altTitles),
-                        )
-                    }
+                session.library.resolveStoredContents(
+                    session.sources.getList(seed.source.name, 0, null, SourceFilter(query = query)),
+                ).filter { candidate ->
+                    RelatedContentRules.isSearchCandidate(
+                        query,
+                        RelatedCandidate(candidate.title, candidate.altTitles),
+                    )
+                }
             }?.takeIf { it.isNotEmpty() }
         }
         return RelatedContentRules.smallestResult(sets)
@@ -2080,7 +2092,9 @@ class DesktopController(
             val found = communityAttempt {
                 val (library, listings) = communitySources()
                 community.service.findWork(groupId, title, library, listings.map { it.source }, communityHostOf(listings)) { source, query ->
-                    session.sources.getList(source.name, 0, null, SourceFilter(query = query))
+                    session.library.resolveStoredContents(
+                        session.sources.getList(source.name, 0, null, SourceFilter(query = query)),
+                    )
                 }
             }
             mutableState.update { it.copy(message = null) }
@@ -2119,7 +2133,9 @@ class DesktopController(
         scope.launch {
             val found = communityAttempt {
                 community.service.findWorkIn(option, picker.groupId, picker.title) { source, query ->
-                    session.sources.getList(source.name, 0, null, SourceFilter(query = query))
+                    session.library.resolveStoredContents(
+                        session.sources.getList(source.name, 0, null, SourceFilter(query = query)),
+                    )
                 }
             }
             mutableState.update { it.copy(message = null) }
@@ -2272,8 +2288,10 @@ class DesktopController(
             fun resolve(titles: Set<String>) = titles.mapNotNullTo(linkedSetOf()) { title ->
                 capabilities.tags.firstOrNull { it.title.equals(title, ignoreCase = true) }
             }
-            val found = session.sources.getList(listing.source.name, 0, null, SourceFilter(query = plan.query,
-                author = plan.author, tags = resolve(plan.tags), tagsExclude = resolve(plan.tagsExclude)))
+            val found = session.library.resolveStoredContents(
+                session.sources.getList(listing.source.name, 0, null, SourceFilter(query = plan.query,
+                    author = plan.author, tags = resolve(plan.tags), tagsExclude = resolve(plan.tagsExclude))),
+            )
             SearchOutcome(SearchRules.sortByRelevance(
                 found.filterNot { work -> work.tags.any { blacklist.containsTagTitle(it.title) } }
                     .filter { SearchRules.accepts(it.asSearchCandidate(), kind, text, advanced) },
@@ -3118,8 +3136,9 @@ class DesktopController(
         val target = requireNotNull(migration.sourceName) { desktopText("library.migrateNoSources") }
         val content = requireNotNull(session.library.find(migration.contentId)) { desktopText("error.workNotFound") }
         mutableState.update { it.copy(migration = migration.copy(searching = true, searched = false)) }
-        val items = session.sources.getList(target, 0, null,
-            SourceFilter(query = migration.query.takeIf { it.isNotBlank() }))
+        val items = session.library.resolveStoredContents(
+            session.sources.getList(target, 0, null, SourceFilter(query = migration.query.takeIf { it.isNotBlank() })),
+        )
         val candidates = desktopMigrationCandidates(items, target, content)
         mutableState.update { current ->
             current.copy(migration = current.migration?.copy(searching = false, searched = true,
@@ -3238,12 +3257,13 @@ class DesktopController(
     fun migrateContent(target: SourceContent) = action {
         val migration = requireNotNull(state.value.migration) { desktopText("error.workNotFound") }
         val content = requireNotNull(session.library.find(migration.contentId)) { desktopText("error.workNotFound") }
-        val details = session.sources.getDetails(target, SourceDetailsFetchMode.FORCE_REFRESH)
-        require(details.id == target.id && details.source.name == target.source.name) {
+        val resolvedTarget = session.library.resolveStoredContent(target)
+        val details = session.sources.getDetails(resolvedTarget, SourceDetailsFetchMode.FORCE_REFRESH)
+        require(details.id == resolvedTarget.id && details.source.name == resolvedTarget.source.name) {
             "The source returned a different work"
         }
         session.library.migrate(content, details, keepOriginal = migration.keepOriginal)
-        val label = migration.sourceLabel.ifEmpty { target.source.name }
+        val label = migration.sourceLabel.ifEmpty { resolvedTarget.source.name }
         mutableState.update { it.copy(migration = null, message = desktopText("library.migrated", label)) }
         reloadLibrarySnapshot()
     }
@@ -3296,8 +3316,10 @@ class DesktopController(
     /** Drops every selected chapter's completed download, leaving shared image blocks to the reclaim view. */
     fun deleteChapterDownloads(chapters: List<SourceChapter>) = action {
         val content = requireNotNull(state.value.content) { desktopText("error.workNotFound") }
-        val keys = chapters.mapTo(HashSet()) { DesktopDownloadStore.key(content.id, it) }
-        val rows = downloads.state.value.filter { it.key in keys }
+        val rows = downloads.state.value.filter { row ->
+            row.record.contentId == content.id &&
+                chapters.any { DesktopDownloadStore.matchesChapter(row.record.chapter, it) }
+        }
         require(rows.isNotEmpty()) { desktopText("downloads.chapterMissing") }
         var removed = 0
         for (row in rows) {
@@ -3315,13 +3337,14 @@ class DesktopController(
     /** Drops one chapter's completed download; the index entry and its manifest go, shared image files stay. */
     fun deleteChapterDownload(chapter: SourceChapter) = action {
         val content = requireNotNull(state.value.content) { desktopText("error.workNotFound") }
-        val key = DesktopDownloadStore.key(content.id, chapter)
-        val row = downloads.state.value.firstOrNull { it.key == key }
+        val row = downloads.state.value.firstOrNull {
+            it.record.contentId == content.id && DesktopDownloadStore.matchesChapter(it.record.chapter, chapter)
+        }
         requireNotNull(row) { desktopText("downloads.chapterMissing") }
-        downloads.pause(key)
-        downloads.settle(key)
-        val removed = session.downloadStore.delete(content.id, chapter, session.storage.preferences)
-        downloads.forget(listOf(key))
+        downloads.pause(row.key)
+        downloads.settle(row.key)
+        val removed = session.downloadStore.delete(content.id, row.record.chapter, session.storage.preferences)
+        downloads.forget(listOf(row.key))
         mutableDownloadSelection.update { DesktopDownloadSelection.retain(it, downloads.state.value.map { state -> state.key }) }
         val message = if (removed) desktopText("downloads.chapterRemoved", desktopChapterTitle(chapter))
             else desktopText("downloads.chapterMissing")
@@ -4192,8 +4215,11 @@ class DesktopController(
     internal fun readDownload(download: SourceChapterDownload) = action {
         val content = requireNotNull(session.library.find(download.contentId)) { desktopText("error.localWorkMissing") }
         require(session.downloadStore.find(download.contentId, download.chapter)?.isComplete == true) { desktopText("error.downloadIncomplete") }
+        val targetChapter = content.chapters?.firstOrNull {
+            DesktopDownloadStore.matchesChapter(download.chapter, it)
+        } ?: download.chapter
         mutableState.update { it.copy(content = content) }
-        startReading(DesktopReadingRequest.Download(download.chapter))
+        startReading(DesktopReadingRequest.Download(targetChapter))
     }
 
     private suspend fun readOnIo(chapter: SourceChapter? = null, startAtEnd: Boolean = false,

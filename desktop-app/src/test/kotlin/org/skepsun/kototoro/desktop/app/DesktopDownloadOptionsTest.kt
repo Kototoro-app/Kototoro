@@ -131,4 +131,33 @@ class DesktopDownloadOptionsTest {
         val first = DesktopShelfDownloadOptions.first { it.scope == DesktopDownloadScope.FIRST }
         assertTrue(desktopLibraryDownloadLabel(first).contains("10"), desktopLibraryDownloadLabel(first))
     }
+
+    @Test
+    fun `batch download and chapter markers recognize legacy 32-bit extension downloads after ID upgrade`() {
+        val komga = SourceRef("MIHON_6903152116398407246", "all", "MANGA")
+        val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+        val url1 = "https://komga.example/api/v1/books/0S5MR89VZZ001"
+        val url2 = "https://komga.example/api/v1/books/0S5MR89VZZ002"
+        val legacy1 = SourceChapter(
+            org.skepsun.kototoro.core.source.MihonModelRules.legacyChapterId(url1, komga.name, seriesUrl),
+            "Ch 1", 1f, 0, url1, null, 0L, null, komga,
+        )
+        val upgraded1 = legacy1.copy(
+            id = org.skepsun.kototoro.core.source.MihonModelRules.chapterId(url1, komga.name, seriesUrl),
+        )
+        val upgraded2 = SourceChapter(
+            org.skepsun.kototoro.core.source.MihonModelRules.chapterId(url2, komga.name, seriesUrl),
+            "Ch 2", 2f, 0, url2, null, 0L, null, komga,
+        )
+
+        val targets = desktopDownloadTargets(
+            chapters = listOf(upgraded1, upgraded2),
+            current = null,
+            downloaded = listOf(legacy1),
+            option = DesktopDownloadOption(DesktopDownloadScope.WHOLE),
+        )
+        assertEquals(listOf(upgraded2.id), targets.map { it.id })
+        assertTrue(desktopChapterCardData(upgraded1, null, emptySet(), listOf(legacy1)).isDownloaded)
+        assertFalse(desktopChapterCardData(upgraded2, null, emptySet(), listOf(legacy1)).isDownloaded)
+    }
 }

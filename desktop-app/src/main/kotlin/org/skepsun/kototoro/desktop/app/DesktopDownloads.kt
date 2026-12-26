@@ -119,10 +119,16 @@ internal class DesktopDownloads(
 
     @Synchronized
     fun enqueue(contentId: Long, chapter: SourceChapter, contentTitle: String = ""): Job {
-        val key = DesktopDownloadStore.key(contentId, chapter)
-        jobs[key]?.let { return it }
         val previous = store.find(contentId, chapter)
-        val initial = previous ?: SourceChapterDownload(contentId, chapter, revision(chapter), contentTitle = contentTitle)
+        val effectiveChapter = previous?.chapter ?: chapter
+        val key = DesktopDownloadStore.key(contentId, effectiveChapter)
+        jobs[key]?.let { return it }
+        val initial = previous ?: SourceChapterDownload(
+            contentId,
+            effectiveChapter,
+            revision(chapter),
+            contentTitle = contentTitle,
+        )
         store.save(initial)
         publish(DesktopDownloadState(initial, DesktopDownloadStatus.QUEUED))
         slots.enqueue(key)
@@ -132,7 +138,12 @@ internal class DesktopDownloads(
                 try {
                     val currentRevision = revision(chapter)
                     if (record.extensionRevision != currentRevision) {
-                        record = SourceChapterDownload(contentId, chapter, currentRevision, contentTitle = record.contentTitle)
+                        record = SourceChapterDownload(
+                            contentId,
+                            effectiveChapter,
+                            currentRevision,
+                            contentTitle = record.contentTitle,
+                        )
                     }
                     publish(DesktopDownloadState(record, DesktopDownloadStatus.DOWNLOADING))
                     store.save(record)
@@ -148,11 +159,11 @@ internal class DesktopDownloads(
                 } catch (error: CancellationException) { throw error }
                 catch (error: Exception) {
                     // The manifest saved by fetchPages holds the pages that landed; the local copy predates them.
-                    val landed = store.find(contentId, chapter) ?: record
+                    val landed = store.find(contentId, effectiveChapter) ?: record
                     publish(DesktopDownloadState(landed, DesktopDownloadStatus.FAILED,
                         error.message ?: desktopText("downloads.failed")))
                 } catch (error: LinkageError) {
-                    val landed = store.find(contentId, chapter) ?: record
+                    val landed = store.find(contentId, effectiveChapter) ?: record
                     publish(DesktopDownloadState(landed, DesktopDownloadStatus.FAILED,
                         desktopText("error.sourceApiIncompatibleShort")))
                 }
