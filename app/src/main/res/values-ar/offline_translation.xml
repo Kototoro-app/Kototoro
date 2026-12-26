@@ -1,4 +1,7 @@
 <resources>
     <string name="reader_offline_model_fallback">نزّل النموذج ثم اختره هنا. إذا لم يكن زوج اللغات مدعومًا أو فشلت الترجمة، فسيتم استخدام ML Kit على الجهاز.</string>
     <string name="reader_translation_page_model_hint">يترجم أسطر الصفحة معًا، فيستفيد من السياق ويصحح الأحرف المقروءة خطأً. أبطأ وأكبر من النماذج الأخرى.</string>
+    <string name="reader_translation_plamo_hint">Built with PLaMo. يترجم أسطر الصفحة معًا وحجمه أصغر من Gemma 4. مجاني للاستخدام الشخصي وغير التجاري.</string>
+    <string name="reader_translation_model_license">اقرأ ترخيص النموذج. بتنزيله فإنك توافق على الالتزام بهذه الشروط. للاستخدام التجاري شروط إضافية، مثل التسجيل المسبق.</string>
+    <string name="reader_translation_model_license_accept">موافقة وتنزيل</string>
 </resources>

@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">Doun-laden</string>
     <string name="google_drive_stage_merge">Meltyng</string>
     <string name="google_drive_stage_upload">Up-laden</string>
-    <string name="google_drive_desktop_scope">Syncith þi librairie, categories, redyng progresse, statistics and up-date recordes. Settynges and extensions be y-kept in cloud but be not y-applied on desktop ȝit. Automatic sync renneth whyl Kototoro is open.</string>
     <string name="google_drive_authorization_pending">Abydyng for Google authorization in þi browser…</string>
     <string name="google_drive_client_configuration_failed">Google wernid þe OAuth client configuration. Se þe Desktop client type, Google Cloud project and consent settynges.</string>
     <string name="google_drive_client_secret_required">Pis make lacketh þe Google desktop OAuth client secret. Configure it and re-make; signyng in eft ne shal heal pis.</string>

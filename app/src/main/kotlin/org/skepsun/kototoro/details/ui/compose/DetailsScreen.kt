@@ -1087,6 +1087,11 @@ private fun DetailsScreenContent(
     }
     val routeLayerBackdrop = LocalLiquidGlassLayerBackdrop.current
     val reveal = rememberDetailsReveal()
+    val build = rememberDetailsBuild(
+        reveal = reveal,
+        // A remote needs its focus target at once, and a saved scroll position needs the full height.
+        mayBuildInParts = { !isTvPresentation && scrollState.value == 0 && landscapeLeftScrollState.value == 0 },
+    )
     val routeTransition = LocalNavAnimatedVisibilityScope.current?.transition
     val baseDetailsSurfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
     val dominantCoverColor = rememberCoverDominantColor(
@@ -1235,6 +1240,7 @@ private fun DetailsScreenContent(
 
     CompositionLocalProvider(
         LocalDetailsReveal provides reveal,
+        LocalDetailsBuild provides build,
         LocalLiquidGlassBackdrop provides detailsBackgroundBackdrop,
         LocalLiquidGlassLayerBackdrop provides detailsBackgroundBackdrop,
     ) {
@@ -1723,69 +1729,71 @@ private fun DetailsScreenContent(
                                 shape = RoundedCornerShape(28.dp),
                                 tonalElevation = 0.dp,
                             ) {
-                                CompositionLocalProvider(
-                                    LocalLiquidGlassBackdrop provides detailsBackgroundBackdrop,
-                                    LocalLiquidGlassLayerBackdrop provides detailsBackgroundBackdrop,
-                                ) {
-                                    DetailsPaneContent(
-                                    detailsPaneState = detailsPaneState,
-                                    contentType = contentType,
-                                    historyInfo = historyInfo,
-                                    branches = branches,
-                                    isLoading = isLoading,
-                                    viewModel = viewModel,
-                                    pagesViewModel = pagesViewModel,
-                                    bookmarksViewModel = bookmarksViewModel,
-                                    settings = settings,
-                                    appRouter = appRouter,
-                                    pageSaveHelper = pageSaveHelper,
-                                    metadataChapterTabs = metadataChapterTabs,
-                                    readingChapterTabs = readingChapterTabs,
-                                    onSelectMetadataChapterTab = { tab ->
-                                        val matchingOption = metadataSourceOptions.firstOrNull { option -> option.key == tab.key }
-                                            ?: return@DetailsPaneContent
-                                        viewModel.selectMetadataSource(matchingOption)
-                                    },
-                                    // A single reading source: its chapter tab has nothing to switch to.
-                                    onSelectReadingChapterTab = {},
-                                    onChooseReadingSource = chooseReadingSource,
-                                    selectedTabId = sheetTabSelection,
-                                    availableTabIds = availableTabIds,
-                                    isSheetFullyExpanded = false,
-                                    sheetExpansionProgressProvider = remember { { 0f } },
-                                    isChapterSearchAvailable = chapterEmptyReason == null,
-                                    isChaptersReversed = isChaptersReversed,
-                                    isChaptersInGridView = isChaptersInGridView,
-                                    isHideReadChapters = isHideReadChapters,
-                                    isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
-                                    isMergeRepeatedChapters = isMergeRepeatedChapters,
-                                    showMergeRepeatedChapters = showMergeRepeatedChapters,
-                                    isDownloadedOnly = isDownloadedOnly,
-                                    isDownloadedFilterVisible = mangaDetails?.local != null,
-                                    pageGridSizeValue = pageGridSizeValue,
-                                    chapterGridSizeValue = chapterGridSizeValue,
-                                    pageThumbnailAspectRatio = pageThumbnailAspectRatioValue,
-                                    isPageThumbnailsFitPreview = isPageThumbnailsFitPreview,
-                                    onChapterQueryChange = updateChapterQuery,
-                                    onChapterSearchToggle = toggleChapterSearch,
-                                    onToggleChaptersReversed = { viewModel.setChaptersReversed(!isChaptersReversed) },
-                                    onToggleChaptersGrid = { viewModel.setChaptersInGridView(!isChaptersInGridView) },
-                                    onToggleHideReadChapters = { viewModel.setHideReadChapters(!isHideReadChapters) },
-                                    onToggleKeepReadChaptersDimmed = { viewModel.setKeepReadChaptersDimmed(!isKeepReadChaptersDimmed) },
-                                    onToggleMergeRepeatedChapters = { viewModel.setMergeRepeatedChapters(!isMergeRepeatedChapters) },
-                                    onToggleDownloadedOnly = { viewModel.isDownloadedOnly.value = !isDownloadedOnly },
-                                    onPageGridSizeChange = updatePageGridSize,
-                                    onChapterGridSizeChange = updateChapterGridSize,
-                                    onPageThumbnailAspectRatioChange = updatePageThumbnailAspectRatio,
-                                    onTogglePageThumbnailsFitPreview = togglePageThumbnailsFitPreview,
-                                    showCollapsedHandle = false,
-                                    isModernDetailsDockEnabled = false,
-                                    isModernDockCompact = false,
-                                    onSelectedTabIdChange = persistSelectedPaneTab,
-                                    onActionClick = handleActionClick,
-                                    isSidePaneEntered = isSidePaneEntered,
-                                    onSidePaneEntered = { isSidePaneEntered = true },
-                                    )
+                                DetailsPartHost(DetailsPart.Dock) {
+                                    CompositionLocalProvider(
+                                        LocalLiquidGlassBackdrop provides detailsBackgroundBackdrop,
+                                        LocalLiquidGlassLayerBackdrop provides detailsBackgroundBackdrop,
+                                    ) {
+                                        DetailsPaneContent(
+                                        detailsPaneState = detailsPaneState,
+                                        contentType = contentType,
+                                        historyInfo = historyInfo,
+                                        branches = branches,
+                                        isLoading = isLoading,
+                                        viewModel = viewModel,
+                                        pagesViewModel = pagesViewModel,
+                                        bookmarksViewModel = bookmarksViewModel,
+                                        settings = settings,
+                                        appRouter = appRouter,
+                                        pageSaveHelper = pageSaveHelper,
+                                        metadataChapterTabs = metadataChapterTabs,
+                                        readingChapterTabs = readingChapterTabs,
+                                        onSelectMetadataChapterTab = { tab ->
+                                            val matchingOption = metadataSourceOptions.firstOrNull { option -> option.key == tab.key }
+                                                ?: return@DetailsPaneContent
+                                            viewModel.selectMetadataSource(matchingOption)
+                                        },
+                                        // A single reading source: its chapter tab has nothing to switch to.
+                                        onSelectReadingChapterTab = {},
+                                        onChooseReadingSource = chooseReadingSource,
+                                        selectedTabId = sheetTabSelection,
+                                        availableTabIds = availableTabIds,
+                                        isSheetFullyExpanded = false,
+                                        sheetExpansionProgressProvider = remember { { 0f } },
+                                        isChapterSearchAvailable = chapterEmptyReason == null,
+                                        isChaptersReversed = isChaptersReversed,
+                                        isChaptersInGridView = isChaptersInGridView,
+                                        isHideReadChapters = isHideReadChapters,
+                                        isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
+                                        isMergeRepeatedChapters = isMergeRepeatedChapters,
+                                        showMergeRepeatedChapters = showMergeRepeatedChapters,
+                                        isDownloadedOnly = isDownloadedOnly,
+                                        isDownloadedFilterVisible = mangaDetails?.local != null,
+                                        pageGridSizeValue = pageGridSizeValue,
+                                        chapterGridSizeValue = chapterGridSizeValue,
+                                        pageThumbnailAspectRatio = pageThumbnailAspectRatioValue,
+                                        isPageThumbnailsFitPreview = isPageThumbnailsFitPreview,
+                                        onChapterQueryChange = updateChapterQuery,
+                                        onChapterSearchToggle = toggleChapterSearch,
+                                        onToggleChaptersReversed = { viewModel.setChaptersReversed(!isChaptersReversed) },
+                                        onToggleChaptersGrid = { viewModel.setChaptersInGridView(!isChaptersInGridView) },
+                                        onToggleHideReadChapters = { viewModel.setHideReadChapters(!isHideReadChapters) },
+                                        onToggleKeepReadChaptersDimmed = { viewModel.setKeepReadChaptersDimmed(!isKeepReadChaptersDimmed) },
+                                        onToggleMergeRepeatedChapters = { viewModel.setMergeRepeatedChapters(!isMergeRepeatedChapters) },
+                                        onToggleDownloadedOnly = { viewModel.isDownloadedOnly.value = !isDownloadedOnly },
+                                        onPageGridSizeChange = updatePageGridSize,
+                                        onChapterGridSizeChange = updateChapterGridSize,
+                                        onPageThumbnailAspectRatioChange = updatePageThumbnailAspectRatio,
+                                        onTogglePageThumbnailsFitPreview = togglePageThumbnailsFitPreview,
+                                        showCollapsedHandle = false,
+                                        isModernDetailsDockEnabled = false,
+                                        isModernDockCompact = false,
+                                        onSelectedTabIdChange = persistSelectedPaneTab,
+                                        onActionClick = handleActionClick,
+                                        isSidePaneEntered = isSidePaneEntered,
+                                        onSidePaneEntered = { isSidePaneEntered = true },
+                                        )
+                                    }
                                 }
                             }
                         }) else null,
@@ -1964,78 +1972,80 @@ private fun DetailsScreenContent(
                             }
                         }
                     }
-                    DetailsPaneHost(
-                        state = detailsPaneState,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .then(if (isModernDetailsDockEnabled) Modifier else Modifier.detailsReveal(RevealGroup.Dock))
-                            .zIndex(1f),
-                    ) {
-                                CompositionLocalProvider(
-                                    LocalLiquidGlassBackdrop provides detailsDockBackdrop,
-                                    LocalLiquidGlassLayerBackdrop provides detailsBackgroundBackdrop,
-                                ) {
-                            DetailsPaneContent(
-                            detailsPaneState = detailsPaneState,
+                    DetailsPartHost(DetailsPart.Dock) {
+                        DetailsPaneHost(
+                            state = detailsPaneState,
                             modifier = Modifier
+                                .align(Alignment.TopCenter)
                                 .fillMaxWidth()
-                                .height(compactPaneHeight),
-                            contentType = contentType,
-                            historyInfo = historyInfo,
-                            branches = branches,
-                            isLoading = isLoading,
-                            viewModel = viewModel,
-                            pagesViewModel = pagesViewModel,
-                            bookmarksViewModel = bookmarksViewModel,
-                            settings = settings,
-                            appRouter = appRouter,
-                            pageSaveHelper = pageSaveHelper,
-                            metadataChapterTabs = metadataChapterTabs,
-                            readingChapterTabs = readingChapterTabs,
-                            onSelectMetadataChapterTab = { tab ->
-                                val matchingOption = metadataSourceOptions.firstOrNull { option -> option.key == tab.key } ?: return@DetailsPaneContent
-                                viewModel.selectMetadataSource(matchingOption)
-                            },
-                            // A single reading source: its chapter tab has nothing to switch to.
-                            onSelectReadingChapterTab = {},
-                            onChooseReadingSource = chooseReadingSource,
-                            selectedTabId = sheetTabSelection,
-                            availableTabIds = availableTabIds,
-                            isSheetFullyExpanded = isCompactPaneFullyExpanded,
-                            sheetExpansionProgressProvider = compactSheetExpansionProgressProvider,
-                            isChapterSearchAvailable = chapterEmptyReason == null,
-                            isChaptersReversed = isChaptersReversed,
-                            isChaptersInGridView = isChaptersInGridView,
-                            isHideReadChapters = isHideReadChapters,
-                            isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
-                            isMergeRepeatedChapters = isMergeRepeatedChapters,
-                            showMergeRepeatedChapters = showMergeRepeatedChapters,
-                            isDownloadedOnly = isDownloadedOnly,
-                            isDownloadedFilterVisible = mangaDetails?.local != null,
-                            pageGridSizeValue = pageGridSizeValue,
-                            chapterGridSizeValue = chapterGridSizeValue,
-                            pageThumbnailAspectRatio = pageThumbnailAspectRatioValue,
-                            isPageThumbnailsFitPreview = isPageThumbnailsFitPreview,
-                            onChapterQueryChange = updateChapterQuery,
-                            onChapterSearchToggle = toggleChapterSearch,
-                            onToggleChaptersReversed = { viewModel.setChaptersReversed(!isChaptersReversed) },
-                            onToggleChaptersGrid = { viewModel.setChaptersInGridView(!isChaptersInGridView) },
-                            onToggleHideReadChapters = { viewModel.setHideReadChapters(!isHideReadChapters) },
-                            onToggleKeepReadChaptersDimmed = { viewModel.setKeepReadChaptersDimmed(!isKeepReadChaptersDimmed) },
-                            onToggleMergeRepeatedChapters = { viewModel.setMergeRepeatedChapters(!isMergeRepeatedChapters) },
-                            onToggleDownloadedOnly = { viewModel.isDownloadedOnly.value = !isDownloadedOnly },
-                            onPageGridSizeChange = updatePageGridSize,
-                            onChapterGridSizeChange = updateChapterGridSize,
-                            onPageThumbnailAspectRatioChange = updatePageThumbnailAspectRatio,
-                            onTogglePageThumbnailsFitPreview = togglePageThumbnailsFitPreview,
-                            showCollapsedHandle = true,
-                            isModernDetailsDockEnabled = isModernDetailsDockEnabled,
-                            isModernDockCompact = isModernDockCompact,
-                            hidePrimaryReadDock = isVideoHeroPlayVisible,
-                            onSelectedTabIdChange = persistSelectedPaneTab,
-                            onActionClick = handleActionClick,
-                            )
+                                .then(if (isModernDetailsDockEnabled) Modifier else Modifier.detailsReveal(RevealGroup.Dock))
+                                .zIndex(1f),
+                        ) {
+                                    CompositionLocalProvider(
+                                        LocalLiquidGlassBackdrop provides detailsDockBackdrop,
+                                        LocalLiquidGlassLayerBackdrop provides detailsBackgroundBackdrop,
+                                    ) {
+                                DetailsPaneContent(
+                                detailsPaneState = detailsPaneState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(compactPaneHeight),
+                                contentType = contentType,
+                                historyInfo = historyInfo,
+                                branches = branches,
+                                isLoading = isLoading,
+                                viewModel = viewModel,
+                                pagesViewModel = pagesViewModel,
+                                bookmarksViewModel = bookmarksViewModel,
+                                settings = settings,
+                                appRouter = appRouter,
+                                pageSaveHelper = pageSaveHelper,
+                                metadataChapterTabs = metadataChapterTabs,
+                                readingChapterTabs = readingChapterTabs,
+                                onSelectMetadataChapterTab = { tab ->
+                                    val matchingOption = metadataSourceOptions.firstOrNull { option -> option.key == tab.key } ?: return@DetailsPaneContent
+                                    viewModel.selectMetadataSource(matchingOption)
+                                },
+                                // A single reading source: its chapter tab has nothing to switch to.
+                                onSelectReadingChapterTab = {},
+                                onChooseReadingSource = chooseReadingSource,
+                                selectedTabId = sheetTabSelection,
+                                availableTabIds = availableTabIds,
+                                isSheetFullyExpanded = isCompactPaneFullyExpanded,
+                                sheetExpansionProgressProvider = compactSheetExpansionProgressProvider,
+                                isChapterSearchAvailable = chapterEmptyReason == null,
+                                isChaptersReversed = isChaptersReversed,
+                                isChaptersInGridView = isChaptersInGridView,
+                                isHideReadChapters = isHideReadChapters,
+                                isKeepReadChaptersDimmed = isKeepReadChaptersDimmed,
+                                isMergeRepeatedChapters = isMergeRepeatedChapters,
+                                showMergeRepeatedChapters = showMergeRepeatedChapters,
+                                isDownloadedOnly = isDownloadedOnly,
+                                isDownloadedFilterVisible = mangaDetails?.local != null,
+                                pageGridSizeValue = pageGridSizeValue,
+                                chapterGridSizeValue = chapterGridSizeValue,
+                                pageThumbnailAspectRatio = pageThumbnailAspectRatioValue,
+                                isPageThumbnailsFitPreview = isPageThumbnailsFitPreview,
+                                onChapterQueryChange = updateChapterQuery,
+                                onChapterSearchToggle = toggleChapterSearch,
+                                onToggleChaptersReversed = { viewModel.setChaptersReversed(!isChaptersReversed) },
+                                onToggleChaptersGrid = { viewModel.setChaptersInGridView(!isChaptersInGridView) },
+                                onToggleHideReadChapters = { viewModel.setHideReadChapters(!isHideReadChapters) },
+                                onToggleKeepReadChaptersDimmed = { viewModel.setKeepReadChaptersDimmed(!isKeepReadChaptersDimmed) },
+                                onToggleMergeRepeatedChapters = { viewModel.setMergeRepeatedChapters(!isMergeRepeatedChapters) },
+                                onToggleDownloadedOnly = { viewModel.isDownloadedOnly.value = !isDownloadedOnly },
+                                onPageGridSizeChange = updatePageGridSize,
+                                onChapterGridSizeChange = updateChapterGridSize,
+                                onPageThumbnailAspectRatioChange = updatePageThumbnailAspectRatio,
+                                onTogglePageThumbnailsFitPreview = togglePageThumbnailsFitPreview,
+                                showCollapsedHandle = true,
+                                isModernDetailsDockEnabled = isModernDetailsDockEnabled,
+                                isModernDockCompact = isModernDockCompact,
+                                hidePrimaryReadDock = isVideoHeroPlayVisible,
+                                onSelectedTabIdChange = persistSelectedPaneTab,
+                                onActionClick = handleActionClick,
+                                )
+                            }
                         }
                     }
                 }
@@ -2093,8 +2103,10 @@ private fun DetailsScreenContent(
                         },
                 ) {
                     // Reuse the dock's combined backdrop so scrolled cards can refract through these controls.
-                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides detailsDockBackdrop) {
-                        commonTopBar()
+                    DetailsPartHost(DetailsPart.Toolbar) {
+                        CompositionLocalProvider(LocalLiquidGlassBackdrop provides detailsDockBackdrop) {
+                            commonTopBar()
+                        }
                     }
                 }
             }

@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">डाउनलोड हुँदैछ</string>
     <string name="google_drive_stage_merge">गाभ्दैछ</string>
     <string name="google_drive_stage_upload">Uploading</string>
-    <string name="google_drive_desktop_scope">तपाईंको पुस्तकालय, वर्गहरू, पढ्ने प्रगति, तथ्याङ्क र अद्यावधिक रेकर्डहरू सिंक गर्छ। सेटिङहरू र एक्सटेन्सनहरू क्लाउडमा सुरक्षित राखिन्छन् तर डेस्कटपमा अझै लागू हुँदैनन्। Kototoro खुला रहेको बेला स्वचालित सिंक चल्छ।</string>
     <string name="google_drive_authorization_pending">तपाईंको ब्राउजरमा Google प्रमाणीकरणको प्रतीक्षा गर्दै…</string>
     <string name="google_drive_client_configuration_failed">Google ले OAuth क्लाइन्ट कन्फिगरेसन अस्वीकार गर्यो। डेस्कटप क्लाइन्ट प्रकार, Google Cloud प्रोजेक्ट र सहमति सेटिङहरू जाँच गर्नुहोस्।</string>
     <string name="google_drive_client_secret_required">यो निर्माणमा Google डेस्कटप OAuth क्लाइन्ट गोप्य कुञ्जी छैन। यसलाई कन्फिगर गर्नुहोस् र पुनर्संरचना गर्नुहोस्; फेरि साइन इन गर्दा यसले समाधान गर्दैन।</string>

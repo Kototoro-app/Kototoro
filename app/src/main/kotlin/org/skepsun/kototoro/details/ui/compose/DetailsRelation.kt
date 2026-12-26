@@ -83,7 +83,7 @@ fun DetailsRelationSections(
             .padding(top = 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        sections.forEach { section ->
+        sections.take(rowsBuilt(sections.size)).forEach { section ->
             DetailsRelationSectionContainer(
                 modifier = Modifier.fillMaxWidth(),
             ) {

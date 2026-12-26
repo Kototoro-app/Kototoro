@@ -162,25 +162,28 @@ internal fun rememberDetailsScreenState(): DetailsScreenState {
     val infoCardMidPx = remember { mutableFloatStateOf(Float.NaN) }
     val initialInfoCardTopPx = remember { mutableFloatStateOf(Float.NaN) }
     val initialInfoCardMidPx = remember { mutableFloatStateOf(Float.NaN) }
-    return DetailsScreenState(
-        _showDeleteLocalDialog = showDeleteLocalDialog,
-        _showShareOptions = showShareOptions,
-        _pendingAuthorSearch = pendingAuthorSearch,
-        _pendingTagSearch = pendingTagSearch,
-        _showFavoriteDialog = showFavoriteDialog,
-        _showDownloadDialog = showDownloadDialog,
-        _showReadingRecordSheet = showReadingRecordSheet,
-        _showCommentsDialog = showCommentsDialog,
-        _showReviewsDialog = showReviewsDialog,
-        _selectedSupplementalRelationItem = selectedSupplementalRelationItem,
-        _showMetadataSourceDialog = showMetadataSourceDialog,
-        _showReadingSourceDialog = showReadingSourceDialog,
-        _isModernDockCompact = isModernDockCompact,
-        _toolbarBottomPx = toolbarBottomPx,
-        _lastToolbarBottomPx = lastToolbarBottomPx,
-        _infoCardTopPx = infoCardTopPx,
-        _infoCardMidPx = infoCardMidPx,
-        _initialInfoCardTopPx = initialInfoCardTopPx,
-        _initialInfoCardMidPx = initialInfoCardMidPx,
-    )
+    // One holder for the life of the screen. Callbacks capture it, so a new one each run re-ran everything below.
+    return remember {
+        DetailsScreenState(
+            _showDeleteLocalDialog = showDeleteLocalDialog,
+            _showShareOptions = showShareOptions,
+            _pendingAuthorSearch = pendingAuthorSearch,
+            _pendingTagSearch = pendingTagSearch,
+            _showFavoriteDialog = showFavoriteDialog,
+            _showDownloadDialog = showDownloadDialog,
+            _showReadingRecordSheet = showReadingRecordSheet,
+            _showCommentsDialog = showCommentsDialog,
+            _showReviewsDialog = showReviewsDialog,
+            _selectedSupplementalRelationItem = selectedSupplementalRelationItem,
+            _showMetadataSourceDialog = showMetadataSourceDialog,
+            _showReadingSourceDialog = showReadingSourceDialog,
+            _isModernDockCompact = isModernDockCompact,
+            _toolbarBottomPx = toolbarBottomPx,
+            _lastToolbarBottomPx = lastToolbarBottomPx,
+            _infoCardTopPx = infoCardTopPx,
+            _infoCardMidPx = infoCardMidPx,
+            _initialInfoCardTopPx = initialInfoCardTopPx,
+            _initialInfoCardMidPx = initialInfoCardMidPx,
+        )
+    }
 }

@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">A transferir</string>
     <string name="google_drive_stage_merge">A mesclar</string>
     <string name="google_drive_stage_upload">A enviar</string>
-    <string name="google_drive_desktop_scope">Sincroniza a biblioteca, categorias, progresso, estatísticas e registos. Definições e extensões ficam na nuvem, mas ainda não se aplicam ao desktop. A sincronização automática ocorre com o Kototoro aberto.</string>
     <string name="google_drive_authorization_pending">À espera da autorização do Google no navegador…</string>
     <string name="google_drive_client_configuration_failed">O Google rejeitou a configuração do cliente OAuth. Verifique o tipo de cliente, o projeto e as definições.</string>
     <string name="google_drive_client_secret_required">Falta o segredo do cliente OAuth do Google nesta compilação. Configure-o e recompile; iniciar sessão novamente não resolverá isto.</string>

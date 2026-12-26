@@ -219,12 +219,12 @@ class TranslationApiProviderCatalogTest {
 		assertEquals("OCR_RECOGNIZER", model.category.name)
 		assertEquals(
 			mapOf(
-				"base/model_q8_fast.onnx" to "1dd79d9ca25ee512a9791627fdf5844383055282177679cb6462046e34715175",
-				"base/vocab.json" to "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
+				"model_fast.onnx" to "8b1c47c01ae7bdf3504f358a3e170b69bb1a7e2d93e7374391d7d71b8ac112c0",
+				"vocab.json" to "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
 			),
 			model.files.associate { it.fileName to it.sha256 },
 		)
-		assertTrue(model.files.all { it.downloadUrl.contains("/2727722459d7878ea17440ca8e47612179ba47cc/") })
+		assertTrue(model.files.all { it.downloadUrl.contains("/d45f381579fffa6cebe4b96c695bfe1aebe070ed/") })
 	}
 
 	@Test

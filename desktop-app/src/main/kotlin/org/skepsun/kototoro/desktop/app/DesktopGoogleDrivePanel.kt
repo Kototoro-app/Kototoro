@@ -32,7 +32,10 @@ internal fun DesktopGoogleDriveSection(
                     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, DesktopStrings.locale)
                         .format(Date(it))
                 },
-                googleDriveErrorSummary = drive.failure?.let { AndroidStrings[it.stringKey] },
+                googleDriveErrorSummary = drive.failure?.let { AndroidStrings[it.stringKey] }
+                    ?: drive.unrestored.takeIf { it.isNotEmpty() }?.let {
+                        AndroidStrings.format("sync_extensions_restore_incomplete", it.joinToString(", "))
+                    },
                 isGoogleDriveSyncing = drive.syncing,
                 googleDriveSyncStage = drive.stage?.let { AndroidStrings["google_drive_stage_${it.name.lowercase()}"] },
                 isGoogleDriveSettingsSyncEnabled = false,
@@ -54,6 +57,6 @@ internal fun DesktopGoogleDriveSection(
             supportsLegacyImport = false,
             enabled = enabled && !drive.syncing,
         )
-        Text(AndroidStrings["google_drive_desktop_scope"])
+        Text(AndroidStrings["google_drive_desktop_sync_scope"])
     }
 }

@@ -31,7 +31,7 @@ data class OnnxModelFile(
 )
 
 object OnnxOfficialModelCatalog {
-    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/muscgab/manga-ocr-charspot, https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
+    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/muscgab/manga-ocr-charspot, https://huggingface.co/muscgab/manga-ocr-charspot-v2-small, https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
 
     val models = listOf(
         OnnxOfficialModel(
@@ -117,6 +117,38 @@ object OnnxOfficialModelCatalog {
                 ),
             ),
             description = "General language model, Apache-2.0. Translates the lines of a page together.",
+        ),
+        OnnxOfficialModel(
+            id = "plamo_3_translate_0_8b_q4_0",
+            title = "PLaMo 3 Translate 0.8B",
+            version = "437115d",
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "plamo-3-translate-0.8b-Q4_0.gguf",
+                    downloadUrl = "https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/resolve/" +
+                        "437115d67f543bcf630eac1cdc0735f8cdee4b2e/plamo-3-translate-0.8b-Q4_0.gguf",
+                    sha256 = "33deed2822f799de4d15bb03bea1ac40efa7d663d9239ee54cc7f65f5ab92917",
+                    modelScopeUrl = "https://www.modelscope.cn/models/pfnet/plamo-3-translate-0.8b-GGUF/" +
+                        "resolve/master/plamo-3-translate-0.8b-Q4_0.gguf",
+                ),
+            ),
+            description = "Translation model by Preferred Networks, PLaMo Community License. Translates the lines of a page together.",
+        ),
+        OnnxOfficialModel(
+            id = "plamo_3_translate_2b_q4_0",
+            title = "PLaMo 3 Translate 2B",
+            version = "7847235",
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "plamo-3-translate-2b-Q4_0.gguf",
+                    downloadUrl = "https://huggingface.co/pfnet/plamo-3-translate-2b-GGUF/resolve/" +
+                        "784723518cc5a92bdca184a79b4b9934c9543b2d/plamo-3-translate-2b-Q4_0.gguf",
+                    sha256 = "429b7934c88332262b4cca9fd5de36eb02e00f42dcd08ceb511a23e7ee4abafb",
+                    modelScopeUrl = "https://www.modelscope.cn/models/pfnet/plamo-3-translate-2b-GGUF/" +
+                        "resolve/master/plamo-3-translate-2b-Q4_0.gguf",
+                ),
+            ),
+            description = "Translation model by Preferred Networks, PLaMo Community License. Translates the lines of a page together.",
         ),
         OnnxOfficialModel(
             id = "hy_mt_v1_0_0_beta",
@@ -545,6 +577,25 @@ object OnnxOfficialModelCatalog {
             description = "Baberu character-level OCR for Japanese, Chinese and English manga text (INT4 vision encoder).",
         ),
         OnnxOfficialModel(
+            id = "charspot_v2_small_fast",
+            title = "CharSpot v2 Small (Fast)",
+            version = "d45f3815-fast",
+            category = OnnxModelCategory.OCR_RECOGNIZER,
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "model_fast.onnx",
+                    downloadUrl = CHARSPOT_V2_SMALL_URL + "model_fast.onnx",
+                    sha256 = "8b1c47c01ae7bdf3504f358a3e170b69bb1a7e2d93e7374391d7d71b8ac112c0",
+                ),
+                OnnxModelFile(
+                    fileName = "vocab.json",
+                    downloadUrl = CHARSPOT_V2_SMALL_URL + "vocab.json",
+                    sha256 = "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
+                ),
+            ),
+            description = "CharSpot v2 character-spotting OCR for whole Japanese manga text blocks (42 MB).",
+        ),
+        OnnxOfficialModel(
             id = "charspot_base_q8_fast",
             title = "CharSpot Base (Q8 Fast)",
             version = "27277224-q8-fast",
@@ -647,6 +698,10 @@ object OnnxOfficialModelCatalog {
     private const val CHARSPOT_BASE_URL =
         "https://huggingface.co/muscgab/manga-ocr-charspot/resolve/" +
             "2727722459d7878ea17440ca8e47612179ba47cc/"
+
+    private const val CHARSPOT_V2_SMALL_URL =
+        "https://huggingface.co/muscgab/manga-ocr-charspot-v2-small/resolve/" +
+            "d45f381579fffa6cebe4b96c695bfe1aebe070ed/"
 
     private const val HY_MT3_BASE_URL =
         "https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu/resolve/" +

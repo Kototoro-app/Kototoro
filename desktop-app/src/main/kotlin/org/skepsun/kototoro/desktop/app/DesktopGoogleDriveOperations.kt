@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.source.SourcePreferenceEdit
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.desktop.runtime.DesktopRuntime
 import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncApi
+import org.skepsun.kototoro.sync.google.data.model.GoogleDriveSyncSnapshot
 import org.skepsun.kototoro.sync.google.domain.DriveSyncProtocolException
 import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncApiException
 import java.io.Closeable
@@ -36,6 +37,8 @@ internal data class DesktopDriveUi(
     val lastSync: Long = 0,
     val lastAttempt: Long = 0,
     val failure: DesktopDriveFailure? = null,
+    /** Repositories and extensions the last sync could not bring here; the library itself is synced. */
+    val unrestored: List<String> = emptyList(),
 )
 
 /** Owns desktop authorization and local settings; the synchronization algorithm is shared with Android and iOS. */
@@ -46,6 +49,8 @@ internal class DesktopGoogleDriveOperations(
     openBrowser: (String) -> Boolean = ::openDesktopUrl,
     private val clock: () -> Long = System::currentTimeMillis,
     clientSecret: String = DesktopGoogleOAuthConfig.clientSecret,
+    /** Brings the synced repositories and extensions to this computer; returns what could not be restored. */
+    private val restoreExtensions: suspend (GoogleDriveSyncSnapshot) -> List<String> = { emptyList() },
 ) : Closeable {
     private val preferences = storage.preferences.open("desktop_google_drive")
     private val ownsHttp = httpClient == null
@@ -59,7 +64,11 @@ internal class DesktopGoogleDriveOperations(
     private val auth = DesktopGoogleDriveAuth(http, openBrowser = openBrowser, clock = clock, clientSecret = clientSecret)
     private val api = GoogleDriveSyncApi(http)
     private val credentials = credentialStore ?: desktopDriveCredentialStore(storage.paths.root)
-    private val coordinator = GoogleDriveSyncCoordinator(LibraryDriveSync(storage.database)::merge, clock)
+    private val library = LibraryDriveSync(storage.database)
+    private var merged: GoogleDriveSyncSnapshot? = null
+    private val coordinator = GoogleDriveSyncCoordinator({ remote, device, now ->
+        library.merge(remote, device, now).also { merged = it }
+    }, clock)
     private val mutex = Mutex()
     private val mutableUi = MutableStateFlow(DesktopDriveUi())
     val ui = mutableUi.asStateFlow()
@@ -90,11 +99,17 @@ internal class DesktopGoogleDriveOperations(
     suspend fun signIn() = operation {
         credentialCall { credentials.read() }
         val authorized = auth.authorize()
+        val sameAccount = credential?.accountId == authorized.accountId
         persistCredential(authorized)
         // A different account must not inherit the former account's successful-sync time or startup cooldown.
-        save(mapOf("last_sync" to null, "last_attempt" to null))
+        save(buildMap {
+            put("last_sync", null)
+            put("last_attempt", null)
+            // Renewing the same authorization keeps what the user removed here removed.
+            if (!sameAccount) put(DesktopDriveExtensionRestore.SEEN_KEY, null)
+        })
         mutableUi.update { it.copy(signedIn = true, account = authorized.email,
-            authorizationRequired = false, lastSync = 0, lastAttempt = 0) }
+            authorizationRequired = false, lastSync = 0, lastAttempt = 0, unrestored = emptyList()) }
     }
 
     suspend fun disconnect() = operation {
@@ -103,7 +118,7 @@ internal class DesktopGoogleDriveOperations(
         save(mapOf("enabled" to SourcePreferenceValue.Toggle(false), "last_sync" to null, "last_attempt" to null))
         // Revocation affects other clients in the Google Cloud project, so disconnect only this machine.
         mutableUi.update { it.copy(signedIn = false, account = null, enabled = false,
-            authorizationRequired = false, lastSync = 0, lastAttempt = 0) }
+            authorizationRequired = false, lastSync = 0, lastAttempt = 0, unrestored = emptyList()) }
     }
 
     suspend fun settings(enabled: Boolean = ui.value.enabled, interval: Int = ui.value.intervalMinutes,
@@ -136,7 +151,14 @@ internal class DesktopGoogleDriveOperations(
             }
             val completed = clock()
             save(mapOf("last_sync" to SourcePreferenceValue.Text(completed.toString())))
-            mutableUi.update { it.copy(lastSync = completed, authorizationRequired = false) }
+            mutableUi.update { it.copy(lastSync = completed, authorizationRequired = false, stage = null) }
+            // The library is synced and uploaded by now, so a repository that is down cannot fail the sync.
+            val snapshot = merged
+            merged = null
+            if (snapshot != null) {
+                val unrestored = restoreExtensions(snapshot)
+                mutableUi.update { it.copy(unrestored = unrestored) }
+            }
         }
     }
 
@@ -201,6 +223,7 @@ internal class DesktopGoogleDriveOperations(
                     (failure == DesktopDriveFailure.CREDENTIAL_STORE && it.enabled)) }
             false
         } finally {
+            merged = null
             mutableUi.update { it.copy(syncing = false, stage = null) }
             mutex.unlock()
         }

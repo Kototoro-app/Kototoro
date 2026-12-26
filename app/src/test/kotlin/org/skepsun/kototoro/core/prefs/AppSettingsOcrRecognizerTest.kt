@@ -85,11 +85,22 @@ class AppSettingsOcrRecognizerTest {
     }
 
     @Test
+    fun `a selected first series CharSpot is replaced by its successor`() {
+        val settings = AppSettings(context)
+        ReaderOcrLanguageGroup.entries.forEach {
+            stored[AppSettings.readerTranslationRecModelKey(it)] = "charspot_base_q8_fast"
+        }
+        settings.readerTranslationRecModelId("ja") shouldBe "AUTO"
+        settings.readerTranslationRecModelId(null) shouldBe "charspot_v2_small_fast"
+        settings.readerTranslationRecModelId("ko") shouldBe "AUTO"
+    }
+
+    @Test
     fun `the recognizer older versions shared applies to the languages it can read`() {
         val settings = AppSettings(context)
         stored[AppSettings.KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID] = "charspot_base_q8_fast"
-        settings.readerTranslationRecModelId("ja") shouldBe "charspot_base_q8_fast"
-        settings.readerTranslationRecModelId(null) shouldBe "charspot_base_q8_fast"
+        settings.readerTranslationRecModelId("ja") shouldBe "AUTO"
+        settings.readerTranslationRecModelId(null) shouldBe "charspot_v2_small_fast"
         settings.readerTranslationRecModelId("en") shouldBe "AUTO"
         settings.readerTranslationRecModelId("ko") shouldBe "AUTO"
 

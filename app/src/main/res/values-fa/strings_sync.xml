@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">در حال بارگیری</string>
     <string name="google_drive_stage_merge">در حال ادغام</string>
     <string name="google_drive_stage_upload">Uploading</string>
-    <string name="google_drive_desktop_scope">کتابخانه، دسته‌بندی‌ها، پیشرفت مطالعه، آمار و سوابق به‌روزرسانی شما را همگام‌سازی می‌کند. تنظیمات و افزونه‌ها در ابر حفظ می‌شوند اما هنوز در دسکتاپ اعمال نمی‌شوند. همگام‌سازی خودکار در زمان باز بودن Kototoro اجرا می‌شود.</string>
     <string name="google_drive_authorization_pending">در انتظار احراز هویت گوگل در مرورگر شما…</string>
     <string name="google_drive_client_configuration_failed">گوگل پیکربندی کلاینت OAuth را رد کرد. نوع کلاینت دسکتاپ، پروژه Google Cloud و تنظیمات رضایت را بررسی کنید.</string>
     <string name="google_drive_client_secret_required">این نسخه فاقد رمز کلاینت OAuth دسکتاپ گوگل است. آن را پیکربندی کرده و دوباره بسازید؛ ورود مجدد این مشکل را حل نمی‌کند.</string>
