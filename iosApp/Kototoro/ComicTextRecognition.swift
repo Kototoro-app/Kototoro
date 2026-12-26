@@ -2,8 +2,8 @@ import KototoroShared
 import os
 import SwiftUI
 
-/// The models that read Japanese comic pages, the same files as on Android: RT-DETR finds the text and CharSpot
-/// reads it.
+/// The models that read Japanese comic pages, the same files as on Android: RT-DETR finds the text and CharSpot v2
+/// small reads it.
 enum ComicTextModel {
     /// Also part of [HayaiTextModel], which keeps a copy of its own so that each download works alone.
     static let detector = DownloadedModel.File(
@@ -12,21 +12,29 @@ enum ComicTextModel {
         huggingFace: "ogkalu/comic-text-and-bubble-detector/resolve/16e8a622f91fabc6b5b65c96d32d1183f8843546/detector-v4-s_int8.onnx",
         modelScope: "skepsun/kototoro-models/resolve/master/comic_text_rtdetr_v4s_int8/detector-v4-s_int8.onnx")
     private static let recognizer = DownloadedModel.File(
-        name: "charspot-base-q8.onnx", size: 49_812_847,
-        sha256: "1dd79d9ca25ee512a9791627fdf5844383055282177679cb6462046e34715175",
-        huggingFace: "muscgab/manga-ocr-charspot/resolve/2727722459d7878ea17440ca8e47612179ba47cc/base/model_q8_fast.onnx",
-        modelScope: "skepsun/kototoro-models/resolve/master/charspot_base_q8_fast/base/model_q8_fast.onnx")
+        name: "charspot-v2-small-fast.onnx", size: 41_860_935,
+        sha256: "8b1c47c01ae7bdf3504f358a3e170b69bb1a7e2d93e7374391d7d71b8ac112c0",
+        huggingFace: "muscgab/manga-ocr-charspot-v2-small/resolve/d45f381579fffa6cebe4b96c695bfe1aebe070ed/model_fast.onnx",
+        modelScope: "skepsun/kototoro-models/resolve/master/charspot_v2_small_fast/model_fast.onnx")
+    /// The same as the first series'.
     private static let vocabulary = DownloadedModel.File(
-        name: "charspot-base-vocab.json", size: 62_244,
+        name: "charspot-vocab.json", size: 62_244,
         sha256: "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
-        huggingFace: "muscgab/manga-ocr-charspot/resolve/2727722459d7878ea17440ca8e47612179ba47cc/base/vocab.json",
-        modelScope: "skepsun/kototoro-models/resolve/master/charspot_base_q8_fast/base/vocab.json")
+        huggingFace: "muscgab/manga-ocr-charspot-v2-small/resolve/d45f381579fffa6cebe4b96c695bfe1aebe070ed/vocab.json",
+        modelScope: "skepsun/kototoro-models/resolve/master/charspot_v2_small_fast/vocab.json")
 
     static let model = DownloadedModel(
-        id: "rtdetr-v4s-charspot-base", name: "RT-DETR + CharSpot", folder: "comic-text-models",
+        id: "rtdetr-v4s-charspot-v2-small", name: "RT-DETR + CharSpot v2", folder: "comic-text-models",
         files: [detector, recognizer, vocabulary],
         pages: [("RT-DETR", URL(string: "https://huggingface.co/ogkalu/comic-text-and-bubble-detector")!),
-                ("CharSpot", URL(string: "https://huggingface.co/muscgab/manga-ocr-charspot")!)])
+                ("CharSpot v2", URL(string: "https://huggingface.co/muscgab/manga-ocr-charspot-v2-small")!)])
+
+    /// What the first series (CharSpot base) left in the folder. Its detector stays: the same file is used again.
+    fileprivate static func removeFormerFiles() {
+        for name in ["charspot-base-q8.onnx", "charspot-base-vocab.json", "rtdetr-v4s-charspot-base.verified"] {
+            try? FileManager.default.removeItem(at: model.directory.appending(path: name))
+        }
+    }
 
     static var detectorFile: URL { model.location(of: detector) }
     static var recognizerFile: URL { model.location(of: recognizer) }
@@ -40,8 +48,11 @@ enum ComicTextModel {
 }
 
 extension DownloadedModelStore {
-    static let comicText = DownloadedModelStore(
-        model: ComicTextModel.model, didInstall: {}, willDelete: { await ComicTextReader.shared.release() })
+    static let comicText: DownloadedModelStore = {
+        ComicTextModel.removeFormerFiles()
+        return DownloadedModelStore(
+            model: ComicTextModel.model, didInstall: {}, willDelete: { await ComicTextReader.shared.release() })
+    }()
 }
 
 /// Which downloaded recognizer reads the blocks the detector finds: CharSpot ([ComicTextModel]) for Japanese, Hayai

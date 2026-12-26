@@ -111,6 +111,7 @@ import org.skepsun.kototoro.details.ui.model.DetailsChapterSourceTab
 import org.skepsun.kototoro.details.ui.model.withVideoDownloads
 import org.skepsun.kototoro.details.ui.model.findChapterByHistory
 import org.skepsun.kototoro.details.ui.pager.ChaptersPagesViewModel
+import org.skepsun.kototoro.details.ui.pager.PageStart
 import org.skepsun.kototoro.discover.ui.details.LocalSearchState
 import org.skepsun.kototoro.download.ui.worker.DownloadWorker
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
@@ -407,6 +408,7 @@ class DetailsViewModel @Inject constructor(
     localStorageChanges = localStorageChanges,
     chapterTranslationStore = chapterTranslationStore,
     videoQualitySizeProber = videoQualitySizeProber,
+    pageStart = PageStart(),
 ) {
 
     private val intent = ContentIntent(savedStateHandle)
@@ -441,7 +443,7 @@ class DetailsViewModel @Inject constructor(
     val entityRelationSections: StateFlow<List<EntityRelationSection>> = pendingEntityRelationSections
         .debounce(ENTITY_RELATION_SECTIONS_DEBOUNCE_MS)
         .distinctUntilChanged()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+        .stateIn(stateScope, SharingStarted.Eagerly, emptyList())
     val metadataSourceOptions = MutableStateFlow<List<DetailsSourceOption>>(emptyList())
     val readingSourceOptions = MutableStateFlow<List<DetailsSourceOption>>(emptyList())
     val metadataChapterTabs = MutableStateFlow<List<DetailsChapterSourceTab>>(emptyList())
@@ -607,16 +609,16 @@ class DetailsViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ReadingSearchUiState())
     val languagePresets: StateFlow<List<SourcePreset>> = sourcePresetsRepository.observeAll()
-        .stateIn(viewModelScope + Dispatchers.IO, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope + startIoDispatcher, SharingStarted.Eagerly, emptyList())
     val activeLanguagePresetId: StateFlow<Long> = settings.observeAsStateFlow(
-        scope = viewModelScope + Dispatchers.IO,
+        scope = viewModelScope + startIoDispatcher,
         key = AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID,
         valueProducer = { settings.activeSourcePresetId },
     )
     // The reading-source filter panel shows the global tag blacklist row; a count of zero reads as
     // "not enabled", so the row has to be fed the real number instead of the panel's default.
     val globalTagBlacklistCount: StateFlow<Int> = settings.observeAsStateFlow(
-        scope = viewModelScope + Dispatchers.IO,
+        scope = viewModelScope + startIoDispatcher,
         key = AppSettings.KEY_GLOBAL_TAG_BLACKLIST,
         valueProducer = { settings.globalTagBlacklist.size },
     )
@@ -640,7 +642,7 @@ class DetailsViewModel @Inject constructor(
             isDownloadedOnly = isDownloadedOnly,
             emptyReason = emptyReason,
         )
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, ChaptersPaneControlsUiState())
+    }.stateIn(stateScope, SharingStarted.Eagerly, ChaptersPaneControlsUiState())
     val resolvedMetadataContentType = MutableStateFlow<ContentType?>(null)
     val resolvedMetadataLanguage = MutableStateFlow<String?>(null)
     val resolvedReadingLanguage = MutableStateFlow<String?>(null)
@@ -682,7 +684,7 @@ class DetailsViewModel @Inject constructor(
             ?: details?.local?.manga?.id
             ?: details?.toContent()?.takeIf { it.isLocal }?.id
     }.distinctUntilChanged()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
+        .stateIn(stateScope, SharingStarted.Eagerly, null)
     private val observedVideoDownloadChanges = combine(
         videoDownloadIndex.changes,
         currentObservedLocalMangaId,
@@ -692,7 +694,7 @@ class DetailsViewModel @Inject constructor(
         if (changedContentId == observedLocalMangaId) {
             notifyDownloadChanged()
         }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, 0L to null)
+    }.stateIn(stateScope, SharingStarted.Eagerly, 0L to null)
 
     @Volatile
     private var baseLoadedDetails: ContentDetails? = null
@@ -1234,13 +1236,13 @@ class DetailsViewModel @Inject constructor(
         activeMangaIdFlow.value
             ?.takeIf { activeExternalOrigin !is org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem }
             ?.let { _ ->
-                launchJob(Dispatchers.IO) {
+                launchJob(startIoDispatcher) {
                     val observedLocalMangaId = currentObservedLocalMangaIdSnapshot() ?: return@launchJob
                     restorePersistedMetadataSourceSelection(observedLocalMangaId)
                 }
             }
 
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             mangaDetails.filterNotNull().collect { details ->
                 val title = cleanSourceSearchQuery(details.searchTitle)
                 val readingTitle = details.searchTitle.trim()
@@ -1255,7 +1257,7 @@ class DetailsViewModel @Inject constructor(
             }
         }
 
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             combine(
                 flowOrFallback(emptyList()) { contentSourcesRepository.observeEnabledSources() },
                 activeSourcePreset,
@@ -1276,7 +1278,7 @@ class DetailsViewModel @Inject constructor(
                 }
         }
 
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             val initialGlobalVersion = org.skepsun.kototoro.core.extensions.GlobalExtensionManager.version
             merge(
                 org.skepsun.kototoro.core.extensions.GlobalExtensionManager.updates
@@ -1291,7 +1293,7 @@ class DetailsViewModel @Inject constructor(
             }
         }
 
-        launchJob(Dispatchers.IO) {
+        launchJob(startIoDispatcher) {
             currentObservedLocalMangaId.flatMapLatest { localId ->
                 if (localId == null) {
                     flowOf(emptyList())
@@ -1317,7 +1319,7 @@ class DetailsViewModel @Inject constructor(
         }
 
         if (activeExternalOrigin is org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingEntity) {
-            launchJob(Dispatchers.IO) {
+            launchJob(startIoDispatcher) {
                 val service = ScrobblerService.entries.firstOrNull {
                     it.id == activeExternalOrigin.serviceId.toIntOrNull()
                 } ?: return@launchJob
@@ -1350,7 +1352,7 @@ class DetailsViewModel @Inject constructor(
                 }
             }
         } else if (activeExternalOrigin is org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem) {
-            launchJob(Dispatchers.IO) {
+            launchJob(startIoDispatcher) {
                 val service = ScrobblerService.entries.firstOrNull { it.id == activeExternalOrigin.serviceId.toIntOrNull() } ?: return@launchJob
                 val cached = trackingSiteCacheRepository.readDetails(service, activeExternalOrigin.remoteId)
                 trackingMetadataCandidates.value = mergeTrackingMetadataCandidates(
@@ -2379,7 +2381,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
+        .stateIn(stateScope, SharingStarted.Eagerly, null)
 
     private val readingStateSync: StateFlow<ReaderState?> = combine(
         mangaDetails,
@@ -2419,14 +2421,14 @@ class DetailsViewModel @Inject constructor(
             readingState.value = state
         }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
+        .stateIn(stateScope, SharingStarted.Eagerly, null)
 
     private val furthestReadSync: StateFlow<Long> = history
         .map { it?.furthestChapterId ?: 0L }
         .distinctUntilChanged()
         .onEach { furthestReadChapterId.value = it }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, 0L)
+        .stateIn(stateScope, SharingStarted.Eagerly, 0L)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val favouriteCategories = currentObservedLocalMangaId.flatMapLatest { mangaId ->
@@ -2437,7 +2439,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptySet())
+        .stateIn(stateScope, SharingStarted.Eagerly, emptySet())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val isStatsAvailable = currentObservedLocalMangaId.flatMapLatest { mangaId ->
@@ -2448,7 +2450,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
+        .stateIn(stateScope, SharingStarted.Eagerly, false)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val readingRecordSnapshot: StateFlow<ReadingRecordSnapshot> = currentObservedLocalMangaId
@@ -2460,7 +2462,7 @@ class DetailsViewModel @Inject constructor(
             }
         }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, ReadingRecordSnapshot())
+        .stateIn(stateScope, SharingStarted.Eagerly, ReadingRecordSnapshot())
 
     fun recordDetailsJump(toState: ReaderState, source: String) {
         val fromState = readingState.value ?: return
@@ -2500,19 +2502,19 @@ class DetailsViewModel @Inject constructor(
         cachedTranslatedDescription,
     ) { title, description ->
         title != null || description != null
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
+    }.stateIn(stateScope, SharingStarted.Eagerly, false)
     val translatedTitle: StateFlow<String?> = combine(
         cachedTranslatedTitle,
         isShowingTranslation,
     ) { title, isShowing ->
         title.takeIf { isShowing }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
+    }.stateIn(stateScope, SharingStarted.Eagerly, null)
     val translatedDescription: StateFlow<String?> = combine(
         cachedTranslatedDescription,
         isShowingTranslation,
     ) { description, isShowing ->
         description.takeIf { isShowing }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
+    }.stateIn(stateScope, SharingStarted.Eagerly, null)
     val isTranslating = MutableStateFlow(false)
     private val translationTextUiState = combine(
         translatedTitle,
@@ -2540,7 +2542,7 @@ class DetailsViewModel @Inject constructor(
             isTranslating = isTranslating,
             showTranslateAction = showTranslateAction,
         )
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, TranslationUiState())
+    }.stateIn(stateScope, SharingStarted.Eagerly, TranslationUiState())
 
     val historyInfo: StateFlow<HistoryInfo> = combine(
         mangaDetails,
@@ -2553,7 +2555,7 @@ class DetailsViewModel @Inject constructor(
         HistoryInfo(m, b, h, im == TriStateOption.ENABLED, estimatedTime, mergeRepeated)
     }.withErrorHandling()
         .stateIn(
-            scope = viewModelScope + Dispatchers.Default,
+            scope = stateScope,
             started = SharingStarted.Eagerly,
             initialValue = HistoryInfo(null, null, null, false, null),
         )
@@ -2583,7 +2585,7 @@ class DetailsViewModel @Inject constructor(
                     }
                 }.getOrDefault(0L)
             }
-        }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5000), 0L)
+        }.stateIn(stateScope, SharingStarted.WhileSubscribed(5000), 0L)
 
     val isScrobblingAvailable: Boolean
         get() = scrobblers.any { it.isEnabled }
@@ -2630,7 +2632,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+        .stateIn(stateScope, SharingStarted.Eagerly, emptyList())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val observedTrackingLinks = combine(
@@ -2650,7 +2652,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+        .stateIn(stateScope, SharingStarted.Eagerly, emptyList())
 
     val scrobblingInfo: StateFlow<List<ScrobblingInfo>> = observedScrobblingInfo
 
@@ -2693,7 +2695,7 @@ class DetailsViewModel @Inject constructor(
                     scrobblers.firstOrNull { it.scrobblerService == service }?.isWriteEnabled == true,
             )
         }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+    }.stateIn(stateScope, SharingStarted.Eagerly, emptyList())
 
     val relatedContent: StateFlow<List<ContentListModel>> = combine(
         currentObservedLocalMangaId,
@@ -2714,11 +2716,11 @@ class DetailsViewModel @Inject constructor(
         } else {
             emptyList()
         }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Lazily, emptyList())
+    }.stateIn(stateScope, SharingStarted.Lazily, emptyList())
 
     val tags = manga.mapLatest {
         mangaListMapper.mapTags(it?.tags.orEmpty())
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+    }.stateIn(stateScope, SharingStarted.Eagerly, emptyList())
 
     val branches: StateFlow<List<ContentBranch>> = combine(
         mangaDetails,
@@ -2738,7 +2740,7 @@ class DetailsViewModel @Inject constructor(
                 isCurrent = h != null && x.key == currentBranch,
             )
         }.sortedWith(BranchComparator())
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+    }.stateIn(stateScope, SharingStarted.Eagerly, emptyList())
 
     private val readingStatus: StateFlow<ScrobblingStatus> = combine(
         currentObservedLocalMangaId.flatMapLatest { mangaId ->
@@ -2759,7 +2761,7 @@ class DetailsViewModel @Inject constructor(
                 org.skepsun.kototoro.list.domain.ReadingProgress.isCompleted(history.percent) -> ScrobblingStatus.COMPLETED
                 else -> ScrobblingStatus.READING
             }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, ScrobblingStatus.PLANNED)
+    }.stateIn(stateScope, SharingStarted.Eagerly, ScrobblingStatus.PLANNED)
 
     private val unifiedRating: StateFlow<Float> = linkedTrackingItems
         .map { items ->
@@ -2767,7 +2769,7 @@ class DetailsViewModel @Inject constructor(
                 ?: items.firstOrNull { it.hasScrobblingBinding && it.rating != null }?.rating
                 ?: 0f
         }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, 0f)
+        .stateIn(stateScope, SharingStarted.Eagerly, 0f)
 
     private val canEditUnifiedRating: StateFlow<Boolean> = linkedTrackingItems
         .map { items ->
@@ -2778,7 +2780,7 @@ class DetailsViewModel @Inject constructor(
                 }
             }
         }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
+        .stateIn(stateScope, SharingStarted.Eagerly, false)
 
     private val detailsHeaderUiState = combine(
         mangaDetails,
@@ -2852,7 +2854,7 @@ class DetailsViewModel @Inject constructor(
             activeLocalBrowserContent = pane.activeLocalBrowserContent,
             isWorkDetails = isWorkDetails,
         )
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, DetailsPrimaryUiState())
+    }.stateIn(stateScope, SharingStarted.Eagerly, DetailsPrimaryUiState())
 
     val selectedBranchValue: String?
         get() = selectedBranch.value
@@ -2862,24 +2864,24 @@ class DetailsViewModel @Inject constructor(
             loadingJob = doLoad(force = false)
         }
         observeTrackingSuggestions()
-        launchJob(Dispatchers.Default + SkipErrors) {
+        launchJob(startDispatcher + SkipErrors) {
             val manga = mangaDetails.firstOrNull { !it?.chapters.isNullOrEmpty() } ?: return@launchJob
             val h = history.firstOrNull()
             if (h != null) {
                 progressUpdateUseCase(manga.toContent())
             }
         }
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             val manga = mangaDetails.firstOrNull { it != null && it.isLocal } ?: return@launchJob
             remoteContent.value = interactor.findRemote(manga.toContent())
         }
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             mangaDetails.filterNotNull().collect { details ->
                 val override = dataRepository.getOverride(details.id)
                 isMarkedSafe.value = override?.contentRating == org.skepsun.kototoro.parsers.model.ContentRating.SAFE
             }
         }
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             mangaDetails.filterNotNull().collect { details ->
                 restorePersistedTranslation(details)
             }
@@ -4058,7 +4060,7 @@ class DetailsViewModel @Inject constructor(
             hiddenIds = if (showAll) emptySet() else hiddenIds,
             keepIds = members.mapTo(mutableSetOf()) { it.id },
         )
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Lazily, emptyList())
+    }.stateIn(stateScope, SharingStarted.Lazily, emptyList())
 
     /** Whether the picker leaves categories out, i.e. whether "show all" is worth offering. */
     val hasHiddenCategories: StateFlow<Boolean> = combine(
@@ -4067,7 +4069,7 @@ class DetailsViewModel @Inject constructor(
         showAllPickerCategories,
     ) { categories, hiddenIds, showAll ->
         !showAll && categories.any { it.id in hiddenIds }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Lazily, false)
+    }.stateIn(stateScope, SharingStarted.Lazily, false)
 
     fun setShowAllCategories(showAll: Boolean) {
         showAllPickerCategories.value = showAll
@@ -4141,7 +4143,7 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
-    private fun doLoad(force: Boolean) = launchLoadingJob(Dispatchers.Default) {
+    private fun doLoad(force: Boolean) = launchLoadingJob(startDispatcher) {
         val localVersionAtLoad = localRefreshMutex.withLock { localRefreshVersion }
         val resolvedIntent = currentLoadIntentOverride ?: intent
         val requestedMangaId = resolvedIntent.mangaId.takeIf { it != ContentIntent.ID_NONE }
@@ -4239,7 +4241,7 @@ class DetailsViewModel @Inject constructor(
         if (isTemporaryReadOnly || activeExternalOrigin is DetailsOrigin.TrackingItem ||
             activeExternalOrigin is DetailsOrigin.TrackingEntity
         ) return
-        launchJob(Dispatchers.Default + SkipErrors) {
+        launchJob(startDispatcher + SkipErrors) {
             combine(mangaDetails, activeMangaIdFlow, isWorkDetails, selectedMetadataSource, linkedTrackingItems) {
                     details, activeId, work, selection, links ->
                 if (details == null || !details.isLoaded || !work || selection is MetadataSourceSelection.Tracking ||

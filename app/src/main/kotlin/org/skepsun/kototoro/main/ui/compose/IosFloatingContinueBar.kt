@@ -15,13 +15,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,10 +31,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.rememberAsyncImagePainter
 import com.kyant.shapes.Capsule
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -47,19 +41,15 @@ import org.skepsun.kototoro.core.ui.continuebar.SharedContinueReadingBarContent
 import org.skepsun.kototoro.core.ui.continuebar.advanceContinueBarScrollState
 import org.skepsun.kototoro.core.ui.continuebar.advanceContinueBarTopOverscroll
 import org.skepsun.kototoro.core.ui.continuebar.buildContinueReadingSubtitle
-import org.skepsun.kototoro.core.ui.continuebar.formatContinueReadingProgress
 import org.skepsun.kototoro.core.ui.continuebar.resolveContinueBarFlingState
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
+import org.skepsun.kototoro.core.ui.glass.GlassStyle
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
 import org.skepsun.kototoro.core.ui.glass.rememberGlassControlPressIndication
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
-import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
-import org.skepsun.kototoro.details.ui.compose.rememberCoverDominantColor
-import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.history.data.ResumeHistoryMetadata
-import org.skepsun.kototoro.history.domain.historyChapterLabel
 import org.skepsun.kototoro.parsers.model.Content
 import kotlin.math.abs
 
@@ -90,11 +80,12 @@ internal val ContinueBarExpandSpring = spring<Float>(
     visibilityThreshold = 0.0005f,
 )
 
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-internal interface IosContinueBarEntryPoint {
-    val historyRepository: HistoryRepository
-}
+/** Glass of the floating bar and of the preview panel that grows out of it, so the two cannot drift apart. */
+@Composable
+internal fun continueReadingGlassStyle(): GlassStyle = GlassDefaults.bottomBarChromeStyle().copy(
+    containerAlpha = 0.84f,
+    borderAlpha = 0.10f,
+)
 
 @Immutable
 internal data class IosFloatingContinueBarData(
@@ -103,7 +94,8 @@ internal data class IosFloatingContinueBarData(
     val coverModel: Any?,
     val reducedMotion: Boolean,
     val reducedVisualEffects: Boolean,
-    val onClick: () -> Unit,
+    /** Receives the reading position the bar shows, so whatever opens can start from the same text. */
+    val onClick: (ResumeHistoryMetadata?) -> Unit,
 )
 
 /**
@@ -302,6 +294,8 @@ internal fun rememberContinueBarCollapseController(
  * between an expanded Apple Music–inspired floating bar above the bottom navigation
  * (`progress = 0f`) and the existing circular Continue Reading button beside it (`progress = 1f`).
  *
+ * A tap opens the preview panel, see [ContinuePreviewOverlay].
+ *
  * Metadata is observed strictly while this composable is active and keyed by `data.content.id`,
  * so ineligible styles/layouts and inactive Spaces never subscribe to history/chapter queries
  * and switching titles immediately clears any previous subtitle.
@@ -313,85 +307,30 @@ internal fun IosFloatingContinueBar(
     expandedBarWidthPxProvider: () -> Int,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val historyRepository = remember(context.applicationContext) {
-        EntryPointAccessors
-            .fromApplication<IosContinueBarEntryPoint>(context.applicationContext)
-            .historyRepository
-    }
-    val rawMetadata by produceState<ResumeHistoryMetadata?>(
-        initialValue = null,
-        key1 = data.content.id,
-        key2 = historyRepository,
-    ) {
-        historyRepository.observeResumeMetadata(data.content.id).collect { value = it }
-    }
-    val resumeMetadata = rawMetadata?.takeIf { it.contentId == data.content.id }
-
+    val metadata = rememberResumeMetadata(data.content)
     val isDark = MaterialTheme.colorScheme.isDarkTheme()
-    val isVideo = data.action == MainResumeAction.PLAY
-    val actionLabel = stringResource(
-        if (isVideo) R.string._continue_play else R.string.continue_reading,
+    val actionLabel = stringResource(data.action.barLabelRes)
+    val labels = rememberContinueReadingLabels(
+        content = data.content,
+        metadata = metadata,
+        isVideo = data.action == MainResumeAction.PLAY,
     )
-    val belowOnePercentLabel = stringResource(R.string.details_progress_below_one_percent)
-    val chapterLabel = remember(resumeMetadata, isVideo, context) {
-        resumeMetadata?.let { meta ->
-            historyChapterLabel(
-                title = meta.chapterTitle,
-                number = meta.chapterNumber,
-                volume = meta.chapterVolume,
-            ) { volume, number ->
-                when {
-                    isVideo -> context.getString(R.string.history_episode_number, number)
-                    volume != null -> context.getString(
-                        R.string.chapter_volume_number,
-                        volume.toString(),
-                        number,
-                    )
-                    else -> context.getString(R.string.chapter_number, number)
-                }
-            }
-        }
-    }
-    val progressLabel = remember(resumeMetadata?.progressPercent, belowOnePercentLabel) {
-        formatContinueReadingProgress(
-            percent = resumeMetadata?.progressPercent,
-            belowOnePercentLabel = belowOnePercentLabel,
-        )
-    }
-    val subtitle = remember(actionLabel, chapterLabel, progressLabel) {
+    val subtitle = remember(actionLabel, labels) {
         buildContinueReadingSubtitle(
             actionLabel = actionLabel,
-            chapterLabel = chapterLabel,
-            progressLabel = progressLabel,
+            chapterLabel = labels.chapterLabel,
+            progressLabel = labels.progressLabel,
         )
     }
-    val titleText = data.content.title.ifBlank { stringResource(R.string.untitled_content) }
-    val accessibilityDescription = remember(actionLabel, titleText, chapterLabel, progressLabel) {
-        listOfNotNull(actionLabel, titleText, chapterLabel, progressLabel).joinToString(", ")
+    val accessibilityDescription = remember(actionLabel, labels) {
+        listOfNotNull(actionLabel, labels.title, labels.chapterLabel, labels.progressLabel).joinToString(", ")
     }
-
-    val coverUrl = remember(data.content.coverUrl, data.content.largeCoverUrl) {
-        data.content.coverUrl?.takeIfUsableImageUri()
-            ?: data.content.largeCoverUrl?.takeIfUsableImageUri()
-    }
-    val dominantColor = if (data.reducedVisualEffects) {
-        null
-    } else {
-        rememberCoverDominantColor(
-            content = data.content,
-            coverUrl = coverUrl,
-        )
-    }
+    val dominantColor = rememberContinueReadingCoverColor(data.content, data.reducedVisualEffects)
     val hasCover = data.coverModel != null
     val coverPainter = if (hasCover) rememberAsyncImagePainter(data.coverModel) else null
     val actionIconPainter = painterResource(data.action.iconRes)
     val expandedIconTint = MaterialTheme.colorScheme.onSurface
     val collapsedIconTint = if (hasCover) Color.White else MaterialTheme.colorScheme.onSurface
-    val glassStyle = GlassDefaults.bottomBarChromeStyle().copy(
-        containerAlpha = 0.84f,
-        borderAlpha = 0.10f,
-    )
 
     val pressFeedbackEnabled = !data.reducedMotion
     val pressIndication = rememberGlassControlPressIndication(
@@ -402,7 +341,7 @@ internal fun IosFloatingContinueBar(
     GlassSurface(
         modifier = modifier,
         shape = ContinueBarCapsuleShape,
-        style = glassStyle,
+        style = continueReadingGlassStyle(),
         componentRole = GlassComponentRole.BottomBar,
         pressFeedbackEnabled = pressFeedbackEnabled,
     ) {
@@ -415,8 +354,8 @@ internal fun IosFloatingContinueBar(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = pressIndication,
                     role = Role.Button,
-                    onClickLabel = actionLabel,
-                    onClick = data.onClick,
+                    onClickLabel = stringResource(R.string.show_more),
+                    onClick = { data.onClick(metadata) },
                 )
                 .clearAndSetSemantics {
                     contentDescription = accessibilityDescription
@@ -424,7 +363,7 @@ internal fun IosFloatingContinueBar(
                 },
         ) {
             SharedContinueReadingBarContent(
-                title = titleText,
+                title = labels.title,
                 subtitle = subtitle,
                 hasCover = hasCover,
                 collapseProgressProvider = collapseProgressProvider,

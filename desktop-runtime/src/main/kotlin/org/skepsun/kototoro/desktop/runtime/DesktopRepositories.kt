@@ -340,10 +340,11 @@ class DesktopRepositories(
      * Android repositories publish hold only `classes.dex`; those are converted to class files first, and the managed
      * artifact (what is hashed, stored and restored) is always the converted JVM jar.
      */
-    suspend fun importParserPlugin(path: Path): DesktopManagedParserPlugin = withContext(Dispatchers.IO) {
-        Files.newInputStream(path).use { input ->
-            stageParserPlugin(input, DesktopExtensionFiles.parserPluginId(path.fileName.toString()))
-        }
+    suspend fun importParserPlugin(
+        path: Path,
+        id: String = DesktopExtensionFiles.parserPluginId(path.fileName.toString()),
+    ): DesktopManagedParserPlugin = withContext(Dispatchers.IO) {
+        Files.newInputStream(path).use { input -> stageParserPlugin(input, id) }
     }
 
     private suspend fun stageParserPlugin(input: InputStream, id: String): DesktopManagedParserPlugin =

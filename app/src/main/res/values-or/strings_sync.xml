@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">ଡାଉନଲୋଡ୍ ହେଉଛି</string>
     <string name="google_drive_stage_merge">ମର୍ଜ ହେଉଛି</string>
     <string name="google_drive_stage_upload">ଅପଲୋଡ୍</string>
-    <string name="google_drive_desktop_scope">ଆପଣଙ୍କ ଲାଇବ୍ରେରୀ, କାଟାଗୋରୀ, ପଢ଼ିବା ପ୍ରଗତି, ପରିସଂଖ୍ୟାନ ଏବଂ ଅପଡେଟ୍ ରେକର୍ଡଗୁଡ଼ିକୁ ସିଙ୍କ୍ କରିଥାଏ। ସେଟିଂସ୍ ଏବଂ ଏକ୍ସଟେନ୍ସନ୍‌ଗୁଡ଼ିକ କ୍ଲାଉଡ୍‌ରେ ସଂରକ୍ଷିତ ରହିଥାଏ କିନ୍ତୁ ବର୍ତ୍ତମାନ ଡେସ୍କଟପ୍‌ରେ ପ୍ରୟୋଗ କରାଯାଇ ନାହିଁ। Kototoro ଖୋଲା ଥିବା ସମୟରେ ଅଟୋମେଟିକ୍ ସିଙ୍କ୍ ଚାଲିଥାଏ।</string>
     <string name="google_drive_authorization_pending">ବ୍ରାଉଜର୍‌ରେ Google ଅଧିକାରକୁ ଅପେକ୍ଷା କରାଯାଇଛି…</string>
     <string name="google_drive_client_configuration_failed">Google OAuth କ୍ଲାଏଣ୍ଟ କନଫିଗରସନ୍ ପ୍ରତ୍ୟାଖ୍ୟାନ କଲା। ଡେସ୍କଟପ୍ କ୍ଲାଏଣ୍ଟ ପ୍ରକାର, Google Cloud ପ୍ରୋଜେକ୍ଟ ଏବଂ ସମ୍ମତି ସେଟିଂସ୍ ଯାଞ୍ଚ କରନ୍ତୁ।</string>
     <string name="google_drive_client_secret_required">ଏହି ବିଲ୍‌ରେ Google ଡେସ୍କଟପ୍ OAuth କ୍ଲାଏଣ୍ଟ ସିକ୍ରେଟ୍ ନାହିଁ। ଏହାକୁ କନଫିଗର୍ କରି ପୁନଃନିର୍ମାଣ କରନ୍ତୁ; ପୁନର୍ବାର ସାଇନ୍ ઇନ୍ କରିବା ଦ୍ୱାରା ଏହା ଠିକ୍ ହେବ ନାହିଁ।</string>

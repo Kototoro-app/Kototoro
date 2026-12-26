@@ -164,7 +164,7 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   整页翻译的提示词、分组与漏行重试（`PageTranslationPrompt`/`PageTranslator`，包 `reader.translate.domain`）也在 `core-domain`，
   Android 的 `LiteRtPageTranslator` 与 iOS 的 `IosPageTranslator` 共用。iOS 的翻译引擎由 `ModelTranslation` 选择（系统 / AI 接口 / 离线模型）；
   离线模型是 LiteRT-LM + Gemma 4 E2B，`OfflineLanguageModel.swift` 直接调用 C 接口，运行库由本地包 `iosApp/Packages/LiteRTLM` 固定版本与校验和。
-  日文漫画识别（`ComicTextRecognition.swift`）用与 Android 相同的 RT-DETR 检测 + CharSpot 识别；中文、英文、韩文用同一检测 + Hayai
+  日文漫画识别（`ComicTextRecognition.swift`）用与 Android 相同的 RT-DETR 检测 + CharSpot v2 small 识别；中文、英文、韩文用同一检测 + Hayai
   （`HayaiTextRecognition.swift`，下载里带一份自己的检测模型，两份下载互不依赖）。语言分流与 Android 一致（`PageTranslationOptions.recognizer(for:)`），
   自动识别时先由系统读一遍判断语言。模型按需下载（`DownloadedModel.swift` 与离线模型共用）；切片、缩放、解码、Hayai 预处理与分词、
   阅读顺序 `orderOcrRows` 都在 `core-domain` 的 `reader/translate/domain`，经 `IosComicOcr.kt` 暴露。ONNX Runtime 由 `Native/KototoroOnnx.mm` 桥接

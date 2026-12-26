@@ -590,7 +590,7 @@ internal fun ReadingStatusChip(
             shape = RoundedCornerShape(28.dp),
             style = GlassDefaults.subtleStyle(),
             useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
-            anchorBounds = menuAnchorBounds,
+            anchorBounds = if (expanded) menuAnchorBounds else null,
             // Root-overlay menus cannot hand the ring back themselves.
             anchorFocusRequester = statusAnchorFocus,
         ) {

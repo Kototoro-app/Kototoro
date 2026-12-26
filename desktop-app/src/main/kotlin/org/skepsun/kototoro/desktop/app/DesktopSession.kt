@@ -692,6 +692,22 @@ class DesktopSession private constructor(
         }
     }
 
+    /**
+     * Installs a package copy another device put in Google Drive. The record names a parser or Cloudstream plugin,
+     * because [path] is a temporary file; everything else identifies itself by its manifest.
+     */
+    internal suspend fun installSynced(
+        extension: org.skepsun.kototoro.sync.google.data.model.SyncExtensionPackage,
+        path: Path,
+    ): InstalledExtension = when (extension.kind.lowercase()) {
+        "jar" -> installParser(repositories.importParserPlugin(path,
+            DesktopExtensionFiles.parserPluginId("${extension.packageId}.jar"))
+            .copy(versionCode = extension.versionCode?.takeIf { it > 0 }), enableSources = null)
+        "cloudstream" -> installCloudstream(repositories.importCloudstreamPlugin(path, extension.packageId),
+            enableSources = null)
+        else -> installManaged(repositories.import(path), enableSources = null)
+    }
+
     /** [enableSources]: `true` keeps the imported sources switchable, `false` adds them to `disabled_sources`. */
     internal suspend fun installExtension(
         catalog: DesktopRepositoryCatalog,

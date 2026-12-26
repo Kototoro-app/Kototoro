@@ -1,5 +1,6 @@
 ﻿package org.skepsun.kototoro.reader.translate.domain
 
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer
@@ -8,6 +9,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -40,6 +42,7 @@ import javax.inject.Singleton
 
 @Singleton
 class OnnxReaderTranslationEngine @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val onnxModelManager: OnnxModelManager,
     private val settings: AppSettings,
 ) {
@@ -129,7 +132,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         override val modelId: String,
         val model: File,
         val isGpu: Boolean,
-        val translator: LiteRtPageTranslator,
+        val translator: PageModel,
     ) : RuntimeHolder {
         val backend = if (isGpu) "GPU" else "CPU"
 
@@ -257,7 +260,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
     /** The proper names that occur in [texts]; null when the model cannot be used. */
     suspend fun findNames(texts: List<String>): List<String>? = lock.withLock {
         val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return null
-        usePageModel(page, "looked for names in ${texts.size} lines") { it.findNames(texts) }
+        if (page.translator !is LiteRtPageTranslator) return null
+        usePageModel(page, "looked for names in ${texts.size} lines") { (it as LiteRtPageTranslator).findNames(texts) }
     }
 
     /** Proposals for how to write [names] in the target language; names without a usable one are left out. */
@@ -266,14 +270,17 @@ class OnnxReaderTranslationEngine @Inject constructor(
         if (asked.isEmpty()) return emptyMap()
         return lock.withLock {
             val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return emptyMap()
-            usePageModel(page, "proposed ${asked.size} names") { it.translateNames(asked, targetLang) }
+            if (page.translator !is LiteRtPageTranslator) return emptyMap()
+            usePageModel(page, "proposed ${asked.size} names") {
+                (it as LiteRtPageTranslator).translateNames(asked, targetLang)
+            }
         }
     }
 
     private suspend fun <T> usePageModel(
         loaded: PageRuntime,
         description: String,
-        block: suspend (LiteRtPageTranslator) -> T,
+        block: suspend (PageModel) -> T,
     ): T {
         pageRelease?.cancel()
         val startedAt = SystemClock.elapsedRealtime()
@@ -397,8 +404,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
 
         // Sequential fallback: GPU -> CPU
         for (useGpu in listOf(true, false)) {
-            val pageModel = modelDir.listFiles()?.firstOrNull { it.isFile && it.extension == "litertlm" }
-            if (pageModel != null && useGpu && isPageGpuBroken) continue
+            val pageModel = modelDir.listFiles()?.firstOrNull { it.isFile && it.extension in PAGE_MODEL_EXTENSIONS }
+            if (pageModel != null && useGpu && (isPageGpuBroken || pageModel.extension == GGUF)) continue
             val typeLabel = if (!useGpu) "CPU" else if (pageModel != null) "GPU" else "GPU(NNAPI)"
             Log.d(LOG_TAG, "Trying $typeLabel initialization for $modelId")
 
@@ -436,14 +443,19 @@ class OnnxReaderTranslationEngine @Inject constructor(
 
     private fun tryCreatePageRuntime(modelId: String, model: File, useGpu: Boolean): PageRuntime? = try {
         val startedAt = SystemClock.elapsedRealtime()
-        PageRuntime(modelId, model, useGpu, LiteRtPageTranslator.open(model, useGpu)).also {
+        val translator = if (model.extension == GGUF) {
+            LlamaPageTranslator(LlamaModel.open(model, context.applicationInfo.nativeLibraryDir))
+        } else {
+            LiteRtPageTranslator.open(model, useGpu)
+        }
+        PageRuntime(modelId, model, useGpu, translator).also {
             Log.i(LOG_TAG, "Loaded $modelId on ${it.backend} in ${SystemClock.elapsedRealtime() - startedAt} ms")
         }
     } catch (e: Exception) {
         Log.w(LOG_TAG, "Cannot load $modelId", e)
         null
     } catch (e: LinkageError) {
-        Log.w(LOG_TAG, "LiteRT-LM is not available", e)
+        Log.w(LOG_TAG, "The runtime of $modelId is not available", e)
         null
     }
 
@@ -1762,6 +1774,8 @@ class OnnxReaderTranslationEngine @Inject constructor(
         private const val MAX_QWEN_BATCH_NEW_TOKENS = 224
         private const val MAX_PARALLEL_TRANSLATIONS = 2
         private const val PAGE_MODEL_IDLE_MS = 60_000L
+        private const val GGUF = "gguf"
+        private val PAGE_MODEL_EXTENSIONS = setOf("litertlm", GGUF)
         private const val NLLB_DICTIONARY_LENGTH = 256000
             private const val NLLB_DECODER_START_TOKEN = 2
             private const val MADLAD_DECODER_START_TOKEN = 0

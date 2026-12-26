@@ -21,5 +21,4 @@
     <string name="google_drive_authorization_pending">Warte auf Google-Autorisierung im Browser…</string>
     <string name="google_drive_client_configuration_failed">Google hat die OAuth-Client-Konfiguration abgelehnt. Client-Typ und Projekt prüfen.</string>
     <string name="google_drive_client_secret_required">In diesem Build fehlt das Google OAuth-Client-Secret. Konfigurieren und neu erstellen.</string>
-    <string name="google_drive_desktop_scope">Synchronisiert Mediathek, Kategorien, Lesefortschritt, Statistiken und Update-Verlauf. Einstellungen und Erweiterungen werden in der Cloud gespeichert, aber noch nicht auf dem Desktop angewendet. Die automatische Synchronisierung läuft, während Kototoro geöffnet ist.</string>
 </resources>

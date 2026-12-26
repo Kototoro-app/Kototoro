@@ -51,6 +51,8 @@ Basic OCR uses ML Kit on the device and does not require a manually managed OCR 
 
 Offline translation models are at the bottom of the translation settings, under **Local Translation Models**. The section only appears when the translation mode is `Local`. **Gemma 4 E2B** (about 2.4 GB, 64-bit devices only) translates the lines of a page together, so it can use the surrounding dialogue and correct misread characters. It needs a phone with plenty of free memory and is slower than the dedicated translation models.
 
+**PLaMo 3 Translate** (Built with PLaMo; 64-bit ARM devices only) also translates a page together, but is made only for translation. The 0.8B version (about 0.5 GB) is the light choice, and the 2B version (about 1.6 GB) is slower and more accurate. Both support Arabic, Bangla, Bulgarian, Catalan, Chinese, Croatian, Dutch, English, French, German, Hindi, Indonesian, Italian, Japanese, Korean, Polish, Russian, Slovak, Spanish, Tagalog, Thai and Vietnamese; ML Kit is used for other languages. The book glossary is applied, but the models cannot look for names. Before the download you have to accept the [PLaMo Community License](https://plamo.preferredai.jp/info/plamo-community-license-en): personal and non-commercial use is free, and commercial use has further conditions.
+
 ### Advanced Offline OCR
 
 Choose `Advanced` under **OCR mode** when the basic recognizer is not sufficient for your pages. Kototoro asks to download an advanced OCR pack before enabling this mode. The mode becomes available only after all required detection and language-recognition models have downloaded and passed verification.

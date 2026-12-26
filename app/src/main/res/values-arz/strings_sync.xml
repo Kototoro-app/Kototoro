@@ -18,7 +18,6 @@
     <string name="google_drive_stage_download">بيتم التنزيل</string>
     <string name="google_drive_stage_merge">بيتم الدمج</string>
     <string name="google_drive_stage_upload">بيتم الرفع</string>
-    <string name="google_drive_desktop_scope">بيزامن مكتبتك، التصنيفات، تقدم القراءة، الإحصائيات وسجلات التحديث. الإعدادات والإضافات بتتحفظ في السحاب بس مش بتطبق على سطح المكتب دلوقتي. المزامنة التلقائية بتشتغل طول ما Kototoro مفتوح.</string>
     <string name="google_drive_authorization_pending">في انتظار ترخيص Google في المتصفح بتاعك…</string>
     <string name="google_drive_client_configuration_failed">Google رفضت إعدادات عميل OAuth. اتأكد من نوع عميل سطح المكتب، مشروع Google Cloud وإعدادات الموافقة.</string>
     <string name="google_drive_client_secret_required">النسخة دي ناقصها سر عميل OAuth لسطح المكتب من Google. اضبطه واعمل إعادة بناء؛ تسجيل الدخول تاني مش هيصلح ده.</string>

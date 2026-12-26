@@ -831,277 +831,288 @@ internal fun DetailsHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (metadataDisplayModel != null || readingDisplayModel != null) {
-                    DetailsSourceSummaryRow(
-                        metadataDisplayModel = metadataDisplayModel,
-                        readingDisplayModel = readingDisplayModel,
-                        onMetadataIconClick = {
-                            when {
-                                metadataSourceOption?.source != null -> onSourceClick(metadataSourceOption.source)
-                                metadataSourceOption?.trackingService != null -> onTrackingSourceClick(metadataSourceOption)
+                DetailsPartHost(DetailsPart.Facts) {
+                    if (metadataDisplayModel != null || readingDisplayModel != null) {
+                        DetailsSourceSummaryRow(
+                            metadataDisplayModel = metadataDisplayModel,
+                            readingDisplayModel = readingDisplayModel,
+                            onMetadataIconClick = {
+                                when {
+                                    metadataSourceOption?.source != null -> onSourceClick(metadataSourceOption.source)
+                                    metadataSourceOption?.trackingService != null -> onTrackingSourceClick(metadataSourceOption)
+                                }
+                            },
+                            onMetadataNameClick = onOpenMetadataSourceSheet,
+                            onReadingIconClick = {
+                                when {
+                                    readingSourceOption?.source != null -> onSourceClick(readingSourceOption.source)
+                                    readingSourceOption?.trackingService != null -> onTrackingSourceClick(readingSourceOption)
+                                }
+                            },
+                            onReadingNameClick = onOpenReadingSourceSheet,
+                        )
+                    }
+                    if (supplementalActions.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(supplementalActions, key = { it.title + it.url }) { action ->
+                                SuggestionChip(
+                                    onClick = { onOpenSupplementalAction(action) },
+                                    modifier = Modifier.tvFocusable(shape = RoundedCornerShape(999.dp), addFocusTarget = false),
+                                    label = { Text(action.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    colors = SuggestionChipDefaults.suggestionChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.42f),
+                                    ),
+                                    border = SuggestionChipDefaults.suggestionChipBorder(
+                                        enabled = true,
+                                        borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                    ),
+                                )
                             }
-                        },
-                        onMetadataNameClick = onOpenMetadataSourceSheet,
-                        onReadingIconClick = {
-                            when {
-                                readingSourceOption?.source != null -> onSourceClick(readingSourceOption.source)
-                                readingSourceOption?.trackingService != null -> onTrackingSourceClick(readingSourceOption)
-                            }
-                        },
-                        onReadingNameClick = onOpenReadingSourceSheet,
-                    )
-                }
-                if (supplementalActions.isNotEmpty()) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(supplementalActions, key = { it.title + it.url }) { action ->
-                            SuggestionChip(
-                                onClick = { onOpenSupplementalAction(action) },
-                                modifier = Modifier.tvFocusable(shape = RoundedCornerShape(999.dp), addFocusTarget = false),
-                                label = { Text(action.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.42f),
-                                ),
-                                border = SuggestionChipDefaults.suggestionChipBorder(
-                                    enabled = true,
-                                    borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                ),
-                            )
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            val actionsCollapseProgress =
-                                ((collapseProgressProvider() - 0.18f) / 0.36f).coerceIn(0f, 1f)
-                            alpha = 1f - actionsCollapseProgress
-                        }
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    DetailsHeaderIconButton(
-                        iconRes = R.drawable.ic_copy,
-                        onClick = {
-                            context.copyToClipboard(displayTitle, displayTitle)
-                            Toast.makeText(context, R.string.details_title_copied, Toast.LENGTH_SHORT).show()
-                        },
-                        contentDescription = stringResource(R.string.details_copy_title),
-                        buttonSize = 32.dp,
-                        iconSize = 17.dp,
-                    )
-                    if (showWorkActions) {
+                    Row(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                val actionsCollapseProgress =
+                                    ((collapseProgressProvider() - 0.18f) / 0.36f).coerceIn(0f, 1f)
+                                alpha = 1f - actionsCollapseProgress
+                            }
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         DetailsHeaderIconButton(
-                            iconRes = if (isFavourite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
-                            onClick = onFavoriteClick,
-                            onLongClick = onFavoriteLongClick,
-                            filled = isFavourite,
+                            iconRes = R.drawable.ic_copy,
+                            onClick = {
+                                context.copyToClipboard(displayTitle, displayTitle)
+                                Toast.makeText(context, R.string.details_title_copied, Toast.LENGTH_SHORT).show()
+                            },
+                            contentDescription = stringResource(R.string.details_copy_title),
                             buttonSize = 32.dp,
                             iconSize = 17.dp,
                         )
-                    }
-                    if (showWorkActions) {
-                        ReadingStatusChip(
-                            status = readingStatus,
-                            scrobblingStatuses = scrobblingStatuses,
-                            linkedTrackingItems = linkedTrackingItems,
-                            onUpdateStatus = onUpdateReadingStatus,
-                        )
-                    }
-                }
-            }
-        }
-        }
-
-        // The cinema hero already displays its own metadata and progress.
-        if (!renderCinemaHero) {
-            val factsModifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-                .onGloballyPositioned { coordinates ->
-                    val bounds = coordinates.boundsInRoot()
-                    onInfoCardBoundsSync(bounds.top, bounds.bottom)
-                }
-                .detailsReveal(RevealGroup.Metadata)
-            val stateFact = DetailsMetaItem(
-                value = stateLabel,
-                label = stringResource(R.string.state),
-                valueMuted = state == null,
-            )
-            val chapterFact = DetailsMetaItem(
-                value = if (showSummaryCards || historyInfo.history != null) {
-                    chapterProgressLabel
-                } else {
-                    historyInfo.totalChapters.takeIf { it > 0 }?.toString() ?: "-"
-                },
-                label = stringResource(R.string.chapters),
-                onClick = onOpenChapters.takeIf { !showSummaryCards || showWorkActions },
-            )
-            // A novel's header already names the author under the title.
-            val authorFact = if ((content != null || showSummaryCards) && mediaStylePolicy.style != DetailsMediaStyle.NOVEL) {
-                DetailsMetaItem(
-                    value = author,
-                    label = stringResource(R.string.author),
-                    onClick = authorClick,
-                    valueMuted = !hasKnownAuthor,
-                )
-            } else {
-                null
-            }
-            val languageFact = readingLanguage.ifBlank { originalLanguage }.takeIf { it.isNotBlank() }?.let { language ->
-                DetailsMetaItem(value = language, label = stringResource(R.string.language))
-            }
-            val deviceFact = if (localContent != null || localSize > 0L) {
-                DetailsMetaItem(value = onDeviceSizeLabel ?: "-", label = stringResource(R.string.on_device))
-            } else {
-                null
-            }
-            if (showSummaryCards) {
-                DetailsSummaryCard(panoramaEnabled, summaryCardBackdrop, modifier = factsModifier) {
-                    val displayedLanguage = languageFact ?: DetailsMetaItem(
-                        value = stringResource(R.string.unknown),
-                        label = stringResource(R.string.language),
-                        valueMuted = true,
-                    )
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DetailsMetadataGrid(
-                            entries = listOfNotNull(
-                                authorFact?.asMetadataEntry(R.drawable.ic_info_outline),
-                                stateFact.asMetadataEntry(state?.iconResId ?: R.drawable.ic_info_outline),
-                                displayedLanguage.asMetadataEntry(R.drawable.ic_language),
-                                chapterFact.asMetadataEntry(R.drawable.ic_book_page),
-                                deviceFact?.asMetadataEntry(R.drawable.ic_download),
-                            ),
-                        )
-                        DetailsSummaryProgress(historyInfo.percent)
-                    }
-                }
-            } else {
-                DetailsMetaStrip(
-                    items = listOfNotNull(stateFact, chapterFact, authorFact, languageFact, deviceFact),
-                    contentColor = if (panoramaEnabled) immersiveTitleColor else MaterialTheme.colorScheme.onSurface,
-                    modifier = factsModifier,
-                )
-            }
-        }
-
-        LinkedTrackingStrip(
-            items = linkedTrackingItems,
-            scrobblingStatuses = scrobblingStatuses,
-            isVideo = resolvedContentType == ContentType.VIDEO || resolvedContentType == ContentType.HENTAI_VIDEO,
-            onItemClick = onManageLinkedTracking,
-            onManageClick = onOpenMetadataSourceSheet,
-        )
-
-        visibleTrackingSuggestion?.let { suggestion ->
-            TrackingSuggestionRow(
-                modifier = Modifier.detailsReveal(RevealGroup.Metadata),
-                match = suggestion,
-                isRead = resolvedContentType != ContentType.VIDEO && resolvedContentType != ContentType.HENTAI_VIDEO,
-                onBindClick = { onBindTrackingSuggestion(suggestion) },
-                onOpenClick = { onOpenTrackingSuggestion(suggestion) },
-                onIgnoreClick = { onIgnoreTrackingSuggestion(suggestion, it) },
-                onViewAll = { onManageTrackingSuggestion(suggestion) },
-            )
-        }
-
-        if (!showSummaryCards) {
-            DetailsSectionDivider(
-                horizontalPadding = 0.dp,
-                modifier = Modifier.detailsReveal(RevealGroup.Description).padding(top = 4.dp),
-            )
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val descriptionContent: @Composable () -> Unit = {
-                val toggle: @Composable () -> Unit = {
-                    if (hasSupplementalMetadataDescription) {
-                        DetailsViewToggle(
-                            isSupplementalMetadataSelected = isSupplementalMetadataSelected,
-                            onSelect = { isSupplementalMetadataSelected = it },
-                            wrapLabels = showSummaryCards,
-                        )
-                    }
-                }
-                val headingText = stringResource(R.string.description)
-                if (showSummaryCards) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = headingText,
-                            modifier = Modifier.padding(end = 8.dp),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        toggle()
-                    }
-                } else {
-                    DetailsSectionHeader(title = headingText) { toggle() }
-                }
-                if (isSupplementalMetadataSelected && hasSupplementalMetadataDescription) {
-                    SupplementalMetadataDescription(properties = visibleSupplementalMetadataProperties)
-                } else {
-                    SelectionContainer(
-                        // 简介的选区容器在电视上同样是看不见的停靠点。
-                        modifier = Modifier.focusProperties {
-                            if (isTvPresentation) canFocus = false
-                        },
-                    ) {
-                        if (mediaStylePolicy.style == DetailsMediaStyle.NOVEL) {
-                            NovelEditorialSynopsisBody(
-                                text = descriptionForDisplay,
-                                expanded = isDescriptionExpanded,
-                                onExpandedChange = { isDescriptionExpanded = it },
-                                collapsedMaxLines = collapsedDescriptionMaxLines,
+                        if (showWorkActions) {
+                            DetailsHeaderIconButton(
+                                iconRes = if (isFavourite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
+                                onClick = onFavoriteClick,
+                                onLongClick = onFavoriteLongClick,
+                                filled = isFavourite,
+                                buttonSize = 32.dp,
+                                iconSize = 17.dp,
                             )
-                        } else {
-                            ExpandableDescriptionText(
-                                text = descriptionForDisplay,
-                                expanded = isDescriptionExpanded,
-                                onExpandedChange = { isDescriptionExpanded = it },
-                                collapsedMaxLines = collapsedDescriptionMaxLines,
+                        }
+                        if (showWorkActions) {
+                            ReadingStatusChip(
+                                status = readingStatus,
+                                scrobblingStatuses = scrobblingStatuses,
+                                linkedTrackingItems = linkedTrackingItems,
+                                onUpdateStatus = onUpdateReadingStatus,
                             )
                         }
                     }
                 }
             }
-            if (showSummaryCards) {
-                DetailsSummaryCard(
-                    panoramaEnabled,
-                    summaryCardBackdrop,
-                    modifier = Modifier.fillMaxWidth().detailsReveal(RevealGroup.Description),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        content = { descriptionContent() },
+        }
+        }
+
+        DetailsPartHost(DetailsPart.Facts) {
+            // The cinema hero already displays its own metadata and progress.
+            if (!renderCinemaHero) {
+                val factsModifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .onGloballyPositioned { coordinates ->
+                        val bounds = coordinates.boundsInRoot()
+                        onInfoCardBoundsSync(bounds.top, bounds.bottom)
+                    }
+                    .detailsReveal(RevealGroup.Metadata)
+                val stateFact = DetailsMetaItem(
+                    value = stateLabel,
+                    label = stringResource(R.string.state),
+                    valueMuted = state == null,
+                )
+                val chapterFact = DetailsMetaItem(
+                    value = if (showSummaryCards || historyInfo.history != null) {
+                        chapterProgressLabel
+                    } else {
+                        historyInfo.totalChapters.takeIf { it > 0 }?.toString() ?: "-"
+                    },
+                    label = stringResource(R.string.chapters),
+                    onClick = onOpenChapters.takeIf { !showSummaryCards || showWorkActions },
+                )
+                // A novel's header already names the author under the title.
+                val authorFact = if ((content != null || showSummaryCards) && mediaStylePolicy.style != DetailsMediaStyle.NOVEL) {
+                    DetailsMetaItem(
+                        value = author,
+                        label = stringResource(R.string.author),
+                        onClick = authorClick,
+                        valueMuted = !hasKnownAuthor,
+                    )
+                } else {
+                    null
+                }
+                val languageFact = readingLanguage.ifBlank { originalLanguage }.takeIf { it.isNotBlank() }?.let { language ->
+                    DetailsMetaItem(value = language, label = stringResource(R.string.language))
+                }
+                val deviceFact = if (localContent != null || localSize > 0L) {
+                    DetailsMetaItem(value = onDeviceSizeLabel ?: "-", label = stringResource(R.string.on_device))
+                } else {
+                    null
+                }
+                if (showSummaryCards) {
+                    DetailsSummaryCard(panoramaEnabled, summaryCardBackdrop, modifier = factsModifier) {
+                        val displayedLanguage = languageFact ?: DetailsMetaItem(
+                            value = stringResource(R.string.unknown),
+                            label = stringResource(R.string.language),
+                            valueMuted = true,
+                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            DetailsMetadataGrid(
+                                entries = listOfNotNull(
+                                    authorFact?.asMetadataEntry(R.drawable.ic_info_outline),
+                                    stateFact.asMetadataEntry(state?.iconResId ?: R.drawable.ic_info_outline),
+                                    displayedLanguage.asMetadataEntry(R.drawable.ic_language),
+                                    chapterFact.asMetadataEntry(R.drawable.ic_book_page),
+                                    deviceFact?.asMetadataEntry(R.drawable.ic_download),
+                                ),
+                            )
+                            DetailsSummaryProgress(historyInfo.percent)
+                        }
+                    }
+                } else {
+                    DetailsMetaStrip(
+                        items = listOfNotNull(stateFact, chapterFact, authorFact, languageFact, deviceFact),
+                        contentColor = if (panoramaEnabled) immersiveTitleColor else MaterialTheme.colorScheme.onSurface,
+                        modifier = factsModifier,
                     )
                 }
-            } else {
-                Column(
-                    modifier = Modifier.detailsReveal(RevealGroup.Description),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) { descriptionContent() }
             }
-            if (!content?.tags.isNullOrEmpty()) {
-                DetailsTagChips(
-                    tags = content?.tags.orEmpty().map { tag ->
-                        DetailsTagChip(tag, tag.title, highlighted = isSensitiveDetailsTag(tag))
-                    },
-                    onTagClick = onTagClick,
-                    modifier = Modifier.padding(top = 4.dp).detailsReveal(RevealGroup.Tags),
-                    outlined = showSummaryCards,
+
+            LinkedTrackingStrip(
+                items = linkedTrackingItems,
+                scrobblingStatuses = scrobblingStatuses,
+                isVideo = resolvedContentType == ContentType.VIDEO || resolvedContentType == ContentType.HENTAI_VIDEO,
+                onItemClick = onManageLinkedTracking,
+                onManageClick = onOpenMetadataSourceSheet,
+                modifier = Modifier.detailsReveal(RevealGroup.Metadata),
+            )
+
+            visibleTrackingSuggestion?.let { suggestion ->
+                TrackingSuggestionRow(
+                    modifier = Modifier.detailsReveal(RevealGroup.Metadata),
+                    match = suggestion,
+                    isRead = resolvedContentType != ContentType.VIDEO && resolvedContentType != ContentType.HENTAI_VIDEO,
+                    onBindClick = { onBindTrackingSuggestion(suggestion) },
+                    onOpenClick = { onOpenTrackingSuggestion(suggestion) },
+                    onIgnoreClick = { onIgnoreTrackingSuggestion(suggestion, it) },
+                    onViewAll = { onManageTrackingSuggestion(suggestion) },
                 )
+            }
+        }
+
+        DetailsPartHost(DetailsPart.Description) {
+            if (!showSummaryCards) {
+                DetailsSectionDivider(
+                    horizontalPadding = 0.dp,
+                    modifier = Modifier.detailsReveal(RevealGroup.Description).padding(top = 4.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val descriptionContent: @Composable () -> Unit = {
+                    val toggle: @Composable () -> Unit = {
+                        if (hasSupplementalMetadataDescription) {
+                            DetailsViewToggle(
+                                isSupplementalMetadataSelected = isSupplementalMetadataSelected,
+                                onSelect = { isSupplementalMetadataSelected = it },
+                                wrapLabels = showSummaryCards,
+                            )
+                        }
+                    }
+                    val headingText = stringResource(R.string.description)
+                    if (showSummaryCards) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = headingText,
+                                modifier = Modifier.padding(end = 8.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            toggle()
+                        }
+                    } else {
+                        DetailsSectionHeader(title = headingText) { toggle() }
+                    }
+                    if (isSupplementalMetadataSelected && hasSupplementalMetadataDescription) {
+                        SupplementalMetadataDescription(properties = visibleSupplementalMetadataProperties)
+                    } else {
+                        SelectionContainer(
+                            // 简介的选区容器在电视上同样是看不见的停靠点。
+                            modifier = Modifier.focusProperties {
+                                if (isTvPresentation) canFocus = false
+                            },
+                        ) {
+                            if (mediaStylePolicy.style == DetailsMediaStyle.NOVEL) {
+                                NovelEditorialSynopsisBody(
+                                    text = descriptionForDisplay,
+                                    expanded = isDescriptionExpanded,
+                                    onExpandedChange = { isDescriptionExpanded = it },
+                                    collapsedMaxLines = collapsedDescriptionMaxLines,
+                                )
+                            } else {
+                                ExpandableDescriptionText(
+                                    text = descriptionForDisplay,
+                                    expanded = isDescriptionExpanded,
+                                    onExpandedChange = { isDescriptionExpanded = it },
+                                    collapsedMaxLines = collapsedDescriptionMaxLines,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (showSummaryCards) {
+                    DetailsSummaryCard(
+                        panoramaEnabled,
+                        summaryCardBackdrop,
+                        modifier = Modifier.fillMaxWidth().detailsReveal(RevealGroup.Description),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            content = { descriptionContent() },
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.detailsReveal(RevealGroup.Description),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { descriptionContent() }
+                }
+                if (!content?.tags.isNullOrEmpty()) {
+                    DetailsTagChips(
+                        // Keep the mapped list stable so the tag chips skip while the rest of the page loads.
+                        // Sets are equal in any order, but the chips follow the order, so compare as a list.
+                        tags = remember(content?.tags?.toList()) {
+                            content?.tags.orEmpty().map { tag ->
+                                DetailsTagChip(tag, tag.title, highlighted = isSensitiveDetailsTag(tag))
+                            }
+                        },
+                        onTagClick = onTagClick,
+                        modifier = Modifier.padding(top = 4.dp).detailsReveal(RevealGroup.Tags),
+                        outlined = showSummaryCards,
+                    )
+                }
             }
         }
 

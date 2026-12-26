@@ -753,7 +753,7 @@ struct TranslationSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.translation.comicText")
             } footer: {
-                Text("下载约 61 MB 的模型后，在本机识别日文漫画的文字，竖排和手写字体更准。")
+                Text("下载约 53 MB 的模型后，在本机识别日文漫画的文字，竖排和手写字体更准。")
             }
             Section {
                 NavigationLink { HayaiTextSettingsView() } label: {

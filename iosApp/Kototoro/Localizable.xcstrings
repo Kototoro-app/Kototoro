@@ -241,18 +241,18 @@
         }
       }
     },
-    "下载约 61 MB 的模型后，在本机识别日文漫画的文字，竖排和手写字体更准。": {
+    "下载约 53 MB 的模型后，在本机识别日文漫画的文字，竖排和手写字体更准。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download about 61 MB of models to read Japanese manga on this device, with better results on vertical and handwritten lettering."
+            "value": "Download about 53 MB of models to read Japanese manga on this device, with better results on vertical and handwritten lettering."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "下載約 61 MB 的模型後，在本機識別日文漫畫的文字，直排和手寫字體更準。"
+            "value": "下載約 53 MB 的模型後，在本機識別日文漫畫的文字，直排和手寫字體更準。"
           }
         }
       }
