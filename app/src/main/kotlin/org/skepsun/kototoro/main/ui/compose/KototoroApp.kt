@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.util.Log
 import android.widget.Toast
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -726,9 +727,13 @@ fun KototoroApp(
             scrollContentWhileRevealingTopBar(materialTopBarConnection)
         }
     }
+    val usePurePortraitBottomChrome = EditionProfile.uiPolicy.useFourTabWithDetachedSearch &&
+        !isLandscapeNavigation &&
+        !presentationConfig.isTv
     val nestedScrollConnection = remember(
         isNavBarPinned,
         isLandscapeNavigation,
+        usePurePortraitBottomChrome,
         isLandscapeRailInteracting,
         bottomNavHeightPx,
         isSearchOverlayMounted,
@@ -745,7 +750,11 @@ fun KototoroApp(
                     return androidx.compose.ui.geometry.Offset.Zero
                 }
                 val dy = available.y
-                if (!isNavBarPinned && dy != 0f) {
+                if (usePurePortraitBottomChrome) {
+                    // Pure portrait morphs the bottom dock in place (iOS 26 minimized tab bar)
+                    // instead of translating it off-screen.
+                    bottomNavOffsetState.floatValue = 0f
+                } else if (!isNavBarPinned && dy != 0f) {
                     bottomNavOffsetState.floatValue = if (isLandscapeNavigation) {
                         0f
                     } else {
@@ -763,6 +772,7 @@ fun KototoroApp(
     val navBarRevealConnection = remember(
         isNavBarPinned,
         isLandscapeNavigation,
+        usePurePortraitBottomChrome,
         isLandscapeRailInteracting,
         bottomNavHeightPx,
         isSearchOverlayMounted,
@@ -770,7 +780,13 @@ fun KototoroApp(
     ) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                if (!isNavBarPinned && !isLandscapeNavigation && !isSearchOverlayMounted && !isLandscapeRailInteracting) {
+                if (
+                    !usePurePortraitBottomChrome &&
+                    !isNavBarPinned &&
+                    !isLandscapeNavigation &&
+                    !isSearchOverlayMounted &&
+                    !isLandscapeRailInteracting
+                ) {
                     bottomNavOffsetState.floatValue = revealNavBarOffset(bottomNavOffsetState.floatValue, available.y, bottomNavHeightPx.toFloat())
                 }
                 return androidx.compose.ui.geometry.Offset.Zero
@@ -1111,13 +1127,20 @@ fun KototoroApp(
     // all, and consumers read this State lazily (deferred layout / effects) instead of at the root.
     val effectiveBottomNavOffsetState = remember(
         bottomNavOffsetState,
+        usePurePortraitBottomChrome,
         currentDestinationRoute,
         currentTopBarOwnerKey,
         chromeTopBarOwnerKey,
         glassOriginChromeActive,
     ) {
         derivedStateOf {
-            if (isChromeOffsetFromCurrentDestination() || useOriginOffset()) bottomNavOffsetState.floatValue else 0f
+            if (usePurePortraitBottomChrome) {
+                0f
+            } else if (isChromeOffsetFromCurrentDestination() || useOriginOffset()) {
+                bottomNavOffsetState.floatValue
+            } else {
+                0f
+            }
         }
     }
     val scrollAlpha by remember(chromeScrollState, effectiveTopBarOffsetState) {
@@ -1302,13 +1325,16 @@ fun KototoroApp(
             hasResumeContent = effectiveResumeContent != null,
             isLandscapeOrientation = isLandscapeOrientation,
         )
+        val usePureBottomChromeCollapse = uiPolicy.useFourTabWithDetachedSearch &&
+            !isLandscapeNavigation &&
+            !presentationConfig.isTv
         val usePureSplitContinueBar = uiPolicy.useSplitButtonContinueBar &&
             !isLandscapeNavigation &&
             !presentationConfig.isTv &&
             effectiveResumeEnabled &&
             effectiveResumeContent != null &&
             currentTopLevelKey != SettingsNavKey
-        val useScrollCollapsingContinueBar = useIosFloatingContinueBar || usePureSplitContinueBar
+        val useScrollCollapsingContinueBar = useIosFloatingContinueBar || usePureBottomChromeCollapse
         val expandedContinueBarHeightDp = resolveExpandedContinueBarHeightDp(
             titleLineHeightDp = with(density) { MaterialTheme.typography.titleSmall.lineHeight.toDp() },
             subtitleLineHeightDp = with(density) { MaterialTheme.typography.labelMedium.lineHeight.toDp() },
@@ -1319,7 +1345,8 @@ fun KototoroApp(
             reducedMotion = isReducedMotion,
             key = navigationSpaceId,
         )
-        val pureContinueBarVisibilityController = rememberPureContinueBarVisibilityController(
+        val pureBottomChromeCollapseController = rememberPureBottomChromeCollapseController(
+            reducedMotion = isReducedMotion,
             key = navigationSpaceId,
         )
         var hasObservedTopLevelTab by remember(navigationSpaceId) { mutableStateOf(false) }
@@ -1330,35 +1357,40 @@ fun KototoroApp(
                 immediate = suppressSpaceContentMotion,
                 confirmAtTop = confirmAtTop,
             )
-            pureContinueBarVisibilityController.resetVisible()
+            pureBottomChromeCollapseController.expand(immediate = suppressSpaceContentMotion)
         }
-        LaunchedEffect(scrollToTopEvents, continueBarCollapseController, pureContinueBarVisibilityController) {
+        LaunchedEffect(scrollToTopEvents, continueBarCollapseController, pureBottomChromeCollapseController) {
             scrollToTopEvents.collect {
                 continueBarCollapseController.animateToExpanded(confirmAtTop = true)
-                pureContinueBarVisibilityController.resetVisible()
+                pureBottomChromeCollapseController.expand()
             }
         }
-        LaunchedEffect(isSearchOverlayMounted, continueBarCollapseController, pureContinueBarVisibilityController) {
-            if (isSearchOverlayMounted) {
+        LaunchedEffect(
+            isSearchOverlayMounted,
+            selectionMotion.active,
+            continueBarCollapseController,
+            pureBottomChromeCollapseController,
+        ) {
+            if (isSearchOverlayMounted || selectionMotion.active) {
                 continueBarCollapseController.snapToExpanded(confirmAtTop = false)
-                pureContinueBarVisibilityController.resetVisible()
+                pureBottomChromeCollapseController.expand()
             }
         }
-        LaunchedEffect(useScrollCollapsingContinueBar, continueBarCollapseController, pureContinueBarVisibilityController) {
+        LaunchedEffect(useScrollCollapsingContinueBar, continueBarCollapseController, pureBottomChromeCollapseController) {
             if (!useScrollCollapsingContinueBar) {
                 continueBarCollapseController.snapToExpanded(confirmAtTop = true)
             }
-            pureContinueBarVisibilityController.resetVisible()
+            pureBottomChromeCollapseController.expand(immediate = true)
         }
         val continueBarNestedScrollConnection = remember(
             useIosFloatingContinueBar,
-            usePureSplitContinueBar,
+            usePureBottomChromeCollapse,
             shouldShowChrome,
             isNavBarPinned,
             isSearchOverlayMounted,
             isLandscapeRailInteracting,
             continueBarCollapseController,
-            pureContinueBarVisibilityController,
+            pureBottomChromeCollapseController,
             topAppBarState,
             bottomNavOffsetState,
             mainNavState.selectedTopLevel,
@@ -1385,9 +1417,10 @@ fun KototoroApp(
                     }
                     // For Pure, `scrollContentWhileRevealingTopBar` leaves upward scroll intact
                     // for the list (`onPostScroll`), while downward scroll consumed by the top bar
-                    // is removed from the list — so capture downward top-bar deltas here.
-                    if (usePureSplitContinueBar && topBarDeltaY < 0f) {
-                        pureContinueBarVisibilityController.onScrollDelta(topBarDeltaY)
+                    // is removed from the list — so capture downward top-bar deltas here at the
+                    // chrome level (even when no resume item exists).
+                    if (usePureBottomChromeCollapse && topBarDeltaY < 0f) {
+                        pureBottomChromeCollapseController.onScrollDelta(topBarDeltaY)
                     }
                     return Offset.Zero
                 }
@@ -1420,10 +1453,10 @@ fun KototoroApp(
                             continueBarCollapseController.onTopOverscroll(available.y)
                         }
                     }
-                    if (usePureSplitContinueBar) {
+                    if (usePureBottomChromeCollapse) {
                         val reachedTop = available.y > 0f
                         if (dy != 0f || reachedTop) {
-                            pureContinueBarVisibilityController.onScrollDelta(
+                            pureBottomChromeCollapseController.onScrollDelta(
                                 deltaY = dy,
                                 reachedTop = reachedTop,
                             )
@@ -1434,12 +1467,17 @@ fun KototoroApp(
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                     if (
-                        useIosFloatingContinueBar &&
                         shouldShowChrome &&
                         !isSearchOverlayMounted &&
                         !isLandscapeRailInteracting
                     ) {
-                        continueBarCollapseController.onScrollEnded(consumed.y + available.y)
+                        val totalVelocityY = consumed.y + available.y
+                        if (useIosFloatingContinueBar) {
+                            continueBarCollapseController.onScrollEnded(totalVelocityY)
+                        }
+                        if (usePureBottomChromeCollapse) {
+                            pureBottomChromeCollapseController.onScrollFling(totalVelocityY)
+                        }
                     }
                     return Velocity.Zero
                 }
@@ -2064,21 +2102,34 @@ fun KototoroApp(
                         } else {
                             null
                         },
-                        pureSplitContinueBarVisible = usePureSplitContinueBar &&
-                            pureContinueBarVisibilityController.isVisible &&
-                            !isSearchOverlayMounted,
+                        pureBottomChromeCollapseProgress = if (usePureBottomChromeCollapse) {
+                            { pureBottomChromeCollapseController.progress }
+                        } else {
+                            null
+                        },
+                        pureBottomChromeMinimized = usePureBottomChromeCollapse &&
+                            pureBottomChromeCollapseController.isMinimized,
+                        onPureBottomChromeExpand = if (usePureBottomChromeCollapse) {
+                            { pureBottomChromeCollapseController.onTapCollapsedActiveTab() }
+                        } else {
+                            null
+                        },
                         appSettings = appSettings,
                     )
                     if (uiPolicy.isPureEdition) {
-                        val toasterBottomClearance = with(density) {
+                        val targetToasterClearance = with(density) {
                             val navPx = if (isLandscapeNavigation) navigationBarHeightPx else (listBottomInsetPx + pureBottomChromeExtraInsetPx)
-                            val continuePx = if (usePureSplitContinueBar && pureContinueBarVisibilityController.isVisible) {
+                            val continuePx = if (usePureSplitContinueBar && !pureBottomChromeCollapseController.isMinimized) {
                                 accessoryInsetPx
                             } else {
                                 0
                             }
                             (navPx + continuePx).toDp() + 12.dp
                         }
+                        val toasterBottomClearance by animateDpAsState(
+                            targetValue = targetToasterClearance,
+                            label = "pure_toaster_clearance",
+                        )
                         PureToasterHost(
                             toasterState = pureToasterState,
                             bottomClearance = toasterBottomClearance,
@@ -2299,6 +2350,11 @@ fun KototoroApp(
                             detailsBottomPanelExpansion <= 0.01f),
                     modifier = Modifier.matchParentSize(),
                 )
+                LaunchedEffect(isSearchOverlayVisible) {
+                    if (isSearchOverlayVisible && rootGlassMenuHost.request != null) {
+                        rootGlassMenuHost.request = null
+                    }
+                }
                 RootGlassMenuOverlay(
                     host = rootGlassMenuHost,
                     modifier = Modifier.matchParentSize(),
