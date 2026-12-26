@@ -223,7 +223,7 @@ class PureRecordsAndTopBarPolicyTest {
                 kind = PureRecordsTimelineKind.UPDATE,
                 content = fakeContent(idx.toLong(), "Manga $idx", mangaSource),
                 timestampMs = 1_000_000L - idx * 1_000L,
-                subtitle = "Src",
+                detail = "Src",
                 newChapters = 1,
             )
         }

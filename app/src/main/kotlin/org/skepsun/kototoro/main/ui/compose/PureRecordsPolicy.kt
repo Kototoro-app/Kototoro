@@ -48,7 +48,10 @@ internal data class PureRecordsTimelineItem(
     val kind: PureRecordsTimelineKind,
     val content: Content,
     val timestampMs: Long,
-    val subtitle: String,
+    /** Position, size or chapter detail. Never the source: its title is resolved live by the row. */
+    val detail: String,
+    /** Whether the row leads with the title of [content]'s source. */
+    val showsSource: Boolean = false,
     val progress: Float? = null,
     val newChapters: Int = 0,
     val bookmark: Bookmark? = null,
@@ -99,6 +102,9 @@ internal object PureRecordsPolicy {
     const val ACCESSIBILITY_SINGLE_COLUMN_FONT_SCALE = 1.5f
 
     fun isMangaRecord(content: Content): Boolean = PureBrowseHomePolicy.isAllowedLocalManga(content)
+
+    fun subtitleOf(sourceTitle: String?, detail: String): String =
+        listOfNotNull(sourceTitle, detail).filter { it.isNotBlank() }.joinToString(" · ")
 
     fun laneOf(kind: PureRecordsTimelineKind): PureRecordsTimelineLane = when (kind) {
         PureRecordsTimelineKind.HISTORY,

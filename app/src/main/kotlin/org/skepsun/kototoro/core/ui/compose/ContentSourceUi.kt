@@ -39,9 +39,12 @@ import org.skepsun.kototoro.core.jsonsource.JsonSourceListSource
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.model.getOriginLabel
 import org.skepsun.kototoro.core.model.getTitle
+import org.skepsun.kototoro.core.model.isUnresolved
+import org.skepsun.kototoro.core.model.UnknownContentSource
 import org.skepsun.kototoro.core.BaseAppHolder
 import org.skepsun.kototoro.core.jsonsource.JsonContentSource
 import org.skepsun.kototoro.core.parser.favicon.faviconUri
+import org.skepsun.kototoro.core.extensions.GlobalExtensionManager
 import org.skepsun.kototoro.core.extensions.PluginContentSource
 import org.skepsun.kototoro.core.extensions.PluginMangaSource
 import org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource
@@ -129,13 +132,15 @@ data class ContentSourceChipMeta(
     val text: String,
 )
 
+private fun hasExtensionSourceKey(name: String): Boolean =
+    name.startsWith("MIHON_") || name.startsWith("ANIYOMI_") ||
+        name.startsWith("IREADER_") || name.startsWith("CLOUDSTREAM_") ||
+        name.startsWith("TSUNDOKU_") || name.startsWith("JSON_")
+
 @Composable
 fun rememberResolvedContentSource(source: ContentSource): ContentSource {
     val name = source.name
-    if (!name.startsWith("MIHON_") && !name.startsWith("ANIYOMI_") &&
-        !name.startsWith("IREADER_") && !name.startsWith("CLOUDSTREAM_") &&
-        !name.startsWith("TSUNDOKU_") && !name.startsWith("JSON_")
-    ) {
+    if (!hasExtensionSourceKey(name)) {
         return source
     }
     val context = LocalContext.current
@@ -219,6 +224,37 @@ fun rememberResolvedSourceTitle(source: ContentSource): String {
         }
     }
 }
+
+/**
+ * [rememberResolvedSourceTitle] that also follows JAR parser sources.
+ *
+ * JAR names carry no ecosystem prefix, so the shared resolution leaves them alone: a row mapped
+ * before the parser registry finished loading would keep its raw name. Only such unresolved
+ * sources observe the registry; every other source goes straight to the shared path.
+ */
+@Composable
+internal fun rememberLiveSourceTitle(source: ContentSource): String {
+    if (!isAwaitingParserRegistry(source)) {
+        return rememberResolvedSourceTitle(source)
+    }
+    val context = LocalContext.current
+    val mangaSources by GlobalExtensionManager.mangaSources.collectAsStateWithLifecycle()
+    val contentSources by GlobalExtensionManager.contentSources.collectAsStateWithLifecycle()
+    // Keyed on the registry, never on the resolved source: an unresolved source equals its loaded
+    // counterpart by name, so remember() would not notice the replacement.
+    return remember(context, source.name, mangaSources, contentSources) {
+        resolveSourceTitleForUi(context, resolveFromParserRegistry(source))
+    }
+}
+
+/** True for a source with a JAR parser name that no loaded parser provided when it was mapped. */
+internal fun isAwaitingParserRegistry(source: ContentSource): Boolean =
+    source.isUnresolved && source != UnknownContentSource && !hasExtensionSourceKey(source.name)
+
+internal fun resolveFromParserRegistry(source: ContentSource): ContentSource =
+    GlobalExtensionManager.findKotatsuParserSourceByName(source.name)
+        ?: GlobalExtensionManager.findContentSourceByName(source.name)
+        ?: source
 
 @Composable
 fun rememberSourceChipMeta(source: ContentSource): ContentSourceChipMeta? {
