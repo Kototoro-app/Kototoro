@@ -4,6 +4,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.favourites.data.FavouriteCategoriesDao
 import org.skepsun.kototoro.favourites.data.FavouritesDao
@@ -44,7 +45,8 @@ class SyncGcCoordinatorTest {
 
 		coVerify(exactly = 1) { historyDao.gc(any()) }
 		coVerify(exactly = 1) { favouritesDao.gc(any()) }
-		coVerify(exactly = 1) { favouriteCategoriesDao.gc(any()) }
+		// Pure keeps its category tombstones: they are the only record of a deletion it did not upload.
+		coVerify(exactly = if (EditionProfile.isPure) 0 else 1) { favouriteCategoriesDao.gc(any()) }
 	}
 
 	@Test

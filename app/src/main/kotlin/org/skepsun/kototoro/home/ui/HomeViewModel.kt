@@ -27,12 +27,10 @@ import kotlinx.coroutines.plus
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
-import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
-import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
+import org.skepsun.kototoro.backups.ui.webdav.WebDavManualRestore
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
 import org.skepsun.kototoro.backups.domain.ExternalBackupStorage
 import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
-import org.skepsun.kototoro.backups.ui.periodical.WebDavBackupUploader
 import org.skepsun.kototoro.core.jsonsource.OriginGroup
 import org.skepsun.kototoro.core.jsonsource.SourceGroup
 import org.skepsun.kototoro.core.model.GlobalTagBlacklist
@@ -78,9 +76,8 @@ class HomeViewModel @Inject constructor(
     contentSourcesRepository: ContentSourcesRepository,
     private val exploreRepository: org.skepsun.kototoro.explore.domain.ExploreRepository,
     private val settings: AppSettings,
-    private val webDavUploader: WebDavBackupUploader,
     private val backupWebDavUploadCoordinator: BackupWebDavUploadCoordinator,
-    private val backupWebDavRestoreCoordinator: BackupWebDavRestoreCoordinator,
+    private val webDavManualRestore: WebDavManualRestore,
     private val backupStorage: ExternalBackupStorage,
     private val repository: BackupRepository,
     private val sourceGroupManager: org.skepsun.kototoro.core.jsonsource.SourceGroupManager,
@@ -612,70 +609,15 @@ class HomeViewModel @Inject constructor(
     fun restoreWebDavNow() {
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                Log.d(TAG, "restoreWebDavNow: listing backups once...")
-                val latest = webDavUploader.getLatestBackup() ?: run {
-                    Log.w(TAG, "restoreWebDavNow: no backups found in any namespace")
+                val message = webDavManualRestore.restoreLatest(
+                    mode = BackupRepository.RestoreMode.MERGE,
+                    includeOldGenerations = true,
+                    includeSources = false,
+                )
+                if (message != null) {
+                    onActionDone.call(ReversibleAction(message, null))
+                } else {
                     errorEvent.call(IllegalStateException("No WebDAV backups found"))
-                    return@launch
-                }
-                Log.d(TAG, "restoreWebDavNow: found ${latest.name} (ns=${latest.namespace}, ${latest.size}b)")
-                val tempFile = java.io.File.createTempFile("webdav_backup_manual", ".bk.zip", appContext.cacheDir)
-                try {
-                    Log.d(TAG, "restoreWebDavNow: downloading ${latest.name}...")
-                    webDavUploader.downloadBackup(latest.name, tempFile, latest.namespace)
-                    val inspection = BackupPayloadGuard.requireRestorableWorkSnapshot(
-                        file = tempFile,
-                        operation = "manual WebDAV restore",
-                    )
-                    Log.d(
-                        TAG,
-                        "restoreWebDavNow: downloaded name=${latest.name} size=${tempFile.length()}b " +
-                            "entries=${inspection.describe()}, starting restore from zip...",
-                    )
-                    val allSections = setOf(
-                        org.skepsun.kototoro.backups.domain.BackupSection.INDEX,
-                        org.skepsun.kototoro.backups.domain.BackupSection.HISTORY,
-                        org.skepsun.kototoro.backups.domain.BackupSection.TRACKING_BINDINGS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.CATEGORIES,
-                        org.skepsun.kototoro.backups.domain.BackupSection.FAVOURITES,
-                        org.skepsun.kototoro.backups.domain.BackupSection.BOOKMARKS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.STATS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.WORK_HISTORY,
-                        org.skepsun.kototoro.backups.domain.BackupSection.WORK_FAVOURITES,
-                        org.skepsun.kototoro.backups.domain.BackupSection.WORK_STATS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.EXTENSION_REPOS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.EXTENSION_GROUPS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.SETTINGS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.SETTINGS_READER_GRID,
-                        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_ENTITIES,
-                        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_BINDINGS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_RELATIONS,
-                        org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_PREFS,
-                    )
-                    val restoreResult = java.util.zip.ZipInputStream(java.io.FileInputStream(tempFile)).use { zis ->
-                        repository.restoreBackup(zis, allSections, null)
-                    }
-                    Log.d(TAG, "restoreWebDavNow: restore complete, committing...")
-                    val restoreContext = repository.resolveRestoreSemanticContext(restoreResult.backupIndex)
-                    backupWebDavRestoreCoordinator.commitManualRestore(
-                        state = BackupWebDavRestoreCoordinator.RestoreSemanticState(
-                            semanticSchemaVersion = restoreContext.semanticSchemaVersion,
-                            transportGeneration = restoreContext.transportGeneration,
-                        ),
-                    )
-                    onActionDone.call(
-                        ReversibleAction(
-                            if (restoreResult.legacyJarReposImported) {
-                                R.string.webdav_restore_success_legacy_jar_hint
-                            } else {
-                                R.string.webdav_restore_success
-                            },
-                            null,
-                        ),
-                    )
-                    Log.d(TAG, "restoreWebDavNow: committed, done")
-                } finally {
-                    if (tempFile.exists()) tempFile.delete()
                 }
             } catch (e: Exception) {
                 e.printStackTraceDebug()

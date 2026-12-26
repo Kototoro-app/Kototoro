@@ -2849,6 +2849,20 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_FAVORITES_ORDER, ListSortOrder.NEWEST)
         set(value) = prefs.edit { putEnumValue(KEY_FAVORITES_ORDER, value) }
 
+    /** Follows favourite categories to their new numbers, once per [token]. */
+    internal fun remapFavouriteCategories(mapping: Map<Long, Long>, token: String) = prefs.remapOnce(token) {
+        mapping[defaultFavouriteCategoryId]?.let { putLong(KEY_DEFAULT_FAVOURITE_CATEGORY, it) }
+        val folders = favouritesFolderSortPrefs.remapCategories(mapping)
+        putString(
+            KEY_FAVOURITES_FOLDER_SORT_ORDERS,
+            org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeOrders(folders.orders),
+        )
+        putString(
+            KEY_FAVOURITES_FOLDER_MANUAL_ORDERS,
+            org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.encodeManualOrders(folders.manualOrders),
+        )
+    }
+
     var favouritesFolderSortPrefs: org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs
         get() = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs(
             orders = org.skepsun.kototoro.favourites.domain.library.FavouriteFolderSortPrefs.decodeOrders(

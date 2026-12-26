@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,7 +25,14 @@ class SettingsSyncStore @Inject constructor(
 		// Source locks (per-source enabled state lock): name -> true/false, "none" = unlocked marker.
 		STORE_SOURCE_LOCKS to context.getSharedPreferences("source_locks", Context.MODE_PRIVATE),
 	)
-	private val meta = context.getSharedPreferences("sync_settings_meta", Context.MODE_PRIVATE)
+	/**
+	 * Early Kototoro Pure builds synced the full app's settings and recorded its edit times here. Pure starts over under
+	 * its own name: the values stay, but none of them counts as an edit made in Pure.
+	 */
+	private val meta = context.getSharedPreferences(
+		if (EditionProfile.isPure) "sync_settings_meta_pure" else "sync_settings_meta",
+		Context.MODE_PRIVATE,
+	)
 
 	// SharedPreferences keeps weak references; keep listeners alive for the process lifetime.
 	private var applyingRemote = false

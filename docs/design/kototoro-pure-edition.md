@@ -179,6 +179,33 @@ Pure enforces read-through preference locks in `AppSettings.kt` (verified by `Ap
 - **Details Half-Screen Panorama & Compact Summary Cards**: `isPanoramaCoverEnabled`, `isDetailsPanoramaLimitedToInfoCardMidpoint`, and `isDetailsSummaryCardsEnabled` are locked to `true` in Pure so manga details keep the half-screen cover-tinted panorama header and tight summary info cards below the cover (still with zero Liquid Glass / `:backdrop` blur).
 - **Unlocked User Preferences**: Theme mode, AMOLED pure black, `PureSeedPalette`, cover-adaptive tinting, and landscape/foldable double-page reader settings (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain fully editable and included in `BackupSettingsFilter.kt`.
 
+### 4.3.1 Library Content Boundary (`PureContentPolicy`)
+
+One policy decides which works and sources may live in Pure's database: backup restore, Mihon/Aniyomi/Usagi imports, Google Drive, the sync server and the start-up clean-up all use `core/edition/PureContentPolicy`.
+
+- Ecosystems Pure cannot run are recognised by source key prefix, parser (JAR) sources by the installed, stored or recorded (`source_origins`) content type. Undecidable sources are kept.
+- `PureLibraryGuard.purgeUnsupportedWorks` removes such works left by older builds. It deletes rows for real: a `deleted_at` tombstone would propagate to the full app.
+- `PureDriveSnapshotPartition` keeps the full app's novels and videos in the Drive file, because Pure's upload is built from its own database.
+
+### 4.3.2 Sync Boundary with the Full App
+
+The two editions share the library and never the settings. The application id inside a backup decides who wrote it (`BackupEdition`); file names only decide who lists and trims it.
+
+| Channel | Shared | Kept apart | Deletions |
+| --- | --- | --- | --- |
+| WebDAV | Categories, favourites, history, bookmarks, statistics, tracking (`CrossEditionRestore.LIBRARY_SECTIONS`), always merged | Remote files: `kototoro-pure-work-v*.purebk` for Pure, `kototoro-v3-work-v*.zip` for the full app. Each trims and clears only its own. Settings, reader grid, source switches, extension repositories and groups | Not carried: a backup holds no tombstones |
+| Local ZIP | Same as WebDAV | Same as WebDAV. Copies in a shared folder: `kototoro_pure-*.bk.zip` and `kototoro_*.bk.zip` | Not carried |
+| Google Drive | Categories, favourites, history, statistics, update feed and tracking links in the library file, manga only on Pure's side | In the library file: source states, repositories, JSON sources, extension packages and the `config` map (unused by current apps). Pure neither applies nor changes them, and returns them as Drive had them. Settings file: `kototoro_pure_sync_settings_v1.json` for Pure, `kototoro_sync_settings_v1.json` for the full app. Pure's "clear remote" deletes only its settings file | Carried both ways. A category Pure deleted stays on Drive while any active favourite is left in it; one that Drive never held is not mentioned there |
+| Legacy sync server | Favourites, history | Pure does not upload category deletions and ignores deleted categories the server sends back | Carried, except categories from Pure. The code currently suppresses this channel |
+| Local network | History | Everything else | Not carried for categories |
+
+- **Automatic WebDAV restore** merges this edition's newest backup, then the other's, and uploads once under its own name. If its own backup cannot be read, it does not upload and tries again.
+- **Manual restore** of the other edition's backup offers merge only and names the origin. "Latest" means this edition's backup and falls back to the other's.
+- **`.purebk`** instead of `.zip`: released full apps treat any unknown `.zip` as an old backup they may offer to restore. They ignore other extensions. Desktop and iOS do not list Pure's files either.
+- **Category numbers.** Drive matches categories by number, and both apps used to count 1, 2, 3. Before each merge `CategoryReconciliation` compares Pure's categories with Drive's by number and creation time, then by title: a different category under the same number moves to a free one, a category with the same title joins Drive's. Favourites move in the same transaction; the default category, hidden categories, covers, folder orders and widgets follow through a journal (`PureCategoryReconciler`). New categories in Pure get numbers from 1,000,000 up (`PureCategoryIds`), so categories both apps create offline do not meet.
+- **Several Pure devices** share source switches the user changed and extension repositories through Pure's settings file, if settings sync is on. Extension packages are not copied between them.
+- **Early Pure builds** uploaded under the full app's name. The application id identifies those files on restore, but the full app may still trim them.
+
 ### 4.4 Pure APK Native & Asset Slimming (`app/build.gradle`)
 
 Because `pure` is manga-only (no AI/OCR/Translation/Super-Resolution, Video, Torrent, Nostr, or QuickJS runtimes), `app/build.gradle` strips unused native libraries, model/shader assets, and desktop packaging metadata exclusively from `variant.flavorName == 'pure'` while leaving `standard` 100% untouched:

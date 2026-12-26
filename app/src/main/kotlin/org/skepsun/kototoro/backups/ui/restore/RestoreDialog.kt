@@ -1,10 +1,12 @@
 package org.skepsun.kototoro.backups.ui.restore
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +19,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
+import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.backups.BackupRestoreMode
 import org.skepsun.kototoro.core.ui.backups.BackupRestoreModeList
@@ -44,6 +47,7 @@ fun RestoreDialogRoute(
     val loading by viewModel.isLoading.collectAsStateWithLifecycle()
     val entries by viewModel.availableEntries.collectAsStateWithLifecycle()
     val restoreMode by viewModel.restoreMode.collectAsStateWithLifecycle()
+    val otherEdition by viewModel.otherEdition.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // The shared rows only carry ids, so the platform keeps the mapping back to its own models.
     val entriesById = entries.associateBy { it.section.name }
@@ -58,8 +62,17 @@ fun RestoreDialogRoute(
                 CircularProgressIndicator()
             } else {
                 Column {
+                    otherEdition?.let { edition ->
+                        Text(
+                            text = stringResource(R.string.backup_other_edition_note, stringResource(edition.titleRes)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     BackupRestoreModeList(
-                        modes = BackupRepository.RestoreMode.entries.map { mode ->
+                        modes = BackupRepository.RestoreMode.entries.filter { mode ->
+                            otherEdition == null || mode == BackupRepository.RestoreMode.MERGE
+                        }.map { mode ->
                             BackupRestoreMode(
                                 id = mode.name,
                                 title = stringResource(mode.restoreModeTitleRes),
@@ -109,6 +122,13 @@ fun RestoreDialogRoute(
         },
     )
 }
+
+@get:StringRes
+internal val BackupEdition.titleRes: Int
+    get() = when (this) {
+        BackupEdition.FULL -> R.string.backup_edition_full
+        BackupEdition.PURE -> R.string.backup_edition_pure
+    }
 
 /** The two restore modes' Android strings, next to the enum so a new mode cannot be added without its labels. */
 private val BackupRepository.RestoreMode.restoreModeTitleRes: Int

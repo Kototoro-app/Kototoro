@@ -33,6 +33,7 @@ import kotlinx.serialization.serializer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.data.model.BackupIndex
 import org.skepsun.kototoro.backups.data.model.forKotatsuCompatibility
 import org.skepsun.kototoro.backups.data.model.BookmarkBackup
@@ -57,6 +58,9 @@ import org.skepsun.kototoro.backups.data.model.WorkHistoryBackup
 import org.skepsun.kototoro.backups.data.model.WorkStatisticBackup
 import org.skepsun.kototoro.backups.domain.BackupRestoreFormat
 import org.skepsun.kototoro.backups.domain.BackupSection
+import org.skepsun.kototoro.backups.domain.CrossEditionRestore
+import org.skepsun.kototoro.core.edition.newCategoryId
+import org.skepsun.kototoro.core.library.ForeignCategory
 import org.skepsun.kototoro.backups.domain.of
 import org.skepsun.kototoro.backups.domain.SourceOriginMaterializer
 import org.skepsun.kototoro.core.library.applyBackupTrackingBindings
@@ -68,6 +72,9 @@ import org.skepsun.kototoro.core.db.entity.ExternalExtensionRepoEntity
 import org.skepsun.kototoro.core.db.entity.RestoreCheckpointDao
 import org.skepsun.kototoro.core.db.entity.RestoreCheckpointEntity
 import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.edition.PureContentPolicy
+import org.skepsun.kototoro.core.edition.PureLibraryGuard
+import org.skepsun.kototoro.core.edition.PureWorkClassifier
 import org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
@@ -103,17 +110,8 @@ import javax.inject.Inject
 private const val TAG = "BackupRepo"
 private const val RESTORE_TRANSACTION_BATCH_SIZE = 100
 
-private val PURE_ALLOWED_EXTENSION_TYPES = setOf(
-    ExternalExtensionType.JAR,
-    ExternalExtensionType.MIHON,
-)
-
-private fun String.isDisallowedPureBackupSource(): Boolean =
-    startsWith("JSON_") ||
-        startsWith("ANIYOMI_") ||
-        startsWith("IREADER_") ||
-        startsWith("TSUNDOKU_") ||
-        startsWith("CLOUDSTREAM_")
+/** Stands in the category mapping for a category of the other edition that was deleted in this library. */
+private const val CATEGORY_DELETED_LOCALLY = Long.MIN_VALUE
 
 private val LEGACY_RESTORE_ONLY_SECTIONS = setOf(
     BackupSection.ENTITY_GRAPH_ENTITIES,
@@ -442,7 +440,7 @@ class BackupRepository @Inject constructor(
 
                 BackupSection.EXTENSION_REPOS -> {
                     val repoTypes = if (EditionProfile.isPure) {
-                        PURE_ALLOWED_EXTENSION_TYPES
+                        PureContentPolicy.EXTENSION_TYPES
                     } else {
                         ExternalExtensionType.entries
                     }
@@ -627,8 +625,26 @@ class BackupRepository @Inject constructor(
             effectiveSections.size,
         )
         progress?.emit(commonProgress)
+        val pureLibrary = if (EditionProfile.isPure) PureLibraryGuard(database) else null
+        var pureClassifier: PureWorkClassifier? = null
+        val worksLeftOut = HashSet<Long>()
+        // The index is the first entry of every archive, so this is settled before any other section.
+        var isForeignBackup = false
         database.openHelper.writableDatabase.execSQL("PRAGMA foreign_keys = OFF")
         try {
+            /** The sections calling this are deferred, so SOURCE_ORIGINS of the same archive is already stored. */
+            suspend fun isLeftOutOfPure(manga: ContentBackup): Boolean {
+                if (pureLibrary == null) return false
+                val classifier = pureClassifier ?: pureLibrary.classifier().also { pureClassifier = it }
+                if (classifier.isSupported(manga.source, manga.contentType)) return false
+                worksLeftOut += manga.id
+                return true
+            }
+
+            /** Sections that only carry an id follow the works; foreign keys are off and would not stop them. */
+            suspend fun isMissingInPure(mangaId: Long): Boolean =
+                pureLibrary != null && mangaId !in database.getMangaDao()
+
             suspend fun restoreSection(section: BackupSection?, sectionInput: InputStream): CompositeResult {
                 val sectionStartedAt = SystemClock.elapsedRealtime()
                 // This section is deliberately not deferred: resolve portable owner IDs before
@@ -638,10 +654,16 @@ class BackupRepository @Inject constructor(
                     BackupSection.INDEX -> {
                         backupIndex = sectionInput.readBackupIndex()
                         restoreContext = resolveRestoreSemanticContext(backupIndex)
+                        isForeignBackup = CrossEditionRestore.isForeign(BackupEdition.ofAppId(backupIndex?.appId))
+                        check(!isForeignBackup || restoreMode == RestoreMode.MERGE) {
+                            "A backup of ${backupIndex?.appId} can only be merged"
+                        }
                         CompositeResult.EMPTY
                     }
                     BackupSection.CATEGORIES -> sectionInput.readJsonArray<CategoryBackup>(serializer()).restoreToDb("CATEGORIES") {
-                        if (restoreContext.isLegacySemanticSchema && restoreMode == RestoreMode.MERGE) {
+                        if (isForeignBackup) {
+                            mergeForeignCategory(it, legacyCategoryIdMapping)
+                        } else if (restoreContext.isLegacySemanticSchema && restoreMode == RestoreMode.MERGE) {
                             restoreLegacyCategory(it, legacyCategoryIdMapping)
                         } else {
                             getFavouriteCategoriesDao().upsert(it.toEntity())
@@ -649,10 +671,12 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.CONTENTS -> sectionInput.readJsonArray<ContentBackup>(serializer()).restoreToDb("CONTENTS") {
+                        if (isLeftOutOfPure(it)) return@restoreToDb
                         upsertContent(it, restoreContext, protectOwnerIdentity = portableTracking)
                     }
 
                     BackupSection.HISTORY -> sectionInput.readJsonArray<HistoryBackup>(serializer()).restoreToDb("HISTORY") {
+                        if (isLeftOutOfPure(it.manga)) return@restoreToDb
                         upsertContent(it.manga, restoreContext, protectOwnerIdentity = portableTracking)
                         val history = it.toEntity()
                         if (restoreMode == RestoreMode.MERGE) {
@@ -666,9 +690,11 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.FAVOURITES -> sectionInput.readJsonArray<FavouriteBackup>(serializer()).restoreToDb("FAVOURITES") {
-                        upsertContent(it.manga, restoreContext, protectOwnerIdentity = portableTracking)
+                        if (isLeftOutOfPure(it.manga)) return@restoreToDb
                         val candidate = it.toEntity()
                         val targetCategoryId = legacyCategoryIdMapping[candidate.categoryId] ?: candidate.categoryId
+                        if (targetCategoryId == CATEGORY_DELETED_LOCALLY) return@restoreToDb
+                        upsertContent(it.manga, restoreContext, protectOwnerIdentity = portableTracking)
                         val mappedCandidate = candidate.copy(categoryId = targetCategoryId)
                         if (restoreMode == RestoreMode.MERGE) {
                             val local = getFavouritesDao().find(mappedCandidate.mangaId, mappedCandidate.categoryId)
@@ -712,6 +738,7 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.BOOKMARKS -> sectionInput.readJsonArray<BookmarkBackup>(serializer()).restoreToDb("BOOKMARKS") {
+                        if (isLeftOutOfPure(it.manga)) return@restoreToDb
                         upsertContent(it.manga, restoreContext, it.tags.ifEmpty { it.manga.tags }, protectOwnerIdentity = portableTracking)
                         getBookmarksDao().upsert(it.bookmarks.map { b -> b.toEntity() })
                     }
@@ -722,7 +749,7 @@ class BackupRepository @Inject constructor(
                             "SOURCES",
                             trackSourceChanges = true,
                         ) {
-                            if (EditionProfile.isPure && it.source.isDisallowedPureBackupSource()) {
+                            if (EditionProfile.isPure && !PureContentPolicy.isSupported(it.source)) {
                                 return@restoreToDb
                             }
                             if (it.source.startsWith("JSON_")) {
@@ -747,12 +774,15 @@ class BackupRepository @Inject constructor(
                     BackupSection.SOURCE_ORIGINS -> sectionInput.readJsonArray<SourceOriginBackup>(serializer()).restoreToDb(
                         "SOURCE_ORIGINS",
                     ) {
+                        if (isForeignBackup && getSourceOriginsDao().countByKey(it.toEntity().sourceKey) > 0) {
+                            return@restoreToDb
+                        }
                         getSourceOriginsDao().upsert(it.toEntity())
                     }
 
                     BackupSection.EXTENSION_REPOS -> sectionInput.readJsonArray<ExtensionRepoBackup>(serializer()).restoreToDb("EXTENSION_REPOS") {
                         val entity = it.toEntity()
-                        if (EditionProfile.isPure && entity.type !in PURE_ALLOWED_EXTENSION_TYPES) {
+                        if (EditionProfile.isPure && entity.type !in PureContentPolicy.EXTENSION_TYPES) {
                             return@restoreToDb
                         }
                         getExternalExtensionRepoDao().upsert(entity)
@@ -785,6 +815,7 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.TRACKS -> sectionInput.readJsonArray<TrackBackup>(serializer()).restoreToDb("TRACKS") {
+                        if (isMissingInPure(it.mangaId)) return@restoreToDb
                         mergeRestoredTrack(it.toEntity())
                     }
 
@@ -792,16 +823,21 @@ class BackupRepository @Inject constructor(
                     // An absent section in a legacy ZIP never clears local tracking state.
                     BackupSection.TRACKING_BINDINGS -> sectionInput
                         .readJsonArray(SyncTrackingBinding.serializer())
+                        .filter {
+                            !EditionProfile.isPure || PureContentPolicy.isSupported(it.owner.source, it.owner.contentType)
+                        }
                         .chunked(RESTORE_TRANSACTION_BATCH_SIZE)
                         .restoreToDb("TRACKING_BINDINGS", batchSize = 1) { rows ->
                             applyBackupTrackingBindings(rows)
                         }
 
                     BackupSection.TRACK_LOGS -> sectionInput.readJsonArray<TrackLogBackup>(serializer()).restoreToDb("TRACK_LOGS") {
+                        if (isMissingInPure(it.mangaId)) return@restoreToDb
                         mergeRestoredTrackLog(it.toEntity())
                     }
 
                     BackupSection.STATS -> sectionInput.readJsonArray<StatisticBackup>(serializer()).restoreToDb("STATS") {
+                        if (isMissingInPure(it.mangaId)) return@restoreToDb
                         restoreReadingStatistic(it)
                     }
 
@@ -828,6 +864,7 @@ class BackupRepository @Inject constructor(
                         val anchorMangaId = it.anchorMangaId
                         if (anchorMangaId != null && anchorMangaId in getMangaDao()) {
                             val targetCategoryId = legacyCategoryIdMapping[it.categoryId] ?: it.categoryId
+                            if (targetCategoryId == CATEGORY_DELETED_LOCALLY) return@restoreToDb
                             val fav = it.toFavouriteEntity(targetMangaId = anchorMangaId, targetCategoryId = targetCategoryId)
                             if (restoreMode == RestoreMode.MERGE) {
                                 val local = getFavouritesDao().find(fav.mangaId, fav.categoryId)
@@ -851,6 +888,9 @@ class BackupRepository @Inject constructor(
 
                     BackupSection.SAVED_FILTERS -> sectionInput.readJsonArray<PersistableFilter>(serializer())
                         .restoreWithoutTransaction("SAVED_FILTERS") {
+                            if (EditionProfile.isPure && !PureContentPolicy.isSupported(it.source.name)) {
+                                return@restoreWithoutTransaction
+                            }
                             savedFiltersRepository.save(it)
                         }
 
@@ -891,12 +931,16 @@ class BackupRepository @Inject constructor(
                 if (section != null) {
                     archiveSections.add(section)
                 }
-                if (section != null && section !in effectiveSections) {
+                if (section != null && (section !in effectiveSections ||
+                        isForeignBackup && section !in CrossEditionRestore.LIBRARY_SECTIONS)
+                ) {
                     input.closeEntry()
                     entry = input.nextEntry
                     continue
                 }
                 if (section != null && section in initiallyDone) {
+                    // A resumed restore still has to know what it is reading.
+                    if (section == BackupSection.INDEX) restoreSection(section, input)
                     restoredSections.add(section)
                     Log.d(TAG, "restoreBackup: skip done section=" + section)
                     input.closeEntry()
@@ -940,6 +984,15 @@ class BackupRepository @Inject constructor(
             }
             val legacyJarReposImported = restoreLegacyJarRepositoriesIfNeeded(effectiveSections, archiveSections, restoredSections)
             trimRestoredTrackLogs(restoredSections)
+            if (pureLibrary != null) {
+                // SCROBBLING may precede the works in the archive, and works restored before this filter existed
+                // are still in the database. The purge relies on cascading deletes.
+                worksLeftOut.chunked(RESTORE_TRANSACTION_BATCH_SIZE).forEach { ids ->
+                    database.getMangaDao().deleteScrobblingsOf(ids)
+                }
+                database.openHelper.writableDatabase.execSQL("PRAGMA foreign_keys = ON")
+                pureLibrary.purgeUnsupportedWorks()
+            }
             Log.i(
                 TAG,
                 "restoreBackup: SUCCESS elapsedMs=" + (SystemClock.elapsedRealtime() - restoreStartedAt) +
@@ -1093,12 +1146,31 @@ class BackupRepository @Inject constructor(
             }
             else -> dao.insert(
                 candidate.copy(
-                    categoryId = 0,
+                    categoryId = dao.newCategoryId(candidate.createdAt),
                     sortKey = dao.getNextSortKey(),
                 ),
             )
         }
         categoryIdMapping[candidate.categoryId.toLong()] = localCategoryId
+    }
+
+    private suspend fun MangaDatabase.mergeForeignCategory(
+        backup: CategoryBackup,
+        categoryIdMapping: MutableMap<Long, Long>,
+    ) {
+        val dao = getFavouriteCategoriesDao()
+        val candidate = backup.toEntity()
+        categoryIdMapping[candidate.categoryId.toLong()] =
+            when (val match = CrossEditionRestore.matchCategory(candidate, dao.dump())) {
+                is ForeignCategory.Existing -> match.localId
+                ForeignCategory.DeletedLocally -> CATEGORY_DELETED_LOCALLY
+                is ForeignCategory.Missing -> dao.insert(
+                    candidate.copy(
+                        categoryId = if (match.isIdFree) candidate.categoryId else dao.newCategoryId(candidate.createdAt),
+                        sortKey = dao.getNextSortKey(),
+                    ),
+                )
+            }
     }
 
     /**

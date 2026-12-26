@@ -34,6 +34,8 @@ import org.skepsun.kototoro.core.db.TABLE_MANGA
 import org.skepsun.kototoro.core.db.TABLE_MANGA_TAGS
 import org.skepsun.kototoro.core.db.TABLE_TAGS
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.edition.PureLibraryGuard
 import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.util.ext.buildContentValues
 import org.skepsun.kototoro.core.util.ext.map
@@ -92,12 +94,12 @@ class SyncHelper @AssistedInject constructor(
             .build()
         val response = httpClient.newCall(request).execute().parseDtoOrNull()
         response?.categories?.let { categories ->
-            val categoriesResult = upsertFavouriteCategories(categories)
+            val categoriesResult = upsertFavouriteCategories(categories.withoutPureDeletions())
             stats.numDeletes += categoriesResult.firstOrNull()?.count?.toLong() ?: 0L
             stats.numInserts += categoriesResult.drop(1).sumOf { it.count?.toLong() ?: 0L }
         }
         response?.favourites?.let { favourites ->
-            val favouritesResult = upsertFavourites(favourites)
+            val favouritesResult = upsertFavourites(favourites.supportedBy { it.manga })
             stats.numDeletes += favouritesResult.firstOrNull()?.count?.toLong() ?: 0L
             stats.numInserts += favouritesResult.drop(1).sumOf { it.count?.toLong() ?: 0L }
             stats.numEntries += stats.numInserts + stats.numDeletes
@@ -122,7 +124,7 @@ class SyncHelper @AssistedInject constructor(
             .build()
         val response = httpClient.newCall(request).execute().parseDtoOrNull()
         response?.history?.let { history ->
-            val result = upsertHistory(history)
+            val result = upsertHistory(history.supportedBy { it.manga })
             stats.numDeletes += result.firstOrNull()?.count?.toLong() ?: 0L
             stats.numInserts += result.drop(1).sumOf { it.count?.toLong() ?: 0L }
             stats.numEntries += stats.numInserts + stats.numDeletes
@@ -138,6 +140,13 @@ class SyncHelper @AssistedInject constructor(
         if (BuildConfig.DEBUG) {
             Log.i("Sync", "Sync finished: ${result.toDebugString()}")
         }
+    }
+
+    /** Pure ignores works it cannot open; the server merges what it receives, so it keeps them for the full app. */
+    private inline fun <T> List<T>.supportedBy(manga: (T) -> ContentSyncDto): List<T> {
+        if (!EditionProfile.isPure) return this
+        val classifier = runBlocking { PureLibraryGuard(db).classifier() }
+        return filter { classifier.isSupported(manga(it).source) }
     }
 
     private fun upsertHistory(history: List<HistorySyncDto>): Array<ContentProviderResult> {
@@ -285,7 +294,18 @@ class SyncHelper @AssistedInject constructor(
     private fun getFavouriteCategories(): List<FavouriteCategorySyncDto> =
         provider.query(authorityFavourites, TABLE_FAVOURITE_CATEGORIES).map { cursor ->
             FavouriteCategorySyncDto(cursor)
+        }.filterNot {
+            // Pure cannot tell whether the full app still keeps novels or videos in a category deleted here.
+            EditionProfile.isPure && it.deletedAt != 0L
         }
+
+    /** Pure does not tell the server about its category deletions, so the server keeps sending those back. */
+    private fun List<FavouriteCategorySyncDto>.withoutPureDeletions(): List<FavouriteCategorySyncDto> {
+        if (!EditionProfile.isPure) return this
+        val deleted = runBlocking { db.getFavouriteCategoriesDao().dump() }
+            .mapNotNullTo(HashSet()) { it.categoryId.takeIf { _ -> it.deletedAt != 0L } }
+        return filterNot { it.categoryId in deleted }
+    }
 
     private fun getContent(authority: String, id: Long): ContentSyncDto {
         val tags = requireNotNull(
@@ -335,7 +355,10 @@ class SyncHelper @AssistedInject constructor(
         val selection = "deleted_at != 0 AND deleted_at < ?"
         val args = arrayOf(deletedAt.toString())
         provider.delete(uri(authorityFavourites, TABLE_FAVOURITES), selection, args)
-        provider.delete(uri(authorityFavourites, TABLE_FAVOURITE_CATEGORIES), selection, args)
+        if (!EditionProfile.isPure) {
+            // Pure's tombstones are the only record of its category deletions, see withoutPureDeletions().
+            provider.delete(uri(authorityFavourites, TABLE_FAVOURITE_CATEGORIES), selection, args)
+        }
     }
 
     private fun gcHistory() {
