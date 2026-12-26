@@ -70,11 +70,34 @@ class PureBrowseHomePolicyTest {
     }
 
     @Test
+    fun `bangumi pure manga discovery exposes multiple distinct manga rails`() {
+        val bangumiRails = PureBrowseHomePolicy.bangumiPureMangaCategories
+        assertTrue(bangumiRails.size >= 4, "Expected at least 4 Bangumi manga rails, got $bangumiRails")
+        assertEquals(bangumiRails.size, bangumiRails.distinct().size)
+        assertEquals(
+            listOf(
+                PureBrowseHomePolicy.BANGUMI_MANGA_HEAT,
+                PureBrowseHomePolicy.BANGUMI_MANGA_RECENT,
+                PureBrowseHomePolicy.BANGUMI_MANGA_COMPLETED,
+                PureBrowseHomePolicy.BANGUMI_MANGA_RANK,
+            ),
+            bangumiRails,
+        )
+        for (categoryId in bangumiRails) {
+            assertTrue(
+                PureBrowseHomePolicy.isAllowedTrackingCategory(ScrobblerService.BANGUMI, categoryId),
+                "Expected Bangumi Pure rail $categoryId to be allowed",
+            )
+        }
+    }
+
+    @Test
     fun `tracking categories strictly exclude anime schedules, TV, movies, and novels`() {
         val allowed = listOf(
             ScrobblerService.BANGUMI to "bangumi_manga_heat",
             ScrobblerService.BANGUMI to "bangumi_manga_rank",
             ScrobblerService.BANGUMI to "bangumi_manga_recent",
+            ScrobblerService.BANGUMI to "bangumi_manga_completed",
             ScrobblerService.ANILIST to "al_manga_trending",
             ScrobblerService.ANILIST to "al_manga_popular",
             ScrobblerService.ANILIST to "al_manga_score",

@@ -268,17 +268,38 @@ class DiscoverViewModel @Inject constructor(
                     loadNextPageJob?.cancel()
                     _items.value = emptyList()
                     _page.value = 0
+                    var hasPartialCache = false
                     if (query.isBlank() && !forceRefresh) {
-                        inMemoryRowsByService[service]?.takeIf { it.isNotEmpty() }?.let { instantRows ->
+                        val expectedCount = resolveVisibleCategoriesForTab(
+                            service = service,
+                            categories = discoveryService.getCapabilities(service).discoveryCategories,
+                            currentTab = request.groupTab,
+                        ).let { categories ->
+                            if (EditionProfile.isPure || request.isMoreEnabled) categories else categories.take(1)
+                        }.size
+                        inMemoryRowsByService[service]?.takeIf {
+                            it.isNotEmpty() && (expectedCount <= 0 || it.size >= expectedCount)
+                        }?.let { instantRows ->
                             _contentState.value = instantRows
                             return@collect
                         }
-                        if (tryShowCachedDiscoverContent(service, request.isMoreEnabled)) {
-                            return@collect
+                        when (tryShowCachedDiscoverContent(service, request.isMoreEnabled)) {
+                            CacheRestoreResult.COMPLETE -> return@collect
+                            CacheRestoreResult.PARTIAL -> hasPartialCache = true
+                            CacheRestoreResult.EMPTY -> Unit
                         }
                     }
                     loadJob = viewModelScope.launch {
-                        loadData(service, category, query, 0, request.isMoreEnabled, generation, forceRefresh = forceRefresh)
+                        loadData(
+                            service = service,
+                            category = category,
+                            query = query,
+                            pageRequested = 0,
+                            isMoreEnabled = request.isMoreEnabled,
+                            expectedGeneration = generation,
+                            forceRefresh = forceRefresh,
+                            showLoadingPlaceholder = !hasPartialCache,
+                        )
                     }
                 }
         }
@@ -332,7 +353,11 @@ class DiscoverViewModel @Inject constructor(
                     categories = caps.discoveryCategories,
                     currentTab = currentTab,
                 ).let { categories ->
-                    if (isBrowseMoreTrackingRecommendationsEnabled.value) categories else categories.take(1)
+                    if (EditionProfile.isPure || isBrowseMoreTrackingRecommendationsEnabled.value) {
+                        categories
+                    } else {
+                        categories.take(1)
+                    }
                 }
                 val rows = visibleCategories.mapNotNull { cat ->
                     val cached = cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = settings.isNsfwContentDisabled)
@@ -349,12 +374,16 @@ class DiscoverViewModel @Inject constructor(
         }
     }
 
-    private suspend fun tryShowCachedDiscoverContent(service: ScrobblerService, isMoreEnabled: Boolean): Boolean {
+    private suspend fun tryShowCachedDiscoverContent(
+        service: ScrobblerService,
+        isMoreEnabled: Boolean,
+    ): CacheRestoreResult {
         val currentTab = getCurrentBrowseGroupTab()
         val nsfwRestricted = settings.isNsfwContentDisabled
         val caps = discoveryService.getCapabilities(service)
         if (caps.discoveryCategories.isEmpty()) {
-            val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = nsfwRestricted) ?: return false
+            val cached = cacheRepository.readCategoryCache(service, "root_trending", nsfwRestricted = nsfwRestricted)
+                ?: return CacheRestoreResult.EMPTY
             val flat = cached.toRecommendationModels()
             _contentState.value = flat.ifEmpty {
                 listOf(
@@ -366,7 +395,7 @@ class DiscoverViewModel @Inject constructor(
                     ),
                 )
             }
-            return true
+            return CacheRestoreResult.COMPLETE
         }
 
         val visibleCategories = resolveVisibleCategoriesForTab(
@@ -374,14 +403,14 @@ class DiscoverViewModel @Inject constructor(
             categories = caps.discoveryCategories,
             currentTab = currentTab,
         ).let { categories ->
-            if (isMoreEnabled) categories else categories.take(1)
+            if (EditionProfile.isPure || isMoreEnabled) categories else categories.take(1)
         }
         val scheduleCategoryId = getScheduleCategory(service)?.id
         if (scheduleCategoryId != null &&
             visibleCategories.firstOrNull()?.id == scheduleCategoryId &&
             cacheRepository.readCategoryCache(service, scheduleCategoryId, nsfwRestricted = nsfwRestricted).isNullOrEmpty()
         ) {
-            return false
+            return CacheRestoreResult.EMPTY
         }
         val rows = visibleCategories.mapNotNull { cat ->
             val cached = cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = nsfwRestricted)
@@ -391,11 +420,17 @@ class DiscoverViewModel @Inject constructor(
             cached.toRecommendationRow(cat)
         }
         if (rows.isEmpty()) {
-            return false
+            return CacheRestoreResult.EMPTY
         }
-        inMemoryRowsByService[service] = rows
         _contentState.value = rows
-        return true
+        return if (rows.size >= visibleCategories.size) {
+            inMemoryRowsByService[service] = rows
+            CacheRestoreResult.COMPLETE
+        } else {
+            // Keep showing already-cached rails immediately, while letting loadData fill any
+            // newly-added or previously uncached rails (e.g. expanded Bangumi manga shelves).
+            CacheRestoreResult.PARTIAL
+        }
     }
 
     private fun isCategoryVisibleInTab(
@@ -431,6 +466,7 @@ class DiscoverViewModel @Inject constructor(
         isMoreEnabled: Boolean = isBrowseMoreTrackingRecommendationsEnabled.value,
         expectedGeneration: Long = loadGeneration.get(),
         forceRefresh: Boolean = false,
+        showLoadingPlaceholder: Boolean = true,
     ) {
         if (loadGeneration.get() != expectedGeneration) return
         if (!shouldLoadBrowseRecommendations(query)) {
@@ -439,7 +475,7 @@ class DiscoverViewModel @Inject constructor(
         }
         val isFirstPage = pageRequested == 0
 
-        if (isFirstPage) {
+        if (isFirstPage && showLoadingPlaceholder) {
             _contentState.value = listOf(LoadingState)
         }
 
@@ -484,14 +520,17 @@ class DiscoverViewModel @Inject constructor(
                 categories = caps.discoveryCategories,
                 currentTab = getCurrentBrowseGroupTab(),
             ).let { categories ->
-                if (isMoreEnabled) categories else categories.take(1)
+                if (EditionProfile.isPure || isMoreEnabled) categories else categories.take(1)
             }
             val categoryResults = coroutineScope {
-                visibleCategories.map { cat ->
+                visibleCategories.mapIndexed { index, cat ->
                     async(Dispatchers.IO) {
                         val cached = if (forceRefresh) null else cacheRepository.readCategoryCache(service, cat.id, nsfwRestricted = nsfwRestricted)
                         if (cached != null && cached.isNotEmpty()) {
                             return@async cached.toRecommendationRow(cat) to false
+                        }
+                        if (service == ScrobblerService.BANGUMI && index > 0) {
+                            kotlinx.coroutines.delay(index * 75L)
                         }
 
                         var items = emptyList<TrackingSiteItem>()
@@ -583,9 +622,22 @@ class DiscoverViewModel @Inject constructor(
         if (EditionProfile.isPure) {
             val pureCurated = when (service) {
                 ScrobblerService.BANGUMI -> listOf(
-                    TrackingSiteCategory("bangumi_manga_heat", R.string.pure_browse_category_bangumi_manga_heat),
-                    TrackingSiteCategory("bangumi_manga_rank", R.string.pure_browse_category_bangumi_manga_rank),
-                    TrackingSiteCategory("bangumi_manga_recent", R.string.pure_browse_category_bangumi_manga_recent),
+                    TrackingSiteCategory(
+                        PureBrowseHomePolicy.BANGUMI_MANGA_HEAT,
+                        R.string.pure_browse_category_bangumi_manga_popular,
+                    ),
+                    TrackingSiteCategory(
+                        PureBrowseHomePolicy.BANGUMI_MANGA_RECENT,
+                        R.string.pure_browse_category_bangumi_manga_recent,
+                    ),
+                    TrackingSiteCategory(
+                        PureBrowseHomePolicy.BANGUMI_MANGA_COMPLETED,
+                        R.string.pure_browse_category_bangumi_manga_completed,
+                    ),
+                    TrackingSiteCategory(
+                        PureBrowseHomePolicy.BANGUMI_MANGA_RANK,
+                        R.string.pure_browse_category_bangumi_manga_top_rated,
+                    ),
                 )
                 ScrobblerService.KITSU -> listOf(
                     TrackingSiteCategory("trending_manga", R.string.kitsu_category_trending_manga),
@@ -791,6 +843,12 @@ class DiscoverViewModel @Inject constructor(
 
 /** How many of the first row the browse hero shows (`prepareBrowseDiscoverItems`). */
 private const val HERO_LOGO_ITEMS = 6
+
+private enum class CacheRestoreResult {
+    EMPTY,
+    PARTIAL,
+    COMPLETE,
+}
 
 private data class DiscoverRequest(
     val service: ScrobblerService,

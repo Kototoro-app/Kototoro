@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_browse_category_bangumi_manga_popular">Popular Manga</string>
+    <string name="pure_browse_category_bangumi_manga_top_rated">Top Rated Manga</string>
+    <string name="pure_browse_category_bangumi_manga_completed">Classic Completed</string>
+    <string name="pure_browse_hero_page_indicator_desc">Slide %1$d of %2$d</string>
+</resources>
