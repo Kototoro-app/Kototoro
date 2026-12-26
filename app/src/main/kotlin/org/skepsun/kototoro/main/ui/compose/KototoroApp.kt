@@ -1830,6 +1830,7 @@ fun KototoroApp(
                         } else {
                             enabledSourceTags
                         }
+                        val leadingPickerState = layeredTopBarOverrideState?.leadingPickerState
                         MainTopChrome(
                         effectiveTopBarOverrideState = effectiveTopBarOverrideState,
                         selectionMotion = selectionMotion,
@@ -1971,12 +1972,18 @@ fun KototoroApp(
                         onSortOrderSelected = onDisplaySortOrderSelected,
                         displayOptionsExtraContent = displayOptionsExtraContent,
                         supportsSourceHealthToggle = isFavoritesRoute,
-                        topBarLeadingContent = if (uiPolicy.isPureEdition && showBrowseSourceSettingsEntry) {
-                            {
-                                PureBrowseTopBarSiteSwitcher(appSettings = appSettings)
+                        topBarLeadingContent = when {
+                            uiPolicy.isPureEdition && showBrowseSourceSettingsEntry -> {
+                                {
+                                    PureBrowseTopBarSiteSwitcher(appSettings = appSettings)
+                                }
                             }
-                        } else {
-                            null
+                            uiPolicy.isPureEdition && isFavoritesRoute && leadingPickerState != null -> {
+                                {
+                                    PureFavoritesTopBarCategorySwitcher(state = leadingPickerState)
+                                }
+                            }
+                            else -> null
                         },
                     )
                     MainBottomChrome(

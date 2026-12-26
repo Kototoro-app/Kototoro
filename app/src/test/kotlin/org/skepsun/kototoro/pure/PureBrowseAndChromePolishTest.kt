@@ -10,6 +10,10 @@ import org.skepsun.kototoro.explore.ui.compose.buildPureHeroBottomDissolveColorS
 import org.skepsun.kototoro.explore.ui.compose.buildPureQuickSourceGridRows
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
+import org.skepsun.kototoro.main.ui.compose.CompactTopBarTabItem
+import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
+import org.skepsun.kototoro.main.ui.compose.TopBarLeadingPickerState
+import org.skepsun.kototoro.main.ui.compose.overrideStateEquivalent
 import org.skepsun.kototoro.main.ui.compose.shouldHidePureTopBarActions
 import org.skepsun.kototoro.main.ui.navigation3.ExploreNavKey
 import org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey
@@ -207,5 +211,43 @@ class PureBrowseAndChromePolishTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `Pure favorites top bar leading picker equivalence ignores callback identity and detects selection changes`() {
+        val items = listOf(
+            CompactTopBarTabItem(id = 0L, title = "所有收藏"),
+            CompactTopBarTabItem(id = 1L, title = "稍后"),
+        )
+        val first = LayeredTopBarOverrideState(
+            leadingPickerState = TopBarLeadingPickerState(
+                items = items,
+                selectedItemId = 0L,
+                onItemSelected = {},
+                manageActionTitleRes = 123,
+                onManageActionClick = {},
+            ),
+        )
+        val sameWithFreshCallbacks = LayeredTopBarOverrideState(
+            leadingPickerState = TopBarLeadingPickerState(
+                items = items,
+                selectedItemId = 0L,
+                onItemSelected = {},
+                manageActionTitleRes = 123,
+                onManageActionClick = {},
+            ),
+        )
+        val differentSelection = LayeredTopBarOverrideState(
+            leadingPickerState = TopBarLeadingPickerState(
+                items = items,
+                selectedItemId = 1L,
+                onItemSelected = {},
+                manageActionTitleRes = 123,
+                onManageActionClick = {},
+            ),
+        )
+
+        assertTrue(overrideStateEquivalent(first, sameWithFreshCallbacks))
+        assertFalse(overrideStateEquivalent(first, differentSelection))
     }
 }

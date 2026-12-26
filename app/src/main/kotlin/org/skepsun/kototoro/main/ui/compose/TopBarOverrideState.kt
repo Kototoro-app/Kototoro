@@ -82,8 +82,17 @@ data class TopBarSegmentedSwitcherState(
     val selectionPosition: (() -> Float)? = null,
 ) : TopBarOverrideState
 
+data class TopBarLeadingPickerState(
+    val items: List<CompactTopBarTabItem>,
+    val selectedItemId: Long,
+    val onItemSelected: (Long) -> Unit,
+    val manageActionTitleRes: Int? = null,
+    val onManageActionClick: (() -> Unit)? = null,
+) : TopBarOverrideState
+
 data class LayeredTopBarOverrideState(
     val tabsState: CompactTabsTopBarOverrideState? = null,
+    val leadingPickerState: TopBarLeadingPickerState? = null,
     val segmentedSwitcherState: TopBarSegmentedSwitcherState? = null,
     val filterRailState: CompactFilterRailOverrideState? = null,
     val contextualOverrideState: TopBarOverrideState? = null,
@@ -132,6 +141,7 @@ internal fun overrideStateEquivalent(a: TopBarOverrideState?, b: TopBarOverrideS
     return when (a) {
         is LayeredTopBarOverrideState -> b is LayeredTopBarOverrideState &&
             overrideStateEquivalent(a.tabsState, b.tabsState) &&
+            overrideStateEquivalent(a.leadingPickerState, b.leadingPickerState) &&
             overrideStateEquivalent(a.segmentedSwitcherState, b.segmentedSwitcherState) &&
             overrideStateEquivalent(a.filterRailState, b.filterRailState) &&
             overrideStateEquivalent(a.contextualOverrideState, b.contextualOverrideState) &&
@@ -141,6 +151,12 @@ internal fun overrideStateEquivalent(a: TopBarOverrideState?, b: TopBarOverrideS
             a.sortOrders == b.sortOrders &&
             a.videoSortLabels == b.videoSortLabels &&
             a.selectedSortOrder == b.selectedSortOrder
+
+        is TopBarLeadingPickerState -> b is TopBarLeadingPickerState &&
+            a.items == b.items &&
+            a.selectedItemId == b.selectedItemId &&
+            a.manageActionTitleRes == b.manageActionTitleRes &&
+            (a.onManageActionClick == null) == (b.onManageActionClick == null)
 
         is TopBarSegmentedSwitcherState -> b is TopBarSegmentedSwitcherState &&
             a.items == b.items &&

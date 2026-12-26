@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -699,6 +702,189 @@ private fun PureBrowseSiteSwitcherLabel(
         Icon(
             imageVector = Icons.Filled.ArrowDropDown,
             contentDescription = stringResource(R.string.pure_browse_site_picker_desc),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(20.dp)
+                .then(
+                    if (arrowProgressProvider != null) {
+                        Modifier.graphicsLayer {
+                            val vp = MorphingAnchorMenuGeometry.clampVisualProgress(arrowProgressProvider())
+                            rotationZ = 180f * (vp / 0.28f).coerceIn(0f, 1f)
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+    }
+}
+
+/**
+ * Interactive top-bar favorites category switcher pill (`所有收藏 ▾` / `<category> ▾`) for Kototoro
+ * Pure's Favorites route, aligned to the exact height, capsule shape, border, shadow, and 120Hz
+ * in-place `TopStart` container morph of [PureBrowseTopBarSiteSwitcher].
+ */
+@Composable
+internal fun PureFavoritesTopBarCategorySwitcher(
+    state: TopBarLeadingPickerState,
+    modifier: Modifier = Modifier,
+) {
+    if (state.items.isEmpty()) return
+    val activeItem = state.items.firstOrNull { it.id == state.selectedItemId } ?: state.items.first()
+    val tokens = LocalInterfaceStyleTokens.current
+    val rootMenuHost = LocalRootGlassMenuHost.current
+    val morphGroupKey = remember { Any() }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var anchorBounds by remember { mutableStateOf<Rect?>(null) }
+
+    Box(modifier = modifier) {
+        CompositionLocalProvider(
+            LocalMinimumInteractiveComponentSize provides tokens.topBarButtonSize,
+            LocalAbsoluteTonalElevation provides 0.dp,
+        ) {
+            Surface(
+                onClick = { menuExpanded = true },
+                modifier = Modifier
+                    .height(tokens.topBarButtonSize)
+                    .onGloballyPositioned { coords ->
+                        anchorBounds = coords.boundsInRoot()
+                    }
+                    .graphicsLayer {
+                        alpha = if (rootMenuHost?.isMorphActiveForGroup(morphGroupKey) == true) 0f else 1f
+                    },
+                shape = Capsule(),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                ),
+                tonalElevation = 0.dp,
+                shadowElevation = GlassDefaults.navigationShadowElevation,
+            ) {
+                PureFavoritesCategorySwitcherLabel(
+                    title = activeItem.title,
+                )
+            }
+        }
+
+        GlassDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            useRootOverlay = true,
+            anchorBounds = anchorBounds,
+            morphSpec = RootMorphMenuSpec(
+                alignment = MorphingAnchorAlignment.TopStart,
+                groupKey = morphGroupKey,
+                style = MorphingAnchorMenuStyle(
+                    minWidth = 220.dp,
+                    startCornerRadius = tokens.topBarButtonSize / 2f,
+                    endCornerRadius = 22.dp,
+                    startShadowElevation = GlassDefaults.navigationShadowElevation,
+                    endShadowElevation = 8.dp,
+                ),
+                anchorContent = { progressProvider ->
+                    PureFavoritesCategorySwitcherLabel(
+                        title = activeItem.title,
+                        arrowProgressProvider = progressProvider,
+                    )
+                },
+            ),
+        ) {
+            state.items.forEach { item ->
+                val isSelected = item.id == activeItem.id
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        if (!isSelected) {
+                            state.onItemSelected(item.id)
+                        }
+                    },
+                )
+            }
+
+            val manageTitleRes = state.manageActionTitleRes
+            val onManageClick = state.onManageActionClick
+            if (manageTitleRes != null && onManageClick != null) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(manageTitleRes),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onManageClick()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PureFavoritesCategorySwitcherLabel(
+    title: String,
+    arrowProgressProvider: (() -> Float)? = null,
+) {
+    Row(
+        modifier = Modifier.padding(start = 14.dp, end = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Bookmarks,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 152.dp),
+        )
+        Icon(
+            imageVector = Icons.Filled.ArrowDropDown,
+            contentDescription = stringResource(R.string.favourites_categories),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .size(20.dp)

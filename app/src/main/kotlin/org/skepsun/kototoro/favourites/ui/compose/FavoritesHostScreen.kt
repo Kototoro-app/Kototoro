@@ -50,25 +50,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.FavouriteCategory.Companion.NO_ID
 import org.skepsun.kototoro.core.nav.AppRouter
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
-import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
 import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
@@ -86,6 +68,7 @@ import org.skepsun.kototoro.main.ui.compose.CompactTopBarTabItem
 import org.skepsun.kototoro.main.ui.compose.ContentSelectionTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.PublishMainContentFocusAnchor
+import org.skepsun.kototoro.main.ui.compose.TopBarLeadingPickerState
 import org.skepsun.kototoro.main.ui.compose.TopBarOverrideState
 import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.QuickFilter
@@ -304,22 +287,42 @@ fun KototoroFavoritesHostRoute(
             it is ContentSelectionTopBarOverrideState
     }
 
-    val usePureConnectedCategoryBar = uiPolicy.useConnectedButtonGroups &&
+    val usePureTopBarCategoryPicker = uiPolicy.isPureEdition &&
         !isTvPresentation &&
         displayCategories.isNotEmpty()
 
+    val leadingCategoryPickerState = remember(
+        usePureTopBarCategoryPicker,
+        compactTabsState,
+        appRouter,
+    ) {
+        if (usePureTopBarCategoryPicker) {
+            TopBarLeadingPickerState(
+                items = compactTabsState.items,
+                selectedItemId = compactTabsState.selectedItemId,
+                onItemSelected = compactTabsState.onItemSelected,
+                manageActionTitleRes = R.string.manage_categories,
+                onManageActionClick = appRouter::openFavoriteCategories,
+            )
+        } else {
+            null
+        }
+    }
+
     val favoritesTopBarOverrideState = remember(
         compactTabsState,
-        usePureConnectedCategoryBar,
+        usePureTopBarCategoryPicker,
+        leadingCategoryPickerState,
         effectiveChildTopBarOverrideState,
         selectedSortOrder,
         videoSortLabels,
         activeCategoryId,
     ) {
         LayeredTopBarOverrideState(
-            tabsState = if (usePureConnectedCategoryBar) null else compactTabsState,
+            tabsState = if (usePureTopBarCategoryPicker) null else compactTabsState,
+            leadingPickerState = leadingCategoryPickerState,
             contextualOverrideState = effectiveChildTopBarOverrideState,
-            keepTabsExpandedWhenCollapsed = !usePureConnectedCategoryBar,
+            keepTabsExpandedWhenCollapsed = !usePureTopBarCategoryPicker,
             sortOrders = ListSortOrder.favourites(activeCategoryId ?: NO_ID),
             videoSortLabels = videoSortLabels,
             selectedSortOrder = selectedSortOrder,
@@ -388,27 +391,6 @@ fun KototoroFavoritesHostRoute(
         return
     }
 
-    val pureCategoryHeader: (@Composable () -> Unit)? = if (usePureConnectedCategoryBar) {
-        {
-            PureConnectedCategoryBar(
-                categories = displayCategories,
-                selectedCategoryId = activeCategoryId ?: NO_ID,
-                allFavouritesLabel = allFavouritesLabel,
-                onSelectCategory = { categoryId ->
-                    val targetPage = displayCategories.indexOfFirst { it.id == categoryId }
-                    if (targetPage >= 0) {
-                        coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 4.dp),
-            )
-        }
-    } else {
-        null
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         // Only the current category participates in the shared return.
         // Defer adjacent-page preloading briefly after the return settles so
@@ -474,7 +456,7 @@ fun KototoroFavoritesHostRoute(
                 quickFilterFocusRequester = contentTopFocusRequester?.takeIf { enabled },
                 isVideoScope = isVideoScope,
                 onBulkTrackingLinkSelection = onBulkTrackingLinkSelection,
-                topCategoryHeader = pureCategoryHeader,
+                topCategoryHeader = null,
             )
         }
         org.skepsun.kototoro.migration.ui.health.SourceHealthBanner(
@@ -484,55 +466,6 @@ fun KototoroFavoritesHostRoute(
                 .padding(bottom = contentPadding.calculateBottomPadding())
                 .onSizeChanged { healthBannerHeightPx = it.height },
         )
-    }
-    }
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PureConnectedCategoryBar(
-    categories: List<FavouriteTabModel>,
-    selectedCategoryId: Long,
-    allFavouritesLabel: String,
-    onSelectCategory: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        categories.forEachIndexed { index, category ->
-            val checked = category.id == selectedCategoryId
-            val label = if (category.id == NO_ID) allFavouritesLabel else category.title.orEmpty()
-            val shapes = when {
-                categories.size == 1 -> ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight)
-                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                index == categories.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-            FilledTonalToggleButton(
-                checked = checked,
-                onCheckedChange = { if (it) onSelectCategory(category.id) },
-                shapes = shapes,
-                colors = ToggleButtonDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                modifier = Modifier.semantics { role = Role.RadioButton },
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-        }
     }
 }
 
