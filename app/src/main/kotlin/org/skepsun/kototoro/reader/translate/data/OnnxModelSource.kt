@@ -26,6 +26,7 @@ private val HUGGING_FACE_COPY_IDS = setOf(
 private val MODELSCOPE_COPY_IDS = setOf(
     "comic_text_rtdetr_v4s_int8",
     "manga_default_det_20241225_onnx",
+    "charspot_v2_small_fast",
     "charspot_base_q8_fast",
     "hayai_ocr_v27_zh_int4",
     "manga_48px_ctc_onnx",

@@ -81,24 +81,29 @@ fun resolveAutomaticReaderOcrLanguage(
 }
 
 /**
- * Japanese uses CharSpot; Chinese, English and Korean use Hayai. Installations that only have the former default keep it until
- * the new one is installed, so that a page does not have to wait for the download.
+ * Japanese uses CharSpot; Chinese, English and Korean use Hayai. Installations that only have a former default keep it
+ * until the new one is installed, so that a page does not have to wait for the download.
  */
 internal fun resolveAutomaticReaderRecognizerModelId(
     language: String?,
     isModelInstalled: (String) -> Boolean = { true },
 ): String {
     val lineRecognizer = resolveAutomaticPaddleRecognizerModelId(language)
-    val (model, formerModel) = when (ReaderOcrLanguageGroup.of(language)) {
-        ReaderOcrLanguageGroup.JAPANESE -> CharSpotOcrReaderTextRecognizer.MODEL_ID to MANGA_OCR_RECOGNIZER_MODEL_ID
+    val candidates = when (ReaderOcrLanguageGroup.of(language)) {
+        ReaderOcrLanguageGroup.JAPANESE -> listOf(
+            CharSpotOcrReaderTextRecognizer.MODEL_ID,
+            CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID,
+            MANGA_OCR_RECOGNIZER_MODEL_ID,
+        )
+
         ReaderOcrLanguageGroup.CHINESE,
         ReaderOcrLanguageGroup.ENGLISH,
         ReaderOcrLanguageGroup.KOREAN,
-        -> HayaiOcrReaderTextRecognizer.MODEL_ID to lineRecognizer
+        -> listOf(HayaiOcrReaderTextRecognizer.MODEL_ID, lineRecognizer)
 
         else -> return lineRecognizer
     }
-    return if (!isModelInstalled(model) && isModelInstalled(formerModel)) formerModel else model
+    return candidates.firstOrNull(isModelInstalled) ?: candidates.first()
 }
 
 /**
@@ -118,8 +123,11 @@ internal fun resolveAutomaticReaderDetectorModelId(
     }
 }
 
-internal val wholeBlockRecognizerModelIds =
-    setOf(CharSpotOcrReaderTextRecognizer.MODEL_ID, HayaiOcrReaderTextRecognizer.MODEL_ID)
+internal val wholeBlockRecognizerModelIds = setOf(
+    CharSpotOcrReaderTextRecognizer.MODEL_ID,
+    CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID,
+    HayaiOcrReaderTextRecognizer.MODEL_ID,
+)
 
 /** Recognizers with their own pipeline. All others run in [PaddleReaderOcrEngine] and read single lines. */
 internal val ownPipelineRecognizerModelIds =

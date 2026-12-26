@@ -2180,7 +2180,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
                 "korean_ppocrv3_mobile_rec_onnx" -> "korean_ppocrv5_mobile_rec_onnx"
                 else -> shared
             }
-        return stored?.takeIf { it in group.recognizerModelIds } ?: OCR_MODEL_AUTO
+        val selected = when {
+            stored != "charspot_base_q8_fast" -> stored
+            // AUTO reads Japanese with the successor, and with this model until the successor is installed.
+            group == ReaderOcrLanguageGroup.JAPANESE -> OCR_MODEL_AUTO
+            else -> "charspot_v2_small_fast"
+        }
+        return selected?.takeIf { it in group.recognizerModelIds } ?: OCR_MODEL_AUTO
     }
 
     fun setReaderTranslationRecModelSelection(group: ReaderOcrLanguageGroup, modelId: String) {

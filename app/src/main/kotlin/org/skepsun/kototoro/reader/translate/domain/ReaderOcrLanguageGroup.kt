@@ -40,7 +40,7 @@ enum class ReaderOcrLanguageGroup(
     }
 }
 
-private const val CHARSPOT = "charspot_base_q8_fast"
+private const val CHARSPOT = "charspot_v2_small_fast"
 private const val HAYAI = "hayai_ocr_v27_zh_int4"
 private const val MANGA_OCR = "mangaocr_2025_onnx"
 private const val MANGA_48PX = "manga_48px_ctc_onnx"

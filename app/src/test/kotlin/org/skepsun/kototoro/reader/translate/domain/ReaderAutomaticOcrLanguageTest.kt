@@ -57,17 +57,20 @@ class ReaderAutomaticOcrLanguageTest {
 
 	@Test
 	fun `Japanese selects CharSpot for automatic recognition`() {
-		assertEquals("charspot_base_q8_fast", resolveAutomaticReaderRecognizerModelId("ja-JP"))
-		assertEquals("charspot_base_q8_fast", resolveAutomaticReaderRecognizerModelId("ja-JP") { false })
+		assertEquals("charspot_v2_small_fast", resolveAutomaticReaderRecognizerModelId("ja-JP"))
+		assertEquals("charspot_v2_small_fast", resolveAutomaticReaderRecognizerModelId("ja-JP") { false })
 	}
 
 	@Test
-	fun `Japanese keeps an installed MangaOCR until CharSpot is installed`() {
+	fun `Japanese keeps an installed former model until the current CharSpot is installed`() {
 		val installed = mutableSetOf("mangaocr_2025_onnx")
 		assertEquals("mangaocr_2025_onnx", resolveAutomaticReaderRecognizerModelId("ja", installed::contains))
 
 		installed += "charspot_base_q8_fast"
 		assertEquals("charspot_base_q8_fast", resolveAutomaticReaderRecognizerModelId("ja", installed::contains))
+
+		installed += "charspot_v2_small_fast"
+		assertEquals("charspot_v2_small_fast", resolveAutomaticReaderRecognizerModelId("ja", installed::contains))
 	}
 
 	@Test
@@ -87,6 +90,7 @@ class ReaderAutomaticOcrLanguageTest {
 
 	@Test
 	fun `only pages read as whole blocks are detected with RT-DETR`() {
+		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("charspot_v2_small_fast"))
 		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast"))
 		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("hayai_ocr_v27_zh_int4"))
 		listOf("mangaocr_2025_onnx", "ppocrv6_medium_rec_onnx", "korean_ppocrv5_mobile_rec_onnx").forEach { recognizer ->
@@ -97,7 +101,7 @@ class ReaderAutomaticOcrLanguageTest {
 	@Test
 	fun `an installed DBNet is used until RT-DETR is installed`() {
 		val installed = mutableSetOf("manga_default_det_20241225_onnx")
-		fun detector() = resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast", installed::contains)
+		fun detector() = resolveAutomaticReaderDetectorModelId("charspot_v2_small_fast", installed::contains)
 		assertEquals("manga_default_det_20241225_onnx", detector())
 
 		installed += "comic_text_rtdetr_v4s_int8"
@@ -168,7 +172,7 @@ class ReaderAutomaticOcrLanguageTest {
 
 	@Test
 	fun `RT-DETR is only paired with recognizers that read whole blocks`() {
-		listOf("charspot_base_q8_fast", "hayai_ocr_v27_zh_int4", "mangaocr_2025_onnx").forEach {
+		listOf("charspot_v2_small_fast", "hayai_ocr_v27_zh_int4", "mangaocr_2025_onnx").forEach {
 			assertTrue(canReadDetector(it, "comic_text_rtdetr_v4s_int8"))
 		}
 		listOf("ppocrv6_medium_rec_onnx", "manga_48px_ctc_onnx").forEach {
