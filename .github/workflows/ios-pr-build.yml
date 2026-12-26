@@ -82,6 +82,19 @@ jobs:
       - name: Prepare the Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
 
+      - name: Cache ONNX Runtime
+        uses: actions/cache@v5
+        with:
+          path: |
+            iosApp/Packages/OnnxRuntime/onnxruntime.xcframework
+            iosApp/Packages/OnnxRuntime/.onnxruntime-version
+            iosApp/Packages/OnnxRuntime/LICENSE
+            iosApp/Packages/OnnxRuntime/ThirdPartyNotices.txt
+          key: onnxruntime-ios-${{ hashFiles('iosApp/Scripts/fetch-onnxruntime.sh') }}
+
+      - name: Fetch ONNX Runtime
+        run: iosApp/Scripts/fetch-onnxruntime.sh
+
       - name: Build the simulator app
         run: |
           set -euo pipefail
@@ -108,6 +121,26 @@ jobs:
             if [ -f "$binary" ]; then otool -L "$binary"; fi
           done | grep '@rpath/CLiteRTLM.framework/CLiteRTLM'
           otool -l "$app/Kototoro" | grep '@executable_path/Frameworks'
+
+      # The runtime is either linked into the app or a library that has to be embedded for the app to launch.
+      - name: Verify the comic text runtime
+        run: |
+          set -euo pipefail
+          app="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
+          embedded="$app/Frameworks/onnxruntime.framework/onnxruntime"
+          linked=0
+          needed=0
+          for binary in "$app/Kototoro" "$app/Kototoro.debug.dylib"; do
+            [ -f "$binary" ] || continue
+            symbols="$(nm "$binary" 2>/dev/null || true)"
+            libraries="$(otool -L "$binary")"
+            if grep -qi ' t _OrtGetApiBase$' <<< "$symbols"; then linked=1; fi
+            if grep -q '@rpath/onnxruntime.framework/' <<< "$libraries"; then needed=1; fi
+          done
+          size="$(du -sk "$app" | cut -f1)"
+          file="$(if [ -f "$embedded" ]; then file -b "$embedded" | head -n 1; else echo none; fi)"
+          echo "::notice::ONNX Runtime linked=$linked needed=$needed embedded=$file app=${size}KB"
+          if [ "$needed" = 1 ]; then test -f "$embedded"; else test "$linked" = 1; fi
 
       # Informational: the catalogue is the only place English text lives, so a key that carries Chinese
       # without an English value is shown untranslated to every non-Chinese device.

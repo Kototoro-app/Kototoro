@@ -1,6 +1,166 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "使用漫画识别模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the comic text models"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用漫畫識別模型"
+          }
+        }
+      }
+    },
+    "用专门的模型在本机识别日文漫画里的文字，比系统识别更适合竖排和手写字体。其他语言仍用系统识别；「语言纠错」和「识别调整」对它不起作用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the text of Japanese manga on this device with models made for it, which suit vertical and handwritten lettering better than the system. Other languages still use the system. Language correction and recognition tuning have no effect here."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用專門的模型在本機識別日文漫畫裡的文字，比系統識別更適合直排和手寫字體。其他語言仍用系統識別；「語言糾錯」和「識別調整」對它不起作用。"
+          }
+        }
+      }
+    },
+    "只在 Wi-Fi 下下载，离开应用后会继续。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads on Wi-Fi only and continues after you leave the app."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在 Wi-Fi 下下載，離開應用程式後會繼續。"
+          }
+        }
+      }
+    },
+    "日文漫画识别": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese manga recognition"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日文漫畫識別"
+          }
+        }
+      }
+    },
+    "删除漫画识别模型？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the comic text models?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除漫畫識別模型？"
+          }
+        }
+      }
+    },
+    "之后日文漫画改用系统识别，可以随时重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese manga will be read by the system. You can download the models again at any time."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之後日文漫畫改用系統識別，可以隨時重新下載。"
+          }
+        }
+      }
+    },
+    "模型说明：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About this model: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型說明：%@"
+          }
+        }
+      }
+    },
+    "日文漫画识别模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese manga recognition models"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日文漫畫識別模型"
+          }
+        }
+      }
+    },
+    "日文页面用下载的模型识别，下面的选项只用于系统识别。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese pages are read by the downloaded models. The options below apply only to the system’s recognition."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日文頁面用下載的模型識別，下面的選項只用於系統識別。"
+          }
+        }
+      }
+    },
+    "下载约 53 MB 的模型后，在本机识别日文漫画的文字，竖排和手写字体更准。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download about 53 MB of models to read Japanese manga on this device, with better results on vertical and handwritten lettering."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載約 53 MB 的模型後，在本機識別日文漫畫的文字，直排和手寫字體更準。"
+          }
+        }
+      }
+    },
     "系统翻译不能指定译名。在「设置 → 翻译」开启 AI 接口或离线模型后，词库才会生效。": {
       "localizations": {
         "en": {
@@ -173,22 +333,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "漫畫和小說的文字只在本機翻譯，不會傳送到網路。開啟後不再使用系統翻譯或 AI 介面；作品詞庫同樣生效。"
-          }
-        }
-      }
-    },
-    "模型说明": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About this model"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模型說明"
           }
         }
       }

@@ -40,6 +40,8 @@ kotlin {
 			dependencies {
 				implementation 'org.junit.jupiter:junit-jupiter:5.8.2'
 				runtimeOnly 'org.junit.platform:junit-platform-launcher:1.8.2'
+				// Matchers only; the comic detector rules are still tested by JUnit.
+				implementation libs.kotest.assertions.core
 				implementation libs.kotlinx.coroutines.test
 				implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
 				// In-memory MangaDatabase for the update lifecycle rules that read and write tables.

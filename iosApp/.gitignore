@@ -2,3 +2,4 @@
 xcuserdata/
 *.xcuserstate
 !/Scripts/embed-jvm-resources.sh
+!/Scripts/fetch-onnxruntime.sh

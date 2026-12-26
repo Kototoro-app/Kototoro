@@ -3180,6 +3180,18 @@ final class LocalImportTests: XCTestCase {
     }
 
     @MainActor
+    func testComicTextRecognitionNeedsItsModels() throws {
+        app.terminate()
+        app.launch()
+        app.openSettings("settings.translation", "settings.translation.comicText")
+        let toggle = app.switches["settings.translation.comicText.enabled"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(toggle.isEnabled, app.debugDescription)
+        XCTAssertTrue(app.buttons["settings.translation.comicText.download.ModelScope"].exists, app.debugDescription)
+        attach("日文漫画识别")
+    }
+
+    @MainActor
     func testNovelFloatingActionsPersistAndOperateFromTheMorePanel() throws {
         openNovelControls(mode: "SCROLL")
         XCTAssertTrue(app.readerBackButton.exists)

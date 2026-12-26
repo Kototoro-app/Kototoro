@@ -33,6 +33,8 @@ struct PageTranslationOptions: Equatable {
     var correction = true
     var confidence: Float = 0
     var spacing: CGFloat = CGFloat(Self.defaultSpacing)
+    /// Whether Japanese pages are read by the downloaded models.
+    var comicModel = false
 
     static var current: PageTranslationOptions {
         let defaults = UserDefaults.standard
@@ -43,7 +45,8 @@ struct PageTranslationOptions: Equatable {
             confidence: Float(min(max(defaults.double(forKey: confidenceKey), confidenceRange.lowerBound),
                                   confidenceRange.upperBound)),
             spacing: CGFloat(min(max(defaults.object(forKey: spacingKey) as? Double ?? defaultSpacing,
-                                     spacingRange.lowerBound), spacingRange.upperBound)))
+                                     spacingRange.lowerBound), spacingRange.upperBound)),
+            comicModel: ComicTextModel.isActive)
     }
 
     /// The languages Vision recognizes at the accuracy translation uses.
@@ -54,13 +57,47 @@ struct PageTranslationOptions: Equatable {
     }
 }
 
-/// Android's manga OCR + translation done with the system: Vision finds the text, the Translation framework
-/// translates each bubble, and the translation is painted over the original at the same place. The rendered page
+/// Android's manga OCR + translation done with the system: Vision finds the text (or [ComicTextReader] on Japanese
+/// pages, once its models are downloaded), the Translation framework translates each bubble, and the translation is painted over the original at the same place. The rendered page
 /// keeps the original's size, so the reader's layout does not change when it is swapped in.
 enum PageTextRecognizer {
-    /// Lines found on [image], merged into bubbles.
+    /// The bubbles of text on [image].
     static func blocks(in image: UIImage, options: PageTranslationOptions) async throws -> [PageTextBlock] {
         guard let cgImage = image.cgImage else { return [] }
+        if options.comicModel, options.language?.languageCode == .japanese,
+           let blocks = await ComicTextReader.shared.blocks(in: cgImage) {
+            return inReadingOrder(blocks, language: "ja")
+        }
+        let found = try await systemBlocks(in: cgImage, options: options)
+        // Without a chosen language, what the system reads tells whether the page is Japanese.
+        if options.comicModel, options.language == nil, isJapanese(found),
+           let blocks = await ComicTextReader.shared.blocks(in: cgImage), !blocks.isEmpty {
+            return inReadingOrder(blocks, language: "ja")
+        }
+        return found
+    }
+
+    /// Whether at least a tenth of the letters is kana; sound effects are left as they are in other languages.
+    static func isJapanese(_ blocks: [PageTextBlock]) -> Bool {
+        let letters = blocks.flatMap { $0.text.unicodeScalars }.filter(\.properties.isAlphabetic)
+        let kana = letters.filter { (0x3041...0x30FF).contains($0.value) || (0xFF66...0xFF9D).contains($0.value) }
+        return !kana.isEmpty && kana.count * 10 >= letters.count
+    }
+
+    /// Android's reading order: rows from the top (blocks whose centres are within 0.4 of the smaller height share a
+    /// row), each read right to left for Japanese. Comparing the top edges alone put a bubble that starts a little
+    /// higher before the one to its right.
+    static func inReadingOrder(_ blocks: [PageTextBlock], language: String) -> [PageTextBlock] {
+        // Normalized coordinates, in whole millionths for the shared rule.
+        func unit(_ value: CGFloat) -> Int32 { Int32((value * 1_000_000).rounded()) }
+        let boxes = blocks.map {
+            IosTextBox(left: unit($0.rect.minX), top: unit($0.rect.minY), right: unit($0.rect.maxX), bottom: unit($0.rect.maxY))
+        }
+        return IosReadingOrder.shared.order(boxes: boxes, language: language).map { blocks[$0.intValue] }
+    }
+
+    /// Lines found by Vision, merged into bubbles.
+    private static func systemBlocks(in cgImage: CGImage, options: PageTranslationOptions) async throws -> [PageTextBlock] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         if let language = options.language {
@@ -83,7 +120,9 @@ enum PageTextRecognizer {
             return PageTextBlock(rect: rect, text: text, vertical: vertical,
                                  lineSize: vertical ? rect.width : rect.height)
         }
-        return merge(lines, aspect: CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height)), spacing: options.spacing)
+        let blocks = merge(lines, aspect: CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height)), spacing: options.spacing)
+        let language = options.language?.languageCode?.identifier ?? (isJapanese(blocks) ? "ja" : "")
+        return inReadingOrder(blocks, language: language)
     }
 
     /// Lines close to each other (within [spacing] lines, about one by default) belong to one bubble. [aspect] is the
@@ -122,7 +161,6 @@ enum PageTextRecognizer {
             return PageTextBlock(rect: rect, text: ordered.map(\.text).joined(separator: joiner), vertical: vertical,
                                  lineSize: sizes[sizes.count / 2])
         }
-        .sorted { ($0.rect.minY, -$0.rect.minX) < ($1.rect.minY, -$1.rect.minX) }
     }
 }
 
@@ -539,6 +577,7 @@ struct PageTranslationOptionControls: DynamicProperty {
     @AppStorage(PageTranslationOptions.correctionKey) var correction = true
     @AppStorage(PageTranslationOptions.confidenceKey) var confidence = 0.0
     @AppStorage(PageTranslationOptions.spacingKey) var spacing = PageTranslationOptions.defaultSpacing
+    @AppStorage(ComicTextModel.enabledKey) var comicModel = true
 
     static let languageNote: LocalizedStringKey = "指定原文语言后识别更准，也作为翻译的源语言；日文漫画选择日语可避免被识别成中文。"
     static let correctionNote: LocalizedStringKey = "按词典修正识别结果；拟声词或艺术字被改错时可以关闭。"
@@ -546,7 +585,7 @@ struct PageTranslationOptionControls: DynamicProperty {
     static let spacingNote: LocalizedStringKey = "相距在该行距以内的文字合并为一个气泡翻译。相邻气泡被合在一起时调小，同一气泡被拆开时调大。"
 
     /// A value that changes when any option does.
-    var signature: String { "\(language)|\(correction)|\(confidence)|\(spacing)" }
+    var signature: String { "\(language)|\(correction)|\(confidence)|\(spacing)|\(comicModel)" }
 
     var correctionToggle: some View {
         Toggle("语言纠错", isOn: $correction).accessibilityIdentifier("reader.translation.correction")
@@ -615,6 +654,11 @@ struct PageTranslationSettingsView: View {
                 PageRecognitionLanguagePicker().labelsHidden().accessibilityIdentifier("reader.translation.language")
             }
             note(PageTranslationOptionControls.languageNote)
+            if ComicTextModel.model.isInstalled {
+                Toggle("日文漫画识别模型", isOn: options.$comicModel)
+                    .accessibilityIdentifier("reader.translation.comicText")
+                note("日文页面用下载的模型识别，下面的选项只用于系统识别。")
+            }
             options.correctionToggle
             note(PageTranslationOptionControls.correctionNote)
             options.confidenceSlider
@@ -638,6 +682,7 @@ struct TranslationSettingsView: View {
     @AppStorage(NovelTranslationSettings.sourceKey) private var novelSource = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
+    @ObservedObject private var comicText = DownloadedModelStore.comicText
     private let options = PageTranslationOptionControls()
     @State private var cleared = false
 
@@ -673,6 +718,14 @@ struct TranslationSettingsView: View {
                 .accessibilityIdentifier("settings.translation.offline")
             } footer: {
                 Text("下载语言模型后在本机翻译，能联系上下文并使用作品词库。需要约 2.5 GB 存储空间和至少 6 GB 内存的设备。")
+            }
+            Section {
+                NavigationLink { ComicTextSettingsView() } label: {
+                    LabeledContent("日文漫画识别") { Text(comicText.state == .installed && options.comicModel ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
+                }
+                .accessibilityIdentifier("settings.translation.comicText")
+            } footer: {
+                Text("下载约 53 MB 的模型后，在本机识别日文漫画的文字，竖排和手写字体更准。")
             }
             Section {
                 PageRecognitionLanguagePicker().accessibilityIdentifier("reader.translation.language")

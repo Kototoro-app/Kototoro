@@ -2,13 +2,12 @@ package org.skepsun.kototoro.reader.translate.domain
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
 
 class OcrReadingOrderTest {
-    private data class Box(val x: Int, val y: Int)
+    private data class Box(val x: Int, val y: Int, val height: Int = 20)
 
     private fun order(language: String, vararg boxes: Box) =
-        orderOcrRows(boxes.toList(), language, Box::x, Box::y) { 20 }
+        orderOcrRows(boxes.toList(), language, Box::x, Box::y, Box::height)
 
     @Test
     fun `row order follows source even with uneven baselines`() {
@@ -29,12 +28,12 @@ class OcrReadingOrderTest {
     }
 
     @Test
-    fun `small text enlargement stays bounded and fast mode preserves narrow strips`() {
-        assertEquals(2.0, ReaderOcrQuality.DETAILED.pageScale(600, 900))
-        assertEquals(1.0, ReaderOcrQuality.DETAILED.pageScale(1200, 16000))
-        assertEquals(1.0, ReaderOcrQuality.BALANCED.pageScale(600, 900))
-        assertEquals(0.5, ReaderOcrQuality.FAST.pageScale(3000, 2000))
-        assertEquals(1.0, ReaderOcrQuality.FAST.pageScale(32, 100000))
-        assertEquals(1.0, ReaderOcrQuality.FAST.pageScale(-1, -1))
+    fun `manga columns side by side read right to left even when the left one starts higher`() {
+        // Two tall bubbles of vertical text at about the same height, the left one a little higher, and a caption
+        // further down: the right bubble comes first.
+        val left = Box(x = 220, y = 255, height = 300)
+        val right = Box(x = 850, y = 265, height = 260)
+        val caption = Box(x = 900, y = 1000, height = 280)
+        assertEquals(listOf(right, left, caption), order("ja", left, caption, right))
     }
 }

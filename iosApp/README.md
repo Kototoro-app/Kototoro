@@ -31,6 +31,12 @@ open "iosApp/Kototoro.xcodeproj"
 选择 `Kototoro` scheme 和 iPhone/iPad 模拟器，然后运行。JDK 由构建脚本通过 `java_home -v '17+'` 定位。
 真机运行时，在 Xcode Signing & Capabilities 中选择自己的开发团队。
 
+首次构建前（含用 Xcode 打开工程前）先下载 ONNX Runtime，约 125 MB，来自 nuget.org 的微软官方包并核对 SHA-512：
+
+```bash
+iosApp/Scripts/fetch-onnxruntime.sh
+```
+
 命令行构建（仓库根目录）：
 
 ```bash
