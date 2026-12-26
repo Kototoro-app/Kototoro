@@ -10,6 +10,9 @@ interface TrackerProgressDao {
     @Query("SELECT * FROM tracker_progress WHERE manga_id = :mangaId AND scope = :scope")
     suspend fun find(mangaId: Long, scope: String): TrackerProgressEntity?
 
+    @Query("SELECT * FROM tracker_progress WHERE manga_id = :mangaId")
+    suspend fun findAll(mangaId: Long): List<TrackerProgressEntity>
+
     @Upsert
     suspend fun upsert(row: TrackerProgressEntity)
 }

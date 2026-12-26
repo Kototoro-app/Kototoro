@@ -160,6 +160,9 @@ abstract class TracksDao : MangaQueryBuilder.ConditionCallback {
     @Query("UPDATE tracks SET chapters_new = :count WHERE manga_id = :mangaId AND chapters_new != :count")
     abstract suspend fun updateCounter(mangaId: Long, count: Int)
 
+    @Query("UPDATE tracks SET last_chapter_id = :lastChapterId WHERE manga_id = :mangaId")
+    abstract suspend fun updateLastChapterId(mangaId: Long, lastChapterId: Long): Int
+
     /** Recover a missing anchor from its latest unread batch, without adding overlapping historical events. */
     @Query(
         """

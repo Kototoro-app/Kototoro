@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.history.domain
 
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 
 /**
@@ -11,6 +12,7 @@ object HistorySyncReconciler {
     val chronology = compareBy<SyncHistory>(
         { maxOf(it.updatedAt, it.deletedAt) },
         { it.deletedAt > 0 },
+        { !MihonModelRules.isLegacyChapterIdShape(it.chapterId) },
         { it.chapterId },
         { it.parentChapterId },
         { it.page },

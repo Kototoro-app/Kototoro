@@ -27,6 +27,12 @@ interface NovelMarkingDao {
         endOffset: Int,
     ): NovelMarkingEntity?
 
+    @Query("SELECT * FROM novel_markings WHERE manga_id = :mangaId")
+    suspend fun findAll(mangaId: Long): List<NovelMarkingEntity>
+
+    @Query("UPDATE novel_markings SET chapter_id = :chapterId WHERE id = :id")
+    suspend fun updateChapterId(id: Long, chapterId: Long): Int
+
     @Insert
     suspend fun insert(marking: NovelMarkingEntity): Long
 
