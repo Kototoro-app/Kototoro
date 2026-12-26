@@ -17,6 +17,7 @@ import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.model.looksLikeNovelUrl
 import org.skepsun.kototoro.core.model.looksLikeVideoUrl
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.parsers.model.ContentRating
 import org.skepsun.kototoro.parsers.model.Content
@@ -92,8 +93,9 @@ class ContentIndex(source: String?) {
             val chaptersJson = json.optJSONObject(KEY_CHAPTERS) ?: JSONObject().also { json.put(KEY_CHAPTERS, it) }
             chapters.forEachIndexed { index, chapter ->
                 val chapterIdStr = chapter.id.toString()
+                val existingEntry = resolveChapterEntry(chapter.id)
                 val isLocalChapter = chapter.source.isLocal || chapter.url.isLocalChapterUrl()
-                if (!chaptersJson.has(chapterIdStr)) {
+                if (existingEntry == null) {
                     if (!manga.isLocal && isLocalChapter) return@forEachIndexed
                     val jo = JSONObject()
                     jo.put(KEY_NUMBER, chapter.number)
@@ -110,7 +112,7 @@ class ContentIndex(source: String?) {
                 } else {
                     // Update existing entry with potentially new info (e.g. title, number)
                     // but keep KEY_FILE and KEY_ENTRIES if present
-                    val jo = chaptersJson.getJSONObject(chapterIdStr)
+                    val (existingKey, jo) = existingEntry
                     jo.put(KEY_NUMBER, chapter.number)
                     jo.put(KEY_ORDER, index + 1)
                     jo.put(KEY_VOLUME, chapter.volume)
@@ -122,6 +124,10 @@ class ContentIndex(source: String?) {
                     jo.put(KEY_UPLOAD_DATE, chapter.uploadDate)
                     jo.put(KEY_SCANLATOR, chapter.scanlator)
                     jo.put(KEY_BRANCH, chapter.branch)
+                    if (existingKey != chapterIdStr) {
+                        chaptersJson.remove(existingKey)
+                        chaptersJson.put(chapterIdStr, jo)
+                    }
                 }
             }
         }
@@ -173,7 +179,8 @@ class ContentIndex(source: String?) {
     ) {
         val chapters = json.getJSONObject(KEY_CHAPTERS)
         val chapterIdStr = chapter.value.id.toString()
-        if (!chapters.has(chapterIdStr)) {
+        val existingEntry = resolveChapterEntry(chapter.value.id)
+        if (existingEntry == null) {
             val jo = JSONObject()
             jo.put(KEY_NUMBER, chapter.value.number)
             jo.put(KEY_ORDER, chapter.index + 1)
@@ -189,7 +196,7 @@ class ContentIndex(source: String?) {
             putImagesInternal(jo, remoteImages)
             chapters.put(chapterIdStr, jo)
         } else {
-            val jo = chapters.getJSONObject(chapterIdStr)
+            val (existingKey, jo) = existingEntry
             if (!jo.has(KEY_ENTRIES)) {
                 jo.put(KEY_ENTRIES, "%08d_%04d\\d{4}".format(chapter.value.branch.hashCode(), chapter.index + 1))
             }
@@ -202,12 +209,15 @@ class ContentIndex(source: String?) {
             if (!jo.has(KEY_SOURCE)) {
                 jo.put(KEY_SOURCE, chapter.value.source.name)
             }
+            if (existingKey != chapterIdStr) {
+                chapters.remove(existingKey)
+                chapters.put(chapterIdStr, jo)
+            }
         }
     }
 
     fun putChapterImages(chapterId: Long, remoteImages: Map<String, String>) {
-        val chapters = json.optJSONObject(KEY_CHAPTERS) ?: return
-        val jo = chapters.optJSONObject(chapterId.toString()) ?: return
+        val jo = resolveChapterEntry(chapterId)?.second ?: return
         putImagesInternal(jo, remoteImages)
     }
 
@@ -225,8 +235,7 @@ class ContentIndex(source: String?) {
     }
 
     fun getChapterImages(chapterId: Long): Map<String, String> {
-        val chapters = json.optJSONObject(KEY_CHAPTERS) ?: return emptyMap()
-        val jo = chapters.optJSONObject(chapterId.toString()) ?: return emptyMap()
+        val jo = resolveChapterEntry(chapterId)?.second ?: return emptyMap()
         val arr = jo.optJSONArray("images") ?: return emptyMap()
         val result = LinkedHashMap<String, String>(arr.length())
         for (i in 0 until arr.length()) {
@@ -242,8 +251,7 @@ class ContentIndex(source: String?) {
 
     fun removeChapter(id: Long): Boolean {
         val chapters = json.optJSONObject(KEY_CHAPTERS) ?: return false
-        val idStr = id.toString()
-        val jo = chapters.optJSONObject(idStr) ?: return false
+        val (idStr, jo) = resolveChapterEntry(id) ?: return false
 
         val mangaSource = json.optString(KEY_SOURCE)
         val isPurelyLocal = mangaSource == LocalMangaSource.name || mangaSource == LocalNovelSource.name || mangaSource == org.skepsun.kototoro.core.model.LocalVideoSource.name
@@ -258,22 +266,20 @@ class ContentIndex(source: String?) {
     }
 
     fun getChapterFileName(chapterId: Long): String? {
-        val value = json.optJSONObject(KEY_CHAPTERS)
-            ?.optJSONObject(chapterId.toString())
-            ?.opt(KEY_FILE)
+        val value = resolveChapterEntry(chapterId)?.second?.opt(KEY_FILE)
         return value?.takeUnless { it === JSONObject.NULL }?.toString()
     }
 
     fun setChapterFileName(chapterId: Long, filename: String) {
         if (filename.isBlank()) return
-        val jo = json.optJSONObject(KEY_CHAPTERS)?.optJSONObject(chapterId.toString()) ?: return
+        val jo = resolveChapterEntry(chapterId)?.second ?: return
         jo.put(KEY_FILE, filename)
     }
 
     fun getContentType(): ContentType? = json.getEnumValueOrNull(KEY_CONTENT_TYPE, ContentType::class.java)
 
     fun hasChapterEntries(chapterId: Long): Boolean {
-        val jo = json.optJSONObject(KEY_CHAPTERS)?.optJSONObject(chapterId.toString()) ?: return false
+        val jo = resolveChapterEntry(chapterId)?.second ?: return false
         return jo.has(KEY_ENTRIES) || jo.has(KEY_ORDER)
     }
 
@@ -282,7 +288,8 @@ class ContentIndex(source: String?) {
     }
 
     fun getChapterNamesPattern(chapter: ContentChapter): Regex {
-        val jo = json.getJSONObject(KEY_CHAPTERS).getJSONObject(chapter.id.toString())
+        val jo = resolveChapterEntry(chapter.id)?.second
+            ?: json.getJSONObject(KEY_CHAPTERS).getJSONObject(chapter.id.toString())
         val entries = jo.optString(KEY_ENTRIES).ifBlank {
             val order = jo.optInt(KEY_ORDER, 1)
             "%08d_%04d\\d{4}".format(chapter.branch.hashCode(), order)
@@ -326,39 +333,81 @@ class ContentIndex(source: String?) {
     fun getChapters(source: ContentSource): List<ContentChapter> {
         val chaptersJson = json.optJSONObject(KEY_CHAPTERS) ?: return emptyList()
         val persistedContentType = getContentType()
-        val chapters = ArrayList<ContentChapter>(chaptersJson.length())
+        val parentUrl = json.optString(KEY_URL)
+        val chapters = ArrayList<Pair<ContentChapter, Int>>(chaptersJson.length())
         for (k in chaptersJson.keys()) {
             val v = chaptersJson.getJSONObject(k)
+            val rawId = k.toLong()
+            val chapterUrl = normalizeEpubChapterUrl(v.getString(KEY_URL))
             val chapterSource = (
                 v.getStringOrNull(KEY_SOURCE)?.let { createContentSource(it, persistedContentType) } ?: source
                 ).recoverLocalMediaSource(
                 persistedContentType = persistedContentType,
-                url = v.getString(KEY_URL),
+                url = chapterUrl,
                 publicUrl = null,
                 chaptersJson = null,
             )
+            val resolvedId = canonicalChapterId(rawId, chapterUrl, chapterSource.name, parentUrl)
             chapters.add(
                 ContentChapter(
-                    id = k.toLong(),
+                    id = resolvedId,
                     title = v.getStringOrNull(KEY_NAME),
                     // Indexes written before EPUB chapter URLs were built literally carry "#chapter%2F<n>".
-                    url = normalizeEpubChapterUrl(v.getString(KEY_URL)),
+                    url = chapterUrl,
                     number = v.getFloatOrDefault(KEY_NUMBER, 0f),
                     volume = v.getIntOrDefault(KEY_VOLUME, 0),
                     uploadDate = v.getLongOrDefault(KEY_UPLOAD_DATE, 0L),
                     scanlator = v.getStringOrNull(KEY_SCANLATOR),
                     branch = v.getStringOrNull(KEY_BRANCH),
                     source = chapterSource,
-                ),
+                ) to v.optInt(KEY_ORDER, Int.MAX_VALUE),
             )
         }
-        return chapters.sortedWith(compareBy { chapter ->
-            val order = chaptersJson
-                .optJSONObject(chapter.id.toString())
-                ?.optInt(KEY_ORDER, Int.MAX_VALUE)
-                ?: Int.MAX_VALUE
-            if (order != Int.MAX_VALUE) order.toFloat() else chapter.number
-        })
+        return chapters.sortedWith(
+            compareBy { (chapter, order) ->
+                if (order != Int.MAX_VALUE) order.toFloat() else chapter.number
+            },
+        ).map { it.first }
+    }
+
+    private fun canonicalChapterId(
+        rawId: Long,
+        chapterUrl: String,
+        chapterSourceName: String,
+        parentUrl: String,
+    ): Long {
+        if (
+            chapterUrl.isBlank() ||
+            chapterUrl.isLocalChapterUrl() ||
+            !MihonModelRules.isLegacyChapterId(rawId, chapterUrl, chapterSourceName, parentUrl)
+        ) {
+            return rawId
+        }
+        return MihonModelRules.chapterId(
+            url = chapterUrl,
+            sourceName = chapterSourceName,
+            parentUrl = parentUrl.takeIf(String::isNotBlank),
+        )
+    }
+
+    private fun resolveChapterEntry(chapterId: Long): Pair<String, JSONObject>? {
+        val chapters = json.optJSONObject(KEY_CHAPTERS) ?: return null
+        val directKey = chapterId.toString()
+        chapters.optJSONObject(directKey)?.let { return directKey to it }
+        val defaultSource = json.optString(KEY_SOURCE)
+        val parentUrl = json.optString(KEY_URL)
+        val keys = chapters.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val rawId = key.toLongOrNull() ?: continue
+            val obj = chapters.optJSONObject(key) ?: continue
+            val chapterUrl = normalizeEpubChapterUrl(obj.optString(KEY_URL))
+            val chapterSource = obj.optString(KEY_SOURCE).ifBlank { defaultSource }
+            if (canonicalChapterId(rawId, chapterUrl, chapterSource, parentUrl) == chapterId) {
+                return key to obj
+            }
+        }
+        return null
     }
 
     override fun toString(): String = if (BuildConfig.DEBUG) {

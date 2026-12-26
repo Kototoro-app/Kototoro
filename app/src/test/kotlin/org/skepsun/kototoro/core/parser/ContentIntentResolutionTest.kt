@@ -22,13 +22,16 @@ class ContentIntentResolutionTest {
     private val database = mockk<MangaDatabase> {
         every { getChaptersDao() } returns chaptersDao
     }
+    private val storedContentIdentityResolver = mockk<StoredContentIdentityResolver> {
+        coEvery { resolveStoredContent(any()) } answers { firstArg() }
+    }
     private val repository = spyk(
         ContentDataRepository(
             db = database,
             resolverProvider = mockk(),
             appShortcutManagerProvider = mockk(),
             downloadSchedulerProvider = mockk(),
-            storedContentIdentityResolver = mockk(),
+            storedContentIdentityResolver = storedContentIdentityResolver,
             settings = mockk(relaxed = true),
         ),
     )
@@ -122,6 +125,17 @@ class ContentIntentResolutionTest {
             saved,
             repository.resolveIntent(ContentIntent.of(saved.copy(description = null)), withChapters = false),
         )
+    }
+
+    @Test
+    fun `intent with upgraded content id re-anchors onto stored row by remote url`() = runTest {
+        val saved = content()
+        val upgraded = saved.copy(id = 999_999_999L, description = null)
+        coEvery { repository.findContentById(upgraded.id, withChapters = false) } returns null
+        coEvery { storedContentIdentityResolver.resolveStoredContent(upgraded) } returns upgraded.copy(id = saved.id)
+        coEvery { repository.findContentById(saved.id, withChapters = false) } returns saved
+
+        assertSame(saved, repository.resolveIntent(ContentIntent.of(upgraded), withChapters = false))
     }
 
     private fun content(

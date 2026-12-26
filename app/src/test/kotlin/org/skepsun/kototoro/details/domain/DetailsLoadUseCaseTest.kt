@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -19,6 +20,7 @@ import org.skepsun.kototoro.core.os.NetworkState
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.ParserContentRepository
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.explore.domain.RecoverContentUseCase
@@ -353,6 +355,216 @@ class DetailsLoadUseCaseTest {
 
         assertEquals(damaged, useCase(ContentIntent.of(damaged.id), force = false).first().toContent())
         coVerify(exactly = 0) { dataRepository.updateContentSnapshotAtAnchor(any(), any()) }
+    }
+
+    @Test
+    fun `cached Mihon work with legacy 32-bit chapter IDs locally rekeys before first emit and refreshes once`() =
+        runTest {
+            val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+            val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+            val collidedBookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ00P"
+            val legacyChapter = ContentChapter(
+                id = MihonModelRules.legacyChapterId(bookUrl, MihonKomgaSource.name, seriesUrl),
+                title = "Chapter 28",
+                number = 28f,
+                volume = 0,
+                url = bookUrl,
+                scanlator = null,
+                uploadDate = 0L,
+                branch = null,
+                source = MihonKomgaSource,
+            )
+            val cached = content(
+                id = 55L,
+                title = "Quintessential Quintuplets",
+                description = "Cached description",
+                coverUrl = "https://komga.example/cover.jpg",
+                source = MihonKomgaSource,
+            ).copy(url = seriesUrl, publicUrl = seriesUrl, chapters = listOf(legacyChapter))
+            val migratedChapter = legacyChapter.copy(
+                id = MihonModelRules.chapterId(bookUrl, MihonKomgaSource.name, seriesUrl),
+            )
+            val locallyUpgraded = cached.copy(chapters = listOf(migratedChapter))
+            val recoveredChapter = legacyChapter.copy(
+                id = MihonModelRules.chapterId(collidedBookUrl, MihonKomgaSource.name, seriesUrl),
+                title = "Chapter 17",
+                number = 17f,
+                url = collidedBookUrl,
+            )
+            val refreshed = cached.copy(chapters = listOf(recoveredChapter, migratedChapter))
+            assertTrue(cached.hasLegacyExtensionChapterIds())
+            assertFalse(locallyUpgraded.hasLegacyExtensionChapterIds())
+
+            val repository = mockk<ContentRepository>()
+            coEvery { dataRepository.resolveIntent(any(), withChapters = true) } returns cached
+            coEvery { dataRepository.resolveStoredContent(cached) } returns cached
+            coEvery { dataRepository.rekeyLegacyExtensionWorkIfNeeded(cached.id) } returns true
+            every { dataRepository.hasPendingLegacyRecovery(cached.id) } returns true
+            coEvery { dataRepository.findContentById(cached.id, withChapters = true) } returns locallyUpgraded
+            coEvery { dataRepository.getOverride(cached.id) } returns null
+            coEvery { localContentRepository.findSavedContent(locallyUpgraded, withDetails = true) } returns null
+            every { networkState.isOfflineOrRestricted() } returns false
+            every { repositoryFactory.create(MihonKomgaSource) } returns repository
+            coEvery { repository.getDetails(locallyUpgraded) } returns refreshed
+            coEvery {
+                dataRepository.updateContentSnapshot(refreshed, suppressRecoveredLegacyCollisions = true)
+            } returns refreshed
+
+            val emissions = useCase(ContentIntent.of(cached), force = false).toList()
+
+            // First emission already carries upgraded 63-bit IDs so an open reader never sees dead IDs mid-session.
+            assertEquals(listOf(migratedChapter.id), emissions.first().toContent().chapters?.map { it.id })
+            assertEquals(2, emissions.last().toContent().chapters?.size)
+            coVerify(exactly = 1) { dataRepository.rekeyLegacyExtensionWorkIfNeeded(cached.id) }
+            coVerify(exactly = 1) { repository.getDetails(locallyUpgraded) }
+            coVerify(exactly = 1) {
+                dataRepository.updateContentSnapshot(refreshed, suppressRecoveredLegacyCollisions = true)
+            }
+        }
+
+    @Test
+    fun `cached Mihon work with legacy chapter IDs emits locally upgraded IDs when refresh fails`() = runTest {
+        val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+        val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+        val legacyChapter = ContentChapter(
+            id = MihonModelRules.legacyChapterId(bookUrl, MihonKomgaSource.name, seriesUrl),
+            title = "Chapter 28",
+            number = 28f,
+            volume = 0,
+            url = bookUrl,
+            scanlator = null,
+            uploadDate = 0L,
+            branch = null,
+            source = MihonKomgaSource,
+        )
+        val cached = content(
+            id = 56L,
+            title = "Quintessential Quintuplets",
+            description = "Cached description",
+            coverUrl = "https://komga.example/cover.jpg",
+            source = MihonKomgaSource,
+        ).copy(url = seriesUrl, publicUrl = seriesUrl, chapters = listOf(legacyChapter))
+        val locallyUpgraded = cached.copy(
+            chapters = listOf(
+                legacyChapter.copy(id = MihonModelRules.chapterId(bookUrl, MihonKomgaSource.name, seriesUrl)),
+            ),
+        )
+        val repository = mockk<ContentRepository>()
+        coEvery { dataRepository.resolveIntent(any(), withChapters = true) } returns cached
+        coEvery { dataRepository.resolveStoredContent(cached) } returns cached
+        coEvery { dataRepository.rekeyLegacyExtensionWorkIfNeeded(cached.id) } returns true
+        every { dataRepository.hasPendingLegacyRecovery(cached.id) } returns true
+        coEvery { dataRepository.findContentById(cached.id, withChapters = true) } returns locallyUpgraded
+        coEvery { dataRepository.getOverride(cached.id) } returns null
+        coEvery { localContentRepository.findSavedContent(locallyUpgraded, withDetails = true) } returns null
+        every { networkState.isOfflineOrRestricted() } returns false
+        every { repositoryFactory.create(MihonKomgaSource) } returns repository
+        coEvery { repository.getDetails(locallyUpgraded) } throws java.io.IOException("Server unreachable")
+
+        val emissions = useCase(ContentIntent.of(cached), force = false).toList()
+
+        assertTrue(emissions.last().isLoaded)
+        assertEquals(locallyUpgraded.chapters, emissions.first().toContent().chapters)
+        assertEquals(locallyUpgraded.chapters, emissions.last().toContent().chapters)
+    }
+
+    @Test
+    fun `expandEpubChaptersIfNeeded remaps legacy 32-bit extension parent chapter IDs`() = runTest {
+        val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+        val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+        val legacyParentId = MihonModelRules.legacyChapterId(bookUrl, MihonKomgaSource.name, seriesUrl)
+        val newParentId = MihonModelRules.chapterId(bookUrl, MihonKomgaSource.name, seriesUrl)
+        val upgraded = content(
+            id = 57L,
+            title = "EPUB Series",
+            description = "Cached description",
+            coverUrl = "https://komga.example/cover.jpg",
+            source = MihonKomgaSource,
+        ).copy(
+            url = seriesUrl,
+            publicUrl = seriesUrl,
+            chapters = listOf(
+                ContentChapter(
+                    id = newParentId,
+                    title = "Volume 1",
+                    number = 1f,
+                    volume = 1,
+                    url = bookUrl,
+                    scanlator = null,
+                    uploadDate = 0L,
+                    branch = null,
+                    source = MihonKomgaSource,
+                ),
+            ),
+        )
+        val legacyMapping = org.skepsun.kototoro.core.db.entity.EpubChapterMappingEntity(
+            internalChapterId = legacyParentId + 1_000_001L,
+            parentChapterId = legacyParentId,
+            epubFilePath = "/data/files/epub/57/chapter_$legacyParentId.epub",
+            epubFileName = "Volume 1",
+            chapterIndex = 0,
+            chapterTitle = "Prologue",
+            createdAt = 1L,
+        )
+        val epubDao = database.getEpubChapterMappingDao()
+        coEvery { epubDao.findByContentId(57L) } returns listOf(legacyMapping)
+        coEvery { dataRepository.resolveIntent(any(), withChapters = true) } returns upgraded
+        coEvery { dataRepository.resolveStoredContent(upgraded) } returns upgraded
+        every { dataRepository.hasPendingLegacyRecovery(57L) } returns false
+        coEvery { dataRepository.findContentById(57L, withChapters = true) } returns upgraded
+        coEvery { dataRepository.getOverride(57L) } returns null
+        coEvery { localContentRepository.findSavedContent(upgraded, withDetails = true) } returns null
+        every { networkState.isOfflineOrRestricted() } returns true
+
+        val result = useCase(ContentIntent.of(upgraded), force = false).toList().last().toContent()
+
+        assertEquals(listOf("Prologue"), result.chapters?.map { it.title })
+        coVerify(exactly = 1) { epubDao.insertAll(listOf(legacyMapping.copy(parentChapterId = newParentId))) }
+    }
+
+    @Test
+    fun `offline first open of legacy Mihon work skips local rekey so next online open still auto-recovers`() =
+        runTest {
+            val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+            val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+            val legacyChapter = ContentChapter(
+                id = MihonModelRules.legacyChapterId(bookUrl, MihonKomgaSource.name, seriesUrl),
+                title = "Chapter 28",
+                number = 28f,
+                volume = 0,
+                url = bookUrl,
+                scanlator = null,
+                uploadDate = 0L,
+                branch = null,
+                source = MihonKomgaSource,
+            )
+            val cached = content(
+                id = 58L,
+                title = "Offline QQ",
+                description = "Cached description",
+                coverUrl = "https://komga.example/cover.jpg",
+                source = MihonKomgaSource,
+            ).copy(url = seriesUrl, publicUrl = seriesUrl, chapters = listOf(legacyChapter))
+
+            coEvery { dataRepository.resolveIntent(any(), withChapters = true) } returns cached
+            coEvery { dataRepository.resolveStoredContent(cached) } returns cached
+            every { dataRepository.hasPendingLegacyRecovery(cached.id) } returns false
+            coEvery { dataRepository.findContentById(cached.id, withChapters = true) } returns cached
+            coEvery { dataRepository.getOverride(cached.id) } returns null
+            coEvery { localContentRepository.findSavedContent(cached, withDetails = true) } returns null
+            every { networkState.isOfflineOrRestricted() } returns true
+
+            val emissions = useCase(ContentIntent.of(cached), force = false).toList()
+
+            assertEquals(listOf(legacyChapter.id), emissions.first().toContent().chapters?.map { it.id })
+            coVerify(exactly = 0) { dataRepository.rekeyLegacyExtensionWorkIfNeeded(any()) }
+            coVerify(exactly = 0) { repositoryFactory.create(any()) }
+        }
+
+    private data object MihonKomgaSource : ContentSource {
+        override val name = "MIHON_6903152116398407246"
+        override val locale = "all"
+        override val contentType = ContentType.MANGA
     }
 
     private data object KomiicSource : ContentSource {

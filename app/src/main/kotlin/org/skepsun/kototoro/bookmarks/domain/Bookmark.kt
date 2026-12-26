@@ -12,6 +12,7 @@ data class Bookmark(
     val pageId: Long,
     val chapterId: Long,
     val chapterTitle: String? = null,
+    val chapterUrl: String? = null,
     val page: Int,
     val scroll: Int,
     val imageUrl: String,

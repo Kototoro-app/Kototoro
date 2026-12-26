@@ -4,6 +4,7 @@ import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.model.withOverride
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
 import org.skepsun.kototoro.local.domain.model.LocalContent
@@ -133,26 +134,39 @@ data class ContentDetails(
 
         for (chapter in chapters) {
             var local = localMap.remove(chapter.id)
+            var matchedByLegacyId = false
             if (local != null) {
                 remainingLocalChapters.remove(local)
             } else {
-                // Fallback: match by number and title
-                val match = remainingLocalChapters.find {
-                    it.number == chapter.number && it.title == chapter.title
-                } ?: remainingLocalChapters.find {
-                    it.number == chapter.number && chapter.number > 0f
-                } ?: remainingLocalChapters.find {
-                    it.title == chapter.title && !it.title.isNullOrBlank()
-                }
+                val legacyIds = MihonModelRules.legacyChapterIds(chapter.url, chapter.source.name, manga.url)
+                val legacyMatch = legacyIds.firstNotNullOfOrNull { legacyId -> localMap.remove(legacyId) }
+                if (legacyMatch != null) {
+                    local = legacyMatch
+                    matchedByLegacyId = true
+                    remainingLocalChapters.remove(legacyMatch)
+                } else {
+                    // Fallback: match by number and title
+                    val match = remainingLocalChapters.find {
+                        it.number == chapter.number && it.title == chapter.title
+                    } ?: remainingLocalChapters.find {
+                        it.number == chapter.number && chapter.number > 0f
+                    } ?: remainingLocalChapters.find {
+                        it.title == chapter.title && !it.title.isNullOrBlank()
+                    }
 
-                if (match != null) {
-                    local = match
-                    remainingLocalChapters.remove(match)
-                    localMap.remove(match.id)
+                    if (match != null) {
+                        local = match
+                        remainingLocalChapters.remove(match)
+                        localMap.remove(match.id)
+                    }
                 }
             }
             result += if (local != null) {
-                local.copy(branch = chapter.branch)
+                if (matchedByLegacyId) {
+                    local.copy(id = chapter.id, branch = chapter.branch)
+                } else {
+                    local.copy(branch = chapter.branch)
+                }
             } else {
                 chapter
             }

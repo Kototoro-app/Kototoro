@@ -1,13 +1,16 @@
 package org.skepsun.kototoro.local.data
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.LocalNovelSource
 import org.skepsun.kototoro.core.model.LocalVideoSource
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.model.ContentType
 
 class ContentIndexLocalContentTest {
 
@@ -84,6 +87,46 @@ class ContentIndexLocalContentTest {
 		assertEquals(setOf("Old author"), restored.authors)
 		assertEquals("", index.getChapterFileName(11))
 		assertTrue(index.getChapterNamesPattern(requireNotNull(restored.chapters).single()).matches("legacy_page_12"))
+	}
+
+	@Test
+	fun `upgrades legacy 32-bit Mihon index chapter IDs on read and resolves by upgraded ID`() {
+		val mihonSource = object : ContentSource {
+			override val name = "MIHON_6903152116398407246"
+			override val locale = "all"
+			override val contentType = ContentType.MANGA
+		}
+		val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+		val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+		val legacyId = MihonModelRules.legacyChapterId(bookUrl, mihonSource.name, seriesUrl)
+		val upgradedId = MihonModelRules.chapterId(bookUrl, mihonSource.name, seriesUrl)
+		val index = ContentIndex(
+			"""
+			{
+			  "id": 42,
+			  "title": "QQ",
+			  "url": "$seriesUrl",
+			  "source": "${mihonSource.name}",
+			  "tags": [],
+			  "chapters": {
+			    "$legacyId": {
+			      "name": "Chapter 28",
+			      "number": 28,
+			      "url": "$bookUrl",
+			      "order": 1,
+			      "file": "0_Ch_28.cbz",
+			      "source": "${mihonSource.name}"
+			    }
+			  }
+			}
+			""".trimIndent(),
+		)
+
+		val chapters = index.getChapters(mihonSource)
+		assertEquals(listOf(upgradedId), chapters.map { it.id })
+		assertEquals("0_Ch_28.cbz", index.getChapterFileName(upgradedId))
+		assertTrue(index.removeChapter(upgradedId))
+		assertNull(index.getChapterFileName(upgradedId))
 	}
 
 	private fun content(source: ContentSource) = Content(

@@ -21,6 +21,7 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import javax.inject.Inject
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.toContentChapters
+import org.skepsun.kototoro.core.source.MihonModelRules
 
 class DeleteReadChaptersUseCase @Inject constructor(
     private val localContentRepository: LocalMangaRepository,
@@ -76,19 +77,20 @@ class DeleteReadChaptersUseCase @Inject constructor(
     private suspend fun getDeletionTask(manga: LocalContent): DeletionTask? {
         val history = historyRepository.getOne(manga.manga) ?: return null
         val localChapters = getLocalChapters(manga)
-        val remoteMangaId = runCatchingCancellable {
-            localContentRepository.getRemoteContent(manga.manga)?.id
-        }.getOrNull() ?: manga.manga.id
+        val remoteContent = runCatchingCancellable {
+            localContentRepository.getRemoteContent(manga.manga)
+        }.getOrNull()
+        val remoteMangaId = remoteContent?.id ?: manga.manga.id
+        val parentUrl = remoteContent?.url ?: manga.manga.url
         val dbChapters = runCatchingCancellable {
             db.getChaptersDao().findAll(remoteMangaId).toContentChapters()
         }.getOrDefault(emptyList())
-        val combined = (localChapters + dbChapters).distinctBy { it.id }
+        val (combined, localIdByCanonicalId) = mergeChaptersDeduped(localChapters, dbChapters, parentUrl)
 
-
-        val chapters = if (combined.any { it.id == history.chapterId }) {
-            combined
+        val (chapters, finalLocalIdByCanonicalId) = if (combined.any { it.id == history.chapterId }) {
+            combined to localIdByCanonicalId
         } else {
-            getAllChaptersRemote(manga, combined)
+            mergeChaptersDeduped(localChapters, getAllChaptersRemote(manga, combined), parentUrl)
         }
         if (chapters.isEmpty()) {
             return null
@@ -96,11 +98,17 @@ class DeleteReadChaptersUseCase @Inject constructor(
         val sortedChapters = chapters.sortedBy { it.number }
         val historyChapter = sortedChapters.findById(history.chapterId) ?: return null
         val branch = historyChapter.branch
+        val protectedIds = buildSet {
+            add(historyChapter.id)
+            addAll(MihonModelRules.legacyChapterIds(historyChapter.url, historyChapter.source.name, parentUrl))
+        }
         val filteredChapters = sortedChapters
             .filter { x -> x.branch == branch }
-            .takeWhile { it.id != historyChapter.id }
+            .takeWhile { it.id !in protectedIds }
 
-        val toDeleteIds = filteredChapters.ids().intersect(localChapters.ids())
+        val toDeleteIds = filteredChapters.mapNotNullTo(HashSet()) { chapter ->
+            finalLocalIdByCanonicalId[chapter.id]
+        } - protectedIds
         return if (toDeleteIds.isEmpty()) {
             null
         } else {
@@ -109,6 +117,49 @@ class DeleteReadChaptersUseCase @Inject constructor(
                 chaptersIds = toDeleteIds,
             )
         }
+    }
+
+    /**
+     * Deduplicates [localChapters] against [remoteChapters], treating a legacy 32-bit local chapter ID that
+     * maps onto a migrated 63-bit remote chapter as the same chapter so stable sorting never places the current
+     * chapter's local copy before its remote copy and deletes the chapter being read.
+     */
+    private fun mergeChaptersDeduped(
+        localChapters: List<ContentChapter>,
+        remoteChapters: List<ContentChapter>,
+        parentUrl: String,
+    ): Pair<List<ContentChapter>, Map<Long, Long>> {
+        if (localChapters.isEmpty()) return remoteChapters.distinctBy { it.id } to emptyMap()
+        if (remoteChapters.isEmpty()) {
+            return localChapters.distinctBy { it.id } to localChapters.associate { it.id to it.id }
+        }
+        val legacyToRemote = HashMap<Long, ContentChapter>()
+        for (remote in remoteChapters) {
+            for (legacyId in MihonModelRules.legacyChapterIds(remote.url, remote.source.name, parentUrl)) {
+                legacyToRemote[legacyId] = remote
+            }
+        }
+        val localIdByCanonicalId = HashMap<Long, Long>(localChapters.size)
+        val seenIds = HashSet<Long>(localChapters.size + remoteChapters.size)
+        val result = ArrayList<ContentChapter>(localChapters.size + remoteChapters.size)
+        for (local in localChapters) {
+            val matchedRemote = legacyToRemote[local.id]
+            val canonicalId = matchedRemote?.id ?: local.id
+            localIdByCanonicalId.putIfAbsent(canonicalId, local.id)
+            if (seenIds.add(canonicalId)) {
+                result += if (matchedRemote != null) {
+                    local.copy(id = matchedRemote.id, branch = matchedRemote.branch)
+                } else {
+                    local
+                }
+            }
+        }
+        for (remote in remoteChapters) {
+            if (seenIds.add(remote.id)) {
+                result += remote
+            }
+        }
+        return result to localIdByCanonicalId
     }
 
     private suspend fun getLocalChapters(manga: LocalContent): List<ContentChapter> {
