@@ -88,6 +88,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.ui.compose.ScrollToTopEffect
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
+import org.skepsun.kototoro.core.ui.compose.rememberLiveSourceTitle
 import org.skepsun.kototoro.details.ui.model.DetailsOrigin
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.reader.ui.PageSaveHelper
@@ -1106,6 +1107,15 @@ private fun PureRecordsDualColumnDateGroupSection(
     }
 }
 
+/** Source titles are resolved here so rows recover when an extension loads after the timeline. */
+@Composable
+private fun rememberTimelineSubtitle(item: PureRecordsTimelineItem): String {
+    val sourceTitle = if (item.showsSource) rememberLiveSourceTitle(item.content.source) else null
+    return remember(sourceTitle, item.detail) {
+        PureRecordsPolicy.subtitleOf(sourceTitle, item.detail)
+    }
+}
+
 /**
  * Left-lane card (`历史 / 书签 / 下载`): sits on a tonal rounded surface, text right-aligned toward
  * the center axis, manga cover on the right (nearest the axis), and a colored node dot centered on
@@ -1117,6 +1127,7 @@ private fun PureRecordsLeftLaneActivityCard(
     axisRingColor: Color,
     onClick: () -> Unit,
 ) {
+    val subtitle = rememberTimelineSubtitle(item)
     val dotColor = timelineAxisNodeColor(item.kind)
     val timeLabel = remember(item.timestampMs) {
         formatTimelineTimestamp(item.timestampMs)
@@ -1167,7 +1178,7 @@ private fun PureRecordsLeftLaneActivityCard(
                         PureRecordsTimelineKind.BOOKMARK -> {
                             PureRecordsInlineKindMeta(
                                 icon = Icons.Rounded.Bookmark,
-                                text = item.subtitle,
+                                text = subtitle,
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 alignEnd = true,
                             )
@@ -1176,7 +1187,7 @@ private fun PureRecordsLeftLaneActivityCard(
                         PureRecordsTimelineKind.DOWNLOAD -> {
                             PureRecordsInlineKindMeta(
                                 icon = Icons.Rounded.DownloadDone,
-                                text = item.subtitle,
+                                text = subtitle,
                                 tint = MaterialTheme.colorScheme.secondary,
                                 alignEnd = true,
                             )
@@ -1186,7 +1197,7 @@ private fun PureRecordsLeftLaneActivityCard(
                         PureRecordsTimelineKind.UPDATE,
                         -> {
                             Text(
-                                text = item.subtitle,
+                                text = subtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.End,
@@ -1252,6 +1263,7 @@ private fun PureRecordsRightLaneUpdateRow(
     axisRingColor: Color,
     onClick: () -> Unit,
 ) {
+    val subtitle = rememberTimelineSubtitle(item)
     val dotColor = timelineAxisNodeColor(item.kind)
     val timeLabel = remember(item.timestampMs) {
         formatTimelineTimestamp(item.timestampMs)
@@ -1327,8 +1339,8 @@ private fun PureRecordsRightLaneUpdateRow(
                     )
                 }
 
-                val metaText = remember(item.subtitle, timeLabel) {
-                    listOf(item.subtitle, timeLabel).filter { it.isNotBlank() }.joinToString(" · ")
+                val metaText = remember(subtitle, timeLabel) {
+                    listOf(subtitle, timeLabel).filter { it.isNotBlank() }.joinToString(" · ")
                 }
                 if (metaText.isNotEmpty()) {
                     Text(
@@ -1505,6 +1517,7 @@ private fun PureRecordsSingleColumnTimelineCard(
     axisRingColor: Color,
     onClick: () -> Unit,
 ) {
+    val subtitle = rememberTimelineSubtitle(item)
     val dotColor = timelineAxisNodeColor(item.kind)
     val timeLabel = remember(item.timestampMs) {
         formatTimelineTimestamp(item.timestampMs)
@@ -1573,8 +1586,10 @@ private fun PureRecordsSingleColumnTimelineCard(
 
                     if (isUpdate && item.newChapters > 0) {
                         Text(
-                            text = stringResource(R.string.pure_records_new_chapters_count, item.newChapters) +
-                                " · " + item.subtitle,
+                            text = PureRecordsPolicy.subtitleOf(
+                                stringResource(R.string.pure_records_new_chapters_count, item.newChapters),
+                                subtitle,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium,
@@ -1583,7 +1598,7 @@ private fun PureRecordsSingleColumnTimelineCard(
                         )
                     } else {
                         Text(
-                            text = item.subtitle,
+                            text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

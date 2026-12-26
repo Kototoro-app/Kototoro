@@ -283,25 +283,16 @@ internal class PureRecordsViewModel @Inject constructor(
                 if (!admits(entry.manga)) continue
                 val progress = entry.history.percent.takeIf { it.isFinite() && it >= 0f }?.coerceIn(0f, 1f)
                 val timestamp = entry.history.updatedAt.toEpochMilli().coerceAtLeast(0L)
-                val subtitle = buildString {
-                    append(entry.manga.source.name)
-                    if (entry.history.page >= 0) {
-                        append(" · P")
-                        append(entry.history.page + 1)
-                    }
-                    if (progress != null) {
-                        append(" · ")
-                        append((progress * 100f).toInt())
-                        append('%')
-                    }
-                }
+                val pagePart = entry.history.page.takeIf { it >= 0 }?.let { "P${it + 1}" }
+                val percentPart = progress?.let { "${(it * 100f).toInt()}%" }
                 add(
                     PureRecordsTimelineItem(
                         id = "history_${entry.manga.id}_$timestamp",
                         kind = PureRecordsTimelineKind.HISTORY,
                         content = entry.manga,
                         timestampMs = timestamp,
-                        subtitle = subtitle,
+                        detail = listOfNotNull(pagePart, percentPart).joinToString(" · "),
+                        showsSource = true,
                         progress = progress,
                     ),
                 )
@@ -315,14 +306,14 @@ internal class PureRecordsViewModel @Inject constructor(
                     val chapterPart = bookmark.chapterTitle?.takeIf { it.isNotBlank() }
                     val pagePart = "P${bookmark.page + 1}"
                     val percentPart = progress?.let { "${(it * 100f).toInt()}%" }
-                    val subtitle = listOfNotNull(chapterPart, pagePart, percentPart).joinToString(" · ")
+                    val detail = listOfNotNull(chapterPart, pagePart, percentPart).joinToString(" · ")
                     add(
                         PureRecordsTimelineItem(
                             id = "bookmark_${content.id}_${bookmark.pageId}",
                             kind = PureRecordsTimelineKind.BOOKMARK,
                             content = content,
                             timestampMs = timestamp,
-                            subtitle = subtitle,
+                            detail = detail,
                             progress = progress,
                             bookmark = bookmark,
                         ),
@@ -338,7 +329,8 @@ internal class PureRecordsViewModel @Inject constructor(
                         kind = PureRecordsTimelineKind.UPDATE,
                         content = tracking.manga,
                         timestampMs = timestamp,
-                        subtitle = tracking.manga.source.name,
+                        detail = "",
+                        showsSource = true,
                         newChapters = tracking.newChapters,
                     ),
                 )
@@ -353,7 +345,8 @@ internal class PureRecordsViewModel @Inject constructor(
                         kind = PureRecordsTimelineKind.DOWNLOAD,
                         content = download.content,
                         timestampMs = download.timestampMs,
-                        subtitle = sizeLabel ?: download.content.source.name,
+                        detail = sizeLabel.orEmpty(),
+                        showsSource = sizeLabel == null,
                         sizeBytes = download.sizeBytes,
                     ),
                 )

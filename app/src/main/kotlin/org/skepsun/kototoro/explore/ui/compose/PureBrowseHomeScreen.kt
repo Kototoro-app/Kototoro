@@ -112,6 +112,7 @@ import org.skepsun.kototoro.core.ui.compose.VerticalScrollbar
 import org.skepsun.kototoro.core.ui.compose.clearFailedContentSourceIcons
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
+import org.skepsun.kototoro.core.ui.compose.rememberLiveSourceTitle
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
 import org.skepsun.kototoro.core.ui.theme.buildCoverTintedGradientColors
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
@@ -1355,6 +1356,7 @@ private fun PureLocalHeroCarousel(
                 entry.isRecommendation -> stringResource(R.string.pure_browse_local_recs_title)
                 else -> stringResource(R.string.pure_browse_local_continue_title)
             }
+            val sourceTitle = rememberLiveSourceTitle(entry.content.source)
             val detailParts = buildList {
                 entry.recommendationReason?.takeIf { it.isNotBlank() }?.let { add(it) }
                 entry.progress?.takeIf { it > 0f }?.let { p ->
@@ -1363,7 +1365,7 @@ private fun PureLocalHeroCarousel(
                 if (entry.newChapters > 0) {
                     add(stringResource(R.string.pure_records_new_chapters_count, entry.newChapters))
                 }
-                add(entry.content.source.getTitle(context))
+                if (sourceTitle.isNotBlank()) add(sourceTitle)
             }.joinToString(" · ")
 
             Box(
@@ -3288,9 +3290,7 @@ private fun PureLocalContinueReadingRail(
                     .build()
             }
             val progressValue = item.progress?.takeIf { it > 0f }?.coerceIn(0f, 1f)
-            val sourceTitle = remember(item.content.source, context) {
-                item.content.source.getTitle(context)
-            }
+            val sourceTitle = rememberLiveSourceTitle(item.content.source)
             val metaLine = remember(progressValue, sourceTitle) {
                 buildList {
                     progressValue?.let { add("${(it * 100f).roundToInt().coerceIn(1, 100)}%") }
@@ -3538,9 +3538,7 @@ private fun PureLocalRecommendationsSpotlightRail(
                     .apply { mangaExtra(item.content) }
                     .build()
             }
-            val sourceTitle = remember(item.content.source, context) {
-                item.content.source.getTitle(context)
-            }
+            val sourceTitle = rememberLiveSourceTitle(item.content.source)
             Box(
                 modifier = Modifier
                     .width(268.dp)
@@ -3668,9 +3666,8 @@ private fun PureLocalRecommendationsGrid(
                             .apply { mangaExtra(content) }
                             .build()
                     }
-                    val subtitle = remember(item.reasonText, content.source, context) {
-                        item.reasonText?.takeIf { it.isNotBlank() } ?: content.source.getTitle(context)
-                    }
+                    val subtitle = item.reasonText?.takeIf { it.isNotBlank() }
+                        ?: rememberLiveSourceTitle(content.source)
                     Column(
                         modifier = Modifier
                             .weight(1f)
