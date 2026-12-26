@@ -122,11 +122,15 @@ class ExternalImportIdentityTest {
     }
 
     @Test
-    fun `chapter identities are untouched by the reconciliation`() {
-        // The reconciliation only changes which row a work is written to; chapter ids keep their formula, which
-        // already matches the loaded chapter list (MihonModelRules.chapterId with the parent url).
-        val chapter = record(sourceName = "MIHON_777", url = "/manga/abc")
-        assertEquals(1302722262L, ExternalLibraryImport.generateChapterId(chapter, "/manga/abc/1"))
+    fun `Mihon chapter identities are collision-resistant across Crockford Base32 TSIDs`() {
+        val series = record(sourceName = "MIHON_777", url = "https://komga.example/api/v1/series/0S5MR89VZZ4XE")
+        val ch17 = ExternalLibraryImport.generateChapterId(series, "https://komga.example/api/v1/books/0S5MR89VZZ00P")
+        val ch28 = ExternalLibraryImport.generateChapterId(series, "https://komga.example/api/v1/books/0S5MR89VZZ011")
+        assertNotEquals(ch17, ch28)
+        assertEquals(
+            ch17,
+            ExternalLibraryImport.generateChapterId(series, "https://komga.example/api/v1/books/0S5MR89VZZ00P"),
+        )
     }
 
     @Test

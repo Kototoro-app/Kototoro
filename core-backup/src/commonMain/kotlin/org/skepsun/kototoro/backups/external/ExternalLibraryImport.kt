@@ -1,9 +1,11 @@
 package org.skepsun.kototoro.backups.external
 
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.core.db.entity.MangaTagsEntity
 import org.skepsun.kototoro.core.db.entity.SourceOriginEntity
 import org.skepsun.kototoro.core.db.entity.TagEntity
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
 import org.skepsun.kototoro.favourites.data.FavouriteEntity
 import org.skepsun.kototoro.history.data.HistoryEntity
@@ -71,11 +73,23 @@ class ExternalLibraryImport(
             val now = now()
             val storedWorks = StoredWorkIndex(storedWorksBySource)
 
-            // Pass 1 (memory only): resolve sources and merge duplicate manga ids.
+            // Pass 1 (memory only): resolve sources and merge duplicate manga ids without colliding distinct works.
             val pendingById = LinkedHashMap<Long, BulkImportEntry>()
+            val pendingByUrl = HashMap<Pair<String, String>, BulkImportEntry>()
+            val pendingByPublicUrl = HashMap<Pair<String, String>, BulkImportEntry>()
+            var nextCollisionId: Long? = null
+            suspend fun allocateCollisionFreeId(): Long {
+                var candidate = nextCollisionId ?: (minOf(database.getMangaDao().findMinId() ?: 0L, 0L) - 1L)
+                while (candidate in pendingById || database.getMangaDao().contains(candidate)) {
+                    candidate--
+                }
+                nextCollisionId = candidate - 1L
+                return candidate
+            }
             val failedRecords = ArrayList<ExternalBackupFailedRecord>()
             val missingSourceNames = LinkedHashSet<String>()
             val uninstalledSources = LinkedHashMap<String, UninstalledSourceAggregator>()
+            val resolvedRecords = ArrayList<ExternalBackupContentRecord>(payload.records.size)
             for (record in payload.records) {
                 val resolvedRecord = when (val result = sourceMatcher.resolve(record)) {
                     is SourceResolveResult.Resolved -> result.record
@@ -107,10 +121,51 @@ class ExternalLibraryImport(
                         result.record
                     }
                 }
-                val mangaId = storedWorks.resolveId(resolvedRecord)
+                resolvedRecords += resolvedRecord
+            }
+            val unmatchedCandidateIds = resolvedRecords.mapNotNull { record ->
+                val (candidateId, matchedStored) = storedWorks.resolve(record)
+                if (matchedStored) null else candidateId
+            }.distinct()
+            val existingDbRowsById = if (unmatchedCandidateIds.isEmpty()) {
+                emptyMap()
+            } else {
+                database.getMangaDao().findEntitiesByIds(unmatchedCandidateIds).associateBy { it.id }
+            }
+            for (resolvedRecord in resolvedRecords) {
+                val existingByIdentity = resolvedRecord.url.takeIf { it.isNotBlank() }
+                    ?.let { pendingByUrl[resolvedRecord.sourceName to it] }
+                    ?: resolvedRecord.publicUrl.takeIf { it.isNotBlank() }
+                        ?.let { pendingByPublicUrl[resolvedRecord.sourceName to it] }
+                if (existingByIdentity != null) {
+                    existingByIdentity.mergeFrom(resolvedRecord)
+                    continue
+                }
+                val (resolvedId, matchedStored) = storedWorks.resolve(resolvedRecord)
+                val existingAtId = pendingById[resolvedId]
+                val dbCollision = if (matchedStored) {
+                    false
+                } else {
+                    val existingDbRow = existingDbRowsById[resolvedId]
+                    existingDbRow != null &&
+                        existingDbRow.source.isNotBlank() &&
+                        !sameRemoteIdentity(existingDbRow, resolvedRecord)
+                }
+                val mangaId = when {
+                    existingAtId != null && sameRemoteIdentity(existingAtId.record, resolvedRecord) -> resolvedId
+                    existingAtId != null || dbCollision -> allocateCollisionFreeId()
+                    else -> resolvedId
+                }
                 val existing = pendingById[mangaId]
                 if (existing == null) {
-                    pendingById[mangaId] = BulkImportEntry(resolvedRecord, mangaId, isNsfwSource)
+                    val entry = BulkImportEntry(resolvedRecord, mangaId, isNsfwSource)
+                    pendingById[mangaId] = entry
+                    if (resolvedRecord.url.isNotBlank()) {
+                        pendingByUrl[resolvedRecord.sourceName to resolvedRecord.url] = entry
+                    }
+                    if (resolvedRecord.publicUrl.isNotBlank()) {
+                        pendingByPublicUrl[resolvedRecord.sourceName to resolvedRecord.publicUrl] = entry
+                    }
                 } else {
                     existing.mergeFrom(resolvedRecord)
                 }
@@ -242,18 +297,19 @@ class ExternalLibraryImport(
         /** True when this entry's id came from an existing row instead of from the record's own hash. */
         fun isReconciled(entry: BulkImportEntry): Boolean = reconciled.contains(entry.mangaId)
 
-        suspend fun resolveId(record: ExternalBackupContentRecord): Long {
+        suspend fun resolve(record: ExternalBackupContentRecord): Pair<Long, Boolean> {
             val source = record.sourceName
             if (loaded.add(source)) {
                 bySource[source] = ExternalImportIdentity.Index.of(storedWorksBySource(source))
             }
             val index = bySource[source] ?: ExternalImportIdentity.Index.EMPTY
-            val resolved = ExternalImportIdentity.resolveId(record, index)
+            val matchedStored = index.find(record.sourceName, record.url, record.publicUrl)
+            val resolved = matchedStored ?: ExternalLibraryImport.generateContentId(record)
             // Reconciled exactly when the record matched a stored row whose id its own hash would not have produced.
-            if (resolved != ExternalLibraryImport.generateContentId(record)) {
+            if (matchedStored != null && resolved != ExternalLibraryImport.generateContentId(record)) {
                 reconciled += resolved
             }
-            return resolved
+            return resolved to (matchedStored != null)
         }
     }
 
@@ -522,14 +578,33 @@ class ExternalLibraryImport(
         }
 
         fun generateChapterId(record: ExternalBackupContentRecord, chapterUrl: String): Long {
-            val type = if (record.contentType == ContentType.VIDEO) "episode" else "chapter"
-            // Mihon chapter identities include the parent manga URL, matching the loaded chapter list.
-            val identity = if (record.sourceName.startsWith("MIHON_") && record.contentType != ContentType.VIDEO) {
-                "${record.url}|$chapterUrl"
-            } else {
-                chapterUrl
+            if (MihonModelRules.isExtensionSourceName(record.sourceName)) {
+                return MihonModelRules.chapterId(
+                    url = chapterUrl,
+                    sourceName = record.sourceName,
+                    parentUrl = record.url.takeIf(String::isNotBlank),
+                )
             }
-            return "${record.sourceName}|$type|$identity".hashCode().toLong() and Long.MAX_VALUE
+            val type = if (record.contentType == ContentType.VIDEO) "episode" else "chapter"
+            return "${record.sourceName}|$type|$chapterUrl".hashCode().toLong() and Long.MAX_VALUE
+        }
+
+        private fun sameRemoteIdentity(a: ExternalBackupContentRecord, b: ExternalBackupContentRecord): Boolean {
+            if (a.sourceName != b.sourceName) return false
+            if (a.url.isBlank() && a.publicUrl.isBlank() && b.url.isBlank() && b.publicUrl.isBlank()) {
+                return true
+            }
+            val sameUrl = a.url.isNotBlank() && a.url == b.url
+            val samePublicUrl = a.publicUrl.isNotBlank() && a.publicUrl == b.publicUrl
+            return sameUrl || samePublicUrl
+        }
+
+        private fun sameRemoteIdentity(existing: MangaEntity, record: ExternalBackupContentRecord): Boolean {
+            if (existing.source != record.sourceName) return false
+            if (record.url.isBlank() && record.publicUrl.isBlank()) return true
+            val sameUrl = record.url.isNotBlank() && existing.url == record.url
+            val samePublicUrl = record.publicUrl.isNotBlank() && existing.publicUrl == record.publicUrl
+            return sameUrl || samePublicUrl
         }
 
         private fun normalizeSourceName(value: String): String {

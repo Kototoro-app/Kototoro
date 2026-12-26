@@ -123,6 +123,118 @@ class ExternalLibraryImportRoomTest {
         assertEquals(setOf(arranged, own), favouritesDao.findActiveByMangaId(mangaId).toSet())
     }
 
+    @Test
+    fun `colliding 32-bit Komga TSID works stay separate instead of merging on import`() = withDatabase { database ->
+        val sourceName = "MIHON_6903152116398407246"
+        val first = ExternalBackupContentRecord(
+            app = ExternalBackupApp.MIHON,
+            sourceName = sourceName,
+            contentType = ContentType.MANGA,
+            url = "https://komga.example/api/v1/series/0S5MR89VZZ00P",
+            title = "Series A",
+            authors = "Author A",
+            description = "Desc A",
+            tags = listOf("Comedy"),
+            coverUrl = "https://komga.example/api/v1/series/0S5MR89VZZ00P/thumbnail",
+            publicUrl = "https://komga.example/series/0S5MR89VZZ00P",
+            state = null,
+            isFavorite = true,
+            favoriteTimestamp = 1_700_000_000_000L,
+            favoriteCategoryOrders = emptyList(),
+            chaptersCount = 10,
+            readEntriesCount = 2,
+            progressPercent = 0.2f,
+            historyPage = 3,
+            historyChapterUrl = "https://komga.example/api/v1/books/0S5MR89VZZ10P",
+            historyTimestamp = 1_700_000_000_000L,
+        )
+        val second = first.copy(
+            url = "https://komga.example/api/v1/series/0S5MR89VZZ011",
+            title = "Series B",
+            authors = "Author B",
+            description = "Desc B",
+            coverUrl = "https://komga.example/api/v1/series/0S5MR89VZZ011/thumbnail",
+            publicUrl = "https://komga.example/series/0S5MR89VZZ011",
+            historyChapterUrl = "https://komga.example/api/v1/books/0S5MR89VZZ111",
+            historyTimestamp = 1_700_000_100_000L,
+        )
+        // Confirm the legacy 32-bit hash actually collides for these two Komga series URLs.
+        assertEquals(
+            ExternalLibraryImport.generateContentId(first),
+            ExternalLibraryImport.generateContentId(second),
+        )
+
+        val summary = importer(database).import(ExternalBackupPayload(records = listOf(first, second)))
+
+        assertEquals(2, summary.favoritesImported)
+        assertEquals(2, summary.historyImported)
+        val stored = database.getMangaDao().findAllBySource(sourceName).map { it.manga }
+        assertEquals(2, stored.size)
+        assertEquals(setOf("Series A", "Series B"), stored.map { it.title }.toSet())
+        assertEquals(2, stored.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `Aniyomi and Tsundoku imports generate 63-bit SHA-256 chapter IDs matching MihonModelRules`() =
+        withDatabase { db ->
+        val aniyomiRecord = ExternalBackupContentRecord(
+            app = ExternalBackupApp.ANIYOMI,
+            sourceName = "ANIYOMI_99",
+            contentType = ContentType.VIDEO,
+            url = "https://anime.example/show/1",
+            title = "Anime 1",
+            authors = null,
+            description = null,
+            tags = emptyList(),
+            coverUrl = null,
+            publicUrl = "https://anime.example/show/1",
+            state = null,
+            isFavorite = true,
+            favoriteTimestamp = 1_700_000_000_000L,
+            favoriteCategoryOrders = emptyList(),
+            chaptersCount = 12,
+            readEntriesCount = 1,
+            progressPercent = 0.1f,
+            historyPage = 0,
+            historyChapterUrl = "https://anime.example/ep/1",
+            historyTimestamp = 1_700_000_000_000L,
+        )
+        val tsundokuRecord = aniyomiRecord.copy(
+            app = ExternalBackupApp.MIHON,
+            sourceName = "TSUNDOKU_77",
+            contentType = ContentType.NOVEL,
+            url = "https://novel.example/book/1",
+            title = "Novel 1",
+            publicUrl = "https://novel.example/book/1",
+            historyChapterUrl = "https://novel.example/book/1/ch1",
+        )
+
+        importer(db).import(ExternalBackupPayload(records = listOf(aniyomiRecord, tsundokuRecord)))
+
+        val expectedAniyomiChapterId = org.skepsun.kototoro.core.source.MihonModelRules.chapterId(
+            "https://anime.example/ep/1",
+            "ANIYOMI_99",
+            "https://anime.example/show/1",
+        )
+        val expectedTsundokuChapterId = org.skepsun.kototoro.core.source.MihonModelRules.chapterId(
+            "https://novel.example/book/1/ch1",
+            "TSUNDOKU_77",
+            "https://novel.example/book/1",
+        )
+        assertEquals(
+            expectedAniyomiChapterId,
+            ExternalLibraryImport.generateChapterId(aniyomiRecord, "https://anime.example/ep/1"),
+        )
+        assertEquals(
+            expectedTsundokuChapterId,
+            ExternalLibraryImport.generateChapterId(tsundokuRecord, "https://novel.example/book/1/ch1"),
+        )
+        val animeId = db.getMangaDao().findAllBySource("ANIYOMI_99").single().manga.id
+        val novelId = db.getMangaDao().findAllBySource("TSUNDOKU_77").single().manga.id
+        assertEquals(expectedAniyomiChapterId, db.getHistoryDao().find(animeId)?.chapterId)
+        assertEquals(expectedTsundokuChapterId, db.getHistoryDao().find(novelId)?.chapterId)
+    }
+
     private fun decode(backup: AniyomiBackup): ExternalBackupPayload = requireNotNull(
         decodeMihonOrAniyomiBackup(
             ProtoBuf.encodeToByteArray(AniyomiBackup.serializer(), backup),
