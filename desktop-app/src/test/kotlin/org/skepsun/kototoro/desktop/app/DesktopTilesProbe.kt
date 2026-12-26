@@ -96,6 +96,30 @@ internal object DesktopTilesProbe {
                 val pixels = onRoot().captureToImage().asSkiaBitmap()
                 val color = java.awt.Color(pixels.getColor(viewport.center.x.toInt(), viewport.center.y.toInt()), true)
                 check(color.blue > color.red + 40 && color.blue > color.green + 20) { "Middle tile pixels are incorrect: $color" }
+                // Issue #1272: the next screen of the page is decoded before the reader scrolls to it, so its tiles are
+                // drawn in the frame they enter the viewport instead of leaving it blank while they decode.
+                fun tilesAt(ahead: Float): List<DesktopTileRequest> {
+                    val state = controller.state.value
+                    val extent = width * image.height / image.width
+                    val page = onNodeWithTag("reader-page:${state.pages[0].id}").fetchSemanticsNode().positionInRoot.y
+                    val top = viewport.top - page + ahead
+                    return desktopTiles(image, org.skepsun.kototoro.reader.core.VisibleNode(
+                        org.skepsun.kototoro.reader.core.PageId(state.pages[0].id),
+                        org.skepsun.kototoro.reader.core.FloatRect(0f, 0f, width, extent),
+                        org.skepsun.kototoro.reader.core.FloatRect(0f, top, width, top + viewport.height)))
+                }
+                val step = viewport.height * .9f
+                repeat(4) { index ->
+                    // Nothing scrolls here: only the lookahead can decode the tiles below the viewport.
+                    val next = tilesAt(step)
+                    check((next - tilesAt(0f).toSet()).isNotEmpty()) { "Step $index does not reach a new tile" }
+                    waitUntil("step $index decodes the next screen", 15_000) {
+                        next.all { DesktopTileCache.shared.peek(it) != null }
+                    }
+                    onNodeWithTag("reader-scroll-list").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, step) }
+                    waitForIdle()
+                    tilesAt(0f).forEach { onNodeWithTag("reader-tile:${it.spec.key.row}:${it.spec.key.col}").assertExists() }
+                }
             }
         } finally {
             runBlocking { controller.shutdown() }

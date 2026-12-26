@@ -355,6 +355,12 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
                             .composeReaderPageCurl(legacy, isVertical = vertical, isReadingReversed = rightToLeft, curlState)) {
                             DesktopReaderSlot(state, strip, if (strip.slotIndex == slotIndex) camera else
                                 PagedCameraTransform.initial(strip, rightToLeft), width, height)
+                            if (strip.slotIndex == slotIndex) DesktopTileLookahead {
+                                strip.visibleContentNodes(camera.scale, camera.offsetX, camera.offsetY).flatMap { node ->
+                                    state.readerImages[node.pageId.value]?.let { pageTileLookahead(it, node, camera.scale) }
+                                        .orEmpty()
+                                }
+                            }
                             if (transform.revealedPageShade > 0f) ComposeReaderSimulationPageShadow(legacy)
                         }
                     }

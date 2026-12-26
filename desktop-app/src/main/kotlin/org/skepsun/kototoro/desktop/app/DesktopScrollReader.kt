@@ -166,6 +166,9 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
             } else geometry.frame(first, list.firstVisibleItemScrollOffset)
         }
         val visibleFrame by remember(layout, list) { derivedStateOf { frameOf(layout, state.pages.size) } }
+        DesktopTileLookahead {
+            if (restored) stripTileLookahead(layout.scene, visibleFrame) { state.readerImages[it] } else emptyList()
+        }
 
         LaunchedEffect(chapterId, state.readerNavigation, width, targetLoaded, state.busy) {
             if (state.busy || restored) return@LaunchedEffect
@@ -202,7 +205,8 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                     val frame = frameOf(geometry, currentState.pages.size)
                     controller.prefetchPages(chapterId, prediction.predict(geometry.scene, frame)
                         .filter { it.priority != org.skepsun.kototoro.reader.core.PrefetchPriority.IMMEDIATE }
-                        .map { geometry.scene.indexOf(it.pageId) }.filter { it >= 0 && it !in viewport.indices })
+                        .map { geometry.scene.indexOf(it.pageId) }.filter { it >= 0 && it !in viewport.indices },
+                        visible = viewport.indices)
                     if (viewport.loaded) controller.continuousProgress(chapterId, viewportNavigation, viewport.first, viewport.offset,
                         viewport.last, viewport.atEnd)
                 }
