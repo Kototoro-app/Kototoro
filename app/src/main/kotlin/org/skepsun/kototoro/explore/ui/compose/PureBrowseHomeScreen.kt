@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -50,15 +49,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -113,9 +109,7 @@ import org.skepsun.kototoro.core.ui.compose.clearFailedContentSourceIcons
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
-import org.skepsun.kototoro.core.ui.theme.LocalAmoledTheme
 import org.skepsun.kototoro.core.ui.theme.buildCoverTintedGradientColors
-import org.skepsun.kototoro.core.ui.theme.buildMaterialKolorScheme
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.util.ext.mangaExtra
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
@@ -138,6 +132,7 @@ import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.LoadingState
 import org.skepsun.kototoro.list.ui.model.secondaryTitleText
 import org.skepsun.kototoro.list.ui.model.supportingText
+import org.skepsun.kototoro.main.ui.compose.LocalPureBrowseHeroCoverSetter
 import org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey
 import org.skepsun.kototoro.main.ui.navigation3.MainNavigator
 import org.skepsun.kototoro.main.ui.navigation3.RecordsNavKey
@@ -149,7 +144,6 @@ import kotlin.math.roundToInt
 private const val PURE_HERO_LIMIT = 6
 private const val PURE_RAIL_LIMIT = 12
 private const val PURE_COVER_WALL_LIMIT = 6
-private const val PURE_THEME_TRANSITION_MS = 350
 
 private data class PureTrackingRail(
     val row: DiscoverCarouselRow,
@@ -416,22 +410,15 @@ internal fun PureBrowseHomeRoute(
     } else {
         null
     }
-    val baseColorScheme = MaterialTheme.colorScheme
-    val isDark = baseColorScheme.isDarkTheme()
-    val isAmoled = LocalAmoledTheme.current
-    val targetColorScheme = remember(coverAdaptiveTintEnabled, dominantColor, isDark, isAmoled, baseColorScheme) {
-        if (coverAdaptiveTintEnabled && dominantColor != null) {
-            buildMaterialKolorScheme(
-                seedColor = dominantColor,
-                darkTheme = isDark,
-                isAmoled = isAmoled,
-                expressive = true,
-            )
-        } else {
-            baseColorScheme
-        }
+    val effectiveHeroCoverColor = dominantColor.takeIf { coverAdaptiveTintEnabled }
+    val setBrowseHeroCoverColor = LocalPureBrowseHeroCoverSetter.current
+    LaunchedEffect(effectiveHeroCoverColor) {
+        setBrowseHeroCoverColor(effectiveHeroCoverColor)
     }
-    val animatedColorScheme = rememberAnimatedBrowseColorScheme(targetColorScheme)
+    DisposableEffect(Unit) {
+        onDispose { setBrowseHeroCoverColor(null) }
+    }
+    val isDark = MaterialTheme.colorScheme.isDarkTheme()
 
     val startPadding = contentPadding.calculateStartPadding(layoutDirection) + 16.dp
     val endPadding = contentPadding.calculateEndPadding(layoutDirection) + 16.dp
@@ -469,402 +456,326 @@ internal fun PureBrowseHomeRoute(
         selectedSourceIds = selectedSourceIds.toggleSourceId(source.id)
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = animatedColorScheme,
-        motionScheme = remember { MotionScheme.expressive() },
-        shapes = MaterialTheme.shapes,
-        typography = MaterialTheme.typography,
-    ) {
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val backgroundColor = MaterialTheme.colorScheme.background
-        val topWashBrush = remember(coverAdaptiveTintEnabled, dominantColor, primaryColor, backgroundColor, isDark) {
-            if (coverAdaptiveTintEnabled && dominantColor != null) {
-                val (topTint, midTint) = buildCoverTintedGradientColors(
-                    coverColor = dominantColor,
-                    fallbackPrimary = primaryColor,
-                    darkTheme = isDark,
-                )
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to topTint.copy(alpha = if (isDark) 0.50f else 0.36f),
-                        0.55f to midTint.copy(alpha = if (isDark) 0.18f else 0.12f),
-                        1f to backgroundColor,
-                    ),
-                )
-            } else {
-                null
-            }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val topWashBrush = remember(coverAdaptiveTintEnabled, dominantColor, primaryColor, backgroundColor, isDark) {
+        if (coverAdaptiveTintEnabled && dominantColor != null) {
+            val (topTint, midTint) = buildCoverTintedGradientColors(
+                coverColor = dominantColor,
+                fallbackPrimary = primaryColor,
+                darkTheme = isDark,
+            )
+            Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0f to topTint.copy(alpha = if (isDark) 0.50f else 0.36f),
+                    0.55f to midTint.copy(alpha = if (isDark) 0.18f else 0.12f),
+                    1f to backgroundColor,
+                ),
+            )
+        } else {
+            null
         }
+    }
 
-        KototoroPullToRefreshBox(
-            isRefreshing = effectiveMode == PureBrowseHomeMode.TRACKING &&
-                isDiscoverLoading &&
-                !trackingPrepared.isLoadingOnly,
-            onRefresh = {
-                clearFailedContentSourceIcons()
-                if (effectiveMode == PureBrowseHomeMode.TRACKING) {
-                    discoverViewModel.refresh()
-                }
-            },
-            modifier = modifier.fillMaxSize(),
-            indicatorTopInset = contentPadding,
+    KototoroPullToRefreshBox(
+        isRefreshing = effectiveMode == PureBrowseHomeMode.TRACKING &&
+            isDiscoverLoading &&
+            !trackingPrepared.isLoadingOnly,
+        onRefresh = {
+            clearFailedContentSourceIcons()
+            if (effectiveMode == PureBrowseHomeMode.TRACKING) {
+                discoverViewModel.refresh()
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+        indicatorTopInset = contentPadding,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(backgroundColor),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(backgroundColor),
+            if (topWashBrush != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(440.dp + contentPadding.calculateTopPadding())
+                        .background(topWashBrush),
+                )
+            }
+
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(
+                    top = contentPadding.calculateTopPadding() + 6.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 124.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                if (topWashBrush != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(440.dp + contentPadding.calculateTopPadding())
-                            .background(topWashBrush),
-                    )
-                }
-
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        top = contentPadding.calculateTopPadding() + 6.dp,
-                        bottom = contentPadding.calculateBottomPadding() + 124.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    when (effectiveMode) {
-                        PureBrowseHomeMode.TRACKING -> {
-                            // 1a. Multi-Tracker iOS Immersive Manga Poster Carousel
-                            item(
-                                key = "pure_tracking_hero_${activeService.id}",
-                                contentType = "pure_tracking_hero",
-                            ) {
-                                when {
-                                    trackingPrepared.heroItems.isNotEmpty() -> {
-                                        PureTrackingHeroCarousel(
-                                            service = activeService,
-                                            heroRow = trackingPrepared.heroRow,
-                                            items = trackingPrepared.heroItems,
-                                            coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
-                                            isWideScreen = isWideScreen,
-                                            onActiveItemChanged = { currentTrackingHeroItem = it },
-                                            onSectionClick = { row ->
-                                                appRouter.openTrackingDiscoveryCategory(
-                                                    activeService,
-                                                    row.category.id,
-                                                    row.category.nameResId,
-                                                )
-                                            },
-                                            onItemClick = openTrackingDetails,
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                    }
-
-                                    trackingPrepared.isLoadingOnly || isDiscoverLoading -> {
-                                        PureBrowseHeroSkeleton(
-                                            isWideScreen = isWideScreen,
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                    }
-
-                                    else -> {
-                                        PureTrackingEmptyCard(
-                                            onRetry = discoverViewModel::refresh,
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                    }
+                when (effectiveMode) {
+                    PureBrowseHomeMode.TRACKING -> {
+                        // 1a. Multi-Tracker iOS Immersive Manga Poster Carousel
+                        item(
+                            key = "pure_tracking_hero_${activeService.id}",
+                            contentType = "pure_tracking_hero",
+                        ) {
+                            when {
+                                trackingPrepared.heroItems.isNotEmpty() -> {
+                                    PureTrackingHeroCarousel(
+                                        service = activeService,
+                                        heroRow = trackingPrepared.heroRow,
+                                        items = trackingPrepared.heroItems,
+                                        coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
+                                        isWideScreen = isWideScreen,
+                                        onActiveItemChanged = { currentTrackingHeroItem = it },
+                                        onSectionClick = { row ->
+                                            appRouter.openTrackingDiscoveryCategory(
+                                                activeService,
+                                                row.category.id,
+                                                row.category.nameResId,
+                                            )
+                                        },
+                                        onItemClick = openTrackingDetails,
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
                                 }
-                            }
 
-                            // 2. Quick Manga Source Capsules (or 3-action zero-onboarding card)
-                            pureBrowseSourceShortcutsSection(
-                                sources = sources,
-                                isLoading = isSourcesLoading,
-                                emptyHint = sourcesEmptyHint,
-                                isExpanded = isSourcesExpanded,
-                                selectedSourceIds = selectedSourceIds,
-                                isWideScreen = isWideScreen,
-                                startPadding = startPadding,
-                                endPadding = endPadding,
-                                onToggleExpanded = {
-                                    if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
-                                        isSourcesExpanded = !isSourcesExpanded
-                                    } else {
-                                        appRouter.openManageSources()
-                                    }
-                                },
-                                onManageSources = appRouter::openManageSources,
-                                onImportLocal = appRouter::showImportDialog,
-                                onRestoreBackup = launchBackupRestore,
-                                onSourceClick = handleSourceClick,
-                                onSourceLongClick = handleSourceLongClick,
-                            )
+                                trackingPrepared.isLoadingOnly || isDiscoverLoading -> {
+                                    PureBrowseHeroSkeleton(
+                                        isWideScreen = isWideScreen,
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
+                                }
 
-                            // 3. Native Manga Discovery Rails
-                            val rails = trackingPrepared.rails
-                            val siteLabel = context.getString(activeService.titleResId)
-                            rails.forEachIndexed { index, rail ->
-                                val isCoverWall = rails.size >= 2 && index == rails.lastIndex
-                                val isFeaturedMix = index == 0 && rail.items.size >= 3
-                                item(
-                                    key = "pure_rail_${activeService.id}_${rail.row.category.id}",
-                                    contentType = when {
-                                        isCoverWall -> "pure_rail_wall"
-                                        isFeaturedMix -> "pure_rail_featured_mix"
-                                        else -> "pure_rail_posters"
-                                    },
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        PureShelfHeader(
-                                            title = stringResource(rail.row.category.nameResId),
-                                            caption = siteLabel,
-                                            onSeeAllClick = {
-                                                appRouter.openTrackingDiscoveryCategory(
-                                                    activeService,
-                                                    rail.row.category.id,
-                                                    rail.row.category.nameResId,
-                                                )
-                                            },
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                        when {
-                                            isCoverWall -> PureCompactCoverWall(
-                                                items = rail.items.take(if (isWideScreen) 10 else PURE_COVER_WALL_LIMIT),
-                                                columns = if (isWideScreen) 5 else 3,
-                                                sectionId = rail.row.category.id,
-                                                onItemClick = openTrackingDetails,
-                                                modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                            )
-
-                                            isFeaturedMix -> PureFeaturedMixRail(
-                                                items = rail.items,
-                                                sectionId = rail.row.category.id,
-                                                startPadding = startPadding,
-                                                endPadding = endPadding,
-                                                onItemClick = openTrackingDetails,
-                                            )
-
-                                            else -> PureImmersivePosterRail(
-                                                items = rail.items,
-                                                sectionId = rail.row.category.id,
-                                                startPadding = startPadding,
-                                                endPadding = endPadding,
-                                                onItemClick = openTrackingDetails,
-                                            )
-                                        }
-                                    }
+                                else -> {
+                                    PureTrackingEmptyCard(
+                                        onRetry = discoverViewModel::refresh,
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
                                 }
                             }
                         }
 
-                        PureBrowseHomeMode.LOCAL -> {
-                            // 1b. Local iOS Immersive Manga Poster Carousel
-                            if (localState.heroEntries.isNotEmpty()) {
-                                item(key = "pure_local_hero", contentType = "pure_local_hero") {
-                                    PureLocalHeroCarousel(
-                                        entries = localState.heroEntries,
-                                        coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
-                                        isWideScreen = isWideScreen,
-                                        onActiveEntryChanged = { currentLocalHeroEntry = it },
-                                        onResumeClick = { entry -> appRouter.openReader(entry.content) },
-                                        onDetailsClick = { entry, sharedKey ->
-                                            onNavigateToDetailsWithContent(entry.content, sharedKey)
-                                        },
-                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                    )
+                        // 2. Quick Manga Source Capsules (or 3-action zero-onboarding card)
+                        pureBrowseSourceShortcutsSection(
+                            sources = sources,
+                            isLoading = isSourcesLoading,
+                            emptyHint = sourcesEmptyHint,
+                            isExpanded = isSourcesExpanded,
+                            selectedSourceIds = selectedSourceIds,
+                            isWideScreen = isWideScreen,
+                            startPadding = startPadding,
+                            endPadding = endPadding,
+                            onToggleExpanded = {
+                                if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
+                                    isSourcesExpanded = !isSourcesExpanded
+                                } else {
+                                    appRouter.openManageSources()
                                 }
-                            }
+                            },
+                            onManageSources = appRouter::openManageSources,
+                            onImportLocal = appRouter::showImportDialog,
+                            onRestoreBackup = launchBackupRestore,
+                            onSourceClick = handleSourceClick,
+                            onSourceLongClick = handleSourceLongClick,
+                        )
 
-                            // 2. Quick Manga Source Capsules (shared directly under the lead, matching iOS LocalHomeView)
-                            pureBrowseSourceShortcutsSection(
-                                sources = sources,
-                                isLoading = isSourcesLoading,
-                                emptyHint = sourcesEmptyHint,
-                                isExpanded = isSourcesExpanded,
-                                selectedSourceIds = selectedSourceIds,
-                                isWideScreen = isWideScreen,
-                                startPadding = startPadding,
-                                endPadding = endPadding,
-                                onToggleExpanded = {
-                                    if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
-                                        isSourcesExpanded = !isSourcesExpanded
-                                    } else {
-                                        appRouter.openManageSources()
-                                    }
+                        // 3. Native Manga Discovery Rails
+                        val rails = trackingPrepared.rails
+                        val siteLabel = context.getString(activeService.titleResId)
+                        rails.forEachIndexed { index, rail ->
+                            val isCoverWall = rails.size >= 2 && index == rails.lastIndex
+                            val isFeaturedMix = index == 0 && rail.items.size >= 3
+                            item(
+                                key = "pure_rail_${activeService.id}_${rail.row.category.id}",
+                                contentType = when {
+                                    isCoverWall -> "pure_rail_wall"
+                                    isFeaturedMix -> "pure_rail_featured_mix"
+                                    else -> "pure_rail_posters"
                                 },
-                                onManageSources = appRouter::openManageSources,
-                                onImportLocal = appRouter::showImportDialog,
-                                onRestoreBackup = launchBackupRestore,
-                                onSourceClick = handleSourceClick,
-                                onSourceLongClick = handleSourceLongClick,
-                            )
-
-                            // 3a. Recent Updates (`最近更新`)
-                            if (localState.updates.isNotEmpty()) {
-                                item(key = "pure_local_updates", contentType = "pure_local_updates") {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        PureShelfHeader(
-                                            title = stringResource(R.string.pure_browse_local_updates_title),
-                                            caption = stringResource(
-                                                R.string.pure_browse_local_updates_caption,
-                                                localState.updates.size,
-                                            ),
-                                            onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                        PureLocalUpdatesRail(
-                                            updates = localState.updates,
-                                            startPadding = startPadding,
-                                            endPadding = endPadding,
-                                            onItemClick = { item, sharedKey ->
-                                                onNavigateToDetailsWithContent(item.content, sharedKey)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3b. Continue Reading (`继续阅读`)
-                            if (localState.continueReading.isNotEmpty()) {
-                                item(key = "pure_local_continue", contentType = "pure_local_continue") {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        PureShelfHeader(
-                                            title = stringResource(R.string.pure_browse_local_continue_title),
-                                            caption = null,
-                                            onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                        PureLocalContinueReadingRail(
-                                            items = localState.continueReading,
-                                            startPadding = startPadding,
-                                            endPadding = endPadding,
-                                            onResumeClick = { item -> appRouter.openReader(item.content) },
-                                            onDetailsClick = { item, sharedKey ->
-                                                onNavigateToDetailsWithContent(item.content, sharedKey)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3c. Library Picks / Local Recommendations (`书架精选`)
-                            if (localState.libraryPicks.isNotEmpty()) {
-                                item(key = "pure_local_picks", contentType = "pure_local_picks") {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        PureShelfHeader(
-                                            title = stringResource(R.string.pure_browse_local_picks_title),
-                                            caption = stringResource(R.string.pure_browse_local_picks_caption),
-                                            onSeeAllClick = { mainNavigator.openTopLevel(FavoritesNavKey) },
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                        PureLocalPicksGrid(
-                                            items = localState.libraryPicks,
-                                            columns = if (isWideScreen) 5 else 3,
-                                            onItemClick = { content, sharedKey ->
-                                                onNavigateToDetailsWithContent(content, sharedKey)
-                                            },
-                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 3d. Local Empty Notice (when history, updates, and favourites are all empty)
-                            val isLocalEmpty = localState.isInitialized &&
-                                localState.heroEntries.isEmpty() &&
-                                localState.updates.isEmpty() &&
-                                localState.continueReading.isEmpty() &&
-                                localState.libraryPicks.isEmpty()
-                            if (isLocalEmpty) {
-                                item(key = "pure_local_empty", contentType = "pure_local_empty") {
-                                    PureLocalEmptyNoticeCard(
-                                        onBrowseTracking = {
-                                            settings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_SITE
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PureShelfHeader(
+                                        title = stringResource(rail.row.category.nameResId),
+                                        caption = siteLabel,
+                                        onSeeAllClick = {
+                                            appRouter.openTrackingDiscoveryCategory(
+                                                activeService,
+                                                rail.row.category.id,
+                                                rail.row.category.nameResId,
+                                            )
                                         },
                                         modifier = Modifier.padding(start = startPadding, end = endPadding),
                                     )
+                                    when {
+                                        isCoverWall -> PureCompactCoverWall(
+                                            items = rail.items.take(if (isWideScreen) 10 else PURE_COVER_WALL_LIMIT),
+                                            columns = if (isWideScreen) 5 else 3,
+                                            sectionId = rail.row.category.id,
+                                            onItemClick = openTrackingDetails,
+                                            modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                        )
+
+                                        isFeaturedMix -> PureFeaturedMixRail(
+                                            items = rail.items,
+                                            sectionId = rail.row.category.id,
+                                            startPadding = startPadding,
+                                            endPadding = endPadding,
+                                            onItemClick = openTrackingDetails,
+                                        )
+
+                                        else -> PureImmersivePosterRail(
+                                            items = rail.items,
+                                            sectionId = rail.row.category.id,
+                                            startPadding = startPadding,
+                                            endPadding = endPadding,
+                                            onItemClick = openTrackingDetails,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                VerticalScrollbar(
-                    state = listState,
-                    contentPadding = contentPadding,
-                )
+                    PureBrowseHomeMode.LOCAL -> {
+                        // 1b. Local iOS Immersive Manga Poster Carousel
+                        if (localState.heroEntries.isNotEmpty()) {
+                            item(key = "pure_local_hero", contentType = "pure_local_hero") {
+                                PureLocalHeroCarousel(
+                                    entries = localState.heroEntries,
+                                    coverAdaptiveTintEnabled = coverAdaptiveTintEnabled,
+                                    isWideScreen = isWideScreen,
+                                    onActiveEntryChanged = { currentLocalHeroEntry = it },
+                                    onResumeClick = { entry -> appRouter.openReader(entry.content) },
+                                    onDetailsClick = { entry, sharedKey ->
+                                        onNavigateToDetailsWithContent(entry.content, sharedKey)
+                                    },
+                                    modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                )
+                            }
+                        }
+
+                        // 2. Quick Manga Source Capsules (shared directly under the lead, matching iOS LocalHomeView)
+                        pureBrowseSourceShortcutsSection(
+                            sources = sources,
+                            isLoading = isSourcesLoading,
+                            emptyHint = sourcesEmptyHint,
+                            isExpanded = isSourcesExpanded,
+                            selectedSourceIds = selectedSourceIds,
+                            isWideScreen = isWideScreen,
+                            startPadding = startPadding,
+                            endPadding = endPadding,
+                            onToggleExpanded = {
+                                if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
+                                    isSourcesExpanded = !isSourcesExpanded
+                                } else {
+                                    appRouter.openManageSources()
+                                }
+                            },
+                            onManageSources = appRouter::openManageSources,
+                            onImportLocal = appRouter::showImportDialog,
+                            onRestoreBackup = launchBackupRestore,
+                            onSourceClick = handleSourceClick,
+                            onSourceLongClick = handleSourceLongClick,
+                        )
+
+                        // 3a. Recent Updates (`最近更新`)
+                        if (localState.updates.isNotEmpty()) {
+                            item(key = "pure_local_updates", contentType = "pure_local_updates") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PureShelfHeader(
+                                        title = stringResource(R.string.pure_browse_local_updates_title),
+                                        caption = stringResource(
+                                            R.string.pure_browse_local_updates_caption,
+                                            localState.updates.size,
+                                        ),
+                                        onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
+                                    PureLocalUpdatesRail(
+                                        updates = localState.updates,
+                                        startPadding = startPadding,
+                                        endPadding = endPadding,
+                                        onItemClick = { item, sharedKey ->
+                                            onNavigateToDetailsWithContent(item.content, sharedKey)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        // 3b. Continue Reading (`继续阅读`)
+                        if (localState.continueReading.isNotEmpty()) {
+                            item(key = "pure_local_continue", contentType = "pure_local_continue") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PureShelfHeader(
+                                        title = stringResource(R.string.pure_browse_local_continue_title),
+                                        caption = null,
+                                        onSeeAllClick = { mainNavigator.openTopLevel(RecordsNavKey) },
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
+                                    PureLocalContinueReadingRail(
+                                        items = localState.continueReading,
+                                        startPadding = startPadding,
+                                        endPadding = endPadding,
+                                        onResumeClick = { item -> appRouter.openReader(item.content) },
+                                        onDetailsClick = { item, sharedKey ->
+                                            onNavigateToDetailsWithContent(item.content, sharedKey)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        // 3c. Library Picks / Local Recommendations (`书架精选`)
+                        if (localState.libraryPicks.isNotEmpty()) {
+                            item(key = "pure_local_picks", contentType = "pure_local_picks") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PureShelfHeader(
+                                        title = stringResource(R.string.pure_browse_local_picks_title),
+                                        caption = stringResource(R.string.pure_browse_local_picks_caption),
+                                        onSeeAllClick = { mainNavigator.openTopLevel(FavoritesNavKey) },
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
+                                    PureLocalPicksGrid(
+                                        items = localState.libraryPicks,
+                                        columns = if (isWideScreen) 5 else 3,
+                                        onItemClick = { content, sharedKey ->
+                                            onNavigateToDetailsWithContent(content, sharedKey)
+                                        },
+                                        modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                    )
+                                }
+                            }
+                        }
+
+                        // 3d. Local Empty Notice (when history, updates, and favourites are all empty)
+                        val isLocalEmpty = localState.isInitialized &&
+                            localState.heroEntries.isEmpty() &&
+                            localState.updates.isEmpty() &&
+                            localState.continueReading.isEmpty() &&
+                            localState.libraryPicks.isEmpty()
+                        if (isLocalEmpty) {
+                            item(key = "pure_local_empty", contentType = "pure_local_empty") {
+                                PureLocalEmptyNoticeCard(
+                                    onBrowseTracking = {
+                                        settings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_SITE
+                                    },
+                                    modifier = Modifier.padding(start = startPadding, end = endPadding),
+                                )
+                            }
+                        }
+                    }
+                }
             }
+
+            VerticalScrollbar(
+                state = listState,
+                contentPadding = contentPadding,
+            )
         }
     }
-}
-
-@Composable
-private fun rememberAnimatedBrowseColorScheme(target: ColorScheme): ColorScheme {
-    val spec = remember { tween<Color>(durationMillis = PURE_THEME_TRANSITION_MS) }
-    val primary by animateColorAsState(target.primary, spec, label = "pure_browse_primary")
-    val onPrimary by animateColorAsState(target.onPrimary, spec, label = "pure_browse_onPrimary")
-    val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "pure_browse_primaryContainer")
-    val onPrimaryContainer by animateColorAsState(
-        target.onPrimaryContainer,
-        spec,
-        label = "pure_browse_onPrimaryContainer",
-    )
-    val secondary by animateColorAsState(target.secondary, spec, label = "pure_browse_secondary")
-    val onSecondary by animateColorAsState(target.onSecondary, spec, label = "pure_browse_onSecondary")
-    val secondaryContainer by animateColorAsState(
-        target.secondaryContainer,
-        spec,
-        label = "pure_browse_secondaryContainer",
-    )
-    val onSecondaryContainer by animateColorAsState(
-        target.onSecondaryContainer,
-        spec,
-        label = "pure_browse_onSecondaryContainer",
-    )
-    val background by animateColorAsState(target.background, spec, label = "pure_browse_background")
-    val surface by animateColorAsState(target.surface, spec, label = "pure_browse_surface")
-    val surfaceContainerLow by animateColorAsState(
-        target.surfaceContainerLow,
-        spec,
-        label = "pure_browse_surfaceContainerLow",
-    )
-    val surfaceContainer by animateColorAsState(
-        target.surfaceContainer,
-        spec,
-        label = "pure_browse_surfaceContainer",
-    )
-    val surfaceContainerHigh by animateColorAsState(
-        target.surfaceContainerHigh,
-        spec,
-        label = "pure_browse_surfaceContainerHigh",
-    )
-    val surfaceContainerHighest by animateColorAsState(
-        target.surfaceContainerHighest,
-        spec,
-        label = "pure_browse_surfaceContainerHighest",
-    )
-    val outlineVariant by animateColorAsState(
-        target.outlineVariant,
-        spec,
-        label = "pure_browse_outlineVariant",
-    )
-    return target.copy(
-        primary = primary,
-        onPrimary = onPrimary,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary,
-        onSecondary = onSecondary,
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
-        background = background,
-        surface = surface,
-        surfaceContainerLow = surfaceContainerLow,
-        surfaceContainer = surfaceContainer,
-        surfaceContainerHigh = surfaceContainerHigh,
-        surfaceContainerHighest = surfaceContainerHighest,
-        outlineVariant = outlineVariant,
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
