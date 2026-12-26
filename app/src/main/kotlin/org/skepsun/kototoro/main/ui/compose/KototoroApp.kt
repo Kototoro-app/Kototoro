@@ -1263,6 +1263,31 @@ fun KototoroApp(
 
     KototoroTheme(cornerRadius = cornerRadius) {
         val uiPolicy = LocalUiEditionPolicy.current
+        val isPureCoverAdaptiveTintEnabled by appSettings.observeAsState(
+            AppSettings.KEY_PURE_COVER_ADAPTIVE_TINT,
+        ) { isPureCoverAdaptiveTintEnabled }
+        var browseHeroCoverColor by remember(navigationSpaceId) {
+            mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
+        }
+        val onBrowseHeroCoverColorChanged = remember(navigationSpaceId) {
+            { color: androidx.compose.ui.graphics.Color? ->
+                if (browseHeroCoverColor != color) {
+                    browseHeroCoverColor = color
+                }
+            }
+        }
+        val isPureBrowseHeroThemeActive = shouldApplyPureBrowseHeroTheme(
+            isPureEdition = uiPolicy.isPureEdition,
+            isCoverAdaptiveTintEnabled = isPureCoverAdaptiveTintEnabled,
+            isExploreRoute = currentTopLevelKey == ExploreNavKey,
+            hasCoverColor = browseHeroCoverColor != null,
+        )
+        PureBrowseAdaptiveChromeTheme(
+            enabled = uiPolicy.isPureEdition,
+            active = isPureBrowseHeroThemeActive,
+            coverColor = browseHeroCoverColor,
+            onHeroCoverColorChanged = onBrowseHeroCoverColorChanged,
+        ) {
         val pureToasterState = rememberToasterState()
         val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
         val isReducedMotion = reducedMotion
@@ -1294,6 +1319,9 @@ fun KototoroApp(
             reducedMotion = isReducedMotion,
             key = navigationSpaceId,
         )
+        val pureContinueBarVisibilityController = rememberPureContinueBarVisibilityController(
+            key = navigationSpaceId,
+        )
         var hasObservedTopLevelTab by remember(navigationSpaceId) { mutableStateOf(false) }
         LaunchedEffect(navigationSpaceId, mainNavState.selectedTopLevel) {
             val confirmAtTop = !hasObservedTopLevelTab
@@ -1302,31 +1330,38 @@ fun KototoroApp(
                 immediate = suppressSpaceContentMotion,
                 confirmAtTop = confirmAtTop,
             )
+            pureContinueBarVisibilityController.resetVisible()
         }
-        LaunchedEffect(scrollToTopEvents, continueBarCollapseController) {
+        LaunchedEffect(scrollToTopEvents, continueBarCollapseController, pureContinueBarVisibilityController) {
             scrollToTopEvents.collect {
                 continueBarCollapseController.animateToExpanded(confirmAtTop = true)
+                pureContinueBarVisibilityController.resetVisible()
             }
         }
-        LaunchedEffect(isSearchOverlayMounted, continueBarCollapseController) {
+        LaunchedEffect(isSearchOverlayMounted, continueBarCollapseController, pureContinueBarVisibilityController) {
             if (isSearchOverlayMounted) {
                 continueBarCollapseController.snapToExpanded(confirmAtTop = false)
+                pureContinueBarVisibilityController.resetVisible()
             }
         }
-        LaunchedEffect(useScrollCollapsingContinueBar, continueBarCollapseController) {
+        LaunchedEffect(useScrollCollapsingContinueBar, continueBarCollapseController, pureContinueBarVisibilityController) {
             if (!useScrollCollapsingContinueBar) {
                 continueBarCollapseController.snapToExpanded(confirmAtTop = true)
             }
+            pureContinueBarVisibilityController.resetVisible()
         }
         val continueBarNestedScrollConnection = remember(
-            useScrollCollapsingContinueBar,
+            useIosFloatingContinueBar,
+            usePureSplitContinueBar,
             shouldShowChrome,
             isNavBarPinned,
             isSearchOverlayMounted,
             isLandscapeRailInteracting,
             continueBarCollapseController,
+            pureContinueBarVisibilityController,
             topAppBarState,
             bottomNavOffsetState,
+            mainNavState.selectedTopLevel,
         ) {
             var lastObservedTopBarOffset = topAppBarState.heightOffset
             object : NestedScrollConnection {
@@ -1335,16 +1370,24 @@ fun KototoroApp(
                     val topBarDeltaY = currentTopBarOffset - lastObservedTopBarOffset
                     lastObservedTopBarOffset = currentTopBarOffset
                     if (
-                        useScrollCollapsingContinueBar &&
-                        shouldShowChrome &&
-                        !isSearchOverlayMounted &&
-                        !isLandscapeRailInteracting &&
-                        topBarDeltaY != 0f
+                        !shouldShowChrome ||
+                        isSearchOverlayMounted ||
+                        isLandscapeRailInteracting ||
+                        topBarDeltaY == 0f
                     ) {
+                        return Offset.Zero
+                    }
+                    if (useIosFloatingContinueBar) {
                         val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
                         if (topBarDeltaY < 0f || !bottomNavHidden) {
                             continueBarCollapseController.onScrollDelta(topBarDeltaY)
                         }
+                    }
+                    // For Pure, `scrollContentWhileRevealingTopBar` leaves upward scroll intact
+                    // for the list (`onPostScroll`), while downward scroll consumed by the top bar
+                    // is removed from the list — so capture downward top-bar deltas here.
+                    if (usePureSplitContinueBar && topBarDeltaY < 0f) {
+                        pureContinueBarVisibilityController.onScrollDelta(topBarDeltaY)
                     }
                     return Offset.Zero
                 }
@@ -1355,33 +1398,43 @@ fun KototoroApp(
                     source: NestedScrollSource,
                 ): Offset {
                     if (
-                        !useScrollCollapsingContinueBar ||
                         !shouldShowChrome ||
                         isSearchOverlayMounted ||
                         isLandscapeRailInteracting
                     ) {
                         return Offset.Zero
                     }
-                    val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
                     val dy = consumed.y
-                    if (dy != 0f) {
-                        if (dy < 0f || !bottomNavHidden) {
-                            continueBarCollapseController.onScrollDelta(dy)
+                    if (useIosFloatingContinueBar) {
+                        val bottomNavHidden = !isNavBarPinned && bottomNavOffsetState.floatValue > 1f
+                        if (dy != 0f) {
+                            if (dy < 0f || !bottomNavHidden) {
+                                continueBarCollapseController.onScrollDelta(dy)
+                            }
+                        } else if (
+                            source == NestedScrollSource.UserInput &&
+                            available.y > 0f &&
+                            !bottomNavHidden
+                        ) {
+                            // Pulling deliberately past the top of the list re-expands a collapsed bar.
+                            continueBarCollapseController.onTopOverscroll(available.y)
                         }
-                    } else if (
-                        source == NestedScrollSource.UserInput &&
-                        available.y > 0f &&
-                        !bottomNavHidden
-                    ) {
-                        // Pulling deliberately past the top of the list re-expands a collapsed bar.
-                        continueBarCollapseController.onTopOverscroll(available.y)
+                    }
+                    if (usePureSplitContinueBar) {
+                        val reachedTop = available.y > 0f
+                        if (dy != 0f || reachedTop) {
+                            pureContinueBarVisibilityController.onScrollDelta(
+                                deltaY = dy,
+                                reachedTop = reachedTop,
+                            )
+                        }
                     }
                     return Offset.Zero
                 }
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                     if (
-                        useScrollCollapsingContinueBar &&
+                        useIosFloatingContinueBar &&
                         shouldShowChrome &&
                         !isSearchOverlayMounted &&
                         !isLandscapeRailInteracting
@@ -1876,6 +1929,13 @@ fun KototoroApp(
                         onSortOrderSelected = onDisplaySortOrderSelected,
                         displayOptionsExtraContent = displayOptionsExtraContent,
                         supportsSourceHealthToggle = isFavoritesRoute,
+                        topBarLeadingContent = if (uiPolicy.isPureEdition && showBrowseSourceSettingsEntry) {
+                            {
+                                PureBrowseTopBarSiteSwitcher(appSettings = appSettings)
+                            }
+                        } else {
+                            null
+                        },
                     )
                     MainBottomChrome(
                         selectionMotion = selectionMotion,
@@ -2005,14 +2065,14 @@ fun KototoroApp(
                             null
                         },
                         pureSplitContinueBarVisible = usePureSplitContinueBar &&
-                            !continueBarCollapseController.isCollapsedTarget &&
+                            pureContinueBarVisibilityController.isVisible &&
                             !isSearchOverlayMounted,
                         appSettings = appSettings,
                     )
                     if (uiPolicy.isPureEdition) {
                         val toasterBottomClearance = with(density) {
                             val navPx = if (isLandscapeNavigation) navigationBarHeightPx else (listBottomInsetPx + pureBottomChromeExtraInsetPx)
-                            val continuePx = if (usePureSplitContinueBar && !continueBarCollapseController.isCollapsedTarget) {
+                            val continuePx = if (usePureSplitContinueBar && pureContinueBarVisibilityController.isVisible) {
                                 accessoryInsetPx
                             } else {
                                 0
@@ -2416,6 +2476,7 @@ fun KototoroApp(
                 )
                 }
             }
+        }
         }
     }
 

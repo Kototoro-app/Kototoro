@@ -35,9 +35,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,13 +60,177 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.continuebar.buildContinueReadingSubtitle
 import org.skepsun.kototoro.core.ui.continuebar.formatContinueReadingProgress
+import org.skepsun.kototoro.core.ui.theme.LocalAmoledTheme
 import org.skepsun.kototoro.core.ui.theme.buildCoverTintedGradientColors
+import org.skepsun.kototoro.core.ui.theme.buildMaterialKolorScheme
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
 import org.skepsun.kototoro.details.ui.compose.rememberCoverDominantColor
 import org.skepsun.kototoro.history.data.ResumeHistoryMetadata
 import org.skepsun.kototoro.history.domain.historyChapterLabel
 import org.skepsun.kototoro.parsers.model.Content
+
+internal const val PURE_CONTINUE_BAR_HIDE_THRESHOLD_DP = 36f
+internal const val PURE_CONTINUE_BAR_SHOW_THRESHOLD_DP = 18f
+
+/**
+ * Scroll-direction visibility state for [PureSplitContinueBar].
+ *
+ * Sign convention matches Compose NestedScroll `Offset.y`:
+ * - `deltaY < 0f`: scrolling DOWN the list (finger dragging upward) -> accumulates toward hiding.
+ * - `deltaY > 0f`: scrolling UP toward the top (finger dragging downward) -> accumulates toward showing.
+ */
+internal data class PureContinueBarScrollState(
+    val isVisible: Boolean = true,
+    val accumulatedDownPx: Float = 0f,
+    val accumulatedUpPx: Float = 0f,
+)
+
+/**
+ * Pure, deterministic scroll-direction visibility state machine for Kototoro Pure's floating
+ * Continue Reading bar.
+ *
+ * - Default on open / tab switch: visible immediately whenever a resume item exists.
+ * - Scrolling DOWN: accumulates downward scroll delta; hides once downward drag reaches ~36dp.
+ * - Scrolling UP ANYWHERE on the page (without requiring reaching top first): shows immediately
+ *   once upward scroll reaches ~18dp or the list reaches its top edge.
+ * - Direction reversals reset the opposite accumulator so micro finger jitter never flickers.
+ */
+internal object PureContinueBarScrollVisibility {
+
+    fun initial(): PureContinueBarScrollState = PureContinueBarScrollState(
+        isVisible = true,
+        accumulatedDownPx = 0f,
+        accumulatedUpPx = 0f,
+    )
+
+    fun resetVisible(): PureContinueBarScrollState = initial()
+
+    fun onScroll(
+        state: PureContinueBarScrollState,
+        deltaY: Float,
+        hideThresholdPx: Float,
+        showThresholdPx: Float,
+        reachedTop: Boolean = false,
+    ): PureContinueBarScrollState {
+        if (reachedTop) {
+            return PureContinueBarScrollState(
+                isVisible = true,
+                accumulatedDownPx = 0f,
+                accumulatedUpPx = 0f,
+            )
+        }
+        if (!deltaY.isFinite() || deltaY == 0f) {
+            return state
+        }
+        val safeHideThreshold = hideThresholdPx.coerceAtLeast(1f)
+        val safeShowThreshold = showThresholdPx.coerceAtLeast(1f)
+        return if (deltaY < 0f) {
+            val nextDown = state.accumulatedDownPx + (-deltaY)
+            if (state.isVisible && nextDown >= safeHideThreshold) {
+                PureContinueBarScrollState(
+                    isVisible = false,
+                    accumulatedDownPx = 0f,
+                    accumulatedUpPx = 0f,
+                )
+            } else {
+                state.copy(
+                    accumulatedDownPx = if (state.isVisible) nextDown else 0f,
+                    accumulatedUpPx = 0f,
+                )
+            }
+        } else {
+            val nextUp = state.accumulatedUpPx + deltaY
+            if (!state.isVisible && nextUp >= safeShowThreshold) {
+                PureContinueBarScrollState(
+                    isVisible = true,
+                    accumulatedDownPx = 0f,
+                    accumulatedUpPx = 0f,
+                )
+            } else {
+                state.copy(
+                    accumulatedDownPx = 0f,
+                    accumulatedUpPx = if (!state.isVisible) nextUp else 0f,
+                )
+            }
+        }
+    }
+
+    fun shouldShow(
+        useSplitButtonContinueBar: Boolean,
+        isLandscapeNavigation: Boolean,
+        isTvPresentation: Boolean,
+        isResumeEnabled: Boolean,
+        hasResumeContent: Boolean,
+        isSettingsRoute: Boolean,
+        isSearchOverlayMounted: Boolean,
+        scrollState: PureContinueBarScrollState,
+    ): Boolean = useSplitButtonContinueBar &&
+        !isLandscapeNavigation &&
+        !isTvPresentation &&
+        isResumeEnabled &&
+        hasResumeContent &&
+        !isSettingsRoute &&
+        !isSearchOverlayMounted &&
+        scrollState.isVisible
+}
+
+/**
+ * Snapshot-state-backed controller for [PureSplitContinueBar] scroll visibility.
+ *
+ * Accumulates per-frame scroll deltas without triggering recomposition; only flips [isVisible]
+ * (a Compose `mutableStateOf`) when a threshold is actually crossed or reset occurs.
+ */
+@Stable
+internal class PureContinueBarVisibilityController(
+    private val hideThresholdPx: Float,
+    private val showThresholdPx: Float,
+) {
+    private var state = PureContinueBarScrollVisibility.initial()
+
+    var isVisible: Boolean by mutableStateOf(true)
+        private set
+
+    fun onScrollDelta(deltaY: Float, reachedTop: Boolean = false) {
+        val next = PureContinueBarScrollVisibility.onScroll(
+            state = state,
+            deltaY = deltaY,
+            hideThresholdPx = hideThresholdPx,
+            showThresholdPx = showThresholdPx,
+            reachedTop = reachedTop,
+        )
+        state = next
+        if (isVisible != next.isVisible) {
+            isVisible = next.isVisible
+        }
+    }
+
+    fun onReachedTop() {
+        onScrollDelta(deltaY = 0f, reachedTop = true)
+    }
+
+    fun resetVisible() {
+        state = PureContinueBarScrollVisibility.resetVisible()
+        if (!isVisible) {
+            isVisible = true
+        }
+    }
+}
+
+@Composable
+internal fun rememberPureContinueBarVisibilityController(
+    key: Any? = Unit,
+): PureContinueBarVisibilityController {
+    val density = LocalDensity.current
+    return remember(key, density) {
+        with(density) {
+            PureContinueBarVisibilityController(
+                hideThresholdPx = PURE_CONTINUE_BAR_HIDE_THRESHOLD_DP.dp.toPx(),
+                showThresholdPx = PURE_CONTINUE_BAR_SHOW_THRESHOLD_DP.dp.toPx(),
+            )
+        }
+    }
+}
 
 @Immutable
 internal data class PureSplitContinueBarData(
@@ -107,7 +275,9 @@ internal fun PureSplitContinueBar(
         AppSettings.KEY_PURE_COVER_ADAPTIVE_TINT,
     ) { isPureCoverAdaptiveTintEnabled }
 
-    val isDark = MaterialTheme.colorScheme.isDarkTheme()
+    val baseColorScheme = LocalPureBaseColorScheme.current ?: MaterialTheme.colorScheme
+    val isDark = baseColorScheme.isDarkTheme()
+    val isAmoled = LocalAmoledTheme.current
     val actionLabel = stringResource(R.string.continue_reading)
     val belowOnePercentLabel = stringResource(R.string.details_progress_below_one_percent)
     val chapterLabel = remember(resumeMetadata, context) {
@@ -152,12 +322,26 @@ internal fun PureSplitContinueBar(
     } else {
         null
     }
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val gradientBrush = remember(coverAdaptiveTintEnabled, dominantColor, primaryColor, isDark) {
+    // Keep PureSplitContinueBar completely independent of Browse's active hero carousel theme:
+    // it always derives its HCT scheme & gradient strictly from its OWN currently-reading cover
+    // (or falls back to the user's base global Monet theme when cover tint is disabled/pending).
+    val ownColorScheme = remember(coverAdaptiveTintEnabled, dominantColor, isDark, isAmoled, baseColorScheme) {
+        if (coverAdaptiveTintEnabled && dominantColor != null) {
+            buildMaterialKolorScheme(
+                seedColor = dominantColor,
+                darkTheme = isDark,
+                isAmoled = isAmoled,
+                expressive = true,
+            )
+        } else {
+            baseColorScheme
+        }
+    }
+    val gradientBrush = remember(coverAdaptiveTintEnabled, dominantColor, ownColorScheme.primary, isDark) {
         if (coverAdaptiveTintEnabled) {
             val (topColor, bottomColor) = buildCoverTintedGradientColors(
                 coverColor = dominantColor,
-                fallbackPrimary = primaryColor,
+                fallbackPrimary = ownColorScheme.primary,
                 darkTheme = isDark,
             )
             Brush.verticalGradient(listOf(topColor, bottomColor))
@@ -169,10 +353,23 @@ internal fun PureSplitContinueBar(
     val cardShape = RoundedCornerShape(22.dp)
     val coverPainter = data.coverModel?.let { rememberAsyncImagePainter(it) }
 
+    MaterialTheme(
+        colorScheme = ownColorScheme,
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
+    ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+        enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
+            expandVertically(
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                expandFrom = Alignment.Bottom,
+            ),
+        exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
+            shrinkVertically(
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                shrinkTowards = Alignment.Bottom,
+            ),
         modifier = modifier,
     ) {
         Surface(
@@ -291,5 +488,6 @@ internal fun PureSplitContinueBar(
                 )
             }
         }
+    }
     }
 }

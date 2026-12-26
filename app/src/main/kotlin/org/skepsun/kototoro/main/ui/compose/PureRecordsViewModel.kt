@@ -53,13 +53,22 @@ internal data class PureRecordsUiState(
     val isLoading: Boolean = true,
     val selectedRange: PureRecordsRange = PureRecordsRange.WEEK,
     val selectedFilter: PureRecordsFilter = PureRecordsFilter.ALL,
+    val selectedDate: LocalDate? = null,
     val totalDurationMs: Long = 0L,
     val totalPagesRead: Int = 0,
     val activeDays: Int = 0,
     val workCount: Int = 0,
+    val readingWorkCount: Int = 0,
+    val updatedWorkCount: Int = 0,
+    val rangeUpdateChapterCount: Int = 0,
+    val bookmarkCount: Int = 0,
+    val bookmarkWorkCount: Int = 0,
+    val downloadWorkCount: Int = 0,
+    val downloadTotalBytes: Long = 0L,
     val dailyBars: List<PureRecordsDailyBar> = emptyList(),
     val unreadUpdateCount: Int = 0,
     val groupedTimeline: List<PureRecordsDateGroup> = emptyList(),
+    val dualColumnTimeline: List<PureRecordsDualColumnGroup> = emptyList(),
     val totalMangaTimelineCount: Int = 0,
 )
 
@@ -86,6 +95,9 @@ internal class PureRecordsViewModel @Inject constructor(
 
     private val _selectedFilter = MutableStateFlow(PureRecordsFilter.ALL)
     val selectedFilter: StateFlow<PureRecordsFilter> = _selectedFilter.asStateFlow()
+
+    private val _selectedDate = MutableStateFlow<LocalDate?>(null)
+    val selectedDate: StateFlow<LocalDate?> = _selectedDate.asStateFlow()
 
     private val statsFlow = _selectedRange
         .flatMapLatest { range ->
@@ -147,6 +159,7 @@ internal class PureRecordsViewModel @Inject constructor(
         val isNsfwDisabled: Boolean,
         val range: PureRecordsRange,
         val filter: PureRecordsFilter,
+        val selectedDate: LocalDate?,
     )
 
     private val sourcesCombinedFlow = combine(
@@ -172,7 +185,8 @@ internal class PureRecordsViewModel @Inject constructor(
         sourcesCombinedFlow,
         _selectedRange,
         _selectedFilter,
-    ) { stats, bundle, range, filter ->
+        _selectedDate,
+    ) { stats, bundle, range, filter, selectedDate ->
         buildUiState(
             RecordsInputs(
                 stats = stats,
@@ -183,6 +197,7 @@ internal class PureRecordsViewModel @Inject constructor(
                 isNsfwDisabled = bundle.isNsfwDisabled,
                 range = range,
                 filter = filter,
+                selectedDate = selectedDate,
             ),
         )
     }
@@ -195,10 +210,20 @@ internal class PureRecordsViewModel @Inject constructor(
 
     fun selectRange(range: PureRecordsRange) {
         _selectedRange.value = range
+        _selectedDate.value = null
     }
 
     fun selectFilter(filter: PureRecordsFilter) {
         _selectedFilter.value = filter
+        _selectedDate.value = null
+    }
+
+    fun toggleSelectedDate(date: LocalDate) {
+        _selectedDate.value = if (_selectedDate.value == date) null else date
+    }
+
+    fun clearSelectedDate() {
+        _selectedDate.value = null
     }
 
     private suspend fun loadLocalMangaDownloads(): List<PureRecordsDownloadRecord> {
@@ -335,13 +360,41 @@ internal class PureRecordsViewModel @Inject constructor(
             }
         }
 
-        val grouped = PureRecordsPolicy.filterAndGroupTimeline(
+        val windowStart = PureRecordsPolicy.windowStartMs(inputs.range, nowMs, zoneId)
+        val rangeScopedItems = if (inputs.range == PureRecordsRange.ALL) {
+            allItems
+        } else {
+            allItems.filter { it.timestampMs >= windowStart }
+        }
+        val readingWorkCount = rangeScopedItems
+            .asSequence()
+            .filter { it.kind == PureRecordsTimelineKind.HISTORY }
+            .map { it.content.id }
+            .distinct()
+            .count()
+        val rangeUpdates = rangeScopedItems.filter { it.kind == PureRecordsTimelineKind.UPDATE }
+        val updatedWorkCount = rangeUpdates.map { it.content.id }.distinct().count()
+        val rangeUpdateChapterCount = rangeUpdates.sumOf { it.newChapters.coerceAtLeast(0) }
+        val rangeBookmarks = rangeScopedItems.filter { it.kind == PureRecordsTimelineKind.BOOKMARK }
+        val bookmarkCount = rangeBookmarks.size
+        val bookmarkWorkCount = rangeBookmarks.map { it.content.id }.distinct().count()
+        val rangeDownloads = rangeScopedItems.filter { it.kind == PureRecordsTimelineKind.DOWNLOAD }
+        val downloadWorkCount = rangeDownloads.map { it.content.id }.distinct().count()
+        val downloadTotalBytes = rangeDownloads.sumOf { (it.sizeBytes ?: 0L).coerceAtLeast(0L) }
+
+        val dateFilteredItems = PureRecordsPolicy.filterBySelectedDate(
             items = allItems,
+            selectedDate = inputs.selectedDate,
+            zoneId = zoneId,
+        )
+        val grouped = PureRecordsPolicy.filterAndGroupTimeline(
+            items = dateFilteredItems,
             filter = inputs.filter,
             range = inputs.range,
             nowMs = nowMs,
             zoneId = zoneId,
         )
+        val dualColumnGroups = PureRecordsPolicy.toDualColumnGroups(grouped)
 
         val mangaStatsRecords = inputs.stats.records.filter { record ->
             val manga = record.manga
@@ -358,13 +411,22 @@ internal class PureRecordsViewModel @Inject constructor(
             isLoading = false,
             selectedRange = inputs.range,
             selectedFilter = inputs.filter,
+            selectedDate = inputs.selectedDate,
             totalDurationMs = inputs.stats.totalDuration.coerceAtLeast(0L),
             totalPagesRead = totalPagesRead,
             activeDays = inputs.stats.activeDays.coerceAtLeast(0),
             workCount = mangaStatsRecords.size,
+            readingWorkCount = maxOf(readingWorkCount, mangaStatsRecords.size),
+            updatedWorkCount = updatedWorkCount,
+            rangeUpdateChapterCount = rangeUpdateChapterCount,
+            bookmarkCount = bookmarkCount,
+            bookmarkWorkCount = bookmarkWorkCount,
+            downloadWorkCount = downloadWorkCount,
+            downloadTotalBytes = downloadTotalBytes,
             dailyBars = dailyBars,
             unreadUpdateCount = unreadUpdateCount,
             groupedTimeline = grouped,
+            dualColumnTimeline = dualColumnGroups,
             totalMangaTimelineCount = allItems.size,
         )
     }

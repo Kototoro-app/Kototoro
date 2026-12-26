@@ -55,9 +55,27 @@ internal data class PureRecordsTimelineItem(
     val sizeBytes: Long? = null,
 )
 
+internal enum class PureRecordsTimelineLane {
+    ACTIVITY,
+    UPDATES,
+}
+
 internal data class PureRecordsDateGroup(
     val bucket: PureRecordsDateBucket,
     val items: List<PureRecordsTimelineItem>,
+)
+
+internal data class PureRecordsDualColumnGroup(
+    val bucket: PureRecordsDateBucket,
+    val allItems: List<PureRecordsTimelineItem>,
+    val activityLaneItems: List<PureRecordsTimelineItem>,
+    val updatesLaneItems: List<PureRecordsTimelineItem>,
+)
+
+internal data class PureRecordsUpdateFoldPlan(
+    val visibleUpdates: List<PureRecordsTimelineItem>,
+    val foldedUpdates: List<PureRecordsTimelineItem>,
+    val isFoldable: Boolean,
 )
 
 internal data class PureRecordsDailyBar(
@@ -71,11 +89,90 @@ internal data class PureRecordsDailyBar(
  * - Strictly manga-only filtering across stats, history, bookmarks, updates, and downloads.
  * - Shared time-window filtering (`7天 / 30天 / 全部`) aligned with iOS `LibraryRecordsView.swift`.
  * - Unified chronological timeline grouped into `今天 / 昨天 / 更早`.
+ * - iOS-aligned dual-column timeline splitting (`历史、书签与下载` on the left lane, `发现更新`
+ *   on the right lane) with smart bulk-update folding.
  * - Normalized daily bar chart data derived solely from real `StatsDailyActivity` records.
  */
 internal object PureRecordsPolicy {
 
+    const val DEFAULT_MIN_UPDATE_FOLD_LIMIT = 3
+    const val ACCESSIBILITY_SINGLE_COLUMN_FONT_SCALE = 1.5f
+
     fun isMangaRecord(content: Content): Boolean = PureBrowseHomePolicy.isAllowedLocalManga(content)
+
+    fun laneOf(kind: PureRecordsTimelineKind): PureRecordsTimelineLane = when (kind) {
+        PureRecordsTimelineKind.HISTORY,
+        PureRecordsTimelineKind.BOOKMARK,
+        PureRecordsTimelineKind.DOWNLOAD,
+        -> PureRecordsTimelineLane.ACTIVITY
+        PureRecordsTimelineKind.UPDATE -> PureRecordsTimelineLane.UPDATES
+    }
+
+    fun shouldUseDualColumnTimeline(
+        filter: PureRecordsFilter,
+        fontScale: Float = 1.0f,
+    ): Boolean = filter == PureRecordsFilter.ALL && fontScale < ACCESSIBILITY_SINGLE_COLUMN_FONT_SCALE
+
+    fun toDualColumnGroups(
+        groups: List<PureRecordsDateGroup>,
+    ): List<PureRecordsDualColumnGroup> = groups.map { group ->
+        val activity = ArrayList<PureRecordsTimelineItem>(group.items.size)
+        val updates = ArrayList<PureRecordsTimelineItem>()
+        for (item in group.items) {
+            if (laneOf(item.kind) == PureRecordsTimelineLane.UPDATES) {
+                updates.add(item)
+            } else {
+                activity.add(item)
+            }
+        }
+        PureRecordsDualColumnGroup(
+            bucket = group.bucket,
+            allItems = group.items,
+            activityLaneItems = activity,
+            updatesLaneItems = updates,
+        )
+    }
+
+    /**
+     * Matches iOS `LibraryRecordsView.swift`'s right-lane folding rule:
+     * - Keep at least `max(minUpdateFoldLimit, activityCount)` update rows visible so both lanes
+     *   end visually together.
+     * - Never fold a single leftover update (`updates.size > foldLimit + 1`).
+     */
+    fun resolveUpdateFoldPlan(
+        activityCount: Int,
+        updates: List<PureRecordsTimelineItem>,
+        isExpanded: Boolean,
+        minUpdateFoldLimit: Int = DEFAULT_MIN_UPDATE_FOLD_LIMIT,
+    ): PureRecordsUpdateFoldPlan {
+        val foldLimit = max(minUpdateFoldLimit.coerceAtLeast(1), activityCount.coerceAtLeast(0))
+        val isFoldable = updates.size > foldLimit + 1
+        return if (isFoldable && !isExpanded) {
+            PureRecordsUpdateFoldPlan(
+                visibleUpdates = updates.take(foldLimit),
+                foldedUpdates = updates.drop(foldLimit),
+                isFoldable = true,
+            )
+        } else {
+            PureRecordsUpdateFoldPlan(
+                visibleUpdates = updates,
+                foldedUpdates = emptyList(),
+                isFoldable = isFoldable,
+            )
+        }
+    }
+
+    fun filterBySelectedDate(
+        items: List<PureRecordsTimelineItem>,
+        selectedDate: LocalDate?,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): List<PureRecordsTimelineItem> {
+        if (selectedDate == null) return items
+        return items.filter { item ->
+            item.timestampMs > 0L &&
+                Instant.ofEpochMilli(item.timestampMs).atZone(zoneId).toLocalDate() == selectedDate
+        }
+    }
 
     fun windowStartMs(
         range: PureRecordsRange,

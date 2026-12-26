@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.main.ui.compose
 
 import kotlin.math.roundToInt
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -15,6 +16,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.core.ui.compose.CompactTopBarHorizontalPadding
+import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
+import org.skepsun.kototoro.explore.domain.PureBrowseHomeMode
+import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
+import org.skepsun.kototoro.explore.ui.PureLocalBrowseViewModel
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.scrobbling.common.ui.scrobblerIconTint
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
@@ -139,6 +166,7 @@ internal fun BoxScope.MainTopChrome(
     supportsSourceHealthToggle: Boolean = false,
     topBarStyle: TopBarStyle = TopBarStyle.EXPANDED_SEARCH,
     favoritesTabsPosition: FavoritesTabsPosition = FavoritesTabsPosition.BOTTOM_RAIL,
+    topBarLeadingContent: (@Composable () -> Unit)? = null,
 ) {
     val glassMotion = LocalGlassDetailsMotion.current
     val fadeOriginTopChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
@@ -190,8 +218,8 @@ internal fun BoxScope.MainTopChrome(
                 KototoroTopBar(
                     query = query,
                     verticalBarActions = verticalBarActions,
-                    titleRes = titleRes,
-                    titleText = titleText,
+                    titleRes = if (topBarLeadingContent != null) null else titleRes,
+                    titleText = if (topBarLeadingContent != null) null else titleText,
                     subtitleText = subtitleText,
                     onSearchClick = onSearchClick,
                     onClearQuery = onClearSearchQuery,
@@ -252,20 +280,41 @@ internal fun BoxScope.MainTopChrome(
                     modifier = contentModifier,
                 )
             }
+            val tokens = LocalInterfaceStyleTokens.current
+            val statusBarTopPadding = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+            val topBarWithOptionalLeading: @Composable (Modifier) -> Unit = { rowModifier ->
+                if (topBarLeadingContent != null) {
+                    Box(modifier = rowModifier) {
+                        topContent(Modifier.fillMaxWidth())
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(
+                                    top = statusBarTopPadding,
+                                    start = CompactTopBarHorizontalPadding,
+                                )
+                                .height(tokens.mainTopBarHeight),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            topBarLeadingContent()
+                        }
+                    }
+                } else {
+                    topContent(rowModifier)
+                }
+            }
             val useLayeredTopBarSurface = isLayeredSurface && !LocalUiEditionPolicy.current.isPureEdition
             val shouldShowBottomTabsRail = (reserveCompactTabsRail || topTabsOverrideState != null) &&
                 favoritesTabsPosition == FavoritesTabsPosition.BOTTOM_RAIL
             if (shouldShowBottomTabsRail) {
-                val tokens = LocalInterfaceStyleTokens.current
-                val rowHeight = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding() +
-                    tokens.mainTopBarHeight
+                val rowHeight = statusBarTopPadding + tokens.mainTopBarHeight
                 val rowHeightPx = with(LocalDensity.current) { tokens.mainTopBarHeight.roundToPx() }
                 Box(modifier = topChromeModifier.height(rowHeight + tokens.minimumTouchTarget)) {
                     val rowModifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
                     if (useLayeredTopBarSurface) {
-                        LayeredTopBarContainer(modifier = rowModifier) { topContent(Modifier) }
+                        LayeredTopBarContainer(modifier = rowModifier) { topBarWithOptionalLeading(Modifier) }
                     } else {
-                        topContent(rowModifier)
+                        topBarWithOptionalLeading(rowModifier)
                     }
                     if (topTabsOverrideState != null) {
                         CompactTopBarTabsRail(
@@ -283,9 +332,9 @@ internal fun BoxScope.MainTopChrome(
                     }
                 }
             } else if (useLayeredTopBarSurface) {
-                LayeredTopBarContainer(modifier = topChromeModifier) { topContent(Modifier) }
+                LayeredTopBarContainer(modifier = topChromeModifier) { topBarWithOptionalLeading(Modifier) }
             } else {
-                topContent(topChromeModifier)
+                topBarWithOptionalLeading(topChromeModifier)
             }
         }
     }
@@ -414,6 +463,189 @@ internal fun MainSelectionTopChrome(
         is CompactTabsTopBarOverrideState -> Unit
         is TopBarSegmentedSwitcherState -> Unit
         is LayeredTopBarOverrideState -> Unit
+    }
+}
+
+/**
+ * Interactive top-bar site/mode switcher pill (`本地推荐 ▾` / `<tracker> ▾`) for Kototoro Pure's
+ * Browse route, aligned with iOS `BrowseHomeView` and replacing the static `"浏览"` title.
+ */
+@Composable
+internal fun PureBrowseTopBarSiteSwitcher(
+    appSettings: AppSettings,
+    modifier: Modifier = Modifier,
+) {
+    val storedBrowseChoice by appSettings.observeAsState(
+        AppSettings.KEY_PURE_BROWSE_HOME_CHOICE,
+    ) { pureBrowseHomeChoice }
+    val preferredSite by appSettings.observeAsState(
+        AppSettings.KEY_PREFERRED_TRACKING_SITE,
+    ) { preferredTrackingSite }
+    val localBrowseState by hiltViewModel<PureLocalBrowseViewModel>().uiState.collectAsStateWithLifecycle()
+    val mangaServices = remember {
+        PureBrowseHomePolicy.resolveMangaTrackingServices(ScrobblerService.entries)
+    }
+    val effectiveMode = PureBrowseHomePolicy.resolveEffectiveMode(
+        storedChoice = storedBrowseChoice,
+        hasReadingHistory = localBrowseState.hasReadingHistory,
+    )
+    val activeService = preferredSite.takeIf { it in mangaServices }
+        ?: mangaServices.firstOrNull()
+        ?: ScrobblerService.BANGUMI
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { menuExpanded = true },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (effectiveMode == PureBrowseHomeMode.LOCAL) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoStories,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.pure_browse_local_home),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Icon(
+                        painter = rememberSafePainter(activeService.iconResId),
+                        contentDescription = null,
+                        tint = scrobblerIconTint(activeService.iconResId),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(activeService.titleResId),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = stringResource(R.string.pure_browse_site_picker_desc),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.widthIn(min = 228.dp),
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.pure_browse_local_home),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (effectiveMode == PureBrowseHomeMode.LOCAL) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
+                        )
+                        Text(
+                            text = stringResource(R.string.pure_browse_local_home_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoStories,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                trailingIcon = if (effectiveMode == PureBrowseHomeMode.LOCAL) {
+                    {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                onClick = {
+                    menuExpanded = false
+                    appSettings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_LOCAL
+                },
+            )
+
+            if (mangaServices.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+                mangaServices.forEach { candidate ->
+                    val isSelected = effectiveMode == PureBrowseHomeMode.TRACKING && candidate == activeService
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(candidate.titleResId),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = rememberSafePainter(candidate.iconResId),
+                                contentDescription = null,
+                                tint = scrobblerIconTint(candidate.iconResId),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            appSettings.pureBrowseHomeChoice = PureBrowseHomePolicy.CHOICE_SITE
+                            appSettings.preferredTrackingSite = candidate
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
