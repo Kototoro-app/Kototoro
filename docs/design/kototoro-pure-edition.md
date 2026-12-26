@@ -229,8 +229,8 @@ Measured on the signed `app-pure-arm64-v8a-release.apk` (same debug certificate 
 - **ML Kit** (`com.google.mlkit`, `com.google.android.datatransport`) is excluded from the Pure runtime classpath. Its own
   keep rules held the whole text pipeline although the native libraries were already gone. Shared code still compiles
   against it, and R8 fails the build on a missing class if Pure ever reaches that code again.
-- **Unreachable features** return early behind `EditionProfile.isPure` (a `const`, so `standard` bytecode has no trace of
-  it): JSON/Legado/TVBox/LNReader, Aniyomi, IReader, Tsundoku and Cloudstream repositories, page translation, super
+- **Unreachable features** return early behind `EditionProfile.isPure` (a `const`; in `standard` the compiler drops the
+  guard, leaving at most a `nop` or an equivalent boolean branch): JSON/Legado/TVBox/LNReader, Aniyomi, IReader, Tsundoku and Cloudstream repositories, page translation, super
   resolution, model downloads and the novel/video download paths. The details page no longer offers its ML Kit
   translate action, which could not work without the stripped libraries.
 - **Settings pages** that `PureSettingsPolicy` blocks are dropped with `-assumenosideeffects` rules in
