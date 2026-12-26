@@ -66,13 +66,13 @@ enum PageTextRecognizer {
         guard let cgImage = image.cgImage else { return [] }
         if options.comicModel, options.language?.languageCode == .japanese,
            let blocks = await ComicTextReader.shared.blocks(in: cgImage) {
-            return blocks.sorted(by: readsBefore)
+            return inReadingOrder(blocks, language: "ja")
         }
         let found = try await systemBlocks(in: cgImage, options: options)
         // Without a chosen language, what the system reads tells whether the page is Japanese.
         if options.comicModel, options.language == nil, isJapanese(found),
            let blocks = await ComicTextReader.shared.blocks(in: cgImage), !blocks.isEmpty {
-            return blocks.sorted(by: readsBefore)
+            return inReadingOrder(blocks, language: "ja")
         }
         return found
     }
@@ -84,8 +84,16 @@ enum PageTextRecognizer {
         return !kana.isEmpty && kana.count * 10 >= letters.count
     }
 
-    private static func readsBefore(_ a: PageTextBlock, _ b: PageTextBlock) -> Bool {
-        (a.rect.minY, -a.rect.minX) < (b.rect.minY, -b.rect.minX)
+    /// Android's reading order: rows from the top (blocks whose centres are within 0.4 of the smaller height share a
+    /// row), each read right to left for Japanese. Comparing the top edges alone put a bubble that starts a little
+    /// higher before the one to its right.
+    static func inReadingOrder(_ blocks: [PageTextBlock], language: String) -> [PageTextBlock] {
+        // Normalized coordinates, in whole millionths for the shared rule.
+        func unit(_ value: CGFloat) -> Int32 { Int32((value * 1_000_000).rounded()) }
+        let boxes = blocks.map {
+            IosTextBox(left: unit($0.rect.minX), top: unit($0.rect.minY), right: unit($0.rect.maxX), bottom: unit($0.rect.maxY))
+        }
+        return IosReadingOrder.shared.order(boxes: boxes, language: language).map { blocks[$0.intValue] }
     }
 
     /// Lines found by Vision, merged into bubbles.
@@ -112,7 +120,9 @@ enum PageTextRecognizer {
             return PageTextBlock(rect: rect, text: text, vertical: vertical,
                                  lineSize: vertical ? rect.width : rect.height)
         }
-        return merge(lines, aspect: CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height)), spacing: options.spacing)
+        let blocks = merge(lines, aspect: CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height)), spacing: options.spacing)
+        let language = options.language?.languageCode?.identifier ?? (isJapanese(blocks) ? "ja" : "")
+        return inReadingOrder(blocks, language: language)
     }
 
     /// Lines close to each other (within [spacing] lines, about one by default) belong to one bubble. [aspect] is the
@@ -151,7 +161,6 @@ enum PageTextRecognizer {
             return PageTextBlock(rect: rect, text: ordered.map(\.text).joined(separator: joiner), vertical: vertical,
                                  lineSize: sizes[sizes.count / 2])
         }
-        .sorted(by: readsBefore)
     }
 }
 

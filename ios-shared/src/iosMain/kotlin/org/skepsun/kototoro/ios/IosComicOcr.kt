@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.skepsun.kototoro.reader.translate.domain.CharSpotOcrModel
 import org.skepsun.kototoro.reader.translate.domain.RtDetrTextBoxes
+import org.skepsun.kototoro.reader.translate.domain.orderOcrRows
 import platform.Foundation.NSData
 import platform.Foundation.create
 
@@ -52,6 +53,22 @@ class IosTextDetection(private val width: Int, private val height: Int) {
     fun textBoxes(): List<IosTextBox> = RtDetrTextBoxes.merge(found)
         .filter { it.classId != RtDetrTextBoxes.CLASS_BUBBLE }
         .map { IosTextBox(it.left, it.top, it.right, it.bottom) }
+}
+
+/** Android's reading order of the blocks of text on a page. */
+object IosReadingOrder {
+    /**
+     * The indices of [boxes] in reading order: rows from the top, each read in the direction of [language] (a
+     * language code; right to left for Japanese). Any coordinates do, as long as both axes use one unit each.
+     */
+    fun order(boxes: List<IosTextBox>, language: String): List<Int> =
+        orderOcrRows(
+            boxes.indices.toList(),
+            language,
+            centerX = { (boxes[it].left + boxes[it].right) / 2 },
+            centerY = { (boxes[it].top + boxes[it].bottom) / 2 },
+            height = { boxes[it].bottom - boxes[it].top },
+        )
 }
 
 /** An image as planar RGB floats. */
