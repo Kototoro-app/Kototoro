@@ -15,7 +15,8 @@ if [[ -d "$framework" && "$(cat "$marker" 2>/dev/null)" == "$sha512" ]]; then ex
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 echo "Downloading ONNX Runtime $version (125 MB)…"
-curl --fail --location --silent --show-error --retry 3 --output "$work/package.zip" \
+# A dropped transfer (curl exit 92 on HTTP/2) is not retried without --retry-all-errors.
+curl --fail --location --silent --show-error --retry 3 --retry-all-errors --output "$work/package.zip" \
     "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$version/microsoft.ml.onnxruntime.$version.nupkg"
 actual="$(shasum -a 512 "$work/package.zip" | cut -d ' ' -f 1)"
 if [[ "$actual" != "$sha512" ]]; then

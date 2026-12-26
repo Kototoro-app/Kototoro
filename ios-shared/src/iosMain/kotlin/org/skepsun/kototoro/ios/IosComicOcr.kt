@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.ios
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.FloatVar
@@ -63,7 +64,7 @@ class IosCharSpot @Throws(Exception::class) constructor(vocabulary: String) {
     )
 
     /** What the model takes for a block of text given as rows of RGBA bytes. */
-    @OptIn(ExperimentalForeignApi::class)
+    @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
     fun input(rgba: NSData, width: Int, height: Int): IosOcrInput {
         require(rgba.length.toLong() >= width * height * 4L) { "Not enough pixels for ${width}x$height" }
         val bytes = checkNotNull(rgba.bytes).reinterpret<ByteVar>()
