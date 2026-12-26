@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
@@ -267,7 +268,7 @@ private class DrawBackdropNode(
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
         val cached = shapeProvider.innerShape as? CachedGlassShape
-        shape = if (cached != null && cached.fits(size, this)) {
+        shape = if (cached != null && cached.clipsByPath(size, this)) {
             androidx.compose.ui.graphics.RectangleShape
         } else {
             shapeProvider.shape
@@ -353,11 +354,13 @@ private class DrawBackdropNode(
             val height = if (viewport != null && viewport < size.height) {
                 ((ceil(viewport / scale / 128f).toInt() + 1) * 128).coerceAtMost(fullHeight)
             } else fullHeight
+            // The outline clip hides what the input covers beyond the surface.
+            val largest = (backdrop as? ResizingBackdrop)?.largestSize ?: Size.Zero
             recordLayer(
                 layer,
                 size = IntSize(
-                    ceil(size.width / scale).toInt() + padding.toInt() * 2,
-                    height + padding.toInt() * 2
+                    ceil(maxOf(size.width, largest.width) / scale).toInt() + padding.toInt() * 2,
+                    maxOf(height, ceil(largest.height / scale).toInt()) + padding.toInt() * 2
                 ),
                 block = recordBackdropBlock
             )
@@ -390,7 +393,7 @@ private class DrawBackdropNode(
         }
 
         val cached = shapeProvider.innerShape as? CachedGlassShape
-        val clipCorners = cached != null && cached.fits(size, this)
+        val clipCorners = cached != null && cached.clipsByPath(size, this)
         val visibleHeightPx = (backdrop as? BottomClippedBackdrop)?.visibleHeightPx
         if (clipCorners) {
             val canvas = drawContext.canvas

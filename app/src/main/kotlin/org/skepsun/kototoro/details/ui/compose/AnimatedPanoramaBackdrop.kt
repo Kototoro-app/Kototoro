@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -247,7 +248,14 @@ fun AnimatedPanoramaBackdrop(
         with(density) { realtimeBlurRadius.toPx() >= 4f }
     val effectScale = if (halfSizeBlur) 0.5f else 1f
     val blurModifier = if (useRealtimeBlur) {
-        Modifier.blur(realtimeBlurRadius * effectScale, BlurredEdgeTreatment.Rectangle)
+        val blur = Modifier.blur(realtimeBlurRadius * effectScale, BlurredEdgeTreatment.Rectangle)
+        // The glass on a compact title page draws this artwork several times per frame. An offscreen layer around the
+        // blur lets those draws share one blurred copy. On the blur's own layer it would hold the artwork unblurred.
+        if (cacheMovingArtwork) {
+            Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.then(blur)
+        } else {
+            blur
+        }
     } else Modifier
     val motion = if (prefs.isAnimationEnabled) {
         Modifier.graphicsLayer {

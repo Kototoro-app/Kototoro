@@ -89,6 +89,7 @@ class WebDavManualRestore @Inject constructor(
             BackupSection.INDEX,
             BackupSection.HISTORY,
             BackupSection.TRACKING_BINDINGS,
+            BackupSection.GLOSSARIES,
             BackupSection.CATEGORIES,
             BackupSection.FAVOURITES,
             BackupSection.BOOKMARKS,

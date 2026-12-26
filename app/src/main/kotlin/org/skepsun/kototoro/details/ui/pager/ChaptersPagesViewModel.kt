@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.details.ui.pager
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -91,7 +93,21 @@ abstract class ChaptersPagesViewModel(
     private val localStorageChanges: SharedFlow<LocalContent?>,
     private val chapterTranslationStore: ChapterTranslationStore,
     private val videoQualitySizeProber: VideoQualitySizeProber,
+    /** Given by a page that wants its first frame out before any of the work below begins. */
+    pageStart: PageStart? = null,
 ) : BaseViewModel() {
+
+    /** For what begins while this model is being created. */
+    protected val startDispatcher: CoroutineDispatcher =
+        pageStart?.behind(Dispatchers.Default) ?: Dispatchers.Default
+    protected val startIoDispatcher: CoroutineDispatcher = pageStart?.behind(Dispatchers.IO) ?: Dispatchers.IO
+
+    /**
+     * For the states of this model. Under a [PageStart] only a few are worked out at the same time, for as long as the
+     * model lives: they all start together when the page opens, and must leave it a free core then.
+     */
+    protected val stateScope: CoroutineScope = viewModelScope +
+        if (pageStart != null) startDispatcher.limitedParallelism(STATE_PARALLELISM) else startDispatcher
 
     val mangaDetails = MutableStateFlow<ContentDetails?>(null)
     val readingState = MutableStateFlow<ReaderState?>(null)
@@ -133,44 +149,44 @@ abstract class ChaptersPagesViewModel(
 
     val manga = mangaDetails.map { x -> x?.toContent() }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
+        .stateIn(stateScope, SharingStarted.Eagerly, null)
 
     val coverUrl = mangaDetails.map { x -> x?.coverUrl }
         .withErrorHandling()
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, null)
+        .stateIn(stateScope, SharingStarted.Eagerly, null)
 
     val isChaptersReversed = settings.observeAsStateFlow(
-        scope = viewModelScope + Dispatchers.Default,
+        scope = stateScope,
         key = AppSettings.KEY_REVERSE_CHAPTERS,
         valueProducer = { isChaptersReverse },
     )
 
     val isChaptersInGridView = settings.observeAsStateFlow(
-        scope = viewModelScope + Dispatchers.Default,
+        scope = stateScope,
         key = AppSettings.KEY_GRID_VIEW_CHAPTERS,
         valueProducer = { isChaptersGridView },
     )
 
     val isHideReadChapters = settings.observeAsStateFlow(
-        scope = viewModelScope + Dispatchers.Default,
+        scope = stateScope,
         key = AppSettings.KEY_HIDE_READ_CHAPTERS,
         valueProducer = { isHideReadChapters },
     )
 
     val isKeepReadChaptersDimmed = settings.observeAsStateFlow(
-        scope = viewModelScope + Dispatchers.Default,
+        scope = stateScope,
         key = AppSettings.KEY_KEEP_READ_CHAPTERS_DIMMED,
         valueProducer = { keepReadChaptersDimmed },
     )
 
     val isMergeRepeatedChapters = settings.observeAsStateFlow(
-        scope = viewModelScope + Dispatchers.Default,
+        scope = stateScope,
         key = AppSettings.KEY_MERGE_REPEATED_CHAPTERS,
         valueProducer = { isMergeRepeatedChapters },
     )
 
     val showMergeRepeatedChapters = mangaDetails.map { it?.chapters?.size ?: 0 > 1 }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
+        .stateIn(stateScope, SharingStarted.Eagerly, false)
 
     val isDownloadedOnly = MutableStateFlow(false)
 
@@ -180,7 +196,7 @@ abstract class ChaptersPagesViewModel(
         } else {
             flowOf(0)
         }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, 0)
+    }.stateIn(stateScope, SharingStarted.Eagerly, 0)
 
     val emptyReason: StateFlow<EmptyContentReason?> = combine(
         mangaDetails,
@@ -194,7 +210,7 @@ abstract class ChaptersPagesViewModel(
             error != null -> EmptyContentReason.LOADING_ERROR
             else -> EmptyContentReason.NO_CHAPTERS
         }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(), null)
+    }.stateIn(stateScope, SharingStarted.WhileSubscribed(), null)
 
     val bookmarks = mangaDetails.flatMapLatest {
         if (it != null) {
@@ -202,7 +218,7 @@ abstract class ChaptersPagesViewModel(
         } else {
             flowOf(emptyList())
         }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Lazily, emptyList())
+    }.stateIn(stateScope, SharingStarted.Lazily, emptyList())
 
     private val downloadInvalidation = MutableStateFlow(0)
 
@@ -230,12 +246,12 @@ abstract class ChaptersPagesViewModel(
         mangaDetails,
         translationRefresh,
         settings.observeAsStateFlow(
-            scope = viewModelScope + Dispatchers.Default,
+            scope = stateScope,
             key = AppSettings.KEY_READER_TRANSLATION_SOURCE_LANG,
             valueProducer = { readerTranslationSourceLanguage },
         ),
         settings.observeAsStateFlow(
-            scope = viewModelScope + Dispatchers.Default,
+            scope = stateScope,
             key = AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
             valueProducer = { readerTranslationTargetLanguage },
         ),
@@ -273,7 +289,7 @@ abstract class ChaptersPagesViewModel(
 
     val translatedChapterIds: StateFlow<Set<Long>> = translatedChaptersFlow
         .map { it.ready + it.stale }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptySet())
+        .stateIn(stateScope, SharingStarted.Eagerly, emptySet())
 
     /**
      * Persists how far a chapter translation got, for the chapter list to show.
@@ -319,7 +335,7 @@ abstract class ChaptersPagesViewModel(
     /** Ids whose stored translation came from other settings; the row offers a re-translate for them. */
     val staleTranslationChapterIds: StateFlow<Set<Long>> = translatedChaptersFlow
         .map { it.stale }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptySet())
+        .stateIn(stateScope, SharingStarted.Eagerly, emptySet())
 
     private val translatedChapterIdsFlow: Flow<Set<Long>> = translatedChaptersFlow.map { it.ready }
 
@@ -424,7 +440,7 @@ abstract class ChaptersPagesViewModel(
         val filtered = list.hideReadAndOrder(hideRead = hideReadChapters, reversed = reversed)
         val merged = if (mergeRepeatedChapters) filtered.mergeRepeated() else filtered
         merged.filterSearch(query)
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+    }.stateIn(stateScope, SharingStarted.Eagerly, emptyList())
 
     protected fun notifyDownloadChanged() {
         downloadInvalidation.value = downloadInvalidation.value + 1
@@ -454,15 +470,17 @@ abstract class ChaptersPagesViewModel(
     }
 
     init {
-        launchJob(Dispatchers.Default) {
+        // Posted, so it comes after the frame that is creating this model. Runs as well when the model is cleared first.
+        pageStart?.let { start -> viewModelScope.launch(Dispatchers.Main) { }.invokeOnCompletion { start.open() } }
+        launchJob(startDispatcher) {
             localStorageChanges
                 .collect { onDownloadComplete(it) }
         }
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             chapterTranslationStore.changes
                 .collect { translationRefresh.update { it + 1 } }
         }
-        launchJob(Dispatchers.Default) {
+        launchJob(startDispatcher) {
             mangaDetails.collect { details ->
                 val content = details?.toContent() ?: return@collect
                 android.util.Log.d(
@@ -722,7 +740,7 @@ abstract class ChaptersPagesViewModel(
                 chapters
             }
         }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), emptySet())
+        .stateIn(stateScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /** Stops translation jobs for this content without touching downloads. */
     fun cancelTranslation() {
@@ -798,6 +816,9 @@ abstract class ChaptersPagesViewModel(
     }
 
     private companion object {
+        /** How many states of a page with a [PageStart] are worked out at the same time. */
+        const val STATE_PARALLELISM = 3
+
 
         /** Every preference that can change a translation recipe starts with this prefix. */
         const val TRANSLATION_PREF_PREFIX = "reader_translation"

@@ -184,6 +184,10 @@ android {
 		// AGP 9: resValues defaults to false; tg_backup_bot_token is injected via resValue.
 		resValues = true
 	}
+	sourceSets {
+		// Prebuilt llama.cpp, see src/main/cpp/llama/README.md
+		main.jniLibs.srcDir('src/main/cpp/llama/jniLibs')
+	}
 	packaging {
 		jniLibs {
 			useLegacyPackaging = true
@@ -380,6 +384,12 @@ android {
 					'**/libmlkit*.so',
 					'**/libdjl_tokenizer.so',
 					'**/liblanguage_id_l2c_jni.so',
+					'**/liblitertlm_jni.so',
+					'**/libLiteRt*.so',
+					'**/liblitert_jni.so',
+					'**/libkototoro_llama.so',
+					'**/libllama.so',
+					'**/libggml*.so',
 					// Video / Torrent / Nostr (libquickjs.so stays: Mihon extensions run scripts through it)
 					'**/libjlibtorrent*.so',
 					'**/libavcodec.so',
@@ -823,6 +833,7 @@ dependencies {
 	implementation libs.mlkit.translate
 	implementation libs.mlkit.language.id
 	implementation libs.onnxruntime.android
+	implementation libs.litertlm.android
 	implementation libs.djl.tokenizers
 	// Native-only AAR repackaged from DJL's official prebuilt libdjl_tokenizer.so
 	// (publish.djl.ai/tokenizers/0.21.0/jnilib/0.38.0) — 0.38.0 is the first release

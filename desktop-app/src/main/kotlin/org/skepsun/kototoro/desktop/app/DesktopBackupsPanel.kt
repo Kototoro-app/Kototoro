@@ -139,6 +139,7 @@ private fun label(section: BackupSection?): String = when (section) {
     BackupSection.STATS, BackupSection.WORK_STATS -> desktopText("backups.section.STATS")
     BackupSection.SCROBBLING -> desktopText("backups.section.SCROBBLING")
     BackupSection.TRACKING_BINDINGS -> desktopText("backups.section.TRACKING_BINDINGS")
+    BackupSection.GLOSSARIES -> desktopText("backups.section.GLOSSARIES")
     BackupSection.TRACKS, BackupSection.TRACK_LOGS -> desktopText("backups.section.TRACKS")
     BackupSection.EXTENSION_REPOS -> desktopText("backups.section.EXTENSION_REPOS")
     BackupSection.EXTENSION_GROUPS -> desktopText("backups.section.EXTENSION_GROUPS")

@@ -360,12 +360,13 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
                             spaceViewModel.onAction(SpaceAction.DismissSwitcher)
                             if (immersiveSpaceSessionRegistry.hasActiveSession(spaceId)) {
                                 selectSpaceAndRestoreImmersiveSession(spaceId)
+                                null
                             } else {
                                 spaceResumeViewModel.resume(spaceId)
                             }
                         }
                     } else {
-                        {}
+                        { null }
                     },
                     onContentSuggestionClick = { content ->
                         router.openResolvedDetails(content)

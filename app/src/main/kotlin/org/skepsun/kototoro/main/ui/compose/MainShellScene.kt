@@ -43,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.skepsun.kototoro.list.ui.compose.storedContentIds
 import org.skepsun.kototoro.list.ui.compose.behindSelectionReview
@@ -117,6 +118,7 @@ import org.skepsun.kototoro.core.ui.compose.resolveSourceTitleForUi
 import com.kyant.backdrop.backdrops.layerBackdrop
 import org.skepsun.kototoro.details.ui.compose.DetailsScreen
 import org.skepsun.kototoro.details.ui.DetailsViewModel
+import org.skepsun.kototoro.details.ui.compose.DetailsAction
 import org.skepsun.kototoro.details.ui.compose.handleDetailsAction
 import org.skepsun.kototoro.parsers.model.Content
 import kotlinx.coroutines.flow.FlowCollector
@@ -247,6 +249,7 @@ fun MainShellScene(
     pageSaveHelper: org.skepsun.kototoro.reader.ui.PageSaveHelper? = null,
     modifier: Modifier = Modifier,
     mainShellChrome: @Composable BoxScope.() -> Unit = {},
+    topLevelPageOverlay: @Composable () -> Unit = {},
     onExploreSourceSelectionTopBarChanged: (TopBarOverrideState?) -> Unit = {},
     onContextualMenuActionsChanged: (RouteScopedTopBarMenuActions) -> Unit = {},
     onOpenSearch: (SearchNavigationRequest) -> Unit = {},
@@ -379,6 +382,7 @@ fun MainShellScene(
                             navigateToDetailsWithContent = navigateToDetailsWithContent,
                             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
                         )
+                        if (key is TopLevelNavKey) topLevelPageOverlay()
                     }
                 }
                 CompositionLocalProvider(
@@ -643,22 +647,24 @@ private fun MainShellTopLevelEntryContent(
                             }
                         }
                     }
-                    DetailsScreen(
-                        viewModel = detailsViewModel,
-                        pagesViewModel = pagesViewModel,
-                        bookmarksViewModel = bookmarksViewModel,
-                        settings = entryPoint.settings(),
-                        appRouter = appRouter,
-                        pageSaveHelper = effectivePageSaveHelper,
-                        onBackClick = {
-                            onDetailsReturnTransitionRequested()
+                    // The shell hands over new callbacks whenever it runs again. Keep the page's own ones, so that
+                    // the shell settling after a transition does not rebuild the whole page.
+                    val currentOnReturnRequested by rememberUpdatedState(onDetailsReturnTransitionRequested)
+                    val currentOnBottomPanelStateChanged by rememberUpdatedState(onDetailsBottomPanelStateChanged)
+                    val currentNavigator by rememberUpdatedState(mainNavigator)
+                    val onBack = remember(mainNavState) {
+                        {
+                            currentOnReturnRequested()
                             mainNavState.pop()
-                        },
-                        activeSpaceId = null,
-                        onSpaceSwitcherClick = {},
-                        onBottomPanelStateChanged = onDetailsBottomPanelStateChanged,
-                        sharedElementKey = sharedKey,
-                        onActionClick = { action ->
+                            Unit
+                        }
+                    }
+                    val onBottomPanelStateChanged = remember {
+                        { expansion: Float, obstruction: Dp -> currentOnBottomPanelStateChanged(expansion, obstruction) }
+                    }
+                    val currentOverrideEditLauncher by rememberUpdatedState(overrideEditLauncher)
+                    val onAction = remember(detailsViewModel, appRouter, entryPoint, detailsCoroutineScope, rootView, onBack) {
+                        { action: DetailsAction ->
                             handleDetailsAction(
                                 action = action,
                                 appRouter = appRouter,
@@ -666,16 +672,27 @@ private fun MainShellTopLevelEntryContent(
                                 appShortcutManager = entryPoint.appShortcutManager(),
                                 coroutineScope = detailsCoroutineScope,
                                 snackbarHost = rootView,
-                                overrideEditLauncher = overrideEditLauncher,
+                                overrideEditLauncher = currentOverrideEditLauncher,
                                 onOpenSourceList = { source, filter, sortOrder ->
-                                    mainNavigator.openContentList(source, filter, sortOrder)
+                                    currentNavigator.openContentList(source, filter, sortOrder)
                                 },
-                                onFinish = {
-                                    onDetailsReturnTransitionRequested()
-                                    mainNavState.pop()
-                                },
+                                onFinish = onBack,
                             )
-                        },
+                        }
+                    }
+                    DetailsScreen(
+                        viewModel = detailsViewModel,
+                        pagesViewModel = pagesViewModel,
+                        bookmarksViewModel = bookmarksViewModel,
+                        settings = entryPoint.settings(),
+                        appRouter = appRouter,
+                        pageSaveHelper = effectivePageSaveHelper,
+                        onBackClick = onBack,
+                        activeSpaceId = null,
+                        onSpaceSwitcherClick = {},
+                        onBottomPanelStateChanged = onBottomPanelStateChanged,
+                        sharedElementKey = sharedKey,
+                        onActionClick = onAction,
                     )
                 }
             }

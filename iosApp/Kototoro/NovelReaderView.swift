@@ -102,7 +102,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
         UserDefaults.standard.string(forKey: NovelTranslationSettings.sourceKey) ?? "")
     var translationKey: String {
         NovelTranslationCache.key(content: content.id, chapter: chapter.id, target: translationTarget,
-                                  source: translationSource, engine: AITranslationSettings.cacheTag)
+                                  source: translationSource, engine: ModelTranslation.cacheTag)
     }
     /// The running AI translation of the open chapter (the system translator runs in the view's task instead).
     var aiTranslationTask: Task<Void, Never>?
@@ -641,7 +641,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
             translationStatus = .sameLanguage
             return
         }
-        if AITranslationSettings.isActive {
+        if ModelTranslation.isActive {
             translationConfiguration = nil
             translateWithAI(source: source)
             return
@@ -652,6 +652,18 @@ final class NovelReaderModel: NSObject, ObservableObject {
         } else {
             translationConfiguration = TranslationSession.Configuration(source: source, target: translationTarget)
         }
+    }
+
+    /// Whether the chapter is translated by a language model, so that a changed glossary is worth translating again.
+    var followsGlossary: Bool { translationEnabled && ModelTranslation.isActive }
+
+    /// Translates the open chapter again after the glossary changed, instead of showing its cached lines.
+    func retranslate() {
+        guard followsGlossary else { return }
+        aiTranslationTask?.cancel(); aiTranslationTask = nil
+        NovelTranslationCache.save(translationKey, [:])
+        translationStatus = .idle
+        restoreTranslations()
     }
 
     func applyTranslations(_ update: [Int: String]) {
@@ -748,7 +760,7 @@ private enum NovelReaderAction: String, CaseIterable, Identifiable {
 struct NovelReaderView: View {
     private let controlDiameter: CGFloat = 44
     private enum ReaderSheet: String, Identifiable {
-        case settings, downloads, search
+        case settings, downloads, search, glossary
         var id: String { rawValue }
     }
     @Environment(LibraryModel.self) private var library
@@ -780,6 +792,7 @@ struct NovelReaderView: View {
     @AppStorage(NovelTranslationSettings.targetKey) private var translationTarget = ""
     @AppStorage(NovelTranslationSettings.sourceKey) private var translationSource = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
+    @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
     @AppStorage(ReplaceRulesRevision.key) private var replaceRulesRevision = 0
@@ -963,6 +976,11 @@ struct NovelReaderView: View {
             switch sheet {
             case .settings: NovelReaderSettingsSheet()
             case .downloads: ReaderDownloadsSheet()
+            case .glossary:
+                if let glossary = library.library?.glossary {
+                    BookGlossarySheet(store: glossary, content: model.content,
+                                      onRetranslate: model.followsGlossary ? { model.retranslate() } : nil)
+                }
             case .search:
                 NovelChapterSearchSheet(lines: model.searchableLines) { index in
                     activeSheet = nil
@@ -1012,7 +1030,7 @@ struct NovelReaderView: View {
             // Edited rules apply to the open chapter at the line being read.
             Task { await model.persist(); await model.load() }
         }
-        .onChange(of: "\(aiEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { _, _ in
+        .onChange(of: "\(aiEnabled)|\(offlineEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { _, _ in
             model.aiTranslationSettingsChanged()
         }
         .onChange(of: "\(translationBilingual)|\(translationTarget)|\(translationSource)") { _, _ in
@@ -1278,6 +1296,10 @@ struct NovelReaderView: View {
                             .accessibilityIdentifier("novel.search")
                             PanelActionButton(title: String(localized: "阅读设置"), symbol: "textformat.size") { perform(.typography) }
                                 .accessibilityIdentifier("novel.typography")
+                            PanelActionButton(title: String(localized: "作品词库"), symbol: "character.book.closed") {
+                                showingMore = false; activeSheet = .glossary
+                            }
+                            .accessibilityIdentifier("novel.glossary")
                             // Imported files are already on the device.
                             if !model.runtime.isLocal(content: model.content) { downloadMenu }
                             PanelActionButton(title: String(localized: "下载队列"), symbol: "list.bullet.rectangle") { perform(.downloads) }

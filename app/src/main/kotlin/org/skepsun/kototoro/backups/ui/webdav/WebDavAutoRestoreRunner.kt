@@ -201,6 +201,7 @@ class WebDavAutoRestoreRunner @Inject constructor(
         add(BackupSection.TRACKS)
         add(BackupSection.TRACK_LOGS)
         add(BackupSection.TRACKING_BINDINGS)
+        add(BackupSection.GLOSSARIES)
         add(BackupSection.ENTITY_GRAPH_ENTITIES)
         add(BackupSection.ENTITY_GRAPH_BINDINGS)
         add(BackupSection.ENTITY_GRAPH_RELATIONS)

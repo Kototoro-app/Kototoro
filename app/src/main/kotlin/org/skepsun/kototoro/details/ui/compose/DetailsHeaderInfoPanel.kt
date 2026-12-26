@@ -6,6 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.FilledTonalButton
+import org.skepsun.kototoro.tracking.discovery.CharacterNamesApi
 import org.skepsun.kototoro.details.ui.SuggestionDismissal
 import org.skepsun.kototoro.details.ui.asCatalogItem
 import org.skepsun.kototoro.tracking.discovery.domain.displayTitle
@@ -448,6 +449,8 @@ private fun LinkedTrackingCover(item: LinkedTrackingItemUiModel, siteTitle: Stri
 @Composable
 internal fun TrackingSuggestionRow(
     match: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteMatchResult,
+    /** Whether this is a comic or a novel, for which a link also gives a translation glossary. */
+    isRead: Boolean,
     onBindClick: () -> Unit,
     onOpenClick: () -> Unit,
     onIgnoreClick: (SuggestionDismissal) -> Unit,
@@ -485,6 +488,13 @@ internal fun TrackingSuggestionRow(
                             item.displayTitle(), style = MaterialTheme.typography.titleSmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
+                        if (isRead && CharacterNamesApi.sites.any { it.id == match.service.id }) {
+                            Text(
+                                stringResource(R.string.book_glossary_tracking_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
                 Box {
@@ -580,7 +590,7 @@ internal fun ReadingStatusChip(
             shape = RoundedCornerShape(28.dp),
             style = GlassDefaults.subtleStyle(),
             useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
-            anchorBounds = menuAnchorBounds,
+            anchorBounds = if (expanded) menuAnchorBounds else null,
             // Root-overlay menus cannot hand the ring back themselves.
             anchorFocusRequester = statusAnchorFocus,
         ) {

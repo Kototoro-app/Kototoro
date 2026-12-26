@@ -18,7 +18,7 @@
     <string name="google_drive_stage_download">下載中</string>
     <string name="google_drive_stage_merge">合併中</string>
     <string name="google_drive_stage_upload">上傳中</string>
-    <string name="google_drive_desktop_scope">同步書庫、分類、閱讀進度、統計和更新記錄。雲端設定與擴展會保留，桌面暫不應用。自動同步僅在 Kototoro 執行期間執行。</string>
+    <string name="google_drive_desktop_sync_scope">同步書庫、分類、閱讀進度、統計和更新記錄，並加入其他裝置上桌面端支援的擴展倉庫、JSON 來源和擴展。本機加入的倉庫與擴展不會上傳，雲端應用程式設定也不會套用到桌面。自動同步僅在 Kototoro 執行期間執行。</string>
     <string name="google_drive_authorization_pending">正在等待瀏覽器中的 Google 授權…</string>
     <string name="google_drive_client_configuration_failed">Google 拒絕了 OAuth 客戶端配置，請檢查桌面客戶端類型、Google Cloud 專案和同意螢幕設定。</string>
     <string name="google_drive_client_secret_required">此構建缺少 Google 桌面 OAuth 客戶端金鑰，請配置後重新構建。重複登入無法解決此問題。</string>

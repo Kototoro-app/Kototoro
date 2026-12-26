@@ -106,6 +106,16 @@ RuntimeEffect, shaders and render effects from the original Skiko implementation
    use ordinary source-over drawing inside the corner clip, surfaces whose backdrop sets
    `prefersAutoCompositing = true` render with `CompositingStrategy.Auto` rather than allocating a
    panel-sized offscreen buffer. Cached shadow tiles already have the interior removed, so they
-   skip the separate clearing layer. For source-over and additive highlights, each tile applies
+   skip the separate clearing layer. `RoundedCornerStyle.Circular` corners take no clip paths: the
+   layer's own outline cuts them, which needs no mask. The paths still cost one of the surface's
+   full size in every frame that draws the content again, about 1.5 ms on a large foldable's
+   chapter pane, which stands in a frame with circular corners anyway. For source-over and additive highlights, each tile applies
    the rim blend directly without overlap. Keep one instance per fixed radius on the UI thread to
    reuse the clip paths and masks across visits.
+
+6. `Backdrop.kt` (`ResizingBackdrop`), `DrawBackdropModifier.kt`, `Shadow.isUnbuffered`, `Highlight.isUnbuffered` --
+   for a surface that changes its size in every frame, such as the continue reading card. A buffer or mask as large as
+   the surface is made again for each new size, so such a surface avoids them: its filtered input keeps the size the
+   surface grows to, the shadow is drawn straight onto the page, and the blurred rim becomes a few plain strokes whose
+   strength follows the same blur. Both in-place versions need circular corners and otherwise fall back to the buffered
+   ones. Surfaces with another backdrop are drawn as before.

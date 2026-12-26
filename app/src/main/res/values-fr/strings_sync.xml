@@ -17,7 +17,6 @@
     <string name="google_drive_stage_download">Téléchargement</string>
     <string name="google_drive_stage_merge">Fusion</string>
     <string name="google_drive_stage_upload">Envoi</string>
-    <string name="google_drive_desktop_scope">Synchronise votre bibliothèque, catégories, progression, stats et historiques. Les réglages et extensions sont préservés dans le cloud mais pas encore appliqués sur bureau. La synchro auto s\'exécute lorsque Kototoro est ouvert.</string>
     <string name="google_drive_authorization_pending">En attente de l\'autorisation Google dans le navigateur…</string>
     <string name="google_drive_client_configuration_failed">Google a rejeté la config OAuth. Vérifiez le type de client de bureau, le projet Google Cloud et les paramètres de consentement.</string>
     <string name="google_drive_client_secret_required">Le secret client OAuth de bureau est manquant dans cette version. Configurez-le et recompilez ; se reconnecter ne suffira pas.</string>

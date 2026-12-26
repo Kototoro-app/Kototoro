@@ -68,6 +68,7 @@ data class ResumeHistoryMetadata(
     val chapterNumber: Float,
     val chapterVolume: Int,
     val progressPercent: Float?,
+    val chaptersCount: Int = 0,
 )
 
 @Reusable
@@ -232,6 +233,7 @@ class HistoryRepository @Inject constructor(
                 chapterNumber = chapter?.number ?: 0f,
                 chapterVolume = chapter?.volume ?: 0,
                 progressPercent = history.percent.takeIf(ReadingProgress::isValid),
+                chaptersCount = history.chaptersCount,
             )
         }.distinctUntilChanged()
     }

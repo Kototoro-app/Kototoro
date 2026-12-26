@@ -35,6 +35,7 @@ internal object CrossEditionRestore {
         BackupSection.TRACKS,
         BackupSection.TRACK_LOGS,
         BackupSection.TRACKING_BINDINGS,
+        BackupSection.GLOSSARIES,
         BackupSection.SCROBBLING,
         // Tells what an uninstalled source delivers, which Pure needs to recognise manga; adds missing rows only.
         BackupSection.SOURCE_ORIGINS,

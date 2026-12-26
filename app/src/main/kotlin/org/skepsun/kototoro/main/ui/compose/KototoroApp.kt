@@ -77,6 +77,7 @@ import org.skepsun.kototoro.core.ui.compose.resolveTopImmersiveAlpha
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -846,9 +847,18 @@ fun KototoroApp(
         onSpaceTransitionCovered = onSpaceTransitionCovered,
         onSpaceTransitionSuppressionConsumed = onSpaceTransitionSuppressionConsumed,
     )
-    val topLevelNavigator: MainNavigator = remember(mainNavState) {
+    // For every way into Details: keeps the page below in place and the cover still until the new page is there.
+    val onDetailsTransitionRequested = remember(chromeState) {
+        {
+            chromeState.setDetailsChromeTransitionPending(true)
+            chromeState.setHeroTransitionPhase(HeroTransitionPhase.EnteringDetails)
+            chromeState.setLastHeroTransitionStartedAtMs(heroTransitionTimestampMs())
+        }
+    }
+    val topLevelNavigator: MainNavigator = remember(mainNavState, onDetailsTransitionRequested) {
         MainStateNavigator(
             mainNavState = mainNavState,
+            onDetailsTransitionRequested = onDetailsTransitionRequested,
         )
     }
     fun navigateToBottomNavItem(itemId: Int) {
@@ -1369,6 +1379,19 @@ fun KototoroApp(
             reducedMotion = isReducedMotion,
             key = navigationSpaceId,
         )
+        val continuePreview = remember { ContinuePreviewState() }
+        // One instance each, so a shell recomposition cannot redraw the button.
+        val continuePreviewButtonAnchor = remember(continuePreview) {
+            Modifier.continuePreviewAnchor(continuePreview, ContinuePreviewOrigin.ROUND_BUTTON)
+        }
+        val continuePreviewBarAnchor = remember(continuePreview, continueBarCollapseController) {
+            Modifier.continuePreviewAnchor(continuePreview, ContinuePreviewOrigin.FLOATING_BAR) {
+                continueBarCollapseController.progress
+            }
+        }
+        val continuePreviewHandoffCover: @Composable () -> Unit = remember(continuePreview) {
+            { ContinuePreviewHandoffCover(continuePreview) }
+        }
         var hasObservedTopLevelTab by remember(navigationSpaceId) { mutableStateOf(false) }
         LaunchedEffect(navigationSpaceId, mainNavState.selectedTopLevel) {
             val confirmAtTop = !hasObservedTopLevelTab
@@ -2037,7 +2060,7 @@ fun KototoroApp(
                         onItemSelected = bottomNavDispatcher,
                         onItemReselected = bottomNavReselectionDispatcher,
                         isResumeEnabled = effectiveResumeEnabled,
-                        onResumeClick = effectiveResumeClick,
+                        onResumeClick = { effectiveResumeClick() },
                         resumeAction = effectiveResumeAction,
                         railHeaderContent = if (isTabletVerticalBar && spaceUiState.switcherEnabled) {
                             {
@@ -2070,7 +2093,20 @@ fun KototoroApp(
                         ) {
                             {
                                 ContinueReadingFab(
-                                    onClick = effectiveResumeClick,
+                                    onClick = {
+                                        if (effectiveResumeContent != null) {
+                                            continuePreview.open(
+                                                content = effectiveResumeContent,
+                                                action = effectiveResumeAction,
+                                                coverModel = effectiveResumeCoverModel,
+                                            )
+                                        } else {
+                                            effectiveResumeClick()
+                                        }
+                                    },
+                                    modifier = continuePreviewButtonAnchor,
+                                    onClickLabel = stringResource(R.string.show_more)
+                                        .takeIf { effectiveResumeContent != null },
                                     action = effectiveResumeAction,
                                     coverModel = effectiveResumeCoverModel,
                                     // A short vertical bar shrinks its circular controls together.
@@ -2089,7 +2125,14 @@ fun KototoroApp(
                                 coverModel = effectiveResumeCoverModel,
                                 reducedMotion = isReducedMotion,
                                 reducedVisualEffects = isReducedVisualEffectsEnabled,
-                                onClick = effectiveResumeClick,
+                                onClick = { metadata ->
+                                    continuePreview.open(
+                                        content = effectiveResumeContent,
+                                        action = effectiveResumeAction,
+                                        coverModel = effectiveResumeCoverModel,
+                                        metadata = metadata,
+                                    )
+                                },
                             )
                         } else {
                             null
@@ -2099,6 +2142,7 @@ fun KototoroApp(
                         } else {
                             null
                         },
+                        floatingContinueBarModifier = continuePreviewBarAnchor,
                         bottomNavHeightPx = bottomNavHeightPx,
                         expandedContinueBarHeightPx = expandedContinueBarHeightPx,
                         expandedContinueBarGapPx = expandedContinueBarGapPx,
@@ -2129,7 +2173,7 @@ fun KototoroApp(
                             PureSplitContinueBarData(
                                 content = effectiveResumeContent,
                                 coverModel = effectiveResumeCoverModel,
-                                onContinueClick = effectiveResumeClick,
+                                onContinueClick = { effectiveResumeClick() },
                                 onOpenDetailsClick = {
                                     topLevelNavigator.openDetails(effectiveResumeContent, sharedElementKey = null)
                                 },
@@ -2278,11 +2322,7 @@ fun KototoroApp(
                                         contentPadding = contentPadding,
                                         bottomBarHeightPx = bottomNavHeightPx,
                                         pageSaveHelper = pageSaveHelper,
-                                        onDetailsTransitionRequested = {
-                                            chromeState.setDetailsChromeTransitionPending(true)
-                                            chromeState.setHeroTransitionPhase(HeroTransitionPhase.EnteringDetails)
-                                            chromeState.setLastHeroTransitionStartedAtMs(heroTransitionTimestampMs())
-                                        },
+                                        onDetailsTransitionRequested = onDetailsTransitionRequested,
                                         // Mirrors onDetailsTransitionRequested for the pop direction: flags the
                                         // return hero so the details cover freezes on the cached painter and the
                                         // chrome restore waits for HeroProtectionMillis instead of racing the
@@ -2366,6 +2406,7 @@ fun KototoroApp(
                                                 )
                                             }
                                         },
+                                        topLevelPageOverlay = continuePreviewHandoffCover,
                                         mainShellChrome = {
                                             if (renderedSpaceId == navigationSpaceId) {
                                                 mainShellChrome()
@@ -2390,7 +2431,7 @@ fun KototoroApp(
                     state = spaceUiState,
                     onAction = onSpaceAction,
                     resumeItems = spaceResumeUiState.items,
-                    onResume = onSpaceResume,
+                    onResume = { onSpaceResume(it) },
                     // The tablet bar carries the switcher button, so its panel opens from the bar's edge.
                     position = when {
                         !isTabletVerticalBar -> sidekickPosition
@@ -2593,6 +2634,16 @@ fun KototoroApp(
                 )
                 }
             }
+            ContinuePreviewOverlay(
+                state = continuePreview,
+                contentId = effectiveResumeContent?.id,
+                isAvailable = shouldShowChrome && effectiveResumeEnabled,
+                reducedMotion = isReducedMotion,
+                reducedVisualEffects = isReducedVisualEffectsEnabled,
+                onContinue = effectiveResumeClick,
+                detailsMotion = glassMotion,
+                onOpenDetails = topLevelNavigator::openDetails,
+            )
         }
         }
     }

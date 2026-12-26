@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -78,6 +79,9 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.ui.PageSaveHelper
 
 private val CompactPanelShape = CachedGlassShape(RoundedRectangle(28.dp))
+
+/** The pane beside the page stands in a frame with the same circular corners, which are clipped without a mask. */
+private val SidePaneShape = CachedGlassShape(RoundedRectangle(28.dp, RoundedCornerStyle.Circular))
 
 internal const val DETAILS_PANE_PRESS_FEEDBACK_ENABLED = false
 
@@ -319,10 +323,10 @@ internal fun DetailsPaneContent(
     val useCompactPaneSurfaceTint = showCollapsedHandle
     // The compact glass panel is almost screen-sized even when only its top edge is visible.
     // Reuse the continuous corner coverage across manga visits without caching the live panel.
-    val paneShape = if (showCollapsedHandle && isModernDetailsDockEnabled) {
-        CompactPanelShape
-    } else {
-        RoundedRectangle(28.dp)
+    val paneShape = when {
+        !showCollapsedHandle -> SidePaneShape
+        isModernDetailsDockEnabled -> CompactPanelShape
+        else -> RoundedRectangle(28.dp)
     }
     val paneGlassStyle = if (useCompactPaneSurfaceTint || !showCollapsedHandle) {
         GlassDefaults.prominentStyle()
@@ -338,6 +342,8 @@ internal fun DetailsPaneContent(
             compactChapterPanelBackdrop(dockBackdrop) {
                 detailsPaneState.visibleHeightPx - panelTopPaddingPx
             }
+        } else if (!showCollapsedHandle) {
+            dockBackdrop?.let(::summaryCardBackdrop)
         } else {
             dockBackdrop
         }
@@ -387,8 +393,12 @@ internal fun DetailsPaneContent(
             revealStageState.intValue = COMPACT_PANEL_STAGE_FULL
         }
     }
-    val measureHeightFractionProvider = remember(panelVisibleState, revealStageState) {
-        { compactChapterPanelMeasureHeightFraction(revealStageState.intValue, panelVisibleState.value) }
+    val sidePaneBuild = rememberSidePaneBuild(isSidePane = !showCollapsedHandle)
+    val measureHeightFractionProvider = remember(panelVisibleState, revealStageState, sidePaneBuild) {
+        {
+            sidePaneBuild?.rowsFraction
+                ?: compactChapterPanelMeasureHeightFraction(revealStageState.intValue, panelVisibleState.value)
+        }
     }
     val isTv = LocalUiPresentationConfig.current.isTv
     val isMotionEnabled = chapterPanelMotionEnabled(
@@ -544,7 +554,7 @@ internal fun DetailsPaneContent(
                                     .fillMaxWidth()
                                     .weight(1f),
                             ) {
-                                ChaptersPagesTabsContent(
+                                if (sidePaneBuild?.hasList != false) ChaptersPagesTabsContent(
                                     viewModel = viewModel,
                                     pagesViewModel = pagesViewModel,
                                     bookmarksViewModel = bookmarksViewModel,

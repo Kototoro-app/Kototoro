@@ -6,12 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.compose.TranslationSettingsScreen
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
+import org.skepsun.kototoro.reader.translate.data.OnnxModelSource
 import org.skepsun.kototoro.reader.translate.data.AdvancedOcrModelPackWorker
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import android.widget.Toast
@@ -56,14 +58,20 @@ fun TranslationSettingsRoute(
             onDismissRequest = { showAdvancedOcrDownloadDialog = false },
             text = { Text(stringResource(R.string.reader_translation_ocr_pack_message)) },
             confirmButton = {
-                SettingsDialogActionButton(
-                    text = stringResource(R.string.reader_translation_ocr_pack_download),
-                    onClick = {
-                        showAdvancedOcrDownloadDialog = false
-                        AdvancedOcrModelPackWorker.enqueue(context)
-                        Toast.makeText(context, R.string.reader_translation_ocr_pack_started, Toast.LENGTH_LONG).show()
-                    },
-                )
+                Row {
+                    OnnxModelSource.entries.forEach { source ->
+                        SettingsDialogActionButton(
+                            text = source.title,
+                            onClick = {
+                                showAdvancedOcrDownloadDialog = false
+                                settings.onnxModelSource = source
+                                AdvancedOcrModelPackWorker.enqueue(context)
+                                Toast.makeText(context, R.string.reader_translation_ocr_pack_started, Toast.LENGTH_LONG)
+                                    .show()
+                            },
+                        )
+                    }
+                }
             },
             dismissButton = {
                 SettingsDialogActionButton(

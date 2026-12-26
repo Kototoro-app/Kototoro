@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.Json
+import org.skepsun.kototoro.backups.data.model.GlossaryBackup
 import org.skepsun.kototoro.backups.data.model.*
 import org.skepsun.kototoro.backups.data.dumpReadingStatistics
 import org.skepsun.kototoro.backups.data.restoreReadingStatistic
@@ -96,6 +97,10 @@ class LibraryBackup(
             val bindings = database.dumpDriveTrackingBindings()
             if (bindings.isNotEmpty()) {
                 write(output, BackupSection.TRACKING_BINDINGS, bindings.asFlow(), SyncTrackingBinding.serializer())
+            }
+            val glossaries = database.dumpGlossaries()
+            if (glossaries.isNotEmpty()) {
+                write(output, BackupSection.GLOSSARIES, glossaries.asFlow(), GlossaryBackup.serializer())
             }
         } }
     }
@@ -237,6 +242,9 @@ class LibraryBackup(
                 restored++
             }
             database.applyBackupTrackingBindings(trackingRows)
+            archive.rows(BackupSection.GLOSSARIES, GlossaryBackup.serializer()) {
+                database.restoreGlossary(it); restored++
+            }
             restored
         }
     }
@@ -280,7 +288,7 @@ class LibraryBackup(
             BackupSection.HISTORY, BackupSection.SOURCES, BackupSection.WORK_FAVOURITES, BackupSection.WORK_HISTORY,
             BackupSection.BOOKMARKS, BackupSection.STATS, BackupSection.WORK_STATS, BackupSection.SOURCE_ORIGINS,
             BackupSection.EXTENSION_REPOS, BackupSection.TRACKS, BackupSection.TRACK_LOGS,
-            BackupSection.TRACKING_BINDINGS)
+            BackupSection.TRACKING_BINDINGS, BackupSection.GLOSSARIES)
 
         fun requireSupported(index: BackupIndex, localizeError: (String) -> String = { it }) {
             require(index.semanticSchemaVersion in 1..BackupIndex.CURRENT_SYNC_SCHEMA_VERSION &&
@@ -315,6 +323,7 @@ class LibraryBackup(
             count(BackupSection.TRACKS, TrackBackup.serializer())
             count(BackupSection.TRACK_LOGS, TrackLogBackup.serializer())
             count(BackupSection.TRACKING_BINDINGS, SyncTrackingBinding.serializer())
+            count(BackupSection.GLOSSARIES, GlossaryBackup.serializer())
             require(counts.isNotEmpty()) { localizeError("备份没有可恢复的图书馆数据或来源节") }
             return counts
         }

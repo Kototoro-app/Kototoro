@@ -207,8 +207,8 @@ fun AppSettings.toChapterTranslationRecipe(
     return ChapterTranslationRecipe(
         ocrEngine = readerTranslationOcrEngine.name,
         ocrMode = readerTranslationOcrMode.name,
-        ocrDetectionModel = readerTranslationPaddleDetModelId,
-        ocrRecognitionModel = readerTranslationPaddleOfficialModelId,
+        ocrDetectionModel = readerTranslationDetModelId(sourceLang),
+        ocrRecognitionModel = readerTranslationRecModelId(sourceLang),
         ocrDetectionMaxSide = readerTranslationOcrDetectionMaxSide,
         ocrDetectionThreshold = readerTranslationOcrDetectionThreshold,
         ocrMinBoxSize = readerTranslationOcrMinBoxSize,

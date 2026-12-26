@@ -40,7 +40,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,12 +63,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import coil3.compose.rememberAsyncImagePainter
 import com.kyant.shapes.RoundedRectangle
-import dagger.hilt.android.EntryPointAccessors
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.continuebar.buildContinueReadingSubtitle
 import org.skepsun.kototoro.core.ui.continuebar.formatContinueReadingProgress
-import org.skepsun.kototoro.history.data.ResumeHistoryMetadata
 import org.skepsun.kototoro.history.domain.historyChapterLabel
 import org.skepsun.kototoro.parsers.model.Content
 import kotlin.math.roundToInt
@@ -259,19 +256,7 @@ internal fun PureSplitContinueBar(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val historyRepository = remember(context.applicationContext) {
-        EntryPointAccessors
-            .fromApplication<IosContinueBarEntryPoint>(context.applicationContext)
-            .historyRepository
-    }
-    val rawMetadata by produceState<ResumeHistoryMetadata?>(
-        initialValue = null,
-        key1 = data.content.id,
-        key2 = historyRepository,
-    ) {
-        historyRepository.observeResumeMetadata(data.content.id).collect { value = it }
-    }
-    val resumeMetadata = rawMetadata?.takeIf { it.contentId == data.content.id }
+    val resumeMetadata = rememberResumeMetadata(data.content)
 
     val actionLabel = stringResource(R.string.continue_reading)
     val belowOnePercentLabel = stringResource(R.string.details_progress_below_one_percent)
@@ -466,19 +451,7 @@ internal fun PureMorphingContinuePill(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val historyRepository = remember(context.applicationContext) {
-        EntryPointAccessors
-            .fromApplication<IosContinueBarEntryPoint>(context.applicationContext)
-            .historyRepository
-    }
-    val rawMetadata by produceState<ResumeHistoryMetadata?>(
-        initialValue = null,
-        key1 = data.content.id,
-        key2 = historyRepository,
-    ) {
-        historyRepository.observeResumeMetadata(data.content.id).collect { value = it }
-    }
-    val resumeMetadata = rawMetadata?.takeIf { it.contentId == data.content.id }
+    val resumeMetadata = rememberResumeMetadata(data.content)
 
     val actionLabel = stringResource(R.string.continue_reading)
     val belowOnePercentLabel = stringResource(R.string.details_progress_below_one_percent)

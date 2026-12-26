@@ -13,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
@@ -21,7 +22,9 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -54,6 +57,7 @@ import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.prefs.observeAsStateFlow
 import org.skepsun.kototoro.core.util.ext.MutableEventFlow
+import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.core.util.ext.firstNotNull
 import org.skepsun.kototoro.core.util.ext.requireValue
@@ -79,6 +83,10 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.sizeOrZero
 import org.skepsun.kototoro.readingrecord.data.ReadingRecordRepository
 import org.skepsun.kototoro.reader.domain.AdjacentChapterLoad
+import org.skepsun.kototoro.reader.translate.data.BookGlossaryAutoFill
+import org.skepsun.kototoro.reader.translate.data.BookNameFinder
+import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
+import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
 import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -114,6 +122,7 @@ import javax.inject.Inject
 private const val BOUNDS_PAGE_OFFSET = 2
 private const val WEBTOON_CHAPTER_PRELOAD_OFFSET = 10
 private const val PREFETCH_LIMIT = 10
+private const val NAME_SEARCH_DELAY_MS = 4000L
 private const val LOG_TAG = "ReaderViewModel"
 private const val READER_WINDOW_LOG_TAG = "ReaderWindow"
 
@@ -143,6 +152,9 @@ class ReaderViewModel @Inject constructor(
     readerSettingsProducerFactory: ReaderSettings.Producer.Factory,
     chapterTranslationStore: org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore,
     videoQualitySizeProber: org.skepsun.kototoro.video.player.VideoQualitySizeProber,
+    private val glossaryAutoFill: BookGlossaryAutoFill,
+    private val nameFinder: BookNameFinder,
+    private val pageTextHistory: PageTextHistory,
 ) : ChaptersPagesViewModel(
     settings = settings,
     interactor = interactor,
@@ -207,6 +219,10 @@ class ReaderViewModel @Inject constructor(
     val onPageSaved = MutableEventFlow<Collection<Uri>>()
     val onLoadingError = MutableEventFlow<Throwable>()
     val onShowToast = MutableEventFlow<Int>()
+
+    /** How many character names were added to the glossary. */
+    val onGlossaryFilled = MutableEventFlow<Int>()
+    val onNamesFound = MutableEventFlow<Int>()
     val onAskNsfwIncognito = MutableEventFlow<Unit>()
     val onRedirectToReader = MutableEventFlow<Content>()
     val uiState = MutableStateFlow<ReaderUiState?>(null)
@@ -356,6 +372,7 @@ class ReaderViewModel @Inject constructor(
         observeMergeRepeatedChapters()
         observeWebtoonBoundaryMode()
         loadImpl()
+        fillGlossary()
         launchJob(Dispatchers.Default) {
             val mangaId = manga.filterNotNull().first().id
             if (!isIncognitoMode.firstNotNull()) {
@@ -482,6 +499,47 @@ class ReaderViewModel @Inject constructor(
         canContinue = { settings.isReaderTranslationEnabled && settings.isRemoteTranslationAllowed(isNovel = false) },
         retranslatePage = { page -> pageLoader.retranslate(page) },
     )
+
+    /** The glossary of the work that is open. */
+    internal fun glossaryBook(): GlossaryBook? = getContentOrNull()?.glossaryBook()
+
+    /** How many names found in the text wait to be confirmed. */
+    fun waitingNamesCount(): Int = glossaryBook()?.let { nameFinder.waitingNames(it.key).size } ?: 0
+
+    /** Reads the character names of a linked comic while it is translated, unless nothing of it is to be recorded. */
+    private fun fillGlossary() = launchJob(Dispatchers.Default) {
+        val isWanted = settings.observeAsFlow(
+            setOf(
+                AppSettings.KEY_READER_TRANSLATION_ENABLED,
+                AppSettings.KEY_BOOK_GLOSSARY_AUTO_FILL,
+                AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
+            ),
+        ) { readerTranslationTargetLanguage.takeIf { isReaderTranslationEnabled && isBookGlossaryAutoFillEnabled } }
+        val openBook = content.map { if (it.pages.isEmpty()) null else glossaryBook() }
+        combine(isWanted, openBook, isIncognitoMode) { targetLang, book, isIncognito ->
+            if (targetLang == null || book == null || isIncognito != false) null else book to targetLang
+        }.distinctUntilChanged().collectLatest { wanted ->
+            val (book, targetLang) = wanted ?: return@collectLatest
+            runCatchingCancellable { glossaryAutoFill.fill(book.key, book.mangaId, targetLang) }
+                .onFailure { it.printStackTraceDebug() }
+                .onSuccess { if (it > 0) onGlossaryFilled.call(it) }
+            if (glossaryAutoFill.isWithoutNames(book.mangaId, targetLang)) findNames(book, targetLang)
+        }
+    }
+
+    /** Looks for names in the chapters that are translated, whenever no page is waiting for the model. */
+    @OptIn(FlowPreview::class)
+    private suspend fun findNames(book: GlossaryBook, targetLang: String) {
+        pageTextHistory.updates.debounce(NAME_SEARCH_DELAY_MS).collect {
+            val chapterId = readingState.value?.chapterId ?: return@collect
+            val pageIds = getCurrentChapterPages().orEmpty().map { it.id }
+            runCatchingCancellable { nameFinder.check(book.key, chapterId, pageIds, targetLang) }
+                .onFailure { it.printStackTraceDebug() }
+                .onSuccess { if (it > 0) onNamesFound.call(it) }
+        }
+    }
+
+    private fun Content.glossaryBook() = GlossaryBook(key = "${source.name}:$id", mangaId = id)
 
     fun retranslateCurrent() {
         val page = getCurrentPage() ?: return
@@ -1143,7 +1201,7 @@ class ReaderViewModel @Inject constructor(
                 val collector = FlowCollector<ContentDetails> { details ->
                         loadedDetails = details
                         val manga = details.toContent()
-                        val bookKey = "${manga.source.name}:${manga.id}"
+                        val bookKey = manga.glossaryBook().key
                         val translatedLanguage = savedStateHandle[ReaderIntent.EXTRA_TRANSLATED_LANGUAGE]
                             ?: manga.source.locale
                         val sourceLanguage: String? = savedStateHandle[ReaderIntent.EXTRA_SOURCE_LANGUAGE]

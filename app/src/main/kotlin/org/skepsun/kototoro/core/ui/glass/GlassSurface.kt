@@ -182,6 +182,8 @@ internal fun currentGlassSurfaceRoute(
  * when a same-window backdrop is available; dialogs and unsupported contexts
  * intentionally fall back to an opaque surface, while menus retain only a
  * restrained amount of artwork translucency to protect text readability.
+ *
+ * [minBlurRadius] is a floor under the user's own blur for live glass, for panels whose text sits on a page.
  */
 @Composable
 fun GlassSurface(
@@ -196,6 +198,7 @@ fun GlassSurface(
     backdropOverride: Backdrop? = null,
     exportedBackdrop: LayerBackdrop? = null,
     @Suppress("UNUSED_PARAMETER") debugLabel: String? = null,
+    minBlurRadius: () -> Dp = { 0.dp },
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
@@ -214,6 +217,7 @@ fun GlassSurface(
             lensEnabled = lensEnabled,
             pressFeedbackEnabled = pressFeedbackEnabled,
             exportedBackdrop = exportedBackdrop,
+            minBlurRadius = minBlurRadius,
             content = content,
         )
         return

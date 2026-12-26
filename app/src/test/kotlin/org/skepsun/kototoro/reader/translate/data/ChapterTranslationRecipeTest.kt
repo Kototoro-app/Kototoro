@@ -127,8 +127,8 @@ class ChapterTranslationRecipeTest {
                 every { readerTranslationApiProviderPreset } returns preset
                 every { readerTranslationApiEndpoint } returns endpoint
                 every { readerTranslationApiModel } returns model
-                every { readerTranslationPaddleDetModelId } returns ""
-                every { readerTranslationPaddleOfficialModelId } returns ""
+                every { readerTranslationDetModelId(any()) } returns ""
+                every { readerTranslationRecModelId(any()) } returns ""
                 every { readerTranslationBubbleGroupingTuning } returns "BALANCED"
                 every { readerTranslationOverlayCompactness } returns "BALANCED"
                 every { readerTranslationRenderStyle } returns "COMPACT_OVERLAY"
@@ -205,8 +205,8 @@ class ChapterTranslationRecipeTest {
             every { readerTranslationApiEndpoint } answers { apiEndpoint }
             every { readerTranslationApiModel } answers { apiModel }
             every { readerTranslationApiKey } answers { apiKey }
-            every { readerTranslationPaddleDetModelId } answers { detModel }
-            every { readerTranslationPaddleOfficialModelId } answers { recModel }
+            every { readerTranslationDetModelId(any()) } answers { detModel }
+            every { readerTranslationRecModelId(any()) } answers { recModel }
             every { readerTranslationRenderStyle } returns "COMPACT_OVERLAY"
             every { readerTranslationOverlayCompactness } returns "BALANCED"
             every { readerTranslationBubbleGroupingTuning } returns "BALANCED"

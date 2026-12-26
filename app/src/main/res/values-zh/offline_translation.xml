@@ -1,3 +1,7 @@
 <resources>
     <string name="reader_offline_model_fallback">下载模型后可在这里选择。若不支持所选语言或翻译失败，将使用设备上的 ML Kit。</string>
+    <string name="reader_translation_page_model_hint">整页一起翻译，可结合上下文并纠正识别错误。比其他模型更慢、体积更大。</string>
+    <string name="reader_translation_plamo_hint">Built with PLaMo。整页一起翻译，体积比 Gemma 4 小。个人与非商业用途免费。</string>
+    <string name="reader_translation_model_license">请阅读该模型的许可协议。下载即表示同意遵守这些条款；商业用途另有条件，例如须事先登记。</string>
+    <string name="reader_translation_model_license_accept">同意并下载</string>
 </resources>

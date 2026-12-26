@@ -3259,7 +3259,11 @@
     <string name="reader_translation_ocr_mode_advanced">高階</string>
     <string name="reader_translation_ocr_mode_advanced_summary">使用 2024-12-25 檢測模型和按語言自動選擇的識別模型</string>
     <string name="reader_translation_ocr_advanced_settings">高階 OCR 設定</string>
-    <string name="reader_translation_ocr_advanced_settings_summary">選擇文字檢測和識別模型</string>
+    <string name="reader_translation_ocr_advanced_settings_summary">依語言選擇文字辨識和偵測模型</string>
+    <string name="reader_translation_ocr_language_models_title">依語言設定 OCR 模型</string>
+    <string name="reader_translation_ocr_model_default">預設（%1$s）</string>
+    <string name="reader_translation_ocr_language_latin">其他拉丁字母語言</string>
+    <string name="reader_translation_ocr_language_other">其他或未知語言</string>
     <string name="reader_translation_ocr_pack_title">下載高階 OCR 模型？</string>
     <string name="reader_translation_ocr_pack_message">高階 OCR 需要五個離線模型，用於文字檢測和按語言自動識別。只有全部模型下載並校驗成功後才會切換到高階模式。</string>
     <string name="reader_translation_ocr_pack_download">下載模型</string>

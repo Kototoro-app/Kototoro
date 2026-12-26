@@ -99,6 +99,11 @@
 		C0FFEE000000000000000005 /* ReadingIncognito.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000006 /* ReadingIncognito.swift */; };
 		C0FFEE000000000000000007 /* ReaderPageTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000008 /* ReaderPageTranslation.swift */; };
 		C0FFEE0000000000000A1001 /* AITranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1002 /* AITranslation.swift */; };
+		C0FFEE0000000000000A1005 /* BookGlossaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1006 /* BookGlossaryView.swift */; };
+		C0FFEE0000000000000A1007 /* ModelTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1008 /* ModelTranslation.swift */; };
+		C0FFEE0000000000000A1009 /* OfflineLanguageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */; };
+		C0FFEE0000000000000A100B /* OfflineTranslationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A100C /* OfflineTranslationModel.swift */; };
+		C0FFEE0000000000000A100D /* CLiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A100E /* CLiteRTLM */; };
 		C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */; };
 		C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000000B2 /* SettingsView.swift */; };
 		AC3500000000000000000001 /* AppUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC3500000000000000000011 /* AppUpdates.swift */; };
@@ -309,6 +314,10 @@
 		C0FFEE000000000000000006 /* ReadingIncognito.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingIncognito.swift; sourceTree = "<group>"; };
 		C0FFEE000000000000000008 /* ReaderPageTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPageTranslation.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1002 /* AITranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslation.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A1006 /* BookGlossaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookGlossaryView.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A1008 /* ModelTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelTranslation.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineLanguageModel.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A100C /* OfflineTranslationModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineTranslationModel.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslationSettingsView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000000B2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AC3500000000000000000011 /* AppUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdates.swift; sourceTree = "<group>"; };
@@ -398,6 +407,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0FFEE0000000000000A100D /* CLiteRTLM in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -497,6 +507,10 @@
 				C0FFEE000000000000000008 /* ReaderPageTranslation.swift */,
 				C0FFEE0000000000000A1002 /* AITranslation.swift */,
 				C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */,
+				C0FFEE0000000000000A1006 /* BookGlossaryView.swift */,
+				C0FFEE0000000000000A1008 /* ModelTranslation.swift */,
+				C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */,
+				C0FFEE0000000000000A100C /* OfflineTranslationModel.swift */,
 				C0FFEE0000000000000000B2 /* SettingsView.swift */,
 				AC3500000000000000000011 /* AppUpdates.swift */,
 				AC3500000000000000000012 /* AppUpdateView.swift */,
@@ -643,6 +657,9 @@
 				C0FFEE000000000000000032 /* PBXTargetDependency */,
 			);
 			name = Kototoro;
+			packageProductDependencies = (
+				C0FFEE0000000000000A100E /* CLiteRTLM */,
+			);
 			productName = Kototoro;
 			productReference = A00000000000000000000015 /* Kototoro.app */;
 			productType = "com.apple.product-type.application";
@@ -714,6 +731,9 @@
 				Base,
 			);
 			mainGroup = A00000000000000000000020;
+			packageReferences = (
+				C0FFEE0000000000000A100F /* XCLocalSwiftPackageReference "Packages/LiteRTLM" */,
+			);
 			productRefGroup = A00000000000000000000023 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -842,6 +862,10 @@
 				C0FFEE000000000000000007 /* ReaderPageTranslation.swift in Sources */,
 				C0FFEE0000000000000A1001 /* AITranslation.swift in Sources */,
 				C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */,
+				C0FFEE0000000000000A1005 /* BookGlossaryView.swift in Sources */,
+				C0FFEE0000000000000A1007 /* ModelTranslation.swift in Sources */,
+				C0FFEE0000000000000A1009 /* OfflineLanguageModel.swift in Sources */,
+				C0FFEE0000000000000A100B /* OfflineTranslationModel.swift in Sources */,
 				C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */,
 				AC3500000000000000000001 /* AppUpdates.swift in Sources */,
 				AC3500000000000000000003 /* AppUpdateView.swift in Sources */,
@@ -1052,6 +1076,10 @@
 					"$(SRCROOT)/build/jvm/include",
 				);
 				INFOPLIST_FILE = Kototoro/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Kototoro;
@@ -1115,6 +1143,10 @@
 					"$(SRCROOT)/build/jvm/include",
 				);
 				INFOPLIST_FILE = Kototoro/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Kototoro;
@@ -1259,6 +1291,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		C0FFEE0000000000000A100F /* XCLocalSwiftPackageReference "Packages/LiteRTLM" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LiteRTLM;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C0FFEE0000000000000A100E /* CLiteRTLM */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CLiteRTLM;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A00000000000000000000032 /* Project object */;
 }

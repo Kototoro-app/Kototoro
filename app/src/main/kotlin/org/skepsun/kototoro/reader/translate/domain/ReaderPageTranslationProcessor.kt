@@ -30,6 +30,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.PresetGlossary
+import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
@@ -104,6 +106,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val onnxModelManager: OnnxModelManager,
     private val debugLogStore: ReaderTranslationDebugLogStore,
     private val translationDictionaryRepository: TranslationDictionaryRepository,
+    private val pageTextHistory: PageTextHistory,
 ) {
 
     private val processingSemaphore = Semaphore(MAX_PARALLEL_TRANSLATION_PAGES)
@@ -155,7 +158,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 texts = listOf(correction),
                 sourceLang = snapshot.sourceLang,
                 targetLang = snapshot.targetLang,
-                glossary = glossary,
+                glossary = withPresets(glossary, snapshot.sourceLang, snapshot.targetLang),
                 useCache = false,
             )[correction]?.takeIf(String::isNotBlank) ?: return@withPermit false
             val inputs = snapshot.inputs.toMutableList().apply { this[index] = bubble.copy(sourceText = correction) }
@@ -214,7 +217,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val pageRenderEpochs = LongSparseArray<Int>()
     private val loggingPageId = ThreadLocal<Long?>()
     private val automaticRecognizerLanguage = ThreadLocal<String?>()
-    private val charSpotDownloadRequested = AtomicBoolean()
+    private val requestedRecognizerDownloads = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val rtDetrDownloadRequested = AtomicBoolean()
     @Volatile
     private var renderCacheEpoch: Int = 0
@@ -531,8 +534,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val processStartLog =
             "process start page=${page.id} sourceLang=$sourceLang targetLang=$targetLang " +
                 "ocr=${settings.readerTranslationOcrEngine.name} " +
-                "det=${settings.readerTranslationPaddleDetModelId} auto=${settings.isReaderTranslationDetModelAutomatic} " +
-                "rec=${settings.readerTranslationPaddleOfficialModelId} " +
+                "det=${settings.readerTranslationDetModelId(normalizedAutoRecognizerLanguage)} " +
+                "auto=${settings.isReaderTranslationDetModelAutomatic(normalizedAutoRecognizerLanguage)} " +
+                "rec=${settings.readerTranslationRecModelId(normalizedAutoRecognizerLanguage)} " +
                 "autoRecLang=${normalizedAutoRecognizerLanguage ?: "none"}"
         log { processStartLog }
 
@@ -755,7 +759,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                         texts = texts.toList(),
                         sourceLang = sourceLang,
                         targetLang = targetLang,
-                        glossary = glossary,
+                        glossary = withPresets(glossary, sourceLang, targetLang),
                         forceRefresh = forceRefresh,
                         batchLimit = CHAPTER_TRANSLATION_BATCH_LIMIT,
                         charBudgetPerBatch = CHAPTER_TRANSLATION_CHAR_BUDGET,
@@ -946,6 +950,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             ocrBlocks = ocrPipeline.pageTextBlocks.size
             log { "metric.ocr.fragments=${ocrPipeline.textFragments.size}" }
             if (ocrPipeline.textFragments.isEmpty()) {
+                pageTextHistory.record(pageId, emptyList())
                 log { "fail_code=${ocrPipeline.failCode}" }
                 return sourceUri
             }
@@ -955,13 +960,16 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 targetLang = targetLang,
             )
             bubbleCount = bubbleInputs.size
+            val texts = bubbleInputs.map { it.sourceText }
+            pageTextHistory.record(pageId, texts)
             val translateStartMs = SystemClock.elapsedRealtime()
             val translatedMap = translationCoordinator.translateBlocksCached(
                 forceRefresh = forceRefresh,
-                texts = bubbleInputs.map { it.sourceText },
+                texts = texts,
+                before = pageTextHistory.before(pageId),
                 sourceLang = sourceLang,
                 targetLang = targetLang,
-                glossary = glossary,
+                glossary = withPresets(glossary, sourceLang, targetLang),
             )
             translateDurationMs = SystemClock.elapsedRealtime() - translateStartMs
             val bitmap = renderBitmap()
@@ -1181,11 +1189,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun resolvePageOcrRouteOrder(): List<PageOcrRoute> {
-        val configuredRecModelId = settings.readerTranslationPaddleOfficialModelId
+        val language = automaticRecognizerLanguage.get()
+        val configuredRecModelId = settings.readerTranslationRecModelId(language)
         val recModelId = if (configuredRecModelId == "AUTO") {
             resolveAutomaticRecognizerModelId().also { modelId ->
-                if (modelId == MANGA_OCR_RECOGNIZER_MODEL_ID && charSpotDownloadRequested.compareAndSet(false, true)) {
-                    OnnxModelDownloadWorker.enqueue(context, CharSpotOcrReaderTextRecognizer.MODEL_ID)
+                val defaultModelId = resolveAutomaticReaderRecognizerModelId(language)
+                if (modelId != defaultModelId && requestedRecognizerDownloads.add(defaultModelId)) {
+                    OnnxModelDownloadWorker.enqueue(context, defaultModelId)
                 }
             }
         } else {
@@ -1196,11 +1206,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
             MANGA_OCR_RECOGNIZER_MODEL_ID -> OcrRecognizerBackend.MANGA_OCR
             BaberuOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.BABERU
             CharSpotOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.CHARSPOT
+            CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID -> OcrRecognizerBackend.CHARSPOT_FORMER
             HayaiOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.HAYAI
             else -> OcrRecognizerBackend.PADDLE
         }
         val detModelId = resolveDetectorModelId(recModelId)
-        if (settings.isReaderTranslationDetModelAutomatic &&
+        if (settings.isReaderTranslationDetModelAutomatic(language) &&
             recBackend.readsWholeBlocks &&
             detModelId != BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID &&
             rtDetrDownloadRequested.compareAndSet(false, true)
@@ -1245,22 +1256,23 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun resolveDetectorModelId(recognizerModelId: String): String {
-        if (!settings.isReaderTranslationDetModelAutomatic) return settings.readerTranslationPaddleDetModelId
+        val language = automaticRecognizerLanguage.get()
+        if (!settings.isReaderTranslationDetModelAutomatic(language)) return settings.readerTranslationDetModelId(language)
         return resolveAutomaticReaderDetectorModelId(recognizerModelId, onnxModelManager::isModelDownloaded)
     }
 
     /** Keeps text cached from RT-DETR and DBNet apart. */
     private fun detectorCacheId(): String {
-        val recognizer = settings.readerTranslationPaddleOfficialModelId
+        val recognizer = settings.readerTranslationRecModelId(automaticRecognizerLanguage.get())
         return resolveDetectorModelId(if (recognizer == "AUTO") resolveAutomaticRecognizerModelId() else recognizer)
     }
 
-    /** Keeps results cached while AUTO meant MangaOCR apart from the ones CharSpot produces. */
+    /** Keeps text cached while AUTO meant a line recognizer apart from what CharSpot and Hayai read. */
     private fun recognizerCacheId(): String {
-        val configured = settings.readerTranslationPaddleOfficialModelId
+        val configured = settings.readerTranslationRecModelId(automaticRecognizerLanguage.get())
         if (configured != "AUTO") return configured
         return resolveAutomaticRecognizerModelId()
-            .takeIf { it == CharSpotOcrReaderTextRecognizer.MODEL_ID }
+            .takeIf { it in wholeBlockRecognizerModelIds }
             ?: configured
     }
 
@@ -1498,6 +1510,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         log { "metric.ocr.$detectorKey.grouped_regions=${blocks.size}" }
         val textRecognizer = when (recognizer) {
             OcrRecognizerBackend.HAYAI -> hayaiTextRecognizer
+            OcrRecognizerBackend.CHARSPOT_FORMER -> charSpotOcrReaderTextRecognizer.former
             else -> charSpotTextRecognizer
         }
         val recognized = textRecognizer.recognize(sourceUri, blocks)
@@ -1554,10 +1567,15 @@ class ReaderPageTranslationProcessor @Inject constructor(
         }
     }
 
+    /** The built-in terms only affect texts that are translated from now on, so they are not part of the page key. */
+    private fun withPresets(glossary: List<DictPair>, sourceLang: String, targetLang: String): List<DictPair> =
+        if (settings.isPresetGlossaryEnabled) PresetGlossary.extend(glossary, sourceLang, targetLang) else glossary
+
+    /** Includes the removed terms, which must not come back as a part of another name or as a built-in term. */
     private suspend fun loadEffectiveGlossary(bookKey: String?): List<DictPair> {
         val key = bookKey?.trim()?.takeIf(String::isNotEmpty) ?: return emptyList()
         return runCatchingCancellable {
-            translationDictionaryRepository.get(key).pairs.filterNot(DictPair::excluded)
+            translationDictionaryRepository.get(key).pairs
         }.onFailure {
             Log.w(LOG_TAG, "Could not load glossary for bookKey=$key", it)
         }.getOrDefault(emptyList())
@@ -4299,12 +4317,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
             MANGA_OCR,
             BABERU,
             CHARSPOT,
+            CHARSPOT_FORMER,
             HAYAI,
             ;
 
             /** Reads whole text blocks, so detected lines are grouped before recognition. */
             val readsWholeBlocks: Boolean
-                get() = this == CHARSPOT || this == HAYAI
+                get() = this == CHARSPOT || this == CHARSPOT_FORMER || this == HAYAI
 
             val readsOnlyLines: Boolean
                 get() = this == MLKIT || this == PADDLE
@@ -4532,9 +4551,9 @@ internal fun buildReaderTranslationPipelineCacheParts(
         add(TWO_STAGE_PIPELINE_ID)
         add(READER_OCR_STRATEGY_PAGE_DET_REC)
         add(settings.isReaderTranslationQualityFilterEnabled.toString())
-        add(settings.readerTranslationPaddleOfficialModelId)
+        add(settings.readerTranslationRecModelId(autoRecognizerLanguage))
         add(autoRecognizerLanguage.orEmpty())
-        add(settings.readerTranslationPaddleDetModelId)
+        add(settings.readerTranslationDetModelId(autoRecognizerLanguage))
         add(settings.readerTranslationPaddleRecModelUrl)
         add(settings.readerTranslationPaddleRecModelVersion)
         add(settings.readerTranslationPaddleRecModelSha256)
@@ -4629,7 +4648,8 @@ internal fun buildReaderTranslationTextCacheKey(
     qualityFilterEnabled: Boolean,
     glossary: List<DictPair> = emptyList(),
 ): String {
-    val glossaryDigest = computeGlossaryDigest(glossary)
+    // Terms that do not occur in the text cannot change its translation.
+    val glossaryDigest = computeGlossaryDigest(TranslationDictionaryPolicy.selectRelevant(text, glossary))
     val raw = buildList {
         add(READER_TRANSLATION_PIPELINE_VERSION)
         add(text)

@@ -27,9 +27,18 @@ import javax.inject.Singleton
  * single lines: the model finds the characters and their reading order itself.
  */
 @Singleton
-class CharSpotOcrReaderTextRecognizer @Inject constructor(
+class CharSpotOcrReaderTextRecognizer private constructor(
     private val modelManager: OnnxModelManager,
+    private val modelId: String,
 ) : ReaderTextRecognizer {
+
+    @Inject
+    constructor(modelManager: OnnxModelManager) : this(modelManager, MODEL_ID)
+
+    /** Reads with the first-series model, for installations that do not have the current one yet. */
+    internal val former: ReaderTextRecognizer by lazy {
+        CharSpotOcrReaderTextRecognizer(modelManager, FORMER_MODEL_ID)
+    }
 
     private class Runtime(
         val session: OrtSession,
@@ -82,10 +91,10 @@ class CharSpotOcrReaderTextRecognizer @Inject constructor(
         runtime?.let { return it }
         return runtimeLock.withLock {
             runtime?.let { return@withLock it }
-            val model = OnnxOfficialModelCatalog.findById(MODEL_ID) ?: return@withLock null
+            val model = OnnxOfficialModelCatalog.findById(modelId) ?: return@withLock null
             val dir = File(modelManager.ensureModelReady(model))
-            val modelFile = File(dir, MODEL_FILE_NAME)
-            val vocabFile = File(dir, VOCAB_FILE_NAME)
+            val modelFile = File(dir, model.files.single { it.fileName.endsWith(".onnx") }.fileName)
+            val vocabFile = File(dir, model.files.single { it.fileName.endsWith("vocab.json") }.fileName)
             check(modelFile.isFile && vocabFile.isFile) { "Incomplete CharSpot model in ${dir.absolutePath}" }
             withContext(Dispatchers.IO) {
                 val vocabulary = CharSpotOcrModel.buildVocabulary(loadCharacters(vocabFile))
@@ -145,9 +154,10 @@ class CharSpotOcrReaderTextRecognizer @Inject constructor(
     }
 
     companion object {
-        const val MODEL_ID = "charspot_base_q8_fast"
-        private const val MODEL_FILE_NAME = "base/model_q8_fast.onnx"
-        private const val VOCAB_FILE_NAME = "base/vocab.json"
+        const val MODEL_ID = "charspot_v2_small_fast"
+
+        /** Cannot be selected any more, but is used until [MODEL_ID] is installed. */
+        const val FORMER_MODEL_ID = "charspot_base_q8_fast"
         private const val INPUT_NAME = "img"
         private const val OUTPUT_IDS = "ids"
         private const val OUTPUT_ORDER = "order"

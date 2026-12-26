@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_glossary_title">作品词库</string>
+    <string name="book_glossary_summary">人名和专有名词使用固定的译法</string>
+    <string name="book_glossary_open_summary">固定人名和专有名词的译法</string>
+    <string name="book_glossary_from_trackers">获取角色名</string>
+    <string name="book_glossary_from_trackers_unlinked">先将作品关联到 Bangumi、AniList、MyAnimeList 等追踪网站</string>
+    <string name="book_glossary_from_text">从本章台词中查找</string>
+    <string name="book_glossary_from_text_summary">用离线模型读取已翻译页面的台词</string>
+    <string name="book_glossary_add">添加词条</string>
+    <string name="book_glossary_add_summary">手动填写原文和译名</string>
+    <string name="book_glossary_edit">编辑词条</string>
+    <string name="book_glossary_terms">词条（%1$d）</string>
+    <string name="book_glossary_found">找到的名字（%1$d）</string>
+    <string name="book_glossary_enter_translation">填写译名</string>
+    <string name="book_glossary_add_selected">添加所选（%1$d）</string>
+    <string name="book_glossary_nothing_new">没有找到新的名字。</string>
+    <string name="book_glossary_failed">获取失败，请重试。</string>
+    <string name="book_glossary_no_text">本章还没有识别出的台词，请先翻译几页。</string>
+    <string name="book_glossary_removed">已删除「%1$s」</string>
+    <string name="book_glossary_changed">已翻译的页面需要重新翻译才会使用新词库。</string>
+    <string name="book_glossary_choose_word">点选原文中的词，或在下方填写</string>
+    <string name="book_glossary_original">原文</string>
+    <string name="book_glossary_translation">译名</string>
+    <string name="book_glossary_add_from_bubble">将词语加入词库</string>
+    <string name="book_glossary_added">已加入词库</string>
+    <string name="book_glossary_tracking_hint">关联后可获取角色名，用作翻译词库</string>
+    <string name="book_glossary_auto">自动获取角色名</string>
+    <string name="book_glossary_auto_summary">翻译漫画时加入已关联作品的角色名；网站没有角色资料时，从台词中查找并提示</string>
+    <string name="book_glossary_auto_added">已将 %1$d 个角色名加入词库</string>
+    <string name="book_glossary_presets">内置通用译名</string>
+    <string name="book_glossary_presets_summary">日漫、韩漫常用词，以作品词库为准</string>
+    <string name="backup_glossaries">翻译词库</string>
+    <string name="book_glossary_names_found">从台词中找到 %1$d 个名字，确认译名后译法会保持一致</string>
+    <string name="book_glossary_names_found_action">查看</string>
+    <string name="book_glossary_names_found_later">稍后</string>
+    <string name="book_glossary_names_waiting">有 %1$d 个名字待确认译名</string>
+    <string name="book_glossary_guess">自动音译，点按可修改</string>
+</resources>

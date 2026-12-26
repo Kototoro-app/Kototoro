@@ -143,6 +143,7 @@ import org.skepsun.kototoro.core.ui.compose.TvModalBottomSheet
 import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
 import org.skepsun.kototoro.core.ui.compose.KototoroMotion
 import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChapterTitleChip
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderChromeTopBar
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderInfoBarAlignment
@@ -305,6 +306,8 @@ internal data class ReaderMessage(
     val actionLabel: String? = null,
     val secondaryActionLabel: String? = null,
     val savedFileName: String? = null,
+    /** Whether the message asks the reader for something, and must not be overlooked. */
+    val isRequest: Boolean = false,
 )
 
 internal data class ComposeReaderChromeCallbacks(
@@ -1617,9 +1620,8 @@ private fun ReaderMessageHost(
         modifier = modifier,
     ) {
         val current = displayedMessage
-        val savedFileName = current?.savedFileName
-        if (current != null && savedFileName != null) {
-            ReaderSavedImageMessage(current, savedFileName, onAction, onSecondaryAction)
+        if (current != null && (current.savedFileName != null || current.isRequest)) {
+            ReaderMessageCard(current, onAction, onSecondaryAction)
             return@AnimatedVisibility
         }
 
@@ -1664,9 +1666,8 @@ private fun ReaderMessageHost(
 }
 
 @Composable
-private fun ReaderSavedImageMessage(
+private fun ReaderMessageCard(
     message: ReaderMessage,
-    fileName: String,
     onAction: () -> Unit,
     onSecondaryAction: () -> Unit,
 ) {
@@ -1684,7 +1685,7 @@ private fun ReaderSavedImageMessage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Default.Check,
+                    imageVector = if (message.isRequest) ReaderPanelIcons.User else Icons.Default.Check,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.primary,
@@ -1694,16 +1695,18 @@ private fun ReaderSavedImageMessage(
                     style = if (isTv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
                 )
             }
-            // One line keeps the message compact. Keep the filename end visible (collision suffix and
-            // extension), while Text's accessibility semantics carry the complete provider name.
-            Text(
-                text = fileName,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                style = if (isTv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.MiddleEllipsis,
-            )
+            message.savedFileName?.let { fileName ->
+                // One line keeps the message compact. Keep the filename end visible (collision suffix and
+                // extension), while Text's accessibility semantics carry the complete provider name.
+                Text(
+                    text = fileName,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    style = if (isTv) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+            }
             if (message.actionLabel != null || message.secondaryActionLabel != null) {
                 // The filename has its own width. Wrap whole buttons, rather than squeezing the last
                 // label if the screen is narrow or the user increases system font size.
