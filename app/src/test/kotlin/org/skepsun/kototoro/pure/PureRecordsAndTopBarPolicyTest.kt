@@ -14,6 +14,8 @@ import org.skepsun.kototoro.main.ui.compose.PureRecordsPolicy
 import org.skepsun.kototoro.main.ui.compose.PureRecordsRange
 import org.skepsun.kototoro.main.ui.compose.PureRecordsTimelineItem
 import org.skepsun.kototoro.main.ui.compose.PureRecordsTimelineKind
+import org.skepsun.kototoro.main.ui.compose.PureRecordsTimelineLane
+import org.skepsun.kototoro.main.ui.compose.shouldApplyPureBrowseHeroTheme
 import org.skepsun.kototoro.main.ui.compose.shouldReserveFavoritesBottomTabsRail
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -171,5 +173,159 @@ class PureRecordsAndTopBarPolicyTest {
         val emptyBars = PureRecordsPolicy.buildDailyActivityBars(emptyList(), PureRecordsRange.MONTH, today)
         assertEquals(14, emptyBars.size)
         assertTrue(emptyBars.all { it.fraction == 0f && it.durationMs == 0L })
+    }
+
+    @Test
+    fun `dual-column timeline policy splits reader activity left and updates right matching iOS`() {
+        val zone = ZoneOffset.UTC
+        val today = LocalDate.of(2026, 12, 25)
+        val nowMs = today.atTime(18, 0).toInstant(zone).toEpochMilli()
+        val mangaSource = fakeSource("MANGA_TEST", ContentType.MANGA)
+
+        assertEquals(PureRecordsTimelineLane.ACTIVITY, PureRecordsPolicy.laneOf(PureRecordsTimelineKind.HISTORY))
+        assertEquals(PureRecordsTimelineLane.ACTIVITY, PureRecordsPolicy.laneOf(PureRecordsTimelineKind.BOOKMARK))
+        assertEquals(PureRecordsTimelineLane.ACTIVITY, PureRecordsPolicy.laneOf(PureRecordsTimelineKind.DOWNLOAD))
+        assertEquals(PureRecordsTimelineLane.UPDATES, PureRecordsPolicy.laneOf(PureRecordsTimelineKind.UPDATE))
+
+        assertTrue(PureRecordsPolicy.shouldUseDualColumnTimeline(PureRecordsFilter.ALL, fontScale = 1.0f))
+        assertFalse(PureRecordsPolicy.shouldUseDualColumnTimeline(PureRecordsFilter.HISTORY, fontScale = 1.0f))
+        assertFalse(PureRecordsPolicy.shouldUseDualColumnTimeline(PureRecordsFilter.UPDATES, fontScale = 1.0f))
+        assertFalse(PureRecordsPolicy.shouldUseDualColumnTimeline(PureRecordsFilter.ALL, fontScale = 1.6f))
+
+        val items = listOf(
+            PureRecordsTimelineItem("h1", PureRecordsTimelineKind.HISTORY, fakeContent(1L, "A", mangaSource), today.atTime(15, 0).toInstant(zone).toEpochMilli(), "P5"),
+            PureRecordsTimelineItem("b1", PureRecordsTimelineKind.BOOKMARK, fakeContent(2L, "B", mangaSource), today.atTime(14, 0).toInstant(zone).toEpochMilli(), "Ch 2"),
+            PureRecordsTimelineItem("d1", PureRecordsTimelineKind.DOWNLOAD, fakeContent(3L, "C", mangaSource), today.atTime(13, 0).toInstant(zone).toEpochMilli(), "12 MB"),
+            PureRecordsTimelineItem("u1", PureRecordsTimelineKind.UPDATE, fakeContent(4L, "D", mangaSource), today.atTime(16, 0).toInstant(zone).toEpochMilli(), "Src", newChapters = 3),
+            PureRecordsTimelineItem("u2", PureRecordsTimelineKind.UPDATE, fakeContent(5L, "E", mangaSource), today.atTime(12, 0).toInstant(zone).toEpochMilli(), "Src", newChapters = 1),
+        )
+
+        val grouped = PureRecordsPolicy.filterAndGroupTimeline(
+            items = items,
+            filter = PureRecordsFilter.ALL,
+            range = PureRecordsRange.WEEK,
+            nowMs = nowMs,
+            zoneId = zone,
+        )
+        val dualGroups = PureRecordsPolicy.toDualColumnGroups(grouped)
+        assertEquals(1, dualGroups.size)
+        assertEquals(PureRecordsDateBucket.TODAY, dualGroups[0].bucket)
+        assertEquals(listOf("h1", "b1", "d1"), dualGroups[0].activityLaneItems.map { it.id })
+        assertEquals(listOf("u1", "u2"), dualGroups[0].updatesLaneItems.map { it.id })
+    }
+
+    @Test
+    fun `right-lane update folding matches iOS balance and minimum-extra-row rules`() {
+        val mangaSource = fakeSource("MANGA_TEST", ContentType.MANGA)
+        fun makeUpdates(count: Int) = (1..count).map { idx ->
+            PureRecordsTimelineItem(
+                id = "u$idx",
+                kind = PureRecordsTimelineKind.UPDATE,
+                content = fakeContent(idx.toLong(), "Manga $idx", mangaSource),
+                timestampMs = 1_000_000L - idx * 1_000L,
+                subtitle = "Src",
+                newChapters = 1,
+            )
+        }
+
+        // 4 updates with 1 left item -> foldLimit=3, only 1 extra row so NOT foldable (matching iOS)
+        val notFoldable = PureRecordsPolicy.resolveUpdateFoldPlan(
+            activityCount = 1,
+            updates = makeUpdates(4),
+            isExpanded = false,
+        )
+        assertFalse(notFoldable.isFoldable)
+        assertEquals(4, notFoldable.visibleUpdates.size)
+        assertTrue(notFoldable.foldedUpdates.isEmpty())
+
+        // 6 updates with 1 left item -> foldLimit=3, 3 hidden -> foldable!
+        val folded = PureRecordsPolicy.resolveUpdateFoldPlan(
+            activityCount = 1,
+            updates = makeUpdates(6),
+            isExpanded = false,
+        )
+        assertTrue(folded.isFoldable)
+        assertEquals(listOf("u1", "u2", "u3"), folded.visibleUpdates.map { it.id })
+        assertEquals(listOf("u4", "u5", "u6"), folded.foldedUpdates.map { it.id })
+
+        // Expanded shows all 6 while staying foldable so user can collapse back
+        val expanded = PureRecordsPolicy.resolveUpdateFoldPlan(
+            activityCount = 1,
+            updates = makeUpdates(6),
+            isExpanded = true,
+        )
+        assertTrue(expanded.isFoldable)
+        assertEquals(6, expanded.visibleUpdates.size)
+        assertTrue(expanded.foldedUpdates.isEmpty())
+
+        // With 5 left items and 7 updates -> foldLimit=5, 2 hidden -> keeps both lanes balanced!
+        val balanced = PureRecordsPolicy.resolveUpdateFoldPlan(
+            activityCount = 5,
+            updates = makeUpdates(7),
+            isExpanded = false,
+        )
+        assertTrue(balanced.isFoldable)
+        assertEquals(5, balanced.visibleUpdates.size)
+        assertEquals(2, balanced.foldedUpdates.size)
+    }
+
+    @Test
+    fun `selected date filter narrows timeline to exact calendar day`() {
+        val zone = ZoneOffset.UTC
+        val dayA = LocalDate.of(2026, 12, 24)
+        val dayB = LocalDate.of(2026, 12, 25)
+        val mangaSource = fakeSource("MANGA_TEST", ContentType.MANGA)
+        val items = listOf(
+            PureRecordsTimelineItem("a", PureRecordsTimelineKind.HISTORY, fakeContent(1L, "A", mangaSource), dayA.atTime(10, 0).toInstant(zone).toEpochMilli(), "P1"),
+            PureRecordsTimelineItem("b", PureRecordsTimelineKind.UPDATE, fakeContent(2L, "B", mangaSource), dayB.atTime(11, 0).toInstant(zone).toEpochMilli(), "Src", newChapters = 1),
+        )
+
+        assertEquals(listOf("a"), PureRecordsPolicy.filterBySelectedDate(items, dayA, zone).map { it.id })
+        assertEquals(listOf("b"), PureRecordsPolicy.filterBySelectedDate(items, dayB, zone).map { it.id })
+        assertEquals(2, PureRecordsPolicy.filterBySelectedDate(items, null, zone).size)
+    }
+
+    @Test
+    fun `Pure Browse hero adaptive chrome theme activates only on Explore with cover color and setting enabled`() {
+        assertTrue(
+            shouldApplyPureBrowseHeroTheme(
+                isPureEdition = true,
+                isCoverAdaptiveTintEnabled = true,
+                isExploreRoute = true,
+                hasCoverColor = true,
+            ),
+        )
+        assertFalse(
+            shouldApplyPureBrowseHeroTheme(
+                isPureEdition = false,
+                isCoverAdaptiveTintEnabled = true,
+                isExploreRoute = true,
+                hasCoverColor = true,
+            ),
+        )
+        assertFalse(
+            shouldApplyPureBrowseHeroTheme(
+                isPureEdition = true,
+                isCoverAdaptiveTintEnabled = false,
+                isExploreRoute = true,
+                hasCoverColor = true,
+            ),
+        )
+        assertFalse(
+            shouldApplyPureBrowseHeroTheme(
+                isPureEdition = true,
+                isCoverAdaptiveTintEnabled = true,
+                isExploreRoute = false,
+                hasCoverColor = true,
+            ),
+        )
+        assertFalse(
+            shouldApplyPureBrowseHeroTheme(
+                isPureEdition = true,
+                isCoverAdaptiveTintEnabled = true,
+                isExploreRoute = true,
+                hasCoverColor = false,
+            ),
+        )
     }
 }
