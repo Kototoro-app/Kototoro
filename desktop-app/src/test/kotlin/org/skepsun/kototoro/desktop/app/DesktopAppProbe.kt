@@ -247,6 +247,10 @@ object DesktopAppProbe {
                 DesktopPreloadReductionProbe.run(args)
                 return
             }
+            if (args[0].startsWith("reader-prefetch-handoff-")) {
+                DesktopPrefetchHandoffProbe.run(args)
+                return
+            }
             if (args[0] == "reader-mode-detect") {
                 DesktopModeDetectProbe.run(args)
                 return

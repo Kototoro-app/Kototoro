@@ -22,6 +22,8 @@ public final class ReaderSource extends HttpSource {
             }
             int count = Integer.parseInt(System.getProperty("fixture.reader.requests", "0"));
             System.setProperty("fixture.reader.requests", Integer.toString(count + 1));
+            String own = "fixture.reader.requests." + index;
+            System.setProperty(own, Integer.toString(Integer.parseInt(System.getProperty(own, "0")) + 1));
             if (Integer.toString(index).equals(System.getProperty("fixture.reader.delay.index"))) {
                 System.setProperty("fixture.reader.waiting", "true");
                 try {

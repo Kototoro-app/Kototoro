@@ -9,40 +9,34 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.reader.core.VisibleNode
-import org.skepsun.kototoro.reader.core.VisibleImageTiles
 import kotlin.math.roundToInt
 
 /** Only current intersecting tiles are composed; page geometry/history remain scene-owned. */
 @Composable
 internal fun DesktopTiledImage(image: DesktopReaderImage, node: VisibleNode?, displayScale: Float = 1f,
     modifier: Modifier) {
-    val tiles = remember(image, node, displayScale) { node?.let { VisibleImageTiles.resolve(it,
-        org.skepsun.kototoro.reader.core.IntSize(image.width, image.height), displayScale) }.orEmpty() }
+    val tiles = remember(image, node, displayScale) { node?.let { desktopTiles(image, it, displayScale) }.orEmpty() }
     val style = LocalDesktopReaderPageStyle.current
     Box(modifier) {
         val density = LocalDensity.current
-        tiles.forEach { tile ->
+        tiles.forEach { request ->
+            val tile = request.spec
             key(image.path, tile.key) {
                 var failed by remember { mutableStateOf(false) }
                 var retry by remember { mutableIntStateOf(0) }
-                val bitmap by produceState<ImageBitmap?>(null, image.path, tile.key, retry) {
-                    try {
-                        value = withContext(DesktopDispatchers.decode) {
-                            val decoded = DesktopTileDecoder.decode(image.path, tile)
-                            try { decoded.toComposeImageBitmap() } finally { decoded.flush() }
-                        }
+                // A tile the lookahead has ready is drawn in this very frame.
+                val ready = remember { DesktopTileCache.shared.peek(request) }
+                val bitmap by produceState(ready, image.path, tile.key, retry) {
+                    if (value == null) try {
+                        value = DesktopTileCache.shared.load(request)
                     } catch (error: CancellationException) { throw error }
                     catch (_: Exception) { failed = true }
                 }
