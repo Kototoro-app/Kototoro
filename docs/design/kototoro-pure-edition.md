@@ -208,19 +208,19 @@ The two editions share the library and never the settings. The application id in
 
 ### 4.4 Pure APK Native & Asset Slimming (`app/build.gradle`)
 
-Because `pure` is manga-only (no AI/OCR/Translation/Super-Resolution, Video, Torrent, Nostr, or QuickJS runtimes), `app/build.gradle` strips unused native libraries, model/shader assets, and desktop packaging metadata exclusively from `variant.flavorName == 'pure'` while leaving `standard` 100% untouched:
+Because `pure` is manga-only (no AI/OCR/Translation/Super-Resolution, Video, Torrent, or Nostr runtimes), `app/build.gradle` strips unused native libraries, model/shader assets, and desktop packaging metadata exclusively from `variant.flavorName == 'pure'` while leaving `standard` 100% untouched:
 
 - **Flavor-Scoped Native-Only Dependencies**:
   - `libs/tokenizer-native-0.38.0.aar` moved to `standardImplementation` (native-only AAR with empty `classes.jar`).
   - `libs/jlibtorrent-android-{arm,arm64,x86,x86_64}-2.0.12.9.jar` moved to `standardRuntimeOnly`.
 - **Variant Packaging Exclusions (`variant.flavorName == 'pure'`)**:
-  - Clears `variant.packaging.jniLibs.pickFirsts` for `pure` (AGP evaluates `pickFirsts` before `excludes`) so `libquickjs.so` and `libc++_shared.so` are excluded cleanly.
-  - **Retained `.so` libraries (6 per ABI, 5.13 MiB compressed / 11.03 MiB uncompressed on `arm64-v8a`)**:
-    `libimagedecoder.so`, `libconscrypt_jni.so`, `libarchive-jni.so`, `libavif_android.so`, `libzstd-kmp.so`, `libandroidx.graphics.path.so`.
-    `readelf -d` across all 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) verified none of these 6 libraries declare `DT_NEEDED` on `libc++_shared.so`.
-  - **Stripped `.so` libraries (18 per ABI, −39.22 MiB compressed / −94.31 MiB uncompressed on `arm64-v8a`)**:
+  - Clears `variant.packaging.jniLibs.pickFirsts` for `pure` (AGP evaluates `pickFirsts` before `excludes`) so `libc++_shared.so` is excluded cleanly.
+  - **Retained `.so` libraries (7 per ABI, 5.20 MiB compressed / 11.78 MiB uncompressed on `arm64-v8a`)**:
+    `libimagedecoder.so`, `libconscrypt_jni.so`, `libarchive-jni.so`, `libavif_android.so`, `libzstd-kmp.so`, `libandroidx.graphics.path.so`, `libquickjs.so`.
+    `readelf -d` across all 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) verified none of these libraries declare `DT_NEEDED` on `libc++_shared.so`.
+  - **Stripped `.so` libraries (17 per ABI on `arm64-v8a`)**:
     - AI / OCR / Translation / SR: `libonnxruntime.so`, `libonnxruntime4j_jni.so`, `libtranslate_jni.so`, `librealesrgan_ncnn.so`, `libmlkit_google_ocr_pipeline.so` (`libmlkit*.so`), `libdjl_tokenizer.so`, `liblanguage_id_l2c_jni.so`.
-    - Video / Torrent / Nostr / JS: `libjlibtorrent*.so`, `libavcodec.so`, `libavformat.so`, `libavutil.so`, `libswscale.so`, `libswresample.so`, `libass.so`, `libasskt.so`, `libmedia3ext.so`, `libmpv*.so`, `libsecp256k1*.so`, `libquickjs.so`.
+    - Video / Torrent / Nostr: `libjlibtorrent*.so`, `libavcodec.so`, `libavformat.so`, `libavutil.so`, `libswscale.so`, `libswresample.so`, `libass.so`, `libasskt.so`, `libmedia3ext.so`, `libmpv*.so`, `libsecp256k1*.so`.
     - C++ shared runtime: `libc++_shared.so`.
   - **Stripped Assets (`variant.androidResources.ignoreAssetsPatterns`, −3.46 MiB compressed / −4.96 MiB uncompressed)**:
     `!mlkit-google-ocr-models` (48 files), `!tflite_langid*` (1 file), `!shaders` (28 Anime4K & Media3 GLSL shader files).
@@ -269,6 +269,9 @@ Measured on the signed `app-pure-arm64-v8a-release.apk` (same debug certificate 
 - **ABI check**: 244 Keiyoushi Mihon APKs, a UMA (Tsuki) JAR, a Kotatsu-Redo JAR and a kototoro-parsers JAR were linked
   against the old and new dex. No host class, method or field they reference went missing, and no public or protected
   member of the kept ABI packages disappeared.
+- **QuickJS is kept**: Mihon extensions link against `app.cash.quickjs.QuickJs`, which delegates to quickjs-kt
+  (`com.dokar.quickjs`, `libquickjs.so`, 375 KB compressed). The first slimming pass had dropped it, which broke such
+  extensions; the tables above predate its return. With QuickJS and the sync work the APK is **23,373,462 B** (−41.5%).
 - **Files**: `_venera_.js`, commons-codec phonetic tables, `ai/djl/**`, `cv/**`, `META-INF/native-image/**` and
   `log4j.properties`. License texts and the ruler font (`fonts/oxanium_digits.ttf`) stay.
 - **Left in place**: `kotlin-reflect` internals (about 0.7 MB of dex; none of the sampled plugins use them, but Mihon ships

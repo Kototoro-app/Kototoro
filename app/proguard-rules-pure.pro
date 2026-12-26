@@ -123,6 +123,11 @@
     public protected *;
 }
 
+# QuickJS: extensions link against app.cash.quickjs, which delegates to quickjs-kt; its native side looks up
+# com.dokar.quickjs by name.
+-keep class app.cash.quickjs.** { *; }
+-keep class com.dokar.quickjs.** { *; }
+
 # RxJava 1, the only version in the Mihon extension ABI: Mihon ships no RxJava 2/3 (io.reactivex.**),
 # so an extension that wants one has to bundle it.
 -keep class rx.** { *; }

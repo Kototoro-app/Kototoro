@@ -356,7 +356,7 @@ android {
 			}
 			variant.sources.kotlin.addGeneratedSourceDirectory(genUiStrings) { it.outputDir }
 
-			// Strip unused AI/OCR/Translation/SR and Video/Torrent/Nostr/JS native libs, assets,
+			// Strip unused AI/OCR/Translation/SR and Video/Torrent/Nostr native libs, assets,
 			// and packaging metadata from the manga-only `pure` flavor while leaving `standard` untouched.
 			if (variant.flavorName == 'pure') {
 				// Languages Pure ships (libraries included). The default resources are English, so it has no
@@ -367,7 +367,7 @@ android {
 				['com.google.mlkit', 'com.google.android.datatransport'].each { group ->
 					variant.runtimeConfiguration.exclude(group: group)
 				}
-				// Clear global pickFirsts (libquickjs.so / libc++_shared.so) for pure because AGP
+				// Clear global pickFirsts for pure (libc++_shared.so is excluded below) because AGP
 				// evaluates pickFirsts ahead of excludes when merging native libraries.
 				variant.packaging.jniLibs.pickFirsts.set([])
 				variant.packaging.jniLibs.excludes.addAll(
@@ -380,7 +380,7 @@ android {
 					'**/libmlkit*.so',
 					'**/libdjl_tokenizer.so',
 					'**/liblanguage_id_l2c_jni.so',
-					// Video / Torrent / Nostr / JS
+					// Video / Torrent / Nostr (libquickjs.so stays: Mihon extensions run scripts through it)
 					'**/libjlibtorrent*.so',
 					'**/libavcodec.so',
 					'**/libavformat.so',
@@ -392,8 +392,7 @@ android {
 					'**/libmedia3ext.so',
 					'**/libmpv*.so',
 					'**/libsecp256k1*.so',
-					'**/libquickjs.so',
-					// Verified via readelf -d that none of the 6 kept manga/Compose .so libs depend on libc++_shared.so.
+					// Verified via readelf -d that none of the 7 kept manga/Compose .so libs depend on libc++_shared.so.
 					'**/libc++_shared.so',
 				)
 				variant.packaging.resources.excludes.addAll(
