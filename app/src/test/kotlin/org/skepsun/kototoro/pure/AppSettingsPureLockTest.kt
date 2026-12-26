@@ -20,6 +20,7 @@ import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.BackgroundStyle
+import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.NavItem
@@ -142,7 +143,9 @@ class AppSettingsPureLockTest {
         store[AppSettings.KEY_GLASS_IMMERSIVE_BOTTOM] = true
         store[AppSettings.KEY_GLASS_EDGE_BLUR] = 24
         store[AppSettings.KEY_NAV_LAYERED_SURFACE] = true
-        store[AppSettings.KEY_PANORAMA_ENABLED] = true
+        store[AppSettings.KEY_PANORAMA_ENABLED] = false
+        store[AppSettings.KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT] = false
+        store[AppSettings.KEY_DETAILS_SUMMARY_CARDS] = false
         store[AppSettings.KEY_READER_HIDE_MENU_BLUR] = false
         store[AppSettings.KEY_READER_TRANSLATION_ENABLED] = true
         store[AppSettings.KEY_READER_SUPER_RESOLUTION_ENABLED] = true
@@ -158,15 +161,15 @@ class AppSettingsPureLockTest {
         settings.backgroundStyle shouldBe BackgroundStyle.DEFAULT
         settings.appFontPreset shouldBe AppFontPreset.SYSTEM
         settings.expressiveAppFontPreset shouldBe AppFontPreset.SYSTEM
-        settings.listMode shouldBe ListMode.GRID
-        settings.browseListMode shouldBe ListMode.GRID
-        settings.historyListMode shouldBe ListMode.GRID
-        settings.favoritesListMode shouldBe ListMode.GRID
-        settings.suggestionsListMode shouldBe ListMode.GRID
-        settings.updatedListMode shouldBe ListMode.GRID
-        settings.listModeOf(null) shouldBe ListMode.GRID
+        settings.listMode shouldBe ListMode.COMPACT_GRID
+        settings.browseListMode shouldBe ListMode.COMPACT_GRID
+        settings.historyListMode shouldBe ListMode.COMPACT_GRID
+        settings.favoritesListMode shouldBe ListMode.COMPACT_GRID
+        settings.suggestionsListMode shouldBe ListMode.COMPACT_GRID
+        settings.updatedListMode shouldBe ListMode.COMPACT_GRID
+        settings.listModeOf(null) shouldBe ListMode.COMPACT_GRID
         ListDisplaySection.entries.forEach { section ->
-            settings.listModeOf(section) shouldBe ListMode.GRID
+            settings.listModeOf(section) shouldBe ListMode.COMPACT_GRID
         }
         settings.topBarStyle shouldBe TopBarStyle.COMPACT
         settings.isEntitySpaceEnabled shouldBe false
@@ -180,7 +183,9 @@ class AppSettingsPureLockTest {
         settings.isGlassImmersiveBottomEnabled shouldBe false
         settings.glassEdgeBlurRadiusDp shouldBe 0
         settings.isNavLayeredSurface shouldBe false
-        settings.isPanoramaCoverEnabled shouldBe false
+        settings.isPanoramaCoverEnabled shouldBe true
+        settings.isDetailsPanoramaLimitedToInfoCardMidpoint shouldBe true
+        settings.isDetailsSummaryCardsEnabled shouldBe true
         settings.isReaderMenuBlurHidden shouldBe true
         settings.isReaderTranslationEnabled shouldBe false
         settings.isReaderSuperResolutionEnabled shouldBe false
@@ -223,6 +228,34 @@ class AppSettingsPureLockTest {
         settings.isAmoledTheme shouldBe false
         settings.pureSeedColorKey shouldBe PureSeedPalette.WALLPAPER_DYNAMIC.key
         settings.isPureCoverAdaptiveTintEnabled shouldBe true
+    }
+
+    @Test
+    fun `reader double-page preferences remain unlocked, mutable, and backup-restorable in pure`() {
+        val settings = AppSettings(context)
+
+        // Defaults
+        settings.isReaderDoubleOnLandscape shouldBe false
+        settings.isReaderDoubleOnFoldable shouldBe false
+        settings.isReaderDoubleCoverPage shouldBe false
+        settings.isReaderSplitPagesEnabled shouldBe false
+
+        // Mutations
+        settings.isReaderDoubleOnLandscape = true
+        settings.isReaderDoubleOnFoldable = true
+        settings.isReaderDoubleCoverPage = true
+        settings.isReaderSplitPagesEnabled = true
+
+        settings.isReaderDoubleOnLandscape shouldBe true
+        settings.isReaderDoubleOnFoldable shouldBe true
+        settings.isReaderDoubleCoverPage shouldBe true
+        settings.isReaderSplitPagesEnabled shouldBe true
+
+        // Backup restore allowlist includes double-page preferences in Pure
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_PAGES, isPure = true) shouldBe true
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_FOLDABLE, isPure = true) shouldBe true
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_COVER_PAGE, isPure = true) shouldBe true
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_SPLIT_PAGES, isPure = true) shouldBe true
     }
 
     @Test

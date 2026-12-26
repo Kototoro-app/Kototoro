@@ -350,6 +350,51 @@ android {
 			}
 			variant.sources.kotlin.addGeneratedSourceDirectory(genUiStrings) { it.outputDir }
 
+			// Strip unused AI/OCR/Translation/SR and Video/Torrent/Nostr/JS native libs, assets,
+			// and packaging metadata from the manga-only `pure` flavor while leaving `standard` untouched.
+			if (variant.flavorName == 'pure') {
+				// Clear global pickFirsts (libquickjs.so / libc++_shared.so) for pure because AGP
+				// evaluates pickFirsts ahead of excludes when merging native libraries.
+				variant.packaging.jniLibs.pickFirsts.set([])
+				variant.packaging.jniLibs.excludes.addAll(
+					// AI / OCR / Translation / Super-Resolution
+					'**/libonnxruntime.so',
+					'**/libonnxruntime4j_jni.so',
+					'**/libtranslate_jni.so',
+					'**/librealesrgan_ncnn.so',
+					'**/libmlkit_google_ocr_pipeline.so',
+					'**/libmlkit*.so',
+					'**/libdjl_tokenizer.so',
+					'**/liblanguage_id_l2c_jni.so',
+					// Video / Torrent / Nostr / JS
+					'**/libjlibtorrent*.so',
+					'**/libavcodec.so',
+					'**/libavformat.so',
+					'**/libavutil.so',
+					'**/libswscale.so',
+					'**/libswresample.so',
+					'**/libass.so',
+					'**/libasskt.so',
+					'**/libmedia3ext.so',
+					'**/libmpv*.so',
+					'**/libsecp256k1*.so',
+					'**/libquickjs.so',
+					// Verified via readelf -d that none of the 6 kept manga/Compose .so libs depend on libc++_shared.so.
+					'**/libc++_shared.so',
+				)
+				variant.packaging.resources.excludes.addAll(
+					'com/sun/jna/**',
+					'nlp/**',
+					'native/lib/tokenizers.properties',
+					'native/lib/sentencepiece.properties',
+				)
+				variant.androidResources.ignoreAssetsPatterns.addAll(
+					'!mlkit-google-ocr-models',
+					'!tflite_langid*',
+					'!shaders',
+				)
+			}
+
 			// AGP compiles a profile only for variants that are not debuggable.
 			if (!variant.debuggable) {
 				def compileProfile = provider { tasks.named("compile${capName}ArtProfile").get() }
@@ -757,13 +802,13 @@ dependencies {
 	// Native-only AAR repackaged from DJL's official prebuilt libdjl_tokenizer.so
 	// (publish.djl.ai/tokenizers/0.21.0/jnilib/0.38.0) — 0.38.0 is the first release
 	// whose Android binaries align ELF segments to 16 KB pages.
-	implementation files('libs/tokenizer-native-0.38.0.aar')
+	standardImplementation files('libs/tokenizer-native-0.38.0.aar')
 	implementation cloudstreamRuntimeJar
 	implementation files('libs/jlibtorrent-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-arm-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-arm64-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-x86-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-x86_64-2.0.12.9.jar')
+	standardRuntimeOnly files('libs/jlibtorrent-android-arm-2.0.12.9.jar')
+	standardRuntimeOnly files('libs/jlibtorrent-android-arm64-2.0.12.9.jar')
+	standardRuntimeOnly files('libs/jlibtorrent-android-x86-2.0.12.9.jar')
+	standardRuntimeOnly files('libs/jlibtorrent-android-x86_64-2.0.12.9.jar')
 	implementation libs.cryptography.core
 	implementation libs.cryptography.provider.optimal
 	implementation libs.djl.sentencepiece
