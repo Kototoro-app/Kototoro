@@ -16,12 +16,28 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** A loaded model that translates the lines of a page together. */
+internal interface PageModel : AutoCloseable {
+    /** Lines that could not be translated are missing from the result. */
+    suspend fun translate(request: PageTranslationRequest): Map<String, String>
+}
+
+/** PLaMo Translate on llama.cpp. */
+internal class LlamaPageTranslator(private val model: LlamaModel) : PageModel, AutoCloseable by model {
+    private val translator = PlamoPageTranslator { prompt -> model.complete(prompt, MAX_OUTPUT_TOKENS) }
+
+    override suspend fun translate(request: PageTranslationRequest) = translator.translate(request)
+
+    private companion object {
+        const val MAX_OUTPUT_TOKENS = 1024
+    }
+}
+
 /** The general language model on LiteRT-LM that translates the lines of a page together. */
-internal class LiteRtPageTranslator private constructor(private val engine: Engine) : AutoCloseable {
+internal class LiteRtPageTranslator private constructor(private val engine: Engine) : PageModel {
     private val translator = PageTranslator(::ask)
 
-    /** Lines that could not be translated are missing from the result. */
-    suspend fun translate(request: PageTranslationRequest): Map<String, String> = translator.translate(request)
+    override suspend fun translate(request: PageTranslationRequest): Map<String, String> = translator.translate(request)
 
     /** The proper names that occur in [texts]. */
     suspend fun findNames(texts: List<String>): List<String> = translator.findNames(texts)

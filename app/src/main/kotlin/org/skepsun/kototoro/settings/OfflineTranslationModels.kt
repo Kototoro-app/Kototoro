@@ -1,7 +1,12 @@
 package org.skepsun.kototoro.settings
 
+import android.os.Build
 import android.os.Process
 import android.widget.Toast
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,9 +15,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +31,7 @@ import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
+import org.skepsun.kototoro.reader.translate.data.OnnxModelSource
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.reader.translate.data.sources
 import org.skepsun.kototoro.settings.compose.ModelDownloadPreference
@@ -43,7 +51,12 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
         settings.readerTranslationOnnxModelId
     }
     var deleting by remember { mutableStateOf<OfflineTranslationModel?>(null) }
+    var licensing by remember { mutableStateOf<Pair<OfflineTranslationModel, OnnxModelSource>?>(null) }
     var revision by remember { mutableStateOf(0) }
+    fun download(model: OfflineTranslationModel, source: OnnxModelSource) {
+        settings.onnxModelSource = source
+        OnnxModelDownloadWorker.enqueue(context, model.id)
+    }
     val languageCodes = stringArrayResource(R.array.values_reader_translation_target_languages)
     val locale = context.resources.configuration.locales[0]
     val options = mutableListOf(SettingsChoiceOption("", stringResource(R.string.reader_translation_local_model_mlkit)))
@@ -60,6 +73,7 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
             value = withContext(Dispatchers.IO) { manager.isModelDownloaded(model.id) }
         }
         if (model.needs64Bit && !Process.is64Bit()) return@mapNotNull null
+        if (model.needsArm64 && !(Process.is64Bit() && "arm64-v8a" in Build.SUPPORTED_ABIS)) return@mapNotNull null
         if (model.isRetired && installed != true && active == null) return@mapNotNull null
         if (installed == true) options += SettingsChoiceOption(model.id, title)
         val languages = remember(model, locale) {
@@ -73,15 +87,17 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
         val done = active?.progress?.getLong(OnnxModelDownloadWorker.KEY_DOWNLOADED_BYTES, 0L) ?: 0L
         val progress = if (total > 0) " · ${(done * 100 / total).coerceIn(0, 100)}%" else ""
         val label = stringResource(action)
-        val hint = if (model == OfflineTranslationModel.GEMMA_4) {
-            stringResource(R.string.reader_translation_page_model_hint) + "\n"
-        } else ""
+        val hint = when (model) {
+            OfflineTranslationModel.GEMMA_4 -> stringResource(R.string.reader_translation_page_model_hint) + "\n"
+            OfflineTranslationModel.PLAMO_3_08B, OfflineTranslationModel.PLAMO_3_2B ->
+                stringResource(R.string.reader_translation_plamo_hint) + "\n"
+            else -> ""
+        }
         val summary = "≈ ${model.downloadMiB} MiB$progress\n$hint$languages"
         @Composable {
             if (active == null && installed == false) {
                 ModelDownloadPreference(title = title, summary = summary, sources = official.sources) { source ->
-                    settings.onnxModelSource = source
-                    OnnxModelDownloadWorker.enqueue(context, model.id)
+                    if (model.licenseAsset != null) licensing = model to source else download(model, source)
                 }
             } else SettingsActionPreference(
                 title = "$title · $label",
@@ -107,6 +123,37 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
             )
         }
         models.forEach { item(it) }
+    }
+    licensing?.let { (model, source) ->
+        val license by produceState<String?>(null, model) {
+            value = withContext(Dispatchers.IO) {
+                context.assets.open(checkNotNull(model.licenseAsset)).bufferedReader().use { it.readText() }
+            }
+        }
+        SettingsAlertDialog(
+            title = checkNotNull(OnnxOfficialModelCatalog.findById(model.id)).title,
+            onDismissRequest = { licensing = null },
+            text = {
+                Text(
+                    text = stringResource(R.string.reader_translation_model_license) + "\n\n" + license.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                SettingsDialogActionButton(
+                    text = stringResource(R.string.reader_translation_model_license_accept),
+                    enabled = license != null,
+                    onClick = {
+                        licensing = null
+                        download(model, source)
+                    },
+                )
+            },
+            dismissButton = {
+                SettingsDialogActionButton(text = stringResource(android.R.string.cancel), onClick = { licensing = null })
+            },
+        )
     }
     deleting?.let { model ->
         val title = checkNotNull(OnnxOfficialModelCatalog.findById(model.id)).title
