@@ -63,7 +63,9 @@ fun webDavEndpoint(settings: WebDavSettings) = WebDavEndpoint(
 class WebDavLibrarySync(private val client: WebDavBackupClient) {
     suspend fun probe(settings: WebDavSettings) = client.probe(webDavEndpoint(settings))
 
-    suspend fun list(settings: WebDavSettings): List<WebDavBackupFile> = client.list(webDavEndpoint(settings))
+    /** The full app's backups; those of Kototoro Pure hold only manga and are left to the Android apps. */
+    suspend fun list(settings: WebDavSettings): List<WebDavBackupFile> =
+        WebDavBackupCatalog.withoutPure(client.list(webDavEndpoint(settings)))
 
     suspend fun upload(settings: WebDavSettings, name: String, size: Long, write: suspend (ByteWriteChannel) -> Unit) =
         client.upload(webDavEndpoint(settings), name, size, write)

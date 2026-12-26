@@ -7,6 +7,7 @@ import org.skepsun.kototoro.sync.google.data.model.SyncContent
 import org.skepsun.kototoro.sync.google.data.model.SyncExtensionPackage
 import org.skepsun.kototoro.sync.google.data.model.SyncExtensionRepo
 import org.skepsun.kototoro.sync.google.data.model.SyncFavourite
+import org.skepsun.kototoro.sync.google.data.model.SyncFavouriteCategory
 import org.skepsun.kototoro.sync.google.data.model.SyncFeedState
 import org.skepsun.kototoro.sync.google.data.model.SyncHistory
 import org.skepsun.kototoro.sync.google.data.model.SyncJsonSource
@@ -26,6 +27,8 @@ import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
 internal class PureDriveSnapshotPartition private constructor(
     val supported: GoogleDriveSyncSnapshot,
     val retained: GoogleDriveSyncSnapshot,
+    /** Categories that are not deleted on Drive, which [supported] and the upload may already show as deleted. */
+    private val liveRemoteCategories: Map<Long, SyncFavouriteCategory>,
 ) {
 
     fun restoreInto(upload: GoogleDriveSyncSnapshot): GoogleDriveSyncSnapshot {
@@ -35,7 +38,7 @@ internal class PureDriveSnapshotPartition private constructor(
         var nextId = minOf(usedIds.minOrNull() ?: 0L, retainedIds.minOrNull() ?: 0L, 0L)
         val moved = retainedIds.filter { it in usedIds }.associateWith { --nextId }
         fun Long.free() = moved[this] ?: this
-        return checkNotNull(
+        val combined = checkNotNull(
             GoogleDriveSyncMerger.combine(
                 listOf(
                     upload.with(
@@ -61,11 +64,30 @@ internal class PureDriveSnapshotPartition private constructor(
                 ),
             ),
         )
+        return combined.withCategories(keepUsedCategories(combined))
+    }
+
+    /**
+     * A category Pure deleted may still hold novels or videos Pure never showed, or a manga the full app added after
+     * the deletion. Its deletion then stays in Pure: Drive keeps the category as it was. Pure's own tombstone wins
+     * again on every later sync, so the category does not come back there, and once nothing is left in it the deletion
+     * reaches Drive.
+     */
+    private fun keepUsedCategories(upload: GoogleDriveSyncSnapshot): List<SyncFavouriteCategory> {
+        val used = upload.favourites.mapNotNullTo(HashSet()) { it.categoryId.takeIf { _ -> it.deletedAt == 0L } }
+        return upload.categories.map { category ->
+            if (category.deletedAt != 0L && category.id in used) liveRemoteCategories[category.id] ?: category else category
+        }
     }
 
     companion object {
 
-        fun of(snapshot: GoogleDriveSyncSnapshot, classifier: PureWorkClassifier): PureDriveSnapshotPartition {
+        /** Splits [snapshot], the merged state; [remote] is what Drive held before the merge. */
+        fun of(
+            snapshot: GoogleDriveSyncSnapshot,
+            classifier: PureWorkClassifier,
+            remote: GoogleDriveSyncSnapshot?,
+        ): PureDriveSnapshotPartition {
             val norm = snapshot.normalizeToContentV3()
             val (content, otherContent) = norm.content.partition { classifier.isSupported(it.source, it.contentType) }
             val otherIds = otherContent.mapTo(HashSet()) { it.id }
@@ -94,10 +116,16 @@ internal class PureDriveSnapshotPartition private constructor(
                     SyncFeedState(tracks = otherTracks, logs = otherLogs),
                     otherBindings, otherRepositories, otherSourceStates, norm.jsonSources, otherExtensions,
                 ),
+                liveRemoteCategories = remote?.categories.orEmpty().filter { it.deletedAt == 0L }.associateBy { it.id },
             )
         }
     }
 }
+
+private fun GoogleDriveSyncSnapshot.withCategories(categories: List<SyncFavouriteCategory>) = with(
+    content, history, favourites, stats, feed, trackingBindings, repositories, sourceStates, jsonSources, extensions,
+    categories,
+)
 
 private fun SyncContent.withId(newId: Long) = if (newId == id) this else SyncContent(toEntity(newId))
 
@@ -120,6 +148,7 @@ private fun GoogleDriveSyncSnapshot.with(
     sourceStates: List<SyncSourceState>,
     jsonSources: List<SyncJsonSource>,
     extensions: List<SyncExtensionPackage>,
+    categories: List<SyncFavouriteCategory> = this.categories,
 ) = GoogleDriveSyncSnapshot(
     schemaVersion = schemaVersion,
     namespace = namespace,

@@ -22,7 +22,7 @@ class PureDriveSnapshotPartitionTest {
 
     @Test
     fun `only manga reaches Pure and the rest survives the upload`() {
-        val partition = PureDriveSnapshotPartition.of(fullAppSnapshot(), classifier)
+        val partition = PureDriveSnapshotPartition.of(fullAppSnapshot(), classifier, fullAppSnapshot())
 
         val supported = partition.supported
         assertEquals(listOf(1L), supported.content.map { it.id })
@@ -50,7 +50,7 @@ class PureDriveSnapshotPartitionTest {
 
     @Test
     fun `a retained work never takes over a local work with the same id`() {
-        val partition = PureDriveSnapshotPartition.of(fullAppSnapshot(), classifier)
+        val partition = PureDriveSnapshotPartition.of(fullAppSnapshot(), classifier, fullAppSnapshot())
         val local = GoogleDriveSyncSnapshot(
             content = listOf(content(2, "MIHON_7")),
             favourites = listOf(SyncFavourite(mangaId = 2, categoryId = 5, createdAt = 1, updatedAt = 1)),

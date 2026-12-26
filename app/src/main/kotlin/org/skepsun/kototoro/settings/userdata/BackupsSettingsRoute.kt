@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import org.skepsun.kototoro.backups.ui.restore.titleRes
 import org.skepsun.kototoro.core.network.LocalNetworkPermissionHelper
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -155,13 +156,14 @@ fun BackupsSettingsRoute(
                 append(it)
             }
             append(" - ")
-            append(file.namespace.name)
+            append(context.getString(remote.edition.titleRes))
         }
         WebDavRemoteBackupUiItem(
             file = file,
             title = file.name,
             summary = summary,
             restoreStatus = remote.restoreStatus,
+            otherEditionTitle = if (remote.isFromOtherEdition) context.getString(remote.edition.titleRes) else null,
         )
     }
     val isAnyWebDavBusy = isWebDavBusy || isWebDavRemoteBackupBusy

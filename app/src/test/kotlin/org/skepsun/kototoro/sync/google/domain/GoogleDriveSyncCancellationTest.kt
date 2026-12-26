@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncApi
 import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncAuth
 import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings
@@ -22,7 +23,7 @@ class GoogleDriveSyncCancellationTest {
     }
     private val auth = mockk<GoogleDriveSyncAuth>()
     private val api = mockk<GoogleDriveSyncApi> {
-        coEvery { findSettingsSyncFiles(any()) } returns emptyList()
+        coEvery { findSettingsSyncFiles(any(), any()) } returns emptyList()
     }
     private val repository = GoogleDriveSyncRepository(
         context = mockk(relaxed = true),
@@ -75,6 +76,7 @@ class GoogleDriveSyncCancellationTest {
     fun `remote listing cancellation does not clear sync settings`() = runTest {
         coEvery { auth.requireAccessToken() } returns "token"
         coEvery { api.findCurrentSyncFiles("token") } throws CancellationException("cancelled")
+        coEvery { api.findSettingsSyncFiles("token", any()) } throws CancellationException("cancelled")
         expectCancellation { repository.deleteRemoteData() }
         verify(exactly = 0) { settings.lastSyncTimestamp = 0L }
         verify(exactly = 0) { settings.isDirty = false }
@@ -84,6 +86,7 @@ class GoogleDriveSyncCancellationTest {
     fun `best effort remote deletion still propagates cancellation`() = runTest {
         coEvery { auth.requireAccessToken() } returns "token"
         coEvery { api.findCurrentSyncFiles("token") } returns listOf(GoogleDriveSyncApi.DriveFile("id"))
+        coEvery { api.findSettingsSyncFiles("token", any()) } returns listOf(GoogleDriveSyncApi.DriveFile("id"))
         coEvery { api.delete("token", "id") } throws CancellationException("cancelled")
         expectCancellation { repository.deleteRemoteData() }
         verify(exactly = 0) { settings.lastSyncTimestamp = 0L }
@@ -94,9 +97,29 @@ class GoogleDriveSyncCancellationTest {
     fun `partial remote deletion failure preserves local sync state`() = runTest {
         coEvery { auth.requireAccessToken() } returns "token"
         coEvery { api.findCurrentSyncFiles("token") } returns listOf(GoogleDriveSyncApi.DriveFile("id"))
+        coEvery { api.findSettingsSyncFiles("token", any()) } returns listOf(GoogleDriveSyncApi.DriveFile("id"))
         coEvery { api.delete("token", "id") } throws GoogleDriveSyncApiException(403, "forbidden")
         assertTrue(repository.deleteRemoteData() is GoogleDriveSyncResult.Error)
         verify(exactly = 0) { settings.lastSyncTimestamp = 0L }
         verify(exactly = 0) { settings.isDirty = false }
+    }
+
+    @Test
+    fun `Pure deletes only its own settings and the full app its library and settings`() = runTest {
+        val library = GoogleDriveSyncApi.DriveFile("library")
+        coEvery { auth.requireAccessToken() } returns "token"
+        coEvery { api.findCurrentSyncFiles("token") } returns listOf(library)
+        coEvery { api.findSettingsSyncFiles("token", any()) } answers { listOf(GoogleDriveSyncApi.DriveFile(secondArg())) }
+        coEvery { api.delete("token", any()) } returns Unit
+
+        assertTrue(repository.deleteRemoteData() is GoogleDriveSyncResult.Success)
+
+        val expected = if (EditionProfile.isPure) {
+            listOf("kototoro_pure_sync_settings_v1.json")
+        } else {
+            listOf("library", "kototoro_sync_settings_v1.json")
+        }
+        coVerify(exactly = expected.size) { api.delete("token", any()) }
+        expected.forEach { coVerify(exactly = 1) { api.delete("token", it) } }
     }
 }

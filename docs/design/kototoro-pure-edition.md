@@ -187,6 +187,23 @@ One policy decides which works and sources may live in Pure's database: backup r
 - `PureLibraryGuard.purgeUnsupportedWorks` removes such works left by older builds. It deletes rows for real: a `deleted_at` tombstone would propagate to the full app.
 - `PureDriveSnapshotPartition` keeps the full app's novels and videos in the Drive file, because Pure's upload is built from its own database.
 
+### 4.3.2 Sync Boundary with the Full App
+
+The two editions share the library and never the settings. The application id inside a backup decides who wrote it (`BackupEdition`); file names only decide who lists and trims it.
+
+| Channel | Shared | Kept apart | Deletions |
+| --- | --- | --- | --- |
+| WebDAV | Categories, favourites, history, bookmarks, statistics, tracking (`CrossEditionRestore.LIBRARY_SECTIONS`), always merged | Remote files: `kototoro-pure-work-v*.purebk` for Pure, `kototoro-v3-work-v*.zip` for the full app. Each trims and clears only its own. Settings, reader grid, source switches, extension repositories and groups | Not carried: a backup holds no tombstones |
+| Local ZIP | Same as WebDAV | Same as WebDAV. Copies in a shared folder: `kototoro_pure-*.bk.zip` and `kototoro_*.bk.zip` | Not carried |
+| Google Drive | The library file. It also holds source states, repositories, JSON sources and extension packages; Pure applies what it supports and returns the rest unchanged | Settings file: `kototoro_pure_sync_settings_v1.json` for Pure, `kototoro_sync_settings_v1.json` for the full app. Pure's "clear remote" deletes only its settings file | Carried both ways. A category Pure deleted stays on Drive while any active favourite is left in it |
+| Legacy sync server | Favourites, history | Pure does not upload category deletions and ignores deleted categories the server sends back | Carried, except categories from Pure. The code currently suppresses this channel |
+| Local network | History | Everything else | Not carried for categories |
+
+- **Automatic WebDAV restore** merges this edition's newest backup, then the other's, and uploads once under its own name. If its own backup cannot be read, it does not upload and tries again.
+- **Manual restore** of the other edition's backup offers merge only and names the origin. "Latest" means this edition's backup and falls back to the other's.
+- **`.purebk`** instead of `.zip`: released full apps treat any unknown `.zip` as an old backup they may offer to restore. They ignore other extensions. Desktop and iOS do not list Pure's files either.
+- **Early Pure builds** uploaded under the full app's name. The application id identifies those files on restore, but the full app may still trim them.
+
 ### 4.4 Pure APK Native & Asset Slimming (`app/build.gradle`)
 
 Because `pure` is manga-only (no AI/OCR/Translation/Super-Resolution, Video, Torrent, Nostr, or QuickJS runtimes), `app/build.gradle` strips unused native libraries, model/shader assets, and desktop packaging metadata exclusively from `variant.flavorName == 'pure'` while leaving `standard` 100% untouched:
