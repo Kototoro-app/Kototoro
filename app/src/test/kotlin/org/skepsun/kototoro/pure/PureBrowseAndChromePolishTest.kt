@@ -1,9 +1,13 @@
 package org.skepsun.kototoro.pure
 
+import androidx.compose.ui.graphics.Color
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.explore.ui.compose.PureQuickSourceGridSlot
+import org.skepsun.kototoro.explore.ui.compose.buildPureHeroBottomDissolveColorStops
+import org.skepsun.kototoro.explore.ui.compose.buildPureQuickSourceGridRows
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.main.ui.compose.shouldHidePureTopBarActions
@@ -109,5 +113,99 @@ class PureBrowseAndChromePolishTest {
         )
 
         assertEquals(listOf(manga, untypedBook), visible)
+    }
+
+    @Test
+    fun `Pure quick source grid aligns every row to equal column count and caps compact mode at 2 rows`() {
+        // Phone (3 columns): 10 sources collapsed -> 2 full rows (5 sources + AllSources in slot 6)
+        val phoneOverflow = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+        )
+        assertEquals(2, phoneOverflow.size)
+        assertTrue(phoneOverflow.all { it.size == 3 })
+        assertEquals(PureQuickSourceGridSlot.Source(5), phoneOverflow[1][1])
+        assertEquals(PureQuickSourceGridSlot.AllSources, phoneOverflow[1][2])
+
+        // Phone (3 columns): exact 6 sources -> 2 full rows of 6 sources, no trailing row
+        val phoneExact = buildPureQuickSourceGridRows(
+            sources = (1..6).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+        )
+        assertEquals(2, phoneExact.size)
+        assertTrue(phoneExact.all { it.size == 3 })
+        assertEquals(PureQuickSourceGridSlot.Source(6), phoneExact[1][2])
+
+        // Phone (3 columns): 4 sources -> row 1 full, row 2 has Source(4), AllSources, Empty spacer
+        val phonePartial = buildPureQuickSourceGridRows(
+            sources = (1..4).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+        )
+        assertEquals(2, phonePartial.size)
+        assertEquals(
+            listOf(
+                PureQuickSourceGridSlot.Source(4),
+                PureQuickSourceGridSlot.AllSources,
+                PureQuickSourceGridSlot.Empty,
+            ),
+            phonePartial[1],
+        )
+
+        // Phone expanded: all 10 sources + Collapse + Empty spacer (4 aligned rows of 3)
+        val phoneExpanded = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = false,
+            isExpanded = true,
+        )
+        assertEquals(4, phoneExpanded.size)
+        assertTrue(phoneExpanded.all { it.size == 3 })
+        assertEquals(
+            listOf(
+                PureQuickSourceGridSlot.Source(10),
+                PureQuickSourceGridSlot.Collapse,
+                PureQuickSourceGridSlot.Empty,
+            ),
+            phoneExpanded[3],
+        )
+
+        // Wide screen (4 columns): 10 sources collapsed -> 2 full rows (7 sources + AllSources in slot 8)
+        val wideOverflow = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = true,
+            isExpanded = false,
+        )
+        assertEquals(2, wideOverflow.size)
+        assertTrue(wideOverflow.all { it.size == 4 })
+        assertEquals(PureQuickSourceGridSlot.Source(7), wideOverflow[1][2])
+        assertEquals(PureQuickSourceGridSlot.AllSources, wideOverflow[1][3])
+    }
+
+    @Test
+    fun `Pure hero bottom dissolve ramps smoothly from transparent to exact background color`() {
+        val lightBg = Color(0xFFFCF8F8)
+        val darkBg = Color(0xFF141218)
+
+        listOf(lightBg, darkBg).forEach { bg ->
+            val stops = buildPureHeroBottomDissolveColorStops(bg)
+            assertTrue(stops.size >= 7)
+            assertEquals(0.0f, stops.first().first, 0.001f)
+            assertEquals(0.0f, stops.first().second.alpha, 0.001f)
+            assertEquals(1.0f, stops.last().first, 0.001f)
+            assertEquals(bg, stops.last().second)
+
+            // Stops and alphas must be monotonically non-decreasing with no mismatched dark/light hue
+            for (index in 1 until stops.size) {
+                assertTrue(stops[index].first > stops[index - 1].first)
+                assertTrue(stops[index].second.alpha >= stops[index - 1].second.alpha)
+                if (stops[index].second.alpha > 0f) {
+                    assertEquals(bg.red, stops[index].second.red, 0.001f)
+                    assertEquals(bg.green, stops[index].second.green, 0.001f)
+                    assertEquals(bg.blue, stops[index].second.blue, 0.001f)
+                }
+            }
+        }
     }
 }

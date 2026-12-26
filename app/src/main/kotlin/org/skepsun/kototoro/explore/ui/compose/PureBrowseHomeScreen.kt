@@ -15,8 +15,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -242,7 +239,6 @@ private fun preparePureTrackingContent(items: List<ListModel>): PureTrackingPrep
     ExperimentalMaterial3Api::class,
     ExperimentalMaterial3ExpressiveApi::class,
     ExperimentalFoundationApi::class,
-    ExperimentalLayoutApi::class,
 )
 @Composable
 internal fun PureBrowseHomeRoute(
@@ -544,7 +540,13 @@ internal fun PureBrowseHomeRoute(
                 .fillMaxSize()
                 .background(backgroundColor),
         ) {
-            if (topWashBrush != null) {
+            val topBarInset = contentPadding.calculateTopPadding()
+            val hasFullBleedHero = when (effectiveMode) {
+                PureBrowseHomeMode.TRACKING -> trackingPrepared.heroItems.isNotEmpty()
+                PureBrowseHomeMode.LOCAL -> localState.heroEntries.isNotEmpty()
+            }
+
+            if (topWashBrush != null && !hasFullBleedHero) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -553,19 +555,13 @@ internal fun PureBrowseHomeRoute(
                 )
             }
 
-            val topBarInset = contentPadding.calculateTopPadding()
-            val hasFullBleedHero = when (effectiveMode) {
-                PureBrowseHomeMode.TRACKING -> trackingPrepared.heroItems.isNotEmpty()
-                PureBrowseHomeMode.LOCAL -> localState.heroEntries.isNotEmpty()
-            }
-
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
                     top = if (hasFullBleedHero) 0.dp else topBarInset + 6.dp,
                     bottom = contentPadding.calculateBottomPadding() + 124.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when (effectiveMode) {
@@ -626,7 +622,8 @@ internal fun PureBrowseHomeRoute(
                             startPadding = startPadding,
                             endPadding = endPadding,
                             onToggleExpanded = {
-                                if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
+                                val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen)
+                                if (sources.size > compactCapacity || isSourcesExpanded) {
                                     isSourcesExpanded = !isSourcesExpanded
                                 } else {
                                     appRouter.openManageSources()
@@ -658,7 +655,10 @@ internal fun PureBrowseHomeRoute(
                                 key = "pure_rail_${activeService.id}_${rail.row.category.id}",
                                 contentType = "pure_rail_${effectiveStyle.name}",
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(top = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     PureShelfHeader(
                                         title = stringResource(rail.row.category.nameResId),
                                         caption = siteLabel,
@@ -724,7 +724,10 @@ internal fun PureBrowseHomeRoute(
                                 key = "pure_tracking_categories_${activeService.id}",
                                 contentType = "pure_tracking_categories",
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(top = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     PureShelfHeader(
                                         title = stringResource(R.string.pure_browse_category_list_title),
                                         caption = stringResource(
@@ -787,7 +790,8 @@ internal fun PureBrowseHomeRoute(
                             startPadding = startPadding,
                             endPadding = endPadding,
                             onToggleExpanded = {
-                                if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT || isSourcesExpanded) {
+                                val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen)
+                                if (sources.size > compactCapacity || isSourcesExpanded) {
                                     isSourcesExpanded = !isSourcesExpanded
                                 } else {
                                     appRouter.openManageSources()
@@ -803,7 +807,10 @@ internal fun PureBrowseHomeRoute(
                         // 3a. Recent Updates (`最近更新`)
                         if (localState.updates.isNotEmpty()) {
                             item(key = "pure_local_updates", contentType = "pure_local_updates") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(top = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     PureShelfHeader(
                                         title = stringResource(R.string.pure_browse_local_updates_title),
                                         caption = stringResource(
@@ -828,7 +835,10 @@ internal fun PureBrowseHomeRoute(
                         // 3b. Continue Reading (`继续阅读`)
                         if (localState.continueReading.isNotEmpty()) {
                             item(key = "pure_local_continue", contentType = "pure_local_continue") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(top = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     PureShelfHeader(
                                         title = stringResource(R.string.pure_browse_local_continue_title),
                                         caption = null,
@@ -851,7 +861,10 @@ internal fun PureBrowseHomeRoute(
                         // 3c. Library Picks / Local Recommendations (`书架精选`)
                         if (localState.libraryPicks.isNotEmpty()) {
                             item(key = "pure_local_picks", contentType = "pure_local_picks") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(top = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     PureShelfHeader(
                                         title = stringResource(R.string.pure_browse_local_picks_title),
                                         caption = stringResource(R.string.pure_browse_local_picks_caption),
@@ -942,15 +955,17 @@ private fun PureTrackingHeroCarousel(
     }
 
     val context = LocalContext.current
-    val primaryColor = MaterialTheme.colorScheme.primary
     val backgroundColor = MaterialTheme.colorScheme.background
-    val heroHeight = topBarInset + (if (isWideScreen) 344.dp else 380.dp)
+    val heroHeight = topBarInset + (if (isWideScreen) 328.dp else 352.dp)
+    val bottomDissolveBrush = remember(backgroundColor) {
+        Brush.verticalGradient(colorStops = buildPureHeroBottomDissolveColorStops(backgroundColor))
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(heroHeight)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(backgroundColor),
     ) {
         HorizontalPager(
             state = pagerState,
@@ -983,22 +998,6 @@ private fun PureTrackingHeroCarousel(
                     .apply { mangaExtra(item.manga) }
                     .build()
             }
-            val slideDominantColor = if (coverAdaptiveTintEnabled && resolvedCoverUrl != null) {
-                rememberCoverDominantColor(content = item.manga, coverUrl = resolvedCoverUrl)
-            } else {
-                null
-            }
-            val (scrimMid, scrimDeep) = remember(coverAdaptiveTintEnabled, slideDominantColor, primaryColor) {
-                if (coverAdaptiveTintEnabled) {
-                    buildCoverTintedGradientColors(
-                        coverColor = slideDominantColor,
-                        fallbackPrimary = primaryColor,
-                        darkTheme = true,
-                    )
-                } else {
-                    Color(0xFF141418) to Color(0xFF0A0A0D)
-                }
-            }
 
             Box(
                 modifier = Modifier
@@ -1021,46 +1020,19 @@ private fun PureTrackingHeroCarousel(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0f to scrimDeep.copy(alpha = 0.62f),
-                                    0.55f to scrimDeep.copy(alpha = 0.28f),
+                                    0f to Color.Black.copy(alpha = 0.44f),
+                                    0.55f to Color.Black.copy(alpha = 0.16f),
                                     1f to Color.Transparent,
                                 ),
                             ),
                         ),
                 )
 
-                // Rich cover-tinted lower scrim (zero blur, 120Hz smooth)
+                // Smooth multi-stop smoothstep dissolve directly into the exact page background
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.Transparent,
-                                    0.38f to Color.Transparent,
-                                    0.62f to scrimMid.copy(alpha = 0.56f),
-                                    0.84f to scrimDeep.copy(alpha = 0.90f),
-                                    1f to scrimDeep.copy(alpha = 0.96f),
-                                ),
-                            ),
-                        ),
-                )
-
-                // Seamless bottom edge dissolve into the page background
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.Transparent,
-                                    0.6f to backgroundColor.copy(alpha = 0.72f),
-                                    1f to backgroundColor,
-                                ),
-                            ),
-                        ),
+                        .background(bottomDissolveBrush),
                 )
 
                 // Top overlay below floating top-bar pills: category/site pill on left + index badge (1/N) on right
@@ -1129,20 +1101,20 @@ private fun PureTrackingHeroCarousel(
                     }
                 }
 
-                // Bottom overlay above seamless dissolve: bold 25sp title, metadata row, expressive pill CTA + indicators
+                // Bottom overlay above seamless dissolve: bold 24sp title, metadata row, expressive pill CTA + indicators
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomStart)
-                        .padding(start = startPadding, end = endPadding, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(start = startPadding, end = endPadding, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = item.title,
-                        fontSize = 25.sp,
-                        lineHeight = 30.sp,
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1163,7 +1135,7 @@ private fun PureTrackingHeroCarousel(
                                 Text(
                                     text = metaLine,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.84f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1235,15 +1207,17 @@ private fun PureLocalHeroCarousel(
     }
 
     val context = LocalContext.current
-    val primaryColor = MaterialTheme.colorScheme.primary
     val backgroundColor = MaterialTheme.colorScheme.background
-    val heroHeight = topBarInset + (if (isWideScreen) 344.dp else 380.dp)
+    val heroHeight = topBarInset + (if (isWideScreen) 328.dp else 352.dp)
+    val bottomDissolveBrush = remember(backgroundColor) {
+        Brush.verticalGradient(colorStops = buildPureHeroBottomDissolveColorStops(backgroundColor))
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(heroHeight)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(backgroundColor),
     ) {
         HorizontalPager(
             state = pagerState,
@@ -1267,22 +1241,6 @@ private fun PureLocalHeroCarousel(
                     .crossfade(true)
                     .apply { mangaExtra(entry.content) }
                     .build()
-            }
-            val slideDominantColor = if (coverAdaptiveTintEnabled && resolvedCoverUrl != null) {
-                rememberCoverDominantColor(content = entry.content, coverUrl = resolvedCoverUrl)
-            } else {
-                null
-            }
-            val (scrimMid, scrimDeep) = remember(coverAdaptiveTintEnabled, slideDominantColor, primaryColor) {
-                if (coverAdaptiveTintEnabled) {
-                    buildCoverTintedGradientColors(
-                        coverColor = slideDominantColor,
-                        fallbackPrimary = primaryColor,
-                        darkTheme = true,
-                    )
-                } else {
-                    Color(0xFF141418) to Color(0xFF0A0A0D)
-                }
             }
             val labelText = when {
                 entry.newChapters > 0 -> stringResource(R.string.pure_browse_local_has_update)
@@ -1320,46 +1278,19 @@ private fun PureLocalHeroCarousel(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0f to scrimDeep.copy(alpha = 0.62f),
-                                    0.55f to scrimDeep.copy(alpha = 0.28f),
+                                    0f to Color.Black.copy(alpha = 0.44f),
+                                    0.55f to Color.Black.copy(alpha = 0.16f),
                                     1f to Color.Transparent,
                                 ),
                             ),
                         ),
                 )
 
-                // Rich cover-tinted lower scrim (zero blur, 120Hz smooth)
+                // Smooth multi-stop smoothstep dissolve directly into the exact page background
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.Transparent,
-                                    0.38f to Color.Transparent,
-                                    0.62f to scrimMid.copy(alpha = 0.56f),
-                                    0.84f to scrimDeep.copy(alpha = 0.90f),
-                                    1f to scrimDeep.copy(alpha = 0.96f),
-                                ),
-                            ),
-                        ),
-                )
-
-                // Seamless bottom edge dissolve into the page background
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to Color.Transparent,
-                                    0.6f to backgroundColor.copy(alpha = 0.72f),
-                                    1f to backgroundColor,
-                                ),
-                            ),
-                        ),
+                        .background(bottomDissolveBrush),
                 )
 
                 // Top overlay below floating top-bar pills: status pill + index badge
@@ -1395,20 +1326,20 @@ private fun PureLocalHeroCarousel(
                     }
                 }
 
-                // Bottom overlay: bold 25sp title, metadata, progress bar, CTA + indicators
+                // Bottom overlay: bold 24sp title, metadata, progress bar, CTA + indicators
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomStart)
-                        .padding(start = startPadding, end = endPadding, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(start = startPadding, end = endPadding, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = entry.content.title.ifBlank { stringResource(R.string.untitled_content) },
-                        fontSize = 25.sp,
-                        lineHeight = 30.sp,
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1417,7 +1348,7 @@ private fun PureLocalHeroCarousel(
                         Text(
                             text = detailParts,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.86f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1426,8 +1357,8 @@ private fun PureLocalHeroCarousel(
                     if (entry.progress != null && entry.progress > 0f && entry.progress < 0.995f) {
                         LinearProgressIndicator(
                             progress = { entry.progress },
-                            color = Color.White,
-                            trackColor = Color.White.copy(alpha = 0.28f),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
@@ -1570,9 +1501,9 @@ private fun PureHeroPagerIndicators(
                     .clip(CircleShape)
                     .background(
                         when {
-                            isSelected -> Color.White
-                            isEdgeOverflow -> Color.White.copy(alpha = 0.26f)
-                            else -> Color.White.copy(alpha = 0.42f)
+                            isSelected -> MaterialTheme.colorScheme.primary
+                            isEdgeOverflow -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
                         },
                     ),
             )
@@ -1580,12 +1511,34 @@ private fun PureHeroPagerIndicators(
     }
 }
 
+/**
+ * Multi-stop smoothstep alpha ramp that dissolves the full-bleed Browse hero poster seamlessly into
+ * the exact [backgroundColor] with zero harsh dark-to-light band in Light or Dark mode.
+ */
+internal fun buildPureHeroBottomDissolveColorStops(
+    backgroundColor: Color,
+): Array<Pair<Float, Color>> = arrayOf(
+    0.00f to Color.Transparent,
+    0.36f to Color.Transparent,
+    0.48f to backgroundColor.copy(alpha = 0.08f),
+    0.58f to backgroundColor.copy(alpha = 0.24f),
+    0.68f to backgroundColor.copy(alpha = 0.50f),
+    0.78f to backgroundColor.copy(alpha = 0.78f),
+    0.88f to backgroundColor.copy(alpha = 0.94f),
+    0.96f to backgroundColor.copy(alpha = 0.99f),
+    1.00f to backgroundColor,
+)
+
 @Composable
 private fun PureHeroScorePill(score: String) {
     Surface(
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.16f),
-        contentColor = Color.White,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            width = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -1602,13 +1555,65 @@ private fun PureHeroScorePill(score: String) {
                 text = score,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+internal sealed interface PureQuickSourceGridSlot<out T> {
+    data class Source<T>(val item: T) : PureQuickSourceGridSlot<T>
+    data object AllSources : PureQuickSourceGridSlot<Nothing>
+    data object Collapse : PureQuickSourceGridSlot<Nothing>
+    data object Empty : PureQuickSourceGridSlot<Nothing>
+}
+
+internal fun pureQuickSourceGridColumns(isWideScreen: Boolean): Int =
+    if (isWideScreen) 4 else 3
+
+internal fun pureQuickSourceCompactCapacity(isWideScreen: Boolean): Int =
+    pureQuickSourceGridColumns(isWideScreen) * 2
+
+/**
+ * Builds an equal-width grid of quick manga source pills with exact column alignment across every
+ * row. When collapsed, caps at 2 compact rows (`6` slots on phone / `8` slots on wide screens) and
+ * places `AllSources` cleanly in the final equal-width slot when sources overflow (or right after
+ * the last source when fewer than a full 2-row grid). Trailing slots on partial rows are padded
+ * with [PureQuickSourceGridSlot.Empty] so every column edge aligns pixel-for-pixel.
+ */
+internal fun <T> buildPureQuickSourceGridRows(
+    sources: List<T>,
+    isWideScreen: Boolean,
+    isExpanded: Boolean,
+): List<List<PureQuickSourceGridSlot<T>>> {
+    if (sources.isEmpty()) return emptyList()
+    val columns = pureQuickSourceGridColumns(isWideScreen)
+    val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen)
+
+    val slots = buildList<PureQuickSourceGridSlot<T>> {
+        if (isExpanded) {
+            sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
+            add(PureQuickSourceGridSlot.Collapse)
+        } else if (sources.size > compactCapacity) {
+            sources.take(compactCapacity - 1).forEach { add(PureQuickSourceGridSlot.Source(it)) }
+            add(PureQuickSourceGridSlot.AllSources)
+        } else {
+            sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
+            if (sources.size < compactCapacity) {
+                add(PureQuickSourceGridSlot.AllSources)
+            }
+        }
+        val remainder = size % columns
+        if (remainder != 0) {
+            repeat(columns - remainder) {
+                add(PureQuickSourceGridSlot.Empty)
+            }
+        }
+    }
+    return slots.chunked(columns)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 private fun LazyListScope.pureBrowseSourceShortcutsSection(
     sources: List<ContentSourceItem>,
     isLoading: Boolean,
@@ -1638,9 +1643,12 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
         return
     }
 
-    val limit = if (isWideScreen) 12 else PURE_QUICK_SOURCE_CAPSULE_LIMIT
     val orderedSources = sources.sortedByDescending { it.source.isPinned }
-    val shownSources = if (isExpanded) orderedSources else orderedSources.take(limit)
+    val gridRows = buildPureQuickSourceGridRows(
+        sources = orderedSources,
+        isWideScreen = isWideScreen,
+        isExpanded = isExpanded,
+    )
 
     item(key = "pure_browse_source_shortcuts", contentType = "pure_browse_source_shortcuts") {
         val context = LocalContext.current
@@ -1648,7 +1656,7 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = startPadding, end = endPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1662,100 +1670,149 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.semantics { heading() },
                 )
-                TextButton(
-                    onClick = onManageSources,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onManageSources)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.extension_management),
                         style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                shownSources.forEach { item ->
-                    val isSelected = item.id in selectedSourceIds
-                    val title = item.source.mangaSource.getTitle(context)
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        contentColor = if (isSelected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 34.dp)
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                role = Role.Button,
-                                onClick = { onSourceClick(item) },
-                                onLongClick = { onSourceLongClick(item) },
-                            ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ContentSourceResolvedIcon(
-                                source = item.source.mangaSource,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape),
-                                styleResId = R.style.FaviconDrawable_SourceIcon,
-                                throttleNetworkLoad = true,
-                                contentDescription = null,
-                            )
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 128.dp),
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    onClick = onToggleExpanded,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.heightIn(min = 34.dp),
-                ) {
+                gridRows.forEach { rowSlots ->
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = if (isExpanded) {
-                                stringResource(R.string.pure_browse_collapse_sources)
-                            } else {
-                                stringResource(R.string.pure_browse_all_sources)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                        if (!isExpanded) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
+                        rowSlots.forEach { slot ->
+                            when (slot) {
+                                is PureQuickSourceGridSlot.Source -> {
+                                    val item = slot.item
+                                    val isSelected = item.id in selectedSourceIds
+                                    val title = item.source.mangaSource.getTitle(context)
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainer
+                                        },
+                                        contentColor = if (isSelected) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        border = BorderStroke(
+                                            width = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                                alpha = if (isSelected) 0.45f else 0.28f,
+                                            ),
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(36.dp)
+                                            .clip(CircleShape)
+                                            .combinedClickable(
+                                                role = Role.Button,
+                                                onClick = { onSourceClick(item) },
+                                                onLongClick = { onSourceLongClick(item) },
+                                            ),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            ContentSourceResolvedIcon(
+                                                source = item.source.mangaSource,
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape),
+                                                styleResId = R.style.FaviconDrawable_SourceIcon,
+                                                throttleNetworkLoad = true,
+                                                contentDescription = null,
+                                            )
+                                            Text(
+                                                text = title,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                PureQuickSourceGridSlot.AllSources,
+                                PureQuickSourceGridSlot.Collapse,
+                                -> {
+                                    val isCollapse = slot == PureQuickSourceGridSlot.Collapse
+                                    Surface(
+                                        onClick = onToggleExpanded,
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(36.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 10.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = if (isCollapse) {
+                                                    stringResource(R.string.pure_browse_collapse_sources)
+                                                } else {
+                                                    stringResource(R.string.pure_browse_all_sources)
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (!isCollapse) {
+                                                Spacer(modifier = Modifier.width(2.dp))
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                PureQuickSourceGridSlot.Empty -> {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
