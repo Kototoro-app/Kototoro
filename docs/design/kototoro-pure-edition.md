@@ -124,9 +124,9 @@ The Pure manga reader (`simplifiedFourControlReader = true`) stays on a distract
 1. **Top Navigation & Chapter Title** (Back + current chapter title + quick chapter list sheet)
 2. **Page Scrubber** (Expressive bottom slider with page counter `current / total`)
 3. **Reading Mode Quick Toggle** (Connected switch: RTL / LTR / Webtoon)
-4. **Compact Reader Sheet** (Brightness/dimming, screen orientation lock, double-page/crop toggle)
+4. **Compact Reader Sheet** (Brightness/dimming, screen orientation lock, landscape/foldable double-page & cover-page/split-page toggles, crop toggle)
 
-AI translation overlays, OCR buttons, community comment drawers, and video/novel controls are completely absent.
+Landscape and foldable double-page reading preferences (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain **unlocked, user-editable, and backup-restorable** in Pure (`BackupSettingsFilter.kt`). AI translation overlays, OCR buttons, community comment drawers, and video/novel controls are completely absent.
 
 ### 3.6 Zero-Onboarding Empty State
 
@@ -170,6 +170,43 @@ Following [CMP Shared UI Guidelines](../architecture/shared-ui-guidelines.md):
 - **Pure Manifest (`app/src/pure/AndroidManifest.xml`)**:
   - Drops external video MIME `<queries>`, TTS, TVBox, and Aniyomi extension queries.
   - Replaces `UnifiedSourcesActivity`'s intent filter to drop `aniyomi://add-repo` and `anikku://add-repo` while retaining `kototoro://add-repo` and `tachiyomi://add-repo`.
+
+### 4.3 Pure Preference Locks & Details/Grid Refinements (`AppSettings.kt`)
+
+Pure enforces read-through preference locks in `AppSettings.kt` (verified by `AppSettingsPureLockTest.kt`) so legacy or restored Standard preferences cannot drift Pure's UX:
+
+- **Immersive Compact Grid (`ListMode.COMPACT_GRID`)**: Locked across `listMode`, `browseListMode`, `historyListMode`, `favoritesListMode`, `suggestionsListMode`, `updatedListMode`, and `listModeOf(section)` so every Pure manga grid uses cover-overlaid compact cards.
+- **Details Half-Screen Panorama & Compact Summary Cards**: `isPanoramaCoverEnabled`, `isDetailsPanoramaLimitedToInfoCardMidpoint`, and `isDetailsSummaryCardsEnabled` are locked to `true` in Pure so manga details keep the half-screen cover-tinted panorama header and tight summary info cards below the cover (still with zero Liquid Glass / `:backdrop` blur).
+- **Unlocked User Preferences**: Theme mode, AMOLED pure black, `PureSeedPalette`, cover-adaptive tinting, and landscape/foldable double-page reader settings (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain fully editable and included in `BackupSettingsFilter.kt`.
+
+### 4.4 Pure APK Native & Asset Slimming (`app/build.gradle`)
+
+Because `pure` is manga-only (no AI/OCR/Translation/Super-Resolution, Video, Torrent, Nostr, or QuickJS runtimes), `app/build.gradle` strips unused native libraries, model/shader assets, and desktop packaging metadata exclusively from `variant.flavorName == 'pure'` while leaving `standard` 100% untouched:
+
+- **Flavor-Scoped Native-Only Dependencies**:
+  - `libs/tokenizer-native-0.38.0.aar` moved to `standardImplementation` (native-only AAR with empty `classes.jar`).
+  - `libs/jlibtorrent-android-{arm,arm64,x86,x86_64}-2.0.12.9.jar` moved to `standardRuntimeOnly`.
+- **Variant Packaging Exclusions (`variant.flavorName == 'pure'`)**:
+  - Clears `variant.packaging.jniLibs.pickFirsts` for `pure` (AGP evaluates `pickFirsts` before `excludes`) so `libquickjs.so` and `libc++_shared.so` are excluded cleanly.
+  - **Retained `.so` libraries (6 per ABI, 5.13 MiB compressed / 11.03 MiB uncompressed on `arm64-v8a`)**:
+    `libimagedecoder.so`, `libconscrypt_jni.so`, `libarchive-jni.so`, `libavif_android.so`, `libzstd-kmp.so`, `libandroidx.graphics.path.so`.
+    `readelf -d` across all 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) verified none of these 6 libraries declare `DT_NEEDED` on `libc++_shared.so`.
+  - **Stripped `.so` libraries (18 per ABI, −39.22 MiB compressed / −94.31 MiB uncompressed on `arm64-v8a`)**:
+    - AI / OCR / Translation / SR: `libonnxruntime.so`, `libonnxruntime4j_jni.so`, `libtranslate_jni.so`, `librealesrgan_ncnn.so`, `libmlkit_google_ocr_pipeline.so` (`libmlkit*.so`), `libdjl_tokenizer.so`, `liblanguage_id_l2c_jni.so`.
+    - Video / Torrent / Nostr / JS: `libjlibtorrent*.so`, `libavcodec.so`, `libavformat.so`, `libavutil.so`, `libswscale.so`, `libswresample.so`, `libass.so`, `libasskt.so`, `libmedia3ext.so`, `libmpv*.so`, `libsecp256k1*.so`, `libquickjs.so`.
+    - C++ shared runtime: `libc++_shared.so`.
+  - **Stripped Assets (`variant.androidResources.ignoreAssetsPatterns`, −3.46 MiB compressed / −4.96 MiB uncompressed)**:
+    `!mlkit-google-ocr-models` (48 files), `!tflite_langid*` (1 file), `!shaders` (28 Anime4K & Media3 GLSL shader files).
+  - **Stripped Packaging Resources (`variant.packaging.resources.excludes`, −0.75 MiB compressed / −2.63 MiB uncompressed)**:
+    `com/sun/jna/**`, `nlp/**`, `native/lib/tokenizers.properties`, `native/lib/sentencepiece.properties`.
+
+| `app-pure-arm64-v8a-debug.apk` Metric | Before | After | Delta |
+| --- | --- | --- | --- |
+| Clean compressed APK payload | 148.83 MiB (156,058,725 B) | **105.39 MiB** (110,511,672 B) | **−43.44 MiB (−29.2%)** |
+| APK file size on disk | ~150 MiB clean (173.45 MiB incremental) | **105.91 MiB** (111,058,400 B) | **−44+ MiB** |
+| Native `lib/arm64-v8a/` | 24 files · 44.35 MiB comp / 105.34 MiB uncomp | **6 files** · 5.13 MiB comp / 11.03 MiB uncomp | **−18 files · −39.22 MiB comp** |
+| `assets/` | 82 files · 3.52 MiB comp / 5.13 MiB uncomp | **5 files** · 0.06 MiB comp / 0.17 MiB uncomp | **−77 files · −3.46 MiB comp** |
+| `com/sun/jna/**`, `nlp/**`, `native/` | 17 files · 0.75 MiB comp / 2.63 MiB uncomp | **0 files** | **−17 files · −0.75 MiB comp** |
 
 ---
 

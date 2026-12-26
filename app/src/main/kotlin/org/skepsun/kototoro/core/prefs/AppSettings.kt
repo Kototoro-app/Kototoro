@@ -301,11 +301,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean("has_seen_plugin_welcome", value) }
 
     var listMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.GRID else prefs.getEnumValue(KEY_LIST_MODE, ListMode.GRID)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE, ListMode.GRID)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE, value) }
 
     var browseListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.GRID else prefs.getEnumValue(KEY_LIST_MODE_BROWSE, ListMode.GRID)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_BROWSE, ListMode.GRID)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_BROWSE, value) }
 
     var homeListMode: ListMode
@@ -749,11 +749,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_COLLAPSE_DESCRIPTION, !value) }
 
     var isDetailsSummaryCardsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DETAILS_SUMMARY_CARDS, false)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_DETAILS_SUMMARY_CARDS, false)
         set(value) = prefs.edit { putBoolean(KEY_DETAILS_SUMMARY_CARDS, value) }
 
     var isPanoramaCoverEnabled: Boolean
-        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_PANORAMA_ENABLED, true)
+        get() = if (EditionProfile.isPure) true else prefs.getBoolean(KEY_PANORAMA_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_PANORAMA_ENABLED, value) }
 
     var panoramaCoverBlur: Int
@@ -773,7 +773,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_PANORAMA_ANIMATION_ENABLED, value) }
 
     var isDetailsPanoramaLimitedToInfoCardMidpoint: Boolean
-        get() = prefs.getBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, false)
+        get() = if (EditionProfile.isPure) {
+            true
+        } else {
+            prefs.getBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, false)
+        }
         set(value) = prefs.edit { putBoolean(KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT, value) }
 
     var isDetailsPanoramaScrollLinkedEnabled: Boolean
@@ -783,24 +787,24 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
 
     var historyListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.GRID else prefs.getEnumValue(KEY_LIST_MODE_HISTORY, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_HISTORY, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_HISTORY, value) }
 
     var suggestionsListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.GRID else prefs.getEnumValue(KEY_LIST_MODE_SUGGESTIONS, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_SUGGESTIONS, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_SUGGESTIONS, value) }
 
     var favoritesListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.GRID else prefs.getEnumValue(KEY_LIST_MODE_FAVORITES, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_FAVORITES, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_FAVORITES, value) }
 
     var updatedListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.GRID else prefs.getEnumValue(KEY_LIST_MODE_UPDATED, listMode)
+        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_UPDATED, listMode)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_UPDATED, value) }
 
     /** List layout of one page; [section] null is the general value. */
     fun listModeOf(section: ListDisplaySection?): ListMode {
-        if (EditionProfile.isPure) return ListMode.GRID
+        if (EditionProfile.isPure) return ListMode.COMPACT_GRID
         return when (section) {
             ListDisplaySection.FAVORITES -> favoritesListMode
             ListDisplaySection.HISTORY -> historyListMode
