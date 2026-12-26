@@ -69,6 +69,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -82,10 +84,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -103,6 +108,7 @@ import com.kyant.backdrop.ResizingBackdrop
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -247,7 +253,7 @@ internal fun ContinuePreviewOverlay(
     reducedMotion: Boolean,
     reducedVisualEffects: Boolean,
     detailsMotion: GlassDetailsMotion?,
-    onContinue: () -> Unit,
+    onContinue: () -> Job?,
     onOpenDetails: (content: Content, sharedElementKey: String?) -> Unit,
 ) {
     LaunchedEffect(contentId) {
@@ -342,18 +348,16 @@ internal fun ContinuePreviewOverlay(
     val currentOnContinue by rememberUpdatedState(onContinue)
     var isResuming by remember(request) { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(isResuming, lifecycle) {
-        if (!isResuming) return@LaunchedEffect
-        // Stay up until the reader covers the screen, so the button does not flash back in between. Nothing opens
-        // when resuming failed: the error shows on top and Continue can be tapped again.
-        val states = lifecycle.currentStateFlow
-        val isOpening = withTimeoutOrNull(ResumeTimeoutMillis) {
-            states.first { it != Lifecycle.State.RESUMED }
-        } != null
-        if (isOpening && states.first { it != Lifecycle.State.STARTED } != Lifecycle.State.RESUMED) {
-            state.dismissImmediately()
+    fun resume() {
+        isResuming = true
+        scope.launch {
+            try {
+                // Stay up until the reader covers the screen, so the button does not flash back in between.
+                if (awaitReaderCover(currentOnContinue(), lifecycle.currentStateFlow)) state.dismissImmediately()
+            } finally {
+                isResuming = false
+            }
         }
-        isResuming = false
     }
 
     val page = LocalLiquidGlassBackdrop.current
@@ -413,7 +417,17 @@ internal fun ContinuePreviewOverlay(
                 Modifier
                     .fillMaxSize()
                     .drawBehind { drawRect(scrim, alpha = motion.progress.coerceIn(0f, 1f)) }
-                    .pointerInput(controller) { detectTapGestures { controller.close() } },
+                    .pointerInput(controller) { detectTapGestures { controller.close() } }
+                    // As on Material's own scrims: a labelled node over the whole window also takes the page
+                    // behind it out of reach of a screen reader. Read after the card itself.
+                    .semantics {
+                        contentDescription = closeLabel
+                        traversalIndex = 1f
+                        onClick {
+                            controller.close()
+                            true
+                        }
+                    },
             )
             GlassSurface(
                 modifier = Modifier
@@ -427,6 +441,7 @@ internal fun ContinuePreviewOverlay(
                             true
                         }
                     }
+                    .continuePreviewPointerKind(controller)
                     .nestedScroll(controller)
                     // Taps between the panel's controls must not reach the scrim or the page.
                     .pointerInput(Unit) { detectTapGestures { } }
@@ -446,10 +461,7 @@ internal fun ContinuePreviewOverlay(
                     reducedVisualEffects = reducedVisualEffects,
                     closeLabel = closeLabel,
                     onContinue = {
-                        if (!isResuming && controller.takesActions) {
-                            isResuming = true
-                            currentOnContinue()
-                        }
+                        if (!isResuming && controller.takesActions) resume()
                     },
                     onOpenDetails = {
                         if (!isResuming && controller.takesActions) openDetails()
@@ -460,6 +472,32 @@ internal fun ContinuePreviewOverlay(
         }
     }
 }
+
+/**
+ * Waits until the reader that [job] opens covers this screen. False when nothing opened: resuming failed, the error
+ * shows on top, and Continue can be tapped again.
+ */
+internal suspend fun awaitReaderCover(job: Job?, states: Flow<Lifecycle.State>): Boolean {
+    // Finding the chapter may take any time, for example offline on a slow storage.
+    job?.join()
+    if (job?.isCancelled == true) return false
+    withTimeoutOrNull(ReaderStartTimeoutMillis) { states.first { it != Lifecycle.State.RESUMED } } ?: return false
+    return states.first { it != Lifecycle.State.STARTED } != Lifecycle.State.RESUMED
+}
+
+/** Tells [controller] what scrolls. Seen in the initial pass, so before the card's content dispatches its scroll. */
+private fun Modifier.continuePreviewPointerKind(controller: ContinuePreviewController): Modifier =
+    pointerInput(controller) {
+        awaitPointerEventScope {
+            while (true) {
+                when (awaitPointerEvent(PointerEventPass.Initial).type) {
+                    PointerEventType.Scroll -> controller.noteScrollInput()
+                    PointerEventType.Press -> controller.notePressedInput()
+                    else -> Unit
+                }
+            }
+        }
+    }
 
 /** Takes the keyboard into the panel and keeps it there, so that Tab does not walk through the page behind it. */
 @Composable
@@ -746,6 +784,9 @@ internal class ContinuePreviewController(
     private var job: Job? = null
     private var velocity = 0f
 
+    /** A mouse wheel scrolls without a press, and no fling follows that could settle a pull. */
+    private var isWheelScroll = false
+
     init {
         moveAnchor(initialAnchor)
     }
@@ -824,6 +865,14 @@ internal class ContinuePreviewController(
         if (!isClosing) animateProgress(1f, OpenSpring)
     }
 
+    fun noteScrollInput() {
+        isWheelScroll = true
+    }
+
+    fun notePressedInput() {
+        isWheelScroll = false
+    }
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput || available.y >= 0f || motion.dragOffset <= 0f) return Offset.Zero
         val used = available.y.coerceAtLeast(-motion.dragOffset)
@@ -832,7 +881,9 @@ internal class ContinuePreviewController(
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || available.y <= 0f || isClosing) return Offset.Zero
+        if (source != NestedScrollSource.UserInput || available.y <= 0f || isClosing || isWheelScroll) {
+            return Offset.Zero
+        }
         if (motion.dragOffset == 0f && motion.progress < 0.9f) return Offset(0f, available.y)
         motion.dragOffset += available.y
         return Offset(0f, available.y)
@@ -941,7 +992,9 @@ internal class LeavingCard {
 
 /** Enough for the card's shadow. */
 private val StillMargin = 48.dp
-private const val ResumeTimeoutMillis = 2_000L
+
+/** From the moment the reader was asked for. */
+private const val ReaderStartTimeoutMillis = 2_000L
 
 private const val PosterDecodeWidth = 640
 private const val PosterDecodeHeight = 886

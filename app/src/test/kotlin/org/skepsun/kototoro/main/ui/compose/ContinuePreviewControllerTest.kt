@@ -12,13 +12,19 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.Velocity
+import androidx.lifecycle.Lifecycle
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -204,6 +210,54 @@ class ContinuePreviewControllerTest {
 
         assertEquals(Offset.Zero, consumed)
         assertEquals(0f, fixture.motion.dragOffset, 1e-4f)
+    }
+
+    @Test
+    fun `a wheel never pulls the panel, and a finger after it does`() = runTest {
+        val fixture = openedFixture()
+
+        fixture.controller.noteScrollInput()
+        fixture.pull(40f)
+        assertEquals(0f, fixture.motion.dragOffset, 1e-4f, "nothing would ever settle this pull")
+
+        fixture.controller.notePressedInput()
+        fixture.pull(40f)
+        assertEquals(40f, fixture.motion.dragOffset, 1e-4f)
+    }
+
+    @Test
+    fun `a wheel can still push back what a finger pulled`() = runTest {
+        val fixture = openedFixture()
+        fixture.pull(50f)
+
+        fixture.controller.noteScrollInput()
+        fixture.controller.onPreScroll(Offset(0f, -50f), NestedScrollSource.UserInput)
+
+        assertEquals(0f, fixture.motion.dragOffset, 1e-4f)
+    }
+
+    @Test
+    fun `the card waits for a slow resume and goes once the reader covers it`() = runTest {
+        val states = MutableStateFlow(Lifecycle.State.RESUMED)
+        val job = launch { delay(10_000) }
+        val isCovered = async { awaitReaderCover(job, states) }
+        advanceTimeBy(9_000)
+        assertTrue(isCovered.isActive)
+        advanceTimeBy(1_500)
+        states.value = Lifecycle.State.STARTED
+        runCurrent()
+        assertTrue(isCovered.isActive, "a dialog may still give the screen back")
+        states.value = Lifecycle.State.CREATED
+        assertTrue(isCovered.await())
+    }
+
+    @Test
+    fun `the card stays when resuming failed or opened nothing`() = runTest {
+        val states = MutableStateFlow(Lifecycle.State.RESUMED)
+        val failed = Job().apply { cancel() }
+        assertFalse(awaitReaderCover(failed, states))
+        assertEquals(0L, testScheduler.currentTime, "Continue works again at once")
+        assertFalse(awaitReaderCover(null, states))
     }
 
     @Test

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import org.skepsun.kototoro.list.ui.compose.GlassSelectionMotion
 import org.skepsun.kototoro.list.ui.compose.GlassSelectionToolbar
 import androidx.compose.ui.AbsoluteAlignment
@@ -70,6 +72,7 @@ internal fun ContinueReadingFab(
     coverModel: Any?,
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
+    onClickLabel: String? = null,
 ) {
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     val hasCover = coverModel != null
@@ -90,6 +93,7 @@ internal fun ContinueReadingFab(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = pressIndication,
                         role = Role.Button,
+                        onClickLabel = onClickLabel,
                         onClick = onClick,
                     ),
                 contentAlignment = Alignment.Center,
@@ -104,7 +108,8 @@ internal fun ContinueReadingFab(
     } else {
         Surface(
             onClick = onClick,
-            modifier = modifier.size(size),
+            // Only names the action; the surface below brings the action itself.
+            modifier = modifier.size(size).semantics { onClick(label = onClickLabel, action = null) },
             shape = CircleShape,
             color = if (hasCover) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

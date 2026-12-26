@@ -75,6 +75,7 @@ import org.skepsun.kototoro.core.ui.compose.resolveTopImmersiveAlpha
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -1836,7 +1837,7 @@ fun KototoroApp(
                         onItemSelected = bottomNavDispatcher,
                         onItemReselected = bottomNavReselectionDispatcher,
                         isResumeEnabled = effectiveResumeEnabled,
-                        onResumeClick = effectiveResumeClick,
+                        onResumeClick = { effectiveResumeClick() },
                         resumeAction = effectiveResumeAction,
                         railHeaderContent = if (isTabletVerticalBar && spaceUiState.switcherEnabled) {
                             {
@@ -1881,6 +1882,8 @@ fun KototoroApp(
                                         }
                                     },
                                     modifier = continuePreviewButtonAnchor,
+                                    onClickLabel = stringResource(R.string.show_more)
+                                        .takeIf { effectiveResumeContent != null },
                                     action = effectiveResumeAction,
                                     coverModel = effectiveResumeCoverModel,
                                     // A short vertical bar shrinks its circular controls together.
@@ -2109,7 +2112,7 @@ fun KototoroApp(
                     state = spaceUiState,
                     onAction = onSpaceAction,
                     resumeItems = spaceResumeUiState.items,
-                    onResume = onSpaceResume,
+                    onResume = { onSpaceResume(it) },
                     // The tablet bar carries the switcher button, so its panel opens from the bar's edge.
                     position = when {
                         !isTabletVerticalBar -> sidekickPosition
