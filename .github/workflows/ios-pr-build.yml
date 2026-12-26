@@ -95,6 +95,21 @@ jobs:
       - name: Fetch ONNX Runtime
         run: iosApp/Scripts/fetch-onnxruntime.sh
 
+      - name: Cache llama.cpp
+        uses: actions/cache@v5
+        with:
+          path: |
+            iosApp/Packages/LlamaCpp/llama.xcframework
+            iosApp/Packages/LlamaCpp/.llama-commit
+            iosApp/Packages/LlamaCpp/LICENSE
+          key: llama-ios-${{ hashFiles('iosApp/Scripts/build-llama.sh') }}
+
+      # Built from source the first time (a few minutes), then taken from the cache above.
+      - name: Build llama.cpp
+        run: |
+          command -v cmake > /dev/null || brew install cmake
+          iosApp/Scripts/build-llama.sh
+
       - name: Build the simulator app
         run: |
           set -euo pipefail
@@ -116,10 +131,14 @@ jobs:
           set -euo pipefail
           app="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
           test -f "$app/Frameworks/CLiteRTLM.framework/CLiteRTLM"
+          test -f "$app/Frameworks/llama.framework/llama"
           # A debug build keeps its code in a separate library.
-          for binary in "$app/Kototoro" "$app/Kototoro.debug.dylib"; do
+          libraries="$(for binary in "$app/Kototoro" "$app/Kototoro.debug.dylib"; do
             if [ -f "$binary" ]; then otool -L "$binary"; fi
-          done | grep '@rpath/CLiteRTLM.framework/CLiteRTLM'
+          done)"
+          grep '@rpath/CLiteRTLM.framework/CLiteRTLM' <<< "$libraries"
+          grep '@rpath/llama.framework/llama' <<< "$libraries"
+          test -f "$app/PLAMO_COMMUNITY_LICENSE.txt"
           otool -l "$app/Kototoro" | grep '@executable_path/Frameworks'
 
       # The runtime is either linked into the app or a library that has to be embedded for the app to launch.

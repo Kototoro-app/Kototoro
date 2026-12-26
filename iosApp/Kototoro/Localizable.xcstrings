@@ -1,6 +1,118 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "下载语言模型后在本机翻译，并使用作品词库。可选 Gemma 4（约 2.5 GB，需要至少 6 GB 内存的设备）或体积更小的 PLaMo 3 Translate。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download a language model to translate on this device, with glossaries. Choose Gemma 4 (about 2.5 GB, needs a device with at least 6 GB of memory) or the smaller PLaMo 3 Translate."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載語言模型後在本機翻譯，並使用作品詞庫。可選 Gemma 4（約 2.5 GB，需要至少 6 GB 記憶體的裝置）或體積更小的 PLaMo 3 Translate。"
+          }
+        }
+      }
+    },
+    "选择模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇模型"
+          }
+        }
+      }
+    },
+    "Built with PLaMo。整页一起翻译，体积比 Gemma 4 小。个人与非商业用途免费。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built with PLaMo. Translates the lines of a page together, and is smaller than Gemma 4. Free for personal and non-commercial use."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built with PLaMo。整頁一起翻譯，體積比 Gemma 4 小。個人與非商業用途免費。"
+          }
+        }
+      }
+    },
+    "通用语言模型，整页一起翻译，并参考前文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A general language model. Translates the lines of a page together, with the text before them as context."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用語言模型，整頁一起翻譯，並參考前文。"
+          }
+        }
+      }
+    },
+    "请阅读该模型的许可协议。下载即表示同意遵守这些条款；商业用途另有条件，例如须事先登记。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the license of the model. By downloading it, you agree to follow these terms. Commercial use has extra conditions, such as registering first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請閱讀該模型的許可協議。下載即表示同意遵守這些條款；商業用途另有條件，例如須事先登記。"
+          }
+        }
+      }
+    },
+    "同意并下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agree and download"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意並下載"
+          }
+        }
+      }
+    },
+    "所选离线模型不能翻译成%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chosen offline model cannot translate into %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選離線模型不能翻譯成%@"
+          }
+        }
+      }
+    },
     "使用漫画识别模型": {
       "localizations": {
         "en": {
@@ -461,22 +573,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "刪除模型"
-          }
-        }
-      }
-    },
-    "下载语言模型后在本机翻译，能联系上下文并使用作品词库。需要约 2.5 GB 存储空间和至少 6 GB 内存的设备。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download a language model to translate on this device, with context and glossaries. Needs about 2.5 GB of storage and a device with at least 6 GB of memory."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下載語言模型後在本機翻譯，能聯繫上下文並使用作品詞庫。需要約 2.5 GB 儲存空間和至少 6 GB 記憶體的裝置。"
           }
         }
       }

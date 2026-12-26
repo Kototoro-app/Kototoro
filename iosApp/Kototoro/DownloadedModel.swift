@@ -51,9 +51,54 @@ struct DownloadedModel {
     }
 }
 
-/// The language model of offline translation, the same file as on Android.
-enum OfflineTranslationModel {
-    static let model = DownloadedModel(
+/// The language models of offline translation, the same files as on Android. The chosen one translates: Gemma on
+/// LiteRT-LM, or PLaMo Translate on llama.cpp.
+enum OfflineTranslationModel: String, CaseIterable, Identifiable {
+    case gemma = "gemma-4-E2B-it"
+    case plamoSmall = "plamo-3-translate-0.8b"
+    case plamoLarge = "plamo-3-translate-2b"
+
+    var id: String { rawValue }
+
+    var model: DownloadedModel {
+        switch self {
+        case .gemma: Self.gemmaModel
+        case .plamoSmall: Self.plamoSmallModel
+        case .plamoLarge: Self.plamoLargeModel
+        }
+    }
+
+    var isPlamo: Bool { self != .gemma }
+    var file: URL { model.location(of: model.files[0]) }
+    var cacheDirectory: URL { model.cacheDirectory }
+    var isInstalled: Bool { model.isInstalled }
+
+    /// Smaller devices end apps before the model fits: phones with 6 GB report somewhat less, and with 4 GB less
+    /// than 4 GB.
+    var isSupported: Bool {
+        ProcessInfo.processInfo.physicalMemory > (self == .plamoSmall ? 3_000_000_000 : 5_000_000_000)
+    }
+
+    /// The languages a PLaMo model was trained with, the same as on Android; nil when any language goes.
+    var languages: Set<String>? { isPlamo ? Self.plamoLanguages : nil }
+
+    static let selectedKey = "translation.offline.model"
+
+    /// The model that translates. Gemma for those who chose before there was a choice.
+    static var selected: OfflineTranslationModel {
+        get { UserDefaults.standard.string(forKey: selectedKey).flatMap(Self.init(rawValue:)) ?? .gemma }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: selectedKey) }
+    }
+
+    @MainActor var store: DownloadedModelStore {
+        switch self {
+        case .gemma: .translation
+        case .plamoSmall: .plamoSmall
+        case .plamoLarge: .plamoLarge
+        }
+    }
+
+    private static let gemmaModel = DownloadedModel(
         id: "gemma-4-E2B-it", name: "Gemma 4 E2B", folder: "translation-models",
         files: [.init(
             name: "gemma-4-E2B-it.litertlm", size: 2_481_831_936,
@@ -62,31 +107,59 @@ enum OfflineTranslationModel {
             modelScope: "litert-community/gemma-4-E2B-it-litert-lm/resolve/master/gemma-4-E2B-it.litertlm")],
         pages: [("Gemma 4 E2B", URL(string: "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")!)])
 
-    static var id: String { model.id }
-    static var file: URL { model.location(of: model.files[0]) }
-    static var cacheDirectory: URL { model.cacheDirectory }
-    static var isInstalled: Bool { model.isInstalled }
+    private static let plamoSmallModel = DownloadedModel(
+        id: "plamo-3-translate-0.8b-q4_0", name: "PLaMo 3 Translate 0.8B", folder: "translation-models-plamo-0.8b",
+        files: [.init(
+            name: "plamo-3-translate-0.8b-Q4_0.gguf", size: 547_543_232,
+            sha256: "33deed2822f799de4d15bb03bea1ac40efa7d663d9239ee54cc7f65f5ab92917",
+            huggingFace: "pfnet/plamo-3-translate-0.8b-GGUF/resolve/437115d67f543bcf630eac1cdc0735f8cdee4b2e/plamo-3-translate-0.8b-Q4_0.gguf",
+            modelScope: "pfnet/plamo-3-translate-0.8b-GGUF/resolve/master/plamo-3-translate-0.8b-Q4_0.gguf")],
+        pages: [("PLaMo 3 Translate 0.8B", URL(string: "https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF")!)])
 
-    /// Smaller devices end apps before the model fits: phones with 6 GB report somewhat less.
-    static var isSupported: Bool { ProcessInfo.processInfo.physicalMemory > 5_000_000_000 }
+    private static let plamoLargeModel = DownloadedModel(
+        id: "plamo-3-translate-2b-q4_0", name: "PLaMo 3 Translate 2B", folder: "translation-models-plamo-2b",
+        files: [.init(
+            name: "plamo-3-translate-2b-Q4_0.gguf", size: 1_698_577_120,
+            sha256: "429b7934c88332262b4cca9fd5de36eb02e00f42dcd08ceb511a23e7ee4abafb",
+            huggingFace: "pfnet/plamo-3-translate-2b-GGUF/resolve/784723518cc5a92bdca184a79b4b9934c9543b2d/plamo-3-translate-2b-Q4_0.gguf",
+            modelScope: "pfnet/plamo-3-translate-2b-GGUF/resolve/master/plamo-3-translate-2b-Q4_0.gguf")],
+        pages: [("PLaMo 3 Translate 2B", URL(string: "https://huggingface.co/pfnet/plamo-3-translate-2b-GGUF")!)])
+
+    private static let plamoLanguages: Set<String> =
+        ["ar", "bg", "bn", "ca", "de", "en", "es", "fr", "hi", "hr", "id", "it", "ja", "ko", "nl", "pl", "ru", "sk",
+         "th", "tl", "vi", "zh"]
 }
 
 enum OfflineTranslationSettings {
     static let enabledKey = "translation.offline.enabled"
 
-    static var isActive: Bool { UserDefaults.standard.bool(forKey: enabledKey) && OfflineTranslationModel.isInstalled }
+    static var isActive: Bool {
+        UserDefaults.standard.bool(forKey: enabledKey) && OfflineTranslationModel.selected.isInstalled
+    }
 }
 
 /// Downloads, checks and deletes a model. The transfers belong to the system and go on while the app is away.
 @MainActor
 final class DownloadedModelStore: ObservableObject {
-    static let translation = DownloadedModelStore(
-        model: OfflineTranslationModel.model,
-        didInstall: { OfflineLanguageModel.shared.forgetFailures() },
-        willDelete: {
-            UserDefaults.standard.set(false, forKey: OfflineTranslationSettings.enabledKey)
-            await OfflineLanguageModel.shared.release()
-        })
+    static let translation = offlineTranslation(.gemma)
+    static let plamoSmall = offlineTranslation(.plamoSmall)
+    static let plamoLarge = offlineTranslation(.plamoLarge)
+
+    private static func offlineTranslation(_ choice: OfflineTranslationModel) -> DownloadedModelStore {
+        DownloadedModelStore(
+            model: choice.model,
+            didInstall: { if !choice.isPlamo { OfflineLanguageModel.shared.forgetFailures() } },
+            willDelete: {
+                if OfflineTranslationModel.selected == choice {
+                    UserDefaults.standard.set(false, forKey: OfflineTranslationSettings.enabledKey)
+                }
+                if choice.isPlamo {
+                    await LlamaLanguageModel.shared.release()
+                } else {
+                    await OfflineLanguageModel.shared.release()
+                }
+            })
+    }
 
     enum State: Equatable {
         case missing, downloading(Int), verifying, installed
