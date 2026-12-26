@@ -199,7 +199,7 @@ revision 且带哈希。参考 `app/src/test/kotlin/org/skepsun/kototoro/reader/
   含预处理平均 47 ms（p50 34，p90 84）。
 - 已装第一代的用户先继续用它，v2-small 在后台下好后自动切换；第一代不能再选，只在还装着时列出以便删除。
 - 手动选过第一代的：日语改为默认，“其他语言”改为 v2-small。
-- 还没有 ModelScope 副本，目前只能从 Hugging Face 下载。
+- 可从 Hugging Face 和 ModelScope（`skepsun/kototoro-models` 里的副本）下载。
 - 还没有在真实漫画整页上测过。
 
 ## 验证命令

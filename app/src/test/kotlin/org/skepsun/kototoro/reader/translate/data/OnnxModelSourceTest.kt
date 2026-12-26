@@ -19,8 +19,8 @@ class OnnxModelSourceTest {
     @Test
     fun `every offered model can be downloaded and checked from its sources`() {
         offered.forEach { model ->
-            // MangaOCR states no licence, so it cannot be copied to ModelScope. CharSpot v2 is not copied yet.
-            val sources = if (model.id in setOf("mangaocr_2025_onnx", "charspot_v2_small_fast")) listOf(OnnxModelSource.HUGGING_FACE)
+            // MangaOCR states no licence, so there is no copy of it on ModelScope.
+            val sources = if (model.id == "mangaocr_2025_onnx") listOf(OnnxModelSource.HUGGING_FACE)
                 else OnnxModelSource.entries
             assertEquals(sources, model.sources, model.id)
             assertTrue(model.downloads.isNotEmpty(), model.id)
