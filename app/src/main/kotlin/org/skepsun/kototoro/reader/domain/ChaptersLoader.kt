@@ -11,6 +11,7 @@ import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.os.NetworkState
 import org.skepsun.kototoro.core.parser.ContentRepository
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
 import org.skepsun.kototoro.core.util.ext.isZipUri
@@ -44,6 +45,9 @@ class ChaptersLoader @Inject constructor(
     @Volatile
     private var mangaId: Long = 0L
 
+    @Volatile
+    private var mangaUrl: String = ""
+
     private val chapters = LongSparseArray<ContentChapter>()
     private val chapterPages = ChapterPages()
     private val mutex = Mutex()
@@ -57,6 +61,7 @@ class ChaptersLoader @Inject constructor(
 
     suspend fun init(manga: ContentDetails) = mutex.withLock {
         mangaId = manga.id
+        mangaUrl = manga.toContent().url
         chapters.clear()
         manga.allChapters.forEach {
             chapters.put(it.id, it)
@@ -172,8 +177,14 @@ class ChaptersLoader @Inject constructor(
 
     fun isChapterLocal(chapterId: Long): Boolean {
         val chapter = chapters[chapterId] ?: return false
-        return chapter.isLocalPageSource() || epubStorageManager.findPageEbookFile(mangaId, chapterId) != null
+        return chapter.isLocalPageSource() || findPageEbookFile(chapter) != null
     }
+
+    private fun findPageEbookFile(chapter: ContentChapter) = epubStorageManager.findPageEbookFile(
+        mangaId = mangaId,
+        chapterId = chapter.id,
+        fallbackChapterIds = MihonModelRules.legacyChapterIds(chapter.url, chapter.source.name, mangaUrl),
+    )
 
     fun hasPages(chapterId: Long): Boolean {
         return chapterId in chapterPages
@@ -226,7 +237,7 @@ class ChaptersLoader @Inject constructor(
             }
 
             else -> {
-                val localPageEbook = epubStorageManager.findPageEbookFile(mangaId, chapterId)
+                val localPageEbook = findPageEbookFile(chapter)
                 if (localPageEbook != null) {
                     val localUri = android.net.Uri.fromFile(localPageEbook)
                     val localChapter = chapter.copy(url = localUri.toString(), source = LocalMangaSource)

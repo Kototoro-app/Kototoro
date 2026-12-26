@@ -402,12 +402,14 @@ final class SourcesModel {
             legadoSources = IosLegadoSources(library: library,
                                              mirrorPath: data?.appendingPathComponent("legado/sources.json").path)
         }
-        runtime = IosSources(transport: NativeSourceTransport.isAvailable ? NativeSourceTransport() : nil,
-                             videoSources: store,
-                             localDirectory: data?.appendingPathComponent("local", isDirectory: true).path,
-                             imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path,
-                             lnReaderPlugins: plugins)
-        ownedRuntime = runtime
+        let createdRuntime = IosSources(transport: NativeSourceTransport.isAvailable ? NativeSourceTransport() : nil,
+                                        videoSources: store,
+                                        localDirectory: data?.appendingPathComponent("local", isDirectory: true).path,
+                                        imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path,
+                                        lnReaderPlugins: plugins)
+        createdRuntime.attachLibrary(library: library)
+        runtime = createdRuntime
+        ownedRuntime = createdRuntime
     }
 
     /// The runtime with its catalog, for work without the UI (a background launch builds it on its own).

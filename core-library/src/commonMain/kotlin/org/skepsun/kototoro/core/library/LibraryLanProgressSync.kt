@@ -13,13 +13,20 @@ import org.skepsun.kototoro.sync.lan.LanProgressBatch
 import org.skepsun.kototoro.sync.lan.LanProgressCodec
 import org.skepsun.kototoro.sync.lan.LanProgressEntry
 import org.skepsun.kototoro.sync.lan.LanProgressExchange
+import org.skepsun.kototoro.tracker.domain.remapLegacyExtensionChapterId
 
 /** Caller owns the write transaction, shared by the LAN and Drive apply paths. */
 suspend fun MangaDatabase.applySyncedHistory(localWorkId: Long, received: SyncHistory): Boolean {
     val dao = getHistoryDao()
     val current = dao.findIncludingDeleted(localWorkId)?.let(::SyncHistory)
     val next = HistorySyncReconciler.incomingMutation(localWorkId, current, received) ?: return false
-    dao.upsertSync(next.toEntity())
+    val raw = next.toEntity()
+    val remapped = raw.copy(
+        chapterId = remapLegacyExtensionChapterId(localWorkId, raw.chapterId),
+        parentChapterId = raw.parentChapterId?.let { remapLegacyExtensionChapterId(localWorkId, it) },
+        furthestChapterId = remapLegacyExtensionChapterId(localWorkId, raw.furthestChapterId),
+    )
+    dao.upsertSync(remapped)
     return true
 }
 

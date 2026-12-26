@@ -121,7 +121,9 @@ internal fun DesktopDetailsChapters(
         sections.mapNotNull { (it as? ChapterSection.Item)?.chapter }
     }
     val selectedChapters = ui.selection.resolve(visible)
-    val selectedDownloaded = selectedChapters.count { chapter -> downloaded.any { DesktopDownloadStore.sameChapter(it, chapter) } }
+    val selectedDownloaded = selectedChapters.count { chapter ->
+        downloaded.any { DesktopDownloadStore.matchesChapter(it, chapter) }
+    }
     // Android flips the command once every selected chapter already holds a bookmark.
     val selectedBookmarked = selectedChapters.isNotEmpty() && selectedChapters.all { it.id in bookmarked }
     val pagesKind = DesktopReaderKind.of(state.content) == DesktopReaderKind.PAGES
@@ -234,7 +236,7 @@ internal fun DesktopDetailsChapters(
                 }
                 is ChapterSection.Item -> {
                     val chapter = section.chapter
-                    val isDownloaded = downloaded.any { DesktopDownloadStore.sameChapter(it, chapter) }
+                    val isDownloaded = downloaded.any { DesktopDownloadStore.matchesChapter(it, chapter) }
                     val baseCard = desktopChapterCardData(chapter, current, bookmarked, downloaded, furthest)
                     val cardData = if (DesktopReaderKind.of(state.content) == DesktopReaderKind.VIDEO) {
                         baseCard.copy(title = stripEpisodeLinePrefix(baseCard.title, state.chapterBranch))

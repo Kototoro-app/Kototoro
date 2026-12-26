@@ -613,9 +613,15 @@ extension ChapterOfflineMark {
     static func candidate(_ content: IosSourceContent, _ chapter: IosSourceChapter,
                           marksBookChapters: Bool = false) -> ChapterOfflineCandidate {
         let book = content.bookOf(chapter: chapter)
-        return ChapterOfflineCandidate(chapterID: chapter.id, directoryChapterID: book?.id ?? chapter.id,
+        let directoryChapter = book ?? chapter
+        let legacyIDs = content.legacyChapterIds(chapter: directoryChapter)
+        let sharedLegacyIDs = Set(legacyIDs.filter { content.isSharedLegacyChapterId(legacyId: $0) })
+        return ChapterOfflineCandidate(chapterID: chapter.id, directoryChapterID: directoryChapter.id,
                                        isLocal: content.isLocal,
-                                       isBookChapter: !marksBookChapters && book != nil)
+                                       isBookChapter: !marksBookChapters && book != nil,
+                                       legacyDirectoryChapterIDs: legacyIDs,
+                                       chapterURL: directoryChapter.url,
+                                       sharedLegacyDirectoryChapterIDs: sharedLegacyIDs)
     }
 }
 

@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.db.entity.toEntity
 import org.skepsun.kototoro.core.db.entity.toContent
 import org.skepsun.kototoro.core.db.entity.toContentChapters
 import org.skepsun.kototoro.core.db.entity.toContentTags
+import org.skepsun.kototoro.core.model.ContentIdentityKeys
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.getPreferredBranch
 import org.skepsun.kototoro.core.model.isLocal
@@ -39,6 +40,7 @@ import javax.inject.Inject
 import org.skepsun.kototoro.download.ui.worker.DownloadWorker
 import javax.inject.Provider
 import org.skepsun.kototoro.tracker.domain.ChapterSnapshotResult
+import org.skepsun.kototoro.tracker.domain.rekeyLegacyExtensionWorkInTransaction
 import org.skepsun.kototoro.tracker.domain.storeChapterSnapshot
 
 @Reusable
@@ -299,15 +301,25 @@ class ContentDataRepository @Inject constructor(
 
     suspend fun resolveIntent(intent: ContentIntent, withChapters: Boolean): Content? {
         val mangaId = intent.mangaId
+        val intentManga = intent.manga
         if (mangaId != 0L) {
-            val intentManga = intent.manga
             findContentById(mangaId, withChapters)?.let { cached ->
                 if (intentManga == null || cached.hasSameRemoteIdentity(intentManga)) {
                     return cached
                 }
             }
         }
-        intent.manga?.let { return it.withCachedChaptersIfNeeded(withChapters) }
+        if (intentManga != null) {
+            val resolved = storedContentIdentityResolver.resolveStoredContent(intentManga)
+            if (resolved.id != intentManga.id) {
+                findContentById(resolved.id, withChapters)?.let { cached ->
+                    if (cached.hasSameRemoteIdentity(intentManga)) {
+                        return cached
+                    }
+                }
+            }
+            return resolved.withCachedChaptersIfNeeded(withChapters)
+        }
         intent.uri?.let { return resolverProvider.get().resolve(it).withCachedChaptersIfNeeded(withChapters) }
         return null
     }
@@ -364,10 +376,38 @@ class ContentDataRepository @Inject constructor(
         return storedContentIdentityResolver.resolveStoredContent(content)
     }
 
+    suspend fun resolveStoredListIdentities(
+        contents: List<Content>,
+    ): Map<Int, StoredContentIdentityResolver.ResolvedListIdentity> {
+        return storedContentIdentityResolver.resolveStoredListIdentities(contents)
+    }
+
+    private val pendingLegacyRecoveryIds = java.util.Collections.synchronizedSet(HashSet<Long>())
+
+    suspend fun rekeyLegacyExtensionWorkIfNeeded(mangaId: Long): Boolean {
+        if (mangaId == 0L) return false
+        val upgraded = db.withTransaction {
+            db.rekeyLegacyExtensionWorkInTransaction(mangaId)
+        }
+        if (upgraded) {
+            pendingLegacyRecoveryIds += mangaId
+        }
+        return upgraded
+    }
+
+    fun hasPendingLegacyRecovery(mangaId: Long): Boolean = mangaId in pendingLegacyRecoveryIds
+
     suspend fun updateContentSnapshot(manga: Content): Content {
+        return updateContentSnapshot(manga, suppressRecoveredLegacyCollisions = false)
+    }
+
+    suspend fun updateContentSnapshot(
+        manga: Content,
+        suppressRecoveredLegacyCollisions: Boolean,
+    ): Content {
         return db.withTransaction {
             upsertContentSnapshot(resolveStoredContent(manga)).also { stored ->
-                if (!stored.isLocal) storeChapters(stored)
+                if (!stored.isLocal) storeChapters(stored, suppressRecoveredLegacyCollisions)
             }
         }
     }
@@ -400,16 +440,25 @@ class ContentDataRepository @Inject constructor(
      * Stores the chapter list of a remote [manga], which records the new chapters of a tracked work as updates
      * wherever the list came from: a check, the details page or the reader. Null when [manga] carries no list.
      */
-    private suspend fun storeChapters(manga: Content): ChapterSnapshotResult? {
+    private suspend fun storeChapters(
+        manga: Content,
+        suppressRecoveredLegacyCollisions: Boolean = false,
+    ): ChapterSnapshotResult? {
         val chapters = manga.chapters ?: return null
-        return db.storeChapterSnapshot(
+        val suppress = suppressRecoveredLegacyCollisions || manga.id in pendingLegacyRecoveryIds
+        val result = db.storeChapterSnapshot(
             mangaId = manga.id,
             workTitle = manga.title,
             chapters = chapters.withIndex().toEntities(manga.id),
             now = System.currentTimeMillis(),
             fallbackBranch = manga.getPreferredBranch(null),
             markDuplicatesRead = settings.isTrackerMarkDuplicatesRead,
+            suppressRecoveredLegacyCollisions = suppress,
         )
+        if (result !is ChapterSnapshotResult.Incomplete && chapters.isNotEmpty()) {
+            pendingLegacyRecoveryIds.remove(manga.id)
+        }
+        return result
     }
 
     suspend fun gcChaptersCache() {
@@ -459,11 +508,27 @@ class ContentDataRepository @Inject constructor(
     )
 
     private suspend fun Content.withCachedChaptersIfNeeded(flag: Boolean): Content = if (flag && !isLocal && chapters.isNullOrEmpty()) {
-        val cachedChapters = db.getChaptersDao().findAll(id)
-        if (cachedChapters.isEmpty()) {
+        val stored = db.getMangaDao().find(id)?.manga
+        val hasIdentityMismatch = stored != null &&
+            stored.source.isNotBlank() &&
+            (url.isNotBlank() || publicUrl.isNotBlank()) &&
+            !ContentIdentityKeys.hasSameIdentity(
+                source = stored.source,
+                url = stored.url,
+                publicUrl = stored.publicUrl,
+                otherSource = source.name,
+                otherUrl = url,
+                otherPublicUrl = publicUrl,
+            )
+        if (hasIdentityMismatch) {
             this
         } else {
-            copy(chapters = cachedChapters.toContentChapters())
+            val cachedChapters = db.getChaptersDao().findAll(id)
+            if (cachedChapters.isEmpty()) {
+                this
+            } else {
+                copy(chapters = cachedChapters.toContentChapters())
+            }
         }
     } else {
         this

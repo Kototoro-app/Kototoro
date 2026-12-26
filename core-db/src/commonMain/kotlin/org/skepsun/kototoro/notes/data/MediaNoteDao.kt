@@ -21,6 +21,12 @@ interface MediaNoteDao {
     @Query("SELECT * FROM media_notes WHERE id = :id")
     suspend fun findById(id: Long): MediaNoteEntity?
 
+    @Query("SELECT * FROM media_notes WHERE manga_id = :mangaId")
+    suspend fun findAll(mangaId: Long): List<MediaNoteEntity>
+
+    @Query("UPDATE media_notes SET chapter_id = :chapterId WHERE id = :id")
+    suspend fun updateChapterId(id: Long, chapterId: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: MediaNoteEntity): Long
 

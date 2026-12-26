@@ -26,6 +26,7 @@ import org.skepsun.kototoro.core.parser.CachingContentRepository
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.ParserContentRepository
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.util.ext.sanitize
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
@@ -43,6 +44,18 @@ import javax.inject.Inject
 
 internal fun Content.hasCompleteDetailsSnapshot(): Boolean {
     return !chapters.isNullOrEmpty() && description != null
+}
+
+/**
+ * True when a cached Mihon/Tsundoku/Aniyomi work still holds legacy 32-bit chapter IDs (which can have dropped
+ * colliding chapters on Crockford Base32 TSID servers like Komga) and should refresh once while online.
+ */
+internal fun Content.hasLegacyExtensionChapterIds(): Boolean {
+    val cachedChapters = chapters ?: return false
+    if (cachedChapters.isEmpty() || !MihonModelRules.isExtensionSourceName(source.name)) return false
+    return cachedChapters.any { chapter ->
+        MihonModelRules.isLegacyChapterId(chapter.id, chapter.url, chapter.source.name, url)
+    }
 }
 
 private const val DETAILS_TRACE_TAG = "DetailsTrace"
@@ -77,7 +90,22 @@ class DetailsLoadUseCase @Inject constructor(
         }
         val repairedManga = repairLostKomiicIdentity(intentManga)
             ?: repairLostRemoteIdentity(intentManga)
-        val manga = repairedManga ?: mangaDataRepository.resolveStoredContent(intentManga)
+        val resolvedManga = repairedManga ?: mangaDataRepository.resolveStoredContent(intentManga)
+        val migratedLegacyChapters = if (
+            !resolvedManga.isLocal &&
+            resolvedManga.id != 0L &&
+            MihonModelRules.isExtensionSourceName(resolvedManga.source.name) &&
+            (force || !networkState.isOfflineOrRestricted())
+        ) {
+            mangaDataRepository.rekeyLegacyExtensionWorkIfNeeded(resolvedManga.id)
+        } else {
+            false
+        }
+        val manga = if (migratedLegacyChapters) {
+            mangaDataRepository.findContentById(resolvedManga.id, withChapters = true) ?: resolvedManga
+        } else {
+            resolvedManga
+        }
         android.util.Log.i(
             DETAILS_TRACE_TAG,
             "load.invoke intentId=${intent.mangaId} force=$force intentManga=${intentManga.traceSummary()} " +
@@ -107,7 +135,7 @@ class DetailsLoadUseCase @Inject constructor(
         if (manga.isLocal) {
             loadLocal(manga, override, force)
         } else {
-            loadRemote(manga, override, force, savedContent)
+            loadRemote(manga, override, force, savedContent, migratedLegacyChapters)
         }
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -185,6 +213,7 @@ class DetailsLoadUseCase @Inject constructor(
         override: ContentOverride?,
         force: Boolean,
         savedContent: LocalContent?,
+        migratedLegacyChapters: Boolean = false,
     ) = coroutineScope {
         val localContent = savedContent ?: localContentRepository.findSavedContent(manga, withDetails = true)
         val cachedStoredContent = if (!force && manga.id != 0L) {
@@ -192,9 +221,18 @@ class DetailsLoadUseCase @Inject constructor(
         } else {
             null
         }
-        val hasCachedDetails = !force && cachedStoredContent?.hasCompleteDetailsSnapshot() == true
-
         val isOfflineOrRestricted = !force && networkState.isOfflineOrRestricted()
+        val needsLegacyChapterMigration = !force &&
+            !isOfflineOrRestricted &&
+            MihonModelRules.isExtensionSourceName(manga.source.name) && (
+                migratedLegacyChapters ||
+                    mangaDataRepository.hasPendingLegacyRecovery(manga.id) ||
+                    cachedStoredContent?.hasLegacyExtensionChapterIds() == true
+                )
+        val hasCachedDetails = !force &&
+            cachedStoredContent?.hasCompleteDetailsSnapshot() == true &&
+            !needsLegacyChapterMigration
+
         val skipNetworkLoad = !force && (isOfflineOrRestricted || hasCachedDetails)
         val hasAlternativeCover = override?.coverUrl?.takeIfUsableImageUri() != null ||
             localContent?.manga?.coverUrl?.takeIfUsableImageUri() != null ||
@@ -253,7 +291,7 @@ class DetailsLoadUseCase @Inject constructor(
         val remoteDeferred = async {
             getDetails(
                 seed = manga,
-                force = force,
+                force = force || needsLegacyChapterMigration,
                 hasCoverOverride = override?.coverUrl?.takeIfUsableImageUri() != null,
             )
         }
@@ -273,15 +311,25 @@ class DetailsLoadUseCase @Inject constructor(
             DETAILS_TRACE_TAG,
             "loadRemote: remoteDeferred completed for mangaId=${manga.id}, success=${remoteResult.isSuccess}, exception=${remoteResult.exceptionOrNull()?.javaClass?.simpleName}",
         )
-        val remoteDetails = if (localContent != null) {
-            // If we have local content, don't let network errors crash the flow
+        val canFallbackToCached = !force &&
+            needsLegacyChapterMigration &&
+            cachedStoredContent?.hasCompleteDetailsSnapshot() == true
+        val remoteDetails = if (localContent != null || canFallbackToCached) {
+            // If we have local or complete cached content during a migration refresh, don't fail the flow.
             remoteResult.getOrNull()
         } else {
             // No local fallback — propagate error
             remoteResult.getOrThrow()
         }
         if (remoteDetails != null) {
-            val storedDetails = mangaDataRepository.updateContentSnapshot(remoteDetails)
+            val storedDetails = if (needsLegacyChapterMigration) {
+                mangaDataRepository.updateContentSnapshot(
+                    remoteDetails,
+                    suppressRecoveredLegacyCollisions = true,
+                )
+            } else {
+                mangaDataRepository.updateContentSnapshot(remoteDetails)
+            }
             android.util.Log.d(
                 DETAILS_TRACE_TAG,
                 "loadRemote: remote details ready, mangaId=${storedDetails.id}, chapters=${storedDetails.chapters?.size ?: 0}, localChapters=${localContent?.manga?.chapters?.size ?: 0}",
@@ -296,14 +344,16 @@ class DetailsLoadUseCase @Inject constructor(
                     isLoaded = true,
                 ),
             )
-        } else if (localContent != null) {
-            // Network failed but we have local content — mark as loaded with local data
+        } else if (localContent != null || canFallbackToCached) {
+            // Network failed but we have local or cached content — mark as loaded with fallback data.
+            val fallbackManga = expandEpubChaptersIfNeeded(cachedStoredContent ?: manga)
             emit(
                 ContentDetails(
-                    manga = cachedStoredContent ?: manga,
+                    manga = fallbackManga,
                     localContent = localContent,
                     override = override,
-                    description = (cachedStoredContent?.description ?: localContent.manga.description ?: manga.description)?.parseAsHtml(withImages = true),
+                    description = (fallbackManga.description ?: localContent?.manga?.description ?: manga.description)
+                        ?.parseAsHtml(withImages = true),
                     isLoaded = true,
                 ),
             )
@@ -485,9 +535,39 @@ class DetailsLoadUseCase @Inject constructor(
         // 从数据库加载所有内部章节映射
         // 不再依赖URL模式检测，直接查询数据库
         val epubChapterMappingDao = mangaDatabase.getEpubChapterMappingDao()
-        val allMappings = epubChapterMappingDao.findByContentId(manga.id)
+        val rawMappings = epubChapterMappingDao.findByContentId(manga.id)
 
-        if (allMappings.isEmpty()) return manga
+        if (rawMappings.isEmpty()) return manga
+        val allMappings = if (MihonModelRules.isExtensionSourceName(manga.source.name)) {
+            val legacyToCurrent = HashMap<Long, Long>()
+            for (chapter in chapters) {
+                if (!MihonModelRules.isExtensionSourceName(chapter.source.name) || chapter.url.isBlank()) continue
+                for (legacyId in MihonModelRules.legacyChapterIds(chapter.url, chapter.source.name, manga.url)) {
+                    if (legacyId != chapter.id) {
+                        legacyToCurrent[legacyId] = chapter.id
+                    }
+                }
+            }
+            if (legacyToCurrent.isEmpty()) {
+                rawMappings
+            } else {
+                val updated = ArrayList<org.skepsun.kototoro.core.db.entity.EpubChapterMappingEntity>()
+                val remapped = rawMappings.map { mapping ->
+                    val nextParent = legacyToCurrent[mapping.parentChapterId]
+                    if (nextParent != null && nextParent != mapping.parentChapterId) {
+                        mapping.copy(parentChapterId = nextParent).also { updated += it }
+                    } else {
+                        mapping
+                    }
+                }
+                if (updated.isNotEmpty()) {
+                    epubChapterMappingDao.insertAll(updated)
+                }
+                remapped
+            }
+        } else {
+            rawMappings
+        }
         return manga.copy(chapters = chapters.expandDownloadedEpubChapters(allMappings))
     }
 

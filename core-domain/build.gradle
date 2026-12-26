@@ -30,6 +30,7 @@ kotlin {
 		getByName('commonMain') {
 			dependencies {
 				api project(':core-db')
+				implementation project(':core-source')
 				api libs.kotlinx.datetime
 				api "org.jetbrains.kotlinx:kotlinx-serialization-core:${libs.versions.serialization.get()}"
 				// The replace-rule codec moved here from :app so Windows imports and exports the same Legado shape.

@@ -38,6 +38,7 @@ kotlin {
 			dependencies {
 				api project(':core-db')
 				api project(':parser-api')
+				implementation project(':core-source')
 				api "org.jetbrains.kotlinx:kotlinx-serialization-core:${libs.versions.serialization.get()}"
 				api "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
 				api "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:${libs.versions.serialization.get()}"

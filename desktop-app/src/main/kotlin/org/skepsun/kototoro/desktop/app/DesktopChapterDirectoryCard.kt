@@ -49,7 +49,7 @@ internal fun desktopChapterCardData(
         through == null || chapterIsAfter(chapter.number, chapter.volume, through.number, through.volume)
     },
     isBookmarked = chapter.id in bookmarked,
-    isDownloaded = downloaded.any { DesktopDownloadStore.sameChapter(it, chapter) },
+    isDownloaded = downloaded.any { DesktopDownloadStore.matchesChapter(it, chapter) },
 )
 
 /**

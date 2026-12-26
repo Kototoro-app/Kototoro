@@ -43,6 +43,7 @@ import org.skepsun.kototoro.favourites.data.FavouriteEntity
 import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.sync.data.SyncAuthApi
 import org.skepsun.kototoro.sync.data.SyncAuthenticator
+import org.skepsun.kototoro.tracker.domain.remapLegacyExtensionChapterId
 import org.skepsun.kototoro.sync.data.SyncInterceptor
 import org.skepsun.kototoro.sync.data.SyncSettings
 import org.skepsun.kototoro.sync.data.model.FavouriteCategorySyncDto
@@ -238,12 +239,13 @@ class SyncHelper @AssistedInject constructor(
     private fun upsertHistoryEntry(dto: HistorySyncDto) {
         val mangaId = dto.mangaId.takeIf(::mangaExists) ?: return
         runBlocking {
+            val chapterId = db.remapLegacyExtensionChapterId(mangaId, dto.chapterId)
             db.getHistoryDao().upsertSync(
                 HistoryEntity(
                     mangaId = mangaId,
                     createdAt = dto.createdAt,
                     updatedAt = dto.updatedAt,
-                    chapterId = dto.chapterId,
+                    chapterId = chapterId,
                     page = dto.page,
                     scroll = dto.scroll,
                     percent = dto.percent,

@@ -26,6 +26,24 @@ struct ChapterOfflineCandidate: Equatable, Sendable {
     let directoryChapterID: String
     let isLocal: Bool
     let isBookChapter: Bool
+    /// Legacy 32-bit extension chapter IDs checked when a download predates the SHA-256 chapter ID upgrade.
+    let legacyDirectoryChapterIDs: [String]
+    /// Chapter URL used to verify ownership of a legacy 32-bit directory via `request.json`.
+    let chapterURL: String
+    /// Legacy 32-bit IDs shared by more than one chapter in the same work (colliding TSIDs).
+    let sharedLegacyDirectoryChapterIDs: Set<String>
+
+    init(chapterID: String, directoryChapterID: String, isLocal: Bool, isBookChapter: Bool,
+         legacyDirectoryChapterIDs: [String] = [], chapterURL: String = "",
+         sharedLegacyDirectoryChapterIDs: Set<String> = []) {
+        self.chapterID = chapterID
+        self.directoryChapterID = directoryChapterID
+        self.isLocal = isLocal
+        self.isBookChapter = isBookChapter
+        self.legacyDirectoryChapterIDs = legacyDirectoryChapterIDs
+        self.chapterURL = chapterURL
+        self.sharedLegacyDirectoryChapterIDs = sharedLegacyDirectoryChapterIDs
+    }
 }
 
 /// Pure file/manifest validation matching `ReaderDownloads` and `VideoDownloads` without reading Kotlin objects.
@@ -51,30 +69,65 @@ enum ChapterOfflineValidator {
         return downloadsRoot.appendingPathComponent(id, isDirectory: true)
     }
 
+    private struct StoredDownloadRequest: Decodable {
+        struct Chapter: Decodable { let url: String }
+        let chapter: Chapter
+    }
+
+    /// Confirms a legacy 32-bit chapter folder belongs to [chapterURL]. When `request.json` is present, its
+    /// chapter URL decides ownership even when two chapters collided under the old 32-bit ID; when absent,
+    /// legacy IDs shared by multiple listed chapters are skipped so neither chapter claims the other's files.
+    static func legacyDirectoryMatches(_ dir: URL, chapterURL: String, isSharedLegacyID: Bool) -> Bool {
+        let requestFile = dir.appendingPathComponent("request.json")
+        if FileManager.default.fileExists(atPath: requestFile.path),
+           let data = try? Data(contentsOf: requestFile),
+           let decoded = try? JSONDecoder().decode(StoredDownloadRequest.self, from: data),
+           !decoded.chapter.url.isEmpty {
+            return !chapterURL.isEmpty && decoded.chapter.url == chapterURL
+        }
+        return !isSharedLegacyID
+    }
+
     static func evaluate(_ candidate: ChapterOfflineCandidate, contentID: String, mediaKind: String,
                          downloadsRoot: URL) -> ChapterOfflineState? {
         // A book row carries the badge; its chapters stay unmarked, exactly like the synchronous rule.
         if candidate.isBookChapter { return nil }
         if candidate.isLocal { return .local }
-        let dir = directory(contentID: contentID, directoryChapterID: candidate.directoryChapterID,
-                            downloadsRoot: downloadsRoot)
+        let primaryDir = directory(contentID: contentID, directoryChapterID: candidate.directoryChapterID,
+                                   downloadsRoot: downloadsRoot)
+        if isDownloadedDirectory(primaryDir, mediaKind: mediaKind) {
+            return .downloaded
+        }
+        for legacyChapterID in candidate.legacyDirectoryChapterIDs {
+            let dir = directory(contentID: contentID, directoryChapterID: legacyChapterID,
+                                downloadsRoot: downloadsRoot)
+            let isShared = candidate.sharedLegacyDirectoryChapterIDs.contains(legacyChapterID)
+            if legacyDirectoryMatches(dir, chapterURL: candidate.chapterURL, isSharedLegacyID: isShared),
+               isDownloadedDirectory(dir, mediaKind: mediaKind) {
+                return .downloaded
+            }
+        }
+        return nil
+    }
+
+    private static func isDownloadedDirectory(_ dir: URL, mediaKind: String) -> Bool {
         if mediaKind == "VIDEO" {
             let manifestFile = dir.appendingPathComponent(DownloadManifests.video)
             guard let data = try? Data(contentsOf: manifestFile),
                   let manifest = try? JSONDecoder().decode(VideoManifest.self, from: data),
                   manifest.version == 1, manifest.file.hasPrefix("video."),
                   FileManager.default.fileExists(atPath: dir.appendingPathComponent(manifest.file).path) else {
-                return nil
+                return false
             }
-            return .downloaded
+            return true
         }
         let manifest = mediaKind == "NOVEL" ? DownloadManifests.novel : DownloadManifests.chapter
-        if mediaKind != "NOVEL" && ReaderDownloadStore.isKnownInvalid(in: dir) { return nil }
+        if mediaKind != "NOVEL" && ReaderDownloadStore.isKnownInvalid(in: dir) { return false }
         if FileManager.default.fileExists(atPath: dir.appendingPathComponent(VisibleMangaStorage.marker).path) {
             guard let publicFolder = try? VisibleMangaStorage.folder(for: dir),
-                  VisibleMangaStorage.isDirectory(publicFolder) else { return nil }
+                  VisibleMangaStorage.isDirectory(publicFolder) else { return false }
         }
-        return FileManager.default.fileExists(atPath: dir.appendingPathComponent(manifest).path) ? .downloaded : nil
+        return FileManager.default.fileExists(atPath: dir.appendingPathComponent(manifest).path)
     }
 
     static func evaluate(_ candidates: [ChapterOfflineCandidate], contentID: String, mediaKind: String,

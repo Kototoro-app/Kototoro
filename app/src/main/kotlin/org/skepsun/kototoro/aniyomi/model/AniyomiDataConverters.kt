@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import org.skepsun.kototoro.core.model.isAdultTagKeyword
 import org.skepsun.kototoro.core.source.ChapterArtwork
 import org.skepsun.kototoro.core.source.ChapterArtworkCodec
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.parsers.model.ContentRating
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -42,7 +43,7 @@ fun SAnime.toKotoContent(
     val safeStatus = try { status } catch (e: Exception) { SAnime.UNKNOWN }
 
     return Content(
-        id = generateId(safeUrl, source.name, "manga"),
+        id = MihonModelRules.contentId(safeUrl, source.name, safeTitle),
         title = safeTitle,
         altTitles = emptySet(),
         url = safeUrl,
@@ -80,16 +81,15 @@ fun SAnime.toKotoContent(
     )
 }
 
-fun Content.toAniyomiAnime(): SAnime {
+fun Content.toAniyomiAnime(stripBaseUrl: Boolean = false): SAnime {
     val baseUrl = (source as? AniyomiAnimeSource)?.let {
         (it.animeCatalogueSource as? AnimeHttpSource)?.baseUrl ?: ""
     } ?: ""
 
-    var cleanUrl = url
-    // Handle duplicate baseUrl and fix protocols as in MihonDataConverters
-    cleanUrl = cleanUrl.replace(Regex("^(https?)/+"), "$1://")
-    if (baseUrl.isNotBlank() && cleanUrl.startsWith(baseUrl.trimEnd('/'))) {
-        cleanUrl = cleanUrl.substring(baseUrl.trimEnd('/').length)
+    val cleanUrl = if (stripBaseUrl) {
+        MihonModelRules.mangaUrl(baseUrl, url)
+    } else {
+        MihonModelRules.repairMangaUrl(url)
     }
 
     return SAnime.create().apply {
@@ -114,12 +114,16 @@ fun Content.toAniyomiAnime(): SAnime {
 
 // ============ SEpisode <-> ContentChapter ============
 
-fun SEpisode.toKotoChapter(source: ContentSource, overrideNumber: Float? = null): ContentChapter {
+fun SEpisode.toKotoChapter(
+    source: ContentSource,
+    overrideNumber: Float? = null,
+    parentUrl: String? = null,
+): ContentChapter {
     val chapterNumber = overrideNumber ?: (if (episode_number >= 0) episode_number else 0f)
     val baseUrl = ((source as? AniyomiAnimeSource)?.animeCatalogueSource as? AnimeHttpSource)?.baseUrl.orEmpty()
     val preview = resolveUrl(baseUrl, preview_url)
     return ContentChapter(
-        id = generateId(url, source.name, "episode"),
+        id = MihonModelRules.chapterId(url, source.name, parentUrl),
         title = name.takeIf { it.isNotBlank() },
         number = chapterNumber,
         volume = 0,
@@ -148,9 +152,10 @@ fun ContentChapter.toAniyomiEpisode(): SEpisode {
 fun Video.toKotoPage(
     source: ContentSource,
     episode: SEpisode,
-    index: Int
+    index: Int,
+    chapterId: Long? = null,
 ): ContentPage {
-    val pageId = "${episode.url}|video|$index".hashCode().toLong() and Long.MAX_VALUE
+    val pageId = MihonModelRules.pageId((chapterId ?: episode.url).toString(), index)
 
     // Convert Headers to Map
     val headerMap = mutableMapOf<String, String>()
@@ -167,12 +172,6 @@ fun Video.toKotoPage(
         headers = headerMap,
         source = source,
     )
-}
-
-// ============ ID Generation ============
-
-private fun generateId(url: String, sourceName: String, type: String): Long {
-    return "$sourceName|$type|$url".hashCode().toLong() and Long.MAX_VALUE
 }
 
 // ============ URL Helpers ============

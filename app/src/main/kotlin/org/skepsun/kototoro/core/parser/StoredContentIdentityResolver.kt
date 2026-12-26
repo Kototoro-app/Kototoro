@@ -20,6 +20,102 @@ class StoredContentIdentityResolver @Inject constructor(
     private val db: MangaDatabase,
 ) {
 
+    data class ResolvedListIdentity(
+        val storedId: Long?,
+        val hasCollidingStoredId: Boolean,
+    )
+
+    /**
+     * Resolves a batch of remote contents against stored rows in at most three bulk queries so
+     * browse/search cards keep their existing library IDs after identity hash upgrades and never
+     * leak badges or overrides from a different work whose stored ID collided.
+     */
+    suspend fun resolveStoredListIdentities(contents: List<Content>): Map<Int, ResolvedListIdentity> {
+        if (contents.isEmpty()) return emptyMap()
+        val candidates = ArrayList<Pair<Int, Content>>(contents.size)
+        for (index in contents.indices) {
+            val item = contents[index]
+            if (!item.isLocal && item.hasRemoteIdentityKey()) {
+                candidates += index to item
+            }
+        }
+        if (candidates.isEmpty()) return emptyMap()
+
+        val dao = db.getMangaDao()
+        val ids = candidates.mapNotNull { (_, item) -> item.id.takeIf { it != 0L } }.distinct()
+        val byId = if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            dao.findEntitiesByIds(ids).associateBy { it.id }
+        }
+
+        // Items whose own stored row already matches their remote identity (all library lists and
+        // already-stored duplicate rows) keep their existing ID without scanning url / public_url.
+        val unmatched = ArrayList<Pair<Int, Content>>()
+        for (entry in candidates) {
+            val (_, item) = entry
+            val occupant = byId[item.id]
+            if (occupant != null && occupant.hasSameRemoteIdentity(item)) {
+                continue
+            }
+            unmatched += entry
+        }
+        if (unmatched.isEmpty()) return emptyMap()
+
+        val urls = unmatched.mapNotNull { (_, item) -> item.url.takeIf { it.isNotBlank() } }.distinct()
+        val publicUrls = unmatched.mapNotNull { (_, item) -> item.publicUrl.takeIf { it.isNotBlank() } }.distinct()
+
+        val byUrl = if (urls.isEmpty()) {
+            emptyMap()
+        } else {
+            dao.findLanInternalUrls(urls)
+                .groupBy({ it.source to it.url }, { it.id })
+                .mapValues { it.value.min() }
+        }
+        val publicUrlCounts = HashMap<Pair<String, String>, Int>()
+        for ((_, item) in unmatched) {
+            if (item.publicUrl.isNotBlank()) {
+                val key = item.source.name to item.publicUrl
+                publicUrlCounts[key] = (publicUrlCounts[key] ?: 0) + 1
+            }
+        }
+        val byPublicUrl = if (publicUrls.isEmpty()) {
+            emptyMap()
+        } else {
+            publicUrls.chunked(500)
+                .flatMap { dao.findLanIdentities(it) }
+                .groupBy({ it.source to it.publicUrl }, { it.id })
+                .filterValues { it.size == 1 }
+                .mapValues { it.value.single() }
+        }
+
+        val usedStoredIds = HashSet<Long>(candidates.size)
+        for ((_, item) in candidates) {
+            val occupant = byId[item.id]
+            if (occupant != null && occupant.hasSameRemoteIdentity(item)) {
+                usedStoredIds += item.id
+            }
+        }
+        val resolved = LinkedHashMap<Int, ResolvedListIdentity>()
+        for ((index, item) in unmatched) {
+            val uniquePublicKey = item.publicUrl.takeIf { it.isNotBlank() }?.let { item.source.name to it }
+                ?.takeIf { publicUrlCounts[it] == 1 }
+            val matchedId = item.url.takeIf { it.isNotBlank() }?.let { byUrl[item.source.name to it] }
+                ?: uniquePublicKey?.let { byPublicUrl[it] }
+            if (matchedId != null && usedStoredIds.add(matchedId)) {
+                if (matchedId != item.id) {
+                    resolved[index] = ResolvedListIdentity(storedId = matchedId, hasCollidingStoredId = false)
+                }
+            } else {
+                val occupant = byId[item.id]
+                if (occupant != null && occupant.source.isNotBlank() && !occupant.hasSameRemoteIdentity(item)) {
+                    resolved[index] = ResolvedListIdentity(storedId = null, hasCollidingStoredId = true)
+                }
+            }
+        }
+        return resolved
+    }
+
     suspend fun resolveStoredContent(content: Content): Content {
         if (content.isLocal) {
             return resolveStoredLocalContent(content)
