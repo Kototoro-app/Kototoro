@@ -691,15 +691,25 @@ fun KototoroExploreHostRoute(
                     }
                 }
 
-                if (uiPolicy.isPureEdition && sources.isNotEmpty() && !isSourcesExpanded) {
+                val pureQuickCapacity = pureQuickSourceCompactCapacity(
+                    isWideScreen = configuration.screenWidthDp >= 600,
+                    maxRows = sourceRowsLimit,
+                )
+                if (
+                    uiPolicy.isPureEdition &&
+                    sources.isNotEmpty() &&
+                    !isSourcesExpanded &&
+                    sourceRowsLimit != AppSettings.EXPLORE_SOURCE_ROWS_ALL
+                ) {
                     pureQuickSourceCapsuleItems(
                         sources = sources,
                         selectedSourceIds = selectedSourceIds,
                         startPadding = sourceGridStartPadding,
                         endPadding = sourceGridEndPadding,
                         topBackgroundOverlap = heroOverlapDp,
+                        maxItems = pureQuickCapacity,
                         onAllSourcesClick = {
-                            if (sources.size > PURE_QUICK_SOURCE_CAPSULE_LIMIT) {
+                            if (sources.size > pureQuickCapacity) {
                                 isSourcesExpanded = true
                             } else {
                                 appRouter.openManageSources()

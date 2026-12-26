@@ -44,6 +44,7 @@
     <string name="pure_browse_quick_sources_title">Quick Manga Sources</string>
     <string name="pure_browse_all_sources">All Sources</string>
     <string name="pure_browse_collapse_sources">Show less</string>
+    <string name="pure_explore_source_rows_summary">Rows of sources shown before the rest collapse into “All Sources”.</string>
     <string name="pure_browse_local_home">Local Recommendations</string>
     <string name="pure_browse_local_home_subtitle">Continue reading, updates, and personalized picks</string>
     <string name="pure_browse_site_picker_desc">Switch browse recommendation source</string>

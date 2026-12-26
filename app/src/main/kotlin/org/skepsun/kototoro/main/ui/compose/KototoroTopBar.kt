@@ -252,6 +252,7 @@ fun KototoroTopBar(
     onSortOrderSelected: (ListSortOrder) -> Unit = {},
     displayOptionsExtraContent: (@Composable (() -> Unit) -> Unit)? = null,
     supportsSourceHealthToggle: Boolean = false,
+    supportsExtraInfoToggle: Boolean = true,
     topBarStyle: TopBarStyle = TopBarStyle.EXPANDED_SEARCH,
     favoritesTabsPosition: FavoritesTabsPosition = FavoritesTabsPosition.BOTTOM_RAIL,
     verticalBarActions: VerticalBarActionsHost? = null,
@@ -1108,6 +1109,7 @@ fun KototoroTopBar(
             org.skepsun.kototoro.list.ui.compose.DisplayOptionsSheet(
                 supportsDisplayModeMenu = supportsDisplayModeMenu,
                 supportsSourceHealthToggle = supportsSourceHealthToggle,
+                supportsExtraInfoToggle = supportsExtraInfoToggle,
                 currentListMode = pendingListMode,
                 onListModeSelected = {
                     pendingListMode = it

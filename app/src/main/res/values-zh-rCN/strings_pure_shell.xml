@@ -44,6 +44,7 @@
     <string name="pure_browse_quick_sources_title">快捷漫画源</string>
     <string name="pure_browse_all_sources">全部来源</string>
     <string name="pure_browse_collapse_sources">收起</string>
+    <string name="pure_explore_source_rows_summary">超过此行数的来源收进「全部来源」。</string>
     <string name="pure_browse_local_home">本地推荐</string>
     <string name="pure_browse_local_home_subtitle">继续阅读、最近更新与为你推荐</string>
     <string name="pure_browse_site_picker_desc">切换浏览推荐来源</string>

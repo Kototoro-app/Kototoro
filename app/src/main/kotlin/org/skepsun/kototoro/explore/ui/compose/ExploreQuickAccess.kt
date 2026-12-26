@@ -335,6 +335,7 @@ internal fun LazyListScope.pureQuickSourceCapsuleItems(
     startPadding: Dp,
     endPadding: Dp,
     topBackgroundOverlap: Dp,
+    maxItems: Int = PURE_QUICK_SOURCE_CAPSULE_LIMIT,
     onAllSourcesClick: () -> Unit,
     onManageClick: () -> Unit,
     onSourceClick: (ContentSourceItem) -> Unit,
@@ -342,7 +343,7 @@ internal fun LazyListScope.pureQuickSourceCapsuleItems(
 ) {
     val quickSources = sources
         .sortedByDescending { it.source.isPinned }
-        .take(PURE_QUICK_SOURCE_CAPSULE_LIMIT)
+        .let { ordered -> if (maxItems == Int.MAX_VALUE) ordered else ordered.take(maxItems) }
 
     item(key = "pure_quick_sources_capsule_block", contentType = "pure_quick_sources_capsule_block") {
         val context = LocalContext.current

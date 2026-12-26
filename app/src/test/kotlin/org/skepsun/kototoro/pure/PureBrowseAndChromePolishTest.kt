@@ -5,15 +5,19 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.explore.ui.compose.PureQuickSourceGridSlot
 import org.skepsun.kototoro.explore.ui.compose.buildPureHeroBottomDissolveColorStops
 import org.skepsun.kototoro.explore.ui.compose.buildPureQuickSourceGridRows
+import org.skepsun.kototoro.explore.ui.compose.pureQuickSourceCompactCapacity
+import org.skepsun.kototoro.explore.ui.compose.resolveExploreSourceOptionsVisibility
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 import org.skepsun.kototoro.main.ui.compose.CompactTopBarTabItem
 import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.TopBarLeadingPickerState
 import org.skepsun.kototoro.main.ui.compose.overrideStateEquivalent
+import org.skepsun.kototoro.main.ui.compose.resolveTopBarDisplayOptionsCapabilities
 import org.skepsun.kototoro.main.ui.compose.shouldHidePureTopBarActions
 import org.skepsun.kototoro.main.ui.navigation3.ExploreNavKey
 import org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey
@@ -185,6 +189,161 @@ class PureBrowseAndChromePolishTest {
         assertTrue(wideOverflow.all { it.size == 4 })
         assertEquals(PureQuickSourceGridSlot.Source(7), wideOverflow[1][2])
         assertEquals(PureQuickSourceGridSlot.AllSources, wideOverflow[1][3])
+    }
+
+    @Test
+    fun `Pure quick source grid honors configured row counts 1, 2, 3, unlimited (0), and wide-screen 4-col`() {
+        assertEquals(3, pureQuickSourceCompactCapacity(isWideScreen = false, maxRows = 1))
+        assertEquals(6, pureQuickSourceCompactCapacity(isWideScreen = false, maxRows = 2))
+        assertEquals(9, pureQuickSourceCompactCapacity(isWideScreen = false, maxRows = 3))
+        assertEquals(Int.MAX_VALUE, pureQuickSourceCompactCapacity(isWideScreen = false, maxRows = AppSettings.EXPLORE_SOURCE_ROWS_ALL))
+        assertEquals(4, pureQuickSourceCompactCapacity(isWideScreen = true, maxRows = 1))
+        assertEquals(12, pureQuickSourceCompactCapacity(isWideScreen = true, maxRows = 3))
+
+        // 1 row on phone (3 cols) with 10 sources -> 1 row: [Source(1), Source(2), AllSources]
+        val phoneOneRow = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+            maxRows = 1,
+        )
+        assertEquals(1, phoneOneRow.size)
+        assertEquals(
+            listOf(
+                PureQuickSourceGridSlot.Source(1),
+                PureQuickSourceGridSlot.Source(2),
+                PureQuickSourceGridSlot.AllSources,
+            ),
+            phoneOneRow[0],
+        )
+
+        // 3 rows on phone (3 cols) with 10 sources -> 3 rows: 8 sources + AllSources in slot 9
+        val phoneThreeRows = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+            maxRows = 3,
+        )
+        assertEquals(3, phoneThreeRows.size)
+        assertTrue(phoneThreeRows.all { it.size == 3 })
+        assertEquals(PureQuickSourceGridSlot.Source(8), phoneThreeRows[2][1])
+        assertEquals(PureQuickSourceGridSlot.AllSources, phoneThreeRows[2][2])
+
+        // 3 rows on phone (3 cols) with 7 sources -> 3 rows: 7 sources + AllSources + Empty
+        val phoneThreeRowsPartial = buildPureQuickSourceGridRows(
+            sources = (1..7).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+            maxRows = 3,
+        )
+        assertEquals(3, phoneThreeRowsPartial.size)
+        assertEquals(
+            listOf(
+                PureQuickSourceGridSlot.Source(7),
+                PureQuickSourceGridSlot.AllSources,
+                PureQuickSourceGridSlot.Empty,
+            ),
+            phoneThreeRowsPartial[2],
+        )
+
+        // Unlimited (0 = EXPLORE_SOURCE_ROWS_ALL) on phone -> all 10 sources, 4 aligned rows, no AllSources/Collapse
+        val phoneAll = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+            maxRows = AppSettings.EXPLORE_SOURCE_ROWS_ALL,
+        )
+        assertEquals(4, phoneAll.size)
+        assertTrue(phoneAll.all { it.size == 3 })
+        assertEquals(
+            listOf(
+                PureQuickSourceGridSlot.Source(10),
+                PureQuickSourceGridSlot.Empty,
+                PureQuickSourceGridSlot.Empty,
+            ),
+            phoneAll[3],
+        )
+        assertFalse(phoneAll.flatten().any { it is PureQuickSourceGridSlot.AllSources || it is PureQuickSourceGridSlot.Collapse })
+
+        // Wide screen (4 cols): 1 row with 10 sources -> [1, 2, 3, AllSources]
+        val wideOneRow = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = true,
+            isExpanded = false,
+            maxRows = 1,
+        )
+        assertEquals(1, wideOneRow.size)
+        assertEquals(
+            listOf(
+                PureQuickSourceGridSlot.Source(1),
+                PureQuickSourceGridSlot.Source(2),
+                PureQuickSourceGridSlot.Source(3),
+                PureQuickSourceGridSlot.AllSources,
+            ),
+            wideOneRow[0],
+        )
+
+        // Wide screen (4 cols): 3 rows with 15 sources -> 3 rows, 11 sources + AllSources
+        val wideThreeRows = buildPureQuickSourceGridRows(
+            sources = (1..15).toList(),
+            isWideScreen = true,
+            isExpanded = false,
+            maxRows = 3,
+        )
+        assertEquals(3, wideThreeRows.size)
+        assertTrue(wideThreeRows.all { it.size == 4 })
+        assertEquals(PureQuickSourceGridSlot.Source(11), wideThreeRows[2][2])
+        assertEquals(PureQuickSourceGridSlot.AllSources, wideThreeRows[2][3])
+
+        // Wide screen (4 cols): unlimited (0) with 10 sources -> 3 aligned rows, no AllSources/Collapse
+        val wideAll = buildPureQuickSourceGridRows(
+            sources = (1..10).toList(),
+            isWideScreen = true,
+            isExpanded = true,
+            maxRows = AppSettings.EXPLORE_SOURCE_ROWS_ALL,
+        )
+        assertEquals(3, wideAll.size)
+        assertTrue(wideAll.all { it.size == 4 })
+        assertEquals(
+            listOf(
+                PureQuickSourceGridSlot.Source(9),
+                PureQuickSourceGridSlot.Source(10),
+                PureQuickSourceGridSlot.Empty,
+                PureQuickSourceGridSlot.Empty,
+            ),
+            wideAll[2],
+        )
+    }
+
+    @Test
+    fun `Pure Browse display options prune all locked or no-op controls while keeping Standard and Favorites intact`() {
+        val pureBrowse = resolveTopBarDisplayOptionsCapabilities(ExploreNavKey, isPureEdition = true)
+        assertFalse(pureBrowse.supportsDisplayModeMenu)
+        assertFalse(pureBrowse.supportsGridSizeSlider)
+        assertFalse(pureBrowse.supportsExtraInfoToggle)
+        assertFalse(pureBrowse.supportsBrowseTrackingToggles)
+
+        val pureSourceOpts = resolveExploreSourceOptionsVisibility(isPureEdition = true, isGridMode = true)
+        assertFalse(pureSourceOpts.showSourceLayoutChoice)
+        assertFalse(pureSourceOpts.showCategoryLayoutChoice)
+        assertTrue(pureSourceOpts.showSourceRowsChoice)
+
+        val pureFavorites = resolveTopBarDisplayOptionsCapabilities(FavoritesNavKey, isPureEdition = true)
+        assertFalse(pureFavorites.supportsDisplayModeMenu)
+        assertTrue(pureFavorites.supportsGridSizeSlider)
+        assertTrue(pureFavorites.supportsExtraInfoToggle)
+        assertFalse(pureFavorites.supportsBrowseTrackingToggles)
+
+        val standardBrowse = resolveTopBarDisplayOptionsCapabilities(ExploreNavKey, isPureEdition = false)
+        assertTrue(standardBrowse.supportsDisplayModeMenu)
+        assertTrue(standardBrowse.supportsGridSizeSlider)
+        assertTrue(standardBrowse.supportsExtraInfoToggle)
+        assertTrue(standardBrowse.supportsBrowseTrackingToggles)
+
+        val standardSourceOpts = resolveExploreSourceOptionsVisibility(isPureEdition = false, isGridMode = true)
+        assertTrue(standardSourceOpts.showSourceLayoutChoice)
+        assertTrue(standardSourceOpts.showCategoryLayoutChoice)
+        assertTrue(standardSourceOpts.showSourceRowsChoice)
     }
 
     @Test

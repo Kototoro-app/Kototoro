@@ -74,6 +74,7 @@ fun DisplayOptionsSheet(
     supportsDisplayModeMenu: Boolean,
     // Favourites only: lets the user silence the "sources may be broken" banner.
     supportsSourceHealthToggle: Boolean = false,
+    supportsExtraInfoToggle: Boolean = true,
     currentListMode: ListMode,
     onListModeSelected: (ListMode) -> Unit,
     supportsGridSizeSlider: Boolean,
@@ -187,29 +188,31 @@ fun DisplayOptionsSheet(
                                     modifier = Modifier.tvFocusable(shape = CircleShape, addFocusTarget = false),
                                 )
                             }
-                            FilterChip(
-                                selected = showExtraInfo,
-                                onClick = { settings.setShowExtraInfoOf(section, !showExtraInfo) },
-                                label = {
-                                    Text(
-                                        text = stringResource(R.string.show_extra_info_on_cards),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingIcon = if (showExtraInfo) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            if (supportsExtraInfoToggle) {
+                                FilterChip(
+                                    selected = showExtraInfo,
+                                    onClick = { settings.setShowExtraInfoOf(section, !showExtraInfo) },
+                                    label = {
+                                        Text(
+                                            text = stringResource(R.string.show_extra_info_on_cards),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
-                                    }
-                                } else null,
-                                modifier = Modifier
-                                    .widthIn(max = 200.dp)
-                                    .tvFocusable(shape = CircleShape, addFocusTarget = false),
-                            )
+                                    },
+                                    leadingIcon = if (showExtraInfo) {
+                                        {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_check),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                            )
+                                        }
+                                    } else null,
+                                    modifier = Modifier
+                                        .widthIn(max = 200.dp)
+                                        .tvFocusable(shape = CircleShape, addFocusTarget = false),
+                                )
+                            }
                         }
 
                         if (supportsDisplayModeMenu) {

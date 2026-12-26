@@ -394,6 +394,27 @@ internal fun shouldHidePureTopBarActions(
     isPureEdition: Boolean,
 ): Boolean = isPureEdition && (key == RecordsNavKey || key == SettingsNavKey)
 
+internal data class TopBarDisplayOptionsCapabilities(
+    val supportsDisplayModeMenu: Boolean,
+    val supportsGridSizeSlider: Boolean,
+    val supportsExtraInfoToggle: Boolean,
+    val supportsBrowseTrackingToggles: Boolean,
+)
+
+internal fun resolveTopBarDisplayOptionsCapabilities(
+    key: TopLevelNavKey?,
+    isPureEdition: Boolean,
+): TopBarDisplayOptionsCapabilities {
+    val isBrowseRoute = key == ExploreNavKey || key == DiscoverNavKey
+    val isPureBrowseRoute = isPureEdition && isBrowseRoute
+    return TopBarDisplayOptionsCapabilities(
+        supportsDisplayModeMenu = !isPureEdition && key.supportsDisplayModeMenu(),
+        supportsGridSizeSlider = key.supportsGridSizeSlider() && !isPureBrowseRoute,
+        supportsExtraInfoToggle = !isPureBrowseRoute,
+        supportsBrowseTrackingToggles = isBrowseRoute && !isPureEdition,
+    )
+}
+
 internal fun shouldReserveFavoritesBottomTabsRail(
     isFavoritesRoute: Boolean,
     useConnectedButtonGroups: Boolean,
@@ -1175,8 +1196,6 @@ fun KototoroApp(
     )
     val chromeAlpha = if (suppressSpaceContentMotion || glassOriginChromeActive) effectiveChromeAlphaTarget else animatedChromeAlpha
     val isHomeRoute = chromeTopLevelKey == HomeNavKey
-    val supportsDisplayModeMenu = chromeTopLevelKey.supportsDisplayModeMenu()
-    val supportsGridSizeSlider = chromeTopLevelKey.supportsGridSizeSlider()
     val isFavoritesRoute = chromeTopLevelKey == FavoritesNavKey
     val fallbackFavoritesSortOrders = if (isFavoritesRoute) ListSortOrder.FAVORITES.sortedByOrdinal() else emptyList()
     val sortOrders = layeredTopBarOverrideState?.sortOrders?.takeIf { it.isNotEmpty() } ?: fallbackFavoritesSortOrders
@@ -1820,6 +1839,10 @@ fun KototoroApp(
                             key = chromeTopLevelKey,
                             isPureEdition = uiPolicy.isPureEdition,
                         )
+                        val displayOptionsCapabilities = resolveTopBarDisplayOptionsCapabilities(
+                            key = chromeTopLevelKey,
+                            isPureEdition = uiPolicy.isPureEdition,
+                        )
                         val visibleSourceTagEntries = if (uiPolicy.isPureEdition) {
                             sourceTagEntries.filter { it in SourceTag.pureQuickFilterEntries }
                         } else {
@@ -1926,7 +1949,7 @@ fun KototoroApp(
                         onSourceTagFilterClick = onSourceTagFilterClick,
                         onSourceTagSelected = onSourceTagSelected,
                         sourceTagCustomMenuContent = sourceTagCustomMenuContent,
-                        supportsDisplayModeMenu = !uiPolicy.isPureEdition && supportsDisplayModeMenu,
+                        supportsDisplayModeMenu = displayOptionsCapabilities.supportsDisplayModeMenu,
                         currentListMode = when {
                             isHomeRoute -> appSettings.homeListMode
                             displaySection != null -> displayPrefs.sectionListModes.getValue(displaySection)
@@ -1939,26 +1962,26 @@ fun KototoroApp(
                                 appSettings.setListModeOf(displaySection, it)
                             }
                         },
-                        supportsGridSizeSlider = supportsGridSizeSlider,
+                        supportsGridSizeSlider = displayOptionsCapabilities.supportsGridSizeSlider,
                         gridSize = gridSize,
                         displaySection = displaySection,
                         onGridSizeChange = { appSettings.setGridSizeOf(displaySection, it) },
-                        isBrowseTrackingRecommendationsEnabled = if (showBrowseSourceSettingsEntry) {
+                        isBrowseTrackingRecommendationsEnabled = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             isBrowseTrackingRecommendationsEnabled
                         } else {
                             null
                         },
-                        onBrowseTrackingRecommendationsChange = if (showBrowseSourceSettingsEntry) {
+                        onBrowseTrackingRecommendationsChange = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             { appSettings.isBrowseTrackingRecommendationsEnabled = it }
                         } else {
                             null
                         },
-                        isBrowseMoreTrackingRecommendationsEnabled = if (showBrowseSourceSettingsEntry) {
+                        isBrowseMoreTrackingRecommendationsEnabled = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             isBrowseMoreTrackingRecommendationsEnabled
                         } else {
                             null
                         },
-                        onBrowseMoreTrackingRecommendationsChange = if (showBrowseSourceSettingsEntry) {
+                        onBrowseMoreTrackingRecommendationsChange = if (displayOptionsCapabilities.supportsBrowseTrackingToggles) {
                             { appSettings.isBrowseMoreTrackingRecommendationsEnabled = it }
                         } else {
                             null
@@ -1972,6 +1995,7 @@ fun KototoroApp(
                         onSortOrderSelected = onDisplaySortOrderSelected,
                         displayOptionsExtraContent = displayOptionsExtraContent,
                         supportsSourceHealthToggle = isFavoritesRoute,
+                        supportsExtraInfoToggle = displayOptionsCapabilities.supportsExtraInfoToggle,
                         topBarLeadingContent = when {
                             uiPolicy.isPureEdition && showBrowseSourceSettingsEntry -> {
                                 {

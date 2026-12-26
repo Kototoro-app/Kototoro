@@ -174,6 +174,7 @@ internal fun BoxScope.MainTopChrome(
     onSortOrderSelected: (org.skepsun.kototoro.list.domain.ListSortOrder) -> Unit = {},
     displayOptionsExtraContent: (@Composable (() -> Unit) -> Unit)? = null,
     supportsSourceHealthToggle: Boolean = false,
+    supportsExtraInfoToggle: Boolean = true,
     topBarStyle: TopBarStyle = TopBarStyle.EXPANDED_SEARCH,
     favoritesTabsPosition: FavoritesTabsPosition = FavoritesTabsPosition.BOTTOM_RAIL,
     topBarLeadingContent: (@Composable () -> Unit)? = null,
@@ -287,6 +288,7 @@ internal fun BoxScope.MainTopChrome(
                     favoritesTabsPosition = favoritesTabsPosition,
                     displayOptionsExtraContent = displayOptionsExtraContent,
                     supportsSourceHealthToggle = supportsSourceHealthToggle,
+                    supportsExtraInfoToggle = supportsExtraInfoToggle,
                     modifier = contentModifier,
                 )
             }

@@ -282,6 +282,9 @@ internal fun PureBrowseHomeRoute(
     val coverAdaptiveTintEnabled by settings.observeAsState(AppSettings.KEY_PURE_COVER_ADAPTIVE_TINT) {
         isPureCoverAdaptiveTintEnabled
     }
+    val exploreSourceRows by settings.observeAsState(AppSettings.KEY_EXPLORE_SOURCE_ROWS) {
+        exploreSourceRows
+    }
 
     val mangaServices = remember(rawAvailableServices) {
         PureBrowseHomePolicy.resolveMangaTrackingServices(rawAvailableServices)
@@ -313,7 +316,7 @@ internal fun PureBrowseHomeRoute(
     }
 
     var selectedSourceIds by rememberSaveable { mutableStateOf(emptySet<Long>()) }
-    var isSourcesExpanded by rememberSaveable { mutableStateOf(false) }
+    var isSourcesExpanded by rememberSaveable(exploreSourceRows) { mutableStateOf(false) }
     var showAllCategoriesSheet by rememberSaveable { mutableStateOf(false) }
 
     val listState = rememberSaveable(effectiveMode.name, saver = LazyListState.Saver) {
@@ -623,12 +626,16 @@ internal fun PureBrowseHomeRoute(
                             isLoading = isSourcesLoading,
                             emptyHint = sourcesEmptyHint,
                             isExpanded = isSourcesExpanded,
+                            maxRows = exploreSourceRows,
                             selectedSourceIds = selectedSourceIds,
                             isWideScreen = isWideScreen,
                             startPadding = startPadding,
                             endPadding = endPadding,
                             onToggleExpanded = {
-                                val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen)
+                                val compactCapacity = pureQuickSourceCompactCapacity(
+                                    isWideScreen = isWideScreen,
+                                    maxRows = exploreSourceRows,
+                                )
                                 if (sources.size > compactCapacity || isSourcesExpanded) {
                                     isSourcesExpanded = !isSourcesExpanded
                                 } else {
@@ -791,12 +798,16 @@ internal fun PureBrowseHomeRoute(
                             isLoading = isSourcesLoading,
                             emptyHint = sourcesEmptyHint,
                             isExpanded = isSourcesExpanded,
+                            maxRows = exploreSourceRows,
                             selectedSourceIds = selectedSourceIds,
                             isWideScreen = isWideScreen,
                             startPadding = startPadding,
                             endPadding = endPadding,
                             onToggleExpanded = {
-                                val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen)
+                                val compactCapacity = pureQuickSourceCompactCapacity(
+                                    isWideScreen = isWideScreen,
+                                    maxRows = exploreSourceRows,
+                                )
                                 if (sources.size > compactCapacity || isSourcesExpanded) {
                                     isSourcesExpanded = !isSourcesExpanded
                                 } else {
@@ -1669,27 +1680,40 @@ internal sealed interface PureQuickSourceGridSlot<out T> {
 internal fun pureQuickSourceGridColumns(isWideScreen: Boolean): Int =
     if (isWideScreen) 4 else 3
 
-internal fun pureQuickSourceCompactCapacity(isWideScreen: Boolean): Int =
-    pureQuickSourceGridColumns(isWideScreen) * 2
+internal fun pureQuickSourceCompactCapacity(
+    isWideScreen: Boolean,
+    maxRows: Int = AppSettings.EXPLORE_SOURCE_ROWS_DEFAULT,
+): Int {
+    if (maxRows == AppSettings.EXPLORE_SOURCE_ROWS_ALL || maxRows <= 0) {
+        return Int.MAX_VALUE
+    }
+    return pureQuickSourceGridColumns(isWideScreen) * maxRows.coerceIn(1, 12)
+}
 
 /**
  * Builds an equal-width grid of quick manga source pills with exact column alignment across every
- * row. When collapsed, caps at 2 compact rows (`6` slots on phone / `8` slots on wide screens) and
- * places `AllSources` cleanly in the final equal-width slot when sources overflow (or right after
- * the last source when fewer than a full 2-row grid). Trailing slots on partial rows are padded
- * with [PureQuickSourceGridSlot.Empty] so every column edge aligns pixel-for-pixel.
+ * row. When collapsed with a finite [maxRows] limit (default `2` -> `6` slots on phone / `8` on
+ * wide screens), places `AllSources` cleanly in the final equal-width slot when sources overflow
+ * (or right after the last source when fewer than a full compact grid). When [maxRows] is
+ * [AppSettings.EXPLORE_SOURCE_ROWS_ALL] (`0`), all sources are shown without collapsing. Trailing
+ * slots on partial rows are padded with [PureQuickSourceGridSlot.Empty] so every column edge
+ * aligns pixel-for-pixel.
  */
 internal fun <T> buildPureQuickSourceGridRows(
     sources: List<T>,
     isWideScreen: Boolean,
     isExpanded: Boolean,
+    maxRows: Int = AppSettings.EXPLORE_SOURCE_ROWS_DEFAULT,
 ): List<List<PureQuickSourceGridSlot<T>>> {
     if (sources.isEmpty()) return emptyList()
     val columns = pureQuickSourceGridColumns(isWideScreen)
-    val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen)
+    val isUnlimited = maxRows == AppSettings.EXPLORE_SOURCE_ROWS_ALL || maxRows <= 0
+    val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen, maxRows)
 
     val slots = buildList<PureQuickSourceGridSlot<T>> {
-        if (isExpanded) {
+        if (isUnlimited) {
+            sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
+        } else if (isExpanded) {
             sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
             add(PureQuickSourceGridSlot.Collapse)
         } else if (sources.size > compactCapacity) {
@@ -1717,6 +1741,7 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
     isLoading: Boolean,
     emptyHint: EmptyHint?,
     isExpanded: Boolean,
+    maxRows: Int,
     selectedSourceIds: Set<Long>,
     isWideScreen: Boolean,
     startPadding: Dp,
@@ -1746,6 +1771,7 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
         sources = orderedSources,
         isWideScreen = isWideScreen,
         isExpanded = isExpanded,
+        maxRows = maxRows,
     )
 
     item(key = "pure_browse_source_shortcuts", contentType = "pure_browse_source_shortcuts") {
