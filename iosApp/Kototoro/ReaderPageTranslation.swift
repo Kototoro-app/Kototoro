@@ -35,6 +35,8 @@ struct PageTranslationOptions: Equatable {
     var spacing: CGFloat = CGFloat(Self.defaultSpacing)
     /// Whether Japanese pages are read by the downloaded models.
     var comicModel = false
+    /// Whether Chinese, English and Korean pages are read by the downloaded models.
+    var hayaiModel = false
 
     static var current: PageTranslationOptions {
         let defaults = UserDefaults.standard
@@ -46,7 +48,18 @@ struct PageTranslationOptions: Equatable {
                                   confidenceRange.upperBound)),
             spacing: CGFloat(min(max(defaults.object(forKey: spacingKey) as? Double ?? defaultSpacing,
                                      spacingRange.lowerBound), spacingRange.upperBound)),
-            comicModel: ComicTextModel.isActive)
+            comicModel: ComicTextModel.isActive,
+            hayaiModel: HayaiTextModel.isActive)
+    }
+
+    /// The downloaded models that read pages in [language], as on Android: CharSpot for Japanese, Hayai for Chinese,
+    /// English and Korean. Nil when they are not there or turned off, and for every other language.
+    func recognizer(for language: Locale.Language) -> ComicTextRecognizer? {
+        switch language.languageCode {
+        case .japanese?: comicModel ? .charSpot : nil
+        case .chinese?, .english?, .korean?: hayaiModel ? .hayai : nil
+        default: nil
+        }
     }
 
     /// The languages Vision recognizes at the accuracy translation uses.
@@ -57,24 +70,32 @@ struct PageTranslationOptions: Equatable {
     }
 }
 
-/// Android's manga OCR + translation done with the system: Vision finds the text (or [ComicTextReader] on Japanese
-/// pages, once its models are downloaded), the Translation framework translates each bubble, and the translation is painted over the original at the same place. The rendered page
+/// Android's manga OCR + translation done with the system: Vision finds the text (or [ComicTextReader] on Japanese,
+/// Chinese, English and Korean pages, once its models are downloaded), the Translation framework translates each
+/// bubble, and the translation is painted over the original at the same place. The rendered page
 /// keeps the original's size, so the reader's layout does not change when it is swapped in.
 enum PageTextRecognizer {
     /// The bubbles of text on [image].
     static func blocks(in image: UIImage, options: PageTranslationOptions) async throws -> [PageTextBlock] {
         guard let cgImage = image.cgImage else { return [] }
-        if options.comicModel, options.language?.languageCode == .japanese,
-           let blocks = await ComicTextReader.shared.blocks(in: cgImage) {
-            return inReadingOrder(blocks, language: "ja")
+        if let language = options.language, let recognizer = options.recognizer(for: language),
+           let blocks = await ComicTextReader.shared.blocks(in: cgImage, using: recognizer) {
+            return inReadingOrder(blocks, language: language.languageCode?.identifier ?? "")
         }
         let found = try await systemBlocks(in: cgImage, options: options)
-        // Without a chosen language, what the system reads tells whether the page is Japanese.
-        if options.comicModel, options.language == nil, isJapanese(found),
-           let blocks = await ComicTextReader.shared.blocks(in: cgImage), !blocks.isEmpty {
-            return inReadingOrder(blocks, language: "ja")
+        // Without a chosen language, what the system reads tells the language of the page.
+        if options.language == nil, let language = language(of: found), let recognizer = options.recognizer(for: language),
+           let blocks = await ComicTextReader.shared.blocks(in: cgImage, using: recognizer), !blocks.isEmpty {
+            return inReadingOrder(blocks, language: language.languageCode?.identifier ?? "")
         }
         return found
+    }
+
+    /// The language of a page the system has read: Japanese when a tenth of the letters is kana, else what the text
+    /// looks like.
+    static func language(of blocks: [PageTextBlock]) -> Locale.Language? {
+        if isJapanese(blocks) { return Locale.Language(identifier: "ja") }
+        return NovelTranslationSettings.source(of: blocks.map(\.text))
     }
 
     /// Whether at least a tenth of the letters is kana; sound effects are left as they are in other languages.
@@ -578,6 +599,7 @@ struct PageTranslationOptionControls: DynamicProperty {
     @AppStorage(PageTranslationOptions.confidenceKey) var confidence = 0.0
     @AppStorage(PageTranslationOptions.spacingKey) var spacing = PageTranslationOptions.defaultSpacing
     @AppStorage(ComicTextModel.enabledKey) var comicModel = true
+    @AppStorage(HayaiTextModel.enabledKey) var hayaiModel = true
 
     static let languageNote: LocalizedStringKey = "指定原文语言后识别更准，也作为翻译的源语言；日文漫画选择日语可避免被识别成中文。"
     static let correctionNote: LocalizedStringKey = "按词典修正识别结果；拟声词或艺术字被改错时可以关闭。"
@@ -585,7 +607,7 @@ struct PageTranslationOptionControls: DynamicProperty {
     static let spacingNote: LocalizedStringKey = "相距在该行距以内的文字合并为一个气泡翻译。相邻气泡被合在一起时调小，同一气泡被拆开时调大。"
 
     /// A value that changes when any option does.
-    var signature: String { "\(language)|\(correction)|\(confidence)|\(spacing)|\(comicModel)" }
+    var signature: String { "\(language)|\(correction)|\(confidence)|\(spacing)|\(comicModel)|\(hayaiModel)" }
 
     var correctionToggle: some View {
         Toggle("语言纠错", isOn: $correction).accessibilityIdentifier("reader.translation.correction")
@@ -659,6 +681,11 @@ struct PageTranslationSettingsView: View {
                     .accessibilityIdentifier("reader.translation.comicText")
                 note("日文页面用下载的模型识别，下面的选项只用于系统识别。")
             }
+            if HayaiTextModel.model.isInstalled {
+                Toggle("中英韩漫画识别模型", isOn: options.$hayaiModel)
+                    .accessibilityIdentifier("reader.translation.hayaiText")
+                note("中文、英文和韩文页面用下载的模型识别，下面的选项只用于系统识别。")
+            }
             options.correctionToggle
             note(PageTranslationOptionControls.correctionNote)
             options.confidenceSlider
@@ -683,6 +710,7 @@ struct TranslationSettingsView: View {
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @ObservedObject private var comicText = DownloadedModelStore.comicText
+    @ObservedObject private var hayaiText = DownloadedModelStore.hayaiText
     private let options = PageTranslationOptionControls()
     @State private var cleared = false
 
@@ -726,6 +754,14 @@ struct TranslationSettingsView: View {
                 .accessibilityIdentifier("settings.translation.comicText")
             } footer: {
                 Text("下载约 61 MB 的模型后，在本机识别日文漫画的文字，竖排和手写字体更准。")
+            }
+            Section {
+                NavigationLink { HayaiTextSettingsView() } label: {
+                    LabeledContent("中英韩漫画识别") { Text(hayaiText.state == .installed && options.hayaiModel ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
+                }
+                .accessibilityIdentifier("settings.translation.hayaiText")
+            } footer: {
+                Text("下载约 187 MB 的模型后，在本机识别中文、英文和韩文漫画的文字。")
             }
             Section {
                 PageRecognitionLanguagePicker().accessibilityIdentifier("reader.translation.language")
