@@ -59,7 +59,8 @@ import org.skepsun.kototoro.backups.data.model.WorkStatisticBackup
 import org.skepsun.kototoro.backups.domain.BackupRestoreFormat
 import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.CrossEditionRestore
-import org.skepsun.kototoro.backups.domain.ForeignCategory
+import org.skepsun.kototoro.core.edition.newCategoryId
+import org.skepsun.kototoro.core.library.ForeignCategory
 import org.skepsun.kototoro.backups.domain.of
 import org.skepsun.kototoro.backups.domain.SourceOriginMaterializer
 import org.skepsun.kototoro.core.library.applyBackupTrackingBindings
@@ -1145,7 +1146,7 @@ class BackupRepository @Inject constructor(
             }
             else -> dao.insert(
                 candidate.copy(
-                    categoryId = 0,
+                    categoryId = dao.newCategoryId(candidate.createdAt),
                     sortKey = dao.getNextSortKey(),
                 ),
             )
@@ -1165,7 +1166,7 @@ class BackupRepository @Inject constructor(
                 ForeignCategory.DeletedLocally -> CATEGORY_DELETED_LOCALLY
                 is ForeignCategory.Missing -> dao.insert(
                     candidate.copy(
-                        categoryId = if (match.isIdFree) candidate.categoryId else 0,
+                        categoryId = if (match.isIdFree) candidate.categoryId else dao.newCategoryId(candidate.createdAt),
                         sortKey = dao.getNextSortKey(),
                     ),
                 )

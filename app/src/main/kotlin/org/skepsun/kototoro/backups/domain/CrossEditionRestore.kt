@@ -4,6 +4,8 @@ import org.skepsun.kototoro.backups.data.BackupRepository.RestoreMode
 import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
 import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.library.CategoryMatching
+import org.skepsun.kototoro.core.library.ForeignCategory
 import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
 
 internal val ownBackupEdition: BackupEdition
@@ -63,8 +65,7 @@ internal object CrossEditionRestore {
     ): RestoreMode = if (isForeign(edition, own)) RestoreMode.MERGE else requested
 
     /**
-     * Finds the local category for one of the other edition's. Both apps number their categories themselves, so an id
-     * alone proves nothing: it has to come with the same creation time, otherwise the title decides.
+     * Finds the local category for one of the other edition's.
      *
      * Backups carry neither edit nor deletion times of categories. The local state therefore stands: a renamed category
      * keeps its local title, and one deleted here stays deleted ([ForeignCategory.DeletedLocally]).
@@ -72,26 +73,5 @@ internal object CrossEditionRestore {
     fun matchCategory(
         candidate: FavouriteCategoryEntity,
         local: List<FavouriteCategoryEntity>,
-    ): ForeignCategory {
-        val match = local.firstOrNull {
-            it.categoryId == candidate.categoryId && it.createdAt == candidate.createdAt
-        } ?: local.firstOrNull {
-            it.deletedAt == 0L && it.title == candidate.title
-        } ?: local.firstOrNull {
-            it.title == candidate.title && it.createdAt == candidate.createdAt
-        }
-        return when {
-            match == null -> ForeignCategory.Missing(
-                isIdFree = candidate.categoryId > 0 && local.none { it.categoryId == candidate.categoryId },
-            )
-            match.deletedAt == 0L -> ForeignCategory.Existing(match.categoryId.toLong())
-            else -> ForeignCategory.DeletedLocally
-        }
-    }
-}
-
-internal sealed interface ForeignCategory {
-    data class Existing(val localId: Long) : ForeignCategory
-    data class Missing(val isIdFree: Boolean) : ForeignCategory
-    data object DeletedLocally : ForeignCategory
+    ): ForeignCategory = CategoryMatching.matchCategory(candidate, local)
 }

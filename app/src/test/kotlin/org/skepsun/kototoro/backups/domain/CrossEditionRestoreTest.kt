@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.backups.data.BackupRepository.RestoreMode
 import org.skepsun.kototoro.backups.data.model.BackupEdition
+import org.skepsun.kototoro.core.library.ForeignCategory
 import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
 import java.util.Date
 

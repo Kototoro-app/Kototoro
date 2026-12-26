@@ -42,6 +42,7 @@ class GoogleDriveSyncCancellationTest {
         cloudstreamRuntimeManager = mockk(),
         settingsStore = mockk(),
         sourceStateModifiedStore = mockk(),
+        pureCategoryReconciler = mockk(),
     )
 
     private suspend fun expectCancellation(action: suspend () -> Unit) {

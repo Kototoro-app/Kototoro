@@ -98,6 +98,7 @@ class GoogleDriveSyncRepository @Inject constructor(
     private val cloudstreamRuntimeManager: Lazy<CloudstreamRuntimeManager>,
     private val settingsStore: SettingsSyncStore,
     private val sourceStateModifiedStore: SourceStateModifiedStore,
+    private val pureCategoryReconciler: Lazy<PureCategoryReconciler>,
 ) {
 
     val isSyncing = MutableStateFlow(false)
@@ -105,14 +106,7 @@ class GoogleDriveSyncRepository @Inject constructor(
     private val syncMutex = Mutex()
     private var unrestoredDuringSync: List<String> = emptyList()
     private val coordinator = GoogleDriveSyncCoordinator({ remote, _, _ ->
-        repairAfterSync()
-        if (EditionProfile.isPure) PureLibraryGuard(database).purgeUnsupportedWorks()
-        val merged = GoogleDriveSyncMerger.mergeSnapshots(buildLocalSnapshot(), remote)
-        val partition = partitionForPure(merged, remote)
-        unrestoredDuringSync = applyToDatabase(partition?.supported ?: merged)
-        repairAfterSync()
-        val upload = GoogleDriveSyncMerger.buildUploadSnapshot(buildLocalSnapshot(), merged)
-        (partition?.restoreInto(upload) ?: upload).copyForUpload(syncedAt = System.currentTimeMillis())
+        mergeIntoLibrary(remote)
     })
     private val json = Json {
         encodeDefaults = true
@@ -315,9 +309,14 @@ class GoogleDriveSyncRepository @Inject constructor(
                 remoteStores = SettingsSyncMerger.mergeStores(remoteStores, snapshot.stores)
             }
             val now = System.currentTimeMillis()
-            val local = settingsStore.buildLocal()
+            val local = settingsStore.buildLocal() + if (EditionProfile.isPure) {
+                PureSourceSettings.encode(dumpSourceStates(), dumpRepositories())
+            } else {
+                emptyMap()
+            }
             val merged = SettingsSyncMerger.mergeStores(local, remoteStores)
             val applied = settingsStore.apply(merged)
+            if (EditionProfile.isPure) applyPureSourceSettings(merged)
             Log.d(TAG, "settings sync applied=$applied files=${files.size}")
             val payload = json.encodeToString(
                 SettingsSnapshot.serializer(),
@@ -332,6 +331,24 @@ class GoogleDriveSyncRepository @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "settings sync failed: ${e.message}", e)
         }
+    }
+
+    private suspend fun applyPureSourceSettings(stores: Map<String, Map<String, SettingEntry>>) {
+        val classifier = PureLibraryGuard(database).classifier()
+        applySourceSettings(
+            GoogleDriveSyncSnapshot(
+                repositories = PureSourceSettings.repositories(stores),
+                sourceStates = PureSourceSettings.states(stores).filter { classifier.isSupported(it.source) },
+            ),
+        )
+    }
+
+    private suspend fun applySourceSettings(snapshot: GoogleDriveSyncSnapshot) = sourceStateModifiedStore.withStateLock {
+        val applied = database.withTransaction {
+            database.restoreRepositories(snapshot)
+            database.restoreSourceStates(snapshot)
+        }
+        applied.forEach { sourceStateModifiedStore.recordApplied(it.source, it.isEnabled, it.isPinned, it.sortKey, it.modifiedAt) }
     }
 
     private suspend fun importLegacyRemoteData(token: String): List<String> {
@@ -351,8 +368,12 @@ class GoogleDriveSyncRepository @Inject constructor(
             GoogleDriveSyncMerger.combine(decoded)
         } ?: return emptyList()
         Log.d(TAG, "legacy import remote=${remote.debugSummary()} files=${files.size}")
+        if (EditionProfile.isPure) {
+            importLegacyIntoPure(token, remote)
+            return emptyList()
+        }
         val unrestoredExtensions = runSyncStep("apply legacy remote snapshot") {
-            applyToDatabase(partitionForPure(remote, remote)?.supported ?: remote)
+            applyToDatabase(remote)
         }
         runSyncStep("repair after sync") {
             repairAfterSync()
@@ -362,21 +383,11 @@ class GoogleDriveSyncRepository @Inject constructor(
                 .copyForUpload(syncedAt = System.currentTimeMillis())
         }
         Log.d(TAG, "legacy import upload=${upload.debugSummary()} ${database.localDatabaseSummary()}")
+        val payload = json.encodeToString(GoogleDriveSyncSnapshot.serializer(), upload).encodeToByteArray()
         val currentFiles = runSyncStep("list current drive files") {
             api.findCurrentSyncFiles(token)
         }
         val current = currentFiles.firstOrNull()
-        val payload = if (EditionProfile.isPure) {
-            // The upload replaces the current file: keep what only the full app can store, from both sides.
-            val stored = GoogleDriveSyncMerger.combine(
-                currentFiles.map { GoogleDriveSyncCodec.decode(api.download(token, it.id)) },
-            )
-            val cloud = GoogleDriveSyncMerger.mergeSnapshots(remote, stored)
-            val retained = partitionForPure(cloud, cloud)
-            GoogleDriveSyncCodec.encode(retained?.restoreInto(upload) ?: upload)
-        } else {
-            json.encodeToString(GoogleDriveSyncSnapshot.serializer(), upload).encodeToByteArray()
-        }
         val fileId = runSyncStep("upload current snapshot") {
             api.upload(token, payload, current?.id)
         }
@@ -386,16 +397,40 @@ class GoogleDriveSyncRepository @Inject constructor(
         return unrestoredExtensions
     }
 
-    /** Null in the full app, which stores every kind of work itself. [remote] is Drive's state before this sync. */
-    private suspend fun partitionForPure(
-        snapshot: GoogleDriveSyncSnapshot,
-        remote: GoogleDriveSyncSnapshot?,
-    ): PureDriveSnapshotPartition? =
+    /** Merges [remote] into the database and returns what to upload. */
+    private suspend fun mergeIntoLibrary(remote: GoogleDriveSyncSnapshot?): GoogleDriveSyncSnapshot {
+        repairAfterSync()
         if (EditionProfile.isPure) {
-            PureDriveSnapshotPartition.of(snapshot, PureLibraryGuard(database).classifier(), remote)
+            PureLibraryGuard(database).purgeUnsupportedWorks()
+            pureCategoryReconciler.get().reconcile(remote)
+        }
+        val merged = GoogleDriveSyncMerger.mergeSnapshots(buildLocalSnapshot(), remote)
+        // Null in the full app, which stores every kind of work itself.
+        val partition = if (EditionProfile.isPure) {
+            PureDriveSnapshotPartition.of(merged, PureLibraryGuard(database).classifier(), remote)
         } else {
             null
         }
+        unrestoredDuringSync = applyToDatabase(partition?.supported ?: merged)
+        repairAfterSync()
+        val upload = GoogleDriveSyncMerger.buildUploadSnapshot(buildLocalSnapshot(), merged)
+        return (partition?.restoreInto(upload) ?: upload).copyForUpload(syncedAt = System.currentTimeMillis())
+    }
+
+    /** The current file belongs to the full app as well, so the legacy data joins it instead of replacing it. */
+    private suspend fun importLegacyIntoPure(token: String, legacy: GoogleDriveSyncSnapshot) {
+        val currentFiles = api.findCurrentSyncFiles(token)
+        val current = GoogleDriveSyncMerger.combine(
+            currentFiles.map { GoogleDriveSyncCodec.decode(api.download(token, it.id)) },
+        )
+        val cloud = if (current == null) {
+            legacy
+        } else {
+            GoogleDriveSyncMerger.mergeSnapshots(current, legacy).withSourcePartsOf(current)
+        }
+        val fileId = api.upload(token, GoogleDriveSyncCodec.encode(mergeIntoLibrary(cloud)), currentFiles.firstOrNull()?.id)
+        currentFiles.filter { it.id != fileId }.forEach { deleteRemoteFileBestEffort(token, it.id) }
+    }
 
     private suspend fun repairAfterSync() {
         database.pruneLocalSyncResidue()
@@ -470,10 +505,11 @@ class GoogleDriveSyncRepository @Inject constructor(
                 logs = logs.map(::SyncTrackLog),
             ),
             trackingBindings = database.dumpDriveTrackingBindings(),
-            repositories = dumpRepositories(),
-            sourceStates = dumpSourceStates(),
-            jsonSources = dumpJsonSources(),
-            extensions = dumpExtensionPackages(),
+            // Pure does not share these with the full app, see PureDriveSnapshotPartition.
+            repositories = if (EditionProfile.isPure) emptyList() else dumpRepositories(),
+            sourceStates = if (EditionProfile.isPure) emptyList() else dumpSourceStates(),
+            jsonSources = if (EditionProfile.isPure) emptyList() else dumpJsonSources(),
+            extensions = if (EditionProfile.isPure) emptyList() else dumpExtensionPackages(),
         )
     }
 

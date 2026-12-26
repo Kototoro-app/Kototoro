@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
+import org.skepsun.kototoro.core.prefs.remapOnce
 import org.skepsun.kototoro.core.util.ext.observeChanges
 import java.io.File
 import javax.inject.Inject
@@ -111,6 +112,17 @@ class FavouriteCategoryCoverStore @Inject constructor(
                 (all[key] as? String)?.let(::File)?.delete()
                 remove(key)
             }
+        }
+    }
+
+    /** Follows categories to their new numbers, once per [token]. */
+    fun remapCategories(mapping: Map<Long, Long>, token: String) = prefs.remapOnce(token) {
+        val all = prefs.all
+        val moved = mapping.mapNotNull { (from, to) -> (all[keyOf(from)] as? String)?.let { to to it } }
+        mapping.keys.forEach { remove(keyOf(it)) }
+        for ((to, path) in moved) {
+            // A category that already has its own artwork keeps it.
+            if (to in mapping || !all.containsKey(keyOf(to))) putString(keyOf(to), path)
         }
     }
 

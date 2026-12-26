@@ -3,11 +3,16 @@ package org.skepsun.kototoro.sync.google.domain
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlinx.serialization.json.Json
+import org.skepsun.kototoro.core.library.CategoryReconciliation
+import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
 import org.skepsun.kototoro.core.edition.PureWorkClassifier
 import org.skepsun.kototoro.core.db.entity.JsonSourceType
 import org.skepsun.kototoro.sync.google.data.model.GoogleDriveSyncSnapshot
 import org.skepsun.kototoro.sync.google.data.model.SyncContent
+import org.skepsun.kototoro.sync.google.data.model.SyncConfig
 import org.skepsun.kototoro.sync.google.data.model.SyncExtensionPackage
+import org.skepsun.kototoro.sync.google.data.model.SyncExtensionRepo
 import org.skepsun.kototoro.sync.google.data.model.SyncFavourite
 import org.skepsun.kototoro.sync.google.data.model.SyncFavouriteCategory
 import org.skepsun.kototoro.sync.google.data.model.SyncFeedState
@@ -67,6 +72,83 @@ class PureDriveRoundTripTest {
         assertEquals(setOf("MIHON_1", "ANIYOMI_1", "JSON_1"), library.sourceStates.map { it.source }.toSet())
         assertEquals(setOf("mihon", "aniyomi"), library.extensions.map { it.kind }.toSet())
     }
+
+    @Test
+    fun `the full app's source settings pass through Pure untouched`() {
+        val own = GoogleDriveSyncSnapshot(
+            sourceStates = listOf(
+                SyncSourceState("MIHON_1", isEnabled = false, isPinned = true, sortKey = 7, usedAt = 8, modifiedAt = 9),
+            ),
+            repositories = listOf(
+                SyncExtensionRepo(ExternalExtensionType.MIHON, "https://example.org", "r", "s", "w", "f", 1, 2, 3, "e", "v"),
+            ),
+            jsonSources = fullLibrary().jsonSources,
+            extensions = listOf(
+                SyncExtensionPackage(packageId = "a", name = "A", kind = "mihon", versionCode = 3, installedAt = 5,
+                    isPayloadIncluded = true, payloadBase64 = "AAAA"),
+                SyncExtensionPackage.tombstone("mihon", "b", 50),
+            ),
+            config = SyncConfig(revision = 4, settings = mapOf("k" to "v")),
+        )
+        drive = fullLibrary().withSourcePartsOf(own)
+        // Even if Pure's database had newer ones, they are not Drive's business.
+        pure.library = GoogleDriveSyncSnapshot(
+            sourceStates = listOf(SyncSourceState("MIHON_1", isEnabled = true, modifiedAt = 999)),
+            extensions = listOf(SyncExtensionPackage.tombstone("mihon", "a", 999)),
+        )
+
+        repeat(3) {
+            pure.sync()
+            assertEquals(sourceParts(own), sourceParts(drive!!))
+            assertTrue(pure.library.sourceStates.isEmpty() && pure.library.extensions.isEmpty())
+            assertTrue(pure.library.repositories.isEmpty() && pure.library.config == null)
+        }
+    }
+
+    @Test
+    fun `Pure alone on Drive uploads no source settings and the full app then adds its own`() {
+        pure.library = GoogleDriveSyncSnapshot(
+            content = listOf(content(8, "MIHON_9")),
+            categories = listOf(category(77, "Pure")),
+            favourites = listOf(SyncFavourite(mangaId = 8, categoryId = 77, createdAt = 1, updatedAt = 1)),
+            sourceStates = listOf(SyncSourceState("MIHON_9", isEnabled = false, modifiedAt = 999)),
+        )
+        pure.sync()
+        assertEquals(sourceParts(GoogleDriveSyncSnapshot()), sourceParts(drive!!))
+
+        val before = sourceParts(full.library)
+        full.sync()
+        assertEquals(before, sourceParts(full.library))
+        assertEquals(before, sourceParts(drive!!))
+        // A manga of a source that is installed nowhere is still a favourite on both sides.
+        assertEquals(0L, full.favourite(8).deletedAt)
+    }
+
+    @Test
+    fun `a category deleted before it was ever shared leaves no trace on Drive`() {
+        startLinked()
+        pure.library = pure.library.copyWith(
+            categories = pure.library.categories + category(500, "Gone", deletedAt = 60),
+            favourites = pure.library.favourites +
+                SyncFavourite(mangaId = MANGA, categoryId = 500, createdAt = 1, updatedAt = 60, deletedAt = 60),
+        )
+        pure.sync()
+        assertTrue(drive!!.categories.none { it.id == 500L })
+        assertTrue(drive!!.favourites.none { it.categoryId == 500L })
+    }
+
+    @Test
+    fun `a renamed shared category is not taken for another one`() {
+        startLinked()
+        val plan = CategoryReconciliation(
+            drive!!.copyWith(categories = drive!!.categories.map { if (it.id == MIXED) category(MIXED, "New name") else it }),
+        ).plan(pure.library.categories.map { it.toEntity() })
+        assertTrue(plan.isEmpty())
+    }
+
+    private fun sourceParts(snapshot: GoogleDriveSyncSnapshot): String = Json { encodeDefaults = true }.encodeToString(
+        GoogleDriveSyncSnapshot.serializer(), GoogleDriveSyncSnapshot().withSourcePartsOf(snapshot),
+    )
 
     @Test
     fun `removing a manga from favourites travels both ways`() {

@@ -1,17 +1,12 @@
 package org.skepsun.kototoro.sync.google.domain
 
-import org.skepsun.kototoro.core.edition.PureContentPolicy
 import org.skepsun.kototoro.core.edition.PureWorkClassifier
 import org.skepsun.kototoro.sync.google.data.model.GoogleDriveSyncSnapshot
 import org.skepsun.kototoro.sync.google.data.model.SyncContent
-import org.skepsun.kototoro.sync.google.data.model.SyncExtensionPackage
-import org.skepsun.kototoro.sync.google.data.model.SyncExtensionRepo
 import org.skepsun.kototoro.sync.google.data.model.SyncFavourite
 import org.skepsun.kototoro.sync.google.data.model.SyncFavouriteCategory
 import org.skepsun.kototoro.sync.google.data.model.SyncFeedState
 import org.skepsun.kototoro.sync.google.data.model.SyncHistory
-import org.skepsun.kototoro.sync.google.data.model.SyncJsonSource
-import org.skepsun.kototoro.sync.google.data.model.SyncSourceState
 import org.skepsun.kototoro.sync.google.data.model.SyncStats
 import org.skepsun.kototoro.sync.google.data.model.SyncTrack
 import org.skepsun.kototoro.sync.google.data.model.SyncTrackLog
@@ -27,10 +22,14 @@ import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
 internal class PureDriveSnapshotPartition private constructor(
     val supported: GoogleDriveSyncSnapshot,
     val retained: GoogleDriveSyncSnapshot,
-    /** Categories that are not deleted on Drive, which [supported] and the upload may already show as deleted. */
-    private val liveRemoteCategories: Map<Long, SyncFavouriteCategory>,
+    /** Drive before this sync, null when it holds no library yet. */
+    private val remote: GoogleDriveSyncSnapshot?,
 ) {
 
+    /**
+     * Source switches, repositories, JSON sources, extensions and the settings map belong to the full app. They are
+     * returned exactly as Drive had them; without a file there, the full app adds its own when it first syncs.
+     */
     fun restoreInto(upload: GoogleDriveSyncSnapshot): GoogleDriveSyncSnapshot {
         // Pure may have given one of these ids to a work of its own; the retained work moves to a free one.
         val usedIds = upload.content.mapTo(HashSet()) { it.id }
@@ -56,16 +55,25 @@ internal class PureDriveSnapshotPartition private constructor(
                                 retained.feed.logs.map { it.withMangaId(it.mangaId.free()) },
                         ),
                         trackingBindings = upload.trackingBindings + retained.trackingBindings,
-                        repositories = upload.repositories + retained.repositories,
-                        sourceStates = upload.sourceStates + retained.sourceStates,
-                        jsonSources = upload.jsonSources + retained.jsonSources,
-                        extensions = upload.extensions + retained.extensions,
                     ),
                 ),
             ),
         )
-        return combined.withCategories(keepUsedCategories(combined))
+        val categories = keepUsedCategories(combined).filterNot(::isUnknownDeletion)
+        val known = categories.mapTo(HashSet()) { it.id }
+        val dropped = combined.categories.mapNotNullTo(HashSet()) { it.id.takeIf { id -> id !in known } }
+        return combined.with(
+            categories = categories,
+            favourites = combined.favourites.filterNot { it.categoryId in dropped },
+            source = remote,
+        )
     }
+
+    /** A category Drive never held needs no deletion there; under a number the full app picks later it would do harm. */
+    private fun isUnknownDeletion(category: SyncFavouriteCategory): Boolean =
+        category.deletedAt != 0L && remote?.categories.orEmpty().none {
+            it.id == category.id && it.createdAt == category.createdAt
+        }
 
     /**
      * A category Pure deleted may still hold novels or videos Pure never showed, or a manga the full app added after
@@ -76,7 +84,8 @@ internal class PureDriveSnapshotPartition private constructor(
     private fun keepUsedCategories(upload: GoogleDriveSyncSnapshot): List<SyncFavouriteCategory> {
         val used = upload.favourites.mapNotNullTo(HashSet()) { it.categoryId.takeIf { _ -> it.deletedAt == 0L } }
         return upload.categories.map { category ->
-            if (category.deletedAt != 0L && category.id in used) liveRemoteCategories[category.id] ?: category else category
+            if (category.deletedAt == 0L || category.id !in used) return@map category
+            remote?.categories.orEmpty().find { it.id == category.id && it.deletedAt == 0L } ?: category
         }
     }
 
@@ -99,33 +108,21 @@ internal class PureDriveSnapshotPartition private constructor(
             val (bindings, otherBindings) = norm.trackingBindings.partition {
                 classifier.isSupported(it.owner.source, it.owner.contentType)
             }
-            val (repositories, otherRepositories) = norm.repositories.partition {
-                it.type in PureContentPolicy.EXTENSION_TYPES
-            }
-            val (sourceStates, otherSourceStates) = norm.sourceStates.partition { classifier.isSupported(it.source) }
-            val (extensions, otherExtensions) = norm.extensions.partition {
-                it.kind.lowercase() in PureContentPolicy.EXTENSION_PACKAGE_KINDS
-            }
             return PureDriveSnapshotPartition(
                 supported = norm.with(
-                    content, history, favourites, stats, SyncFeedState(tracks = tracks, logs = logs),
-                    bindings, repositories, sourceStates, emptyList(), extensions,
+                    content, history, favourites, stats, SyncFeedState(tracks = tracks, logs = logs), bindings,
+                    source = null,
                 ),
                 retained = norm.with(
                     otherContent, otherHistory, otherFavourites, otherStats,
-                    SyncFeedState(tracks = otherTracks, logs = otherLogs),
-                    otherBindings, otherRepositories, otherSourceStates, norm.jsonSources, otherExtensions,
+                    SyncFeedState(tracks = otherTracks, logs = otherLogs), otherBindings,
+                    source = null,
                 ),
-                liveRemoteCategories = remote?.categories.orEmpty().filter { it.deletedAt == 0L }.associateBy { it.id },
+                remote = remote?.normalizeToContentV3(),
             )
         }
     }
 }
-
-private fun GoogleDriveSyncSnapshot.withCategories(categories: List<SyncFavouriteCategory>) = with(
-    content, history, favourites, stats, feed, trackingBindings, repositories, sourceStates, jsonSources, extensions,
-    categories,
-)
 
 private fun SyncContent.withId(newId: Long) = if (newId == id) this else SyncContent(toEntity(newId))
 
@@ -137,18 +134,19 @@ private fun SyncTrackLog.withMangaId(id: Long) = if (id == mangaId) this else Sy
     chapterMetadata = chapterMetadata,
 )
 
+/** This library with the full app's own parts taken from [source] unchanged. */
+internal fun GoogleDriveSyncSnapshot.withSourcePartsOf(source: GoogleDriveSyncSnapshot) = with(source = source)
+
+/** Library parts as given or as they are; the full app's own parts only from [source]. */
 private fun GoogleDriveSyncSnapshot.with(
-    content: List<SyncContent>,
-    history: List<SyncHistory>,
-    favourites: List<SyncFavourite>,
-    stats: List<SyncStats>,
-    feed: SyncFeedState,
-    trackingBindings: List<SyncTrackingBinding>,
-    repositories: List<SyncExtensionRepo>,
-    sourceStates: List<SyncSourceState>,
-    jsonSources: List<SyncJsonSource>,
-    extensions: List<SyncExtensionPackage>,
+    content: List<SyncContent> = this.content,
+    history: List<SyncHistory> = this.history,
+    favourites: List<SyncFavourite> = this.favourites,
+    stats: List<SyncStats> = this.stats,
+    feed: SyncFeedState = this.feed,
+    trackingBindings: List<SyncTrackingBinding> = this.trackingBindings,
     categories: List<SyncFavouriteCategory> = this.categories,
+    source: GoogleDriveSyncSnapshot? = null,
 ) = GoogleDriveSyncSnapshot(
     schemaVersion = schemaVersion,
     namespace = namespace,
@@ -162,9 +160,9 @@ private fun GoogleDriveSyncSnapshot.with(
     stats = stats,
     feed = feed,
     trackingBindings = trackingBindings,
-    config = config,
-    repositories = repositories,
-    sourceStates = sourceStates,
-    jsonSources = jsonSources,
-    extensions = extensions,
+    config = source?.config,
+    repositories = source?.repositories.orEmpty(),
+    sourceStates = source?.sourceStates.orEmpty(),
+    jsonSources = source?.jsonSources.orEmpty(),
+    extensions = source?.extensions.orEmpty(),
 )

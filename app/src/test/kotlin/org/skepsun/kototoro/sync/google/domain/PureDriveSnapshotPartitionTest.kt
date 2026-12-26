@@ -30,9 +30,8 @@ class PureDriveSnapshotPartitionTest {
         assertEquals(listOf(1L), supported.history.map { it.mangaId })
         assertEquals(listOf(1L), supported.stats.map { it.mangaId })
         assertEquals(listOf(1L), supported.feed.tracks.map { it.mangaId })
-        assertEquals(listOf("MIHON_1"), supported.sourceStates.map { it.source })
-        assertEquals(listOf(ExternalExtensionType.MIHON), supported.repositories.map { it.type })
-        assertEquals(listOf("mihon"), supported.extensions.map { it.kind })
+        assertTrue(supported.sourceStates.isEmpty() && supported.repositories.isEmpty())
+        assertTrue(supported.extensions.isEmpty())
 
         // What Pure's own database yields after applying the supported part.
         val uploaded = partition.restoreInto(supported)
