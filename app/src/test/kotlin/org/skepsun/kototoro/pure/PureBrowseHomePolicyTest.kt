@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.explore.domain.PureBrowseHomeMode
 import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
+import org.skepsun.kototoro.explore.domain.PureBrowseRailStyle
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
@@ -70,14 +71,14 @@ class PureBrowseHomePolicyTest {
     }
 
     @Test
-    fun `bangumi pure manga discovery exposes multiple distinct manga rails`() {
+    fun `bangumi pure manga discovery exposes multiple distinct manga rails ordered recent then hot`() {
         val bangumiRails = PureBrowseHomePolicy.bangumiPureMangaCategories
         assertTrue(bangumiRails.size >= 4, "Expected at least 4 Bangumi manga rails, got $bangumiRails")
         assertEquals(bangumiRails.size, bangumiRails.distinct().size)
         assertEquals(
             listOf(
-                PureBrowseHomePolicy.BANGUMI_MANGA_HEAT,
                 PureBrowseHomePolicy.BANGUMI_MANGA_RECENT,
+                PureBrowseHomePolicy.BANGUMI_MANGA_HEAT,
                 PureBrowseHomePolicy.BANGUMI_MANGA_COMPLETED,
                 PureBrowseHomePolicy.BANGUMI_MANGA_RANK,
             ),
@@ -89,6 +90,163 @@ class PureBrowseHomePolicyTest {
                 "Expected Bangumi Pure rail $categoryId to be allowed",
             )
         }
+    }
+
+    @Test
+    fun `all 8 manga tracking sites place recent-hot at top or directly below recent-releases`() {
+        val orderedBangumi = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.BANGUMI,
+            listOf("bangumi_manga_rank", "bangumi_manga_heat", "bangumi_manga_completed", "bangumi_manga_recent"),
+        ) { it }
+        assertEquals(
+            listOf("bangumi_manga_recent", "bangumi_manga_heat", "bangumi_manga_rank", "bangumi_manga_completed"),
+            orderedBangumi,
+        )
+
+        val orderedAniList = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.ANILIST,
+            listOf("al_manga_popular", "al_manga_trending", "al_manga_score", "al_manga_recent"),
+        ) { it }
+        assertEquals(
+            listOf("al_manga_recent", "al_manga_trending", "al_manga_popular", "al_manga_score"),
+            orderedAniList,
+        )
+
+        val orderedMal = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.MAL,
+            listOf("manga_all", "manga_manga", "manga_bypopularity", "manga_favorite"),
+        ) { it }
+        assertEquals("manga_bypopularity", orderedMal.first())
+
+        val orderedKitsu = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.KITSU,
+            listOf("kitsu_manga_popular", "trending_manga", "kitsu_manga_rating"),
+        ) { it }
+        assertEquals("trending_manga", orderedKitsu.first())
+
+        val orderedShiki = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.SHIKIMORI,
+            listOf("shiki_manga_ranked", "shiki_manga_popular", PureBrowseHomePolicy.SHIKIMORI_MANGA_TRENDING),
+        ) { it }
+        assertEquals(PureBrowseHomePolicy.SHIKIMORI_MANGA_TRENDING, orderedShiki.first())
+
+        val orderedMu = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.MANGAUPDATES,
+            listOf("mu_score", PureBrowseHomePolicy.MU_MANGA_WEEKLY, "mu_updated", "mu_year"),
+        ) { it }
+        assertEquals(listOf("mu_updated", PureBrowseHomePolicy.MU_MANGA_WEEKLY), orderedMu.take(2))
+
+        val orderedMb = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.MANGABAKA,
+            listOf("mb_manga_popular", "mb_manga_trending", "mb_manga_rating"),
+        ) { it }
+        assertEquals("mb_manga_trending", orderedMb.first())
+
+        val orderedComick = PureBrowseHomePolicy.orderPureTrackingCategories(
+            ScrobblerService.COMICK,
+            listOf("comick_manga_popular", "comick_manga_weekly"),
+        ) { it }
+        assertEquals("comick_manga_weekly", orderedComick.first())
+    }
+
+    @Test
+    fun `round-robin hero builder interleaves and deduplicates up to 20 items across all rails`() {
+        val rail1 = (1..10).map { "A$it" }
+        val rail2 = listOf("A1", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8")
+        val rail3 = (1..10).map { "C$it" }
+
+        val hero = PureBrowseHomePolicy.buildRoundRobinHeroItems(
+            lists = listOf(rail1, rail2, rail3),
+            limit = PureBrowseHomePolicy.HERO_CAROUSEL_LIMIT,
+            keySelector = { it },
+        )
+
+        assertEquals(20, hero.size)
+        assertEquals(hero.size, hero.distinct().size)
+        // First round picks rail1[0]=A1, rail2[0]=A1 (skipped dup), rail3[0]=C1; second round A2, B1, C2
+        assertEquals(listOf("A1", "C1", "A2", "B1", "C2"), hero.take(5))
+    }
+
+    @Test
+    fun `rail style resolver produces varied non-repeating iOS styles across tracking rails`() {
+        val bangumiStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            PureBrowseHomePolicy.bangumiPureMangaCategories,
+        )
+        assertEquals(
+            listOf(
+                PureBrowseRailStyle.FEATURED_MIX,
+                PureBrowseRailStyle.EDITORIAL_WIDE,
+                PureBrowseRailStyle.RANKED_CHART,
+                PureBrowseRailStyle.COMPACT_COVER_WALL,
+            ),
+            bangumiStyles,
+        )
+
+        val anilistStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf(
+                "al_manga_recent",
+                "al_manga_trending",
+                "al_manga_popular",
+                "al_manga_score",
+                "al_manga_favourites",
+                "al_manga_manhwa",
+            ),
+        )
+        assertEquals(6, anilistStyles.size)
+        for (i in 1 until anilistStyles.size) {
+            assertFalse(
+                anilistStyles[i] == anilistStyles[i - 1],
+                "Adjacent rails $i and ${i - 1} must not repeat style: $anilistStyles",
+            )
+        }
+        assertEquals(PureBrowseRailStyle.FEATURED_MIX, anilistStyles.first())
+        assertEquals(PureBrowseRailStyle.COMPACT_COVER_WALL, anilistStyles.last())
+    }
+
+    @Test
+    fun `tracking category list returns real manga-only categories and excludes video-only sites`() {
+        val sitesWithCategories = listOf(
+            ScrobblerService.BANGUMI,
+            ScrobblerService.ANILIST,
+            ScrobblerService.MAL,
+            ScrobblerService.KITSU,
+            ScrobblerService.SHIKIMORI,
+            ScrobblerService.MANGAUPDATES,
+        )
+        for (service in sitesWithCategories) {
+            val entries = PureBrowseHomePolicy.resolveMangaCategoryList(service)
+            assertTrue(entries.isNotEmpty(), "Expected manga categories for $service")
+            assertEquals(entries.size, entries.map { it.categoryId }.distinct().size)
+            for (entry in entries) {
+                assertTrue(
+                    PureBrowseHomePolicy.isAllowedTrackingCategory(service, entry.categoryId),
+                    "Category ${entry.categoryId} (${entry.title}) for $service must be allowed",
+                )
+                assertFalse(
+                    entry.categoryId.contains("anime", ignoreCase = true) ||
+                        entry.categoryId.contains("novel", ignoreCase = true) ||
+                        entry.categoryId.contains("movie", ignoreCase = true),
+                    "Category ${entry.categoryId} must never be anime/novel/movie",
+                )
+            }
+        }
+        assertTrue(PureBrowseHomePolicy.resolveMangaCategoryList(ScrobblerService.TMDB).isEmpty())
+        assertTrue(PureBrowseHomePolicy.resolveMangaCategoryList(ScrobblerService.SIMKL).isEmpty())
+        assertTrue(
+            PureBrowseHomePolicy.isAllowedTrackingCategory(ScrobblerService.BANGUMI, "bangumi_manga_tag:恋爱"),
+        )
+        assertTrue(
+            PureBrowseHomePolicy.isAllowedTrackingCategory(ScrobblerService.ANILIST, "al_manga_genre:Music"),
+        )
+        assertTrue(
+            PureBrowseHomePolicy.isAllowedTrackingCategory(ScrobblerService.KITSU, "kitsu_manga_genre:action"),
+        )
+        assertTrue(
+            PureBrowseHomePolicy.isAllowedTrackingCategory(ScrobblerService.SHIKIMORI, "shiki_manga_genre:56"),
+        )
+        assertTrue(
+            PureBrowseHomePolicy.isAllowedTrackingCategory(ScrobblerService.MANGAUPDATES, "mu_manga_genre:Fantasy"),
+        )
     }
 
     @Test

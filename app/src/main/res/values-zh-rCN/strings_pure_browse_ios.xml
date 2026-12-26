@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="pure_browse_category_recent_hot">最近热门</string>
     <string name="pure_browse_category_bangumi_manga_popular">热门漫画</string>
     <string name="pure_browse_category_bangumi_manga_top_rated">高分漫画</string>
     <string name="pure_browse_category_bangumi_manga_completed">经典完结</string>
     <string name="pure_browse_hero_page_indicator_desc">第 %1$d 页，共 %2$d 页</string>
+    <string name="pure_browse_category_list_title">类别列表</string>
+    <string name="pure_browse_category_list_all_title">全部漫画类别</string>
+    <string name="pure_browse_category_list_caption_count">%1$s · %2$d 个类别</string>
 </resources>

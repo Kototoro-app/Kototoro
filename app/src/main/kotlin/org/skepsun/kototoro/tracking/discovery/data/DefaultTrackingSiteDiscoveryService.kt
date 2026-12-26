@@ -683,12 +683,16 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val requestCategory = catalog.category ?: if (EditionProfile.isPure) PureBrowseHomePolicy.BANGUMI_MANGA_HEAT else "anime"
 
         if (requestCategory.startsWith("bangumi_manga_")) {
-            val effectiveCategory = when (catalog.trackingSortKey) {
-                "rank" -> PureBrowseHomePolicy.BANGUMI_MANGA_RANK
-                "date" -> PureBrowseHomePolicy.BANGUMI_MANGA_RECENT
-                "collection" -> PureBrowseHomePolicy.BANGUMI_MANGA_COMPLETED
-                "popularity" -> PureBrowseHomePolicy.BANGUMI_MANGA_HEAT
-                else -> requestCategory
+            val effectiveCategory = if (requestCategory.startsWith(PureBrowseHomePolicy.BANGUMI_MANGA_TAG_PREFIX)) {
+                requestCategory
+            } else {
+                when (catalog.trackingSortKey) {
+                    "rank" -> PureBrowseHomePolicy.BANGUMI_MANGA_RANK
+                    "date" -> PureBrowseHomePolicy.BANGUMI_MANGA_RECENT
+                    "collection" -> PureBrowseHomePolicy.BANGUMI_MANGA_COMPLETED
+                    "popularity" -> PureBrowseHomePolicy.BANGUMI_MANGA_HEAT
+                    else -> requestCategory
+                }
             }
             return bangumiRepository.getMangaDiscovery(
                 category = effectiveCategory,
@@ -1284,6 +1288,17 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                     subtypes = KITSU_MANGA_SUBTYPES,
                 ).map { it.toTrackingListItem(ScrobblerService.KITSU) }
             }
+            category.startsWith(PureBrowseHomePolicy.KITSU_MANGA_GENRE_PREFIX) -> {
+                val slug = category.removePrefix(PureBrowseHomePolicy.KITSU_MANGA_GENRE_PREFIX).trim()
+                if (slug.isEmpty()) return emptyList()
+                kitsuRepository.getRankings(
+                    mediaType = "manga",
+                    categorySlug = slug,
+                    page = page,
+                    sort = catalog.trackingSortKey ?: "-userCount",
+                    subtypes = KITSU_MANGA_SUBTYPES,
+                ).map { it.toTrackingListItem(ScrobblerService.KITSU) }
+            }
             category == "kitsu_manga_rating" -> {
                 kitsuRepository.getRankings(
                     mediaType = "manga",
@@ -1346,7 +1361,19 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 .map { it.toTrackingListItem(ScrobblerService.MANGAUPDATES) }
         }
 
+        if (category.startsWith(PureBrowseHomePolicy.MANGAUPDATES_MANGA_GENRE_PREFIX)) {
+            val genre = category.removePrefix(PureBrowseHomePolicy.MANGAUPDATES_MANGA_GENRE_PREFIX).trim()
+            if (genre.isEmpty()) return emptyList()
+            return mangaUpdatesRepository.getRankings(
+                orderby = catalog.trackingSortKey ?: "score",
+                page = page,
+                genre = genre,
+                types = MANGAUPDATES_MANGA_TYPES,
+            ).map { it.toTrackingListItem(ScrobblerService.MANGAUPDATES) }
+        }
+
         val orderby = catalog.trackingSortKey ?: when {
+            category == PureBrowseHomePolicy.MU_MANGA_WEEKLY -> "week_pos"
             category.contains("score") -> "score"
             category.contains("updated") -> "updated"
             category.contains("year") -> "year"
@@ -1374,6 +1401,19 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
                 dateMillis = dateMillis,
                 page = page,
                 allowAdult = allowAdult,
+            ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
+        }
+
+        if (category.startsWith(PureBrowseHomePolicy.ANILIST_MANGA_GENRE_PREFIX)) {
+            val genre = category.removePrefix(PureBrowseHomePolicy.ANILIST_MANGA_GENRE_PREFIX).trim()
+            if (genre.isEmpty()) return emptyList()
+            return aniListRepository.getTrending(
+                mediaType = "MANGA",
+                sort = catalog.trackingSortKey ?: "POPULARITY_DESC",
+                page = page,
+                allowAdult = allowAdult,
+                formats = ANILIST_MANGA_FORMATS,
+                genre = genre,
             ).map { it.toTrackingListItem(ScrobblerService.ANILIST) }
         }
 
@@ -1548,11 +1588,32 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             ).map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
         }
 
+        if (category.startsWith(PureBrowseHomePolicy.SHIKIMORI_MANGA_GENRE_PREFIX)) {
+            val genreId = category.removePrefix(PureBrowseHomePolicy.SHIKIMORI_MANGA_GENRE_PREFIX).trim()
+            if (genreId.isEmpty()) return emptyList()
+            return shikimoriRepository.getMangaList(
+                order = order ?: "popularity",
+                kind = SHIKIMORI_MANGA_KINDS,
+                genre = genreId,
+                page = page,
+                limit = limit,
+                censored = censored,
+            ).map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
+        }
+
         return when (category) {
             "shiki_anime_ranked" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", page = page, limit = limit, censored = censored)
             "shiki_anime_popular" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", page = page, limit = limit, censored = censored)
             "shiki_anime_ongoing" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", status = "ongoing", page = page, limit = limit, censored = censored)
             "shiki_anime_anons" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", status = "anons", page = page, limit = limit, censored = censored)
+            PureBrowseHomePolicy.SHIKIMORI_MANGA_TRENDING -> shikimoriRepository.getMangaList(
+                order = order ?: "popularity",
+                status = "ongoing",
+                kind = if (catalog.contentType == ContentType.MANGA) SHIKIMORI_MANGA_KINDS else null,
+                page = page,
+                limit = limit,
+                censored = censored,
+            )
             "shiki_manga_ranked" -> shikimoriRepository.getMangaList(
                 order = order ?: "ranked",
                 kind = if (catalog.contentType == ContentType.MANGA) SHIKIMORI_MANGA_KINDS else null,

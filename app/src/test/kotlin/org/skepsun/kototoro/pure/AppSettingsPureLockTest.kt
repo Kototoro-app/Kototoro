@@ -144,6 +144,7 @@ class AppSettingsPureLockTest {
         store[AppSettings.KEY_GLASS_EDGE_BLUR] = 24
         store[AppSettings.KEY_NAV_LAYERED_SURFACE] = true
         store[AppSettings.KEY_PANORAMA_ENABLED] = false
+        store[AppSettings.KEY_PANORAMA_ANIMATION_ENABLED] = true
         store[AppSettings.KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT] = false
         store[AppSettings.KEY_DETAILS_SUMMARY_CARDS] = false
         store[AppSettings.KEY_READER_HIDE_MENU_BLUR] = false
@@ -184,6 +185,7 @@ class AppSettingsPureLockTest {
         settings.glassEdgeBlurRadiusDp shouldBe 0
         settings.isNavLayeredSurface shouldBe false
         settings.isPanoramaCoverEnabled shouldBe true
+        settings.isPanoramaCoverAnimationEnabled shouldBe false
         settings.isDetailsPanoramaLimitedToInfoCardMidpoint shouldBe true
         settings.isDetailsSummaryCardsEnabled shouldBe true
         settings.isReaderMenuBlurHidden shouldBe true

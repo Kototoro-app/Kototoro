@@ -213,6 +213,33 @@ class BangumiRepository @Inject constructor(
     ): List<ScrobblerContent> {
         val limit = 20
         val offset = ((page - 1).coerceAtLeast(0)) * limit
+        if (category.startsWith("bangumi_manga_tag:")) {
+            val tag = category.removePrefix("bangumi_manga_tag:").trim()
+            if (tag.isEmpty()) return emptyList()
+            val byHeat = runCatching {
+                requestBangumiMangaSearch(
+                    sort = "heat",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    extraTags = listOf(tag),
+                    recentDays = null,
+                    sortByDateDesc = false,
+                )
+            }.getOrNull()
+            if (!byHeat.isNullOrEmpty()) return byHeat
+            return runCatching {
+                requestBangumiMangaSearch(
+                    sort = "rank",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    extraTags = listOf(tag),
+                    recentDays = null,
+                    sortByDateDesc = false,
+                )
+            }.getOrNull().orEmpty()
+        }
         val apiItems = runCatching {
             when (category) {
                 "bangumi_manga_rank" -> requestBangumiMangaSearch(

@@ -10,12 +10,38 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingDiscoveryScopeResolver
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem
 import org.skepsun.kototoro.tracking.discovery.domain.resolveCardContentType
+import org.skepsun.kototoro.tracking.domain.TrackingDiscoveryCatalog
+import org.skepsun.kototoro.tracking.domain.TrackingSectionParameter
 import java.util.Locale
 
 enum class PureBrowseHomeMode {
     LOCAL,
     TRACKING,
 }
+
+/**
+ * Varied iOS-aligned shelf visual styles for Kototoro Pure's Browse rails
+ * (mirroring iOS `BrowseHomeView.HomeRailStyle` + `HomeShelves` + ranked charts).
+ */
+enum class PureBrowseRailStyle {
+    /** Left 1 tall 2:3 spotlight poster flush with a 2-row horizontal compact mosaic (`FeaturedMixRail`). */
+    FEATURED_MIX,
+    /** Wide atmospheric editorial banner cards with cover art, gradient scrim, metadata & score (`movieWide`). */
+    EDITORIAL_WIDE,
+    /** Multi-row numbered podium / leaderboard chart columns with bold rank numbers & scores. */
+    RANKED_CHART,
+    /** Standard 2:3 vertical immersive poster cards (`ImmersiveTrackingCard`). */
+    IMMERSIVE_POSTER,
+    /** High-density 4-column (6 on wide) 2-row compact cover wall (`CompactCoverWall`). */
+    COMPACT_COVER_WALL,
+}
+
+data class PureTrackingCategoryEntry(
+    val service: ScrobblerService,
+    val categoryId: String,
+    val value: String,
+    val title: String,
+)
 
 /**
  * Pure Browse home alignment rules matching iOS `BrowseHomeView` / `LocalHomeView`:
@@ -31,14 +57,24 @@ object PureBrowseHomePolicy {
     const val CHOICE_LOCAL = "local"
     const val CHOICE_SITE = "site"
 
+    const val HERO_CAROUSEL_LIMIT = 20
+
     const val BANGUMI_MANGA_HEAT = "bangumi_manga_heat"
     const val BANGUMI_MANGA_RECENT = "bangumi_manga_recent"
     const val BANGUMI_MANGA_COMPLETED = "bangumi_manga_completed"
     const val BANGUMI_MANGA_RANK = "bangumi_manga_rank"
+    const val SHIKIMORI_MANGA_TRENDING = "shiki_manga_trending"
+    const val MU_MANGA_WEEKLY = "mu_weekly"
+
+    const val BANGUMI_MANGA_TAG_PREFIX = "bangumi_manga_tag:"
+    const val ANILIST_MANGA_GENRE_PREFIX = "al_manga_genre:"
+    const val KITSU_MANGA_GENRE_PREFIX = "kitsu_manga_genre:"
+    const val SHIKIMORI_MANGA_GENRE_PREFIX = "shiki_manga_genre:"
+    const val MANGAUPDATES_MANGA_GENRE_PREFIX = "mu_manga_genre:"
 
     val bangumiPureMangaCategories: List<String> = listOf(
-        BANGUMI_MANGA_HEAT,
         BANGUMI_MANGA_RECENT,
+        BANGUMI_MANGA_HEAT,
         BANGUMI_MANGA_COMPLETED,
         BANGUMI_MANGA_RANK,
     )
@@ -96,6 +132,28 @@ object PureBrowseHomePolicy {
         "simkl_",
     )
 
+    private val NON_MANGA_GENRE_FORMAT_TOKENS = setOf(
+        "NOVEL",
+        "LIGHT NOVEL",
+        "LIGHT_NOVEL",
+        "WEB NOVEL",
+        "WEB_NOVEL",
+        "RANOBE",
+        "小说",
+        "轻小说",
+        "画集",
+        "ANIME",
+        "TV",
+        "MOVIE",
+        "FILM",
+        "OVA",
+        "ONA",
+        "REAL",
+        "动画",
+        "剧场版",
+        "三次元",
+    )
+
     private val NON_MANGA_FILE_EXTENSIONS = listOf(
         ".mp4",
         ".mkv",
@@ -151,6 +209,13 @@ object PureBrowseHomePolicy {
         categoryId: String,
     ): Boolean {
         if (!service.publicSite.supports("MANGA")) return false
+        val genrePrefix = mangaGenreCategoryPrefix(service)
+        if (genrePrefix != null && categoryId.startsWith(genrePrefix)) {
+            val value = categoryId.removePrefix(genrePrefix).trim()
+            if (value.isEmpty()) return false
+            val upperValue = value.uppercase(Locale.US)
+            return upperValue !in NON_MANGA_GENRE_FORMAT_TOKENS
+        }
         val lower = categoryId.lowercase(Locale.US)
         if (FORBIDDEN_CATEGORY_TOKENS.any { lower.contains(it) }) {
             return false
@@ -161,6 +226,194 @@ object PureBrowseHomePolicy {
             tab = BrowseGroupTab.Content,
         )
     }
+
+    fun mangaGenreCategoryPrefix(service: ScrobblerService): String? = when (service) {
+        ScrobblerService.BANGUMI -> BANGUMI_MANGA_TAG_PREFIX
+        ScrobblerService.ANILIST -> ANILIST_MANGA_GENRE_PREFIX
+        ScrobblerService.KITSU -> KITSU_MANGA_GENRE_PREFIX
+        ScrobblerService.SHIKIMORI -> SHIKIMORI_MANGA_GENRE_PREFIX
+        ScrobblerService.MANGAUPDATES -> MANGAUPDATES_MANGA_GENRE_PREFIX
+        else -> null
+    }
+
+    /**
+     * Resolves the iOS-aligned manga-only category/genre list (`类别列表`) for [service],
+     * backed by `TrackingDiscoveryCatalog` (for sites with native GENRE/FORMAT options) and
+     * strictly manga-only MAL ranking formats. Video-only sites always return empty.
+     */
+    fun resolveMangaCategoryList(service: ScrobblerService): List<PureTrackingCategoryEntry> {
+        if (!service.publicSite.supports("MANGA")) return emptyList()
+        if (service == ScrobblerService.MAL) {
+            return listOf(
+                PureTrackingCategoryEntry(service, "manga_manga", "manga", "日漫 · Manga"),
+                PureTrackingCategoryEntry(service, "manga_manhwa", "manhwa", "韩漫 · Manhwa"),
+                PureTrackingCategoryEntry(service, "manga_manhua", "manhua", "国漫 · Manhua"),
+                PureTrackingCategoryEntry(service, "manga_oneshots", "oneshots", "短篇 · One-shots"),
+                PureTrackingCategoryEntry(service, "manga_doujin", "doujin", "同人 · Doujinshi"),
+                PureTrackingCategoryEntry(service, "manga_bypopularity", "bypopularity", "人气榜"),
+                PureTrackingCategoryEntry(service, "manga_favorite", "favorite", "收藏榜"),
+            ).filter { isAllowedTrackingCategory(service, it.categoryId) }
+        }
+        val prefix = mangaGenreCategoryPrefix(service) ?: return emptyList()
+        val section = TrackingDiscoveryCatalog.sections(service.id, "MANGA")
+            .firstOrNull {
+                (it.parameter == TrackingSectionParameter.GENRE || it.parameter == TrackingSectionParameter.FORMAT) &&
+                    it.options.isNotEmpty()
+            }
+            ?: return emptyList()
+        return section.options.mapNotNull { option ->
+            val categoryId = prefix + option.value
+            if (!isAllowedTrackingCategory(service, categoryId)) return@mapNotNull null
+            PureTrackingCategoryEntry(
+                service = service,
+                categoryId = categoryId,
+                value = option.value,
+                title = option.title,
+            )
+        }
+    }
+
+    /**
+     * Assigns varied iOS-inspired visual rail styles across a tracking site's discovery shelves,
+     * ensuring semantic fit and guaranteeing that no two adjacent rails repeat the same style.
+     */
+    fun resolveTrackingRailStyles(categoryIds: List<String>): List<PureBrowseRailStyle> {
+        if (categoryIds.isEmpty()) return emptyList()
+        val styles = ArrayList<PureBrowseRailStyle>(categoryIds.size)
+        var previous: PureBrowseRailStyle? = null
+        categoryIds.forEachIndexed { index, rawId ->
+            val id = rawId.lowercase(Locale.US)
+            val isLastOfMany = categoryIds.size >= 3 && index == categoryIds.lastIndex
+            var style = when {
+                isLastOfMany && isAllTimeOrFinalWallCategory(id) -> PureBrowseRailStyle.COMPACT_COVER_WALL
+                index == 0 -> PureBrowseRailStyle.FEATURED_MIX
+                isEditorialWideCategory(id) -> PureBrowseRailStyle.EDITORIAL_WIDE
+                isRankedChartCategory(id) -> PureBrowseRailStyle.RANKED_CHART
+                isLastOfMany -> PureBrowseRailStyle.COMPACT_COVER_WALL
+                else -> PureBrowseRailStyle.IMMERSIVE_POSTER
+            }
+            if (style != PureBrowseRailStyle.COMPACT_COVER_WALL && style == previous) {
+                style = when (style) {
+                    PureBrowseRailStyle.FEATURED_MIX -> PureBrowseRailStyle.EDITORIAL_WIDE
+                    PureBrowseRailStyle.EDITORIAL_WIDE -> PureBrowseRailStyle.RANKED_CHART
+                    PureBrowseRailStyle.RANKED_CHART -> PureBrowseRailStyle.IMMERSIVE_POSTER
+                    PureBrowseRailStyle.IMMERSIVE_POSTER -> PureBrowseRailStyle.EDITORIAL_WIDE
+                    PureBrowseRailStyle.COMPACT_COVER_WALL -> PureBrowseRailStyle.COMPACT_COVER_WALL
+                }
+            }
+            styles += style
+            previous = style
+        }
+        return styles
+    }
+
+    /**
+     * Orders a manga tracking site's rails so that "最近热门" (trending / recently popular) sits
+     * at the very top, OR directly below the site's recent-releases rail (`近期出版 / 漫画新刊 / 最近更新`)
+     * whenever the site provides one.
+     */
+    fun <T> orderPureTrackingCategories(
+        service: ScrobblerService,
+        categories: List<T>,
+        idSelector: (T) -> String,
+    ): List<T> {
+        if (categories.size <= 1) return categories
+        val recentId = recentReleasesCategoryId(service)
+        val hotId = recentHotCategoryId(service)
+        val recentItem = recentId?.let { target -> categories.firstOrNull { idSelector(it) == target } }
+        val hotItem = hotId?.let { target -> categories.firstOrNull { idSelector(it) == target } }
+        if (recentItem == null && hotItem == null) return categories
+
+        val prioritized = ArrayList<T>(categories.size)
+        val prioritizedIds = HashSet<String>()
+        if (recentItem != null && prioritizedIds.add(idSelector(recentItem))) {
+            prioritized += recentItem
+        }
+        if (hotItem != null && prioritizedIds.add(idSelector(hotItem))) {
+            prioritized += hotItem
+        }
+        for (item in categories) {
+            if (idSelector(item) !in prioritizedIds) {
+                prioritized += item
+            }
+        }
+        return prioritized
+    }
+
+    fun recentReleasesCategoryId(service: ScrobblerService): String? = when (service) {
+        ScrobblerService.BANGUMI -> BANGUMI_MANGA_RECENT
+        ScrobblerService.ANILIST -> "al_manga_recent"
+        ScrobblerService.MANGAUPDATES -> "mu_updated"
+        else -> null
+    }
+
+    fun recentHotCategoryId(service: ScrobblerService): String? = when (service) {
+        ScrobblerService.BANGUMI -> BANGUMI_MANGA_HEAT
+        ScrobblerService.ANILIST -> "al_manga_trending"
+        ScrobblerService.MAL -> "manga_bypopularity"
+        ScrobblerService.KITSU -> "trending_manga"
+        ScrobblerService.SHIKIMORI -> SHIKIMORI_MANGA_TRENDING
+        ScrobblerService.MANGAUPDATES -> MU_MANGA_WEEKLY
+        ScrobblerService.MANGABAKA -> "mb_manga_trending"
+        ScrobblerService.COMICK -> "comick_manga_weekly"
+        else -> null
+    }
+
+    /**
+     * Builds up to [limit] deduplicated hero carousel slides by round-robin interleaving across
+     * every loaded list/rail on the current Browse page.
+     */
+    fun <T, K> buildRoundRobinHeroItems(
+        lists: List<List<T>>,
+        limit: Int = HERO_CAROUSEL_LIMIT,
+        keySelector: (T) -> K,
+    ): List<T> {
+        if (limit <= 0 || lists.isEmpty()) return emptyList()
+        val nonEmpty = lists.filter { it.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return emptyList()
+        val result = ArrayList<T>(minOf(limit, nonEmpty.sumOf { it.size }))
+        val seen = HashSet<K>()
+        val maxLen = nonEmpty.maxOf { it.size }
+        for (col in 0 until maxLen) {
+            for (list in nonEmpty) {
+                if (col < list.size) {
+                    val item = list[col]
+                    if (seen.add(keySelector(item))) {
+                        result += item
+                        if (result.size >= limit) return result
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun isAllTimeOrFinalWallCategory(id: String): Boolean =
+        id.contains("rank") ||
+            id.contains("rating") ||
+            id.contains("score") ||
+            id.contains("popular") ||
+            id.contains("manhwa") ||
+            id.contains("title")
+
+    private fun isEditorialWideCategory(id: String): Boolean =
+        id.contains("heat") ||
+            id.contains("trending") ||
+            id.contains("recent") ||
+            id.contains("updated") ||
+            id.contains("weekly") ||
+            id.contains("manhwa") ||
+            id.contains("manhua") ||
+            id.contains("oneshot")
+
+    private fun isRankedChartCategory(id: String): Boolean =
+        id.contains("rank") ||
+            id.contains("score") ||
+            id.contains("rating") ||
+            id.contains("completed") ||
+            id.contains("favorite") ||
+            id.contains("favourite") ||
+            id == "manga_all"
 
     fun isAllowedTrackingItem(item: TrackingSiteItem): Boolean {
         if (!item.service.publicSite.supports("MANGA")) return false

@@ -623,12 +623,12 @@ class DiscoverViewModel @Inject constructor(
             val pureCurated = when (service) {
                 ScrobblerService.BANGUMI -> listOf(
                     TrackingSiteCategory(
-                        PureBrowseHomePolicy.BANGUMI_MANGA_HEAT,
-                        R.string.pure_browse_category_bangumi_manga_popular,
-                    ),
-                    TrackingSiteCategory(
                         PureBrowseHomePolicy.BANGUMI_MANGA_RECENT,
                         R.string.pure_browse_category_bangumi_manga_recent,
+                    ),
+                    TrackingSiteCategory(
+                        PureBrowseHomePolicy.BANGUMI_MANGA_HEAT,
+                        R.string.pure_browse_category_recent_hot,
                     ),
                     TrackingSiteCategory(
                         PureBrowseHomePolicy.BANGUMI_MANGA_COMPLETED,
@@ -640,15 +640,33 @@ class DiscoverViewModel @Inject constructor(
                     ),
                 )
                 ScrobblerService.KITSU -> listOf(
-                    TrackingSiteCategory("trending_manga", R.string.kitsu_category_trending_manga),
+                    TrackingSiteCategory("trending_manga", R.string.pure_browse_category_recent_hot),
                     TrackingSiteCategory("kitsu_manga_popular", R.string.pure_browse_category_kitsu_manga_popular),
                     TrackingSiteCategory("kitsu_manga_rating", R.string.pure_browse_category_kitsu_manga_rating),
                 )
+                ScrobblerService.SHIKIMORI -> listOf(
+                    TrackingSiteCategory(
+                        PureBrowseHomePolicy.SHIKIMORI_MANGA_TRENDING,
+                        R.string.pure_browse_category_recent_hot,
+                    ),
+                    TrackingSiteCategory("shiki_manga_popular", R.string.shiki_category_manga_popular),
+                    TrackingSiteCategory("shiki_manga_ranked", R.string.shiki_category_manga_ranked),
+                )
+                ScrobblerService.MANGAUPDATES -> listOf(
+                    TrackingSiteCategory("mu_updated", R.string.mu_category_recently_updated),
+                    TrackingSiteCategory(
+                        PureBrowseHomePolicy.MU_MANGA_WEEKLY,
+                        R.string.pure_browse_category_recent_hot,
+                    ),
+                    TrackingSiteCategory("mu_score", R.string.mu_category_top_rated),
+                    TrackingSiteCategory("mu_year", R.string.mu_category_by_year),
+                )
                 else -> uniqueCategories
             }
-            return pureCurated.filter { category ->
+            val allowed = pureCurated.filter { category ->
                 PureBrowseHomePolicy.isAllowedTrackingCategory(service, category.id)
             }
+            return PureBrowseHomePolicy.orderPureTrackingCategories(service, allowed) { it.id }
         }
         if (currentTab == BrowseGroupTab.All) {
             return uniqueCategories.withScheduleCategoryFirst(service)

@@ -769,7 +769,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putInt(KEY_PANORAMA_TOP_OPACITY, value.coerceIn(0, 100)) }
 
     var isPanoramaCoverAnimationEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PANORAMA_ANIMATION_ENABLED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_PANORAMA_ANIMATION_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_PANORAMA_ANIMATION_ENABLED, value) }
 
     var isDetailsPanoramaLimitedToInfoCardMidpoint: Boolean

@@ -338,12 +338,22 @@ class AppRouter(
         )
     }
 
-    fun openTrackingDiscoveryCategory(service: ScrobblerService, categoryId: String, titleResId: Int) {
+    fun openTrackingDiscoveryCategory(
+        service: ScrobblerService,
+        categoryId: String,
+        titleResId: Int = 0,
+        titleText: String? = null,
+    ) {
         startActivity(
             Intent(contextOrNull() ?: return, org.skepsun.kototoro.discover.ui.category.DiscoverCategoryActivity::class.java)
                 .putExtra(KEY_ID, service.name)
                 .putExtra(KEY_KIND, categoryId)
                 .putExtra(KEY_TITLE, titleResId)
+                .apply {
+                    if (!titleText.isNullOrBlank()) {
+                        putExtra(KEY_TITLE_TEXT, titleText)
+                    }
+                }
                 .putExtra(KEY_SOURCE, trackingCategorySourceName(service, categoryId))
         )
     }
@@ -1658,6 +1668,7 @@ class AppRouter(
         const val KEY_GROUP_TITLE = "group_title"
         const val KEY_TAB = "tab"
         const val KEY_TITLE = "title"
+        const val KEY_TITLE_TEXT = "title_text"
         const val KEY_URL = "url"
         const val KEY_POSITION_MS = "position_ms"
         const val KEY_CHAPTER_PATH = "chapter_path"
