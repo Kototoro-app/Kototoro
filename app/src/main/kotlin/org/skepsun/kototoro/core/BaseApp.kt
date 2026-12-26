@@ -131,6 +131,7 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
+            if (EditionProfile.isPure) purgeWorksUnsupportedInPure()
             try {
                 entryPoint.legacyLaterCategoryRename()()
             } catch (e: Throwable) {
@@ -182,6 +183,16 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             } catch (e: Throwable) {
                 e.printStackTrace()
             }
+            // The installed parser sources now tell which works without a stored type are novels or videos.
+            if (EditionProfile.isPure) purgeWorksUnsupportedInPure()
+        }
+    }
+
+    private suspend fun purgeWorksUnsupportedInPure() {
+        try {
+            entryPoint.pureLibraryGuard().purgeUnsupportedWorks()
+        } catch (e: Throwable) {
+            e.printStackTrace()
         }
     }
 
@@ -284,6 +295,8 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         fun extensionInstallService(): org.skepsun.kototoro.extensions.install.ExtensionInstallService
         fun contentSourcesRepository(): org.skepsun.kototoro.explore.data.ContentSourcesRepository
         fun favouritesRepository(): org.skepsun.kototoro.favourites.domain.FavouritesRepository
+        fun pureLibraryGuard(): org.skepsun.kototoro.core.edition.PureLibraryGuard
+
         fun legacyLaterCategoryRename(): org.skepsun.kototoro.favourites.domain.LegacyLaterCategoryRename
         fun historyRepository(): org.skepsun.kototoro.history.data.HistoryRepository
         @BaseHttpClient

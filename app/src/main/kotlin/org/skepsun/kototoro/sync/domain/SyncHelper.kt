@@ -34,6 +34,8 @@ import org.skepsun.kototoro.core.db.TABLE_MANGA
 import org.skepsun.kototoro.core.db.TABLE_MANGA_TAGS
 import org.skepsun.kototoro.core.db.TABLE_TAGS
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.edition.PureLibraryGuard
 import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.util.ext.buildContentValues
 import org.skepsun.kototoro.core.util.ext.map
@@ -97,7 +99,7 @@ class SyncHelper @AssistedInject constructor(
             stats.numInserts += categoriesResult.drop(1).sumOf { it.count?.toLong() ?: 0L }
         }
         response?.favourites?.let { favourites ->
-            val favouritesResult = upsertFavourites(favourites)
+            val favouritesResult = upsertFavourites(favourites.supportedBy { it.manga })
             stats.numDeletes += favouritesResult.firstOrNull()?.count?.toLong() ?: 0L
             stats.numInserts += favouritesResult.drop(1).sumOf { it.count?.toLong() ?: 0L }
             stats.numEntries += stats.numInserts + stats.numDeletes
@@ -122,7 +124,7 @@ class SyncHelper @AssistedInject constructor(
             .build()
         val response = httpClient.newCall(request).execute().parseDtoOrNull()
         response?.history?.let { history ->
-            val result = upsertHistory(history)
+            val result = upsertHistory(history.supportedBy { it.manga })
             stats.numDeletes += result.firstOrNull()?.count?.toLong() ?: 0L
             stats.numInserts += result.drop(1).sumOf { it.count?.toLong() ?: 0L }
             stats.numEntries += stats.numInserts + stats.numDeletes
@@ -138,6 +140,13 @@ class SyncHelper @AssistedInject constructor(
         if (BuildConfig.DEBUG) {
             Log.i("Sync", "Sync finished: ${result.toDebugString()}")
         }
+    }
+
+    /** Pure ignores works it cannot open; the server merges what it receives, so it keeps them for the full app. */
+    private inline fun <T> List<T>.supportedBy(manga: (T) -> ContentSyncDto): List<T> {
+        if (!EditionProfile.isPure) return this
+        val classifier = runBlocking { PureLibraryGuard(db).classifier() }
+        return filter { classifier.isSupported(manga(it).source) }
     }
 
     private fun upsertHistory(history: List<HistorySyncDto>): Array<ContentProviderResult> {

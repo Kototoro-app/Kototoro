@@ -179,6 +179,14 @@ Pure enforces read-through preference locks in `AppSettings.kt` (verified by `Ap
 - **Details Half-Screen Panorama & Compact Summary Cards**: `isPanoramaCoverEnabled`, `isDetailsPanoramaLimitedToInfoCardMidpoint`, and `isDetailsSummaryCardsEnabled` are locked to `true` in Pure so manga details keep the half-screen cover-tinted panorama header and tight summary info cards below the cover (still with zero Liquid Glass / `:backdrop` blur).
 - **Unlocked User Preferences**: Theme mode, AMOLED pure black, `PureSeedPalette`, cover-adaptive tinting, and landscape/foldable double-page reader settings (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain fully editable and included in `BackupSettingsFilter.kt`.
 
+### 4.3.1 Library Content Boundary (`PureContentPolicy`)
+
+One policy decides which works and sources may live in Pure's database: backup restore, Mihon/Aniyomi/Usagi imports, Google Drive, the sync server and the start-up clean-up all use `core/edition/PureContentPolicy`.
+
+- Ecosystems Pure cannot run are recognised by source key prefix, parser (JAR) sources by the installed, stored or recorded (`source_origins`) content type. Undecidable sources are kept.
+- `PureLibraryGuard.purgeUnsupportedWorks` removes such works left by older builds. It deletes rows for real: a `deleted_at` tombstone would propagate to the full app.
+- `PureDriveSnapshotPartition` keeps the full app's novels and videos in the Drive file, because Pure's upload is built from its own database.
+
 ### 4.4 Pure APK Native & Asset Slimming (`app/build.gradle`)
 
 Because `pure` is manga-only (no AI/OCR/Translation/Super-Resolution, Video, Torrent, Nostr, or QuickJS runtimes), `app/build.gradle` strips unused native libraries, model/shader assets, and desktop packaging metadata exclusively from `variant.flavorName == 'pure'` while leaving `standard` 100% untouched:

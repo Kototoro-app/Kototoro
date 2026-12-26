@@ -57,6 +57,8 @@ import org.skepsun.kototoro.sync.google.data.model.SyncTrack
 import org.skepsun.kototoro.sync.google.data.model.SyncTrackLog
 import org.skepsun.kototoro.favourites.data.FavouriteEntity
 import org.skepsun.kototoro.favourites.domain.FavouritesRepository
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.edition.PureLibraryGuard
 import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.stats.data.StatsEntity
@@ -104,11 +106,13 @@ class GoogleDriveSyncRepository @Inject constructor(
     private var unrestoredDuringSync: List<String> = emptyList()
     private val coordinator = GoogleDriveSyncCoordinator({ remote, _, _ ->
         repairAfterSync()
+        if (EditionProfile.isPure) PureLibraryGuard(database).purgeUnsupportedWorks()
         val merged = GoogleDriveSyncMerger.mergeSnapshots(buildLocalSnapshot(), remote)
-        unrestoredDuringSync = applyToDatabase(merged)
+        val partition = partitionForPure(merged)
+        unrestoredDuringSync = applyToDatabase(partition?.supported ?: merged)
         repairAfterSync()
-        GoogleDriveSyncMerger.buildUploadSnapshot(buildLocalSnapshot(), merged)
-            .copyForUpload(syncedAt = System.currentTimeMillis())
+        val upload = GoogleDriveSyncMerger.buildUploadSnapshot(buildLocalSnapshot(), merged)
+        (partition?.restoreInto(upload) ?: upload).copyForUpload(syncedAt = System.currentTimeMillis())
     })
     private val json = Json {
         encodeDefaults = true
@@ -340,7 +344,7 @@ class GoogleDriveSyncRepository @Inject constructor(
         } ?: return emptyList()
         Log.d(TAG, "legacy import remote=${remote.debugSummary()} files=${files.size}")
         val unrestoredExtensions = runSyncStep("apply legacy remote snapshot") {
-            applyToDatabase(remote)
+            applyToDatabase(partitionForPure(remote)?.supported ?: remote)
         }
         runSyncStep("repair after sync") {
             repairAfterSync()
@@ -350,11 +354,20 @@ class GoogleDriveSyncRepository @Inject constructor(
                 .copyForUpload(syncedAt = System.currentTimeMillis())
         }
         Log.d(TAG, "legacy import upload=${upload.debugSummary()} ${database.localDatabaseSummary()}")
-        val payload = json.encodeToString(GoogleDriveSyncSnapshot.serializer(), upload).encodeToByteArray()
         val currentFiles = runSyncStep("list current drive files") {
             api.findCurrentSyncFiles(token)
         }
         val current = currentFiles.firstOrNull()
+        val payload = if (EditionProfile.isPure) {
+            // The upload replaces the current file: keep what only the full app can store, from both sides.
+            val stored = GoogleDriveSyncMerger.combine(
+                currentFiles.map { GoogleDriveSyncCodec.decode(api.download(token, it.id)) },
+            )
+            val retained = partitionForPure(GoogleDriveSyncMerger.mergeSnapshots(remote, stored))
+            GoogleDriveSyncCodec.encode(retained?.restoreInto(upload) ?: upload)
+        } else {
+            json.encodeToString(GoogleDriveSyncSnapshot.serializer(), upload).encodeToByteArray()
+        }
         val fileId = runSyncStep("upload current snapshot") {
             api.upload(token, payload, current?.id)
         }
@@ -363,6 +376,14 @@ class GoogleDriveSyncRepository @Inject constructor(
         }
         return unrestoredExtensions
     }
+
+    /** Null in the full app, which stores every kind of work itself. */
+    private suspend fun partitionForPure(snapshot: GoogleDriveSyncSnapshot): PureDriveSnapshotPartition? =
+        if (EditionProfile.isPure) {
+            PureDriveSnapshotPartition.of(snapshot, PureLibraryGuard(database).classifier())
+        } else {
+            null
+        }
 
     private suspend fun repairAfterSync() {
         database.pruneLocalSyncResidue()
