@@ -4,9 +4,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP
-import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC
-import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP
 import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP
 import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC
 import org.skepsun.kototoro.main.ui.compose.PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP
@@ -270,34 +267,36 @@ class PureContinueBarVisibilityTest {
     fun `iOS 26 bottom chrome minimizes on 44dp downward scroll or fast downward fling`() {
         val density = 3f
         val minimizePx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP * density // 132px
-        val expandPx = PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP * density // 60px
         val minFlingVel = PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC * density
-        val expFlingVel = PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC * density
         val minFlingDist = PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP * density
-        val expFlingDist = PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP * density
 
         var state = PureBottomChromeCollapsePolicy.initial()
         assertFalse(state.isMinimized)
 
         // Sub-threshold downward drag stays expanded
-        state = PureBottomChromeCollapsePolicy.onScroll(state, -minimizePx * 0.5f, minimizePx, expandPx)
+        state = PureBottomChromeCollapsePolicy.onScroll(state, -minimizePx * 0.5f, minimizePx)
         assertFalse(state.isMinimized)
 
-        // Crossing 44dp minimizes
-        state = PureBottomChromeCollapsePolicy.onScroll(state, -minimizePx * 0.55f, minimizePx, expandPx)
+        // Upward jitter while expanded clears partial downward accumulator
+        state = PureBottomChromeCollapsePolicy.onScroll(state, 12f, minimizePx)
+        assertFalse(state.isMinimized)
+        assertEquals(0f, state.accumulatedDownPx)
+
+        // Crossing 44dp downward minimizes
+        state = PureBottomChromeCollapsePolicy.onScroll(state, -minimizePx * 0.5f, minimizePx)
+        assertFalse(state.isMinimized)
+        state = PureBottomChromeCollapsePolicy.onScroll(state, -minimizePx * 0.55f, minimizePx)
         assertTrue(state.isMinimized)
 
         // Fast downward fling after >= 20dp downward drag minimizes cleanly
         var flingState = PureBottomChromeCollapsePolicy.initial()
-        flingState = PureBottomChromeCollapsePolicy.onScroll(flingState, -(minFlingDist + 2f), minimizePx, expandPx)
+        flingState = PureBottomChromeCollapsePolicy.onScroll(flingState, -(minFlingDist + 2f), minimizePx)
         assertFalse(flingState.isMinimized)
         flingState = PureBottomChromeCollapsePolicy.onFling(
             state = flingState,
             velocityY = -(minFlingVel + 100f),
             minimizeFlingVelocityPxPerSec = minFlingVel,
-            expandFlingVelocityPxPerSec = expFlingVel,
             minimizeFlingMinDistancePx = minFlingDist,
-            expandFlingMinDistancePx = expFlingDist,
         )
         assertTrue(flingState.isMinimized)
     }
@@ -305,13 +304,11 @@ class PureContinueBarVisibilityTest {
     @Test
     fun `tapping collapsed active-tab circle immediately restores expanded without tab reselection`() {
         val minimizePx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP * 3f
-        val expandPx = PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP * 3f
 
         var state = PureBottomChromeCollapsePolicy.onScroll(
             PureBottomChromeCollapsePolicy.initial(),
             -(minimizePx + 4f),
             minimizePx,
-            expandPx,
         )
         assertTrue(state.isMinimized)
         assertFalse(PureBottomChromeCollapsePolicy.shouldTriggerTabReselection(state.isMinimized))
@@ -322,47 +319,83 @@ class PureContinueBarVisibilityTest {
     }
 
     @Test
-    fun `minimized bottom chrome restores on 20dp upward scroll anywhere, upward fling, or reaching top`() {
+    fun `mid-page upward scroll and upward fling keep minimized bottom bar collapsed`() {
         val density = 3f
         val minimizePx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP * density
-        val expandPx = PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP * density
         val minFlingVel = PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC * density
-        val expFlingVel = PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC * density
         val minFlingDist = PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP * density
-        val expFlingDist = PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP * density
 
         val minimized = PureBottomChromeCollapsePolicy.onScroll(
             PureBottomChromeCollapsePolicy.initial(),
             -(minimizePx + 10f),
             minimizePx,
-            expandPx,
         )
         assertTrue(minimized.isMinimized)
 
-        // Upward scroll < 20dp stays minimized
-        var midPage = PureBottomChromeCollapsePolicy.onScroll(minimized, expandPx * 0.5f, minimizePx, expandPx)
-        assertTrue(midPage.isMinimized)
+        // Repeated mid-page upward scroll (consumedY > 0, availableY == 0 -> reachedTop = false) stays minimized
+        var midPage = minimized
+        repeat(10) {
+            midPage = PureBottomChromeCollapsePolicy.onScroll(
+                state = midPage,
+                deltaY = 180f,
+                minimizeThresholdPx = minimizePx,
+                reachedTop = false,
+            )
+            assertTrue(midPage.isMinimized)
+        }
 
-        // Upward scroll crossing 20dp expands even with reachedTop = false
-        midPage = PureBottomChromeCollapsePolicy.onScroll(midPage, expandPx * 0.6f, minimizePx, expandPx, reachedTop = false)
-        assertFalse(midPage.isMinimized)
-
-        // Reaching top restores immediately even with 0 upward delta
-        val atTop = PureBottomChromeCollapsePolicy.onScroll(minimized, 0f, minimizePx, expandPx, reachedTop = true)
-        assertFalse(atTop.isMinimized)
-
-        // Upward fling restores cleanly
-        var flingUp = PureBottomChromeCollapsePolicy.onScroll(minimized, expFlingDist + 2f, minimizePx, expandPx)
-        assertTrue(flingUp.isMinimized)
-        flingUp = PureBottomChromeCollapsePolicy.onFling(
-            state = flingUp,
-            velocityY = expFlingVel + 100f,
+        // Fast mid-page upward fling (availableY == 0 -> reachedTop = false) also stays minimized
+        val afterUpwardFling = PureBottomChromeCollapsePolicy.onFling(
+            state = midPage,
+            velocityY = 4500f,
             minimizeFlingVelocityPxPerSec = minFlingVel,
-            expandFlingVelocityPxPerSec = expFlingVel,
             minimizeFlingMinDistancePx = minFlingDist,
-            expandFlingMinDistancePx = expFlingDist,
+            reachedTop = false,
         )
-        assertFalse(flingUp.isMinimized)
+        assertTrue(afterUpwardFling.isMinimized)
+    }
+
+    @Test
+    fun `reaching top boundary during upward scroll or fling immediately expands minimized bottom bar`() {
+        val density = 3f
+        val minimizePx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP * density
+        val minFlingVel = PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC * density
+        val minFlingDist = PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP * density
+
+        val minimized = PureBottomChromeCollapsePolicy.onScroll(
+            PureBottomChromeCollapsePolicy.initial(),
+            -(minimizePx + 10f),
+            minimizePx,
+        )
+        assertTrue(minimized.isMinimized)
+
+        // Arrival at top during upward drag / pull overscroll (availableY > 0 -> reachedTop = true) expands immediately
+        val atTopFromScroll = PureBottomChromeCollapsePolicy.onScroll(
+            state = minimized,
+            deltaY = 12f,
+            minimizeThresholdPx = minimizePx,
+            reachedTop = true,
+        )
+        assertFalse(atTopFromScroll.isMinimized)
+
+        // Arrival at top with zero consumed delta (e.g., KototoroPullToRefreshBox top overscroll observer) expands immediately
+        val atTopZeroDelta = PureBottomChromeCollapsePolicy.onScroll(
+            state = minimized,
+            deltaY = 0f,
+            minimizeThresholdPx = minimizePx,
+            reachedTop = true,
+        )
+        assertFalse(atTopZeroDelta.isMinimized)
+
+        // Upward fling hitting top boundary (onPostFling available.y > 0 -> reachedTop = true) expands immediately
+        val atTopFromFling = PureBottomChromeCollapsePolicy.onFling(
+            state = minimized,
+            velocityY = 1800f,
+            minimizeFlingVelocityPxPerSec = minFlingVel,
+            minimizeFlingMinDistancePx = minFlingDist,
+            reachedTop = true,
+        )
+        assertFalse(atTopFromFling.isMinimized)
     }
 
     @Test

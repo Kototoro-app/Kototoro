@@ -105,6 +105,7 @@ import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefs
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalPullToRefreshTopOverscrollObserver
 import org.skepsun.kototoro.core.ui.compose.LocalScrollToTopEvents
 import org.skepsun.kototoro.core.ui.compose.LiquidGlassBackdropHost
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdropHost
@@ -1476,7 +1477,10 @@ fun KototoroApp(
                             continueBarCollapseController.onScrollEnded(totalVelocityY)
                         }
                         if (usePureBottomChromeCollapse) {
-                            pureBottomChromeCollapseController.onScrollFling(totalVelocityY)
+                            pureBottomChromeCollapseController.onScrollFling(
+                                velocityY = totalVelocityY,
+                                reachedTop = available.y > 0f,
+                            )
                         }
                     }
                     return Velocity.Zero
@@ -2182,6 +2186,31 @@ fun KototoroApp(
                             },
                         )
                     }
+                    val latestShouldShowChrome by rememberUpdatedState(shouldShowChrome)
+                    val latestIsSearchOverlayMounted by rememberUpdatedState(isSearchOverlayMounted)
+                    val latestIsLandscapeRailInteracting by rememberUpdatedState(isLandscapeRailInteracting)
+                    val purePullToRefreshTopOverscrollObserver = remember(
+                        usePureBottomChromeCollapse,
+                        pureBottomChromeCollapseController,
+                    ) {
+                        if (usePureBottomChromeCollapse) {
+                            { overscrollY: Float ->
+                                if (
+                                    overscrollY > 0f &&
+                                    latestShouldShowChrome &&
+                                    !latestIsSearchOverlayMounted &&
+                                    !latestIsLandscapeRailInteracting
+                                ) {
+                                    pureBottomChromeCollapseController.onScrollDelta(
+                                        deltaY = 0f,
+                                        reachedTop = true,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    }
                     CompositionLocalProvider(
                         LocalGlassDetailsMotion provides glassMotion,
                         // `…InProgress` stays false on purpose: it gates the details-cover
@@ -2191,6 +2220,7 @@ fun KototoroApp(
                         LocalHeroTransitionInProgress provides false,
                         LocalHeroReturnTransitionInProgress provides false,
                         LocalHeroTransitionPhase provides heroTransitionPhase,
+                        LocalPullToRefreshTopOverscrollObserver provides purePullToRefreshTopOverscrollObserver,
                         LocalSharedTransitionScope provides if (effectiveSharedElementTransitionsEnabled) {
                             this@SharedTransitionLayout
                         } else {

@@ -95,11 +95,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP = 44f
-internal const val PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP = 20f
 internal const val PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC = 850f
 internal const val PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP = 20f
-internal const val PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC = 950f
-internal const val PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP = 16f
 
 private val PureExpandedNavHeight = 64.dp
 private val PureMinimizedRowHeight = 56.dp
@@ -115,12 +112,11 @@ private val PureExpandedContinueRowGap = 10.dp
  *
  * Sign convention matches Compose NestedScroll `Offset.y` / `Velocity.y`:
  * - `< 0f`: scrolling DOWN the list -> accumulates toward minimizing (`isMinimized = true`)
- * - `> 0f`: scrolling UP toward the top -> accumulates toward expanding (`isMinimized = false`)
+ * - `> 0f`: scrolling UP toward the top -> resets downward accumulator, keeps minimized mid-page
  */
 internal data class PureBottomChromeCollapseState(
     val isMinimized: Boolean = false,
     val accumulatedDownPx: Float = 0f,
-    val accumulatedUpPx: Float = 0f,
 )
 
 /**
@@ -129,18 +125,19 @@ internal data class PureBottomChromeCollapseState(
  * - Downward scroll >= `44.dp` (or fast downward fling >= `850.dp/s` with >= `20.dp` travel)
  *   minimizes the 4-tab bar into a left `56.dp` active-tab circle and morphs Continue Reading
  *   into a compact inline pill between the active-tab circle and the anchored right Search FAB.
+ * - Mid-page upward scroll or upward fling (`reachedTop = false`) keeps the bottom bar minimized
+ *   (true iOS 26 behavior).
+ * - Reaching the top boundary of the list (`reachedTop = true`, via scroll or fling arrival)
+ *   immediately restores expanded without requiring a second pull.
  * - Tapping the collapsed active-tab circle immediately expands back (`isMinimized = false`)
  *   without triggering scroll-to-top reselection.
- * - Upward scroll >= `20.dp` anywhere on the page, fast upward fling (`>= 950.dp/s` with
- *   `>= 16.dp` travel), or reaching the top edge (`reachedTop = true`) immediately restores expanded.
- * - Direction reversals clear the opposite accumulator so micro finger jitter never flickers.
+ * - Upward scroll while expanded clears `accumulatedDownPx` so micro finger jitter never flickers.
  */
 internal object PureBottomChromeCollapsePolicy {
 
     fun initial(): PureBottomChromeCollapseState = PureBottomChromeCollapseState(
         isMinimized = false,
         accumulatedDownPx = 0f,
-        accumulatedUpPx = 0f,
     )
 
     fun expand(): PureBottomChromeCollapseState = initial()
@@ -154,7 +151,6 @@ internal object PureBottomChromeCollapsePolicy {
         state: PureBottomChromeCollapseState,
         deltaY: Float,
         minimizeThresholdPx: Float,
-        expandThresholdPx: Float,
         reachedTop: Boolean = false,
     ): PureBottomChromeCollapseState {
         if (reachedTop) {
@@ -164,33 +160,24 @@ internal object PureBottomChromeCollapsePolicy {
             return state
         }
         val safeMinimize = minimizeThresholdPx.coerceAtLeast(1f)
-        val safeExpand = expandThresholdPx.coerceAtLeast(1f)
         return if (deltaY < 0f) {
             if (state.isMinimized) {
-                state.copy(accumulatedDownPx = 0f, accumulatedUpPx = 0f)
+                state.copy(accumulatedDownPx = 0f)
             } else {
                 val nextDown = state.accumulatedDownPx + (-deltaY)
                 if (nextDown >= safeMinimize) {
                     PureBottomChromeCollapseState(
                         isMinimized = true,
                         accumulatedDownPx = 0f,
-                        accumulatedUpPx = 0f,
                     )
                 } else {
-                    state.copy(accumulatedDownPx = nextDown, accumulatedUpPx = 0f)
+                    state.copy(accumulatedDownPx = nextDown)
                 }
             }
         } else {
-            if (!state.isMinimized) {
-                state.copy(accumulatedDownPx = 0f, accumulatedUpPx = 0f)
-            } else {
-                val nextUp = state.accumulatedUpPx + deltaY
-                if (nextUp >= safeExpand) {
-                    expand()
-                } else {
-                    state.copy(accumulatedDownPx = 0f, accumulatedUpPx = nextUp)
-                }
-            }
+            // Mid-page upward scroll clears any partial downward drag while expanded,
+            // but keeps a minimized bar minimized until reaching top or tapping the active tab.
+            state.copy(accumulatedDownPx = 0f)
         }
     }
 
@@ -198,28 +185,25 @@ internal object PureBottomChromeCollapsePolicy {
         state: PureBottomChromeCollapseState,
         velocityY: Float,
         minimizeFlingVelocityPxPerSec: Float,
-        expandFlingVelocityPxPerSec: Float,
         minimizeFlingMinDistancePx: Float,
-        expandFlingMinDistancePx: Float,
+        reachedTop: Boolean = false,
     ): PureBottomChromeCollapseState {
+        if (reachedTop) {
+            return expand()
+        }
         if (!velocityY.isFinite()) {
-            return state.copy(accumulatedDownPx = 0f, accumulatedUpPx = 0f)
+            return state.copy(accumulatedDownPx = 0f)
         }
         val nextMinimized = when {
             !state.isMinimized &&
                 state.accumulatedDownPx >= minimizeFlingMinDistancePx &&
                 velocityY <= -abs(minimizeFlingVelocityPxPerSec) -> true
 
-            state.isMinimized &&
-                state.accumulatedUpPx >= expandFlingMinDistancePx &&
-                velocityY >= abs(expandFlingVelocityPxPerSec) -> false
-
             else -> state.isMinimized
         }
         return PureBottomChromeCollapseState(
             isMinimized = nextMinimized,
             accumulatedDownPx = 0f,
-            accumulatedUpPx = 0f,
         )
     }
 }
@@ -346,11 +330,8 @@ private fun lerpPureFloat(start: Float, end: Float, fraction: Float): Float =
 internal class PureBottomChromeCollapseController(
     private val scope: CoroutineScope,
     private val minimizeThresholdPx: Float,
-    private val expandThresholdPx: Float,
     private val minimizeFlingVelocityPxPerSec: Float,
-    private val expandFlingVelocityPxPerSec: Float,
     private val minimizeFlingMinDistancePx: Float,
-    private val expandFlingMinDistancePx: Float,
     private val reducedMotionProvider: () -> Boolean,
     private val spatialSpecProvider: () -> FiniteAnimationSpec<Float>,
 ) {
@@ -371,20 +352,18 @@ internal class PureBottomChromeCollapseController(
             state = state,
             deltaY = deltaY,
             minimizeThresholdPx = minimizeThresholdPx,
-            expandThresholdPx = expandThresholdPx,
             reachedTop = reachedTop,
         )
         applyState(next, immediate = false)
     }
 
-    fun onScrollFling(velocityY: Float) {
+    fun onScrollFling(velocityY: Float, reachedTop: Boolean = false) {
         val next = PureBottomChromeCollapsePolicy.onFling(
             state = state,
             velocityY = velocityY,
             minimizeFlingVelocityPxPerSec = minimizeFlingVelocityPxPerSec,
-            expandFlingVelocityPxPerSec = expandFlingVelocityPxPerSec,
             minimizeFlingMinDistancePx = minimizeFlingMinDistancePx,
-            expandFlingMinDistancePx = expandFlingMinDistancePx,
+            reachedTop = reachedTop,
         )
         applyState(next, immediate = false)
     }
@@ -435,11 +414,8 @@ internal fun rememberPureBottomChromeCollapseController(
             PureBottomChromeCollapseController(
                 scope = scope,
                 minimizeThresholdPx = PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP.dp.toPx(),
-                expandThresholdPx = PURE_BOTTOM_CHROME_EXPAND_THRESHOLD_DP.dp.toPx(),
                 minimizeFlingVelocityPxPerSec = PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC.dp.toPx(),
-                expandFlingVelocityPxPerSec = PURE_BOTTOM_CHROME_EXPAND_FLING_VELOCITY_DP_PER_SEC.dp.toPx(),
                 minimizeFlingMinDistancePx = PURE_BOTTOM_CHROME_MINIMIZE_FLING_MIN_DISTANCE_DP.dp.toPx(),
-                expandFlingMinDistancePx = PURE_BOTTOM_CHROME_EXPAND_FLING_MIN_DISTANCE_DP.dp.toPx(),
                 reducedMotionProvider = { latestReducedMotion },
                 spatialSpecProvider = { latestSpatialSpec },
             )
