@@ -2299,6 +2299,11 @@ fun KototoroApp(
                             detailsBottomPanelExpansion <= 0.01f),
                     modifier = Modifier.matchParentSize(),
                 )
+                LaunchedEffect(isSearchOverlayVisible) {
+                    if (isSearchOverlayVisible && rootGlassMenuHost.request != null) {
+                        rootGlassMenuHost.request = null
+                    }
+                }
                 RootGlassMenuOverlay(
                     host = rootGlassMenuHost,
                     modifier = Modifier.matchParentSize(),
