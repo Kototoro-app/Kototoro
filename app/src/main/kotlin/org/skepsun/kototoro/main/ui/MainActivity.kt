@@ -94,20 +94,20 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
     }
 
     @Inject
-    lateinit var installService: ExtensionInstallService
+    lateinit var installService: dagger.Lazy<ExtensionInstallService>
 
     private val systemInstallLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
         if (::installService.isInitialized) {
-            installService.onInstallerActivityReturned()
+            installService.get().onInstallerActivityReturned()
         }
     }
 
     override fun launchSystemInstall(intent: Intent) {
         runCatching { systemInstallLauncher.launch(intent) }.onFailure { error ->
             if (::installService.isInitialized) {
-                installService.onInstallerActivityReturned()
+                installService.get().onInstallerActivityReturned()
             }
             Toast.makeText(
                 this,

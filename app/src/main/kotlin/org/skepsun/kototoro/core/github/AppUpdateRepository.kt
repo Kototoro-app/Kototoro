@@ -30,6 +30,7 @@ import org.skepsun.kototoro.parsers.util.suspendlazy.getOrNull
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 private const val CONTENT_TYPE_APK = "application/vnd.android.package-archive"
@@ -50,7 +51,7 @@ data class AppUpdateSourceProbe(
 class AppUpdateRepository @Inject constructor(
     private val appValidator: AppValidator,
     private val settings: AppSettings,
-    @BaseHttpClient okHttp: OkHttpClient,
+    @BaseHttpClient private val okHttpProvider: Provider<OkHttpClient>,
     @ApplicationContext context: Context,
 ) {
 
@@ -58,11 +59,13 @@ class AppUpdateRepository @Inject constructor(
     private val githubRepository = context.getString(R.string.github_updates_repo)
     private val gitcodeRepository = context.getString(R.string.gitcode_updates_repo)
     private val primaryLocale = context.resources.configuration.locales[0]
-    private val updateHttp = okHttp.newBuilder()
-        .connectTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .readTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .callTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .build()
+    private val updateHttp: OkHttpClient by lazy {
+        okHttpProvider.get().newBuilder()
+            .connectTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
 
     val defaultSource: AppUpdateSource
         get() = (settings.appUpdateSource?.takeIf { it != AppUpdateSource.GITCODE }

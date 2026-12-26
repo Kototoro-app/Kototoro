@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttp
+import okhttp3.OkHttpClient
 import org.acra.ACRA
 import org.acra.ReportField
 import org.acra.config.dialog
@@ -38,6 +39,7 @@ import org.skepsun.kototoro.aniyomi.AniyomiExtensionManager
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.installTraditionalLabels
+import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.os.AppValidator
 import org.skepsun.kototoro.core.os.RomCompat
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -102,6 +104,13 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             }
         }
         setupActivityLifecycleCallbacks()
+        processLifecycleScope.launch(Dispatchers.IO) {
+            try {
+                entryPoint.baseHttpClient()
+            } catch (e: Throwable) {
+                e.printStackTrace()
+            }
+        }
         processLifecycleScope.launch {
             runCatching {
                 ACRA.errorReporter.putCustomData("isOriginalApp", entryPoint.appValidator().isOriginalApp.getOrNull().toString())
@@ -277,6 +286,8 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         fun favouritesRepository(): org.skepsun.kototoro.favourites.domain.FavouritesRepository
         fun legacyLaterCategoryRename(): org.skepsun.kototoro.favourites.domain.LegacyLaterCategoryRename
         fun historyRepository(): org.skepsun.kototoro.history.data.HistoryRepository
+        @BaseHttpClient
+        fun baseHttpClient(): OkHttpClient
         fun imageLoader(): ImageLoader
     }
 }
