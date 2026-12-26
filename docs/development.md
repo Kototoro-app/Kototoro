@@ -14,25 +14,25 @@ This document keeps contributor-oriented setup notes that were intentionally rem
 Debug build:
 
 ```bash
-./gradlew :app:assembleDebug
+./gradlew :app:assembleStandardDebug
 ```
 
 Release build:
 
 ```bash
-./gradlew :app:assembleRelease --no-daemon
+./gradlew :app:assembleStandardRelease --no-daemon
 ```
 
 Compile Kotlin only:
 
 ```bash
-./gradlew :app:compileDebugKotlin
+./gradlew :app:compileStandardDebugKotlin
 ```
 
 Run unit tests:
 
 ```bash
-./gradlew :app:testDebugUnitTest --no-daemon
+./gradlew :app:testStandardDebugUnitTest --no-daemon
 ```
 
 ## Windows and iOS (Kotlin Multiplatform)

@@ -58,11 +58,11 @@ jobs:
           fi
           echo "filter: $FILTER"
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --tests "$FILTER" --tests "*ComickRepositoryPolicyTest*"
+            ./gradlew :app:testStandardDebugUnitTest --no-daemon --stacktrace --tests "$FILTER" --tests "*ComickRepositoryPolicyTest*"
           elif [ -n "$FILTER" ]; then
-            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --tests "$FILTER"
+            ./gradlew :app:testStandardDebugUnitTest --no-daemon --stacktrace --tests "$FILTER"
           else
-            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+            ./gradlew :app:testStandardDebugUnitTest --no-daemon --stacktrace
           fi
 
       - name: Upload test report
