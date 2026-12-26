@@ -164,7 +164,7 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   整页翻译的提示词、分组与漏行重试（`PageTranslationPrompt`/`PageTranslator`，包 `reader.translate.domain`）也在 `core-domain`，
   Android 的 `LiteRtPageTranslator` 与 iOS 的 `IosPageTranslator` 共用。iOS 的翻译引擎由 `ModelTranslation` 选择（系统 / AI 接口 / 离线模型）；
   离线模型是 LiteRT-LM + Gemma 4 E2B，`OfflineLanguageModel.swift` 直接调用 C 接口，运行库由本地包 `iosApp/Packages/LiteRTLM` 固定版本与校验和。
-  日文漫画识别（`ComicTextRecognition.swift`）用与 Android 相同的 RT-DETR 检测 + CharSpot 识别，模型按需下载（`DownloadedModel.swift` 与离线模型共用）；
+  日文漫画识别（`ComicTextRecognition.swift`）用与 Android 相同的 RT-DETR 检测 + CharSpot v2 small 识别，模型按需下载（`DownloadedModel.swift` 与离线模型共用）；
   切片、缩放、解码规则在 `core-domain` 的 `reader/translate/domain`，经 `IosComicOcr.kt` 暴露。ONNX Runtime 由 `Native/KototoroOnnx.mm` 桥接，
   框架不入库：构建前先跑 `iosApp/Scripts/fetch-onnxruntime.sh`（nuget.org 微软官方包，核对 SHA-512）。其他语言与失败时仍用系统 Vision。
 - `core-backup/` - 共享备份格式（KMP）：Kototoro 备份数据类（`backups/data/model`）、Mihon/Aniyomi/Usagi 格式模型与 protobuf 解码（`backups/external`，入口 `readExternalBackupBytes`、`decodeMihonOrAniyomiBackup`）；包名不变。依赖 Android 的部分留在 `app`：`Uri` 读取与 Venera(SQLite) 解码（`ExternalBackupDecoder`）、导出服务、`BackupRepository`、`BackupIndex(...)` 工厂函数（需要 `BuildConfig`）
