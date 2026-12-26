@@ -22,6 +22,9 @@ import java.io.File
 /**
  * Runs a real model: `-e plamoModel <gguf file that the app can read>`. `-e plamoPages <json>` also translates an array
  * of pages, each an array of Japanese lines, and writes the translations to `<json>.out`.
+ *
+ * Some systems (HyperOS) freeze an app without a visible screen after a few seconds, and the test then hangs: keep one
+ * open, for example with `adb shell am start -n <package>/leakcanary.internal.activity.LeakActivity`.
  */
 @RunWith(AndroidJUnit4::class)
 class PlamoTranslationDeviceTest {
