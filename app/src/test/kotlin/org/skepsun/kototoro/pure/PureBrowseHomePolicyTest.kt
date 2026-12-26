@@ -168,7 +168,8 @@ class PureBrowseHomePolicyTest {
     }
 
     @Test
-    fun `rail style resolver produces varied non-repeating iOS styles across tracking rails`() {
+    fun `rail style resolver guarantees zero duplicate styles across first 5 rails and stark variety across all 8 sites`() {
+        // 4-rail Bangumi: 4/4 distinct styles
         val bangumiStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
             PureBrowseHomePolicy.bangumiPureMangaCategories,
         )
@@ -181,7 +182,61 @@ class PureBrowseHomePolicyTest {
             ),
             bangumiStyles,
         )
+        assertEquals(4, bangumiStyles.distinct().size)
 
+        // 4-rail MangaUpdates: 4/4 distinct styles
+        val muStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf("mu_updated", PureBrowseHomePolicy.MU_MANGA_WEEKLY, "mu_score", "mu_year"),
+        )
+        assertEquals(4, muStyles.size)
+        assertEquals(4, muStyles.distinct().size)
+
+        // 3-rail sites (Kitsu, Shikimori, MangaBaka): 3/3 distinct silhouettes (mosaic -> wide -> ranked)
+        val kitsuStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf("trending_manga", "kitsu_manga_popular", "kitsu_manga_rating"),
+        )
+        assertEquals(
+            listOf(
+                PureBrowseRailStyle.FEATURED_MIX,
+                PureBrowseRailStyle.EDITORIAL_WIDE,
+                PureBrowseRailStyle.RANKED_CHART,
+            ),
+            kitsuStyles,
+        )
+
+        val shikiStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf(PureBrowseHomePolicy.SHIKIMORI_MANGA_TRENDING, "shiki_manga_popular", "shiki_manga_ranked"),
+        )
+        assertEquals(kitsuStyles, shikiStyles)
+
+        val mangaBakaStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf("mb_manga_trending", "mb_manga_popular", "mb_manga_rating"),
+        )
+        assertEquals(kitsuStyles, mangaBakaStyles)
+
+        // 2-rail ComicK: mosaic -> wide landscape (never two vertical poster rows)
+        val comickStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf("comick_manga_weekly", "comick_manga_popular"),
+        )
+        assertEquals(
+            listOf(PureBrowseRailStyle.FEATURED_MIX, PureBrowseRailStyle.EDITORIAL_WIDE),
+            comickStyles,
+        )
+
+        // 5-rail tracking home (including adversarial same-token categories): 5/5 distinct styles
+        val fiveRailStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf("al_manga_recent", "al_manga_trending", "al_manga_popular", "al_manga_score", "al_manga_favourites"),
+        )
+        assertEquals(5, fiveRailStyles.size)
+        assertEquals(5, fiveRailStyles.distinct().size)
+
+        val adversarialFive = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf("rank_1", "rank_2", "rank_3", "rank_4", "rank_5"),
+        )
+        assertEquals(5, adversarialFive.size)
+        assertEquals(5, adversarialFive.distinct().size)
+
+        // 6-rail AniList: 5/5 distinct in first 5 rails, zero adjacent repeats across all 6
         val anilistStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
             listOf(
                 "al_manga_recent",
@@ -193,14 +248,37 @@ class PureBrowseHomePolicyTest {
             ),
         )
         assertEquals(6, anilistStyles.size)
+        assertEquals(5, anilistStyles.take(5).distinct().size)
+        assertEquals(PureBrowseRailStyle.FEATURED_MIX, anilistStyles.first())
         for (i in 1 until anilistStyles.size) {
             assertFalse(
                 anilistStyles[i] == anilistStyles[i - 1],
                 "Adjacent rails $i and ${i - 1} must not repeat style: $anilistStyles",
             )
         }
-        assertEquals(PureBrowseRailStyle.FEATURED_MIX, anilistStyles.first())
-        assertEquals(PureBrowseRailStyle.COMPACT_COVER_WALL, anilistStyles.last())
+
+        // 8-rail MAL: 5/5 distinct in first 5 rails, zero adjacent repeats across all 8
+        val malStyles = PureBrowseHomePolicy.resolveTrackingRailStyles(
+            listOf(
+                "manga_bypopularity",
+                "manga_all",
+                "manga_manga",
+                "manga_manhwa",
+                "manga_manhua",
+                "manga_oneshots",
+                "manga_doujin",
+                "manga_favorite",
+            ),
+        )
+        assertEquals(8, malStyles.size)
+        assertEquals(5, malStyles.take(5).distinct().size)
+        assertEquals(PureBrowseRailStyle.FEATURED_MIX, malStyles.first())
+        for (i in 1 until malStyles.size) {
+            assertFalse(
+                malStyles[i] == malStyles[i - 1],
+                "Adjacent MAL rails $i and ${i - 1} must not repeat style: $malStyles",
+            )
+        }
     }
 
     @Test

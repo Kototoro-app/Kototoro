@@ -24,15 +24,15 @@ enum class PureBrowseHomeMode {
  * (mirroring iOS `BrowseHomeView.HomeRailStyle` + `HomeShelves` + ranked charts).
  */
 enum class PureBrowseRailStyle {
-    /** Left 1 tall 2:3 spotlight poster flush with a 2-row horizontal compact mosaic (`FeaturedMixRail`). */
+    /** Asymmetric Spotlight Mosaic: 1 large tall hero cover (~168x252dp) beside a 2x2 stack of compact tiles (~80x122dp). */
     FEATURED_MIX,
-    /** Wide atmospheric editorial banner cards with cover art, gradient scrim, metadata & score (`movieWide`). */
+    /** Large Landscape Showcase Cards (~296x168dp wide 16:9 atmospheric cards with HCT gradient, bold title & pills). */
     EDITORIAL_WIDE,
-    /** Multi-row numbered podium / leaderboard chart columns with bold rank numbers & scores. */
+    /** Horizontal-paged 3-row Leaderboard Columns (~286dp wide, 52x72dp thumb + bold Monet #1..#9 rank + title + score). */
     RANKED_CHART,
-    /** Standard 2:3 vertical immersive poster cards (`ImmersiveTrackingCard`). */
+    /** Classic Tall Book-Spine Posters (~138x208dp vertical 2:3 cards with editorial spine framing & clean bottom title). */
     IMMERSIVE_POSTER,
-    /** High-density 4-column (6 on wide) 2-row compact cover wall (`CompactCoverWall`). */
+    /** High-Density Mini Cover Wall (4-col x 2-row compact ~80x116dp mini covers on phone, 6-col on wide screens). */
     COMPACT_COVER_WALL,
 }
 
@@ -273,36 +273,64 @@ object PureBrowseHomePolicy {
         }
     }
 
+    private val DISTINCT_RAIL_STYLE_PRIORITY = listOf(
+        PureBrowseRailStyle.FEATURED_MIX,
+        PureBrowseRailStyle.EDITORIAL_WIDE,
+        PureBrowseRailStyle.RANKED_CHART,
+        PureBrowseRailStyle.IMMERSIVE_POSTER,
+        PureBrowseRailStyle.COMPACT_COVER_WALL,
+    )
+
     /**
-     * Assigns varied iOS-inspired visual rail styles across a tracking site's discovery shelves,
-     * ensuring semantic fit and guaranteeing that no two adjacent rails repeat the same style.
+     * Assigns varied visual rail styles across a tracking site's discovery shelves:
+     * - Guarantees 100% distinct styles with ZERO repeats across the first 5 rails (one per
+     *   [PureBrowseRailStyle] silhouette) so consecutive shelves differ starkly in shape,
+     *   orientation, and card scale.
+     * - Guarantees no two adjacent rails repeat the same style even on sites with 6+ rails.
      */
     fun resolveTrackingRailStyles(categoryIds: List<String>): List<PureBrowseRailStyle> {
         if (categoryIds.isEmpty()) return emptyList()
-        val styles = ArrayList<PureBrowseRailStyle>(categoryIds.size)
+        val total = categoryIds.size
+        val styles = ArrayList<PureBrowseRailStyle>(total)
+        val usedInFirstCycle = LinkedHashSet<PureBrowseRailStyle>(DISTINCT_RAIL_STYLE_PRIORITY.size)
         var previous: PureBrowseRailStyle? = null
+
         categoryIds.forEachIndexed { index, rawId ->
             val id = rawId.lowercase(Locale.US)
-            val isLastOfMany = categoryIds.size >= 3 && index == categoryIds.lastIndex
-            var style = when {
-                isLastOfMany && isAllTimeOrFinalWallCategory(id) -> PureBrowseRailStyle.COMPACT_COVER_WALL
+            val isLastOfFourOrMore = total >= 4 && index == total - 1
+            val preferred = when {
                 index == 0 -> PureBrowseRailStyle.FEATURED_MIX
+                isLastOfFourOrMore && isAllTimeOrFinalWallCategory(id) -> PureBrowseRailStyle.COMPACT_COVER_WALL
                 isEditorialWideCategory(id) -> PureBrowseRailStyle.EDITORIAL_WIDE
                 isRankedChartCategory(id) -> PureBrowseRailStyle.RANKED_CHART
-                isLastOfMany -> PureBrowseRailStyle.COMPACT_COVER_WALL
+                isLastOfFourOrMore -> PureBrowseRailStyle.COMPACT_COVER_WALL
+                index == 1 -> PureBrowseRailStyle.EDITORIAL_WIDE
                 else -> PureBrowseRailStyle.IMMERSIVE_POSTER
             }
-            if (style != PureBrowseRailStyle.COMPACT_COVER_WALL && style == previous) {
-                style = when (style) {
+
+            val resolved = if (index < DISTINCT_RAIL_STYLE_PRIORITY.size) {
+                if (preferred !in usedInFirstCycle) {
+                    preferred
+                } else {
+                    DISTINCT_RAIL_STYLE_PRIORITY.first { it !in usedInFirstCycle }
+                }
+            } else if (preferred == previous) {
+                when (preferred) {
                     PureBrowseRailStyle.FEATURED_MIX -> PureBrowseRailStyle.EDITORIAL_WIDE
                     PureBrowseRailStyle.EDITORIAL_WIDE -> PureBrowseRailStyle.RANKED_CHART
                     PureBrowseRailStyle.RANKED_CHART -> PureBrowseRailStyle.IMMERSIVE_POSTER
                     PureBrowseRailStyle.IMMERSIVE_POSTER -> PureBrowseRailStyle.EDITORIAL_WIDE
-                    PureBrowseRailStyle.COMPACT_COVER_WALL -> PureBrowseRailStyle.COMPACT_COVER_WALL
+                    PureBrowseRailStyle.COMPACT_COVER_WALL -> PureBrowseRailStyle.EDITORIAL_WIDE
                 }
+            } else {
+                preferred
             }
-            styles += style
-            previous = style
+
+            if (index < DISTINCT_RAIL_STYLE_PRIORITY.size) {
+                usedInFirstCycle += resolved
+            }
+            styles += resolved
+            previous = resolved
         }
         return styles
     }

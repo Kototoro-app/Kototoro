@@ -42,7 +42,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.rounded.AutoStories
@@ -100,6 +99,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.ContentSourceAvailability
 import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.model.unwrap
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.parser.external.ExternalContentSource
@@ -132,6 +132,7 @@ import org.skepsun.kototoro.explore.ui.PureLocalHeroEntry
 import org.skepsun.kototoro.explore.ui.PureLocalHistoryItem
 import org.skepsun.kototoro.explore.ui.PureLocalUpdateItem
 import org.skepsun.kototoro.explore.ui.model.ContentSourceItem
+import org.skepsun.kototoro.list.ui.compose.PureScallopedBadgeShape
 import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.EmptyHint
 import org.skepsun.kototoro.list.ui.model.ListModel
@@ -153,6 +154,20 @@ private const val PURE_COVER_WALL_WIDE_LIMIT = 12
 private const val PURE_GENRE_WALL_LIMIT = 8
 private const val PURE_GENRE_WALL_WIDE_LIMIT = 12
 private const val PURE_LOCAL_UPDATES_PER_PAGE = 7
+
+private val PureScallopedUpdateBadgeShape = PureScallopedBadgeShape(lobes = 8, scallopDepth = 0.085f)
+private val PureBookSpineCardShape = RoundedCornerShape(
+    topStart = 6.dp,
+    bottomStart = 6.dp,
+    topEnd = 16.dp,
+    bottomEnd = 16.dp,
+)
+private val PureBookSpineGridShape = RoundedCornerShape(
+    topStart = 5.dp,
+    bottomStart = 5.dp,
+    topEnd = 12.dp,
+    bottomEnd = 12.dp,
+)
 
 private data class PureTrackingRail(
     val row: DiscoverCarouselRow,
@@ -1812,8 +1827,8 @@ private fun PureShelfHeader(
 }
 
 /**
- * Mirrors iOS `FeaturedMixRail`: left 1 large 2:3 poster aligned flush with a 2-row horizontal
- * scroll of compact 2:3 immersive manga posters.
+ * Asymmetric Spotlight Mosaic (`FEATURED_MIX`): 1 large tall hero cover (~168x252dp) paired beside
+ * a 2-row horizontal stack of compact small tiles (~80x122dp) for bold internal scale contrast.
  */
 @Composable
 private fun PureFeaturedMixRail(
@@ -1824,12 +1839,16 @@ private fun PureFeaturedMixRail(
     onItemClick: (ContentListModel, String) -> Unit,
 ) {
     val first = items.firstOrNull() ?: return
-    val restPairs = remember(items) { items.drop(1).chunked(2) }
-    val smallWidth = 92.dp
-    val smallHeight = 138.dp
+    val restPairs = remember(items) {
+        val rest = items.drop(1)
+        val balanced = if (rest.size >= 2 && rest.size % 2 != 0) rest.dropLast(1) else rest
+        balanced.chunked(2)
+    }
+    val smallWidth = 80.dp
+    val smallHeight = 122.dp
     val rowSpacing = 8.dp
-    val totalHeight = smallHeight * 2 + rowSpacing
-    val largeWidth = totalHeight * 2f / 3f
+    val totalHeight = smallHeight * 2 + rowSpacing // 252.dp
+    val largeWidth = 168.dp // exact 2:3 ratio with 252.dp height
 
     LazyRow(
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
@@ -1852,8 +1871,9 @@ private fun PureFeaturedMixRail(
                 subtitle = first.supportingText() ?: first.secondaryTitleText(),
                 width = largeWidth,
                 height = totalHeight,
-                cornerRadius = 16.dp,
+                cornerRadius = 18.dp,
                 compact = false,
+                highlightBorder = true,
                 onClick = { onItemClick(first, sharedKey) },
             )
         }
@@ -1876,8 +1896,9 @@ private fun PureFeaturedMixRail(
                         subtitle = null,
                         width = smallWidth,
                         height = smallHeight,
-                        cornerRadius = 12.dp,
+                        cornerRadius = 10.dp,
                         compact = true,
+                        highlightBorder = false,
                         onClick = { onItemClick(item, sharedKey) },
                     )
                 }
@@ -1886,6 +1907,10 @@ private fun PureFeaturedMixRail(
     }
 }
 
+/**
+ * Classic Tall Book-Spine Posters (`IMMERSIVE_POSTER`): ~138x208dp vertical 2:3 tankobon cards
+ * with editorial book-spine left framing, unobstructed cover art, and clean bottom title/score.
+ */
 @Composable
 private fun PureImmersivePosterRail(
     items: List<ContentListModel>,
@@ -1894,9 +1919,11 @@ private fun PureImmersivePosterRail(
     endPadding: Dp,
     onItemClick: (ContentListModel, String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
     LazyRow(
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .keepHorizontalScrollInside(),
@@ -1910,25 +1937,117 @@ private fun PureImmersivePosterRail(
                 item.manga.coverUrl.orEmpty(),
                 instanceKey = "pure_rail_${sectionId}_${item.id}_$index",
             )
-            PureImmersiveMangaPoster(
-                title = item.title,
-                coverUrl = item.coverUrl,
-                content = item.manga,
-                scoreText = item.scoreText,
-                subtitle = null,
-                width = 114.dp,
-                height = 171.dp,
-                cornerRadius = 14.dp,
-                compact = true,
-                onClick = { onItemClick(item, sharedKey) },
-            )
+            val request = remember(item.id, item.coverUrl) {
+                ImageRequest.Builder(context)
+                    .data(item.coverUrl)
+                    .crossfade(true)
+                    .apply { mangaExtra(item.manga) }
+                    .build()
+            }
+            val metaLine = remember(item) {
+                item.supportingText()?.takeIf { it.isNotBlank() }
+                    ?: item.secondaryTitleText()?.takeIf { it.isNotBlank() }
+            }
+            Column(
+                modifier = Modifier
+                    .width(138.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onItemClick(item, sharedKey) },
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(138.dp)
+                        .height(208.dp)
+                        .clip(PureBookSpineCardShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .border(0.75.dp, borderColor, PureBookSpineCardShape),
+                ) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // Editorial book-spine crease: left dark edge + crisp specular highlight + inner fold
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .align(Alignment.CenterStart),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(5.dp)
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.34f),
+                                            Color.Black.copy(alpha = 0.08f),
+                                        ),
+                                    ),
+                                ),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxSize()
+                                .background(Color.White.copy(alpha = 0.24f)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(5.dp)
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.16f),
+                                            Color.Transparent,
+                                        ),
+                                    ),
+                                ),
+                        )
+                    }
+                    val score = item.scoreText
+                    if (!score.isNullOrBlank()) {
+                        PureCoverScoreBadge(
+                            score = score,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(7.dp),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!metaLine.isNullOrBlank()) {
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * Mirrors iOS `movieWide` / Atmospheric Editorial Banner Row: wide horizontal editorial cards
- * with cover art, Monet/dark gradient overlay, bold title, supporting metadata, and star score pill.
+ * Large Landscape Showcase Cards (`EDITORIAL_WIDE`): ~296x168dp wide 16:9 atmospheric cards with
+ * full-bleed cover crop, HCT Monet-tinted gradient overlay (zero blur), bold title, and rating/status pills.
  */
 @Composable
 private fun PureEditorialWideRail(
@@ -1939,8 +2058,17 @@ private fun PureEditorialWideRail(
     onItemClick: (ContentListModel, String) -> Unit,
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(18.dp)
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+    val shape = RoundedCornerShape(22.dp)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+    val (scrimMid, scrimDeep) = remember(primaryColor) {
+        buildCoverTintedGradientColors(
+            coverColor = null,
+            fallbackPrimary = primaryColor,
+            darkTheme = true,
+        )
+    }
+
     LazyRow(
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1957,23 +2085,27 @@ private fun PureEditorialWideRail(
                 item.manga.coverUrl.orEmpty(),
                 instanceKey = "pure_wide_${sectionId}_${item.id}_$index",
             )
-            val request = remember(item.id, item.coverUrl) {
+            val request = remember(item.id, item.coverUrl, item.manga.largeCoverUrl) {
                 ImageRequest.Builder(context)
                     .data(item.manga.largeCoverUrl ?: item.coverUrl)
                     .crossfade(true)
                     .apply { mangaExtra(item.manga) }
                     .build()
             }
-            val metaLine = remember(item) {
+            val statusOrTagPill = remember(item, context) {
+                item.manga.state?.titleResId?.let { context.getString(it) }?.takeIf { it.isNotBlank() }
+                    ?: item.supportingText()?.takeIf { it.isNotBlank() }
+            }
+            val bottomSubtitle = remember(item, statusOrTagPill) {
                 listOfNotNull(
-                    item.supportingText()?.takeIf { it.isNotBlank() },
-                    item.secondaryTitleText()?.takeIf { it.isNotBlank() },
+                    item.secondaryTitleText()?.takeIf { it.isNotBlank() && it != statusOrTagPill },
+                    item.supportingText()?.takeIf { it.isNotBlank() && it != statusOrTagPill },
                 ).joinToString(" · ")
             }
             Box(
                 modifier = Modifier
-                    .width(228.dp)
-                    .height(132.dp)
+                    .width(296.dp)
+                    .height(168.dp)
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .border(0.75.dp, borderColor, shape)
@@ -1985,53 +2117,82 @@ private fun PureEditorialWideRail(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // HCT-harmonized atmospheric bottom gradient (zero blur, 120Hz)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0f to Color.Transparent,
-                                    0.35f to Color.Black.copy(alpha = 0.28f),
-                                    0.72f to Color.Black.copy(alpha = 0.72f),
-                                    1f to Color.Black.copy(alpha = 0.90f),
+                                    0f to scrimDeep.copy(alpha = 0.14f),
+                                    0.38f to scrimMid.copy(alpha = 0.28f),
+                                    0.72f to scrimDeep.copy(alpha = 0.80f),
+                                    1f to scrimDeep.copy(alpha = 0.94f),
                                 ),
                             ),
                         ),
                 )
+                // Top pills: status/metadata pill on start, star rating pill on end
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!statusOrTagPill.isNullOrBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.50f),
+                            contentColor = Color.White,
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.20f)),
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
+                            Text(
+                                text = statusOrTagPill,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+                    val score = item.scoreText
+                    if (!score.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        PureCoverScoreBadge(score = score)
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
                         text = item.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        fontSize = 17.sp,
+                        lineHeight = 21.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (metaLine.isNotBlank()) {
+                    if (bottomSubtitle.isNotBlank()) {
                         Text(
-                            text = metaLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.82f),
+                            text = bottomSubtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.84f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                val score = item.scoreText
-                if (!score.isNullOrBlank()) {
-                    PureCoverScoreBadge(
-                        score = score,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp),
-                    )
                 }
             }
         }
@@ -2039,8 +2200,9 @@ private fun PureEditorialWideRail(
 }
 
 /**
- * Ranked Chart / Numbered Podium rail: horizontal scrolling columns of 3 ranked manga rows each,
- * with bold tabular rank numbers (#1..#9), crisp 2:3 thumbnails, titles, metadata & score pills.
+ * Horizontal-paged 3-row Leaderboard Columns (`RANKED_CHART`): ~286dp wide structured columns,
+ * each holding 3 compact horizontal rows with 52x72dp cover thumbnails, bold Monet `#1..#9` rank
+ * badges, titles, metadata, and score pills.
  */
 @Composable
 private fun PureRankedChartRail(
@@ -2052,8 +2214,9 @@ private fun PureRankedChartRail(
 ) {
     val context = LocalContext.current
     val columns = remember(items) { items.chunked(3) }
-    val cardShape = RoundedCornerShape(20.dp)
-    val thumbShape = RoundedCornerShape(8.dp)
+    val cardShape = RoundedCornerShape(22.dp)
+    val thumbShape = RoundedCornerShape(9.dp)
+    val podiumShape = RoundedCornerShape(9.dp)
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
 
@@ -2072,7 +2235,7 @@ private fun PureRankedChartRail(
                 shape = cardShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(0.75.dp, borderColor),
-                modifier = Modifier.width(292.dp),
+                modifier = Modifier.width(286.dp),
             ) {
                 Column(
                     modifier = Modifier
@@ -2093,10 +2256,16 @@ private fun PureRankedChartRail(
                                 .apply { mangaExtra(item.manga) }
                                 .build()
                         }
-                        val rankColor = when (rank) {
-                            1 -> MaterialTheme.colorScheme.primary
-                            2 -> MaterialTheme.colorScheme.tertiary
-                            3 -> MaterialTheme.colorScheme.secondary
+                        val rankContainer = when (rank) {
+                            1 -> MaterialTheme.colorScheme.primaryContainer
+                            2 -> MaterialTheme.colorScheme.tertiaryContainer
+                            3 -> MaterialTheme.colorScheme.secondaryContainer
+                            else -> Color.Transparent
+                        }
+                        val rankContent = when (rank) {
+                            1 -> MaterialTheme.colorScheme.onPrimaryContainer
+                            2 -> MaterialTheme.colorScheme.onTertiaryContainer
+                            3 -> MaterialTheme.colorScheme.onSecondaryContainer
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         val metaLine = remember(item) {
@@ -2113,20 +2282,32 @@ private fun PureRankedChartRail(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = rank.toString(),
-                                fontSize = if (rank <= 3) 18.sp else 15.sp,
-                                fontWeight = if (rank <= 3) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                color = rankColor,
-                                modifier = Modifier.width(22.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(34.dp)
+                                    .height(28.dp)
+                                    .clip(podiumShape)
+                                    .background(rankContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "#$rank",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = if (rank <= 3) 14.sp else 13.sp,
+                                        fontWeight = if (rank <= 3) FontWeight.ExtraBold else FontWeight.Bold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = rankContent,
+                                    maxLines = 1,
+                                )
+                            }
                             AsyncImage(
                                 model = request,
                                 contentDescription = item.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .width(44.dp)
-                                    .height(64.dp)
+                                    .width(52.dp)
+                                    .height(72.dp)
                                     .clip(thumbShape)
                                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     .border(0.5.dp, borderColor, thumbShape),
@@ -2152,30 +2333,31 @@ private fun PureRankedChartRail(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                            }
-                            val score = item.scoreText
-                            if (!score.isNullOrBlank()) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                val score = item.scoreText
+                                if (!score.isNullOrBlank()) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(top = 1.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Star,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(11.dp),
-                                        )
-                                        Text(
-                                            text = score,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Star,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(11.dp),
+                                            )
+                                            Text(
+                                                text = score,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2183,7 +2365,7 @@ private fun PureRankedChartRail(
                         if (rowIdx < colItems.lastIndex) {
                             HorizontalDivider(
                                 color = dividerColor,
-                                modifier = Modifier.padding(start = 44.dp, end = 12.dp),
+                                modifier = Modifier.padding(start = 56.dp, end = 12.dp),
                             )
                         }
                     }
@@ -2407,8 +2589,8 @@ private fun PureAllCategoriesBottomSheet(
 }
 
 /**
- * Mirrors iOS `CompactCoverWall`: clean 4-column (6 on tablet) high-density 2-row cover grid for
- * all-time manga rankings.
+ * High-Density Mini Cover Wall (`COMPACT_COVER_WALL`): 4-column x 2-row (~80x116dp) compact mini
+ * covers on phone (6-col on wide screens) for fast visual scanning.
  */
 @Composable
 private fun PureCompactCoverWall(
@@ -2440,7 +2622,9 @@ private fun PureCompactCoverWall(
                         content = item.manga,
                         scoreText = item.scoreText,
                         badgeText = null,
-                        cornerRadius = 10.dp,
+                        aspectRatio = 80f / 116f,
+                        cornerRadius = 9.dp,
+                        singleLineTitle = true,
                         onClick = { onItemClick(item, sharedKey) },
                         modifier = Modifier.weight(1f),
                     )
@@ -2464,11 +2648,17 @@ private fun PureImmersiveMangaPoster(
     height: Dp,
     cornerRadius: Dp,
     compact: Boolean,
+    highlightBorder: Boolean = false,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(cornerRadius)
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    val borderColor = if (highlightBorder) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    }
+    val borderWidth = if (highlightBorder) 1.dp else 0.5.dp
     val request = remember(content.id, coverUrl) {
         ImageRequest.Builder(context)
             .data(coverUrl)
@@ -2482,7 +2672,7 @@ private fun PureImmersiveMangaPoster(
             .height(height)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .border(0.5.dp, borderColor, shape)
+            .border(borderWidth, borderColor, shape)
             .clickable(onClick = onClick),
     ) {
         AsyncImage(
@@ -2511,21 +2701,25 @@ private fun PureImmersiveMangaPoster(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0f to Color.Transparent,
-                            0.45f to Color.Black.copy(alpha = 0.45f),
-                            1f to Color.Black.copy(alpha = 0.84f),
+                            0.42f to Color.Black.copy(alpha = 0.48f),
+                            1f to Color.Black.copy(alpha = 0.86f),
                         ),
                     ),
                 )
                 .padding(
-                    horizontal = if (compact) 7.dp else 10.dp,
-                    vertical = if (compact) 7.dp else 10.dp,
+                    horizontal = if (compact) 6.dp else 11.dp,
+                    vertical = if (compact) 6.dp else 11.dp,
                 ),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = if (compact) {
+                        MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 13.sp)
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
+                    fontWeight = if (compact) FontWeight.SemiBold else FontWeight.Bold,
                     color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -2534,7 +2728,7 @@ private fun PureImmersiveMangaPoster(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color.White.copy(alpha = 0.84f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2544,9 +2738,10 @@ private fun PureImmersiveMangaPoster(
         if (!scoreText.isNullOrBlank()) {
             PureCoverScoreBadge(
                 score = scoreText,
+                compact = compact,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(if (compact) 5.dp else 7.dp),
+                    .padding(if (compact) 4.dp else 8.dp),
             )
         }
     }
@@ -2562,6 +2757,8 @@ private fun PureImmersiveMangaPosterFill(
     cornerRadius: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    aspectRatio: Float = 2f / 3f,
+    singleLineTitle: Boolean = false,
 ) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(cornerRadius)
@@ -2575,7 +2772,7 @@ private fun PureImmersiveMangaPosterFill(
     }
     Box(
         modifier = modifier
-            .aspectRatio(2f / 3f)
+            .aspectRatio(aspectRatio)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .border(0.5.dp, borderColor, shape)
@@ -2593,26 +2790,30 @@ private fun PureImmersiveMangaPosterFill(
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f)),
                     ),
                 )
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 5.dp, vertical = 5.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (singleLineTitle) 10.5.sp else 11.sp,
+                    lineHeight = 13.sp,
+                ),
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
-                maxLines = 2,
+                maxLines = if (singleLineTitle) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         if (!scoreText.isNullOrBlank()) {
             PureCoverScoreBadge(
                 score = scoreText,
+                compact = singleLineTitle,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(5.dp),
+                    .padding(4.dp),
             )
         } else if (!badgeText.isNullOrBlank()) {
             Surface(
@@ -2638,15 +2839,19 @@ private fun PureImmersiveMangaPosterFill(
 private fun PureCoverScoreBadge(
     score: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Surface(
         shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.62f),
+        color = Color.Black.copy(alpha = 0.64f),
         contentColor = Color.White,
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 5.dp else 6.dp,
+                vertical = if (compact) 1.5.dp else 2.5.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2654,11 +2859,13 @@ private fun PureCoverScoreBadge(
                 imageVector = Icons.Filled.Star,
                 contentDescription = null,
                 tint = Color(0xFFFFCA28),
-                modifier = Modifier.size(11.dp),
+                modifier = Modifier.size(if (compact) 10.dp else 11.dp),
             )
             Text(
                 text = score,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (compact) 10.sp else 11.sp,
+                ),
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -2819,24 +3026,50 @@ private fun PureLocalUpdateTile(
                 }
             }
         }
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+        PureScallopedCountBadge(
+            countText = "+${item.newChapters}",
+            large = featured,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(if (featured) 8.dp else 5.dp),
-        ) {
-            Text(
-                text = "+${item.newChapters}",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = if (featured) 7.dp else 5.dp, vertical = 2.dp),
-            )
-        }
+                .padding(if (featured) 8.dp else 4.dp),
+        )
     }
 }
 
+@Composable
+private fun PureScallopedCountBadge(
+    countText: String,
+    large: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val side = if (large) 28.dp else 22.dp
+    Box(
+        modifier = modifier
+            .height(side)
+            .widthIn(min = side)
+            .clip(PureScallopedUpdateBadgeShape)
+            .background(MaterialTheme.colorScheme.primary, PureScallopedUpdateBadgeShape)
+            .padding(horizontal = if (large) 7.dp else 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = countText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (large) 11.sp else 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Wide horizontal progress cards (`~264dp` wide) for Local Home `继续阅读`: left 56x78dp cover,
+ * title, progress bar + source meta, and a right-side resume action button — starkly different
+ * from both `最近更新` (asymmetric mosaic) and `书架精选` (book-spine poster grid).
+ */
 @Composable
 private fun PureLocalContinueReadingRail(
     items: List<PureLocalHistoryItem>,
@@ -2846,9 +3079,13 @@ private fun PureLocalContinueReadingRail(
     onDetailsClick: (PureLocalHistoryItem, String) -> Unit,
 ) {
     val context = LocalContext.current
+    val cardShape = RoundedCornerShape(18.dp)
+    val thumbShape = RoundedCornerShape(10.dp)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
+
     LazyRow(
         contentPadding = PaddingValues(start = startPadding, end = endPadding),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .keepHorizontalScrollInside(),
@@ -2869,89 +3106,105 @@ private fun PureLocalContinueReadingRail(
                     .apply { mangaExtra(item.content) }
                     .build()
             }
-            val showProgress = item.progress != null && item.progress > 0f && item.progress < 0.995f
-            val shape = RoundedCornerShape(14.dp)
-            Box(
+            val progressValue = item.progress?.takeIf { it > 0f }?.coerceIn(0f, 1f)
+            val sourceTitle = remember(item.content.source, context) {
+                item.content.source.getTitle(context)
+            }
+            val metaLine = remember(progressValue, sourceTitle) {
+                buildList {
+                    progressValue?.let { add("${(it * 100f).roundToInt().coerceIn(1, 100)}%") }
+                    if (sourceTitle.isNotBlank()) add(sourceTitle)
+                }.joinToString(" · ")
+            }
+            Surface(
+                shape = cardShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.75.dp, borderColor),
                 modifier = Modifier
-                    .width(106.dp)
-                    .height(159.dp)
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .width(264.dp)
+                    .clip(cardShape)
                     .clickable { onDetailsClick(item, sharedKey) },
             ) {
-                AsyncImage(
-                    model = request,
-                    contentDescription = item.content.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f)),
-                            ),
-                        )
-                        .padding(start = 6.dp, end = 34.dp, top = 22.dp, bottom = if (showProgress) 11.dp else 7.dp),
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = item.content.title,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val progressValue = item.progress
-                if (progressValue != null && progressValue > 0f && progressValue < 0.995f) {
-                    LinearProgressIndicator(
-                        progress = { progressValue },
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.28f),
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                            .height(3.dp)
-                            .clip(CircleShape),
-                    )
-                }
-                if (item.newChapters > 0) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(5.dp),
+                            .width(56.dp)
+                            .height(78.dp)
+                            .clip(thumbShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(0.5.dp, borderColor, thumbShape),
+                    ) {
+                        AsyncImage(
+                            model = request,
+                            contentDescription = item.content.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (item.newChapters > 0) {
+                            PureScallopedCountBadge(
+                                countText = "+${item.newChapters}",
+                                large = false,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(3.dp),
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
-                            text = "+${item.newChapters}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            text = item.content.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (metaLine.isNotBlank()) {
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (progressValue != null) {
+                            LinearProgressIndicator(
+                                progress = { progressValue },
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape),
+                            )
+                        }
                     }
-                }
-                Surface(
-                    onClick = { onResumeClick(item) },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 6.dp, bottom = if (showProgress) 10.dp else 6.dp)
-                        .size(26.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                            contentDescription = stringResource(R.string.continue_reading),
-                            modifier = Modifier.size(14.dp),
-                        )
+
+                    Surface(
+                        onClick = { onResumeClick(item) },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.continue_reading),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -2959,6 +3212,10 @@ private fun PureLocalContinueReadingRail(
     }
 }
 
+/**
+ * Medium-tall 2:3 book-spine poster grid for Local Home `书架精选`: clean unobstructed cover art
+ * with subtle spine framing and crisp title/source caption below each volume.
+ */
 @Composable
 private fun PureLocalPicksGrid(
     items: List<Content>,
@@ -2966,15 +3223,17 @@ private fun PureLocalPicksGrid(
     onItemClick: (Content, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val rows = remember(items, columns) { items.chunked(columns.coerceAtLeast(1)) }
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         rows.forEachIndexed { rowIdx, rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 rowItems.forEachIndexed { colIdx, content ->
                     val sharedKey = contentCoverSharedKey(
@@ -2982,16 +3241,86 @@ private fun PureLocalPicksGrid(
                         content.coverUrl.orEmpty(),
                         instanceKey = "pure_local_pick_${content.id}_${rowIdx}_$colIdx",
                     )
-                    PureImmersiveMangaPosterFill(
-                        title = content.title,
-                        coverUrl = content.coverUrl ?: content.largeCoverUrl,
-                        content = content,
-                        scoreText = null,
-                        badgeText = null,
-                        cornerRadius = 12.dp,
-                        onClick = { onItemClick(content, sharedKey) },
-                        modifier = Modifier.weight(1f),
-                    )
+                    val request = remember(content.id, content.coverUrl, content.largeCoverUrl) {
+                        ImageRequest.Builder(context)
+                            .data(content.coverUrl ?: content.largeCoverUrl)
+                            .crossfade(true)
+                            .apply { mangaExtra(content) }
+                            .build()
+                    }
+                    val sourceTitle = remember(content.source, context) {
+                        content.source.getTitle(context)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onItemClick(content, sharedKey) },
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(2f / 3f)
+                                .clip(PureBookSpineGridShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .border(0.75.dp, borderColor, PureBookSpineGridShape),
+                        ) {
+                            AsyncImage(
+                                model = request,
+                                contentDescription = content.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .align(Alignment.CenterStart),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.30f),
+                                                    Color.Black.copy(alpha = 0.06f),
+                                                ),
+                                            ),
+                                        ),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .fillMaxSize()
+                                        .background(Color.White.copy(alpha = 0.22f)),
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            Text(
+                                text = content.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (sourceTitle.isNotBlank()) {
+                                Text(
+                                    text = sourceTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
                 repeat((columns - rowItems.size).coerceAtLeast(0)) {
                     Spacer(modifier = Modifier.weight(1f))
