@@ -10,5 +10,9 @@
             android:name="org.skepsun.kototoro.reader.benchmark.ReaderProductionBenchmarkActivity"
             android:exported="true"
             android:theme="@style/Theme.Kototoro" />
+        <activity
+            android:name="org.skepsun.kototoro.favourites.benchmark.FavouritesGridBenchmarkActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Kototoro" />
     </application>
 </manifest>

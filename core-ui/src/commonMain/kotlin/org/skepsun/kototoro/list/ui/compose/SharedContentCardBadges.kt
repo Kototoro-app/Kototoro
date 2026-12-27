@@ -26,14 +26,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -43,13 +45,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -57,7 +64,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
+import kotlin.concurrent.Volatile
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -179,6 +188,8 @@ fun ContentCardBadgeText(text: String, color: Color, metrics: ContentCardBadgeMe
     Text(
         text = text,
         color = color,
+        maxLines = 1,
+        softWrap = false,
         style = contentCardBadgeTextStyle(metrics),
     )
 }
@@ -426,13 +437,40 @@ val ContentCardBareBadges: Set<String> = setOf("source", "tracker")
  */
 @Composable
 fun contentCardBadgeHeight(metrics: ContentCardBadgeMetrics): Dp {
-    val measurer = rememberTextMeasurer(cacheSize = 1)
     val style = contentCardBadgeTextStyle(metrics)
     val density = LocalDensity.current
-    val lineHeight = remember(measurer, style, density) {
-        with(density) { measurer.measure("0", style).size.height.toDp() }
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val lineHeight = remember(style, density, fontFamilyResolver) {
+        contentCardBadgeLineHeight(BadgeLineHeightKey(style, density, fontFamilyResolver))
     }
     return lineHeight + metrics.containerVerticalPadding * 2
+}
+
+/** Everything the laid-out height of a badge line depends on. */
+private data class BadgeLineHeightKey(
+    val style: TextStyle,
+    val density: Density,
+    val fontFamilyResolver: FontFamily.Resolver,
+)
+
+private const val BadgeLineHeightCacheSize = 16
+
+/**
+ * Line heights already measured. Every card of a grid asks for the same one several times, and laying
+ * text out for each of them was a sizeable part of composing a card while scrolling. Replaced as a whole on every
+ * write, so a racing composition can at worst measure once more.
+ */
+@Volatile
+private var badgeLineHeights: Map<BadgeLineHeightKey, Dp> = emptyMap()
+
+private fun contentCardBadgeLineHeight(key: BadgeLineHeightKey): Dp {
+    badgeLineHeights[key]?.let { return it }
+    val measurer = TextMeasurer(key.fontFamilyResolver, key.density, LayoutDirection.Ltr, cacheSize = 0)
+    val height = with(key.density) { measurer.measure("0", key.style).size.height.toDp() }
+    // A changed grid size, theme font or font scale leaves old entries behind; start over when full.
+    val current = badgeLineHeights
+    badgeLineHeights = (if (current.size < BadgeLineHeightCacheSize) current else emptyMap()) + (key to height)
+    return height
 }
 
 /** Order of the items inside a group; the unread counter is the end group's own leading segment. */
@@ -468,14 +506,19 @@ fun BoxScope.ContentCardBadgeGroups(
 ) {
     val start = contentCardStartBadges(shown)
     val end = contentCardEndBadges(shown)
-    // Fallback for a narrow cover: the start group's icons without the language.
-    val compactStart = start.filter { it in ContentCardBareBadges }.takeIf { it.isNotEmpty() && it.size < start.size }
+    // Only a group with both icons and plated items has something to drop on a narrow cover.
+    val isStartCollapsible = start.any { it in ContentCardBareBadges } && start.any { it !in ContentCardBareBadges }
     Layout(
         modifier = Modifier.matchParentSize(),
         content = {
-            Box(startModifier) { ContentCardBadgeRow(start, null, Modifier, isIosStyle, metrics, item) }
-            if (compactStart != null) {
-                Box(startModifier) { ContentCardBadgeRow(compactStart, null, Modifier, isIosStyle, metrics, item) }
+            if (start.isNotEmpty()) {
+                Box(startModifier) {
+                    if (isStartCollapsible) {
+                        ContentCardCollapsibleStartGroup(start, isIosStyle, metrics, item)
+                    } else {
+                        ContentCardBadgeRow(start, null, Modifier, isIosStyle, metrics, item)
+                    }
+                }
             }
             Column(
                 modifier = endModifier,
@@ -494,18 +537,144 @@ fun BoxScope.ContentCardBadgeGroups(
         val gap = metrics.itemSpacing.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0).offset(horizontal = -2 * edge, vertical = -edge)
         val endPlaceable = measurables.last().measure(loose)
-        val available = loose.maxWidth - if (endPlaceable.width > 0) endPlaceable.width + gap else 0
-        var startPlaceable: Placeable? = null
-        for (candidate in measurables.dropLast(1)) {
-            val placeable = candidate.measure(loose)
-            if (placeable.width <= available) {
-                startPlaceable = placeable
-                break
-            }
+        val available = (loose.maxWidth - if (endPlaceable.width > 0) endPlaceable.width + gap else 0).coerceAtLeast(0)
+        val startPlaceable = if (start.isEmpty()) {
+            null
+        } else {
+            // A collapsible group picks its own form for the width it is given.
+            measurables.first()
+                .measure(if (isStartCollapsible) loose.copy(maxWidth = available) else loose)
+                .takeIf { it.width <= available }
         }
         layout(constraints.maxWidth, constraints.maxHeight) {
             startPlaceable?.placeRelative(edge, edge)
             endPlaceable.placeRelative(constraints.maxWidth - edge - endPlaceable.width, edge)
+        }
+    }
+}
+
+/** What a start group of icons and plated items shows in the width left for it. */
+internal enum class ContentCardStartGroupForm { FULL, ICONS, HIDDEN }
+
+internal fun contentCardStartGroupForm(fullWidth: Int, iconsWidth: Int, available: Int): ContentCardStartGroupForm = when {
+    fullWidth <= available -> ContentCardStartGroupForm.FULL
+    iconsWidth <= available -> ContentCardStartGroupForm.ICONS
+    else -> ContentCardStartGroupForm.HIDDEN
+}
+
+/**
+ * The start group when it holds both bare icons and plated items: one capsule, or on a narrow cover
+ * the icons alone without a plate. Every item is composed once and the form is chosen while
+ * measuring: the source icon runs an image request, and a dense grid, where the group rarely fits,
+ * is where composing a second copy of it for the narrow form costs the most.
+ */
+@Composable
+private fun ContentCardCollapsibleStartGroup(
+    keys: List<String>,
+    isIosStyle: Boolean,
+    metrics: ContentCardBadgeMetrics,
+    item: @Composable RowScope.(key: String, contentColor: Color) -> Unit,
+) {
+    val bare = keys.filter { it in ContentCardBareBadges }
+    val plated = keys.filter { it !in ContentCardBareBadges }
+    val colors = contentCardBadgeColors(ContentCardBadgeTone.NEUTRAL, isIosStyle)
+    val height = contentCardBadgeHeight(metrics)
+    // Written while measuring and read only by the layer and draw blocks, which run after it.
+    val hasPlate = remember { mutableStateOf(true) }
+    Layout(
+        modifier = Modifier
+            .graphicsLayer {
+                shape = ContentCardCapsuleShape
+                clip = hasPlate.value
+            }
+            .drawWithContent {
+                if (hasPlate.value) drawRect(colors.container)
+                drawContent()
+                if (hasPlate.value) colors.border?.let { drawCapsuleBorder(it) }
+            },
+        content = {
+            bare.forEach { key ->
+                Row(Modifier.height(height), verticalAlignment = Alignment.CenterVertically) {
+                    item(key, Color.Unspecified)
+                }
+            }
+            plated.forEach { key -> ContentCardBadgeCell(metrics) { Row { item(key, colors.content) } } }
+        },
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(Constraints()) }
+        val gap = metrics.itemSpacing.roundToPx()
+        val icons = placeables.take(bare.size)
+        val form = contentCardStartGroupForm(
+            fullWidth = placeables.sumOf { it.width },
+            iconsWidth = icons.sumOf { it.width } + gap * (icons.size - 1),
+            available = constraints.maxWidth,
+        )
+        hasPlate.value = form == ContentCardStartGroupForm.FULL
+        val placed = when (form) {
+            ContentCardStartGroupForm.FULL -> placeables
+            ContentCardStartGroupForm.ICONS -> icons
+            ContentCardStartGroupForm.HIDDEN -> emptyList()
+        }
+        val spacing = if (form == ContentCardStartGroupForm.ICONS) gap else 0
+        val width = placed.sumOf { it.width } + spacing * (placed.size - 1).coerceAtLeast(0)
+        layout(width, placed.maxOfOrNull { it.height } ?: 0) {
+            var x = 0
+            placed.forEach {
+                it.placeRelative(x, 0)
+                x += it.width + spacing
+            }
+        }
+    }
+}
+
+private val ContentCardCapsuleShape = RoundedCornerShape(percent = 50)
+
+/** The hairline `Modifier.border(0.5.dp, ...)` draws around a capsule. */
+private fun DrawScope.drawCapsuleBorder(color: Color) {
+    val stroke = ceil(0.5.dp.toPx())
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(stroke / 2, stroke / 2),
+        size = Size(size.width - stroke, size.height - stroke),
+        cornerRadius = CornerRadius((size.minDimension - stroke) / 2),
+        style = Stroke(stroke),
+    )
+}
+
+/**
+ * Badges a capsule gives up when the cover is too narrow for all of them, first to go first. A heart says little in
+ * a library of favourites, while the score is the one badge that cannot be read off anything else on the card.
+ */
+private val ContentCardBadgeDropOrder: List<String> =
+    listOf("favorite", "saved", "pin", "reading_status", "folder", "nsfw", "language", "score")
+
+/** The indices of [keys] to show so that their [widths] add up to at most [available]. */
+internal fun contentCardFittingBadges(keys: List<String>, widths: List<Int>, available: Int): List<Int> {
+    val kept = keys.indices.toMutableList()
+    val dropped = keys.indices.sortedBy { ContentCardBadgeDropOrder.indexOf(keys[it]) }.iterator()
+    while (kept.sumOf { widths[it] } > available && dropped.hasNext()) kept.remove(dropped.next())
+    return kept
+}
+
+/** The plated cells of a capsule at their own width; those that do not fit are left out whole instead of squeezed. */
+@Composable
+private fun ContentCardFittingCells(
+    keys: List<String>,
+    metrics: ContentCardBadgeMetrics,
+    item: @Composable RowScope.(key: String) -> Unit,
+) {
+    Layout(
+        content = { keys.forEach { key -> ContentCardBadgeCell(metrics) { Row { item(key) } } } },
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(Constraints()) }
+        val placed = contentCardFittingBadges(keys, placeables.map { it.width }, constraints.maxWidth)
+            .map { placeables[it] }
+        layout(placed.sumOf { it.width }, placed.maxOfOrNull { it.height } ?: 0) {
+            var x = 0
+            placed.forEach {
+                it.placeRelative(x, 0)
+                x += it.width
+            }
         }
     }
 }
@@ -534,7 +703,7 @@ private fun ContentCardBadgeRow(
             counterModifier = counterModifier,
             leading = if (bare.isEmpty()) null else { { bare.forEach { item(it, Color.Unspecified) } } },
             neutral = if (plated.isEmpty()) null else { color ->
-                plated.forEach { key -> ContentCardBadgeCell(metrics) { Row { item(key, color) } } }
+                ContentCardFittingCells(plated, metrics) { key -> item(key, color) }
             },
         )
     } else {

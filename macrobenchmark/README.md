@@ -1,6 +1,6 @@
 # Reader macrobenchmark
 
-Two harnesses live in this module:
+The reader harnesses in this module:
 
 - `ReaderRendererBenchmark` — the fixed 100-page geometry fixture comparing the three renderer
   backends (`lazy`, `compose_scene`, `view_scene`) on **renderer cost alone**. It deliberately
@@ -21,6 +21,28 @@ pages, double-page turns and sustained scrolling.
 ./gradlew :macrobenchmark:connectedAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=org.skepsun.kototoro.macrobenchmark.ReaderProductionBenchmark#pagedLargeZoomedSceneFull
 ```
+
+## Favourites grid scroll
+
+`FavouritesGridScrollBenchmark` flings the production favourites grid at 3, 5 and 6 columns over a synthetic
+600-work library (covers come from the disk cache, the database is not touched). It covers the grid, cards, badges,
+shared-element modifiers and the image loader, but not the shell: the collapsing top bar and Standard's edge blur
+need a trace of the real app. The badges shown follow the card settings of the installed app.
+
+The benchmark APK has the release application id with a debug signature, so it cannot be installed over a release
+build; use a test device rather than uninstalling an app whose library matters.
+
+```bash
+./gradlew :app:assembleStandardBenchmark :app:assemblePureBenchmark
+adb install -r -t <the APK for the device ABI under app/build/outputs/apk/{standard,pure}/benchmark/>
+./gradlew :macrobenchmark:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=org.skepsun.kototoro.macrobenchmark.FavouritesGridScrollBenchmark
+# Pure edition
+#   -Pandroid.testInstrumentationRunnerArguments.targetPackage=org.skepsun.kototoro.pure
+```
+
+Compare the P90/P99 of `frameOverrunMs` (missed deadlines) and `frameDurationCpuMs` on the same device, refresh rate
+and card settings.
 
 ## Regression gate (CS-7)
 
