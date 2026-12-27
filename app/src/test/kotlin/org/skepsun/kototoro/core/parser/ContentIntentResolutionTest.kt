@@ -33,6 +33,7 @@ class ContentIntentResolutionTest {
             downloadSchedulerProvider = mockk(),
             storedContentIdentityResolver = storedContentIdentityResolver,
             settings = mockk(relaxed = true),
+            videoDownloadIndex = mockk(relaxed = true),
         ),
     )
 

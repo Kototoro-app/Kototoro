@@ -377,9 +377,8 @@ class ContentIndex(source: String?) {
         parentUrl: String,
     ): Long {
         if (
-            chapterUrl.isBlank() ||
             chapterUrl.isLocalChapterUrl() ||
-            !MihonModelRules.isLegacyChapterId(rawId, chapterUrl, chapterSourceName, parentUrl)
+            !MihonModelRules.isLegacyStoredChapterId(rawId, chapterUrl, chapterSourceName)
         ) {
             return rawId
         }

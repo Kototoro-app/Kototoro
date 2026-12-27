@@ -164,4 +164,18 @@ class MihonModelRulesTest {
         assertEquals("ADULT", MihonModelRules.contentRating(false, null, listOf(" NSFW ")))
         assertNull(MihonModelRules.contentRating(false, null, listOf("Romance")))
     }
+
+    @Test
+    fun `chapter ID candidates cover a baseUrl that ends in a path`() {
+        val source = "MIHON_1"
+        val parent = "https://site.example/en/manga/x?from=/a/b"
+        val stripped = MihonModelRules.mangaUrl("https://site.example/en", parent)
+
+        assertTrue(MihonModelRules.legacyChapterId("/c/1", source, stripped) in
+            MihonModelRules.legacyChapterIds("/c/1", source, parent))
+        assertTrue(MihonModelRules.chapterId("/c/1", source, stripped) in
+            MihonModelRules.alternateParentChapterIds("/c/1", source, parent))
+        assertFalse(MihonModelRules.legacyChapterId("/c/1", source, "/b") in
+            MihonModelRules.legacyChapterIds("/c/1", source, parent))
+    }
 }

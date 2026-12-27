@@ -533,4 +533,56 @@ class ChapterSnapshotTest {
             assertEquals(strippedChId, db.getHistoryDao().find(1)?.chapterId)
             assertEquals(strippedChId, db.getTracksDao().find(1)?.lastChapterId)
         }
+
+    private suspend fun MangaDatabase.extensionWork(url: String, readChapterId: Long) {
+        getMangaDao().upsert(MangaEntity(
+            id = 1, title = "Work", altTitles = null, url = url, publicUrl = url, rating = 0f, isNsfw = false,
+            contentRating = null, coverUrl = "", largeCoverUrl = null, state = null, authors = null, source = "MIHON_1",
+        ))
+        read(readChapterId)
+    }
+
+    private fun extensionChapters(id: (String) -> Long) = (1..5).map { number ->
+        chapter(number.toFloat(), id = id("/c/$number"), url = "/c/$number").copy(source = "MIHON_1")
+    }.indexed()
+
+    @Test
+    fun `progress follows chapters hashed under a baseUrl that ends in a path`() {
+        val url = "https://site.example/en/manga/x"
+        val old = extensionChapters { MihonModelRules.legacyChapterId(it, "MIHON_1", "/manga/x") }
+        val new = extensionChapters { MihonModelRules.chapterId(it, "MIHON_1", url) }
+        withDb { db ->
+            db.extensionWork(url, old[2].chapterId)
+            db.getChaptersDao().replaceAll(1, old)
+            assertTrue(db.rekeyLegacyExtensionWorkInTransaction(1))
+            assertEquals(new[2].chapterId, db.getHistoryDao().find(1)?.chapterId)
+        }
+        // A restored backup has the position but no chapter list.
+        withDb { db ->
+            db.extensionWork(url, old[2].chapterId)
+            db.store(new)
+            assertEquals(new[2].chapterId, db.getHistoryDao().find(1)?.chapterId)
+        }
+    }
+
+    @Test
+    fun `progress follows stored chapters whose old parent URL is no longer known`() {
+        val url = "https://new.example/manga/x"
+        val old = extensionChapters { MihonModelRules.legacyChapterId(it, "MIHON_1", "https://old.example/manga/x") }
+        val new = extensionChapters { MihonModelRules.chapterId(it, "MIHON_1", url) }
+        withDb { db ->
+            db.extensionWork(url, old[2].chapterId)
+            db.getChaptersDao().replaceAll(1, old)
+            assertEquals(new[2].chapterId, db.remapLegacyExtensionChapterId(1, old[2].chapterId))
+            assertTrue(db.rekeyLegacyExtensionWorkInTransaction(1))
+            assertEquals(new.map { it.chapterId }, db.getChaptersDao().findAll(1).map { it.chapterId })
+            assertEquals(new[2].chapterId, db.getHistoryDao().find(1)?.chapterId)
+        }
+        withDb { db ->
+            db.extensionWork(url, old[2].chapterId)
+            db.getChaptersDao().replaceAll(1, old)
+            db.store(new)
+            assertEquals(new[2].chapterId, db.getHistoryDao().find(1)?.chapterId)
+        }
+    }
 }

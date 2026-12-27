@@ -9,6 +9,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import org.skepsun.kototoro.core.db.entity.ChapterEntity
+import org.skepsun.kototoro.core.source.MihonModelRules
 
 @Singleton
 class VideoDownloadIndex @Inject constructor(
@@ -54,6 +56,34 @@ class VideoDownloadIndex @Inject constructor(
             uri.path?.let(::File)?.takeIf { it.exists() && it.isFile }
         } else {
             null
+        }
+    }
+
+    /** Chapter IDs indexed for [mangaId] before the SHA-256 chapter ID upgrade, whether or not the file is reachable. */
+    fun getLegacyChapterIds(mangaId: Long): Set<Long> {
+        val prefix = "$mangaId:"
+        return prefs.all.keys.asSequence()
+            .filter { it.startsWith(prefix) }
+            .mapNotNull { it.substring(prefix.length).toLongOrNull() }
+            .filterTo(LinkedHashSet(), MihonModelRules::isLegacyChapterIdShape)
+    }
+
+    /** Moves indexed videos of [mangaId] to their chapters' new IDs; a video already indexed there is kept. */
+    fun moveChapters(mangaId: Long, moves: Map<Long, Long>) {
+        val editor = prefs.edit()
+        var isChanged = false
+        for ((oldId, newId) in moves) {
+            if (oldId == newId) continue
+            val value = prefs.getString(key(mangaId, oldId), null) ?: continue
+            if (prefs.getString(key(mangaId, newId), null) == null) {
+                editor.putString(key(mangaId, newId), value)
+            }
+            editor.remove(key(mangaId, oldId))
+            isChanged = true
+        }
+        if (isChanged) {
+            editor.apply()
+            changesFlow.tryEmit(mangaId)
         }
     }
 
@@ -105,4 +135,24 @@ class VideoDownloadIndex @Inject constructor(
     private companion object {
         private const val PREFS_NAME = "video_download_index"
     }
+}
+
+/**
+ * Where videos indexed under [legacyIds] belong among the upgraded [chapters] of a work at [parentUrl]. An ID several
+ * chapters shared under the old hash is left out: playing another episode is worse than downloading it again.
+ */
+internal fun legacyVideoDownloadMoves(
+    legacyIds: Set<Long>,
+    chapters: List<ChapterEntity>,
+    parentUrl: String,
+): Map<Long, Long> {
+    if (legacyIds.isEmpty()) return emptyMap()
+    val owners = HashMap<Long, MutableSet<Long>>()
+    for (chapter in chapters) {
+        if (MihonModelRules.isLegacyStoredChapterId(chapter.chapterId, chapter.url, chapter.source)) continue
+        for (legacyId in MihonModelRules.legacyChapterIds(chapter.url, chapter.source, parentUrl)) {
+            if (legacyId in legacyIds) owners.getOrPut(legacyId, ::HashSet) += chapter.chapterId
+        }
+    }
+    return owners.filterValues { it.size == 1 }.mapValues { it.value.single() }
 }

@@ -138,7 +138,11 @@ data class ContentDetails(
             if (local != null) {
                 remainingLocalChapters.remove(local)
             } else {
-                val legacyIds = MihonModelRules.legacyChapterIds(chapter.url, chapter.source.name, manga.url)
+                val legacyIds = if (localMap.isEmpty()) {
+                    emptySet()
+                } else {
+                    MihonModelRules.legacyChapterIds(chapter.url, chapter.source.name, manga.url)
+                }
                 val legacyMatch = legacyIds.firstNotNullOfOrNull { legacyId -> localMap.remove(legacyId) }
                 if (legacyMatch != null) {
                     local = legacyMatch

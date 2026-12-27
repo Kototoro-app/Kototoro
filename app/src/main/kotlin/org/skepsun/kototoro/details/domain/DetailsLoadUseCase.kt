@@ -54,7 +54,7 @@ internal fun Content.hasLegacyExtensionChapterIds(): Boolean {
     val cachedChapters = chapters ?: return false
     if (cachedChapters.isEmpty() || !MihonModelRules.isExtensionSourceName(source.name)) return false
     return cachedChapters.any { chapter ->
-        MihonModelRules.isLegacyChapterId(chapter.id, chapter.url, chapter.source.name, url)
+        MihonModelRules.isLegacyStoredChapterId(chapter.id, chapter.url, chapter.source.name)
     }
 }
 

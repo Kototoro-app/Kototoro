@@ -113,10 +113,10 @@ suspend fun MangaDatabase.storeChapterSnapshot(
         val oldHasMigrated = old.any {
             MihonModelRules.isExtensionSourceName(it.source) &&
                 it.url.isNotBlank() &&
-                !MihonModelRules.isLegacyChapterId(it.chapterId, it.url, it.source, parentUrl)
+                !MihonModelRules.isLegacyStoredChapterId(it.chapterId, it.url, it.source)
         }
         val incomingHasLegacy = chapters.any {
-            MihonModelRules.isLegacyChapterId(it.chapterId, it.url, it.source, parentUrl)
+            MihonModelRules.isLegacyStoredChapterId(it.chapterId, it.url, it.source)
         }
         if (oldHasMigrated && incomingHasLegacy) {
             return ChapterSnapshotResult.Stored
@@ -148,7 +148,7 @@ suspend fun MangaDatabase.storeChapterSnapshot(
     }
     val oldLegacyIds = if (extensionUrlMoves.isNotEmpty()) {
         old.asSequence()
-            .filter { MihonModelRules.isLegacyChapterId(it.chapterId, it.url, it.source, parentUrl) }
+            .filter { MihonModelRules.isLegacyStoredChapterId(it.chapterId, it.url, it.source) }
             .mapTo(HashSet()) { it.chapterId }
     } else if (suppressRecoveredLegacyCollisions && involvesExtension && old.isNotEmpty()) {
         old.asSequence()
@@ -347,10 +347,7 @@ suspend fun MangaDatabase.rekeyLegacyExtensionWorkInTransaction(mangaId: Long): 
     val parentForHash = parentUrl.takeIf(String::isNotBlank)
     val chapterMoves = LinkedHashMap<Long, ChapterEntity>()
     val upgraded = stored.map { chapter ->
-        if (
-            chapter.url.isNotBlank() &&
-            MihonModelRules.isLegacyChapterId(chapter.chapterId, chapter.url, chapter.source, parentUrl)
-        ) {
+        if (MihonModelRules.isLegacyStoredChapterId(chapter.chapterId, chapter.url, chapter.source)) {
             val newId = MihonModelRules.chapterId(chapter.url, chapter.source, parentForHash)
             val next = chapter.copy(chapterId = newId)
             if (newId != chapter.chapterId) {
@@ -392,22 +389,17 @@ suspend fun MangaDatabase.remapLegacyExtensionChapterId(mangaId: Long, chapterId
     var matched: Long? = null
     for (chapter in stored) {
         if (!MihonModelRules.isExtensionSourceName(chapter.source) || chapter.url.isBlank()) continue
-        val isLegacy = MihonModelRules.isLegacyChapterId(chapterId, chapter.url, chapter.source, parentUrl)
-        if (chapter.chapterId == chapterId && !isLegacy) {
-            return chapterId
-        }
-        if (chapterId in MihonModelRules.legacyChapterIds(chapter.url, chapter.source, parentUrl)) {
-            val chapterIsLegacy = MihonModelRules.isLegacyChapterId(
-                chapter.chapterId,
-                chapter.url,
-                chapter.source,
-                parentUrl,
-            )
-            matched = if (chapterIsLegacy) {
+        // The row that carries this very ID owns it, whichever parent URL it was hashed with.
+        val ownsId = chapter.chapterId == chapterId
+        if (ownsId || chapterId in MihonModelRules.legacyChapterIds(chapter.url, chapter.source, parentUrl)) {
+            matched = if (
+                MihonModelRules.isLegacyStoredChapterId(chapter.chapterId, chapter.url, chapter.source)
+            ) {
                 MihonModelRules.chapterId(chapter.url, chapter.source, parentForHash)
             } else {
                 chapter.chapterId
             }
+            if (ownsId) return matched
         }
     }
     return matched ?: chapterId
@@ -424,9 +416,12 @@ internal fun legacyExtensionChapterIdMovesByUrl(
     new: List<ChapterEntity>,
     parentUrl: String,
 ): Map<Long, ChapterEntity> {
+    val newIds = new.mapTo(HashSet()) { it.chapterId }
     val movableOld = old.filter { chapter ->
         chapter.url.isNotBlank() && (
-            MihonModelRules.isLegacyChapterId(chapter.chapterId, chapter.url, chapter.source, parentUrl) ||
+            // An unchanged ID maps onto itself; checking it first spares hashing every chapter on each refresh.
+            chapter.chapterId in newIds ||
+                MihonModelRules.isLegacyStoredChapterId(chapter.chapterId, chapter.url, chapter.source) ||
                 chapter.chapterId in MihonModelRules.alternateParentChapterIds(chapter.url, chapter.source, parentUrl)
             )
     }
@@ -434,7 +429,7 @@ internal fun legacyExtensionChapterIdMovesByUrl(
     val upgradedNew = new.filter { chapter ->
         chapter.url.isNotBlank() &&
             MihonModelRules.isExtensionSourceName(chapter.source) &&
-            !MihonModelRules.isLegacyChapterId(chapter.chapterId, chapter.url, chapter.source, parentUrl)
+            !MihonModelRules.isLegacyStoredChapterId(chapter.chapterId, chapter.url, chapter.source)
     }
     if (upgradedNew.isEmpty()) return emptyMap()
 
@@ -481,7 +476,7 @@ private fun buildLegacyExtensionReferenceMoves(
     val moves = LinkedHashMap<Long, ChapterEntity>()
     for (chapter in chapters) {
         if (!MihonModelRules.isExtensionSourceName(chapter.source) || chapter.url.isBlank()) continue
-        if (MihonModelRules.isLegacyChapterId(chapter.chapterId, chapter.url, chapter.source, parentUrl)) continue
+        if (MihonModelRules.isLegacyStoredChapterId(chapter.chapterId, chapter.url, chapter.source)) continue
         for (legacyId in MihonModelRules.legacyChapterIds(chapter.url, chapter.source, parentUrl)) {
             if (legacyId != chapter.chapterId) {
                 moves[legacyId] = chapter

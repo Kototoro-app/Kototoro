@@ -27,6 +27,7 @@ import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.nav.ContentIntent
 import org.skepsun.kototoro.core.os.AppShortcutManager
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.util.ext.toFileOrNull
@@ -42,6 +43,8 @@ import javax.inject.Provider
 import org.skepsun.kototoro.tracker.domain.ChapterSnapshotResult
 import org.skepsun.kototoro.tracker.domain.rekeyLegacyExtensionWorkInTransaction
 import org.skepsun.kototoro.tracker.domain.storeChapterSnapshot
+import org.skepsun.kototoro.video.data.VideoDownloadIndex
+import org.skepsun.kototoro.video.data.legacyVideoDownloadMoves
 
 @Reusable
 class ContentDataRepository @Inject constructor(
@@ -51,6 +54,7 @@ class ContentDataRepository @Inject constructor(
     private val downloadSchedulerProvider: Provider<DownloadWorker.Scheduler>,
     private val storedContentIdentityResolver: StoredContentIdentityResolver,
     private val settings: AppSettings,
+    private val videoDownloadIndex: VideoDownloadIndex,
 ) {
 
     sealed interface MetadataSourceSelection {
@@ -392,7 +396,21 @@ class ContentDataRepository @Inject constructor(
         if (upgraded) {
             pendingLegacyRecoveryIds += mangaId
         }
+        upgradeVideoDownloads(mangaId)
         return upgraded
+    }
+
+    /**
+     * Keeps downloaded videos findable once the stored chapters of [mangaId] carry their upgraded IDs. Runs after the
+     * chapters are committed and on every later save, so an interrupted upgrade is completed by the next one.
+     */
+    private suspend fun upgradeVideoDownloads(mangaId: Long) {
+        val legacyIds = videoDownloadIndex.getLegacyChapterIds(mangaId)
+        if (legacyIds.isEmpty()) return
+        val manga = db.getMangaDao().find(mangaId)?.manga ?: return
+        if (!MihonModelRules.isExtensionSourceName(manga.source)) return
+        val moves = legacyVideoDownloadMoves(legacyIds, db.getChaptersDao().findAll(mangaId), manga.url)
+        videoDownloadIndex.moveChapters(mangaId, moves)
     }
 
     fun hasPendingLegacyRecovery(mangaId: Long): Boolean = mangaId in pendingLegacyRecoveryIds
@@ -409,7 +427,7 @@ class ContentDataRepository @Inject constructor(
             upsertContentSnapshot(resolveStoredContent(manga)).also { stored ->
                 if (!stored.isLocal) storeChapters(stored, suppressRecoveredLegacyCollisions)
             }
-        }
+        }.also { upgradeVideoDownloads(it.id) }
     }
 
     suspend fun updateContentSnapshotAtAnchor(manga: Content, anchorMangaId: Long): Content =
@@ -425,7 +443,7 @@ class ContentDataRepository @Inject constructor(
             check(db.getMangaDao().contains(anchorMangaId)) { "Unknown anchor manga: $anchorMangaId" }
             val stored = upsertContentSnapshot(manga.copy(id = anchorMangaId))
             stored to if (stored.isLocal) null else storeChapters(stored)
-        }
+        }.also { upgradeVideoDownloads(anchorMangaId) }
     }
 
     private suspend fun upsertContentSnapshot(stored: Content): Content {

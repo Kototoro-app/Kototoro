@@ -38,6 +38,7 @@ import org.skepsun.kototoro.local.data.index.LocalContentIndex
 import org.skepsun.kototoro.local.data.input.LocalContentParser
 import org.skepsun.kototoro.local.domain.ContentLock
 import org.skepsun.kototoro.local.novel.LocalNovelRepository
+import org.skepsun.kototoro.video.data.VideoDownloadIndex
 
 /** Uses real settings, archive parsing and Room, with no access to the user's library or directories. */
 @RunWith(AndroidJUnit4::class)
@@ -75,7 +76,7 @@ class LocalDirectoryIndexTest {
         val content = ContentDataRepository(
             db, Provider { error("No remote links in this fixture") },
             Provider { error("No shortcuts in this fixture") }, Provider { error("No downloads in this fixture") },
-            StoredContentIdentityResolver(db), settings,
+            StoredContentIdentityResolver(db), settings, VideoDownloadIndex(context),
         )
         index = LocalContentIndex(
             content, db, context, Provider { repository }, Provider { LocalNovelRepository(storage) }, storage,

@@ -80,19 +80,12 @@ object MihonModelRules {
 
     /**
      * All legacy 32-bit chapter IDs that older builds could have generated for a chapter of [sourceName],
-     * including absolute, origin-stripped, reverse-proxy `/api/v1/...`, parent-less, and legacy Aniyomi forms.
+     * including absolute, `baseUrl`-stripped (see [parentUrlVariants]), parent-less, and legacy Aniyomi forms.
      */
     fun legacyChapterIds(url: String, sourceName: String, parentUrl: String? = null): Set<Long> {
         if (!isExtensionSourceName(sourceName) || url.isBlank()) return emptySet()
         val ids = LinkedHashSet<Long>(6)
-        val parentVariants = LinkedHashSet<String?>(4)
-        parentVariants += null
-        if (!parentUrl.isNullOrBlank()) {
-            parentVariants += parentUrl
-            stripOrigin(parentUrl)?.let { parentVariants += it }
-            val apiIndex = parentUrl.indexOf("/api/v1/")
-            if (apiIndex > 0) parentVariants += parentUrl.substring(apiIndex)
-        }
+        val parentVariants = parentUrlVariants(parentUrl)
         val urlVariants = LinkedHashSet<String>(2)
         urlVariants += url
         stripOrigin(url)?.let { urlVariants += it }
@@ -107,6 +100,14 @@ object MihonModelRules {
         return ids
     }
 
+    /**
+     * True when [id], the ID a stored chapter row or download entry carries itself, predates the SHA-256 upgrade.
+     * The shape alone decides: the parent URL it was hashed with may no longer be known, for example after the
+     * source moved to another address. To match an ID against other chapters, use [isLegacyChapterId].
+     */
+    fun isLegacyStoredChapterId(id: Long, url: String, sourceName: String): Boolean =
+        isLegacyChapterIdShape(id) && url.isNotBlank() && isExtensionSourceName(sourceName)
+
     /** True iff [id] is a legacy 32-bit extension chapter ID for `(sourceName, parentUrl, url)`. */
     fun isLegacyChapterId(id: Long, url: String, sourceName: String, parentUrl: String? = null): Boolean {
         if (!isLegacyChapterIdShape(id)) return false
@@ -115,19 +116,31 @@ object MihonModelRules {
 
     /**
      * Alternate 63-bit SHA-256 chapter IDs produced when an extension switches between absolute,
-     * origin-stripped, reverse-proxy `/api/v1/...`, or blank parent URL forms.
+     * `baseUrl`-stripped (see [parentUrlVariants]), or blank parent URL forms.
      */
     fun alternateParentChapterIds(url: String, sourceName: String, parentUrl: String? = null): Set<Long> {
         if (!isExtensionSourceName(sourceName) || url.isBlank()) return emptySet()
-        val ids = LinkedHashSet<Long>(4)
-        ids += chapterId(url, sourceName, null)
-        if (!parentUrl.isNullOrBlank()) {
-            ids += chapterId(url, sourceName, parentUrl)
-            stripOrigin(parentUrl)?.let { ids += chapterId(url, sourceName, it) }
-            val apiIndex = parentUrl.indexOf("/api/v1/")
-            if (apiIndex > 0) ids += chapterId(url, sourceName, parentUrl.substring(apiIndex))
+        return parentUrlVariants(parentUrl).mapTo(LinkedHashSet()) { chapterId(url, sourceName, it) }
+    }
+
+    /**
+     * Every parent URL a chapter of [parentUrl] may have been hashed with: none, the URL itself, and the URL with a
+     * `baseUrl` stripped. A `baseUrl` can end in a path (`https://host/en`, a reverse proxy's `/komga`) that is not
+     * known here, so each path suffix is a candidate.
+     */
+    private fun parentUrlVariants(parentUrl: String?): Set<String?> {
+        val variants = LinkedHashSet<String?>()
+        variants += null
+        if (parentUrl.isNullOrBlank()) return variants
+        variants += parentUrl
+        val path = stripOrigin(parentUrl) ?: parentUrl
+        val pathEnd = path.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) path.length else it }
+        var slash = path.indexOf('/')
+        while (slash in 0 until pathEnd) {
+            variants += path.substring(slash)
+            slash = path.indexOf('/', startIndex = slash + 1)
         }
-        return ids
+        return variants
     }
 
     /**
