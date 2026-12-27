@@ -1,18 +1,28 @@
 import CLiteRTLM
 import KototoroShared
+import os
 import UIKit
 
 enum OfflineTranslationError: LocalizedError {
     case notInstalled
     case runtime(String)
+    case outOfMemory
     case unsupportedLanguage(String)
 
     var errorDescription: String? {
         switch self {
         case .notInstalled: String(localized: "离线翻译模型尚未下载")
         case .runtime(let message): String(localized: "离线模型运行失败：\(message)")
+        case .outOfMemory: String(localized: "内存不足，无法载入离线模型。请重启应用后再试，或改用更小的 PLaMo 模型。自行签名安装时，签名需包含「扩展虚拟寻址」和「提高内存上限」权限。")
         case .unsupportedLanguage(let language): String(localized: "所选离线模型不能翻译成\(language)")
         }
+    }
+
+    /// The error for the runtime's [message]: a trace of source locations that ends with the cause.
+    static func from(_ message: String) -> OfflineTranslationError {
+        if ["Cannot allocate memory", "RESOURCE_EXHAUSTED"].contains(where: { message.contains($0) }) { return .outOfMemory }
+        let cause = message.split(whereSeparator: \.isNewline).last.map(String.init) ?? message
+        return .runtime(cause.trimmingCharacters(in: CharacterSet(charactersIn: " └─├│\t")))
     }
 }
 
@@ -76,6 +86,7 @@ final class OfflineLanguageModel: @unchecked Sendable {
     /// survive it, and the CPU is used, which needs less memory.
     private static let loadingKey = "translation.offline.loading"
     private static let cpuKey = "translation.offline.cpu"
+    private static let logger = Logger(subsystem: "org.skepsun.kototoro", category: "OfflineLanguageModel")
 
     /// Everything below runs here; answers block it one at a time.
     private let queue = DispatchQueue(label: "org.skepsun.kototoro.offline-translation", qos: .userInitiated)
@@ -180,7 +191,10 @@ final class OfflineLanguageModel: @unchecked Sendable {
         answer.finished.wait()
         job.end()
         try job.check()
-        if let error = answer.error { throw OfflineTranslationError.runtime(error) }
+        if let error = answer.error {
+            Self.logger.error("\(error, privacy: .public)")
+            throw OfflineTranslationError.from(error)
+        }
         UserDefaults.standard.removeObject(forKey: Self.loadingKey)
         return answer.text
     }
@@ -188,6 +202,11 @@ final class OfflineLanguageModel: @unchecked Sendable {
     private func load() throws -> OpaquePointer {
         if let engine { return engine }
         guard OfflineTranslationModel.gemma.isInstalled else { throw OfflineTranslationError.notInstalled }
+        // The weights need more than a gigabyte of addresses in one piece, which the other models may be taking up.
+        ComicTextReader.shared.releaseAndWait()
+        LlamaLanguageModel.shared.releaseAndWait()
+        if !ktr_allow_read_only_weights() { Self.logger.error("The weights cannot be mapped read-only") }
+        Self.logger.info("Loading with \(os_proc_available_memory(), privacy: .public) bytes available")
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: Self.loadingKey) {
             defaults.set(true, forKey: Self.cpuKey)
@@ -195,9 +214,12 @@ final class OfflineLanguageModel: @unchecked Sendable {
         }
         if !defaults.bool(forKey: Self.cpuKey) {
             defaults.set(true, forKey: Self.loadingKey)
-            if let engine = try? open("gpu") {
+            do {
+                let engine = try open("gpu")
                 self.engine = engine
                 return engine
+            } catch {
+                Self.logger.error("The GPU cannot be used: \(error.localizedDescription, privacy: .public)")
             }
             defaults.removeObject(forKey: Self.loadingKey)
         }
@@ -236,7 +258,8 @@ final class OfflineLanguageModel: @unchecked Sendable {
         guard status != kLiteRtLmStatusOk else { return }
         // Kept for each thread, so it has to be read here.
         let message = litert_lm_get_last_error_message().map { String(cString: $0) } ?? "\(status.rawValue)"
-        throw OfflineTranslationError.runtime(message)
+        logger.error("\(message, privacy: .public)")
+        throw OfflineTranslationError.from(message)
     }
 
     private static func create(_ body: (UnsafeMutablePointer<OpaquePointer?>) -> LiteRtLmStatusCode) throws -> OpaquePointer {

@@ -811,6 +811,7 @@ struct NovelReaderView: View {
     @AppStorage(NovelTranslationSettings.sourceKey) private var translationSource = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
+    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.gemma.rawValue
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
     @AppStorage(ReplaceRulesRevision.key) private var replaceRulesRevision = 0
@@ -1048,7 +1049,7 @@ struct NovelReaderView: View {
             // Edited rules apply to the open chapter at the line being read.
             Task { await model.persist(); await model.load() }
         }
-        .onChange(of: "\(aiEnabled)|\(offlineEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { _, _ in
+        .onChange(of: "\(aiEnabled)|\(offlineEnabled)|\(offlineModel)|\(aiStyle)|\(aiCustomStyles.count)") { _, _ in
             model.aiTranslationSettingsChanged()
         }
         .onChange(of: "\(translationBilingual)|\(translationTarget)|\(translationSource)") { _, _ in

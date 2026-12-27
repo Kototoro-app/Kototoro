@@ -53,38 +53,182 @@ enum ModelTranslation {
     }
 }
 
-/// The reader panel's choice between the translators that are set up in Settings.
+extension OfflineTranslationModel {
+    /// Lets the engine finish its current answer on its own queue, then frees it before the next model loads.
+    func releaseEngine() {
+        Task {
+            if isPlamo {
+                await LlamaLanguageModel.shared.release()
+            } else {
+                await OfflineLanguageModel.shared.release()
+            }
+        }
+    }
+}
+
+/// The reader panel's choice of the translator and its model. What is not set up yet opens its settings page.
 struct TranslationEngineControls: View {
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
     @AppStorage(AITranslationSettings.consentKey) private var consented = false
+    @AppStorage(AITranslationSettings.providerKey) private var provider = AITranslationSettings.defaultProvider
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
+    @AppStorage(OfflineTranslationModel.selectedKey) private var selected = OfflineTranslationModel.gemma.rawValue
     @AppStorage(AITranslationSettings.styleKey) private var styleID = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var customStyles = Data()
+    // Redraws the choices when a download ends.
+    @ObservedObject private var gemma = DownloadedModelStore.translation
+    @ObservedObject private var plamoSmall = DownloadedModelStore.plamoSmall
+    @ObservedObject private var plamoLarge = DownloadedModelStore.plamoLarge
+    @State private var sheet: TranslationModelSheet?
+    /// The model to go back to when the one that was chosen instead is not downloaded after all.
+    @State private var previous: OfflineTranslationModel?
+
+    private var choice: OfflineTranslationModel { OfflineTranslationModel(rawValue: selected) ?? .gemma }
 
     var body: some View {
-        let hasAPI = consented && AITranslationSettings.configuration != nil
-        let hasOffline = OfflineTranslationModel.selected.isInstalled
-        if hasAPI || hasOffline {
-            LabeledContent("翻译引擎") {
-                Picker("翻译引擎", selection: Binding(
-                    get: { ModelTranslation.engine }, set: { ModelTranslation.engine = $0 })) {
-                    Text("系统翻译").tag(ModelTranslation.Engine.system)
-                    if hasAPI { Text("AI 接口").tag(ModelTranslation.Engine.api) }
-                    if hasOffline { Text("离线模型").tag(ModelTranslation.Engine.offline) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("reader.translation.engine")
+        // Read here so that a change in the settings page draws the choices again.
+        let _ = (aiEnabled, consented, provider, offlineEnabled, customStyles)
+        LabeledContent("翻译引擎") {
+            Picker("翻译引擎", selection: Binding(get: { ModelTranslation.engine }, set: { chooseEngine($0) })) {
+                Text("系统翻译").tag(ModelTranslation.Engine.system)
+                Text("AI 接口").tag(ModelTranslation.Engine.api)
+                Text("离线模型").tag(ModelTranslation.Engine.offline)
             }
-            if ModelTranslation.engine == .api {
-                Picker("提示词风格", selection: $styleID) {
-                    ForEach(AITranslationSettings.allStyles) { Text($0.displayName).tag($0.id) }
-                }
-                .accessibilityIdentifier("reader.translation.ai.style")
-            }
-        } else {
-            Text("在「设置 → 翻译」配置 AI 接口或下载离线模型后，可以改用它们翻译。")
-                .font(.caption).foregroundStyle(.secondary)
+            .labelsHidden()
+            .accessibilityIdentifier("reader.translation.engine")
         }
+        .sheet(item: $sheet, onDismiss: restore) { TranslationModelSheetView(page: $0) }
+        switch ModelTranslation.engine {
+        case .system: EmptyView()
+        case .api:
+            Picker("提示词风格", selection: $styleID) {
+                ForEach(AITranslationSettings.allStyles) { Text($0.displayName).tag($0.id) }
+            }
+            .accessibilityIdentifier("reader.translation.ai.style")
+            Button { sheet = .api } label: {
+                PanelLinkLabel(title: "接口与模型", value: AITranslationSettings.configuration?.model ?? "")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reader.translation.ai.settings")
+        case .offline: EmptyView()
+        }
+        LabeledContent("离线模型") {
+            Picker("离线模型", selection: Binding(get: { choice }, set: { chooseModel($0) })) {
+                ForEach(OfflineTranslationModel.allCases) { model in
+                    Text(verbatim: DownloadedModelStore.title(model.model)).tag(model)
+                }
+            }
+            .labelsHidden()
+            .accessibilityIdentifier("reader.translation.offline.model")
+        }
+        Button { sheet = .offline } label: { PanelLinkLabel(title: "下载与管理离线模型") }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("reader.translation.offline.settings")
+    }
+
+    private func chooseEngine(_ engine: ModelTranslation.Engine) {
+        switch engine {
+        case .system: ModelTranslation.engine = .system
+        case .api:
+            if consented && AITranslationSettings.configuration != nil { ModelTranslation.engine = .api } else { sheet = .api }
+        case .offline:
+            if choice.isInstalled { useOffline() } else { sheet = .offline }
+        }
+    }
+
+    /// Choosing a model that is there also translates with it.
+    private func chooseModel(_ model: OfflineTranslationModel) {
+        guard model != choice else { return }
+        let former = choice
+        selected = model.rawValue
+        former.releaseEngine()
+        if model.isInstalled {
+            useOffline()
+        } else {
+            previous = former
+            sheet = .offline
+        }
+    }
+
+    private func useOffline() {
+        if !choice.isPlamo { OfflineLanguageModel.shared.forgetFailures() }
+        ModelTranslation.engine = .offline
+    }
+
+    private func restore() {
+        if let previous, previous.isInstalled, choice.store.state == .missing { selected = previous.rawValue }
+        previous = nil
+    }
+}
+
+/// A row of the reader's options that opens a page.
+struct PanelLinkLabel: View {
+    let title: LocalizedStringKey
+    var value = ""
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                Text(verbatim: value).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).accessibilityHidden(true)
+            }
+        }
+        .contentShape(.rect)
+    }
+}
+
+/// The settings pages that the reader's translation options open.
+enum TranslationModelSheet: String, Identifiable {
+    case api, offline, comicText, hayaiText
+    var id: String { rawValue }
+}
+
+struct TranslationModelSheetView: View {
+    let page: TranslationModelSheet
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch page {
+                case .api: AITranslationSettingsView()
+                case .offline: OfflineTranslationSettingsView()
+                case .comicText: ComicTextSettingsView()
+                case .hayaiText: HayaiTextSettingsView()
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+            }
+        }
+    }
+}
+
+/// The reader panel's choice of what reads the pages of some languages: the system or a downloaded model. Choosing a
+/// model that is not there opens its download.
+struct RecognitionModelPicker: View {
+    let title: LocalizedStringKey
+    let identifier: String
+    let page: TranslationModelSheet
+    @Binding var enabled: Bool
+    @ObservedObject var store: DownloadedModelStore
+    @State private var sheet: TranslationModelSheet?
+
+    var body: some View {
+        LabeledContent(title) {
+            Picker(title, selection: Binding(
+                get: { enabled && store.state == .installed },
+                set: { on in
+                    enabled = on
+                    if on, store.state != .installed { sheet = page }
+                })) {
+                Text("系统识别").tag(false)
+                Text(verbatim: DownloadedModelStore.title(store.model)).tag(true)
+            }
+            .labelsHidden()
+            .accessibilityIdentifier(identifier)
+        }
+        .sheet(item: $sheet) { TranslationModelSheetView(page: $0) }
     }
 }
 
@@ -98,15 +242,7 @@ struct OfflineTranslationSettingsView: View {
             .onChange(of: selected) { oldValue, newValue in
                 let old = OfflineTranslationModel(rawValue: oldValue) ?? .gemma
                 let new = OfflineTranslationModel(rawValue: newValue) ?? .gemma
-                guard old != new else { return }
-                // Let the old engine finish its current answer on its own queue, then free it before the next model loads.
-                Task {
-                    if old.isPlamo {
-                        await LlamaLanguageModel.shared.release()
-                    } else {
-                        await OfflineLanguageModel.shared.release()
-                    }
-                }
+                if old != new { old.releaseEngine() }
             }
     }
 }
