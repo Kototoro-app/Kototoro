@@ -188,6 +188,8 @@ fun ContentCardBadgeText(text: String, color: Color, metrics: ContentCardBadgeMe
     Text(
         text = text,
         color = color,
+        maxLines = 1,
+        softWrap = false,
         style = contentCardBadgeTextStyle(metrics),
     )
 }
@@ -639,6 +641,44 @@ private fun DrawScope.drawCapsuleBorder(color: Color) {
     )
 }
 
+/**
+ * Badges a capsule gives up when the cover is too narrow for all of them, first to go first. A heart says little in
+ * a library of favourites, while the score is the one badge that cannot be read off anything else on the card.
+ */
+private val ContentCardBadgeDropOrder: List<String> =
+    listOf("favorite", "saved", "pin", "reading_status", "folder", "nsfw", "language", "score")
+
+/** The indices of [keys] to show so that their [widths] add up to at most [available]. */
+internal fun contentCardFittingBadges(keys: List<String>, widths: List<Int>, available: Int): List<Int> {
+    val kept = keys.indices.toMutableList()
+    val dropped = keys.indices.sortedBy { ContentCardBadgeDropOrder.indexOf(keys[it]) }.iterator()
+    while (kept.sumOf { widths[it] } > available && dropped.hasNext()) kept.remove(dropped.next())
+    return kept
+}
+
+/** The plated cells of a capsule at their own width; those that do not fit are left out whole instead of squeezed. */
+@Composable
+private fun ContentCardFittingCells(
+    keys: List<String>,
+    metrics: ContentCardBadgeMetrics,
+    item: @Composable RowScope.(key: String) -> Unit,
+) {
+    Layout(
+        content = { keys.forEach { key -> ContentCardBadgeCell(metrics) { Row { item(key) } } } },
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(Constraints()) }
+        val placed = contentCardFittingBadges(keys, placeables.map { it.width }, constraints.maxWidth)
+            .map { placeables[it] }
+        layout(placed.sumOf { it.width }, placed.maxOfOrNull { it.height } ?: 0) {
+            var x = 0
+            placed.forEach {
+                it.placeRelative(x, 0)
+                x += it.width
+            }
+        }
+    }
+}
+
 /** One group: its bare icons first, then the capsule holding the counter and the plated items. */
 @Composable
 private fun ContentCardBadgeRow(
@@ -663,7 +703,7 @@ private fun ContentCardBadgeRow(
             counterModifier = counterModifier,
             leading = if (bare.isEmpty()) null else { { bare.forEach { item(it, Color.Unspecified) } } },
             neutral = if (plated.isEmpty()) null else { color ->
-                plated.forEach { key -> ContentCardBadgeCell(metrics) { Row { item(key, color) } } }
+                ContentCardFittingCells(plated, metrics) { key -> item(key, color) }
             },
         )
     } else {
