@@ -163,7 +163,12 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   iOS 入口是 `IosGlossary` 与 `BookGlossaryView.swift`，词条进 AI 接口和离线模型的请求，系统翻译不支持。
   整页翻译的提示词、分组与漏行重试（`PageTranslationPrompt`/`PageTranslator`，包 `reader.translate.domain`）也在 `core-domain`，
   Android 的 `LiteRtPageTranslator` 与 iOS 的 `IosPageTranslator` 共用。iOS 的翻译引擎由 `ModelTranslation` 选择（系统 / AI 接口 / 离线模型）；
-  离线模型是 LiteRT-LM + Gemma 4 E2B，`OfflineLanguageModel.swift` 直接调用 C 接口，运行库由本地包 `iosApp/Packages/LiteRTLM` 固定版本与校验和。
+  离线模型三选一（`OfflineTranslationModel`，键 `translation.offline.model`，默认 Gemma）：LiteRT-LM + Gemma 4 E2B，`OfflineLanguageModel.swift`
+  直接调用 C 接口，运行库由本地包 `iosApp/Packages/LiteRTLM` 固定版本与校验和；或 PLaMo 3 Translate 0.8B/2B（与 Android 同文件），
+  跑在 llama.cpp 上、只用 CPU（`PlamoTranslation.swift` + `Native/KototoroLlama.mm`，后者照搬 Android 的 `llama_jni.cpp`），
+  提示词与分行规则是共享的 `PlamoPageTranslator`（经 `IosPlamoTranslator`），下载前须同意 PLaMo 社区许可（文本直接引用
+  `app/src/main/assets/licenses`）。llama.cpp 框架不入库：构建前先跑 `iosApp/Scripts/build-llama.sh`（需要 CMake），
+  它用 llama.cpp 自带的 `build-xcframework.sh` 按 Android 同一提交编出含模拟器的 xcframework（官方发布只有真机），CI 按脚本哈希缓存。
   日文漫画识别（`ComicTextRecognition.swift`）用与 Android 相同的 RT-DETR 检测 + CharSpot v2 small 识别；中文、英文、韩文用同一检测 + Hayai
   （`HayaiTextRecognition.swift`，下载里带一份自己的检测模型，两份下载互不依赖）。语言分流与 Android 一致（`PageTranslationOptions.recognizer(for:)`），
   自动识别时先由系统读一遍判断语言。模型按需下载（`DownloadedModel.swift` 与离线模型共用）；切片、缩放、解码、Hayai 预处理与分词、
