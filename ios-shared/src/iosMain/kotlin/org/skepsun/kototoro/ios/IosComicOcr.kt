@@ -13,7 +13,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.int
 import org.skepsun.kototoro.reader.translate.domain.CharSpotOcrModel
+import org.skepsun.kototoro.reader.translate.domain.HayaiOcrModel
 import org.skepsun.kototoro.reader.translate.domain.RtDetrTextBoxes
 import org.skepsun.kototoro.reader.translate.domain.orderOcrRows
 import platform.Foundation.NSData
@@ -83,22 +85,84 @@ class IosCharSpot @Throws(Exception::class) constructor(vocabulary: String) {
     /** What the model takes for a block of text given as rows of RGBA bytes. */
     @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
     fun input(rgba: NSData, width: Int, height: Int): IosOcrInput {
-        require(rgba.length.toLong() >= width * height * 4L) { "Not enough pixels for ${width}x$height" }
-        val bytes = checkNotNull(rgba.bytes).reinterpret<ByteVar>()
-        val argb = IntArray(width * height) { index ->
-            fun channel(offset: Int) = bytes[index * 4 + offset].toInt() and 0xFF
-            (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
-        }
-        val input = CharSpotOcrModel.preprocess(argb, width, height)
-        val pixels = input.pixels.usePinned {
-            NSData.create(bytes = it.addressOf(0), length = input.pixels.size.toULong() * Float.SIZE_BYTES.toULong())
-        }
-        return IosOcrInput(pixels, input.width, input.height)
+        val input = CharSpotOcrModel.preprocess(rgba.toArgb(width, height), width, height)
+        return IosOcrInput(input.pixels.toNSData(), input.width, input.height)
     }
 
     /** The text of the outputs `ids` and `order`, both 64-bit. */
     fun text(ids: NSData, order: NSData): String =
         CharSpotOcrModel.decode(ids.toLongArray(), order.toLongArray(), vocabulary).trim()
+}
+
+/**
+ * What Hayai's prefill model takes for one block of text: [pixels] and [positions] each hold [patches] rows of
+ * [IosHayai.patchValues] floats, for a crop of [rows] by [columns] patches.
+ */
+class IosHayaiInput(
+    val pixels: NSData,
+    val positions: NSData,
+    val rows: Int,
+    val columns: Int,
+    val patches: Int,
+    val visionTokens: Int,
+)
+
+/**
+ * Android's use of the Hayai recognizer, which reads Chinese, English and Korean blocks: [tokenizer] is the model's
+ * `tokenizer.json` and [positions] the bytes of `pos_embedding.npy`.
+ */
+class IosHayai @Throws(Exception::class) constructor(tokenizer: String, positions: NSData) {
+    private val vocabulary = HayaiOcrModel.vocabulary(
+        Json.parseToJsonElement(tokenizer).jsonObject.getValue("model").jsonObject.getValue("vocab").jsonObject
+            .mapValues { it.value.jsonPrimitive.int },
+    )
+    private val positionTable = HayaiOcrModel.readPositionTable(positions.toByteArray())
+
+    val patchValues: Int get() = HayaiOcrModel.PATCH_VALUES
+    val startToken: Int get() = HayaiOcrModel.BOS_ID
+    val maxTokens: Int get() = HayaiOcrModel.MAX_NEW_TOKENS
+
+    /** Whether [token] ends the text. */
+    fun ends(token: Int): Boolean = token == HayaiOcrModel.EOS_ID || token == HayaiOcrModel.PAD_ID
+
+    /** What the prefill model takes for a block of text given as rows of RGBA bytes. */
+    @OptIn(ExperimentalForeignApi::class)
+    fun input(rgba: NSData, width: Int, height: Int): IosHayaiInput {
+        val input = HayaiOcrModel.preprocess(rgba.toArgb(width, height), width, height, positionTable)
+        return IosHayaiInput(
+            pixels = input.pixels.toNSData(),
+            positions = input.positions.toNSData(),
+            rows = input.grid.rows,
+            columns = input.grid.columns,
+            patches = input.paddedPatches,
+            visionTokens = input.visionTokens,
+        )
+    }
+
+    /** The text of the tokens read, without the start and end. */
+    fun text(tokens: List<Int>): String = HayaiOcrModel.decode(tokens, vocabulary).trim()
+}
+
+/** Packed RGB of rows of RGBA bytes; alpha is left out. */
+@OptIn(ExperimentalForeignApi::class)
+private fun NSData.toArgb(width: Int, height: Int): IntArray {
+    require(length.toLong() >= width * height * 4L) { "Not enough pixels for ${width}x$height" }
+    val bytes = checkNotNull(this.bytes).reinterpret<ByteVar>()
+    return IntArray(width * height) { index ->
+        fun channel(offset: Int) = bytes[index * 4 + offset].toInt() and 0xFF
+        (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun FloatArray.toNSData(): NSData = usePinned {
+    NSData.create(bytes = it.addressOf(0), length = size.toULong() * Float.SIZE_BYTES.toULong())
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun NSData.toByteArray(): ByteArray {
+    val values = bytes?.reinterpret<ByteVar>() ?: return ByteArray(0)
+    return ByteArray(length.toInt()) { values[it] }
 }
 
 @OptIn(ExperimentalForeignApi::class)

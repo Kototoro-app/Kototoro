@@ -109,6 +109,7 @@
 		C0FFEE0000000000000A1034 /* llama in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A1035 /* llama */; };
 		C0FFEE0000000000000A1037 /* PLAMO_COMMUNITY_LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */; };
 		C0FFEE0000000000000A1010 /* ComicTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */; };
+		C0FFEE0000000000000A1020 /* HayaiTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1021 /* HayaiTextRecognition.swift */; };
 		C0FFEE0000000000000A100D /* CLiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A100E /* CLiteRTLM */; };
 		C0FFEE0000000000000A1014 /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A1015 /* onnxruntime */; };
 		C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */; };
@@ -330,6 +331,7 @@
 		C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Native/KototoroLlama.mm; sourceTree = SOURCE_ROOT; };
 		C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "../app/src/main/assets/licenses/PLAMO_COMMUNITY_LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 		C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicTextRecognition.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000A1021 /* HayaiTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HayaiTextRecognition.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslationSettingsView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000000B2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AC3500000000000000000011 /* AppUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdates.swift; sourceTree = "<group>"; };
@@ -530,6 +532,7 @@
 				C0FFEE0000000000000A100C /* DownloadedModel.swift */,
 				C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */,
 				C0FFEE0000000000000A1031 /* PlamoTranslation.swift */,
+				C0FFEE0000000000000A1021 /* HayaiTextRecognition.swift */,
 				C0FFEE0000000000000000B2 /* SettingsView.swift */,
 				AC3500000000000000000011 /* AppUpdates.swift */,
 				AC3500000000000000000012 /* AppUpdateView.swift */,
@@ -894,6 +897,7 @@
 				C0FFEE0000000000000A1030 /* PlamoTranslation.swift in Sources */,
 				C0FFEE0000000000000A1032 /* Native/KototoroLlama.mm in Sources */,
 				C0FFEE0000000000000A1010 /* ComicTextRecognition.swift in Sources */,
+				C0FFEE0000000000000A1020 /* HayaiTextRecognition.swift in Sources */,
 				C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */,
 				AC3500000000000000000001 /* AppUpdates.swift in Sources */,
 				AC3500000000000000000003 /* AppUpdateView.swift in Sources */,
