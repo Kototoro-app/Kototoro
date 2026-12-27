@@ -2,8 +2,6 @@ package org.skepsun.kototoro.reader.translate.domain
 
 import android.graphics.Bitmap
 import android.graphics.Rect
-import kotlin.math.max
-import kotlin.math.min
 
 internal class ReaderBubbleRenderCoordinator(
     private val isLikelyGarbledText: (String) -> Boolean,
@@ -80,58 +78,24 @@ internal class ReaderBubbleRenderCoordinator(
         bubbles: List<PreparedBubble>,
     ): List<PreparedBubble> {
         if (bubbles.size < 2) return bubbles
-        val footprints = bubbles.mapIndexed { index, bubble ->
+        val boxes = bubbles.mapIndexed { index, bubble ->
             val backgroundRect = bubbleBackgroundRect(bubble)
             val contentRect = bubbleContentRect(bubble)
-            val backgroundArea = rectArea(backgroundRect)
-            val contentArea = rectArea(contentRect).coerceAtMost(backgroundArea)
-            BubbleFootprint(
+            ReaderBubbleOverlapBox(
                 index = index,
-                bubble = bubble,
-                backgroundRect = backgroundRect,
-                contentRect = contentRect,
-                backgroundArea = backgroundArea,
-                contentArea = contentArea,
-                fillRatio = contentArea.toFloat() / backgroundArea.toFloat(),
+                background = backgroundRect.toTextRect(),
+                content = contentRect.toTextRect(),
             )
         }
-        val removed = BooleanArray(footprints.size)
-        for (i in footprints.indices) {
-            if (removed[i]) continue
-            for (j in i + 1 until footprints.size) {
-                if (removed[j]) continue
-                val first = footprints[i]
-                val second = footprints[j]
-                val overlap = overlapArea(first.backgroundRect, second.backgroundRect)
-                if (overlap <= 0) continue
-                val overlapRatio = overlap.toFloat() / min(first.backgroundArea, second.backgroundArea).toFloat()
-                if (overlapRatio < OVERLAP_SUPPRESSION_MIN_RATIO) continue
-                val loser = when {
-                    shouldSuppressOverlapCandidate(first, second) -> first
-                    shouldSuppressOverlapCandidate(second, first) -> second
-                    else -> null
-                } ?: continue
-                removed[loser.index] = true
-                log {
-                    "bubble render suppressed_overlap sparseFill=${"%.2f".format(loser.fillRatio)} " +
-                        "background=${loser.backgroundRect} content=${loser.contentRect}"
-                }
+        val result = ReaderBubbleOverlap.suppressSparseOverlaps(boxes)
+        result.removed.forEach { removal ->
+            log {
+                "bubble render suppressed_overlap sparseFill=${"%.2f".format(removal.fillRatio)} " +
+                    "background=${removal.background.toAndroidRect()} content=${removal.content.toAndroidRect()}"
             }
         }
-        return footprints.filterNot { removed[it.index] }.map { it.bubble }
-    }
-
-    private fun shouldSuppressOverlapCandidate(
-        candidate: BubbleFootprint,
-        other: BubbleFootprint,
-    ): Boolean {
-        if (candidate.backgroundArea < other.backgroundArea * SPARSE_OVERLAP_MIN_AREA_MULTIPLIER) return false
-        if (candidate.fillRatio > SPARSE_OVERLAP_MAX_FILL_RATIO) return false
-        if (other.fillRatio < candidate.fillRatio + SPARSE_OVERLAP_MIN_FILL_RATIO_GAP) return false
-        if (candidate.contentArea > other.contentArea * SPARSE_OVERLAP_MAX_CONTENT_AREA_MULTIPLIER) return false
-        val candidateContainsOtherContent = candidate.backgroundRect.contains(other.contentRect)
-        val contentOverlap = overlapArea(candidate.contentRect, other.contentRect)
-        return candidateContainsOtherContent || contentOverlap > 0
+        val keptIndices = result.keptIndices.toSet()
+        return bubbles.filterIndexed { index, _ -> index in keptIndices }
     }
 
     private fun bubbleBackgroundRect(bubble: PreparedBubble): Rect {
@@ -156,48 +120,6 @@ internal class ReaderBubbleRenderCoordinator(
     }
 
     private fun mergeRects(rects: List<Rect>): Rect? {
-        if (rects.isEmpty()) return null
-        var left = rects.first().left
-        var top = rects.first().top
-        var right = rects.first().right
-        var bottom = rects.first().bottom
-        for (rect in rects.drop(1)) {
-            left = min(left, rect.left)
-            top = min(top, rect.top)
-            right = max(right, rect.right)
-            bottom = max(bottom, rect.bottom)
-        }
-        return Rect(left, top, right, bottom)
-    }
-
-    private fun rectArea(rect: Rect): Int {
-        return rect.width().coerceAtLeast(1) * rect.height().coerceAtLeast(1)
-    }
-
-    private fun overlapArea(a: Rect, b: Rect): Int {
-        val left = max(a.left, b.left)
-        val top = max(a.top, b.top)
-        val right = min(a.right, b.right)
-        val bottom = min(a.bottom, b.bottom)
-        if (right <= left || bottom <= top) return 0
-        return (right - left) * (bottom - top)
-    }
-
-    private data class BubbleFootprint(
-        val index: Int,
-        val bubble: PreparedBubble,
-        val backgroundRect: Rect,
-        val contentRect: Rect,
-        val backgroundArea: Int,
-        val contentArea: Int,
-        val fillRatio: Float,
-    )
-
-    companion object {
-        private const val OVERLAP_SUPPRESSION_MIN_RATIO = 0.58f
-        private const val SPARSE_OVERLAP_MIN_AREA_MULTIPLIER = 1.9f
-        private const val SPARSE_OVERLAP_MAX_FILL_RATIO = 0.34f
-        private const val SPARSE_OVERLAP_MIN_FILL_RATIO_GAP = 0.16f
-        private const val SPARSE_OVERLAP_MAX_CONTENT_AREA_MULTIPLIER = 1.1f
+        return ReaderTextMerge.mergedRect(rects.map { it.toTextRect() })?.toAndroidRect()
     }
 }

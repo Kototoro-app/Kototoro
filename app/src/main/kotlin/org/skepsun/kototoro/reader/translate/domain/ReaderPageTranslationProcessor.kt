@@ -1693,7 +1693,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             .mapNotNull { block ->
                 val rect = block.boundingBox ?: return@mapNotNull null
                 val text = block.text.trim()
-                if (text.isEmpty()) {
+                if (text.isEmpty() || ReaderTextFilter.isNoiseSourceText(text)) {
                     null
                 } else {
                     TextFragment(
@@ -1772,52 +1772,22 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun composeGroupedText(group: List<TextFragment>, sourceLang: String): String {
-        if (group.isEmpty()) return ""
-        val isJapanese = isJapaneseSourceLanguage(sourceLang)
-        val sorted = sortFragmentsForReadingOrder(group, sourceLang)
-        val separator = when {
-            isJapanese && isLikelyColumnLayout(group) -> "\n"
-            isJapanese || sourceLang.startsWith("zh") -> ""
-            else -> " "
-        }
-        return sorted.joinToString(separator) { it.text.trim() }.trim()
+        return ReaderTextMerge.composeGroupedText(group.map { it.toMergeFragment() }, sourceLang, dp(24f).toFloat())
     }
 
     private fun normalizeTextForTranslation(text: String, sourceLang: String): String {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty() || isJapaneseSourceLanguage(sourceLang)) return trimmed
-        return trimmed
-            .replace(HYPHENATED_LINE_BREAK_REGEX, "")
-            .replace(INLINE_HYPHENATED_WORD_REGEX, "")
-            .replace(Regex("""[ \t]{2,}"""), " ")
-            .trim()
+        return ReaderTextMerge.normalizeSourceText(text, sourceLang)
     }
 
     private fun sortFragmentsForReadingOrder(
         group: List<TextFragment>,
         sourceLang: String,
     ): List<TextFragment> {
-        if (group.isEmpty()) return emptyList()
-        return if (isJapaneseSourceLanguage(sourceLang) && isLikelyColumnLayout(group)) {
-            group.sortedWith(
-                compareByDescending<TextFragment> { it.rect.centerX() }
-                    .thenBy { it.rect.centerY() }
-            )
-        } else {
-            group.inPageOrder(sourceLang)
-        }
+        return ReaderTextMerge.sortForReadingOrder(group, sourceLang, dp(24f).toFloat()) { it.rect.toTextRect() }
     }
 
     private fun isJapaneseSourceLanguage(sourceLang: String): Boolean {
-        return sourceLang.trim().lowercase().startsWith("ja")
-    }
-
-    private fun isLikelyColumnLayout(group: List<TextFragment>): Boolean {
-        if (group.size < 2) return false
-        val avgWidth = group.map { it.rect.width() }.average()
-        val avgHeight = group.map { it.rect.height() }.average()
-        val xBuckets = group.map { it.rect.centerX() / max(1, dp(24f)) }.toSet().size
-        return avgHeight > avgWidth * 1.2 && xBuckets >= 2
+        return ReaderTextMerge.isJapaneseSourceLanguage(sourceLang)
     }
 
     private fun isVerticalTargetLanguage(targetLang: String): Boolean {
@@ -1826,22 +1796,11 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun mergeRects(rects: List<Rect>): Rect? {
-        if (rects.isEmpty()) return null
-        var left = rects[0].left
-        var top = rects[0].top
-        var right = rects[0].right
-        var bottom = rects[0].bottom
-        for (i in 1 until rects.size) {
-            left = min(left, rects[i].left)
-            top = min(top, rects[i].top)
-            right = max(right, rects[i].right)
-            bottom = max(bottom, rects[i].bottom)
-        }
-        return Rect(left, top, right, bottom)
+        return ReaderTextMerge.mergedRect(rects.map { it.toTextRect() })?.toAndroidRect()
     }
 
     private fun expandRect(rect: Rect, pad: Int): Rect {
-        return Rect(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad)
+        return ReaderPageLayout.expand(rect.toTextRect(), pad.toFloat()).toAndroidRect()
     }
 
     private fun clampRect(rect: Rect, bitmapWidth: Int, bitmapHeight: Int): Rect {
@@ -1892,34 +1851,29 @@ class ReaderPageTranslationProcessor @Inject constructor(
             return null
         }
         val rect = input.rect
-        val verticalPreferred = input.verticalPreferred
         val detectorAnchored = input.detectorAnchored
         val sourceContentRect = input.sourceContentRect
         val compactOverlay = readerTranslationRenderStyle() == ReaderTranslationRenderStyle.COMPACT_OVERLAY
         val padding = if (compactOverlay) dp(2f) else dp(4f)
-        val normalizedRect = Rect(
-            rect.left.coerceIn(0, bitmapWidth - 1),
-            rect.top.coerceIn(0, bitmapHeight - 1),
-            rect.right.coerceIn(1, bitmapWidth),
-            rect.bottom.coerceIn(1, bitmapHeight),
-        )
+        val pageWidth = bitmapWidth.toFloat()
+        val pageHeight = bitmapHeight.toFloat()
+        val normalizedRect = ReaderPageLayout.intersectWithPage(rect.toTextRect(), pageWidth, pageHeight)
+            ?.toAndroidRect()
+            ?: return null
         val normalizedContentRect = sourceContentRect?.let {
-            Rect(
-                it.left.coerceIn(0, bitmapWidth - 1),
-                it.top.coerceIn(0, bitmapHeight - 1),
-                it.right.coerceIn(1, bitmapWidth),
-                it.bottom.coerceIn(1, bitmapHeight),
-            )
+            ReaderPageLayout.intersectWithPage(it.toTextRect(), pageWidth, pageHeight)?.toAndroidRect()
         }
         val normalizedContentRects = input.sourceContentRects.mapNotNull { contentRect ->
-            val normalized = Rect(
-                contentRect.left.coerceIn(0, bitmapWidth - 1),
-                contentRect.top.coerceIn(0, bitmapHeight - 1),
-                contentRect.right.coerceIn(1, bitmapWidth),
-                contentRect.bottom.coerceIn(1, bitmapHeight),
-            )
+            val normalized = ReaderPageLayout.intersectWithPage(contentRect.toTextRect(), pageWidth, pageHeight)
+                ?.toAndroidRect()
+                ?: return@mapNotNull null
             normalized.takeIf { it.width() > 1 && it.height() > 1 }
         }
+        val verticalPreferred = ReaderPageLayout.preferredLayoutDirection(
+            verticalPreferred = input.verticalPreferred,
+            box = normalizedRect.toTextRect(),
+            text = text,
+        ) == ReaderLayoutDirection.VERTICAL
         if (compactOverlay) {
             val anchorRect = normalizedContentRect ?: normalizedRect
             val compactAnchorRect = clampRect(
@@ -2046,13 +2000,11 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun computeVerticalUsedWidth(plan: VerticalLayoutPlan): Int {
-        val colsUsed = ceil(plan.glyphs.size / plan.rowCapacity.toDouble()).toInt().coerceAtLeast(1)
-        return colsUsed * plan.cellSize
+        return ReaderPageLayout.verticalUsedWidth(plan.glyphs.size, plan.rowCapacity, plan.cellSize)
     }
 
     private fun computeVerticalUsedHeight(plan: VerticalLayoutPlan): Int {
-        val rowsUsed = min(plan.rowCapacity, plan.glyphs.size).coerceAtLeast(1)
-        return rowsUsed * plan.cellSize
+        return ReaderPageLayout.verticalUsedHeight(plan.glyphs.size, plan.rowCapacity, plan.cellSize)
     }
 
     private fun resolveVerticalCellSize(glyphs: List<String>, textSize: Float): Int {
@@ -2064,10 +2016,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             if (glyph.isBlank()) continue
             maxGlyphWidth = max(maxGlyphWidth, measurePaint.measureText(glyph))
         }
-        val sideBearingPadding = max(2f, textSize * 0.16f)
-        return ceil(max(textSize * 1.18f, maxGlyphWidth + sideBearingPadding).toDouble())
-            .toInt()
-            .coerceAtLeast(1)
+        return ReaderPageLayout.verticalCellSize(textSize, maxGlyphWidth)
     }
 
     private fun stabilizeRenderRect(
@@ -2185,36 +2134,34 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun initialHorizontalTextSize(text: String, width: Int, height: Int): Float {
-        val len = text.filterNot { it.isWhitespace() }.length.coerceAtLeast(1)
-        val areaBasedSize = Math.sqrt(width.toDouble() * height * 0.45 / len).toFloat()
-        val dimBound = min(
-            height * 0.42f,
-            width * HORIZONTAL_TEXT_SIZE_WIDTH_RATIO,
+        return ReaderPageLayout.horizontalInitialFontSize(
+            text = text,
+            width = width.toFloat(),
+            height = height.toFloat(),
+            minFontSize = dp(MIN_INITIAL_TEXT_SIZE_DP).toFloat(),
+            maxInitialFontSize = dp(MAX_RENDER_TEXT_SIZE_DP).toFloat(),
+            widthRatio = HORIZONTAL_TEXT_SIZE_WIDTH_RATIO,
+            heightRatio = 0.42f,
+            areaFactor = 0.45,
         )
-        return min(
-            dp(MAX_RENDER_TEXT_SIZE_DP).toFloat(),
-            min(areaBasedSize, dimBound)
-        ).coerceAtLeast(dp(MIN_INITIAL_TEXT_SIZE_DP).toFloat())
     }
 
     private fun resolveHorizontalMaxTextSize(width: Int, height: Int): Float {
-        return min(
-            dp(MAX_RENDER_TEXT_SIZE_DP).toFloat(),
-            min(
-                height * 0.82f,
-                width * 0.82f,
-            ),
-        ).coerceAtLeast(dp(MIN_INITIAL_TEXT_SIZE_DP).toFloat())
+        return ReaderPageLayout.horizontalMaxFontSize(
+            width = width.toFloat(),
+            height = height.toFloat(),
+            minFontSize = dp(MIN_INITIAL_TEXT_SIZE_DP).toFloat(),
+            maxFontSize = dp(MAX_RENDER_TEXT_SIZE_DP).toFloat(),
+        )
     }
 
     private fun resolveVerticalMaxTextSize(width: Int, height: Int): Float {
-        return min(
-            dp(MAX_VERTICAL_RENDER_TEXT_SIZE_DP).toFloat(),
-            min(
-                height * 0.48f,
-                width * 0.82f,
-            ),
-        ).coerceAtLeast(dp(MIN_INITIAL_TEXT_SIZE_DP).toFloat())
+        return ReaderPageLayout.verticalMaxFontSize(
+            width = width.toFloat(),
+            height = height.toFloat(),
+            minFontSize = dp(MIN_INITIAL_TEXT_SIZE_DP).toFloat(),
+            maxFontSize = dp(MAX_VERTICAL_RENDER_TEXT_SIZE_DP).toFloat(),
+        )
     }
 
     private fun centerRectByContent(
@@ -2570,75 +2517,31 @@ class ReaderPageTranslationProcessor @Inject constructor(
         if (glyphs.isEmpty()) return null
         val minSize = dp(MIN_RENDER_TEXT_SIZE_DP).toFloat()
         val maxSize = lettering.scale(resolveVerticalMaxTextSize(width, height)).coerceAtLeast(minSize)
-        var textSize = lettering.scale(initialTextSize).coerceIn(minSize, maxSize)
-        while (textSize >= minSize) {
-            val fit = buildVerticalFitAtSize(
-                glyphs = glyphs,
-                width = width,
-                height = height,
-                textSize = textSize,
-            )
-            if (fit != null) {
-                return fit
-            }
-            if (textSize == minSize) break
-            textSize = max(minSize, textSize - 1f)
-        }
-        val cell = resolveVerticalCellSize(glyphs, minSize)
-        val rows = max(1, height / cell)
-        val colsMax = max(1, width / cell)
-        val capacity = max(1, rows * colsMax)
-        val neededCols = ceil(glyphs.size / rows.toDouble()).toInt().coerceAtLeast(1)
+        val fit = ReaderPageLayout.fitVerticalText(
+            glyphs = glyphs,
+            width = width,
+            height = height,
+            initialTextSize = lettering.scale(initialTextSize),
+            minTextSize = minSize,
+            maxTextSize = maxSize,
+            cellSizeFor = { resolveVerticalCellSize(glyphs, it) },
+        ) ?: return null
         return VerticalLayoutFit(
             plan = VerticalLayoutPlan(
-                glyphs = glyphs,
-                textSize = minSize,
-                cellSize = cell,
-                rowCapacity = rows,
+                glyphs = fit.glyphs,
+                textSize = fit.textSize,
+                cellSize = fit.cellSize,
+                rowCapacity = fit.rowCapacity,
             ),
-            requiredWidth = neededCols * cell,
-            requiredHeight = min(rows, glyphs.size).coerceAtLeast(1) * cell,
-            overflow = (glyphs.size - capacity).coerceAtLeast(0),
-            truncated = glyphs.size > capacity,
-        )
-    }
-
-    private fun buildVerticalFitAtSize(
-        glyphs: List<String>,
-        width: Int,
-        height: Int,
-        textSize: Float,
-    ): VerticalLayoutFit? {
-        val cell = resolveVerticalCellSize(glyphs, textSize)
-        val rows = max(1, height / cell)
-        val colsMax = max(1, width / cell)
-        val neededCols = ceil(glyphs.size / rows.toDouble()).toInt().coerceAtLeast(1)
-        if (neededCols > colsMax) return null
-        return VerticalLayoutFit(
-            plan = VerticalLayoutPlan(
-                glyphs = glyphs,
-                textSize = textSize,
-                cellSize = cell,
-                rowCapacity = rows,
-            ),
-            requiredWidth = neededCols * cell,
-            requiredHeight = min(rows, glyphs.size).coerceAtLeast(1) * cell,
-            overflow = 0,
-            truncated = false,
+            requiredWidth = fit.requiredWidth,
+            requiredHeight = fit.requiredHeight,
+            overflow = fit.overflow,
+            truncated = fit.truncated,
         )
     }
 
     private fun textToGlyphs(text: String): List<String> {
-        val cleaned = text.replace("\r", "").replace("\n", "").trim()
-        if (cleaned.isBlank()) return emptyList()
-        val result = ArrayList<String>(cleaned.length)
-        var i = 0
-        while (i < cleaned.length) {
-            val cp = Character.codePointAt(cleaned, i)
-            result.add(String(Character.toChars(cp)))
-            i += Character.charCount(cp)
-        }
-        return result
+        return ReaderPageLayout.textToGlyphs(text)
     }
 
     private fun expandRectAroundCenter(rect: Rect, scale: Float, maxWidth: Int, maxHeight: Int): Rect {
@@ -2693,14 +2596,28 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val style = lettering
         val maxTextSize = resolveHorizontalMaxTextSize(safeWidth, safeHeight)
         val requested = initialTextSize.coerceIn(minTextSize, maxTextSize)
-        var textSize = max(requested, style.scale(requested))
+        val widthTolerance = max(dp(HORIZONTAL_LAYOUT_WIDTH_OVERFLOW_TOLERANCE_DP), (safeWidth * 0.04f).toInt())
+        val startingTextSize = max(requested, style.scale(requested))
+        val fit = ReaderPageLayout.fitHorizontalFontSize(
+            width = safeWidth.toFloat(),
+            height = safeHeight.toFloat(),
+            minimumFontSize = minTextSize,
+            maximumFontSize = startingTextSize,
+            widthTolerance = widthTolerance.toFloat(),
+            heightTolerance = 0f,
+            step = 1f,
+            measure = { size ->
+                val measuredLayout = buildTextLayout(text, safeWidth, size)
+                val measuredBounds = computeLayoutBounds(measuredLayout)
+                ReaderTextMeasurement(
+                    width = measuredBounds.width.toFloat(),
+                    height = measuredLayout.height.toFloat(),
+                )
+            },
+        )
+        var textSize = fit.fontSize
         var layout = buildTextLayout(text, safeWidth, textSize)
         var bounds = computeLayoutBounds(layout)
-        while ((layout.height > safeHeight || hasHorizontalClipOverflow(bounds, safeWidth)) && textSize > minTextSize) {
-            textSize = max(minTextSize, textSize - 1f)
-            layout = buildTextLayout(text, safeWidth, textSize)
-            bounds = computeLayoutBounds(layout)
-        }
         if (style.percent < 100 && textSize > minTextSize) {
             textSize = style.scale(textSize).coerceAtLeast(minTextSize)
             layout = buildTextLayout(text, safeWidth, textSize)
@@ -2842,7 +2759,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         bitmapHeight: Int,
     ): PreparedBubble? {
         // Joining scripts must stay in a shaped run, even when the horizontal fit fails.
-        if (text.any { it.directionality == CharDirectionality.RIGHT_TO_LEFT_ARABIC }) return null
+        if (ReaderPageLayout.containsArabicScript(text)) return null
         val glyphs = textToGlyphs(text)
         if (glyphs.isEmpty()) return null
         for (rect in buildVisibleScaledRects(anchorRect, bitmapWidth, bitmapHeight)) {
@@ -3564,81 +3481,21 @@ class ReaderPageTranslationProcessor @Inject constructor(
         sourceRects: List<Rect>,
         outerRect: Rect,
     ): List<Rect> {
-        val sourceWidth = sourceUnionRect.width().coerceAtLeast(1)
-        val sourceHeight = sourceUnionRect.height().coerceAtLeast(1)
-        val outerWidth = outerRect.width().coerceAtLeast(1)
-        val outerHeight = outerRect.height().coerceAtLeast(1)
-        val positionScaleX = outerWidth.toFloat() / sourceWidth.toFloat()
-        val positionScaleY = outerHeight.toFloat() / sourceHeight.toFloat()
-        val sizeScaleX = if (positionScaleX <= 1f) positionScaleX else min(positionScaleX, SEGMENT_MAX_SIZE_EXPANSION_SCALE)
-        val sizeScaleY = if (positionScaleY <= 1f) positionScaleY else min(positionScaleY, SEGMENT_MAX_SIZE_EXPANSION_SCALE)
-        return sourceRects.mapNotNull { rect ->
-            val centerX = outerRect.left + ((rect.exactCenterX() - sourceUnionRect.left.toFloat()) / sourceWidth.toFloat() * outerWidth.toFloat())
-            val centerY = outerRect.top + ((rect.exactCenterY() - sourceUnionRect.top.toFloat()) / sourceHeight.toFloat() * outerHeight.toFloat())
-            val targetWidth = max(1, (rect.width().toFloat() * sizeScaleX).roundToInt())
-            val targetHeight = max(1, (rect.height().toFloat() * sizeScaleY).roundToInt())
-            var left = (centerX - targetWidth / 2f).roundToInt()
-            var top = (centerY - targetHeight / 2f).roundToInt()
-            var right = left + targetWidth
-            var bottom = top + targetHeight
-            if (left < outerRect.left) {
-                left = outerRect.left
-                right = left + targetWidth
-            }
-            if (top < outerRect.top) {
-                top = outerRect.top
-                bottom = top + targetHeight
-            }
-            if (right > outerRect.right) {
-                right = outerRect.right
-                left = right - targetWidth
-            }
-            if (bottom > outerRect.bottom) {
-                bottom = outerRect.bottom
-                top = bottom - targetHeight
-            }
-            val projected = Rect(
-                left.coerceIn(outerRect.left, outerRect.right - 1),
-                top.coerceIn(outerRect.top, outerRect.bottom - 1),
-                right.coerceIn(left + 1, outerRect.right),
-                bottom.coerceIn(top + 1, outerRect.bottom),
-            )
-            projected.takeIf { it.width() > 1 && it.height() > 1 }
-        }
+        return ReaderTextSegments.projectContentRects(
+            sourceUnion = sourceUnionRect.toTextRect(),
+            sourceRects = sourceRects.map { it.toTextRect() },
+            outer = outerRect.toTextRect(),
+        ).map { it.toAndroidRect() }
     }
 
     private fun resolveSegmentReferenceRect(projectedRects: List<Rect>): Rect {
-        val sortedByArea = projectedRects.sortedBy { it.width().coerceAtLeast(1) * it.height().coerceAtLeast(1) }
-        return sortedByArea[(sortedByArea.size - 1) / 2]
+        return ReaderTextSegments.resolveReferenceRect(projectedRects.map { it.toTextRect() })
+            ?.toAndroidRect()
+            ?: projectedRects.first()
     }
 
     private fun hasExcessiveProjectedOverlap(projectedRects: List<Rect>): Boolean {
-        for (i in projectedRects.indices) {
-            for (j in i + 1 until projectedRects.size) {
-                val a = projectedRects[i]
-                val b = projectedRects[j]
-                val overlap = projectedOverlapArea(a, b)
-                if (overlap <= 0) continue
-                val minArea = min(
-                    a.width().coerceAtLeast(1) * a.height().coerceAtLeast(1),
-                    b.width().coerceAtLeast(1) * b.height().coerceAtLeast(1),
-                )
-                val overlapRatio = overlap.toFloat() / minArea.toFloat()
-                if (overlapRatio >= SEGMENT_MAX_OVERLAP_RATIO) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    private fun projectedOverlapArea(a: Rect, b: Rect): Int {
-        val left = max(a.left, b.left)
-        val top = max(a.top, b.top)
-        val right = min(a.right, b.right)
-        val bottom = min(a.bottom, b.bottom)
-        if (right <= left || bottom <= top) return 0
-        return (right - left) * (bottom - top)
+        return ReaderTextSegments.hasExcessiveOverlap(projectedRects.map { it.toTextRect() })
     }
 
     private fun fitHorizontalAcrossRects(
@@ -3855,22 +3712,19 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun buildSegmentRegions(backgroundRects: List<Rect>): List<SegmentRegion> {
-        return backgroundRects.mapNotNull { backgroundRect ->
-            val padding = resolveSegmentPadding(backgroundRect)
-            val contentRect = Rect(backgroundRect)
-            contentRect.inset(padding, padding)
-            contentRect.takeIf { it.width() > 1 && it.height() > 1 }?.let {
-                SegmentRegion(
-                    backgroundRect = Rect(backgroundRect),
-                    contentRect = it,
-                )
-            }
+        return ReaderTextSegments.buildRegions(
+            backgrounds = backgroundRects.map { it.toTextRect() },
+            maxPadding = dp(4f),
+        ).map { region ->
+            SegmentRegion(
+                backgroundRect = region.background.toAndroidRect(),
+                contentRect = region.content.toAndroidRect(),
+            )
         }
     }
 
     private fun resolveSegmentPadding(rect: Rect): Int {
-        val minSide = min(rect.width(), rect.height()).coerceAtLeast(1)
-        return min(dp(4f), max(1, minSide / 8))
+        return ReaderTextSegments.segmentPadding(rect.width(), rect.height(), dp(4f))
     }
 
     private fun skipFlowLeadingWhitespace(text: String, start: Int): Int {
@@ -3882,30 +3736,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private fun isLikelyGarbledText(text: String): Boolean {
-        if (text.isBlank()) return true
-        if (text.any { it == '\uFFFD' }) return true
-        val len = text.length
-        val qCount = text.count { it == '?' || it == '？' }
-        if (len >= 4 && qCount * 2 >= len) return true
-        val normalized = normalizeForTranslationCompare(text)
-        if (normalized.length >= 10) {
-            val freq = normalized.groupingBy { it }.eachCount().values.sortedDescending()
-            val top1 = freq.firstOrNull() ?: 0
-            val top2 = freq.take(2).sum()
-            if (top1 * 100 / normalized.length >= 60) return true
-            if (top2 * 100 / normalized.length >= 85) return true
-        }
-        var maxRun = 1
-        var run = 1
-        for (i in 1 until text.length) {
-            if (text[i] == text[i - 1]) {
-                run++
-                if (run > maxRun) maxRun = run
-            } else {
-                run = 1
-            }
-        }
-        return len >= 6 && maxRun >= len * 2 / 3
+        return ReaderTextFilter.isLikelyGarbledText(text)
     }
 
     private fun shouldSuppressRenderedBubble(
@@ -3913,16 +3744,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         translatedText: String,
         targetLang: String,
     ): Boolean {
-        if (!settings.isReaderTranslationQualityFilterEnabled) return false
-        val sourceNoisy = isLikelyNoisyOcrSource(sourceText)
-        if (!sourceNoisy) return false
-        if (isWeakTranslatedNoise(translatedText, targetLang)) return true
-        val sourceNormalized = normalizeForTranslationCompare(sourceText)
-        val translatedNormalized = normalizeForTranslationCompare(translatedText)
-        if (sourceNormalized.isNotBlank() && translatedNormalized.isNotBlank() && sourceNormalized == translatedNormalized) {
-            return true
-        }
-        return false
+        return settings.isReaderTranslationQualityFilterEnabled &&
+            ReaderTextFilter.shouldSuppressRenderedBubble(sourceText, translatedText, targetLang)
     }
 
     private data class HorizontalLayoutFit(
@@ -3965,81 +3788,20 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val contentRect: Rect,
     )
 
-    private fun isWeakTranslatedNoise(text: String, targetLang: String): Boolean {
-        if (text.isBlank()) return true
-        val compact = text.filterNot(Char::isWhitespace)
-        if (compact.isBlank()) return true
-        val normalized = normalizeForTranslationCompare(compact)
-        if (normalized.isBlank()) return true
-        val digits = compact.count { it.isDigit() }
-        val latin = compact.count { it.isLatinLetterLike() }
-        val cjk = compact.count { it.isCjkUnifiedIdeograph() }
-        val kana = compact.count { it.isJapaneseKana() }
-        val strongText = cjk + kana
-        if (normalized.length <= 3 && digits + latin >= normalized.length) return true
-        if (normalized.length <= 5 && digits >= 2 && strongText <= 1) return true
-        if (targetLang.startsWith("zh") && normalized.length <= 4 && cjk == 0 && digits + latin >= 2) return true
-        return false
-    }
-
     private fun isAcceptableTranslation(
         sourceText: String,
         translatedText: String,
         sourceLang: String,
         targetLang: String,
     ): Boolean {
-        if (translatedText.isBlank()) return false
-        if (translatedText == "..." || translatedText == "…") return false
-        if (!settings.isReaderTranslationQualityFilterEnabled) return true
-        if (shouldSuppressRenderedBubble(sourceText, translatedText, targetLang)) return false
-        return true
+        return ReaderTextFilter.isAcceptableTranslation(
+            sourceText = sourceText,
+            translatedText = translatedText,
+            sourceLang = sourceLang,
+            targetLang = targetLang,
+            qualityFilterEnabled = settings.isReaderTranslationQualityFilterEnabled,
+        )
     }
-
-    private fun normalizeForTranslationCompare(text: String): String {
-        return buildString(text.length) {
-            for (ch in text) {
-                if (ch.isLetterOrDigit() || ch.isCjkUnifiedIdeograph() || ch.isJapaneseKana()) {
-                    append(ch)
-                }
-            }
-        }.trim()
-    }
-
-    private fun Char.isJapaneseKana(): Boolean {
-        return this in '\u3040'..'\u30ff' || this == 'ー'
-    }
-
-    private fun Char.isAsciiLetter(): Boolean {
-        return this in 'a'..'z' || this in 'A'..'Z'
-    }
-
-    private fun Char.isLatinLetterLike(): Boolean {
-        if (isAsciiLetter()) return true
-        return Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
-    }
-
-        private fun Char.isCjkUnifiedIdeograph(): Boolean {
-            val block = Character.UnicodeBlock.of(this) ?: return false
-            val blockName = block.toString()
-            return blockName.startsWith("CJK_UNIFIED_IDEOGRAPHS") ||
-                block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS
-        }
-
-        private fun isLikelyNoisyOcrSource(text: String): Boolean {
-            if (text.isBlank()) return false
-            val len = text.length
-            if (len < 8) return false
-            val digits = text.count { it.isDigit() }
-            val symbols = text.count {
-                !it.isWhitespace() &&
-                    !it.isLetterOrDigit() &&
-                    !it.isJapaneseKana() &&
-                    !it.isCjkUnifiedIdeograph()
-            }
-            val separators = text.count { it in setOf(':', '：', '/', '／', '.', '．', '…', '-', 'ー') }
-            val ratio = (digits + symbols + separators).toFloat() / len.toFloat()
-            return ratio >= 0.28f || (digits >= 4 && separators >= 4) || Regex("""(?:\d[：:/／．.]){3,}""").containsMatchIn(text)
-        }
 
         private fun oneLine(text: String, limit: Int = 140): String {
         if (text.isBlank()) return ""
@@ -4359,11 +4121,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         const val MIN_VERTICAL_READABLE_WIDTH_COLUMNS = 2.2f
         const val LOCAL_EXPANSION_GROWTH_FACTOR = 1.08f
         const val MAX_LOCAL_EXPANSION_STEPS = 6
-        const val SEGMENT_MAX_SIZE_EXPANSION_SCALE = 1.28f
-        const val SEGMENT_MAX_OVERLAP_RATIO = 0.18f
         val THINK_TAG_REGEX = Regex("(?is)<think>.*?</think>")
-        val HYPHENATED_LINE_BREAK_REGEX = Regex("""(?<=\p{L})[\-‐‑‒–—]\s*[\r\n]+\s*(?=\p{L})""")
-        val INLINE_HYPHENATED_WORD_REGEX = Regex("""(?<=\p{L})[\-‐‑‒–—]\s+(?=\p{L})""")
         val BUBBLE_EXPAND_SCALES = floatArrayOf(1f, 1.12f, 1.24f)
         val DETECTOR_ANCHORED_EXPAND_SCALES = floatArrayOf(1f, 1.18f, 1.34f, 1.52f)
         val VISIBLE_OVERLAY_EXPAND_SCALES = floatArrayOf(1f)
