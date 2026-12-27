@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.map
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.db.dao.ExternalExtensionRepoDao
 import org.skepsun.kototoro.core.db.entity.ExternalExtensionRepoEntity
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -92,15 +93,18 @@ class ExternalExtensionRepoRepository @Inject constructor(
         }
         if (duplicate != null) {
             // Same signing key under a new address: the edited repository is replaced, the unique key allows no overlap.
-            dao.delete(repo.type, duplicate.baseUrl)
+            delete(repo.type, duplicate.baseUrl)
         }
         dao.upsert(repo.toEntity())
         Log.d(TAG, "confirmAddRepo:success type=${repo.type} baseUrl=${repo.baseUrl} name=${repo.displayName}")
         return AddRepoResult.Success(repo)
     }
 
-    suspend fun delete(repo: ExternalExtensionRepo) {
-        dao.delete(repo.type, repo.baseUrl)
+    suspend fun delete(repo: ExternalExtensionRepo) = delete(repo.type, repo.baseUrl)
+
+    private suspend fun delete(type: ExternalExtensionType, baseUrl: String) {
+        dao.delete(type, baseUrl)
+        if (EditionProfile.isPure) RepositoryRemovalLog.record(appContext, type, baseUrl)
     }
 
     /**
@@ -153,7 +157,7 @@ class ExternalExtensionRepoRepository @Inject constructor(
             ).toEntity()
         }
         if (entity.baseUrl != repo.baseUrl) {
-            dao.delete(repo.type, repo.baseUrl)
+            delete(repo.type, repo.baseUrl)
         }
         dao.upsert(entity)
     }

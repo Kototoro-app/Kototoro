@@ -38,6 +38,26 @@ class PureSourceSettingsTest {
         assertEquals(listOf(ExternalExtensionType.MIHON), PureSourceSettings.repositories(stores).map { it.type })
     }
 
+    @Test
+    fun `a removed repository stays removed until it is added again`() {
+        val key = ExternalExtensionType.MIHON to "https://example.org"
+        fun repo(createdAt: Long, updatedAt: Long) = SyncExtensionRepo(
+            type = key.first, baseUrl = key.second, name = "r", createdAt = createdAt, updatedAt = updatedAt,
+        )
+        fun merge(vararg devices: Map<String, Map<String, SettingEntry>>) =
+            devices.reduce { a, b -> SettingsSyncMerger.mergeStores(a, b) }
+
+        val removal = PureSourceSettings.encode(emptyList(), emptyList(), mapOf(key to 50L))
+        // The other device refreshed its copy after the removal, which is no reason to keep it.
+        val refreshed = PureSourceSettings.encode(emptyList(), listOf(repo(createdAt = 10, updatedAt = 90)))
+        for (stores in listOf(merge(removal, refreshed), merge(refreshed, removal))) {
+            assertEquals(emptyList<SyncExtensionRepo>(), PureSourceSettings.repositories(stores))
+            assertEquals(mapOf(key to 50L), PureSourceSettings.removedRepositories(stores))
+        }
+        val again = PureSourceSettings.encode(emptyList(), listOf(repo(createdAt = 100, updatedAt = 100)))
+        assertEquals(1, PureSourceSettings.repositories(merge(removal, refreshed, again)).size)
+    }
+
     private fun state(source: String, isEnabled: Boolean, at: Long) =
         SyncSourceState(source = source, isEnabled = isEnabled, modifiedAt = at)
 }
