@@ -28,7 +28,7 @@ internal class PureDriveSnapshotPartition private constructor(
 
     /**
      * Source switches, repositories, JSON sources, extensions and the settings map belong to the full app. They are
-     * returned exactly as Drive had them; without a file there, the full app adds its own when it first syncs.
+     * returned exactly as Drive had them ([PureSourceImport] only reads them); without a file there, the full app adds its own when it first syncs.
      */
     fun restoreInto(upload: GoogleDriveSyncSnapshot): GoogleDriveSyncSnapshot {
         // Pure may have given one of these ids to a work of its own; the retained work moves to a free one.

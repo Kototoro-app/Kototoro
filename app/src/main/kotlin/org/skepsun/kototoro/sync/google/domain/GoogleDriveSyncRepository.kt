@@ -34,6 +34,7 @@ import org.skepsun.kototoro.core.db.entity.MangaSourceEntity
 import org.skepsun.kototoro.core.extensions.GlobalExtensionManager
 import org.skepsun.kototoro.core.extensions.jarPackageKey
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.extensions.repo.RepositoryRemovalLog
 import org.skepsun.kototoro.extensions.runtime.ExternalExtensionLoaderSupport
 import org.skepsun.kototoro.extensions.runtime.LocalApkExtensionSupport
 import org.skepsun.kototoro.parsers.network.CloudFlareHelper
@@ -310,7 +311,7 @@ class GoogleDriveSyncRepository @Inject constructor(
             }
             val now = System.currentTimeMillis()
             val local = settingsStore.buildLocal() + if (EditionProfile.isPure) {
-                PureSourceSettings.encode(dumpSourceStates(), dumpRepositories())
+                PureSourceSettings.encode(dumpSourceStates(), dumpRepositories(), RepositoryRemovalLog.entries(context))
             } else {
                 emptyMap()
             }
@@ -335,6 +336,13 @@ class GoogleDriveSyncRepository @Inject constructor(
 
     private suspend fun applyPureSourceSettings(stores: Map<String, Map<String, SettingEntry>>) {
         val classifier = PureLibraryGuard(database).classifier()
+        val dao = database.getExternalExtensionRepoDao()
+        PureSourceSettings.removedRepositories(stores).forEach { (repository, removedAt) ->
+            val (type, baseUrl) = repository
+            RepositoryRemovalLog.record(context, type, baseUrl, removedAt)
+            val local = dao.get(type, baseUrl)
+            if (local != null && local.createdAt <= removedAt) dao.delete(type, baseUrl)
+        }
         applySourceSettings(
             GoogleDriveSyncSnapshot(
                 repositories = PureSourceSettings.repositories(stores),
@@ -369,8 +377,9 @@ class GoogleDriveSyncRepository @Inject constructor(
         } ?: return emptyList()
         Log.d(TAG, "legacy import remote=${remote.debugSummary()} files=${files.size}")
         if (EditionProfile.isPure) {
+            unrestoredDuringSync = emptyList()
             importLegacyIntoPure(token, remote)
-            return emptyList()
+            return unrestoredDuringSync
         }
         val unrestoredExtensions = runSyncStep("apply legacy remote snapshot") {
             applyToDatabase(remote)
@@ -412,9 +421,50 @@ class GoogleDriveSyncRepository @Inject constructor(
             null
         }
         unrestoredDuringSync = applyToDatabase(partition?.supported ?: merged)
+        if (EditionProfile.isPure && remote != null) {
+            importFullAppRepositories(remote)
+            unrestoredDuringSync += importFullAppExtensions(remote)
+        }
         repairAfterSync()
         val upload = GoogleDriveSyncMerger.buildUploadSnapshot(buildLocalSnapshot(), merged)
         return (partition?.restoreInto(upload) ?: upload).copyForUpload(syncedAt = System.currentTimeMillis())
+    }
+
+    private suspend fun importFullAppRepositories(cloud: GoogleDriveSyncSnapshot) {
+        val dao = database.getExternalExtensionRepoDao()
+        PureSourceImport.repositories(cloud, dao.getAll(), RepositoryRemovalLog.entries(context).keys)
+            .forEach { dao.upsert(it) }
+    }
+
+    /**
+     * Installs the full app's manga extensions Pure does not have; returns the names of those it could not install.
+     *
+     * A package that was here at an earlier sync and is gone now was uninstalled, possibly outside the app. That list
+     * must not be part of Android's backup: on a new device it would come back without the packages.
+     */
+    internal suspend fun importFullAppExtensions(cloud: GoogleDriveSyncSnapshot): List<String> {
+        val seenFile = File(context.noBackupFilesDir, "pure_seen_extensions")
+        val seen = if (seenFile.isFile) seenFile.readLines().toSet() else emptySet()
+        val removed = ExtensionRemovalLog.entries(context).keys.map { (kind, id) -> PureSourceImport.keyOf(kind, id) }
+        val missing = PureSourceImport.extensions(cloud, skipped = seen + removed, isInstalled = ::hasExtension)
+        val unrestored = restoreExtensionPackages(GoogleDriveSyncSnapshot(extensions = missing))
+        val present = PureSourceImport.candidates(cloud).filter(::hasExtension)
+            .map { PureSourceImport.keyOf(it.kind, it.packageId) }
+        if (!seen.containsAll(present)) seenFile.writeText((seen + present).joinToString("\n"))
+        return unrestored
+    }
+
+    /** Whether any version of a JAR or Mihon extension is installed. */
+    private fun hasExtension(ext: SyncExtensionPackage): Boolean = if (ext.kind.equals("jar", ignoreCase = true)) {
+        File(context.filesDir, "plugins").listFiles().orEmpty().any {
+            it.isFile && it.extension.equals("jar", ignoreCase = true) &&
+                it.name.jarPackageKey() == ext.packageId.jarPackageKey()
+        }
+    } else {
+        ExternalExtensionLoaderSupport.getPackageInfoOrNull(context.packageManager, ext.packageId) != null ||
+            LocalApkExtensionSupport.getLocalArchivePackageInfoOrNull(
+                context, context.packageManager, ext.kind.lowercase(), ext.packageId,
+            ) != null
     }
 
     /** The current file belongs to the full app as well, so the legacy data joins it instead of replacing it. */
