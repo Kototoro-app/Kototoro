@@ -31,6 +31,14 @@ data class ReaderPage(
         get() = "$chapterId#$index#$url#${split.name}#$reloadNonce".longHashCode()
 
     /**
+     * Identity of the page across reloads: [readerKey] of its first load. A reload (translation, enhancement) changes
+     * how a page looks, not which page it is, so the scene readers use this key to keep geometry, scroll anchor and
+     * the current image until the replacement is ready.
+     */
+    val stableKey: Long
+        get() = if (reloadNonce == 0L) readerKey else copy(reloadNonce = 0L).readerKey
+
+    /**
      * A synthetic page the paged readers show after the last page of [chapterId] when chapter break cards are on.
      * It has no image and never takes part in reading progress; its titles come from the chapter list.
      */

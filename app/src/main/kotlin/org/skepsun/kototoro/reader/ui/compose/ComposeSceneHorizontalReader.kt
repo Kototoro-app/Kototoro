@@ -169,11 +169,15 @@ fun ComposeSceneHorizontalReader(
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
 
     val pageMap = remember(pages) {
-        pages.associateBy { it.readerKey }
+        pages.associateBy { it.stableKey }
     }
     val currentPageMap = rememberUpdatedState(pageMap)
     val pageLookup: (PageId) -> ReaderPage? = remember {
         { id -> currentPageMap.value[id.value]?.takeUnless { it.isChapterBreak } }
+    }
+    // The scene keys pages by their stable identity; everything outside of it uses the key of the current load.
+    val readerKeyOf: (PageId) -> Long = remember {
+        { id -> currentPageMap.value[id.value]?.readerKey ?: id.value }
     }
 
     val density = LocalDensity.current
@@ -257,7 +261,7 @@ fun ComposeSceneHorizontalReader(
         if (scene != null && initialPosition in pages.indices && viewportWidthPx > 0f) {
             val targetPage = pages[initialPosition]
             scene.resolveViewportOriginForPage(
-                pageId = PageId(targetPage.readerKey),
+                pageId = PageId(targetPage.stableKey),
                 viewportExtent = viewportWidthPx,
                 intraPageOffset = initialScroll.toFloat(),
             ) ?: 0f
@@ -282,7 +286,7 @@ fun ComposeSceneHorizontalReader(
     val retainedAssets by adapter.assets.collectAsStateWithLifecycle()
     var currentMotion by remember { mutableStateOf(ViewportMotion.Idle) }
     var lastReportedPages by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
-    var statusPageId by remember { mutableStateOf(PageId(pages[initialPosition].readerKey)) }
+    var statusPageId by remember { mutableStateOf(PageId(pages[initialPosition].stableKey)) }
 
     var pullState by remember { mutableStateOf(HorizontalPullState()) }
     var canvasScale by remember(defaultScale) { mutableFloatStateOf(defaultScale.coerceIn(0.5f, 1f)) }
@@ -327,9 +331,9 @@ fun ComposeSceneHorizontalReader(
         val upperId = progress.upperPageId
         val activeId = progress.activePageId
         if (lowerId != null && upperId != null && activeId != null && hasAppliedInitialPosition) {
-            val lowerKey = lowerId.value
-            val upperKey = upperId.value
-            val activeKey = activeId.value
+            val lowerKey = readerKeyOf(lowerId)
+            val upperKey = readerKeyOf(upperId)
+            val activeKey = readerKeyOf(activeId)
 
             val newReported = Triple(lowerKey, upperKey, activeKey)
             if (lastReportedPages != newReported) {
@@ -381,7 +385,7 @@ fun ComposeSceneHorizontalReader(
             } else if (initialPosition in pages.indices) {
                 val targetPage = pages[initialPosition]
                 val newOrigin = scene.resolveViewportOriginForPage(
-                    PageId(targetPage.readerKey),
+                    PageId(targetPage.stableKey),
                     viewportExtent = viewportWidthPx,
                     intraPageOffset = initialScroll.toFloat(),
                 ) ?: 0f
@@ -389,6 +393,7 @@ fun ComposeSceneHorizontalReader(
                 scrollState.snapTo(targetScroll)
             }
             updateResourceWindow(scene, scrollState.offset, currentMotion)
+            adapter.reloadChangedPages()
         }
     }
 
@@ -533,7 +538,7 @@ fun ComposeSceneHorizontalReader(
         if (viewportWidthPx <= 0f || position !in pages.indices) return
         val targetPage = pages[position]
         val targetOrigin = scene.resolveViewportOriginForPage(
-            pageId = PageId(targetPage.readerKey),
+            pageId = PageId(targetPage.stableKey),
             viewportExtent = viewportWidthPx,
         ) ?: 0f
         val clampedTarget = targetOrigin.coerceIn(0f, scrollState.maxOffset)
@@ -694,7 +699,9 @@ fun ComposeSceneHorizontalReader(
                 FloatRect.fromLtwh(anchorX, 0f, viewportWidthPx, currentScene.availableHeight.toFloat()),
             )
             val frame = currentScene.resolve(vp)
-            val reportedActiveKey = lastReportedPages?.third?.let { sceneReportedKey(it, pages) }
+            val reportedActiveKey = lastReportedPages?.third
+                ?.let { sceneReportedKey(it, pages) }
+                ?.let { key -> pages.firstOrNull { it.readerKey == key }?.stableKey }
             val targetId = resolveContinuousSceneMetricsPageId(
                 reportedActiveKey = reportedActiveKey,
                 statusPageId = statusPageId,

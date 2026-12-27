@@ -169,11 +169,15 @@ fun ComposeSceneWebtoonReader(
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
 
     val pageMap = remember(pages) {
-        pages.associateBy { it.readerKey }
+        pages.associateBy { it.stableKey }
     }
     val currentPageMap = rememberUpdatedState(pageMap)
     val pageLookup: (PageId) -> ReaderPage? = remember {
         { id -> currentPageMap.value.get(id.value)?.takeUnless { it.isChapterBreak } }
+    }
+    // The scene keys pages by their stable identity; everything outside of it uses the key of the current load.
+    val readerKeyOf: (PageId) -> Long = remember {
+        { id -> currentPageMap.value[id.value]?.readerKey ?: id.value }
     }
 
     val density = LocalDensity.current
@@ -256,7 +260,7 @@ fun ComposeSceneWebtoonReader(
     val initialTargetScrollY = remember(scene, initialPosition, initialScroll) {
         if (scene != null && initialPosition in pages.indices) {
             val targetPage = pages[initialPosition]
-            val pageTop = scene.resolvePageScrollPosition(PageId(targetPage.readerKey)) ?: 0f
+            val pageTop = scene.resolvePageScrollPosition(PageId(targetPage.stableKey)) ?: 0f
             pageTop + initialScroll.toFloat()
         } else {
             0f
@@ -279,7 +283,7 @@ fun ComposeSceneWebtoonReader(
     val retainedAssets by adapter.assets.collectAsStateWithLifecycle()
     var currentMotion by remember { mutableStateOf(ViewportMotion.Idle) }
     var lastReportedPages by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
-    var statusPageId by remember { mutableStateOf(PageId(pages[initialPosition].readerKey)) }
+    var statusPageId by remember { mutableStateOf(PageId(pages[initialPosition].stableKey)) }
 
     var pullState by remember { mutableStateOf(WebtoonPullState()) }
     var canvasScale by remember(defaultScale) { mutableFloatStateOf(defaultScale.coerceIn(minScale, 1f)) }
@@ -329,21 +333,21 @@ fun ComposeSceneWebtoonReader(
         val upperId = progress.upperPageId
         val activeId = progress.activePageId
         if (lowerId != null && upperId != null && activeId != null && hasAppliedInitialPosition) {
-            val lowerKey = lowerId.value
-            val upperKey = upperId.value
+            val lowerKey = readerKeyOf(lowerId)
+            val upperKey = readerKeyOf(upperId)
             // The progress anchor stays on the first visible page (its intra-page offset is relative to
             // that page); the page reported as current is the one under the viewport's center line.
             val activeKey = resolveCenterWebtoonPageKey(
                 items = frame.visibleNodes.map { node ->
                     WebtoonVisibleItem(
-                        pageKey = node.pageId.value,
+                        pageKey = readerKeyOf(node.pageId),
                         offsetPx = (node.sceneBounds.top - currentY).roundToInt(),
                         sizePx = node.sceneBounds.height.roundToInt(),
                     )
                 },
                 viewportStartPx = 0,
                 viewportEndPx = viewportHeightPx.roundToInt(),
-            ) ?: activeId.value
+            ) ?: readerKeyOf(activeId)
 
             val newReported = Triple(lowerKey, upperKey, activeKey)
             if (lastReportedPages != newReported) {
@@ -398,11 +402,12 @@ fun ComposeSceneWebtoonReader(
                 }
             } else if (initialPosition in pages.indices) {
                 val targetPage = pages[initialPosition]
-                val newTop = scene.resolvePageScrollPosition(PageId(targetPage.readerKey)) ?: 0f
+                val newTop = scene.resolvePageScrollPosition(PageId(targetPage.stableKey)) ?: 0f
                 val targetScroll = (newTop + initialScroll.toFloat()).coerceIn(0f, scrollState.maxScrollY)
                 scrollState.snapTo(targetScroll)
             }
             updateResourceWindow(scene, scrollState.scrollY, currentMotion)
+            adapter.reloadChangedPages()
         }
     }
 
@@ -610,7 +615,7 @@ fun ComposeSceneWebtoonReader(
         val scene = activeScene ?: return
         if (position !in pages.indices) return
         val page = pages[position]
-        val targetY = scene.resolvePageScrollPosition(PageId(page.readerKey)) ?: return
+        val targetY = scene.resolvePageScrollPosition(PageId(page.stableKey)) ?: return
         webtoonNavigationJob?.cancel()
         webtoonNavigationJob = webtoonNavigationScope.launch {
             val maxScroll = (scene.totalSceneHeight - viewportHeightPx).coerceAtLeast(0f)
@@ -713,7 +718,9 @@ fun ComposeSceneWebtoonReader(
             val anchorY = Snapshot.withoutReadObservation { scrollState.scrollY }
             val vp = ReaderViewport(FloatRect.fromLtwh(0f, anchorY, viewportWidthPx, viewportHeightPx))
             val frame = currentScene.resolve(vp)
-            val reportedActiveKey = lastReportedPages?.third?.let { sceneReportedKey(it, pages) }
+            val reportedActiveKey = lastReportedPages?.third
+                ?.let { sceneReportedKey(it, pages) }
+                ?.let { key -> pages.firstOrNull { it.readerKey == key }?.stableKey }
             val targetId = resolveContinuousSceneMetricsPageId(
                 reportedActiveKey = reportedActiveKey,
                 statusPageId = statusPageId,
@@ -1221,7 +1228,7 @@ internal fun createInitialScenePageHints(
     breakHint: PageGeometryHint? = null,
 ): List<Pair<PageId, PageGeometryHint>> {
     return pages.map { page ->
-        val pageId = PageId(page.readerKey)
+        val pageId = PageId(page.stableKey)
         if (page.isChapterBreak && breakHint != null) return@map pageId to breakHint
         val cachedDims = adapter?.probeCachedDimensions(pageId)
         val hint = if (cachedDims != null) {
