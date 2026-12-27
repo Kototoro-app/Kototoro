@@ -689,15 +689,14 @@ internal class ReaderTranslationCoordinator(
         val endpoint = resolveTranslationApiEndpoint()
         val apiKey = settings.readerTranslationApiKey.trim()
         val model = settings.readerTranslationApiModel.trim().ifBlank { defaultOpenAiModel }
-        val userPrompt = buildString {
-            appendLine("Translate $openAiTextDescription from $sourceLang to $targetLang.")
-            appendLine("Only output the translation itself.")
-            appendLine("If unreadable or uncertain, output nothing.")
-            openAiSingleTextHints.forEach(::appendLine)
-            appendLine("You may optionally use [dictionary] with term -> translation lines, then [result] with the final translation.")
-            appendGlossary(glossary, listOf(text))
-            append(text)
-        }
+        val userPrompt = buildOnlineSingleLinePrompt(
+            text = text,
+            description = openAiTextDescription,
+            sourceLang = sourceLang,
+            targetLang = targetLang,
+            hints = openAiSingleTextHints,
+            glossary = glossary,
+        )
         val payload = JSONObject().apply {
             put("model", model)
             put("temperature", promptOptions?.temperature ?: 0.0)
@@ -996,14 +995,6 @@ internal class ReaderTranslationCoordinator(
             }
             else -> null
         }
-    }
-
-    private fun StringBuilder.appendGlossary(glossary: List<DictPair>, texts: List<String>) {
-        val relevant = TranslationDictionaryPolicy.selectForPrompt(texts, glossary)
-        if (relevant.isEmpty()) return
-        appendLine()
-        appendLine("Terminology glossary. Keep these translations consistent when the term appears:")
-        relevant.forEach { pair -> appendLine("- ${pair.original} => ${pair.translation}") }
     }
 
     private fun parseBatchTranslationJson(content: String, expectedSize: Int): Map<Int, String> {
@@ -1388,4 +1379,36 @@ internal class ReaderTranslationCoordinator(
     private companion object {
         const val MLKIT_MODEL_DOWNLOAD_TIMEOUT_MS = 60_000L
     }
+}
+
+private fun StringBuilder.appendGlossary(glossary: List<DictPair>, texts: List<String>) {
+    val relevant = TranslationDictionaryPolicy.selectForPrompt(texts, glossary)
+    if (relevant.isEmpty()) return
+    appendLine()
+    appendLine("Terminology glossary. Keep these translations consistent when the term appears:")
+    relevant.forEach { pair -> appendLine("- ${pair.original} => ${pair.translation}") }
+}
+
+internal fun buildOnlineSingleLinePrompt(
+    text: String,
+    description: String,
+    sourceLang: String,
+    targetLang: String,
+    hints: List<String>,
+    glossary: List<DictPair>,
+): String = buildString {
+    // Given by name: told to translate "to zh", Gemma 4 sometimes answered in English.
+    val source = PageTranslationPrompt.languageName(sourceLang)
+    val target = PageTranslationPrompt.languageName(targetLang)
+    appendLine("Translate $description from $source to $target.")
+    appendLine("Only output the translation itself.")
+    appendLine("If unreadable or uncertain, output nothing.")
+    hints.forEach(::appendLine)
+    append("You may optionally use [dictionary] with term -> translation lines, ")
+    appendLine("then [result] with the final translation.")
+    appendGlossary(glossary, listOf(text))
+    // Directly after the instructions, a line such as "Tell me what you want." was taken for one of them.
+    appendLine()
+    appendLine("Text:")
+    append(text)
 }

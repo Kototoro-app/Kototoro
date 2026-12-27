@@ -11,15 +11,21 @@ object AiTranslationOutputParser {
         var section: String? = null
         val dictionaryLines = mutableListOf<String>()
         val resultLines = mutableListOf<String>()
+        val otherLines = mutableListOf<String>()
         raw.lineSequence().forEach { line ->
-            when {
-                line.trim().equals("[dictionary]", ignoreCase = true) -> section = "dictionary"
-                line.trim().equals("[result]", ignoreCase = true) -> section = "result"
-                section == "dictionary" -> dictionaryLines += line
-                section == "result" -> resultLines += line
+            when (line.trim().lowercase()) {
+                "[dictionary]" -> section = "dictionary"
+                "[result]" -> section = "result"
+                "[/dictionary]", "[/result]" -> section = null
+                else -> when (section) {
+                    "dictionary" -> dictionaryLines += line
+                    "result" -> resultLines += line
+                    else -> otherLines += line
+                }
             }
         }
-        val translatedText = resultLines.joinToString("\n").trim().ifBlank { raw.trim() }
+        // An answer that has only the names of the sections has no translation.
+        val translatedText = resultLines.joinToString("\n").trim().ifBlank { otherLines.joinToString("\n").trim() }
         val existingOriginals = existing.map { normalize(it.original) }.toSet()
         val pairs = dictionaryLines.mapNotNull(::parsePair)
             .filter { normalize(it.original) !in existingOriginals }
