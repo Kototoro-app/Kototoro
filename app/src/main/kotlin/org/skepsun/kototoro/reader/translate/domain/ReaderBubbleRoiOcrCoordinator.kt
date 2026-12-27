@@ -93,7 +93,7 @@ internal class ReaderBubbleRoiOcrCoordinator(
         if (blocks.isEmpty()) return ""
         val fragments = blocks.mapNotNull { block ->
             val text = block.text.trim()
-            if (text.isBlank()) return@mapNotNull null
+            if (text.isBlank() || ReaderTextFilter.isNoiseSourceText(text)) return@mapNotNull null
             TextFragment(
                 rect = block.boundingBox ?: fallbackRect,
                 text = text,

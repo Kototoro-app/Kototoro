@@ -508,15 +508,11 @@ class MangaOcrReaderTextRecognizer @Inject constructor(
     }
 }
 
-private const val MANGA_OCR_NOISE_SYMBOLS = ".…・。、!！?？ー—―─～〜ッっ"
-private val MANGA_OCR_NOISE_RUN = 5..8
-
 /**
  * Detects what MangaOCR makes up for crops without text: symbols only, or a run of one character.
  * One- and two-letter results are kept, because regions come from a text detector and most of them
  * are real, such as 「今」, 「あっ…」 or the last character of a sentence.
  */
 internal fun isMangaOcrNoise(text: String): Boolean {
-    val letters = text.filterNot { it.isWhitespace() || it in MANGA_OCR_NOISE_SYMBOLS }
-    return letters.isEmpty() || (letters.length in MANGA_OCR_NOISE_RUN && letters.toSet().size == 1)
+    return ReaderTextFilter.isMangaOcrNoise(text)
 }

@@ -80,15 +80,32 @@ enum PageTextRecognizer {
         guard let cgImage = image.cgImage else { return [] }
         if let language = options.language, let recognizer = options.recognizer(for: language),
            let blocks = await ComicTextReader.shared.blocks(in: cgImage, using: recognizer) {
-            return inReadingOrder(blocks, language: language.languageCode?.identifier ?? "")
+            let code = language.languageCode?.identifier ?? ""
+            return inReadingOrder(prepared(blocks, language: code), language: code)
         }
         let found = try await systemBlocks(in: cgImage, options: options)
         // Without a chosen language, what the system reads tells the language of the page.
         if options.language == nil, let language = language(of: found), let recognizer = options.recognizer(for: language),
            let blocks = await ComicTextReader.shared.blocks(in: cgImage, using: recognizer), !blocks.isEmpty {
-            return inReadingOrder(blocks, language: language.languageCode?.identifier ?? "")
+            let code = language.languageCode?.identifier ?? ""
+            let preparedBlocks = prepared(blocks, language: code)
+            if !preparedBlocks.isEmpty {
+                return inReadingOrder(preparedBlocks, language: code)
+            }
         }
         return found
+    }
+
+    /// Shared OCR source noise filtering and text normalization; geometry and line size stay unchanged.
+    private static func prepared(_ blocks: [PageTextBlock], language: String) -> [PageTextBlock] {
+        blocks.compactMap { block in
+            guard !IosTextFilter.shared.isNoiseSourceText(text: block.text) else { return nil }
+            let text = IosTextFilter.shared.normalizeSourceText(text: block.text, language: language)
+            guard !text.isEmpty else { return nil }
+            var copy = block
+            copy.text = text
+            return copy
+        }
     }
 
     /// The language of a page the system has read: Japanese when a tenth of the letters is kana, else what the text
@@ -133,6 +150,7 @@ enum PageTextRecognizer {
             guard let candidate = observation.topCandidates(1).first, candidate.confidence >= options.confidence,
                   candidate.string.contains(where: \.isLetter) else { return nil }
             let text = candidate.string
+            guard !IosTextFilter.shared.isNoiseSourceText(text: text) else { return nil }
             let box = observation.boundingBox.cgRect
             let rect = CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
             // Vision reports a vertical column as a tall, narrow line.
@@ -141,46 +159,39 @@ enum PageTextRecognizer {
             return PageTextBlock(rect: rect, text: text, vertical: vertical,
                                  lineSize: vertical ? rect.width : rect.height)
         }
-        let blocks = merge(lines, aspect: CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height)), spacing: options.spacing)
-        let language = options.language?.languageCode?.identifier ?? (isJapanese(blocks) ? "ja" : "")
-        return inReadingOrder(blocks, language: language)
+        let language = options.language?.languageCode?.identifier
+            ?? language(of: lines)?.languageCode?.identifier ?? ""
+        let aspect = CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height))
+        let blocks = merge(lines, aspect: aspect, spacing: options.spacing, language: language,
+                           pageWidth: cgImage.width, pageHeight: cgImage.height)
+        return prepared(blocks, language: language)
     }
 
-    /// Lines close to each other (within [spacing] lines, about one by default) belong to one bubble. [aspect] is the
-    /// page's width over its height, so distances compare in the same units horizontally and vertically.
+    /// Lines close to each other (within [spacing] lines, about one by default) belong to one bubble. [pageWidth] and
+    /// [pageHeight] are the real image pixels: the shared rules round normalized boundaries into that pixel space.
+    /// [aspect] is only the fallback scale when no image pixel size is supplied.
     static func merge(_ lines: [PageTextBlock], aspect: CGFloat,
-                      spacing: CGFloat = CGFloat(PageTranslationOptions.defaultSpacing)) -> [PageTextBlock] {
-        /// Whether two lines of one direction sit within about one line of each other. The thicker line sets the
-        /// distance: a line without ascenders ("at noon.") gets a much shorter box than the line above it.
-        func near(_ a: PageTextBlock, _ b: PageTextBlock) -> Bool {
-            guard a.vertical == b.vertical else { return false }
-            let thickness = a.vertical ? max(a.rect.width, b.rect.width) : max(a.rect.height, b.rect.height)
-            let pad = thickness * spacing
-            let padX = a.vertical ? pad : pad / max(aspect, 0.01)
-            let padY = a.vertical ? pad * max(aspect, 0.01) : pad
-            return a.rect.insetBy(dx: -padX / 2, dy: -padY / 2).intersects(b.rect.insetBy(dx: -padX / 2, dy: -padY / 2))
+                      spacing: CGFloat = CGFloat(PageTranslationOptions.defaultSpacing),
+                      language: String? = nil,
+                      pageWidth: Int? = nil,
+                      pageHeight: Int? = nil) -> [PageTextBlock] {
+        guard !lines.isEmpty else { return [] }
+        let safeAspect = max(aspect, 0.01)
+        let width = max(1, pageWidth ?? Int((safeAspect * 1_000).rounded()))
+        let height = max(1, pageHeight ?? 1_000)
+        let pageLanguage = language ?? (isJapanese(lines) ? "ja" : "")
+        let input = lines.map {
+            IosTextMergeBlock(left: Double($0.rect.minX), top: Double($0.rect.minY),
+                              right: Double($0.rect.maxX), bottom: Double($0.rect.maxY),
+                              text: $0.text, vertical: $0.vertical, lineSize: Double($0.lineSize))
         }
-        var groups: [[PageTextBlock]] = []
-        for line in lines {
-            var joined: [Int] = []
-            for (index, group) in groups.enumerated() where group.contains(where: { near($0, line) }) {
-                joined.append(index)
-            }
-            var group = [line]
-            for index in joined.reversed() { group += groups.remove(at: index) }
-            groups.append(group)
-        }
-        return groups.map { group in
-            let vertical = group[0].vertical
-            // Columns read right to left, rows top to bottom.
-            let ordered = vertical ? group.sorted { $0.rect.midX > $1.rect.midX }
-                                   : group.sorted { $0.rect.minY < $1.rect.minY }
-            let rect = ordered.dropFirst().reduce(ordered[0].rect) { $0.union($1.rect) }
-            let joiner = ordered.contains { $0.text.unicodeScalars.contains { $0.properties.isIdeographic } } ? "" : " "
-            // The median line thickness: one tall caption line must not make the whole bubble's lettering large.
-            let sizes = group.map(\.lineSize).sorted()
-            return PageTextBlock(rect: rect, text: ordered.map(\.text).joined(separator: joiner), vertical: vertical,
-                                 lineSize: sizes[sizes.count / 2])
+        let merged = IosTextMerge.shared.merge(blocks: input, width: Int32(width), height: Int32(height),
+                                               spacing: Double(spacing), language: pageLanguage)
+        return merged.map {
+            PageTextBlock(rect: CGRect(x: CGFloat($0.left), y: CGFloat($0.top),
+                                       width: CGFloat($0.right - $0.left),
+                                       height: CGFloat($0.bottom - $0.top)),
+                          text: $0.text, vertical: $0.vertical, lineSize: CGFloat($0.lineSize))
         }
     }
 }
@@ -445,7 +456,8 @@ final class ReaderPageTranslator: ObservableObject {
             if blocks.isEmpty {
                 finish(key, image: nil)
             } else if Self.fixture {
-                let texts = blocks.map { "[\(target.minimalIdentifier)] \($0.text)" }
+                let rawTexts = blocks.map { "[\(target.minimalIdentifier)] \($0.text)" }
+                let texts = self.qualityFiltered(rawTexts, for: blocks, source: options.language)
                 finish(key, image: PageTranslationRenderer.render(image, blocks: blocks, translations: texts), texts: texts)
             } else if ModelTranslation.isActive {
                 startAI()
@@ -489,8 +501,9 @@ final class ReaderPageTranslator: ObservableObject {
                 if let glossary {
                     terms = await glossary.store.translationTerms(glossary.content, source: source, target: target)
                 }
-                let texts = try await translator.translate(blocks.map(\.text), source: source, target: target,
-                                                           kind: .manga, terms: terms, before: text(before: key))
+                let rawTexts = try await translator.translate(blocks.map(\.text), source: source, target: target,
+                                                              kind: .manga, terms: terms, before: text(before: key))
+                let texts = qualityFiltered(rawTexts, for: blocks, source: source)
                 let reviewSource = translator is OfflineTranslator ? source : nil
                 let page = await Task.detached(priority: .userInitiated) {
                     PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
@@ -506,6 +519,18 @@ final class ReaderPageTranslator: ObservableObject {
                 return
             }
         }
+    }
+
+    /// Shared quality filter keeps one slot per source block so indices, rects and line sizes stay aligned.
+    /// Rejected translations become empty strings and stay undrawn on the original page.
+    private func qualityFiltered(_ translations: [String], for blocks: [PageTextBlock], source: Locale.Language?) -> [String] {
+        let sourceCode = source?.languageCode?.identifier ?? options.language?.languageCode?.identifier ?? ""
+        return IosTextFilter.shared.filterTranslations(
+            sources: blocks.map(\.text),
+            translations: translations,
+            sourceLanguage: sourceCode,
+            targetLanguage: target.minimalIdentifier,
+            qualityFilterEnabled: true)
     }
 
     /// The text recognized on the page before [key], which tells the model what the conversation is about.
@@ -579,12 +604,14 @@ final class ReaderPageTranslator: ObservableObject {
                         TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
                     }
                     let responses = try await session.translations(from: requests)
-                    var texts = Array(repeating: "", count: blocks.count)
+                    var rawTexts = Array(repeating: "", count: blocks.count)
                     for response in responses {
-                        if let index = response.clientIdentifier.flatMap(Int.init), texts.indices.contains(index) {
-                            texts[index] = response.targetText
+                        if let index = response.clientIdentifier.flatMap(Int.init), rawTexts.indices.contains(index) {
+                            rawTexts[index] = response.targetText
                         }
                     }
+                    let source = options.language ?? NovelTranslationSettings.source(of: blocks.map(\.text))
+                    let texts = qualityFiltered(rawTexts, for: blocks, source: source)
                     let page = await Task.detached(priority: .userInitiated) {
                         PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
                     }.value

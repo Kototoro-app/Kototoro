@@ -1099,9 +1099,9 @@ internal class ReaderTranslationCoordinator(
         }
 
         for (text in texts) {
-            val noisy = isLikelyNoisyOcrSource(text)
+            val noisy = ReaderTextFilter.isLikelyNoisyOcrSource(text)
             val longText = text.length >= 28
-            val shortSfxLike = text.length <= 10 && text.count { it.isJapaneseKana() } >= 2
+            val shortSfxLike = text.length <= 10 && text.count { ReaderTextFilter.isJapaneseKana(it) } >= 2
             val preferSingle = noisy || longText
             if (preferSingle) {
                 flush()
@@ -1109,7 +1109,9 @@ internal class ReaderTranslationCoordinator(
                 continue
             }
             if (current.isNotEmpty()) {
-                val hasShortSfxLike = current.any { it.length <= 10 && it.count { ch -> ch.isJapaneseKana() } >= 2 }
+                val hasShortSfxLike = current.any {
+                    it.length <= 10 && it.count { ch -> ReaderTextFilter.isJapaneseKana(ch) } >= 2
+                }
                 val wouldOverflowChars = currentChars + text.length > charBudgetPerBatch
                 if (
                     (shortSfxLike && !hasShortSfxLike && current.size >= 2) ||
@@ -1223,33 +1225,6 @@ internal class ReaderTranslationCoordinator(
             .trim()
     }
 
-    private fun isLikelyNoisyOcrSource(text: String): Boolean {
-        if (text.isBlank()) return false
-        val len = text.length
-        if (len < 8) return false
-        val digits = text.count { it.isDigit() }
-        val symbols = text.count {
-            !it.isWhitespace() &&
-                !it.isLetterOrDigit() &&
-                !it.isJapaneseKana() &&
-                !it.isCjkUnifiedIdeograph()
-        }
-        val separators = text.count { it in setOf(':', '：', '/', '／', '.', '．', '…', '-', 'ー') }
-        val ratio = (digits + symbols + separators).toFloat() / len.toFloat()
-        return ratio >= 0.28f || (digits >= 4 && separators >= 4) || Regex("""(?:\d[：:/／．.]){3,}""").containsMatchIn(text)
-    }
-
-    private fun Char.isJapaneseKana(): Boolean {
-        return this in '\u3040'..'\u30ff' || this == 'ー'
-    }
-
-    private fun Char.isCjkUnifiedIdeograph(): Boolean {
-        val block = Character.UnicodeBlock.of(this) ?: return false
-        val blockName = block.toString()
-        return blockName.startsWith("CJK_UNIFIED_IDEOGRAPHS") ||
-            block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS
-    }
-
     private fun ResponseBody?.readJsonTextUtf8(): String {
         if (this == null) return ""
         return runCatching {
@@ -1263,11 +1238,13 @@ internal class ReaderTranslationCoordinator(
         sourceLang: String,
         targetLang: String,
     ): Boolean {
-        if (translatedText.isBlank()) return false
-        if (translatedText == "..." || translatedText == "…") return false
-        if (!settings.isReaderTranslationQualityFilterEnabled) return true
-        if (shouldSuppressRenderedBubble(sourceText, translatedText, targetLang)) return false
-        return true
+        return ReaderTextFilter.isAcceptableTranslation(
+            sourceText = sourceText,
+            translatedText = translatedText,
+            sourceLang = sourceLang,
+            targetLang = targetLang,
+            qualityFilterEnabled = settings.isReaderTranslationQualityFilterEnabled,
+        )
     }
 
     fun sanitizeTranslation(text: String): String {
@@ -1322,59 +1299,6 @@ internal class ReaderTranslationCoordinator(
                 }
             }
         }
-    }
-
-    private fun shouldSuppressRenderedBubble(
-        sourceText: String,
-        translatedText: String,
-        targetLang: String,
-    ): Boolean {
-        if (!settings.isReaderTranslationQualityFilterEnabled) return false
-        val sourceNoisy = isLikelyNoisyOcrSource(sourceText)
-        if (!sourceNoisy) return false
-        if (isWeakTranslatedNoise(translatedText, targetLang)) return true
-        val sourceNormalized = normalizeForTranslationCompare(sourceText)
-        val translatedNormalized = normalizeForTranslationCompare(translatedText)
-        if (sourceNormalized.isNotBlank() && translatedNormalized.isNotBlank() && sourceNormalized == translatedNormalized) {
-            return true
-        }
-        return false
-    }
-
-    private fun isWeakTranslatedNoise(text: String, targetLang: String): Boolean {
-        if (text.isBlank()) return true
-        val compact = text.filterNot(Char::isWhitespace)
-        if (compact.isBlank()) return true
-        val normalized = normalizeForTranslationCompare(compact)
-        if (normalized.isBlank()) return true
-        val digits = compact.count { it.isDigit() }
-        val latin = compact.count { it.isLatinLetterLike() }
-        val cjk = compact.count { it.isCjkUnifiedIdeograph() }
-        val kana = compact.count { it.isJapaneseKana() }
-        val strongText = cjk + kana
-        if (normalized.length <= 3 && digits + latin >= normalized.length) return true
-        if (normalized.length <= 5 && digits >= 2 && strongText <= 1) return true
-        if (targetLang.startsWith("zh") && normalized.length <= 4 && cjk == 0 && digits + latin >= 2) return true
-        return false
-    }
-
-    private fun normalizeForTranslationCompare(text: String): String {
-        return buildString(text.length) {
-            for (ch in text) {
-                if (ch.isLetterOrDigit() || ch.isCjkUnifiedIdeograph() || ch.isJapaneseKana()) {
-                    append(ch)
-                }
-            }
-        }.trim()
-    }
-
-    private fun Char.isAsciiLetter(): Boolean {
-        return this in 'a'..'z' || this in 'A'..'Z'
-    }
-
-    private fun Char.isLatinLetterLike(): Boolean {
-        if (isAsciiLetter()) return true
-        return Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
     }
 
     private companion object {
