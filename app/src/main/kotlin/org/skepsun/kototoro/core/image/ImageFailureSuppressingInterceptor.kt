@@ -12,6 +12,8 @@ import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import coil3.util.DebugLogger
 import coil3.util.Logger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Response
 import org.skepsun.kototoro.BuildConfig
@@ -111,7 +113,7 @@ class ImageFailureSuppressingInterceptor(
         }
     }
 
-    private fun ImageRequest.shouldDeterministicShortCircuit(identity: String?): Boolean {
+    private suspend fun ImageRequest.shouldDeterministicShortCircuit(identity: String?): Boolean {
         if (identity == null) {
             return false
         }
@@ -144,13 +146,13 @@ class ImageFailureSuppressingInterceptor(
         return COVER_URL_MARKERS.any(lower::contains)
     }
 
-    private fun ImageRequest.isMissingAppCacheFile(identity: String): Boolean {
+    private suspend fun ImageRequest.isMissingAppCacheFile(identity: String): Boolean {
         if (!identity.startsWith("file:", ignoreCase = true)) {
             return false
         }
         // java.net.URI (rather than android.net.Uri) so this is also testable in JVM unit tests.
         val path = runCatching { java.net.URI(identity).path }.getOrNull() ?: return false
-        return !File(path).isFile
+        return withContext(Dispatchers.IO) { !File(path).isFile }
     }
 
     private fun ImageRequest.hasBlankStringData(): Boolean = data is String && (data as String).isBlank()

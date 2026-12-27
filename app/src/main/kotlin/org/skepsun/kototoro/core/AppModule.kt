@@ -214,7 +214,9 @@ interface AppModule {
                 context.applicationContext.registerComponentCallbacks(it)
             }
             return ImageLoader.Builder(context)
-                .interceptorCoroutineContext(Dispatchers.Default)
+                // Interceptors, and with them the memory cache lookup, stay on the caller's thread (Coil's
+                // default): dispatching them made even a cached cover miss the frame its card appears in.
+                // An interceptor that blocks has to leave the main thread itself.
                 .fetcherCoroutineContext(Dispatchers.IO.limitedParallelism(8))
                 .decoderCoroutineContext(Dispatchers.IO.limitedParallelism(3))
                 .diskCache(diskCacheFactory)

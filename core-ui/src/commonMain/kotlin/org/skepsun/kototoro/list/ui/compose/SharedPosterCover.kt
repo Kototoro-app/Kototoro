@@ -180,10 +180,10 @@ fun CompactGridTitleOverlay(
                 fontSize = fontSize,
                 lineHeight = (fontSize.value + 3.5f).sp,
                 fontWeight = FontWeight.SemiBold,
-                // Narrow rail covers cannot hold a long word on one line; hyphenate it
-                // instead of breaking it at an arbitrary letter ("Tide / r").
-                hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
-                lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
+                // No hyphenation and the plain line breaker: a dense grid lays out dozens of titles
+                // per second of scrolling, and optimal paragraph breaking is the costliest part of it.
+                hyphens = androidx.compose.ui.text.style.Hyphens.None,
+                lineBreak = androidx.compose.ui.text.style.LineBreak.Simple,
                 shadow = Shadow(
                     color = Color.Black.copy(alpha = 0.75f),
                     offset = Offset(0f, 1.5f),

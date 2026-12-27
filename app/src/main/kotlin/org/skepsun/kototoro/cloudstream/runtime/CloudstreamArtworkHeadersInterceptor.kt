@@ -3,6 +3,8 @@ package org.skepsun.kototoro.cloudstream.runtime
 import coil3.intercept.Interceptor
 import coil3.network.httpHeaders
 import coil3.request.ImageResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
 import org.skepsun.kototoro.core.util.ext.mangaKey
 
@@ -13,9 +15,10 @@ internal class CloudstreamArtworkHeadersInterceptor : Interceptor {
         if (content?.source !is CloudstreamSource) return chain.proceed()
 
         val artworkUrl = chain.request.data.toString()
-        val persistedHeaders = CloudstreamMetadataCodec.decodeContent(content.sourceData)
-            ?.posterHeaders
-            .orEmpty()
+        // Interceptors run on the main thread; the metadata can hold a long list of recommendations.
+        val persistedHeaders = withContext(Dispatchers.Default) {
+            CloudstreamMetadataCodec.decodeContent(content.sourceData)
+        }?.posterHeaders.orEmpty()
         val posterHeaders = CloudstreamArtworkHeaders.resolve(content.source.name, artworkUrl, persistedHeaders)
         if (posterHeaders.isEmpty()) return chain.proceed()
 

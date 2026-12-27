@@ -4,6 +4,8 @@ import androidx.collection.ArraySet
 import coil3.intercept.Interceptor
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.bookmarks.domain.Bookmark
 import org.skepsun.kototoro.bookmarks.domain.BookmarksRepository
 import org.skepsun.kototoro.core.model.isLocal
@@ -55,7 +57,7 @@ class CoverRestoreInterceptor @Inject constructor(
             return false
         }
         val restored = runCatchingCancellable {
-            restoreContentImpl(manga)
+            withContext(Dispatchers.Default) { restoreContentImpl(manga) }
         }.onFailure { e ->
             e.printStackTraceDebug()
         }.getOrDefault(false)
@@ -87,7 +89,7 @@ class CoverRestoreInterceptor @Inject constructor(
             return false
         }
         val restored = runCatchingCancellable {
-            restoreBookmarkImpl(bookmark)
+            withContext(Dispatchers.Default) { restoreBookmarkImpl(bookmark) }
         }.onFailure { e ->
             e.printStackTraceDebug()
         }.getOrDefault(false)
