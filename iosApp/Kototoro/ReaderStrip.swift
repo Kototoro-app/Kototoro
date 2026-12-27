@@ -188,6 +188,7 @@ final class ReaderStripPageView: UIView {
     /// range, rather than holding them while it waits to be reused.
     func reset() {
         subscription = nil
+        state?.displays.remove(self)
         state = nil
         configuration = nil
         loadTask?.cancel()
@@ -216,8 +217,31 @@ final class ReaderStripPageView: UIView {
         loadedRevision = nil
         tiles.reset()
         let state = model.pageState(at: index)
+        self.state?.displays.remove(self)
         self.state = state
+        state.displays.add(self)
         subscription = state.didChange.sink { [weak self] in self?.refresh() }
+    }
+
+    /// Use the real scroll and zoom clips, including reused strip cells and split pages.
+    func visibleImageRect(for page: ReaderPageState, image: UIImage, segment: Int) -> CGRect? {
+        guard state === page, configuration?.segment == segment, let window, !bounds.isEmpty,
+              page.image === image, host?.view.window != nil || imageView.image === image ||
+                (segmentImage?.base === image && segmentImage?.image === imageView.image) else { return nil }
+        var visible = bounds
+        var ancestor: UIView? = self
+        while let view = ancestor {
+            guard !view.isHidden, view.alpha > 0.01 else { return nil }
+            if let scroll = view as? UIScrollView, scroll.isDragging || scroll.isDecelerating || scroll.isZooming {
+                return nil
+            }
+            if view.clipsToBounds || view === window {
+                visible = visible.intersection(convert(view.bounds, from: view))
+            }
+            ancestor = view.superview
+        }
+        return ReviewViewport.imageRect(size: image.size, scale: image.scale, segment: segment,
+                                        bounds: bounds, visible: visible)
     }
 
     private func refresh() {

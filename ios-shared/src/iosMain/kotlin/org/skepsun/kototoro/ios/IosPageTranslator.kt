@@ -15,7 +15,7 @@ interface IosLanguageModel {
 }
 
 /** [IosLanguageModel.answer] for coroutines. */
-private suspend fun IosLanguageModel.ask(prompt: String): String = suspendCancellableCoroutine { continuation ->
+internal suspend fun IosLanguageModel.ask(prompt: String): String = suspendCancellableCoroutine { continuation ->
     answer(prompt) { answer, error ->
         if (answer != null) {
             continuation.resume(answer)
