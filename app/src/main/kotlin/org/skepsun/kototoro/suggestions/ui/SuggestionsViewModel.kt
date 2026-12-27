@@ -16,11 +16,15 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.util.ext.onFirst
+import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
+import org.skepsun.kototoro.favourites.domain.FavouritesRepository
 import org.skepsun.kototoro.list.domain.ContentListMapper
+import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.list.domain.QuickFilterListener
 import org.skepsun.kototoro.list.ui.ContentListViewModel
 import org.skepsun.kototoro.list.ui.model.EmptyState
@@ -68,6 +72,7 @@ class SuggestionsViewModel @Inject constructor(
     private val dataRepository: ContentDataRepository,
     @LocalStorageChanges localStorageChanges: SharedFlow<LocalContent?>,
     private val globalFavoritesState: org.skepsun.kototoro.favourites.domain.GlobalFavoritesState,
+    private val favouritesRepository: FavouritesRepository,
     private val librarySearchQueries: LibrarySearchQueries,
     spaceBrowseScope: SpaceBrowseScope,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
@@ -142,6 +147,15 @@ class SuggestionsViewModel @Inject constructor(
 
     fun clearLibraryQuery() = librarySearchQueries.clear(LibrarySearchScope.SUGGESTIONS)
 
+    private val pureFavouriteIdsFlow: kotlinx.coroutines.flow.Flow<Set<Long>> = if (EditionProfile.isPure) {
+        favouritesRepository
+            .observeAll(ListSortOrder.UPDATED, emptySet(), Int.MAX_VALUE)
+            .map { list -> list.mapTo(HashSet(list.size)) { it.id } as Set<Long> }
+            .onStart { emit(emptySet<Long>()) }
+    } else {
+        kotlinx.coroutines.flow.flowOf(emptySet<Long>())
+    }
+
     override val content = combine(
         combine(loadParams, direction) { filters, direction -> filters to direction }.flatMapLatest { (filters, direction) ->
             repository.observeAll(2000, filters, direction = direction)
@@ -158,6 +172,7 @@ class SuggestionsViewModel @Inject constructor(
             },
         libraryQuery,
         repository.observeReasons(),
+        pureFavouriteIdsFlow,
     ) { values: Array<Any?> ->
         val list = values[0] as List<Content>
         val libraryQuery = values[7] as String
@@ -167,14 +182,22 @@ class SuggestionsViewModel @Inject constructor(
         val sourceTags = values[4] as Set<SourceTag>
         val preset = values[6] as? SourcePreset
         quickFilter.useScope(groupTab to preset?.id) { source ->
-            preset.matches(source) &&
+            (!EditionProfile.isPure || PureBrowseHomePolicy.isAllowedPureSuggestionSource(source)) &&
+                preset.matches(source) &&
                 groupTab.matchesContentGroup(sourceGroupManager.getContentGroup(source)) &&
                 groupTab.matchesOriginGroup(sourceGroupManager.getOriginGroup(source))
         }
         @Suppress("UNCHECKED_CAST")
         val reasons = values[8] as Map<Long, Pair<org.skepsun.kototoro.suggestions.domain.SuggestionDirection, String?>>
+        @Suppress("UNCHECKED_CAST")
+        val pureFavouriteIds = values[9] as Set<Long>
         val filteredList = list.filter { manga ->
             val source = manga.source
+            if (EditionProfile.isPure) {
+                if (manga.id in pureFavouriteIds || !PureBrowseHomePolicy.isAllowedPureSuggestion(manga)) {
+                    return@filter false
+                }
+            }
             if (!preset.matches(source)) {
                 return@filter false
             }
@@ -191,7 +214,7 @@ class SuggestionsViewModel @Inject constructor(
             groupMatches && originMatches
         }
 
-        val hideAdult = settings.isSuggestionsExcludeNsfw
+        val hideAdult = settings.isSuggestionsExcludeNsfw || settings.isNsfwContentDisabled
         val adultFilteredList = if (hideAdult) filteredList.filterNot { it.isNsfw() } else filteredList
         val visibleList = GlobalTagBlacklist(settings.globalTagBlacklist).filter(adultFilteredList)
             .let { if (libraryQuery.isEmpty()) it else it.matchLibraryText(libraryQuery, Int.MAX_VALUE) }

@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.core.ui.theme
 
+import android.os.Build
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -10,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -17,12 +20,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.EntryPointAccessors
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.observeAsState
@@ -30,6 +38,7 @@ import org.skepsun.kototoro.core.util.ext.findActivity
 import org.skepsun.kototoro.core.util.ext.getThemeColor
 import org.skepsun.kototoro.core.ui.BaseActivityEntryPoint
 import org.skepsun.kototoro.core.ui.compose.ContentSourceResolutionProvider
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.progress.LocalProgressIndicatorStyle
 import org.skepsun.kototoro.core.ui.progress.ProgressIndicatorStyle
 import org.skepsun.kototoro.core.ui.text.rememberAndroidUiStrings
@@ -69,78 +78,153 @@ fun KototoroTheme(
     val settings = remember(appContext) { AppSettings(appContext) }
     // Android's catalog for the screens both hosts share (see core.ui.text.UiStrings).
     val uiStrings = rememberAndroidUiStrings()
-    val interfaceStyle by settings.observeAsState(AppSettings.KEY_INTERFACE_STYLE) {
-        interfaceStyle
+    val isPureEdition = EditionProfile.isPure
+    val observedThemeMode by settings.observeAsState(AppSettings.KEY_THEME) {
+        theme
     }
-    val effectiveInterfaceStyle = interfaceStyle.normalized()
-    val expressiveComponents = effectiveInterfaceStyle == InterfaceStyle.MATERIAL_3_EXPRESSIVE
-    val styleTokens = effectiveInterfaceStyle.tokens()
-    val stylePolicy = remember(effectiveInterfaceStyle) { InterfaceStylePolicy.from(effectiveInterfaceStyle) }
-    val appFontPreset by settings.observeAsState(AppSettings.KEY_APP_FONT_PRESET) {
-        appFontPreset
-    }
-    val expressiveAppFontPreset by settings.observeAsState(AppSettings.KEY_EXPRESSIVE_APP_FONT_PRESET) {
-        expressiveAppFontPreset
-    }
-    val selectedBackgroundStyle by settings.observeAsState(AppSettings.KEY_BACKGROUND_STYLE) {
-        backgroundStyle
+    val effectiveDarkTheme = if (isPureEdition) {
+        when (observedThemeMode) {
+            AppCompatDelegate.MODE_NIGHT_YES -> true
+            AppCompatDelegate.MODE_NIGHT_NO -> false
+            else -> darkTheme
+        }
+    } else {
+        darkTheme
     }
     val isAmoledTheme by settings.observeAsState(AppSettings.KEY_THEME_AMOLED) {
         isAmoledTheme
     }
-    val backgroundStyle = selectedBackgroundStyle.normalized()
-    val selectedColorScheme by settings.observeAsState(AppSettings.KEY_COLOR_THEME) {
-        colorScheme
-    }
     val loadingCircleStyle by settings.observeAsState(AppSettings.KEY_LOADING_CIRCLE_STYLE) {
         loadingCircleStyle
     }
-    val effectiveAmoledTheme = darkTheme && isAmoledTheme
-    val colorScheme = remember(
-        context,
-        darkTheme,
-        dynamicColor,
-        backgroundStyle,
-        effectiveInterfaceStyle,
-        selectedColorScheme,
-        effectiveAmoledTheme,
-    ) {
-        // Inside a ModalBottomSheet/Dialog the context is the dialog's theme wrapper, whose
-        // android:Theme.DeviceDefault.Dialog parent overrides android:colorBackground but not the
-        // app's colorOn* attrs (#772: dark text on a dark sheet). Resolve against the activity theme.
-        (context.findActivity() ?: context).resolveComposeColorScheme(
-            darkTheme = darkTheme,
-            backgroundStyle = backgroundStyle,
-            isAmoledTheme = effectiveAmoledTheme,
+    val effectiveAmoledTheme = effectiveDarkTheme && isAmoledTheme
+
+    if (isPureEdition) {
+        SideEffect {
+            val activity = context.findActivity()
+            val window = activity?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !effectiveDarkTheme
+                controller.isAppearanceLightNavigationBars = !effectiveDarkTheme
+            }
+        }
+    }
+
+    val resolvedTheme = if (isPureEdition) {
+        val configuration = LocalConfiguration.current
+        val pureSeedColorKey by settings.observeAsState(AppSettings.KEY_PURE_SEED_COLOR) {
+            pureSeedColorKey
+        }
+        val pureColorScheme = remember(
+            context,
+            configuration,
+            effectiveDarkTheme,
+            pureSeedColorKey,
+            effectiveAmoledTheme,
+        ) {
+            val palette = resolvePureSeedPalette(pureSeedColorKey)
+            val dynamicWallpaperSeed = if (palette.isDynamicWallpaper) {
+                context.resolveDynamicWallpaperSeedColor()
+            } else {
+                null
+            }
+            buildMaterialKolorScheme(
+                seedColor = palette.resolvedSeedColor(dynamicWallpaperSeed),
+                darkTheme = effectiveDarkTheme,
+                isAmoled = effectiveAmoledTheme,
+                expressive = true,
+            )
+        }
+        // Pure edition always uses the system font directly: zero GoogleFont provider,
+        // online font loader, or async font produceState recomposition jitter.
+        ResolvedKototoroTheme(
+            interfaceStyle = InterfaceStyle.MATERIAL_3_EXPRESSIVE,
+            expressiveComponents = true,
+            backgroundStyle = BackgroundStyle.DEFAULT,
+            colorScheme = pureColorScheme,
+            fontFamily = null,
+        )
+    } else {
+        val observedInterfaceStyle by settings.observeAsState(AppSettings.KEY_INTERFACE_STYLE) {
+            interfaceStyle
+        }
+        val normalizedInterfaceStyle = observedInterfaceStyle.normalized()
+        val isExpressive = normalizedInterfaceStyle == InterfaceStyle.MATERIAL_3_EXPRESSIVE
+        val appFontPreset by settings.observeAsState(AppSettings.KEY_APP_FONT_PRESET) {
+            appFontPreset
+        }
+        val expressiveAppFontPreset by settings.observeAsState(AppSettings.KEY_EXPRESSIVE_APP_FONT_PRESET) {
+            expressiveAppFontPreset
+        }
+        val selectedBackgroundStyle by settings.observeAsState(AppSettings.KEY_BACKGROUND_STYLE) {
+            backgroundStyle
+        }
+        val normalizedBackgroundStyle = selectedBackgroundStyle.normalized()
+        val selectedColorScheme by settings.observeAsState(AppSettings.KEY_COLOR_THEME) {
+            colorScheme
+        }
+        val standardColorScheme = remember(
+            context,
+            darkTheme,
+            dynamicColor,
+            normalizedBackgroundStyle,
+            normalizedInterfaceStyle,
+            selectedColorScheme,
+            effectiveAmoledTheme,
+        ) {
+            // Inside a ModalBottomSheet/Dialog the context is the dialog's theme wrapper, whose
+            // android:Theme.DeviceDefault.Dialog parent overrides android:colorBackground but not the
+            // app's colorOn* attrs (#772: dark text on a dark sheet). Resolve against the activity theme.
+            (context.findActivity() ?: context).resolveComposeColorScheme(
+                darkTheme = darkTheme,
+                backgroundStyle = normalizedBackgroundStyle,
+                isAmoledTheme = effectiveAmoledTheme,
+            )
+        }
+        val activeFontPreset = if (normalizedInterfaceStyle == InterfaceStyle.IOS || isExpressive) {
+            expressiveAppFontPreset
+        } else {
+            appFontPreset
+        }
+        val googleFontProvider = remember {
+            GoogleFont.Provider(
+                providerAuthority = "com.google.android.gms.fonts",
+                providerPackage = "com.google.android.gms",
+                certificates = R.array.com_google_android_gms_fonts_certs,
+            )
+        }
+        val onlineFontLoader = remember(appContext) {
+            EntryPointAccessors.fromApplication<BaseActivityEntryPoint>(appContext).onlineFontLoader
+        }
+        val resolvedFontFamily by produceState<FontFamily?>(initialValue = null, activeFontPreset) {
+            value = activeFontPreset.toFontFamily(
+                provider = googleFontProvider,
+                onlineFontLoader = onlineFontLoader,
+            )
+        }
+        ResolvedKototoroTheme(
+            interfaceStyle = normalizedInterfaceStyle,
+            expressiveComponents = isExpressive,
+            backgroundStyle = normalizedBackgroundStyle,
+            colorScheme = standardColorScheme,
+            fontFamily = resolvedFontFamily,
         )
     }
 
+    val effectiveInterfaceStyle = resolvedTheme.interfaceStyle
+    val expressiveComponents = resolvedTheme.expressiveComponents
+    val backgroundStyle = resolvedTheme.backgroundStyle
+    val colorScheme = resolvedTheme.colorScheme
+    val fontFamily = resolvedTheme.fontFamily
+
+    val styleTokens = effectiveInterfaceStyle.tokens()
+    val stylePolicy = remember(effectiveInterfaceStyle) { InterfaceStylePolicy.from(effectiveInterfaceStyle) }
     val radius = when {
         cornerRadius != -1 -> cornerRadius.dp
         else -> styleTokens.groupCornerRadius
     }
     val shapes = kototoroShapes(styleTokens, radius)
-    val activeFontPreset = if (effectiveInterfaceStyle == InterfaceStyle.IOS || expressiveComponents) {
-        expressiveAppFontPreset
-    } else {
-        appFontPreset
-    }
-    val googleFontProvider = remember {
-        GoogleFont.Provider(
-            providerAuthority = "com.google.android.gms.fonts",
-            providerPackage = "com.google.android.gms",
-            certificates = R.array.com_google_android_gms_fonts_certs,
-        )
-    }
-    val onlineFontLoader = remember(appContext) {
-        EntryPointAccessors.fromApplication<BaseActivityEntryPoint>(appContext).onlineFontLoader
-    }
-    val fontFamily by produceState<FontFamily?>(initialValue = null, activeFontPreset) {
-        value = activeFontPreset.toFontFamily(
-            provider = googleFontProvider,
-            onlineFontLoader = onlineFontLoader,
-        )
-    }
     val typography = remember(effectiveInterfaceStyle, fontFamily) {
         kototoroTypography(
             isExpressiveStyle = expressiveComponents,
@@ -149,6 +233,7 @@ fun KototoroTheme(
     }
 
     CompositionLocalProvider(
+        LocalUiEditionPolicy provides EditionProfile.uiPolicy,
         LocalMaterialExpressiveComponentsEnabled provides expressiveComponents,
         LocalProgressIndicatorStyle provides ProgressIndicatorStyle.valueOf(loadingCircleStyle.name),
         LocalUiStrings provides uiStrings,
@@ -200,6 +285,30 @@ fun KototoroTheme(
             }
         }
     }
+}
+
+private data class ResolvedKototoroTheme(
+    val interfaceStyle: InterfaceStyle,
+    val expressiveComponents: Boolean,
+    val backgroundStyle: BackgroundStyle,
+    val colorScheme: ColorScheme,
+    val fontFamily: FontFamily?,
+)
+
+private fun resolvePureSeedPalette(rawKey: String?): PureSeedPalette {
+    if (rawKey.isNullOrBlank()) return PureSeedPalette.Default
+    return PureSeedPalette.entries.firstOrNull {
+        it.key.equals(rawKey, ignoreCase = true) || it.name.equals(rawKey, ignoreCase = true)
+    } ?: PureSeedPalette.Default
+}
+
+private fun android.content.Context.resolveDynamicWallpaperSeedColor(): Color? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !DynamicColors.isDynamicColorAvailable()) {
+        return null
+    }
+    return runCatching {
+        Color(ContextCompat.getColor(this, android.R.color.system_accent1_500))
+    }.getOrNull()
 }
 
 private suspend fun AppFontPreset.toFontFamily(

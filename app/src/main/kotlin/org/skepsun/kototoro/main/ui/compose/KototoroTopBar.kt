@@ -139,6 +139,9 @@ import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.glass.GlassComponentRole
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
 import org.skepsun.kototoro.core.ui.glass.glassContainerShadow
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
+import org.skepsun.kototoro.core.ui.menu.MorphingAnchorAlignment
+import org.skepsun.kototoro.core.ui.menu.MorphingAnchorMenuStyle
 import org.skepsun.kototoro.core.ui.theme.LocalBackgroundStyle
 import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabled
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
@@ -234,6 +237,7 @@ fun KototoroTopBar(
     isBrowseMoreTrackingRecommendationsEnabled: Boolean? = null,
     onBrowseMoreTrackingRecommendationsChange: ((Boolean) -> Unit)? = null,
     showSourceSettingsEntry: Boolean = false,
+    showMoreActions: Boolean = true,
     contextualMenuActions: List<KototoroTopBarMenuAction> = emptyList(),
     // When set, the "display options" menu item routes to a destination-owned
     // panel instead of the generic DisplayOptionsSheet (used by home to open
@@ -248,6 +252,7 @@ fun KototoroTopBar(
     onSortOrderSelected: (ListSortOrder) -> Unit = {},
     displayOptionsExtraContent: (@Composable (() -> Unit) -> Unit)? = null,
     supportsSourceHealthToggle: Boolean = false,
+    supportsExtraInfoToggle: Boolean = true,
     topBarStyle: TopBarStyle = TopBarStyle.EXPANDED_SEARCH,
     favoritesTabsPosition: FavoritesTabsPosition = FavoritesTabsPosition.BOTTOM_RAIL,
     verticalBarActions: VerticalBarActionsHost? = null,
@@ -281,7 +286,49 @@ fun KototoroTopBar(
         targetValue = if (isCollapsedFullyTransparent) 0f else 1f,
         label = "top_bar_alpha",
     )
-    val showMoreActions = true
+    val uiPolicy = LocalUiEditionPolicy.current
+    val isPureEdition = uiPolicy.isPureEdition
+    val rootMenuHost = LocalRootGlassMenuHost.current
+    val moreMenuMorphGroupKey = remember { Any() }
+    val moreMenuMorphSpec = if (isPureEdition) {
+        RootMorphMenuSpec(
+            alignment = if (verticalBarActions?.isBarOnLeft == true) {
+                MorphingAnchorAlignment.TopStart
+            } else {
+                MorphingAnchorAlignment.TopEnd
+            },
+            groupKey = moreMenuMorphGroupKey,
+            style = MorphingAnchorMenuStyle(
+                minWidth = 228.dp,
+                startCornerRadius = topBarControlHeight / 2f,
+                endCornerRadius = 22.dp,
+                startShadowElevation = GlassDefaults.navigationShadowElevation,
+                endShadowElevation = 8.dp,
+            ),
+            anchorContent = {
+                Box(
+                    modifier = Modifier.size(topBarControlHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_more_vert),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(topBarIconSize),
+                        )
+                        if (isAppUpdateAvailable) {
+                            UpdateBadgeDot(modifier = Modifier.align(Alignment.TopEnd))
+                        }
+                    }
+                }
+            },
+        )
+    } else {
+        null
+    }
+    val useOverflowRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS || isPureEdition
+    val omitTopBarSearchTrigger = uiPolicy.useFourTabWithDetachedSearch
     val topBarTitle = titleText ?: titleRes?.let { stringResource(it) }
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     // TV: the page under the bar publishes its first stop, so DOWN on a search control can leave the
@@ -311,12 +358,13 @@ fun KototoroTopBar(
     val contentTypeFilterSlot = extraSegmentedActions.size
     val sourceTagFilterSlot = contentTypeFilterSlot + if (effectiveContentTypeFilterVisible) 1 else 0
     val optionalButtonCount = sourceTagFilterSlot + if (effectiveSourceTagFilterVisible) 1 else 0
+    val hasRightActions = showMoreActions || optionalButtonCount > 0
 
     // The filter and ⋮ buttons. On the tablet's vertical bar they leave this row and the bar draws
     // them as its upper group (iPhone Duo puts the top bar's symbol items there); the menus and
     // their state stay here either way.
     // [shownOptional]: how many optional buttons stay in the bar; the others are entries of ⋮.
-    val actionButtons: @Composable (Int) -> Unit = { shownOptional ->
+    val actionButtons: @Composable (Int, Boolean) -> Unit = { shownOptional, isLoneButtonHorizontal ->
         val contentTypeFolded = sourceTagFilterSlot > contentTypeFilterSlot && contentTypeFilterSlot >= shownOptional
         val sourceTagFolded = optionalButtonCount > sourceTagFilterSlot && sourceTagFilterSlot >= shownOptional
         val foldedActions = extraSegmentedActions.drop(shownOptional)
@@ -383,7 +431,20 @@ fun KototoroTopBar(
                     },
                     modifier = Modifier
                         .focusRequester(moreMenuAnchorFocus)
-                        .tvDownFocusLink(contentDownFocus),
+                        .tvDownFocusLink(contentDownFocus)
+                        .then(
+                            if (isPureEdition && !isLoneButtonHorizontal) {
+                                Modifier.graphicsLayer {
+                                    alpha = if (rootMenuHost?.isMorphActiveForGroup(moreMenuMorphGroupKey) == true) {
+                                        0f
+                                    } else {
+                                        1f
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     badge = isAppUpdateAvailable,
                     size = topBarControlHeight,
                     iconSize = topBarIconSize,
@@ -394,7 +455,7 @@ fun KototoroTopBar(
                     onDismissRequest = { isMoreMenuExpanded = false },
                     offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 4.dp),
                     alignToAnchorEnd = verticalBarActions?.isBarOnLeft != true,
-                    useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
+                    useRootOverlay = useOverflowRootOverlay,
                     // Keep the toggle button's press gloss when the
                     // menu is dismissed by tapping it again.
                     anchorTapThrough = true,
@@ -402,6 +463,7 @@ fun KototoroTopBar(
                     anchorFocusRequester = moreMenuAnchorFocus,
                     shape = CompactTopBarPillShape,
                     style = GlassDefaults.subtleStyle(),
+                    morphSpec = moreMenuMorphSpec,
                 ) {
                 if (shownOptional < optionalButtonCount) {
                     foldedActions.forEach { action ->
@@ -507,21 +569,23 @@ fun KototoroTopBar(
                             onManageSourcesClick()
                         },
                     )
-                    CompactDropdownMenuItem(
-                        // Named after the page it opens. It used to read "Manage content sources",
-                        // the same words as the extension manager entry right above it.
-                        text = { CompactDropdownMenuText(stringResource(R.string.source_preferences)) },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_manga_source),
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            isMoreMenuExpanded = false
-                            onSourceSettingsClick()
-                        },
-                    )
+                    if (!isPureEdition) {
+                        CompactDropdownMenuItem(
+                            // Named after the page it opens. It used to read "Manage content sources",
+                            // the same words as the extension manager entry right above it.
+                            text = { CompactDropdownMenuText(stringResource(R.string.source_preferences)) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_manga_source),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                isMoreMenuExpanded = false
+                                onSourceSettingsClick()
+                            },
+                        )
+                    }
                     CompactDropdownMenuItem(
                         text = { CompactDropdownMenuText(stringResource(R.string.tracking_accounts)) },
                         leadingIcon = {
@@ -557,37 +621,39 @@ fun KototoroTopBar(
                 if (contextualMenuActions.isNotEmpty()) {
                     CompactDropdownMenuDivider()
                 }
-                CompactDropdownMenuItem(
-                    text = { CompactDropdownMenuText(stringResource(R.string.settings)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = {
-                        isMoreMenuExpanded = false
-                        onSettingsClick()
-                    },
-                )
-                CompactDropdownMenuItem(
-                    text = { CompactDropdownMenuText(stringResource(R.string.help_and_feedback)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_info_outline),
-                            contentDescription = null,
-                        )
-                    },
-                    trailingIcon = if (isAppUpdateAvailable) {
-                        { UpdateBadgeDot() }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        isMoreMenuExpanded = false
-                        onHelpClick()
-                    },
-                )
+                if (!isPureEdition) {
+                    CompactDropdownMenuItem(
+                        text = { CompactDropdownMenuText(stringResource(R.string.settings)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            isMoreMenuExpanded = false
+                            onSettingsClick()
+                        },
+                    )
+                    CompactDropdownMenuItem(
+                        text = { CompactDropdownMenuText(stringResource(R.string.help_and_feedback)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_info_outline),
+                                contentDescription = null,
+                            )
+                        },
+                        trailingIcon = if (isAppUpdateAvailable) {
+                            { UpdateBadgeDot() }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            isMoreMenuExpanded = false
+                            onHelpClick()
+                        },
+                    )
+                }
                 CompactDropdownMenuItem(
                     text = { CompactDropdownMenuText(stringResource(R.string.incognito_mode)) },
                     leadingIcon = {
@@ -614,7 +680,7 @@ fun KototoroTopBar(
                 onDismissRequest = { isLanguagePresetMenuExpanded = false },
                 offset = DpOffset(x = 0.dp, y = 4.dp),
                 alignToAnchorEnd = verticalBarActions?.isBarOnLeft != true,
-                useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
+                useRootOverlay = useOverflowRootOverlay,
                 // Keep the toggle button's press gloss when the
                 // menu is dismissed by tapping it again.
                 anchorTapThrough = true,
@@ -623,6 +689,7 @@ fun KototoroTopBar(
                 anchorFocusRequester = moreMenuAnchorFocus,
                 shape = CompactTopBarPillShape,
                 style = GlassDefaults.subtleStyle(),
+                morphSpec = moreMenuMorphSpec,
             ) {
                 CompactDropdownMenuItem(
                     text = { CompactDropdownMenuText(stringResource(R.string.all)) },
@@ -673,12 +740,13 @@ fun KototoroTopBar(
                     onDismissRequest = { isOverflowContentTypeMenuExpanded = false },
                     offset = DpOffset(x = 0.dp, y = 4.dp),
                     alignToAnchorEnd = true,
-                    useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
+                    useRootOverlay = useOverflowRootOverlay,
                     anchorTapThrough = true,
                     anchorBounds = topBarMenuAnchorBounds,
                     anchorFocusRequester = moreMenuAnchorFocus,
                     shape = CompactTopBarPillShape,
                     style = GlassDefaults.subtleStyle(),
+                    morphSpec = moreMenuMorphSpec,
                 ) {
                     OverflowContentTypeEntries.forEach { (type, labelRes) ->
                         val enabled = type == null || type in enabledContentTypes
@@ -714,10 +782,11 @@ fun KototoroTopBar(
                     } else {
                         GlassDefaults.subtleStyle()
                     },
-                    useRootOverlay = LocalInterfaceStyle.current == InterfaceStyle.IOS,
+                    useRootOverlay = useOverflowRootOverlay,
                     anchorTapThrough = true,
                     anchorBounds = topBarMenuAnchorBounds,
                     anchorFocusRequester = moreMenuAnchorFocus,
+                    morphSpec = moreMenuMorphSpec,
                 ) {
                     val customContent = sourceTagCustomMenuContent
                     if (customContent != null) {
@@ -746,6 +815,8 @@ fun KototoroTopBar(
         }
     }
     val actionGroup: @Composable (Boolean, Int) -> Unit = { vertical, shownOptional ->
+        val visibleButtons = (if (showMoreActions) 1 else 0) + minOf(optionalButtonCount, shownOptional)
+        val isLoneButtonHorizontal = !vertical && visibleButtons <= 1
         TopBarControlSurface(
             // The right-side action group is a PillControl capsule like
             // the compact tab rails; it used to hard-disable the lens,
@@ -753,6 +824,13 @@ fun KototoroTopBar(
             // under any preset). Pill tuning (Control Center: refraction
             // 8/12) now keeps it safe on small capsules, so restore it.
             pressFeedbackEnabled = false,
+            modifier = if (isPureEdition && isLoneButtonHorizontal) {
+                Modifier.graphicsLayer {
+                    alpha = if (rootMenuHost?.isMorphActiveForGroup(moreMenuMorphGroupKey) == true) 0f else 1f
+                }
+            } else {
+                Modifier
+            },
         ) {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides topBarControlHeight) {
                 if (vertical) {
@@ -763,20 +841,19 @@ fun KototoroTopBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        actionButtons(Int.MAX_VALUE)
+                        actionButtons(Int.MAX_VALUE, false)
                     }
                 } else {
                     // A lone button fills the capsule exactly; the side padding would make it wider than tall.
-                    val isLoneButton = optionalButtonCount == 0 || shownOptional <= 0
                     Row(
                         modifier = Modifier
                             .widthIn(min = topBarControlHeight)
                             .height(topBarControlHeight)
-                            .padding(horizontal = if (isLoneButton) 0.dp else 2.dp),
+                            .padding(horizontal = if (isLoneButtonHorizontal) 0.dp else 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        actionButtons(shownOptional)
+                        actionButtons(shownOptional, isLoneButtonHorizontal)
                     }
                 }
             }
@@ -784,11 +861,16 @@ fun KototoroTopBar(
     }
     if (verticalBarActions != null) {
         val latestActionGroup = rememberUpdatedState(actionGroup)
-        DisposableEffect(verticalBarActions) {
-            val slot: @Composable () -> Unit = { latestActionGroup.value(true, Int.MAX_VALUE) }
-            verticalBarActions.content = slot
-            onDispose {
-                if (verticalBarActions.content === slot) verticalBarActions.content = null
+        DisposableEffect(verticalBarActions, hasRightActions) {
+            if (!hasRightActions) {
+                verticalBarActions.content = null
+                onDispose { }
+            } else {
+                val slot: @Composable () -> Unit = { latestActionGroup.value(true, Int.MAX_VALUE) }
+                verticalBarActions.content = slot
+                onDispose {
+                    if (verticalBarActions.content === slot) verticalBarActions.content = null
+                }
             }
         }
     }
@@ -816,21 +898,25 @@ fun KototoroTopBar(
                     .padding(horizontal = CompactTopBarHorizontalPadding)
                     .graphicsLayer { alpha = collapsedAlpha },
                 startContent = {
-                    TopBarControlSurface(
-                        modifier = Modifier
-                            .size(topBarControlHeight)
-                            .then(searchTriggerAnchorModifier),
-                    ) {
-                        TopBarSearchTriggerButton(
-                            onClick = onSearchClick,
-                            tint = if (query.isNotBlank()) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            iconSize = topBarIconSize,
-                            contentDownFocus = contentDownFocus,
-                        )
+                    if (omitTopBarSearchTrigger) {
+                        Spacer(modifier = Modifier.size(topBarControlHeight))
+                    } else {
+                        TopBarControlSurface(
+                            modifier = Modifier
+                                .size(topBarControlHeight)
+                                .then(searchTriggerAnchorModifier),
+                        ) {
+                            TopBarSearchTriggerButton(
+                                onClick = onSearchClick,
+                                tint = if (query.isNotBlank()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                iconSize = topBarIconSize,
+                                contentDownFocus = contentDownFocus,
+                            )
+                        }
                     }
                 },
                 centerContent = {
@@ -841,11 +927,15 @@ fun KototoroTopBar(
                         downFocusLink = contentDownFocus,
                     )
                 },
-                endButtonCount = if (verticalBarActions == null) 1 + optionalButtonCount else 0,
+                endButtonCount = if (verticalBarActions == null && hasRightActions) {
+                    (if (showMoreActions) 1 else 0) + optionalButtonCount
+                } else {
+                    0
+                },
                 endButtonSize = topBarControlHeight,
                 endContent = { shownButtons ->
-                    if (verticalBarActions == null) {
-                        actionGroup(false, shownButtons - 1)
+                    if (verticalBarActions == null && hasRightActions) {
+                        actionGroup(false, if (showMoreActions) shownButtons - 1 else shownButtons)
                     }
                 },
             )
@@ -860,26 +950,28 @@ fun KototoroTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isInlineTabs) {
-                AnimatedVisibility(
-                    visible = !hidePrimaryControlsForTabs,
-                    enter = fadeIn() + expandHorizontally(),
-                    exit = shrinkHorizontally() + fadeOut(),
-                ) {
-                    TopBarControlSurface(
-                        modifier = Modifier
-                            .size(topBarControlHeight)
-                            .then(searchTriggerAnchorModifier),
+                if (!omitTopBarSearchTrigger) {
+                    AnimatedVisibility(
+                        visible = !hidePrimaryControlsForTabs,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = shrinkHorizontally() + fadeOut(),
                     ) {
-                        TopBarSearchTriggerButton(
-                            onClick = onSearchClick,
-                            tint = if (query.isNotBlank()) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            iconSize = topBarIconSize,
-                            contentDownFocus = contentDownFocus,
-                        )
+                        TopBarControlSurface(
+                            modifier = Modifier
+                                .size(topBarControlHeight)
+                                .then(searchTriggerAnchorModifier),
+                        ) {
+                            TopBarSearchTriggerButton(
+                                onClick = onSearchClick,
+                                tint = if (query.isNotBlank()) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                iconSize = topBarIconSize,
+                                contentDownFocus = contentDownFocus,
+                            )
+                        }
                     }
                 }
                 if (!topBarTitle.isNullOrBlank() && !hidePrimaryControlsForTabs) {
@@ -903,17 +995,19 @@ fun KototoroTopBar(
                     onExpandedChange = { areCompactTabsExpanded = it },
                 )
             } else if (topBarStyle == TopBarStyle.COMPACT) {
-                TopBarControlSurface(
-                    modifier = Modifier
-                        .size(topBarControlHeight)
-                        .then(searchTriggerAnchorModifier),
-                ) {
-                    TopBarSearchTriggerButton(
-                        onClick = onSearchClick,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        iconSize = topBarIconSize,
-                        contentDownFocus = contentDownFocus,
-                    )
+                if (!omitTopBarSearchTrigger) {
+                    TopBarControlSurface(
+                        modifier = Modifier
+                            .size(topBarControlHeight)
+                            .then(searchTriggerAnchorModifier),
+                    ) {
+                        TopBarSearchTriggerButton(
+                            onClick = onSearchClick,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            iconSize = topBarIconSize,
+                            contentDownFocus = contentDownFocus,
+                        )
+                    }
                 }
                 if (!topBarTitle.isNullOrBlank()) {
                     if (compactTabsState != null && favoritesTabsPosition == FavoritesTabsPosition.TITLE_DROPDOWN) {
@@ -966,7 +1060,7 @@ fun KototoroTopBar(
                     )
                 }
             }
-            if (verticalBarActions == null) {
+            if (verticalBarActions == null && hasRightActions) {
                 AnimatedVisibility(
                     visible = !hidePrimaryControlsForTabs,
                     enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
@@ -1015,6 +1109,7 @@ fun KototoroTopBar(
             org.skepsun.kototoro.list.ui.compose.DisplayOptionsSheet(
                 supportsDisplayModeMenu = supportsDisplayModeMenu,
                 supportsSourceHealthToggle = supportsSourceHealthToggle,
+                supportsExtraInfoToggle = supportsExtraInfoToggle,
                 currentListMode = pendingListMode,
                 onListModeSelected = {
                     pendingListMode = it
@@ -1603,15 +1698,16 @@ internal fun FloatingTopBarSegmentedCapsule(
         label = "topbar_segmented_indicator",
     )
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
-    val indicatorColor = if (isIosStyle) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
+    val isPureEdition = LocalUiEditionPolicy.current.isPureEdition
+    val indicatorColor = when {
+        isIosStyle -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+        isPureEdition -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
     }
-    val selectedTextColor = if (isIosStyle) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+    val selectedTextColor = when {
+        isIosStyle -> MaterialTheme.colorScheme.onSurface
+        isPureEdition -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
     val unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     val innerPadding = 3.dp

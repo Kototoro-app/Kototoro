@@ -8,7 +8,8 @@ class TvNavigationRailIconTest {
 
     @Test
     fun `tv navigation maps selector icons to static drawable resources`() {
-        NavItem.entries.forEach { item ->
+        // The settings entry has one plain vector for both states, so it may pass its own icon.
+        (NavItem.entries - NavItem.SETTINGS).forEach { item ->
             assertNotEquals(
                 item.icon,
                 tvNavigationIconResId(item.id, isSelected = false),

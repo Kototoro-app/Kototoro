@@ -73,6 +73,12 @@ enum class SourceTag(
             TSUNDOKU,
         )
 
+        /** Manga-only source tags allowed in Kototoro Pure (JAR built-in + Mihon extensions). */
+        val pureQuickFilterEntries: List<SourceTag> = listOf(
+            BUILTIN,
+            MIHON,
+        )
+
         /**
          * The quick filter's selection step on every page: `null` ("all") clears, a selected tag is removed and
          * any other tag is added. Several tags combine with OR, as the library derivers apply them.

@@ -24,6 +24,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.util.ext.checkNotificationPermission
 import org.skepsun.kototoro.core.util.ext.trySetForeground
 import java.io.IOException
@@ -39,6 +40,7 @@ class OnnxModelDownloadWorker @AssistedInject constructor(
     private val notificationManager by lazy { NotificationManagerCompat.from(applicationContext) }
 
     override suspend fun doWork(): Result {
+        if (EditionProfile.isPure) return Result.failure()
         val modelId = inputData.getString(KEY_MODEL_ID).orEmpty()
         val model = OnnxOfficialModelCatalog.findById(modelId) ?: return Result.failure()
         trySetForeground()

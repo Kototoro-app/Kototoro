@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.translate.domain
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -116,7 +117,7 @@ internal class ReaderTranslationCoordinator(
         forceRefresh: Boolean = false,
         before: List<String> = emptyList(),
     ): Map<String, String> {
-        if (texts.isEmpty()) return emptyMap()
+        if (EditionProfile.isPure || texts.isEmpty()) return emptyMap()
         val uniqueTexts = texts.distinct()
         val glossarySignature = glossary
             .filterNot(DictPair::excluded)

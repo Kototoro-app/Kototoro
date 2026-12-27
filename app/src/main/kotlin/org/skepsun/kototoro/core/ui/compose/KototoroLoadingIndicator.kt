@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +136,12 @@ fun KototoroLinearProgressIndicator(
     }
 }
 
+/**
+ * Notifies an ancestor scroll chrome controller when a child [KototoroPullToRefreshBox] intercepts
+ * upward overscroll at the top boundary (`available.y > 0f`) before consuming it for pull-to-refresh.
+ */
+val LocalPullToRefreshTopOverscrollObserver = staticCompositionLocalOf<((Float) -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KototoroPullToRefreshBox(
@@ -161,6 +168,7 @@ fun KototoroPullToRefreshBox(
     val maxPullDistancePx = thresholdPx * PullRefreshMaxDistanceMultiplier
     val latestOnRefresh by rememberUpdatedState(onRefresh)
     val latestIsRefreshing by rememberUpdatedState(isRefreshing)
+    val latestOnTopOverscroll by rememberUpdatedState(LocalPullToRefreshTopOverscrollObserver.current)
     var pullDistancePx by remember { mutableFloatStateOf(0f) }
     var settledDistancePx by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
@@ -264,6 +272,7 @@ fun KototoroPullToRefreshBox(
                 if (source != NestedScrollSource.UserInput || latestIsRefreshing || available.y <= 0f) {
                     return Offset.Zero
                 }
+                latestOnTopOverscroll?.invoke(available.y)
                 isDragging = true
                 val consumedY = available.y
                 pullDistancePx = (pullDistancePx + consumedY)

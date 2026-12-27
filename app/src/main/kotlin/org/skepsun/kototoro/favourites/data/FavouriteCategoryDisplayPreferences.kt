@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import org.skepsun.kototoro.core.prefs.remapOnce
 import org.skepsun.kototoro.core.util.ext.observeChanges
 import org.skepsun.kototoro.space.domain.SpaceId
 import javax.inject.Inject
@@ -66,6 +67,18 @@ class FavouriteCategoryDisplayPreferences @Inject constructor(
         val current = getHiddenCategoryIds(spaceId).toMutableSet()
         if (if (isHidden) current.add(categoryId) else current.remove(categoryId)) {
             setHiddenCategoryIds(spaceId, current)
+        }
+    }
+
+    /** Follows categories to their new numbers, once per [token]. */
+    @Synchronized
+    fun remapCategories(mapping: Map<Long, Long>, token: String) = prefs.remapOnce(token) {
+        for ((key, value) in prefs.all) {
+            if (!key.startsWith(KEY_HIDDEN_PREFIX) || value !is Set<*>) continue
+            putStringSet(
+                key,
+                value.mapNotNullTo(LinkedHashSet()) { it.toString().toLongOrNull()?.let { id -> mapping[id] ?: id }?.toString() },
+            )
         }
     }
 

@@ -164,6 +164,25 @@ class DesktopWebDavTest {
     }
 
     @Test
+    fun `backups of Kototoro Pure are neither offered nor deleted`() {
+        withClient({ request ->
+            assertEquals(HttpMethod("PROPFIND"), request.method)
+            respond(
+                listing(
+                    "kototoro-pure-work-v3-20261023-090000.purebk|Fri, 23 Oct 2026 09:00:00 GMT|2",
+                    "kototoro-pure-work-v2-20261022-090000.purebk|Thu, 22 Oct 2026 09:00:00 GMT|2",
+                    "kototoro-pure-work-v1-20261021-090000.purebk|Wed, 21 Oct 2026 09:00:00 GMT|2",
+                    "kototoro-v3-work-v1-20261020-090000.zip|Tue, 20 Oct 2026 09:00:00 GMT|2",
+                ),
+                HttpStatusCode.MultiStatus,
+            )
+        }) { client, _ ->
+            assertEquals(listOf("kototoro-v3-work-v1-20261020-090000.zip"), client.list(settings).map { it.name })
+            assertEquals(emptyList<String>(), client.trim(settings))
+        }
+    }
+
+    @Test
     fun `retention is off when no count is kept`() {
         withClient({ error("no request expected when retention is off") }) { client, engine ->
             assertEquals(emptyList<String>(), client.trim(settings.copy(maxCount = 0)))

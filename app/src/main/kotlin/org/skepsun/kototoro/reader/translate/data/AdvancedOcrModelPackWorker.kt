@@ -22,6 +22,7 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.R
@@ -40,6 +41,7 @@ class AdvancedOcrModelPackWorker @AssistedInject constructor(
     private val notificationManager by lazy { NotificationManagerCompat.from(applicationContext) }
 
     override suspend fun doWork(): Result {
+        if (EditionProfile.isPure) return Result.failure()
         trySetForeground()
         return try {
             REQUIRED_MODEL_IDS.forEachIndexed { index, modelId ->

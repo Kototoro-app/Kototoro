@@ -3,6 +3,8 @@ package org.skepsun.kototoro.explore.ui.compose
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +81,7 @@ import org.skepsun.kototoro.core.ui.compose.clearFailedContentSourceIcons
 import org.skepsun.kototoro.core.ui.compose.compactPosterRailCardStyle
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.details.ui.model.DetailsOrigin
 import org.skepsun.kototoro.discover.ui.DiscoverViewModel
 import org.skepsun.kototoro.discover.ui.compose.discoverHeroHeight
@@ -259,6 +262,18 @@ fun KototoroExploreHostRoute(
     var canRestoreBrowseScroll by rememberSaveable { mutableStateOf(false) }
     val density = LocalDensity.current
     val context = LocalContext.current
+    val uiPolicy = LocalUiEditionPolicy.current
+    val backupRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        uri?.let(appRouter::showBackupRestoreDialog)
+    }
+    val launchBackupRestore: () -> Unit = {
+        runCatching { backupRestoreLauncher.launch(arrayOf("*/*")) }
+            .onFailure {
+                Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
+            }
+    }
     LaunchedEffect(discoverViewModel, context) {
         discoverViewModel.bangumiRecommendationLoadFailures.collect {
             Toast.makeText(context, R.string.bangumi_recommendations_load_failed_hint, Toast.LENGTH_LONG).show()
@@ -676,36 +691,75 @@ fun KototoroExploreHostRoute(
                     }
                 }
 
-                sourceQuickAccessItems(
-                    section = sourceSection,
-                    isExpanded = isSourcesExpanded,
-                    gridScale = gridScale,
-                    selectedSourceIds = selectedSourceIds,
-                    startPadding = sourceGridStartPadding,
-                    endPadding = sourceGridEndPadding,
-                    topBackgroundOverlap = heroOverlapDp,
-                    tvBoxRepositorySelection = tvBoxRepositorySelection,
-                    onTvBoxRepositorySelected = exploreViewModel::selectTvBoxRepository,
-                    onToggleExpanded = {
-                        val sourceHeaderIndex = if (shouldShowBrowseHero) 1 else 0
-                        if (isSourcesExpanded && listState.firstVisibleItemIndex > sourceHeaderIndex + 1) {
-                            listState.requestScrollToItem(sourceHeaderIndex)
-                        }
-                        isSourcesExpanded = !isSourcesExpanded
-                    },
-                    onManageClick = appRouter::openManageSources,
-                    onSourceClick = { source ->
-                        if (selectedSourceIds.isNotEmpty()) {
-                            hapticFeedback.performSelectionHapticFeedback()
-                            selectedSourceIds = selectedSourceIds.toggle(source.id)
-                        } else {
-                            onOpenSourceList?.invoke(source.source) ?: appRouter.openList(source.source, null, null)
-                        }
-                    },
-                    onSourceLongClick = { source ->
-                        selectedSourceIds = selectedSourceIds.toggle(source.id)
-                    },
+                val pureQuickCapacity = pureQuickSourceCompactCapacity(
+                    isWideScreen = configuration.screenWidthDp >= 600,
+                    maxRows = sourceRowsLimit,
                 )
+                if (
+                    uiPolicy.isPureEdition &&
+                    sources.isNotEmpty() &&
+                    !isSourcesExpanded &&
+                    sourceRowsLimit != AppSettings.EXPLORE_SOURCE_ROWS_ALL
+                ) {
+                    pureQuickSourceCapsuleItems(
+                        sources = sources,
+                        selectedSourceIds = selectedSourceIds,
+                        startPadding = sourceGridStartPadding,
+                        endPadding = sourceGridEndPadding,
+                        topBackgroundOverlap = heroOverlapDp,
+                        maxItems = pureQuickCapacity,
+                        onAllSourcesClick = {
+                            if (sources.size > pureQuickCapacity) {
+                                isSourcesExpanded = true
+                            } else {
+                                appRouter.openManageSources()
+                            }
+                        },
+                        onManageClick = appRouter::openManageSources,
+                        onSourceClick = { source ->
+                            if (selectedSourceIds.isNotEmpty()) {
+                                hapticFeedback.performSelectionHapticFeedback()
+                                selectedSourceIds = selectedSourceIds.toggle(source.id)
+                            } else {
+                                onOpenSourceList?.invoke(source.source) ?: appRouter.openList(source.source, null, null)
+                            }
+                        },
+                        onSourceLongClick = { source ->
+                            selectedSourceIds = selectedSourceIds.toggle(source.id)
+                        },
+                    )
+                } else if (!uiPolicy.isPureEdition || sources.isNotEmpty()) {
+                    sourceQuickAccessItems(
+                        section = sourceSection,
+                        isExpanded = isSourcesExpanded,
+                        gridScale = gridScale,
+                        selectedSourceIds = selectedSourceIds,
+                        startPadding = sourceGridStartPadding,
+                        endPadding = sourceGridEndPadding,
+                        topBackgroundOverlap = heroOverlapDp,
+                        tvBoxRepositorySelection = tvBoxRepositorySelection,
+                        onTvBoxRepositorySelected = exploreViewModel::selectTvBoxRepository,
+                        onToggleExpanded = {
+                            val sourceHeaderIndex = if (shouldShowBrowseHero) 1 else 0
+                            if (isSourcesExpanded && listState.firstVisibleItemIndex > sourceHeaderIndex + 1) {
+                                listState.requestScrollToItem(sourceHeaderIndex)
+                            }
+                            isSourcesExpanded = !isSourcesExpanded
+                        },
+                        onManageClick = appRouter::openManageSources,
+                        onSourceClick = { source ->
+                            if (selectedSourceIds.isNotEmpty()) {
+                                hapticFeedback.performSelectionHapticFeedback()
+                                selectedSourceIds = selectedSourceIds.toggle(source.id)
+                            } else {
+                                onOpenSourceList?.invoke(source.source) ?: appRouter.openList(source.source, null, null)
+                            }
+                        },
+                        onSourceLongClick = { source ->
+                            selectedSourceIds = selectedSourceIds.toggle(source.id)
+                        },
+                    )
+                }
                 if (isSourcesLoadingOnly) {
                     item(key = "source_quick_access_loading", contentType = "source_quick_access_loading") {
                         BrowseSourcesSkeleton(
@@ -738,6 +792,20 @@ fun KototoroExploreHostRoute(
                                 exploreViewModel.setSelectedSourceTags(emptySet())
                                 exploreViewModel.setSelectedGroupTab(BrowseGroupTab.All)
                             },
+                            onImportLocal = appRouter::showImportDialog,
+                            onRestoreBackup = launchBackupRestore,
+                            modifier = Modifier.padding(
+                                start = sourceGridStartPadding,
+                                end = sourceGridEndPadding,
+                            ),
+                        )
+                    }
+                } else if (uiPolicy.isPureEdition && sources.isEmpty()) {
+                    item(key = "pure_sources_empty_onboarding", contentType = "sources_empty_hint") {
+                        PureBrowseEmptyOnboardingCard(
+                            onAddSourceRepo = appRouter::openManageSources,
+                            onImportLocal = appRouter::showImportDialog,
+                            onRestoreBackup = launchBackupRestore,
                             modifier = Modifier.padding(
                                 start = sourceGridStartPadding,
                                 end = sourceGridEndPadding,
@@ -892,17 +960,21 @@ fun KototoroExploreHostRoute(
                     topContentInset = contentPadding.calculateTopPadding(),
                     settings = settings,
                     onSelectService = discoverViewModel::selectService,
-                    onOpenSchedule = activeService?.let { service ->
-                        val scheduleCategory = discoverViewModel.getScheduleCategory(service)
-                        if (scheduleCategory == null) {
-                            null
-                        } else {
-                            {
-                                appRouter.openTrackingDiscoveryCategory(
-                                    service,
-                                    scheduleCategory.id,
-                                    scheduleCategory.nameResId,
-                                )
+                    onOpenSchedule = if (uiPolicy.mangaOnly) {
+                        null
+                    } else {
+                        activeService?.let { service ->
+                            val scheduleCategory = discoverViewModel.getScheduleCategory(service)
+                            if (scheduleCategory == null) {
+                                null
+                            } else {
+                                {
+                                    appRouter.openTrackingDiscoveryCategory(
+                                        service,
+                                        scheduleCategory.id,
+                                        scheduleCategory.nameResId,
+                                    )
+                                }
                             }
                         }
                     },

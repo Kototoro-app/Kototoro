@@ -58,7 +58,7 @@ jobs:
 
       - name: Build Nightly APK
         run: |
-          ./gradlew :app:assembleNightly --no-daemon --stacktrace \
+          ./gradlew :app:assembleStandardNightly --no-daemon --stacktrace \
             -PRELEASE_STORE_FILE=../release.keystore \
             -PRELEASE_STORE_PASSWORD="${{ secrets.KEYSTORE_PASSWORD }}" \
             -PRELEASE_KEY_ALIAS="${{ secrets.KEY_ALIAS }}" \
@@ -72,7 +72,7 @@ jobs:
           version_name="N${date_utc}"
           mkdir -p release
           shopt -s nullglob
-          apk_files=(app/build/outputs/apk/nightly/*.apk)
+          apk_files=(app/build/outputs/apk/standard/nightly/*.apk)
           test "${#apk_files[@]}" -gt 0
 
           for apk in "${apk_files[@]}"; do
@@ -132,6 +132,43 @@ jobs:
               --notes "$notes" \
               --prerelease
           fi
+
+  pure:
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-pure-build.yml
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    with:
+      ref: ${{ needs.build.outputs.built-sha }}
+      channel: nightly
+      version-name: ${{ needs.build.outputs.version-name }}
+
+  publish-pure:
+    needs: [build, pure]
+    if: github.event_name != 'workflow_dispatch' || github.ref_name == 'devel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.pure.outputs.artifact-name }}
+          path: release-pure
+      - name: Attach Pure APKs to Nightly Release
+        env:
+          GH_TOKEN: ${{ secrets.NIGHTLY_RELEASE_TOKEN }}
+          TAG_NAME: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh release view "$TAG_NAME" --repo "$NIGHTLY_REPOSITORY" >/dev/null
+          gh release upload "$TAG_NAME" release-pure/* --repo "$NIGHTLY_REPOSITORY" --clobber
 
   windows:
     needs: build

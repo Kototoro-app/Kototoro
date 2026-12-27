@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
+import org.skepsun.kototoro.core.edition.EditionProfile
 import android.util.Log
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.annotation.CheckResult
@@ -338,12 +339,22 @@ class AppRouter(
         )
     }
 
-    fun openTrackingDiscoveryCategory(service: ScrobblerService, categoryId: String, titleResId: Int) {
+    fun openTrackingDiscoveryCategory(
+        service: ScrobblerService,
+        categoryId: String,
+        titleResId: Int = 0,
+        titleText: String? = null,
+    ) {
         startActivity(
             Intent(contextOrNull() ?: return, org.skepsun.kototoro.discover.ui.category.DiscoverCategoryActivity::class.java)
                 .putExtra(KEY_ID, service.name)
                 .putExtra(KEY_KIND, categoryId)
                 .putExtra(KEY_TITLE, titleResId)
+                .apply {
+                    if (!titleText.isNullOrBlank()) {
+                        putExtra(KEY_TITLE_TEXT, titleText)
+                    }
+                }
                 .putExtra(KEY_SOURCE, trackingCategorySourceName(service, categoryId))
         )
     }
@@ -364,7 +375,7 @@ class AppRouter(
             manga.looksLikeLocalNovelContent() -> ContentType.NOVEL
             else -> getContentType(source)
         }
-        if (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL) {
+        if (!EditionProfile.isPure && (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL)) {
             val intent = Intent(contextOrNull() ?: return, NovelReaderActivity::class.java)
                 .putExtra(KEY_MANGA, ParcelableContent(manga))
                 .putExtra(KEY_ID, manga.id)
@@ -379,7 +390,7 @@ class AppRouter(
             )
             return
         }
-        if (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) {
+        if (!EditionProfile.isPure && (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO)) {
             openVideoContent(manga, anchor, state)
         } else {
             openReader(
@@ -450,7 +461,7 @@ class AppRouter(
                     else -> getContentType(source)
                 }
 
-                if (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL) {
+                if (!EditionProfile.isPure && (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL)) {
                     val state = if (history != null) {
                         // 浣跨敤鍘嗗彶璁板綍涓殑鐘舵€侊紙鍖呭惈姝ｇ‘鐨勭珷鑺侷D?
                         history
@@ -471,7 +482,7 @@ class AppRouter(
                     )
                     return
                 }
-                if (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) {
+                if (!EditionProfile.isPure && (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO)) {
                     val state = activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
                     openVideoContent(manga, anchor, state)
                     return
@@ -582,6 +593,7 @@ class AppRouter(
         anchor: View? = null,
         state: ReaderState? = null,
     ) {
+        if (EditionProfile.isPure) return
         val ctx = contextOrNull() ?: return
         startActivity(
             prepareImmersiveIntent(
@@ -603,6 +615,7 @@ class AppRouter(
         state: ReaderState? = null,
         positionMs: Long? = null,
     ) {
+        if (EditionProfile.isPure) return
         val ctx = contextOrNull() ?: return
         val intent = prepareImmersiveIntent(
             Intent(ctx, org.skepsun.kototoro.video.ui.VideoPlayerActivity::class.java)
@@ -1658,6 +1671,7 @@ class AppRouter(
         const val KEY_GROUP_TITLE = "group_title"
         const val KEY_TAB = "tab"
         const val KEY_TITLE = "title"
+        const val KEY_TITLE_TEXT = "title_text"
         const val KEY_URL = "url"
         const val KEY_POSITION_MS = "position_ms"
         const val KEY_CHAPTER_PATH = "chapter_path"

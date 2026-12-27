@@ -80,6 +80,38 @@ class MangaBakaApi(
             .drop(offset % MANGABAKA_PAGE_SIZE)
     }
 
+    suspend fun browseManga(
+        sortBy: String,
+        page: Int,
+        allowAdult: Boolean = false,
+    ): List<ScrobblerContent> {
+        if (page < 1 || page > 12000 / MANGABAKA_PAGE_SIZE) return emptyList()
+        val url = baseUrl.newBuilder().addPathSegments("v2/series/search").apply {
+            addQueryParameter("sort_by", sortBy)
+            addQueryParameter("page", page.toString())
+            addQueryParameter("limit", MANGABAKA_PAGE_SIZE.toString())
+            for (type in listOf("manga", "manhwa", "manhua", "oel")) {
+                addQueryParameter("type", type)
+            }
+            addQueryParameter("content_rating", "safe")
+            addQueryParameter("content_rating", "suggestive")
+            if (allowAdult) {
+                addQueryParameter("content_rating", "erotica")
+            }
+        }.build()
+        val request = Request.Builder().url(url).header("Accept", "application/json")
+            .header("User-Agent", "Kototoro (Android; https://github.com/Kototoro-app/Kototoro)")
+            .get()
+            .build()
+        val response = client.newCall(request).await().use { res ->
+            if (!res.isSuccessful) throw MangaBakaHttpException(res.code)
+            Json.parseToJsonElement(res.body.string()).jsonObject
+        }
+        return response.array("data").mapNotNull { el ->
+            runCatching { parseMangaBakaSeries(el.jsonObject) }.getOrNull()
+        }.filterNot { it.mediaType.equals("novel", ignoreCase = true) }
+    }
+
     suspend fun details(id: Long): ScrobblerContentInfo {
         val series = request("v1/series/$id")["data"]!!.jsonObject
         val content = parseMangaBakaSeries(series)
@@ -181,6 +213,7 @@ internal fun parseMangaBakaSeries(series: JsonObject): ScrobblerContent {
         altName = series.text("native_title")?.takeIf { it != title },
         cover = series.obj("cover")?.obj("x350")?.text("x1")
             ?: series.obj("cover")?.text("x350")
+            ?: series.obj("cover")?.text("url_template")?.replace("{width}", "350")?.replace("{format}", "webp")
             ?: series.obj("cover")?.obj("raw")?.text("url") ?: series.obj("cover")?.text("raw"),
         url = series.text("canonical_url") ?: "https://mangabaka.org/series/$id",
         mediaType = series.text("type"),

@@ -27,7 +27,7 @@ android info
 android describe --project_dir=.
 
 # 构建后部署并以调试模式启动（可按需指定设备、Activity 或 APK）
-./gradlew :app:assembleDebug
+./gradlew :app:assembleStandardDebug
 android run --debug
 # android run --debug --device=<serial> --activity=<activity>
 # android run --debug --apks=<path/to.apk>
@@ -63,20 +63,20 @@ Android CLI 是面向 Agent 的 Android 终端工具层，而不是另一个 AI 
 ### 基础构建
 ```bash
 # 构建 debug APK（applicationId 后缀 .debug）
-./gradlew :app:assembleDebug
+./gradlew :app:assembleStandardDebug
 
 # 构建 release APK（需签名，R8 混淆 + 资源压缩）
-./gradlew :app:assembleRelease
+./gradlew :app:assembleStandardRelease
 
 # 构建 nightly APK（后缀 .nightly，版本号基于日期自动生成）
-./gradlew :app:assembleNightly
+./gradlew :app:assembleStandardNightly
 
 # 仅编译 Kotlin 代码（最快的验证方式）
-./gradlew :app:compileDebugKotlin
+./gradlew :app:compileStandardDebugKotlin
 
 # 本机完整编译命令（需 Java 17 + 代理）
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
-./gradlew :app:compileDebugKotlin \
+./gradlew :app:compileStandardDebugKotlin \
   -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7890 \
   -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890
 
@@ -87,16 +87,16 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
 ### 测试
 ```bash
 # 运行所有 JVM 单元测试
-./gradlew :app:testDebugUnitTest --no-daemon
+./gradlew :app:testStandardDebugUnitTest --no-daemon
 
 # 运行单个测试类
-./gradlew :app:testDebugUnitTest --tests "org.skepsun.kototoro.ClassName" --no-daemon
+./gradlew :app:testStandardDebugUnitTest --tests "org.skepsun.kototoro.ClassName" --no-daemon
 
 # 运行单个测试方法
-./gradlew :app:testDebugUnitTest --tests "org.skepsun.kototoro.ClassName.methodName" --no-daemon
+./gradlew :app:testStandardDebugUnitTest --tests "org.skepsun.kototoro.ClassName.methodName" --no-daemon
 
 # 运行设备/模拟器上的 instrumented 测试
-./gradlew :app:connectedDebugAndroidTest
+./gradlew :app:connectedStandardDebugAndroidTest
 
 # 运行所有检查（lint + 测试）
 ./gradlew :app:check

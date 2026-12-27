@@ -61,6 +61,7 @@ class AppUpdateSourceTest {
 			source = AppUpdateSource.GITCODE,
 			repository = "2401_87187946/Kototoro",
 			supportedAbis = listOf("arm64-v8a"),
+			isPure = false,
 		).single()
 
 		assertEquals("2.0.0", version.name)
@@ -93,10 +94,46 @@ class AppUpdateSourceTest {
 			source = AppUpdateSource.GITCODE,
 			repository = "2401_87187946/Kototoro-Nightly",
 			supportedAbis = listOf("arm64-v8a"),
+			isPure = false,
 		).single()
 
 		assertEquals("N20260816", version.name)
 		assertEquals("https://example.test/nightly.apk", version.apkUrl)
 	}
 
+	@Test
+	fun `each edition only takes its own APK from a shared release`() {
+		val standard = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").map { "Kototoro-2.8.0-$it-release.apk" } +
+			"Kototoro-2.8.0-release.apk"
+		val pure = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64", "universal").map { "Kototoro-Pure-2.8.0-$it.apk" }
+		// Pure first, so a wrong match cannot hide behind the order.
+		val names = pure + standard
+
+		for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+			assertEquals("Kototoro-2.8.0-$abi-release.apk", pickedApk(names, abi, isPure = false))
+			assertEquals("Kototoro-Pure-2.8.0-$abi.apk", pickedApk(names, abi, isPure = true))
+		}
+		assertEquals("Kototoro-2.8.0-release.apk", pickedApk(names, "riscv64", isPure = false))
+		assertEquals("Kototoro-Pure-2.8.0-universal.apk", pickedApk(names, "riscv64", isPure = true))
+		assertEquals(null, pickedApk(standard, "arm64-v8a", isPure = true))
+		assertEquals(null, pickedApk(pure, "arm64-v8a", isPure = false))
+	}
+
+	@Test
+	fun `Pure names never match the ABI pattern of already installed versions`() {
+		for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64", "universal")) {
+			assertEquals(false, "-$abi-" in "Kototoro-Pure-2.8.0-$abi.apk")
+		}
+	}
+
+	private fun pickedApk(names: List<String>, abi: String, isPure: Boolean): String? {
+		val assets = names.joinToString { """{"name": "$it", "browser_download_url": "$it"}""" }
+		return parseUpdateReleases(
+			jsonArray = JSONArray("""[{"tag_name": "v2.8.0", "assets": [$assets]}]"""),
+			source = AppUpdateSource.GITHUB,
+			repository = "Kototoro-app/Kototoro",
+			supportedAbis = listOf(abi),
+			isPure = isPure,
+		).singleOrNull()?.apkUrl
+	}
 }

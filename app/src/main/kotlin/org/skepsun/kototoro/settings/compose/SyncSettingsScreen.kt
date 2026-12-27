@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.ui.settings.SettingsSearchLazyReveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,6 +76,7 @@ fun SyncSettingsScreen(
                     onGoogleDriveWifiOnlyChange = onGoogleDriveWifiOnlyChange,
                     onGoogleDriveSyncOnStartChange = onGoogleDriveSyncOnStartChange,
                     onGoogleDriveSettingsSyncEnabledChange = onGoogleDriveSettingsSyncEnabledChange,
+                    deletesOnlySettings = EditionProfile.isPure,
                 )
             }
         }

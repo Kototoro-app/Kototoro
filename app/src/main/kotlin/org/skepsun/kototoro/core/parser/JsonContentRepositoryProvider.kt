@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.skepsun.kototoro.core.cache.MemoryContentCache
 import org.skepsun.kototoro.core.db.entity.JsonSourceType
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.javascript.BrowserLauncher
 import org.skepsun.kototoro.core.javascript.JavaScriptEngine
 import org.skepsun.kototoro.core.jsonsource.JsonContentSource
@@ -24,10 +25,10 @@ class JsonContentRepositoryProvider @Inject constructor(
     private val videoLocalCacheProxy: VideoLocalCacheProxy,
 ) : ContentRepositoryProvider {
 
-    override fun supports(source: ContentSource): Boolean = source is JsonContentSource
+    override fun supports(source: ContentSource): Boolean = !EditionProfile.isPure && source is JsonContentSource
 
     override fun create(source: ContentSource): ContentRepository? {
-        if (source !is JsonContentSource) return null
+        if (EditionProfile.isPure || source !is JsonContentSource) return null
         return when (source.entity.type) {
             JsonSourceType.LEGADO -> {
                 val browserLauncher = BrowserLauncher(

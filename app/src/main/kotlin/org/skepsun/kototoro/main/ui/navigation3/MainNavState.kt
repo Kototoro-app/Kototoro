@@ -11,6 +11,7 @@ import androidx.navigation3.runtime.serialization.NavKeySerializer
 import androidx.savedstate.SavedState
 import androidx.savedstate.serialization.decodeFromSavedState
 import androidx.savedstate.serialization.encodeToSavedState
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 @Stable
 class MainNavState internal constructor(
@@ -90,6 +91,8 @@ internal fun encodeTopLevelNavKey(key: TopLevelNavKey): String = when (key) {
     SuggestionsNavKey -> "suggestions"
     BookmarksNavKey -> "bookmarks"
     UpdatedNavKey -> "updated"
+    RecordsNavKey -> "records"
+    SettingsNavKey -> "settings"
 }
 
 internal fun decodeTopLevelNavKey(value: String): TopLevelNavKey? = when (value) {
@@ -103,6 +106,8 @@ internal fun decodeTopLevelNavKey(value: String): TopLevelNavKey? = when (value)
     "suggestions" -> SuggestionsNavKey
     "bookmarks" -> BookmarksNavKey
     "updated" -> UpdatedNavKey
+    "records" -> RecordsNavKey
+    "settings" -> SettingsNavKey
     else -> null
 }
 
@@ -114,7 +119,8 @@ private val mainNavStateSaver = listSaver<MainNavState, Any>(
             allTopLevelNavKeys.map { encodeToSavedState(navBackStackSerializer, state.stackFor(it)) }
     },
     restore = { saved ->
-        mainNavStateOf(decodeTopLevelNavKey(saved.first() as String) ?: HomeNavKey) { key ->
+        val fallbackTopLevel = if (EditionProfile.isPure) ExploreNavKey else HomeNavKey
+        mainNavStateOf(decodeTopLevelNavKey(saved.first() as String) ?: fallbackTopLevel) { key ->
             (saved.getOrNull(allTopLevelNavKeys.indexOf(key) + 1) as? SavedState)
                 ?.let { decodeFromSavedState(navBackStackSerializer, it) }
         }

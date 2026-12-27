@@ -31,6 +31,7 @@ import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.db.dao.MangaSourcesDao
 import org.skepsun.kototoro.core.db.entity.JsonSourceEntity
 import org.skepsun.kototoro.core.db.entity.JsonSourceSummary
@@ -42,6 +43,8 @@ import org.skepsun.kototoro.core.jsonsource.TVBoxRepositorySelection
 import org.skepsun.kototoro.core.jsonsource.TVBoxRepositorySelector
 import org.skepsun.kototoro.core.model.ContentSourceInfo
 import org.skepsun.kototoro.core.model.ContentSourceAvailability
+import org.skepsun.kototoro.core.model.ContentTypeFamily
+import org.skepsun.kototoro.core.model.contentFamily
 import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.model.isNsfw
@@ -153,7 +156,7 @@ class ContentSourcesRepository @Inject constructor(
             combine(
                 observeJarParserSourceChanges(),
                 observeExternalExtensionChanges(),
-                cloudstreamRuntimeManager.sources,
+                if (EditionProfile.isPure) kotlinx.coroutines.flow.flowOf(emptyList()) else cloudstreamRuntimeManager.sources,
             ) { _, _, _ -> Unit }.collect {
                 traceBrowseSources {
                     "registry_change content=${org.skepsun.kototoro.core.extensions.GlobalExtensionManager.contentSources.value.size} " +
@@ -173,35 +176,59 @@ class ContentSourcesRepository @Inject constructor(
     val allContentSources: Set<ContentSource>
         get() {
             val set = LinkedHashSet<ContentSource>()
-            org.skepsun.kototoro.core.extensions.GlobalExtensionManager.contentSources.value.forEach { set.add(it) }
-            org.skepsun.kototoro.core.extensions.GlobalExtensionManager.mangaSources.value.forEach {
-                set.add(cachedKotatsuSources.getOrPut(it.name) { org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource(it) })
+            org.skepsun.kototoro.core.extensions.GlobalExtensionManager.contentSources.value.forEach {
+                if (!EditionProfile.isPure || it.getContentType().contentFamily() == ContentTypeFamily.MANGA) {
+                    set.add(it)
+                }
             }
-            cloudstreamRuntimeManager.sources.value.forEach { set.add(it) }
+            org.skepsun.kototoro.core.extensions.GlobalExtensionManager.mangaSources.value.forEach {
+                val wrapped = cachedKotatsuSources.getOrPut(it.name) {
+                    org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource(it)
+                }
+                if (!EditionProfile.isPure || wrapped.getContentType().contentFamily() == ContentTypeFamily.MANGA) {
+                    set.add(wrapped)
+                }
+            }
+            if (!EditionProfile.isPure) {
+                cloudstreamRuntimeManager.sources.value.forEach { set.add(it) }
+            }
             return set
         }
 
     /** Inventory for per-source settings: installed runtime identities, not Browse visibility or presets. */
-    internal fun observeRegisteredSources(): Flow<List<ContentSource>> = combine(
-        observeJarParserSourceChanges(),
-        observeExternalExtensionChanges(),
-        observeExternalSources(),
-        jsonSourceManager.observeAllJsonSources(),
-        cloudstreamRuntimeManager.sources,
-    ) { _, _, external, json, _ ->
-        buildList {
-            addAll(allContentSources)
-            addAll(listOf(LocalMangaSource, LocalNovelSource, LocalVideoSource))
-            addAll(external)
-            addAll(json.map(::JsonContentSource))
-            addAll(mihonExtensionManager.getMihonMangaSources())
-            addAll(aniyomiExtensionManager.installedExtensions.value.flatMap { extension ->
-                extension.catalogueSources.map { source ->
-                    org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource(source, extension.pkgName, extension.isNsfw)
-                }
-            })
-            addAll(ireaderExtensionManager.getIReaderMangaSources())
-            addAll(tsundokuExtensionManager.getTsundokuNovelSources())
+    internal fun observeRegisteredSources(): Flow<List<ContentSource>> = if (EditionProfile.isPure) {
+        combine(
+            observeJarParserSourceChanges(),
+            mihonExtensionManager.installedExtensions,
+        ) { _, _ ->
+            buildList {
+                addAll(allContentSources)
+                add(LocalMangaSource)
+                addAll(mihonExtensionManager.getMihonMangaSources())
+            }
+        }
+    } else {
+        combine(
+            observeJarParserSourceChanges(),
+            observeExternalExtensionChanges(),
+            observeExternalSources(),
+            jsonSourceManager.observeAllJsonSources(),
+            cloudstreamRuntimeManager.sources,
+        ) { _, _, external, json, _ ->
+            buildList {
+                addAll(allContentSources)
+                addAll(listOf(LocalMangaSource, LocalNovelSource, LocalVideoSource))
+                addAll(external)
+                addAll(json.map(::JsonContentSource))
+                addAll(mihonExtensionManager.getMihonMangaSources())
+                addAll(aniyomiExtensionManager.installedExtensions.value.flatMap { extension ->
+                    extension.catalogueSources.map { source ->
+                        org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource(source, extension.pkgName, extension.isNsfw)
+                    }
+                })
+                addAll(ireaderExtensionManager.getIReaderMangaSources())
+                addAll(tsundokuExtensionManager.getTsundokuNovelSources())
+            }
         }
     }
 
@@ -215,6 +242,16 @@ class ContentSourcesRepository @Inject constructor(
 
     private suspend fun getAllAvailableSources(filterToActiveTvBoxRepository: Boolean): List<ContentSource> {
         assimilateNewSources()
+        if (EditionProfile.isPure) {
+            val sources = canonicalizeSourcesByName(buildList {
+                addAll(allContentSources)
+                addAll(getEnabledMihonSources())
+            })
+            contentTypeBackfill.backfillAll(
+                resolvedSources = sources + listOf(LocalMangaSource),
+            )
+            return sources
+        }
         val candidates = buildList {
             addAll(allContentSources)
             addAll(getExternalSources())
@@ -244,6 +281,12 @@ class ContentSourcesRepository @Inject constructor(
 
     suspend fun getAllAvailableSourcesForListing(): List<ContentSource> {
         assimilateNewSources()
+        if (EditionProfile.isPure) {
+            return canonicalizeSourcesByName(buildList {
+                addAll(allContentSources)
+                addAll(getEnabledMihonSources())
+            })
+        }
         return canonicalizeSourcesByName(buildList {
             addAll(allContentSources)
             addAll(getExternalSources())
@@ -269,36 +312,43 @@ class ContentSourcesRepository @Inject constructor(
 
         return dao.findAll(!settings.isAllSourcesEnabled, order).toSources(settings.isNsfwContentDisabled, order)
             .let { enabledSources ->
-                val external = getExternalSources()
-                val jsonSnapshot = getEnabledJsonSources()
-                val jsonSources = jsonSnapshot.sources
-                val mihonSources = getEnabledMihonSources()
-                val aniyomiSources = getEnabledAniyomiSources()
-                val ireaderSources = getEnabledIReaderSources()
-                val tsundokuSources = getEnabledTsundokuNovelSources()
-
                 val list = ArrayList<ContentSource>()
                 enabledSources.mapTo(list) { it.mangaSource }
-                external.forEach { if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it) }
-                jsonSources.forEach(list::add)
+                val mihonSources = getEnabledMihonSources()
                 mihonSources.forEach {
                     if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it)
                 }
-                aniyomiSources.forEach {
-                    if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it)
-                }
-                ireaderSources.forEach {
-                    if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it)
-                }
-                tsundokuSources.forEach {
-                    if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it)
+                val activeTvBoxRepositoryId = if (EditionProfile.isPure) {
+                    null
+                } else {
+                    val external = getExternalSources()
+                    val jsonSnapshot = getEnabledJsonSources()
+                    val jsonSources = jsonSnapshot.sources
+                    val aniyomiSources = getEnabledAniyomiSources()
+                    val ireaderSources = getEnabledIReaderSources()
+                    val tsundokuSources = getEnabledTsundokuNovelSources()
+
+                    external.forEach { if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it) }
+                    jsonSources.forEach(list::add)
+                    aniyomiSources.forEach {
+                        if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it)
+                    }
+                    ireaderSources.forEach {
+                        if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it)
+                    }
+                    tsundokuSources.forEach {
+                        if (settings.isAllSourcesEnabled || it.name !in disabledNames) list.add(it)
+                    }
+                    jsonSnapshot.activeRepositoryId
                 }
 
                 // A parser its author marked broken only shows once the user enables it explicitly; "all sources
                 // enabled" does not count, since it never asked about this source.
                 val explicitlyEnabled = dao.findAll().filter { it.isEnabled }.mapToSet { it.source }
                 list.retainAll { !it.isBroken || it.name in explicitlyEnabled }
-                list.retainTvBoxScope(jsonSnapshot.activeRepositoryId, allTvBoxRepositories)
+                if (!EditionProfile.isPure) {
+                    list.retainTvBoxScope(activeTvBoxRepositoryId, allTvBoxRepositories)
+                }
 
                 canonicalizeSourcesByName(list)
             }
@@ -331,6 +381,7 @@ class ContentSourcesRepository @Inject constructor(
      * Gets all enabled Aniyomi sources as AniyomiAnimeSource instances.
      */
     private fun getEnabledAniyomiSources(): List<org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource> {
+        if (EditionProfile.isPure) return emptyList()
         val allSources = aniyomiExtensionManager.installedExtensions.value.flatMap { ext ->
             ext.catalogueSources.map { catalogueSource ->
                 org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource(
@@ -356,6 +407,7 @@ class ContentSourcesRepository @Inject constructor(
      * Gets all enabled IReader sources as IReaderMangaSource instances.
      */
     private fun getEnabledIReaderSources(): List<org.skepsun.kototoro.ireader.model.IReaderMangaSource> {
+        if (EditionProfile.isPure) return emptyList()
         val allSources = ireaderExtensionManager.getIReaderMangaSources()
         val isNsfwDisabled = settings.isNsfwContentDisabled
         return allSources.filter { !isNsfwDisabled || !it.isNsfw() }
@@ -368,6 +420,7 @@ class ContentSourcesRepository @Inject constructor(
      * (Tsundoku extensions declare no per-source language filter on Kototoro's side yet).
      */
     private fun getEnabledTsundokuNovelSources(): List<org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource> {
+        if (EditionProfile.isPure) return emptyList()
         val allSources = tsundokuExtensionManager.getTsundokuNovelSources()
         val isNsfwDisabled = settings.isNsfwContentDisabled
         return allSources.filter { !isNsfwDisabled || !it.isNsfw() }
@@ -377,6 +430,7 @@ class ContentSourcesRepository @Inject constructor(
      * Observes all IReader sources.
      */
     private fun observeIReaderSources(): Flow<List<org.skepsun.kototoro.ireader.model.IReaderMangaSource>> {
+        if (EditionProfile.isPure) return kotlinx.coroutines.flow.flowOf(emptyList())
         return combine(
             ireaderExtensionManager.installedExtensions,
             observeIsNsfwDisabled()
@@ -392,6 +446,7 @@ class ContentSourcesRepository @Inject constructor(
      * extension pool or the NSFW content setting changes.
      */
     private fun observeTsundokuSources(): Flow<List<org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource>> {
+        if (EditionProfile.isPure) return kotlinx.coroutines.flow.flowOf(emptyList())
         return combine(
             tsundokuExtensionManager.installedExtensions,
             observeIsNsfwDisabled()
@@ -406,6 +461,9 @@ class ContentSourcesRepository @Inject constructor(
      * @return List of enabled JSON sources wrapped as ContentSource
      */
     private suspend fun getEnabledJsonSources(): EnabledJsonSourcesSnapshot {
+        if (EditionProfile.isPure) {
+            return EnabledJsonSourcesSnapshot(emptyList(), null)
+        }
         val entities = jsonSourceManager.observeEnabledJsonSources().first()
         val selection = TVBoxRepositorySelector.resolve(
             options = entities.mapNotNull { TVBoxRepositorySelector.option(it.type, it.config) },
@@ -429,7 +487,8 @@ class ContentSourcesRepository @Inject constructor(
         assimilateNewSources()
         val skipNsfw = settings.isNsfwContentDisabled
         return canonicalizeSourcesByName(dao.findAllPinned().mapNotNull {
-            it.source.toContentSourceOrNull()?.takeUnless { x -> skipNsfw && x.isNsfw() }
+            it.source.toContentSourceOrNull()
+                ?.takeUnless { x -> (skipNsfw && x.isNsfw()) || (EditionProfile.isPure && !x.isAllowedInPure()) }
         }).toSet()
     }
 
@@ -551,8 +610,10 @@ class ContentSourcesRepository @Inject constructor(
         }
 
         // Add JSON sources if requested
-        val shouldIncludeJson = sourceTypes == null ||
-            sourceTypes.any { it != org.skepsun.kototoro.core.jsonsource.SourceType.NATIVE }
+        val shouldIncludeJson = !EditionProfile.isPure && (
+            sourceTypes == null ||
+                sourceTypes.any { it != org.skepsun.kototoro.core.jsonsource.SourceType.NATIVE }
+            )
 
         if (shouldIncludeJson) {
             val jsonSources = queryJsonSources(
@@ -581,8 +642,10 @@ class ContentSourcesRepository @Inject constructor(
         }
 
         // Add Aniyomi sources if requested
-        val shouldIncludeAniyomi = sourceTypes == null ||
-            org.skepsun.kototoro.core.jsonsource.SourceType.ANIYOMI in sourceTypes
+        val shouldIncludeAniyomi = !EditionProfile.isPure && (
+            sourceTypes == null ||
+                org.skepsun.kototoro.core.jsonsource.SourceType.ANIYOMI in sourceTypes
+            )
 
         if (shouldIncludeAniyomi) {
             val allAniyomi = aniyomiExtensionManager.installedExtensions.value.flatMap { ext ->
@@ -605,8 +668,10 @@ class ContentSourcesRepository @Inject constructor(
         }
 
         // Add IReader sources if requested
-        val shouldIncludeIReader = sourceTypes == null ||
-            org.skepsun.kototoro.core.jsonsource.SourceType.IREADER in sourceTypes
+        val shouldIncludeIReader = !EditionProfile.isPure && (
+            sourceTypes == null ||
+                org.skepsun.kototoro.core.jsonsource.SourceType.IREADER in sourceTypes
+            )
 
         if (shouldIncludeIReader) {
             val allIReader = ireaderExtensionManager.getIReaderMangaSources()
@@ -620,8 +685,10 @@ class ContentSourcesRepository @Inject constructor(
             result.addAll(filteredIReader)
         }
 
-        val shouldIncludeCloudstream = sourceTypes == null ||
-            org.skepsun.kototoro.core.jsonsource.SourceType.CLOUDSTREAM in sourceTypes
+        val shouldIncludeCloudstream = !EditionProfile.isPure && (
+            sourceTypes == null ||
+                org.skepsun.kototoro.core.jsonsource.SourceType.CLOUDSTREAM in sourceTypes
+            )
 
         if (shouldIncludeCloudstream) {
             val allCloudstream = cloudstreamRuntimeManager.sources.value
@@ -742,10 +809,12 @@ class ContentSourcesRepository @Inject constructor(
         val sources = LinkedHashMap<String, ContentSource>()
         allContentSources.forEach { sources[it.name] = it }
         getEnabledMihonSources().forEach { sources[it.name] = it }
-        getEnabledAniyomiSources().forEach { sources[it.name] = it }
-        getEnabledIReaderSources().forEach { sources[it.name] = it }
-        getEnabledTsundokuNovelSources().forEach { sources[it.name] = it }
-        jsonSummaries.forEach { sources[it.id] = JsonSourceListSource(it) }
+        if (!EditionProfile.isPure) {
+            getEnabledAniyomiSources().forEach { sources[it.name] = it }
+            getEnabledIReaderSources().forEach { sources[it.name] = it }
+            getEnabledTsundokuNovelSources().forEach { sources[it.name] = it }
+            jsonSummaries.forEach { sources[it.id] = JsonSourceListSource(it) }
+        }
         val enabledRows = rows.filter { it.isEnabled }.mapToSet { it.source }
         val jsonById = jsonSummaries.associateBy { it.id }
         var total = 0
@@ -794,6 +863,7 @@ class ContentSourcesRepository @Inject constructor(
     }
 
     fun observeJsonSourcesCount(): Flow<Int> {
+        if (EditionProfile.isPure) return kotlinx.coroutines.flow.flowOf(0)
         return jsonSourceManager.observeAllJsonSources().map { it.count() }.distinctUntilChanged()
     }
 
@@ -811,6 +881,9 @@ class ContentSourcesRepository @Inject constructor(
     }
 
     fun observeExternalExtensionChanges(): Flow<Unit> {
+        if (EditionProfile.isPure) {
+            return mihonExtensionManager.installedExtensions.map { Unit }
+        }
         return combine(
             mihonExtensionManager.installedExtensions,
             aniyomiExtensionManager.installedExtensions,
@@ -838,27 +911,49 @@ class ContentSourcesRepository @Inject constructor(
         observeSortOrder(),
     ) { skipNsfw, allEnabled, order ->
 
-        combine(
-            dao.observeAll(false, order),
-            observeJarParserSourceChanges(),
-            mihonExtensionManager.installedExtensions,
-            aniyomiExtensionManager.installedExtensions,
-            jsonSourceManager.observeEnabledJsonSources()
-        ) { entities, _, _, _, _ ->
-            val disabledNames = if (!allEnabled) entities.filter { !it.isEnabled }.mapToSet { it.source } else emptySet<String>()
-            val enabledNames = if (!allEnabled) entities.filter { it.isEnabled }.mapToSet { it.source } else emptySet<String>()
-            val enabledEntities = if (!allEnabled) entities.filter { it.isEnabled } else entities
-            // Broken parsers need an explicit enable (see getEnabledSources); the entity flag, not "all enabled".
-            val explicitlyEnabled = entities.filter { it.isEnabled }.mapToSet { it.source }
-            val sources = enabledEntities.toSources(skipNsfw, order).filter { info ->
-                !info.mangaSource.isBroken || info.mangaSource.name in explicitlyEnabled
+        if (EditionProfile.isPure) {
+            combine(
+                dao.observeAll(false, order),
+                observeJarParserSourceChanges(),
+                mihonExtensionManager.installedExtensions,
+            ) { entities, _, _ ->
+                val disabledNames = if (!allEnabled) entities.filter { !it.isEnabled }.mapToSet { it.source } else emptySet<String>()
+                val enabledNames = if (!allEnabled) entities.filter { it.isEnabled }.mapToSet { it.source } else emptySet<String>()
+                val enabledEntities = if (!allEnabled) entities.filter { it.isEnabled } else entities
+                val explicitlyEnabled = entities.filter { it.isEnabled }.mapToSet { it.source }
+                val sources = enabledEntities.toSources(skipNsfw, order).filter { info ->
+                    !info.mangaSource.isBroken || info.mangaSource.name in explicitlyEnabled
+                }
+                EnabledSourcesSnapshot(
+                    sources = sources,
+                    disabledNames = disabledNames,
+                    enabledNames = enabledNames,
+                    allEnabled = allEnabled,
+                )
             }
-            EnabledSourcesSnapshot(
-                sources = sources,
-                disabledNames = disabledNames,
-                enabledNames = enabledNames,
-                allEnabled = allEnabled,
-            )
+        } else {
+            combine(
+                dao.observeAll(false, order),
+                observeJarParserSourceChanges(),
+                mihonExtensionManager.installedExtensions,
+                aniyomiExtensionManager.installedExtensions,
+                jsonSourceManager.observeEnabledJsonSources()
+            ) { entities, _, _, _, _ ->
+                val disabledNames = if (!allEnabled) entities.filter { !it.isEnabled }.mapToSet { it.source } else emptySet<String>()
+                val enabledNames = if (!allEnabled) entities.filter { it.isEnabled }.mapToSet { it.source } else emptySet<String>()
+                val enabledEntities = if (!allEnabled) entities.filter { it.isEnabled } else entities
+                // Broken parsers need an explicit enable (see getEnabledSources); the entity flag, not "all enabled".
+                val explicitlyEnabled = entities.filter { it.isEnabled }.mapToSet { it.source }
+                val sources = enabledEntities.toSources(skipNsfw, order).filter { info ->
+                    !info.mangaSource.isBroken || info.mangaSource.name in explicitlyEnabled
+                }
+                EnabledSourcesSnapshot(
+                    sources = sources,
+                    disabledNames = disabledNames,
+                    enabledNames = enabledNames,
+                    allEnabled = allEnabled,
+                )
+            }
         }.onEach { snapshot ->
             traceBrowseSources {
                 "core_snapshot sources=${snapshot.sources.size} enabledNames=${snapshot.enabledNames.size} " +
@@ -1001,6 +1096,7 @@ class ContentSourcesRepository @Inject constructor(
      * Observes all Aniyomi sources.
      */
     private fun observeAniyomiSources(): Flow<List<org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource>> {
+        if (EditionProfile.isPure) return kotlinx.coroutines.flow.flowOf(emptyList())
         return combine(
             aniyomiExtensionManager.installedExtensions,
             observeIsNsfwDisabled()
@@ -1015,6 +1111,7 @@ class ContentSourcesRepository @Inject constructor(
      * @return Flow emitting list of JSON sources wrapped as ContentSource
      */
     private fun observeJsonSources(): Flow<List<JsonSourceListSource>> {
+        if (EditionProfile.isPure) return kotlinx.coroutines.flow.flowOf(emptyList())
         return combine(
             jsonDao.observeEnabledSummaries(),
             observeIsNsfwDisabled(),
@@ -1533,6 +1630,7 @@ class ContentSourcesRepository @Inject constructor(
     }
 
     private fun observeExternalSources(): Flow<List<ExternalContentSource>> {
+        if (EditionProfile.isPure) return kotlinx.coroutines.flow.flowOf(emptyList())
         return callbackFlow {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
@@ -1561,13 +1659,16 @@ class ContentSourcesRepository @Inject constructor(
             .conflate()
     }
 
-    fun getExternalSources(): List<ExternalContentSource> = context.packageManager.queryIntentContentProviders(
-        Intent("app.kototoro.parser.PROVIDE_MANGA"), 0,
-    ).map { resolveInfo ->
-        ExternalContentSource(
-            packageName = resolveInfo.providerInfo.packageName,
-            authority = resolveInfo.providerInfo.authority,
-        )
+    fun getExternalSources(): List<ExternalContentSource> {
+        if (EditionProfile.isPure) return emptyList()
+        return context.packageManager.queryIntentContentProviders(
+            Intent("app.kototoro.parser.PROVIDE_MANGA"), 0,
+        ).map { resolveInfo ->
+            ExternalContentSource(
+                packageName = resolveInfo.providerInfo.packageName,
+                authority = resolveInfo.providerInfo.authority,
+            )
+        }
     }
 
     private fun List<MangaSourceEntity>.toSources(
@@ -1586,12 +1687,17 @@ class ContentSourcesRepository @Inject constructor(
                 continue
             }
             // Allow native sources, Mihon sources, and JSON sources
-            val isKnownSource = source in registrySources ||
-                                source is org.skepsun.kototoro.mihon.model.MihonMangaSource ||
-                                source is org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource ||
-                                source is org.skepsun.kototoro.ireader.model.IReaderMangaSource ||
-                                source is org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource ||
-                                source is org.skepsun.kototoro.core.jsonsource.JsonContentSource
+            val isKnownSource = if (EditionProfile.isPure) {
+                source in registrySources ||
+                    source is org.skepsun.kototoro.mihon.model.MihonMangaSource
+            } else {
+                source in registrySources ||
+                    source is org.skepsun.kototoro.mihon.model.MihonMangaSource ||
+                    source is org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource ||
+                    source is org.skepsun.kototoro.ireader.model.IReaderMangaSource ||
+                    source is org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource ||
+                    source is org.skepsun.kototoro.core.jsonsource.JsonContentSource
+            }
 
             if (isKnownSource) {
                 result.add(
@@ -1630,54 +1736,86 @@ class ContentSourcesRepository @Inject constructor(
 
     private fun String.toContentSourceOrNull(allowFallback: Boolean = true): ContentSource? {
         // Try Global Registry for PluginContentSources first
-        org.skepsun.kototoro.core.extensions.GlobalExtensionManager.contentSources.value.find { it.name == this }?.let { return it }
-        org.skepsun.kototoro.core.extensions.GlobalExtensionManager.mangaSources.value.find { it.name == this }?.let {
-            return cachedKotatsuSources.getOrPut(it.name) { org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource(it) }
+        org.skepsun.kototoro.core.extensions.GlobalExtensionManager.contentSources.value.find { it.name == this }?.let {
+            if (!EditionProfile.isPure || it.getContentType().contentFamily() == ContentTypeFamily.MANGA) {
+                return it
+            }
+            return null
         }
-        cloudstreamRuntimeManager.findSourceByName(this)?.let { return it }
+        org.skepsun.kototoro.core.extensions.GlobalExtensionManager.mangaSources.value.find { it.name == this }?.let {
+            val wrapped = cachedKotatsuSources.getOrPut(it.name) {
+                org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource(it)
+            }
+            if (!EditionProfile.isPure || wrapped.getContentType().contentFamily() == ContentTypeFamily.MANGA) {
+                return wrapped
+            }
+            return null
+        }
+        if (!EditionProfile.isPure) {
+            cloudstreamRuntimeManager.findSourceByName(this)?.let { return it }
+        }
 
         // Try Mihon sources
         if (startsWith("MIHON_")) {
             mihonExtensionManager.getMihonMangaSources().find { it.name == this }?.let { return it }
         }
 
-        // Try Aniyomi sources
-        if (startsWith("ANIYOMI_")) {
-            aniyomiExtensionManager.installedExtensions.value.flatMap { ext ->
-                ext.catalogueSources.map { catalogueSource ->
-                    org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource(
-                        animeCatalogueSource = catalogueSource,
-                        pkgName = ext.pkgName,
-                        isNsfw = ext.isNsfw
-                    )
+        if (!EditionProfile.isPure) {
+            // Try Aniyomi sources
+            if (startsWith("ANIYOMI_")) {
+                aniyomiExtensionManager.installedExtensions.value.flatMap { ext ->
+                    ext.catalogueSources.map { catalogueSource ->
+                        org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource(
+                            animeCatalogueSource = catalogueSource,
+                            pkgName = ext.pkgName,
+                            isNsfw = ext.isNsfw
+                        )
+                    }
+                }.find { it.name == this }?.let { return it }
+            }
+
+            // Try IReader sources
+            if (startsWith("IREADER_")) {
+                ireaderExtensionManager.getIReaderMangaSources().find { it.name == this }?.let { return it }
+            }
+
+            // Try Tsundoku sources
+            if (startsWith("TSUNDOKU_")) {
+                tsundokuExtensionManager.getTsundokuNovelSources().find { it.name == this }?.let { return it }
+            }
+
+            // Try JSON sources
+            if (startsWith("JSON_")) {
+                // The name is the entity id; hit the manager's per-id cache instead of re-running a
+                // full-table observe per resolved source, which froze every listing pass.
+                val entity = kotlinx.coroutines.runBlocking { jsonSourceManager.getById(this@toContentSourceOrNull) }
+                if (entity != null) {
+                    return org.skepsun.kototoro.core.jsonsource.JsonContentSource(entity)
                 }
-            }.find { it.name == this }?.let { return it }
-        }
-
-        // Try IReader sources
-        if (startsWith("IREADER_")) {
-            ireaderExtensionManager.getIReaderMangaSources().find { it.name == this }?.let { return it }
-        }
-
-        // Try Tsundoku sources
-        if (startsWith("TSUNDOKU_")) {
-            tsundokuExtensionManager.getTsundokuNovelSources().find { it.name == this }?.let { return it }
-        }
-
-        // Try JSON sources
-        if (startsWith("JSON_")) {
-            // The name is the entity id; hit the manager's per-id cache instead of re-running a
-            // full-table observe per resolved source, which froze every listing pass.
-            val entity = kotlinx.coroutines.runBlocking { jsonSourceManager.getById(this@toContentSourceOrNull) }
-            if (entity != null) {
-                return org.skepsun.kototoro.core.jsonsource.JsonContentSource(entity)
             }
         }
 
         if (!allowFallback) return null
         // Fallback to anonymous/static wrapper
         val fallback = org.skepsun.kototoro.core.model.ContentSource(this)
+        if (EditionProfile.isPure && fallback != LocalMangaSource) {
+            return null
+        }
         return if (fallback == org.skepsun.kototoro.core.model.UnknownContentSource) null else fallback
+    }
+
+    private fun ContentSource.isAllowedInPure(): Boolean {
+        val unwrapped = unwrap()
+        return when (unwrapped) {
+            LocalMangaSource -> true
+            is org.skepsun.kototoro.mihon.model.MihonMangaSource -> true
+            is org.skepsun.kototoro.core.extensions.PluginContentSource ->
+                unwrapped.getContentType().contentFamily() == ContentTypeFamily.MANGA
+            is org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource ->
+                unwrapped.delegate is org.skepsun.kototoro.core.extensions.PluginMangaSource &&
+                    unwrapped.getContentType().contentFamily() == ContentTypeFamily.MANGA
+            else -> false
+        }
     }
 
     /**
@@ -1690,6 +1828,15 @@ class ContentSourcesRepository @Inject constructor(
 
     fun isSourceAvailable(sourceName: String): Boolean {
         val source = org.skepsun.kototoro.core.model.ContentSource(sourceName)
+        if (EditionProfile.isPure) {
+            return when (source) {
+                LocalMangaSource -> true
+                LocalNovelSource,
+                LocalVideoSource,
+                is ExternalContentSource -> false
+                else -> sourceName.toContentSourceOrNull(allowFallback = false) != null
+            }
+        }
         return when (source) {
             LocalMangaSource,
             LocalNovelSource,

@@ -50,7 +50,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -81,11 +83,54 @@ import org.skepsun.kototoro.core.ui.glass.GlassStyle
 import org.skepsun.kototoro.core.ui.glass.GlassSurface
 import org.skepsun.kototoro.core.ui.glass.autoCompositingBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
+import org.skepsun.kototoro.core.ui.compose.currentAnimatorScale
+import org.skepsun.kototoro.core.ui.menu.MorphingAnchorAlignment
+import org.skepsun.kototoro.core.ui.menu.MorphingAnchorMenuStyle
+import org.skepsun.kototoro.core.ui.menu.MorphingAnchorMenuSurface
 
 @Stable
 internal class RootGlassMenuHost {
     var request by mutableStateOf<RootGlassMenuRequest?>(null)
+
+    /** True while an in-place morphing menu belonging to [groupKey] is expanding, open, or retracting. */
+    fun isMorphActiveForGroup(groupKey: Any): Boolean {
+        val current = request ?: return false
+        return current.morph?.groupKey == groupKey
+    }
+
+    /**
+     * Requests dismissal of [requestId]. Morphing menus stay mounted with `expanded = false` so
+     * they can spring cleanly back into their anchor pill before [finishMorphExit] clears the host;
+     * legacy glass menus clear immediately.
+     */
+    fun dismissRequest(requestId: Any) {
+        val current = request ?: return
+        if (current.id != requestId) return
+        if (current.morph != null) {
+            if (current.expanded) {
+                request = current.copy(expanded = false)
+            }
+        } else {
+            request = null
+        }
+    }
+
+    /** Unmounts a retracting morphing menu once its close spring reaches the anchor pill. */
+    fun finishMorphExit(requestId: Any) {
+        val current = request ?: return
+        if (current.id == requestId && !current.expanded) {
+            request = null
+        }
+    }
 }
+
+/** Configuration for a same-window, zero-blur, in-place container-morphing root menu (Kototoro Pure). */
+data class RootMorphMenuSpec(
+    val alignment: MorphingAnchorAlignment,
+    val groupKey: Any,
+    val style: MorphingAnchorMenuStyle = MorphingAnchorMenuStyle(),
+    val anchorContent: (@Composable (progressProvider: () -> Float) -> Unit)? = null,
+)
 
 internal val LocalRootGlassMenuHost = staticCompositionLocalOf<RootGlassMenuHost?> { null }
 
@@ -104,13 +149,15 @@ internal const val FilterPanelGlassSurfaceAlpha = 0.72f
 
 internal data class RootGlassMenuRequest(
     val id: Any,
-    val backdrop: Backdrop,
+    val backdrop: Backdrop?,
     val anchorBounds: Rect,
     val shape: Shape,
     val openAboveAnchor: Boolean,
     val scrollState: androidx.compose.foundation.ScrollState,
     val onDismissRequest: () -> Unit,
     val content: @Composable ColumnScope.() -> Unit,
+    val expanded: Boolean = true,
+    val morph: RootMorphMenuSpec? = null,
     // When true, the dismiss layer carves a hole over the anchor so a tap
     // there falls through to the toggle button (keeping its press gloss).
     // Defaults to false: the menu dismisses on any outside tap, as before.
@@ -133,6 +180,17 @@ internal fun RootGlassMenuOverlay(
     modifier: Modifier = Modifier,
 ) {
     val request = host.request ?: return
+    val morphSpec = request.morph
+    if (morphSpec != null) {
+        RootMorphingMenuOverlay(
+            host = host,
+            request = request,
+            morphSpec = morphSpec,
+            modifier = modifier,
+        )
+        return
+    }
+    val backdrop = request.backdrop ?: return
     val prefs = LocalGlassPrefs.current
     val useBlur = prefs?.isGlassEffectEnabled != false && prefs?.isReducedVisualEffectsEnabled != true
     val dismissClick: () -> Unit = {
@@ -223,7 +281,7 @@ internal fun RootGlassMenuOverlay(
                     .then(scrimModifier),
             )
         }
-        val menuBackdrop = remember(request.backdrop) { menuPanelBackdrop(request.backdrop) }
+        val menuBackdrop = remember(backdrop) { menuPanelBackdrop(backdrop) }
         val borderColor = Color.White.copy(alpha = 0.22f)
         val basePlateColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = FilterPanelGlassBaseAlpha)
         Box(
@@ -359,6 +417,7 @@ fun GlassDropdownMenu(
     surfaceAlpha: Float = DefaultMenuSurfaceAlpha,
     blurRadius: Dp = DefaultMenuBlurRadius,
     openBesideAnchor: Boolean = false,
+    morphSpec: RootMorphMenuSpec? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -369,7 +428,13 @@ fun GlassDropdownMenu(
     val rootHost = LocalRootGlassMenuHost.current
     val backdrop = LocalLiquidGlassBackdrop.current
     val requestId = remember { Any() }
-    val useRootMenu = useRootOverlay &&
+    val isMorphRootCapable = useRootOverlay &&
+        morphSpec != null &&
+        anchorBounds != null &&
+        rootHost != null
+    val useMorphRootMenu = isMorphRootCapable && expanded
+    val useLegacyRootMenu = useRootOverlay &&
+        morphSpec == null &&
         expanded &&
         anchorBounds != null &&
         rootHost != null &&
@@ -383,26 +448,56 @@ fun GlassDropdownMenu(
         }
     }
     // A state-only close (menu item tap, toggle-button tap) flips `expanded`
-    // off but does not itself clear the host request; drop the stale request so
-    // the overlay disappears. Guarded by id so we never clear a newer menu's
-    // request (e.g. the language-preset menu that replaces the more menu).
-    LaunchedEffect(expanded, useRootMenu, requestId) {
-        if (!useRootMenu && rootHost?.request?.id == requestId) {
+    // off but does not itself clear the host request. For morphing menus,
+    // `dismissRequest` flips `expanded = false` so the overlay plays its
+    // retract spring before unmounting; for legacy menus, it clears immediately.
+    // Guarded by id so we never clobber a newer menu's request (e.g. a submenu
+    // that replaces the overflow menu in the same click handler).
+    LaunchedEffect(expanded, isMorphRootCapable, useLegacyRootMenu, requestId) {
+        if (isMorphRootCapable) {
+            if (!expanded) {
+                rootHost?.dismissRequest(requestId)
+            }
+        } else if (!useLegacyRootMenu && rootHost?.request?.id == requestId) {
             rootHost.request = null
         }
     }
-    if (useRootMenu) {
+    if (isMorphRootCapable) {
+        if (useMorphRootMenu) {
+            SideEffect {
+                rootHost.request = RootGlassMenuRequest(
+                    id = requestId,
+                    backdrop = null,
+                    anchorBounds = anchorBounds,
+                    shape = shape,
+                    openAboveAnchor = openAboveAnchor,
+                    openBesideAnchor = openBesideAnchor,
+                    scrollState = scrollState,
+                    onDismissRequest = onDismissRequest,
+                    content = content,
+                    expanded = true,
+                    morph = morphSpec,
+                    anchorTapThrough = false,
+                    anchorFocusRequester = anchorFocusRequester,
+                    surfaceAlpha = surfaceAlpha,
+                    blurRadius = blurRadius,
+                )
+            }
+        }
+    } else if (useLegacyRootMenu) {
         SideEffect {
-            rootHost?.request = RootGlassMenuRequest(
+            rootHost.request = RootGlassMenuRequest(
                 id = requestId,
-                backdrop = backdrop!!,
-                anchorBounds = anchorBounds!!,
+                backdrop = backdrop,
+                anchorBounds = anchorBounds,
                 shape = shape,
                 openAboveAnchor = openAboveAnchor,
                 openBesideAnchor = openBesideAnchor,
                 scrollState = scrollState,
                 onDismissRequest = onDismissRequest,
                 content = content,
+                expanded = true,
+                morph = null,
                 anchorTapThrough = anchorTapThrough,
                 anchorFocusRequester = anchorFocusRequester,
                 surfaceAlpha = surfaceAlpha,
@@ -449,6 +544,101 @@ fun GlassDropdownMenu(
         ) {
             CompactMenuContent(scrollState, content)
         }
+        }
+    }
+}
+
+@Composable
+private fun RootMorphingMenuOverlay(
+    host: RootGlassMenuHost,
+    request: RootGlassMenuRequest,
+    morphSpec: RootMorphMenuSpec,
+    modifier: Modifier = Modifier,
+) {
+    val prefs = LocalGlassPrefs.current
+    val reducedMotion = (prefs?.isReducedVisualEffectsEnabled == true) || currentAnimatorScale() == 0f
+    val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    var overlayOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    val dismissClick: () -> Unit = {
+        host.dismissRequest(request.id)
+        request.onDismissRequest()
+    }
+    val latestDismissClick by rememberUpdatedState(dismissClick)
+
+    BackHandler(enabled = request.expanded, onBack = dismissClick)
+
+    val scrimModifier = if (!request.expanded) {
+        Modifier
+    } else if (isTvPresentation) {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures(onTap = { latestDismissClick() })
+        }
+    } else {
+        Modifier.clickable(
+            interactionSource = null,
+            indication = null,
+            onClick = dismissClick,
+        )
+    }
+
+    val localAnchorBounds = request.anchorBounds.translate(
+        translateX = -overlayOriginInRoot.x,
+        translateY = -overlayOriginInRoot.y,
+    )
+    val effectiveStyle = if (isTvPresentation) {
+        morphSpec.style.copy(
+            edgeInset = maxOf(morphSpec.style.edgeInset, TV_MENU_EDGE_INSET_DP.dp),
+        )
+    } else {
+        morphSpec.style
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(100f)
+            .onGloballyPositioned { coords ->
+                overlayOriginInRoot = coords.boundsInRoot().topLeft
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(scrimModifier),
+        )
+        MorphingAnchorMenuSurface(
+            expanded = request.expanded,
+            anchorBounds = localAnchorBounds,
+            alignment = morphSpec.alignment,
+            onExitFinished = { host.finishMorphExit(request.id) },
+            groupKey = morphSpec.groupKey,
+            reducedMotion = reducedMotion,
+            openAboveAnchor = request.openAboveAnchor,
+            style = effectiveStyle,
+            startContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            endContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+            contentModifier = if (isTvPresentation && request.expanded) {
+                Modifier.tvTakeFocusWhenEmpty(request.id)
+            } else {
+                Modifier
+            },
+            anchorContent = morphSpec.anchorContent,
+            modifier = Modifier.zIndex(1f),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                CompactMenuContent(request.scrollState, request.content)
+            }
+        }
+        if (isTvPresentation) {
+            val anchorFocusRequester = request.anchorFocusRequester
+            DisposableEffect(request.id) {
+                onDispose {
+                    if (anchorFocusRequester != null && host.request == null) {
+                        runCatching { anchorFocusRequester.requestFocus() }
+                    }
+                }
+            }
         }
     }
 }

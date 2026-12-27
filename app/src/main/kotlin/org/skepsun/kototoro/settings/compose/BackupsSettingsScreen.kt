@@ -62,6 +62,8 @@ data class WebDavRemoteBackupUiItem(
     val title: String,
     val summary: String,
     val restoreStatus: WebDavRemoteBackupRestoreStatus,
+    /** Name of the other Kototoro edition when it wrote this backup, which then can only be merged. */
+    val otherEditionTitle: String?,
 )
 
 @Composable
@@ -464,6 +466,7 @@ fun BackupsSettingsScreen(
         }
         pendingRestoreRemoteBackup?.let { backup ->
             WebDavRestoreModeDialog(
+                otherEditionTitle = backup.otherEditionTitle,
                 onDismissRequest = { pendingRestoreRemoteBackup = null },
                 onModeSelected = { mode ->
                     pendingRestoreRemoteBackup = null
@@ -559,6 +562,7 @@ private enum class BackupImportTarget(
 private fun WebDavRestoreModeDialog(
     onDismissRequest: () -> Unit,
     onModeSelected: (ManualWebDavRestoreMode) -> Unit,
+    otherEditionTitle: String? = null,
 ) {
     SettingsAlertDialog(
         onDismissRequest = onDismissRequest,
@@ -568,13 +572,21 @@ private fun WebDavRestoreModeDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(text = stringResource(R.string.webdav_restore_mode_summary))
-                HorizontalDivider()
-                SettingsDialogActionButton(
-                    text = stringResource(R.string.webdav_restore_mode_replace),
-                    onClick = { onModeSelected(ManualWebDavRestoreMode.SNAPSHOT_REPLACE) },
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = if (otherEditionTitle == null) {
+                        stringResource(R.string.webdav_restore_mode_summary)
+                    } else {
+                        stringResource(R.string.backup_other_edition_note, otherEditionTitle)
+                    },
                 )
+                HorizontalDivider()
+                if (otherEditionTitle == null) {
+                    SettingsDialogActionButton(
+                        text = stringResource(R.string.webdav_restore_mode_replace),
+                        onClick = { onModeSelected(ManualWebDavRestoreMode.SNAPSHOT_REPLACE) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 SettingsDialogActionButton(
                     text = stringResource(R.string.webdav_restore_mode_merge),
                     onClick = { onModeSelected(ManualWebDavRestoreMode.MERGE) },

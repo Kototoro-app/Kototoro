@@ -7,6 +7,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.network.jsonsource.LegadoHttpClient
 import org.skepsun.kototoro.core.parser.rule.DefaultRuleEngine
 import org.skepsun.kototoro.core.parser.rule.RuleEngine
@@ -38,6 +39,14 @@ object JavaScriptModule {
         cookieJar: org.skepsun.kototoro.core.network.jsonsource.PersistentCookieJar,
         @ApplicationContext androidContext: Context
     ): JavaScriptEngine {
+        if (EditionProfile.isPure) {
+            return object : JavaScriptEngine {
+                override fun execute(script: String, context: JavaScriptContext): Any? = null
+                override fun evaluate(expression: String, context: JavaScriptContext): Any? = null
+                override fun registerGlobalObject(name: String, obj: Any) = Unit
+                override fun dispose() = Unit
+            }
+        }
         android.util.Log.i("JavaScriptModule", "Creating RhinoJavaScriptEngine instance...")
         val engine = RhinoJavaScriptEngine(
             httpClient = httpClient,

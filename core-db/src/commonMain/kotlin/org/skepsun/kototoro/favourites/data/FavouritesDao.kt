@@ -127,6 +127,10 @@ abstract class FavouritesDao {
         setUpdatedAt(categoryId = categoryId, mangaId = mangaId, updatedAt = currentTime)
     }
 
+    /** Removes the rows themselves. Unlike [deleteAll] it leaves nothing for sync to carry to other devices. */
+    @Query("DELETE FROM favourites WHERE category_id = :categoryId")
+    abstract suspend fun forgetCategory(categoryId: Long)
+
     @Query("DELETE FROM favourites")
     abstract suspend fun clear()
 

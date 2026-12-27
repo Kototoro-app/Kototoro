@@ -18,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.os.AppValidator
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -30,6 +31,7 @@ import org.skepsun.kototoro.parsers.util.suspendlazy.getOrNull
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 private const val CONTENT_TYPE_APK = "application/vnd.android.package-archive"
@@ -39,6 +41,9 @@ private const val ABI_ARMEABI_V7A = "armeabi-v7a"
 private const val ABI_X86_64 = "x86_64"
 private const val ABI_X86 = "x86"
 private const val ABI_UNIVERSAL = "universal"
+
+/** Both editions share one release; Pure files are `Kototoro-Pure-<version>-<abi>.apk` (android-pure-build.yml). */
+private const val PURE_ASSET_PREFIX = "Kototoro-Pure-"
 private const val UPDATE_REQUEST_TIMEOUT_SECONDS = 12L
 
 data class AppUpdateSourceProbe(
@@ -50,7 +55,7 @@ data class AppUpdateSourceProbe(
 class AppUpdateRepository @Inject constructor(
     private val appValidator: AppValidator,
     private val settings: AppSettings,
-    @BaseHttpClient okHttp: OkHttpClient,
+    @BaseHttpClient private val okHttpProvider: Provider<OkHttpClient>,
     @ApplicationContext context: Context,
 ) {
 
@@ -58,11 +63,13 @@ class AppUpdateRepository @Inject constructor(
     private val githubRepository = context.getString(R.string.github_updates_repo)
     private val gitcodeRepository = context.getString(R.string.gitcode_updates_repo)
     private val primaryLocale = context.resources.configuration.locales[0]
-    private val updateHttp = okHttp.newBuilder()
-        .connectTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .readTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .callTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .build()
+    private val updateHttp: OkHttpClient by lazy {
+        okHttpProvider.get().newBuilder()
+            .connectTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(UPDATE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
 
     val defaultSource: AppUpdateSource
         get() = (settings.appUpdateSource?.takeIf { it != AppUpdateSource.GITCODE }
@@ -115,7 +122,7 @@ class AppUpdateRepository @Inject constructor(
             }
             response.parseJsonArray()
         }
-        return parseUpdateReleases(releases, source, repository, Build.SUPPORTED_ABIS.asList())
+        return parseUpdateReleases(releases, source, repository, Build.SUPPORTED_ABIS.asList(), EditionProfile.isPure)
     }
 
     suspend fun fetchUpdate(
@@ -162,8 +169,9 @@ internal fun parseUpdateReleases(
     source: AppUpdateSource,
     repository: String,
     supportedAbis: List<String>,
+    isPure: Boolean,
 ): List<AppVersion> = jsonArray.mapJSONNotNull { json ->
-    val assets = json.optJSONArray("assets")?.toAssetList().orEmpty()
+    val assets = json.optJSONArray("assets")?.toAssetList(isPure).orEmpty()
     if (assets.isEmpty()) {
         return@mapJSONNotNull null
     }
@@ -215,11 +223,11 @@ private fun String.toVersionName(): String {
     }
 }
 
-private fun JSONArray.toAssetList(): List<JSONObject> {
+private fun JSONArray.toAssetList(isPure: Boolean): List<JSONObject> {
     val assetList = ArrayList<JSONObject>(length())
     for (i in 0 until length()) {
         val item = getJSONObject(i)
-        if (item.isApkAsset()) {
+        if (item.isApkAsset() && item.isPureAsset() == isPure) {
             assetList += item
         }
     }
@@ -230,6 +238,8 @@ private fun JSONObject.isApkAsset(): Boolean {
     return optString("content_type") == CONTENT_TYPE_APK ||
         optString("name").endsWith(".apk", ignoreCase = true)
 }
+
+private fun JSONObject.isPureAsset(): Boolean = optString("name").startsWith(PURE_ASSET_PREFIX, ignoreCase = true)
 
 private fun List<JSONObject>.findBestAsset(supportedAbis: List<String>): JSONObject? {
     val normalizedAbis = supportedAbis.mapNotNull { it.normalizeAbi() }.distinct()
@@ -249,7 +259,8 @@ private fun String.normalizeAbi(): String? = when (lowercase()) {
 }
 
 private fun JSONObject.detectAssetAbi(): String? {
-    val name = optString("name").lowercase()
+    // Pure names end with the ABI; the added dash makes both naming styles read the same.
+    val name = optString("name").lowercase().removeSuffix(".apk") + "-"
     return when {
         "-$ABI_ARM64_V8A-" in name -> ABI_ARM64_V8A
         "-$ABI_ARMEABI_V7A-" in name -> ABI_ARMEABI_V7A

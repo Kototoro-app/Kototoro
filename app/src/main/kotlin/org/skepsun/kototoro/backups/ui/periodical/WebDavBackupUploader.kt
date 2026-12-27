@@ -9,6 +9,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
+import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
 import org.skepsun.kototoro.backups.webdav.WebDavBackupCatalog
 import org.skepsun.kototoro.backups.webdav.WebDavBackupClient
 import org.skepsun.kototoro.backups.webdav.WebDavBackupFile
@@ -46,7 +47,7 @@ class WebDavBackupUploader @Inject constructor(
     suspend fun uploadBackup(
         file: File,
         targetVersion: Int = settings.backupWebDavDataVersion,
-        namespace: RemoteNamespace = RemoteNamespace.V3,
+        namespace: RemoteNamespace = ownRemoteNamespace,
     ) {
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val name = WebDavBackupCatalog.remoteName(targetVersion, namespace, timestamp)
@@ -78,13 +79,13 @@ class WebDavBackupUploader @Inject constructor(
 
     suspend fun listAllBackupFiles(): List<BackupFileInfo> = listRemoteFiles().map { it.toFileInfo() }
 
-    suspend fun listBackupFiles(namespace: RemoteNamespace = RemoteNamespace.V3): List<BackupFileInfo> =
+    suspend fun listBackupFiles(namespace: RemoteNamespace = ownRemoteNamespace): List<BackupFileInfo> =
         listRemoteFiles().filter { it.namespace == namespace }.map { it.toFileInfo() }
 
     suspend fun downloadBackup(
         fileName: String,
         destinationFile: File,
-        namespace: RemoteNamespace = RemoteNamespace.V3,
+        namespace: RemoteNamespace = ownRemoteNamespace,
     ) {
         Log.d(TAG, "downloadBackup($namespace): GET $fileName, dest=$destinationFile")
         client.download(endpoint(), fileName) { channel ->
@@ -102,17 +103,12 @@ class WebDavBackupUploader @Inject constructor(
         }
     }
 
-    suspend fun getLatestBackup(namespace: RemoteNamespace = RemoteNamespace.V3): BackupFileInfo? =
-        listRemoteFiles().firstOrNull { it.namespace == namespace }?.toFileInfo()
-
-    suspend fun getLatestBackup(): BackupFileInfo? = WebDavBackupCatalog.latest(listRemoteFiles())?.toFileInfo()
-
-    suspend fun deleteRemote(fileName: String, namespace: RemoteNamespace = RemoteNamespace.V3) {
+    suspend fun deleteRemote(fileName: String, namespace: RemoteNamespace = ownRemoteNamespace) {
         Log.d(TAG, "deleteRemote($namespace): DELETE $fileName")
         client.delete(endpoint(), fileName)
     }
 
-    suspend fun trimRemote(maxCount: Int, namespace: RemoteNamespace = RemoteNamespace.V3) {
+    suspend fun trimRemote(maxCount: Int, namespace: RemoteNamespace = ownRemoteNamespace) {
         if (maxCount <= 0) return
         WebDavBackupCatalog.retired(listRemoteFiles(), maxCount, namespace).forEach { file ->
             try {

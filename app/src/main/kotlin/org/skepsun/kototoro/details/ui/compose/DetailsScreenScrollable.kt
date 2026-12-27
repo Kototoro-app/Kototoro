@@ -115,6 +115,7 @@ import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
 import org.skepsun.kototoro.core.ui.util.ReversibleActionObserver
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeGradient
 import org.skepsun.kototoro.core.ui.compose.ImmersiveEdgeFeatherExtension
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.glass.LocalGlassPrefs
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
@@ -125,6 +126,7 @@ import org.skepsun.kototoro.core.util.ext.mangaExtra
 import org.skepsun.kototoro.core.util.ext.observeEvent
 import org.skepsun.kototoro.core.util.ext.takeIfUsableImageUri
 import org.skepsun.kototoro.details.ui.DetailsViewModel
+import org.skepsun.kototoro.details.ui.ReadingSearchSectionUiState
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.details.ui.model.ContentBranch
 import org.skepsun.kototoro.details.ui.model.DetailsSourceOption
@@ -185,8 +187,19 @@ internal fun DetailsScrollableContent(
     supplementalMetadataProperties: List<Pair<String, String>>,
     supplementalSections: List<EntityRelationSection>,
     supplementalActions: List<DetailsSupplementAction>,
+    supplementalCommentThreads: List<org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails.CommentThread> = emptyList(),
+    supplementalCommentsUrl: String? = null,
+    supplementalReviews: List<org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails.ReviewEntry> = emptyList(),
+    supplementalReviewsUrl: String? = null,
     trackerCommentCount: Int = 0,
     trackerReviewCount: Int = 0,
+    showUnboundTrackingAutoMatch: Boolean = false,
+    unboundMatchEnabledSources: List<org.skepsun.kototoro.core.model.ContentSourceInfo> = emptyList(),
+    unboundMatchSearchSections: List<ReadingSearchSectionUiState> = emptyList(),
+    unboundMatchIsLoading: Boolean = false,
+    unboundMatchHasSearched: Boolean = false,
+    onSelectAutoMatchedSource: (Content) -> Unit = {},
+    onRetryAutoMatch: () -> Unit = {},
     resolvedContentType: ContentType?,
     resolvedMetadataLanguage: String?,
     resolvedReadingLanguage: String?,
@@ -322,6 +335,10 @@ internal fun DetailsScrollableContent(
         }
         val ratingBringIntoView = remember { BringIntoViewRequester() }
         val ratingScope = rememberCoroutineScope()
+        val isPureEdition = LocalUiEditionPolicy.current.isPureEdition
+        var showPureRatingCommentsSheet by rememberSaveable(communityContent?.id ?: content?.id) {
+            mutableStateOf(false)
+        }
         DetailsHeader(
             mangaDetails = mangaDetails,
             localSize = localSize,
@@ -405,8 +422,17 @@ internal fun DetailsScrollableContent(
             onUpdateReadingStatus = onUpdateReadingStatus,
             onUpdateUnifiedRating = onUpdateUnifiedRating,
             metaRatingValue = communityState?.rating?.let { formatCommunityScore(it.mean) } ?: sourceScore,
-            onMetaRatingClick = if (communityContent != null && !preferLightweightFirstFrame) {
-                { ratingScope.launch { ratingBringIntoView.bringIntoView() } }
+            onMetaRatingClick = when {
+                isPureEdition -> { { showPureRatingCommentsSheet = true } }
+                communityContent != null && !preferLightweightFirstFrame -> {
+                    { ratingScope.launch { ratingBringIntoView.bringIntoView() } }
+                }
+                else -> null
+            },
+            trackerCommentCount = trackerCommentCount,
+            trackerReviewCount = trackerReviewCount,
+            onOpenRatingAndCommentsSheet = if (isPureEdition) {
+                { showPureRatingCommentsSheet = true }
             } else {
                 null
             },
@@ -481,7 +507,28 @@ internal fun DetailsScrollableContent(
                         onShowAll = { onActionClick(DetailsAction.ToggleList) },
                     )
                 }
-                if (!preferLightweightFirstFrame && communityContent != null) {
+                if (!preferLightweightFirstFrame && isPureEdition && showUnboundTrackingAutoMatch) {
+                    val targetTitles = remember(translatedTitle, content?.title, content?.altTitles, mangaDetails?.searchTitle) {
+                        buildList {
+                            translatedTitle?.takeIf { it.isNotBlank() }?.let(::add)
+                            content?.title?.takeIf { it.isNotBlank() }?.let(::add)
+                            mangaDetails?.searchTitle?.takeIf { it.isNotBlank() }?.let(::add)
+                            content?.altTitles.orEmpty().filter { it.isNotBlank() }.forEach(::add)
+                        }.distinct()
+                    }
+                    PureTrackingAutoMatchSection(
+                        targetTitles = targetTitles,
+                        enabledSources = unboundMatchEnabledSources,
+                        searchSections = unboundMatchSearchSections,
+                        isLoading = unboundMatchIsLoading,
+                        hasSearched = unboundMatchHasSearched,
+                        outerHorizontalPadding = outerHorizontalPadding,
+                        onSelectMatch = onSelectAutoMatchedSource,
+                        onRetryMatch = onRetryAutoMatch,
+                        onManualSearch = onOpenReadingSourceSheet,
+                    )
+                }
+                if (!preferLightweightFirstFrame && !isPureEdition && communityContent != null) {
                     DetailsRatingHost(
                         content = communityContent,
                         community = communityState,
@@ -499,6 +546,32 @@ internal fun DetailsScrollableContent(
                         onOpenTrackerComments = { onActionClick(DetailsAction.ShowTrackerComments) },
                         onOpenTrackerReviews = { onActionClick(DetailsAction.ShowTrackerReviews) },
                         modifier = Modifier.bringIntoViewRequester(ratingBringIntoView),
+                    )
+                }
+                if (isPureEdition && showPureRatingCommentsSheet) {
+                    DetailsRatingAndCommentsSheet(
+                        content = communityContent ?: content,
+                        community = communityState,
+                        communityViewModel = communityViewModel,
+                        trackerRefs = communityTrackerRefs,
+                        sourceScore = sourceScore,
+                        linkedTrackingItems = linkedTrackingItems,
+                        trackerRating = unifiedRating,
+                        onUpdateTrackerRating = onUpdateTrackerRating,
+                        onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
+                        onOpenContent = { target ->
+                            showPureRatingCommentsSheet = false
+                            onActionClick(DetailsAction.OpenContent(target))
+                        },
+                        commentThreads = supplementalCommentThreads,
+                        commentsExternalUrl = supplementalCommentsUrl,
+                        reviews = supplementalReviews,
+                        reviewsExternalUrl = supplementalReviewsUrl,
+                        onDismissRequest = { showPureRatingCommentsSheet = false },
+                        onOpenExternal = { url ->
+                            showPureRatingCommentsSheet = false
+                            onActionClick(DetailsAction.OpenWebUrl(url))
+                        },
                     )
                 }
             }

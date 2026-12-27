@@ -5,6 +5,7 @@ import androidx.annotation.IdRes
 import androidx.annotation.Keep
 import androidx.annotation.StringRes
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 /** Mirrors the shared [MainNavigationRules.MAX_ITEMS]; the rail and the bottom bar must agree on the cap. */
 const val MAX_MAIN_NAV_ITEM_COUNT = MainNavigationRules.MAX_ITEMS
@@ -51,11 +52,33 @@ enum class NavItem(
     FEED(R.id.nav_feed, R.string.feed, R.drawable.ic_feed_selector),
     UPDATED(R.id.nav_updated, R.string.updated, R.drawable.ic_updated_selector),
     BOOKMARKS(R.id.nav_bookmarks, R.string.notes, R.drawable.ic_bookmark_selector),
+    RECORDS(R.id.nav_records, R.string.pure_nav_records, R.drawable.ic_history_selector),
+    SETTINGS(R.id.nav_settings, R.string.settings, R.drawable.ic_settings),
     ;
 
     fun isAvailable(settings: AppSettings): Boolean = when (this) {
         SUGGESTIONS -> settings.isSuggestionsEnabled
         UPDATED, FEED -> settings.isTrackerEnabled
+        RECORDS, SETTINGS -> EditionProfile.isPure
         else -> true
     }
+}
+
+/** Fixed four-destination top-level navigation used exclusively by Kototoro Pure. */
+val pureMainNavItems: List<NavItem> = listOf(
+    NavItem.EXPLORE,
+    NavItem.FAVORITES,
+    NavItem.RECORDS,
+    NavItem.SETTINGS,
+)
+
+/** Navigation entries reserved for Kototoro Pure and excluded from Standard user configuration. */
+val pureOnlyNavItems: List<NavItem> = listOf(
+    NavItem.RECORDS,
+    NavItem.SETTINGS,
+)
+
+/** Navigation entries that Standard edition exposes in user navigation customization. */
+val standardConfigurableNavItems: List<NavItem> = NavItem.entries.filterNot {
+    it == NavItem.DISCOVER || it in pureOnlyNavItems
 }

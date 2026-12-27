@@ -427,6 +427,7 @@ class ShikimoriRepository @Inject constructor(
         status: String? = null,
         season: String? = null,
         kind: String? = null,
+        genre: String? = null,
         search: String? = null,
         page: Int = 1,
         limit: Int = 20,
@@ -443,6 +444,7 @@ class ShikimoriRepository @Inject constructor(
                 if (status != null) addEncodedQueryParameter("status", status)
                 if (season != null) addEncodedQueryParameter("season", season)
                 if (kind != null) addEncodedQueryParameter("kind", kind)
+                if (!genre.isNullOrBlank()) addEncodedQueryParameter("genre", genre)
                 if (!search.isNullOrBlank()) addQueryParameter("search", search)
             }
             .build()

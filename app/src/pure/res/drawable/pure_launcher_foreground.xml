@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Koto: a peeking totoro. Ears and body wind clockwise, eyes the other way, so the eyes stay cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="300"
+    android:viewportHeight="300">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="
+            M100.0 161.3C86.0 145.6 82.3 127.8 92.9 102.9Q94.9 99.9 98.0 101.9C117.9 120.2 121.6 138.0 115.3 158.0Z
+            M184.7 158.0C178.4 138.0 182.1 120.2 202.0 101.9Q205.1 99.9 207.1 102.9C217.7 127.8 214.0 145.6 200.0 161.3Z
+            M0 300L30 260C40 176 90 138 150 138C210 138 260 176 270 260L300 300Z
+            M112 184a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z
+            M170 184a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z" />
+</vector>

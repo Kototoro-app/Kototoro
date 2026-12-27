@@ -34,4 +34,17 @@ class ImmersiveEdgeGradientColorsTest {
             immersiveEdgeGradientColors(color, ImmersiveEdge.BOTTOM).reversed(),
         )
     }
+
+    @Test
+    fun `pure top immersive scrim starts subtle at rest and intensifies smoothly on scroll without turning opaque`() {
+        val rest = resolvePureTopImmersiveScrimAlpha(0f)
+        val mid = resolvePureTopImmersiveScrimAlpha(0.5f)
+        val scrolled = resolvePureTopImmersiveScrimAlpha(1f)
+
+        assertEquals(0.44f, rest, 0.0001f)
+        assertEquals(0.67f, mid, 0.0001f)
+        assertEquals(0.90f, scrolled, 0.0001f)
+        assertEquals(rest, resolvePureTopImmersiveScrimAlpha(-1f), 0.0001f)
+        assertEquals(scrolled, resolvePureTopImmersiveScrimAlpha(2.5f), 0.0001f)
+    }
 }

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.reader.data.TapGridSettings
 import org.skepsun.kototoro.reader.ui.tapgrid.TapGridConfig
@@ -23,6 +24,16 @@ class SettingsSyncStoreTest {
 
     private fun prefs(name: String) = preferences.getOrPut(name) { MemorySyncPreferences() }
     private fun theme() = store.buildLocal().getValue("app").getValue("theme")
+
+    @Test
+    fun `Pure does not take the full app's recorded edits for its own`() {
+        app.edit { putString("theme", "from the full app") }
+        val hash = "s:from the full app".hashCode()
+        prefs("sync_settings_meta").edit { putString("__initialized__", "true").putString("app/theme", "$hash|500") }
+
+        assertEquals(if (EditionProfile.isPure) 0L else 500L, theme().at)
+        assertEquals("from the full app", theme().v)
+    }
 
     @Test
     fun `offline edits retain their edit time through later snapshots`() {

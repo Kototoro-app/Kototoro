@@ -50,17 +50,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.FavouriteCategory.Companion.NO_ID
 import org.skepsun.kototoro.core.nav.AppRouter
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
-import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.explore.ui.model.SourceTag
@@ -75,6 +68,7 @@ import org.skepsun.kototoro.main.ui.compose.CompactTopBarTabItem
 import org.skepsun.kototoro.main.ui.compose.ContentSelectionTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.LayeredTopBarOverrideState
 import org.skepsun.kototoro.main.ui.compose.PublishMainContentFocusAnchor
+import org.skepsun.kototoro.main.ui.compose.TopBarLeadingPickerState
 import org.skepsun.kototoro.main.ui.compose.TopBarOverrideState
 import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.QuickFilter
@@ -106,6 +100,7 @@ fun KototoroFavoritesHostRoute(
     activeFavouritesHostRef: androidx.compose.runtime.MutableState<FavouritesListHost?>? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiPolicy = LocalUiEditionPolicy.current
     val mainChromeController = LocalMainChromeController.current
     val context = LocalContext.current
     val spaceId = LocalBrowseSpaceId.current
@@ -150,9 +145,15 @@ fun KototoroFavoritesHostRoute(
             onDispose { }
         } else {
             val callback = object : SearchBarFilterCallback {
+                override fun isContentTypeFilterVisible() = !uiPolicy.mangaOnly
+
                 override fun isSourceTagFilterVisible() = true
 
-                override fun getSourceTagEntries() = SourceTag.quickFilterEntries
+                override fun getSourceTagEntries() = if (uiPolicy.isPureEdition) {
+                    SourceTag.pureQuickFilterEntries
+                } else {
+                    SourceTag.quickFilterEntries
+                }
 
                 override fun getSelectedContentType() = selectedGroupTab
 
@@ -286,17 +287,42 @@ fun KototoroFavoritesHostRoute(
             it is ContentSelectionTopBarOverrideState
     }
 
+    val usePureTopBarCategoryPicker = uiPolicy.isPureEdition &&
+        !isTvPresentation &&
+        displayCategories.isNotEmpty()
+
+    val leadingCategoryPickerState = remember(
+        usePureTopBarCategoryPicker,
+        compactTabsState,
+        appRouter,
+    ) {
+        if (usePureTopBarCategoryPicker) {
+            TopBarLeadingPickerState(
+                items = compactTabsState.items,
+                selectedItemId = compactTabsState.selectedItemId,
+                onItemSelected = compactTabsState.onItemSelected,
+                manageActionTitleRes = R.string.manage_categories,
+                onManageActionClick = appRouter::openFavoriteCategories,
+            )
+        } else {
+            null
+        }
+    }
+
     val favoritesTopBarOverrideState = remember(
         compactTabsState,
+        usePureTopBarCategoryPicker,
+        leadingCategoryPickerState,
         effectiveChildTopBarOverrideState,
         selectedSortOrder,
         videoSortLabels,
         activeCategoryId,
     ) {
         LayeredTopBarOverrideState(
-            tabsState = compactTabsState,
+            tabsState = if (usePureTopBarCategoryPicker) null else compactTabsState,
+            leadingPickerState = leadingCategoryPickerState,
             contextualOverrideState = effectiveChildTopBarOverrideState,
-            keepTabsExpandedWhenCollapsed = true,
+            keepTabsExpandedWhenCollapsed = !usePureTopBarCategoryPicker,
             sortOrders = ListSortOrder.favourites(activeCategoryId ?: NO_ID),
             videoSortLabels = videoSortLabels,
             selectedSortOrder = selectedSortOrder,
@@ -310,9 +336,10 @@ fun KototoroFavoritesHostRoute(
     // padding so the last row can scroll clear of it instead of staying hidden underneath.
     var healthBannerHeightPx by remember { mutableIntStateOf(0) }
     val healthBannerHeight = with(androidx.compose.ui.platform.LocalDensity.current) { healthBannerHeightPx.toDp() }
+    val layoutDirection = LocalLayoutDirection.current
     val innerPadding = PaddingValues(
-        start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
-        end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+        start = contentPadding.calculateStartPadding(layoutDirection),
+        end = contentPadding.calculateEndPadding(layoutDirection),
         top = contentPadding.calculateTopPadding(),
         bottom = contentPadding.calculateBottomPadding() + healthBannerHeight,
     )
@@ -365,76 +392,73 @@ fun KototoroFavoritesHostRoute(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-                // Only the current category participates in the shared return.
-                // Defer adjacent-page preloading briefly after the return settles so
-                // pager cache measurement does not collide with final landing / disposal,
-                // while still waking immediately if the user starts swiping categories.
-                val restoringList = LocalGlassDetailsMotion.current?.scene != null &&
-                    LocalNavAnimatedVisibilityScope.current?.transition?.currentState == EnterExitState.PreEnter
-                var deferAdjacentPages by remember { mutableStateOf(restoringList) }
-                LaunchedEffect(restoringList, pagerState) {
-                    if (restoringList) {
-                        deferAdjacentPages = true
-                    } else if (deferAdjacentPages) {
-                        withTimeoutOrNull(180L) {
-                            snapshotFlow { pagerState.isScrollInProgress }.first { it }
-                        }
-                        withFrameNanos { }
-                        deferAdjacentPages = false
-                    }
+        // Only the current category participates in the shared return.
+        // Defer adjacent-page preloading briefly after the return settles so
+        // pager cache measurement does not collide with final landing / disposal,
+        // while still waking immediately if the user starts swiping categories.
+        val restoringList = LocalGlassDetailsMotion.current?.scene != null &&
+            LocalNavAnimatedVisibilityScope.current?.transition?.currentState == EnterExitState.PreEnter
+        var deferAdjacentPages by remember { mutableStateOf(restoringList) }
+        LaunchedEffect(restoringList, pagerState) {
+            if (restoringList) {
+                deferAdjacentPages = true
+            } else if (deferAdjacentPages) {
+                withTimeoutOrNull(180L) {
+                    snapshotFlow { pagerState.isScrollInProgress }.first { it }
                 }
-                HorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = (effectiveChildTopBarOverrideState as? ContentSelectionTopBarOverrideState)
-                        ?.glass == null,
-                    modifier = Modifier.fillMaxSize(),
-                    beyondViewportPageCount = if (restoringList || deferAdjacentPages) 0 else 1,
-                    key = { page ->
-                        val categoryId = displayCategories.getOrNull(page)?.id ?: page.toLong()
-                        "${categoryId}_$refreshGeneration"
-                    },
-                ) { page ->
-                    val category = displayCategories.getOrNull(page) ?: return@HorizontalPager
-                    val enabled = page == activePage
-                    val categorySortOrder = if (category.id == NO_ID) {
-                        allFavoritesSortOrder
-                    } else {
-                        category.order ?: allFavoritesSortOrder
-                    }
-                    KototoroFavoritesListScreen(
-                        categoryId = category.id,
-                        listHost = viewModel.listHost(category.id),
-                        appRouter = appRouter,
-                        contentPadding = innerPadding,
-                        onNavigateToDetails = onNavigateToDetails,
-                        onNavigateToDetailsOrigin = onNavigateToDetailsOrigin,
-                        sharedTransitionEnabled = enabled,
-                        isActivePage = enabled,
-                        categoryTitle = category.title ?: allFavouritesLabel,
-                        sortOrders = ListSortOrder.favourites(category.id),
-                        selectedSortOrder = categorySortOrder,
-                        onSortOrderSelected = { order -> viewModel.setSortOrder(category.id, order) },
-                        onTopBarOverrideChanged = { overrideState ->
-                            if (enabled && category.id == activeCategoryId) {
-                                if (!org.skepsun.kototoro.main.ui.compose.overrideStateEquivalent(
-                                        childTopBarOverrideState, overrideState,
-                                    )
-                                ) childTopBarOverrideState = overrideState
-                                childTopBarOverrideGeneration = activeChildOverrideGeneration
-                            }
-                        },
-                        onFilterRailOverrideChanged = {},
-                        libraryQuery = libraryQuery,
-                        onClearLibraryQuery = viewModel::clearLibraryQuery,
-                        quickFilterFocusRequester = contentTopFocusRequester?.takeIf { enabled },
-                        isVideoScope = isVideoScope,
-                        onBulkTrackingLinkSelection = onBulkTrackingLinkSelection,
-                    )
-                }
+                withFrameNanos { }
+                deferAdjacentPages = false
             }
+        }
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = (effectiveChildTopBarOverrideState as? ContentSelectionTopBarOverrideState)
+                ?.glass == null,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = if (restoringList || deferAdjacentPages) 0 else 1,
+            key = { page ->
+                val categoryId = displayCategories.getOrNull(page)?.id ?: page.toLong()
+                "${categoryId}_$refreshGeneration"
+            },
+        ) { page ->
+            val category = displayCategories.getOrNull(page) ?: return@HorizontalPager
+            val enabled = page == activePage
+            val categorySortOrder = if (category.id == NO_ID) {
+                allFavoritesSortOrder
+            } else {
+                category.order ?: allFavoritesSortOrder
+            }
+            KototoroFavoritesListScreen(
+                categoryId = category.id,
+                listHost = viewModel.listHost(category.id),
+                appRouter = appRouter,
+                contentPadding = innerPadding,
+                onNavigateToDetails = onNavigateToDetails,
+                onNavigateToDetailsOrigin = onNavigateToDetailsOrigin,
+                sharedTransitionEnabled = enabled,
+                isActivePage = enabled,
+                categoryTitle = category.title ?: allFavouritesLabel,
+                sortOrders = ListSortOrder.favourites(category.id),
+                selectedSortOrder = categorySortOrder,
+                onSortOrderSelected = { order -> viewModel.setSortOrder(category.id, order) },
+                onTopBarOverrideChanged = { overrideState ->
+                    if (enabled && category.id == activeCategoryId) {
+                        if (!org.skepsun.kototoro.main.ui.compose.overrideStateEquivalent(
+                                childTopBarOverrideState, overrideState,
+                            )
+                        ) childTopBarOverrideState = overrideState
+                        childTopBarOverrideGeneration = activeChildOverrideGeneration
+                    }
+                },
+                onFilterRailOverrideChanged = {},
+                libraryQuery = libraryQuery,
+                onClearLibraryQuery = viewModel::clearLibraryQuery,
+                quickFilterFocusRequester = contentTopFocusRequester?.takeIf { enabled },
+                isVideoScope = isVideoScope,
+                onBulkTrackingLinkSelection = onBulkTrackingLinkSelection,
+                topCategoryHeader = null,
+            )
+        }
         org.skepsun.kototoro.migration.ui.health.SourceHealthBanner(
             onOpen = appRouter::openMigrationSources,
             modifier = Modifier
@@ -442,8 +466,8 @@ fun KototoroFavoritesHostRoute(
                 .padding(bottom = contentPadding.calculateBottomPadding())
                 .onSizeChanged { healthBannerHeightPx = it.height },
         )
-        }
     }
+}
 
 /**
  * Bridges the favourites container + the active category's list host to the shared
@@ -466,13 +490,22 @@ internal fun FavoritesFilterPanelRoute(
     val isShelfEnabled by containerViewModel.isShelfEnabled.collectAsStateWithLifecycle()
     val isVideoScope by containerViewModel.isVideoScope.collectAsStateWithLifecycle()
 
+    val isPureEdition = LocalUiEditionPolicy.current.isPureEdition
+    val visibleSourceTags = remember(sourceTagEntries, isPureEdition) {
+        if (isPureEdition) {
+            sourceTagEntries.filterTo(linkedSetOf()) { it in SourceTag.pureQuickFilterEntries }
+        } else {
+            sourceTagEntries
+        }
+    }
+
     FavoritesFilterPanelContent(
         quickFilter = quickFilter,
         onQuickFilterOptionClick = { option -> activeVm?.toggleFilterOption(option) },
         onResetFilters = { activeVm?.clearFilter() ?: containerViewModel.resetFilters() },
         selectedSourceTags = selectedSourceTags,
-        sourceTagEntries = sourceTagEntries.toList(),
-        enabledSourceTags = sourceTagEntries,
+        sourceTagEntries = visibleSourceTags.toList(),
+        enabledSourceTags = visibleSourceTags,
         onSourceTagSelected = { tag ->
             val global = containerViewModel.globalFavoritesState
             when {

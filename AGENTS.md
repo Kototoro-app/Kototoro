@@ -5,11 +5,11 @@ See `CLAUDE.md` for comprehensive project architecture, dependency details, and 
 ## Build, Test, and Development Commands
 Use the bundled wrappers and keep commands scoped:
 
-- `./gradlew :app:assembleDebug` builds a debug APK. Debug-only task sets compile a single ABI (`arm64-v8a`); release and nightly builds ABI-split across `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` plus a universal APK (`activeAbiFilters` in `app/build.gradle`).
-- `./gradlew :app:compileDebugKotlin` is the fastest compile-only validation for Kotlin changes.
-- `./gradlew :app:testDebugUnitTest --no-daemon` runs JVM unit tests.
-- `./gradlew :app:testDebugUnitTest --tests "org.skepsun.kototoro.ClassName.methodName" --no-daemon` runs a single test.
-- `./gradlew :app:connectedDebugAndroidTest` runs instrumented tests on a device or emulator.
+- `./gradlew :app:assembleStandardDebug` builds a debug APK. Debug-only task sets compile a single ABI (`arm64-v8a`); release and nightly builds ABI-split across `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` plus a universal APK (`activeAbiFilters` in `app/build.gradle`).
+- `./gradlew :app:compileStandardDebugKotlin` is the fastest compile-only validation for Kotlin changes.
+- `./gradlew :app:testStandardDebugUnitTest --no-daemon` runs JVM unit tests.
+- `./gradlew :app:testStandardDebugUnitTest --tests "org.skepsun.kototoro.ClassName.methodName" --no-daemon` runs a single test.
+- `./gradlew :app:connectedStandardDebugAndroidTest` runs instrumented tests on a device or emulator.
 - `npm ci && npm run docs:dev` starts the local VitePress docs site.
 - `npm run docs:build` builds the static docs output.
 

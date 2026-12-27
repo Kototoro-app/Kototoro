@@ -14,8 +14,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.MaterialTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.ui.compose.LocalComposeModalBackdrop
+import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -110,25 +112,39 @@ abstract class BaseComposeActivity :
             // nothing has been tuned the state resolves to exact legacy values.
             val glassTuning = rememberGlassTuning(kototoroAppSettings)
             KototoroTheme(cornerRadius = cornerRadius) {
+                val disableBackdrop = EditionProfile.uiPolicy.disableLiquidGlassBackdrop
                 val modalBackdropBackground = MaterialTheme.colorScheme.background
+                val inheritedLiquidGlassBackdrop = if (disableBackdrop) null else LocalLiquidGlassBackdrop.current
                 CompositionLocalProvider(
                     LocalGlassTuning provides glassTuning,
                     LocalUiPresentationConfig provides presentationConfig,
+                    LocalLiquidGlassBackdrop provides inheritedLiquidGlassBackdrop,
                 ) {
                     // The compose modal layer is drawn over this window, so a modal can sample what is behind it
                     // (see LocalComposeModalBackdrop). Capturing costs a layer, so it only runs while a modal is up,
                     // and only for the iOS style, the one style that draws glass.
-                    val modalBackdrop = rememberLayerBackdrop {
-                        drawRect(modalBackdropBackground)
-                        drawContent()
+                    val modalBackdrop = if (disableBackdrop) {
+                        null
+                    } else {
+                        rememberLayerBackdrop {
+                            drawRect(modalBackdropBackground)
+                            drawContent()
+                        }
                     }
-                    val captureForModals = modalStack.isNotEmpty() &&
+                    val captureForModals = modalBackdrop != null &&
+                        modalStack.isNotEmpty() &&
                         LocalInterfaceStyle.current == InterfaceStyle.IOS
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(if (captureForModals) Modifier.layerBackdrop(modalBackdrop) else Modifier),
+                                .then(
+                                    if (captureForModals && modalBackdrop != null) {
+                                        Modifier.layerBackdrop(modalBackdrop)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         ) {
                             content()
                         }
@@ -145,7 +161,7 @@ abstract class BaseComposeActivity :
                         modalStack.forEach { modal ->
                             key(modal.key) {
                                 CompositionLocalProvider(
-                                    LocalComposeModalBackdrop provides modalBackdrop.takeIf { captureForModals },
+                                    LocalComposeModalBackdrop provides modalBackdrop?.takeIf { captureForModals },
                                 ) {
                                     modal.content()
                                 }

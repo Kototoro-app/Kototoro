@@ -33,7 +33,7 @@ class BackupWebDavUploadCoordinator @Inject constructor(
         webDavBackupUploader.uploadBackup(
             file = file,
             targetVersion = targetVersion,
-            namespace = RemoteNamespace.V3,
+            namespace = ownRemoteNamespace,
         )
         settings.backupWebDavLastUploadTime = now
         settings.backupWebDavLastUploadKind = uploadKind

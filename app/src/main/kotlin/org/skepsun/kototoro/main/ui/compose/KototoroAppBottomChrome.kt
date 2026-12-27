@@ -24,9 +24,12 @@ import org.skepsun.kototoro.list.ui.compose.GlassSelectionToolbar
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.OriginChromeVisibilityHost
@@ -187,10 +190,20 @@ internal fun BoxScope.MainBottomChrome(
     bottomNavHeightPx: Int = 0,
     expandedContinueBarHeightPx: Float = 0f,
     expandedContinueBarGapPx: Float = 0f,
+    pureSearchClick: (() -> Unit)? = null,
+    pureSearchAnchorBoundsChanged: ((Rect) -> Unit)? = null,
+    pureSplitContinueBar: PureSplitContinueBarData? = null,
+    pureBottomChromeCollapseProgress: (() -> Float)? = null,
+    pureBottomChromeMinimized: Boolean = false,
+    onPureBottomChromeExpand: (() -> Unit)? = null,
+    appSettings: AppSettings? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val uiPolicy = LocalUiEditionPolicy.current
+    val usePureBottomChrome = uiPolicy.useFourTabWithDetachedSearch && !isTvPresentation
     val glassMotion = LocalGlassDetailsMotion.current
     val fadeOriginBottomChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
+    val suppressChromeInput = fadeOriginBottomChrome || selectionMotion.active
     val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
     // Keep the measured nav and its resume controller alive. Sequence the two surfaces through
     // the same edge so their shadows never intersect and no alpha layer clips the glass.
@@ -218,7 +231,16 @@ internal fun BoxScope.MainBottomChrome(
                         !fadeOriginBottomChrome && (heroTransitionInProgress || isDetailsChromeTransitionPending)
                     },
                 )
-                .suppressTransitionInput(fadeOriginBottomChrome || selectionMotion.active)
+                .then(
+                    // An attached pointer node is hit across its whole bounds even while it lets
+                    // events through, which hides the list underneath from hit testing. Pure's dock
+                    // keeps its expanded height when minimized, so only attach the node while blocking.
+                    if (usePureBottomChrome && !isLandscapeNavigation && !suppressChromeInput) {
+                        Modifier
+                    } else {
+                        Modifier.suppressTransitionInput(suppressChromeInput)
+                    },
+                )
                 .graphicsLayer {
                     val hide = selectionMotion.navigationHiddenFraction
                     if (isLandscapeNavigation) {
@@ -270,7 +292,7 @@ internal fun BoxScope.MainBottomChrome(
                     }
                 }
                 .then(
-                    if (usesMorphingContinueBar) {
+                    if (usesMorphingContinueBar || (usePureBottomChrome && !isLandscapeNavigation)) {
                         Modifier
                     } else {
                         Modifier.onGloballyPositioned { coords ->
@@ -292,6 +314,32 @@ internal fun BoxScope.MainBottomChrome(
                         continueReadingIconRes = resumeAction.iconRes,
                         continueReadingContentDescriptionRes = resumeAction.contentDescriptionRes,
                     )
+                } else if (usePureBottomChrome) {
+                    if (isLandscapeNavigation) {
+                        PureNavigationRail(
+                            state = navStateFlow,
+                            onItemSelected = onItemSelected,
+                            onItemReselected = onItemReselected,
+                            onSearchClick = pureSearchClick ?: {},
+                            onSearchAnchorBoundsChanged = pureSearchAnchorBoundsChanged ?: {},
+                            isResumeEnabled = isResumeEnabled,
+                            onResumeClick = onResumeClick,
+                        )
+                    } else {
+                        PureFloatingBottomBar(
+                            state = navStateFlow,
+                            onItemSelected = onItemSelected,
+                            onItemReselected = onItemReselected,
+                            onSearchClick = pureSearchClick ?: {},
+                            onSearchAnchorBoundsChanged = pureSearchAnchorBoundsChanged ?: {},
+                            onNavBarHeightMeasured = onBottomNavHeightMeasured,
+                            collapseProgressProvider = pureBottomChromeCollapseProgress ?: { 0f },
+                            isMinimized = pureBottomChromeMinimized,
+                            onExpandFromMinimized = onPureBottomChromeExpand ?: {},
+                            continueBar = pureSplitContinueBar,
+                            appSettings = appSettings,
+                        )
+                    }
                 } else {
                     KototoroBottomNav(
                         railActionsContent = railActionsContent,
@@ -315,7 +363,7 @@ internal fun BoxScope.MainBottomChrome(
                     )
                 }
             }
-            if (isLayeredSurface && !isLandscapeNavigation && !isTvPresentation) {
+            if (isLayeredSurface && !isLandscapeNavigation && !isTvPresentation && !usePureBottomChrome) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,

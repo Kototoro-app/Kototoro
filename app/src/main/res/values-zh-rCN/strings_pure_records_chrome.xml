@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_records_lane_activity">历史、书签与下载</string>
+    <string name="pure_records_lane_updates">发现更新</string>
+    <string name="pure_records_more_updates">另有 %1$d 条更新</string>
+    <string name="pure_records_collapse_updates">收起</string>
+    <string name="pure_records_overview_all">本期概览</string>
+    <string name="pure_records_overview_bookmarks">书签概览</string>
+    <string name="pure_records_overview_updates">更新概览</string>
+    <string name="pure_records_overview_downloads">下载概览</string>
+    <string name="pure_records_metric_reading">阅读</string>
+    <string name="pure_records_metric_updates">更新</string>
+    <string name="pure_records_metric_downloads">下载</string>
+    <string name="pure_records_metric_bookmarks">书签</string>
+    <string name="pure_records_metric_bookmark_works">涉及作品</string>
+    <string name="pure_records_metric_updated_works">更新作品</string>
+    <string name="pure_records_metric_new_chapters">新增章节</string>
+    <string name="pure_records_metric_downloaded_works">离线作品</string>
+    <string name="pure_records_metric_storage_size">离线占用</string>
+    <string name="pure_records_chapters_value">%1$d 章</string>
+    <string name="pure_records_positions_value">%1$d 个位置</string>
+    <string name="pure_records_selected_day_filter">已筛选：%1$s</string>
+    <string name="pure_records_clear_day_filter">清除</string>
+</resources>

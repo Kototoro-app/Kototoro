@@ -3,6 +3,7 @@ package org.skepsun.kototoro.favourites.domain
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
+import org.skepsun.kototoro.core.edition.newCategoryId
 import org.skepsun.kototoro.R
 import dagger.Reusable
 import kotlinx.coroutines.flow.Flow
@@ -296,11 +297,12 @@ class FavouritesRepository @Inject constructor(
         isTrackerEnabled: Boolean,
         isVisibleOnShelf: Boolean,
     ): FavouriteCategory {
+        val createdAt = System.currentTimeMillis()
         val entity = FavouriteCategoryEntity(
             title = title,
-            createdAt = System.currentTimeMillis(),
+            createdAt = createdAt,
             sortKey = db.getFavouriteCategoriesDao().getNextSortKey(),
-            categoryId = 0,
+            categoryId = db.getFavouriteCategoriesDao().newCategoryId(createdAt),
             order = sortOrder.name,
             track = isTrackerEnabled,
             deletedAt = 0L,

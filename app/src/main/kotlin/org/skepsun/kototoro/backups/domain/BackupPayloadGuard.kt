@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.decodeFromString
+import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.data.model.BackupIndex
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -100,6 +101,9 @@ object BackupPayloadGuard {
             BackupRestoreFormat.KOTATSU_OR_LEGACY_KOTOTORO
         }
     }
+
+    /** Which Kototoro wrote [file], as its index says; null when no Kototoro did. */
+    fun detectEdition(file: File): BackupEdition? = BackupEdition.ofAppId(readBackupIndex(file)?.appId)
 
     private fun String.isKototoroApplicationId(): Boolean {
         return this in KOTOTORO_APPLICATION_IDS
@@ -288,6 +292,9 @@ object BackupPayloadGuard {
         "org.skepsun.kototoro",
         "org.skepsun.kototoro.debug",
         "org.skepsun.kototoro.nightly",
+        "org.skepsun.kototoro.pure",
+        "org.skepsun.kototoro.pure.debug",
+        "org.skepsun.kototoro.pure.nightly",
     )
     private val json = Json {
         ignoreUnknownKeys = true

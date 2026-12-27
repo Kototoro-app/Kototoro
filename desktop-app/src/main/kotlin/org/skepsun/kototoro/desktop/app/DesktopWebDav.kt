@@ -123,8 +123,9 @@ internal fun desktopWebDavEndpoint(settings: DesktopWebDavSettings) = WebDavEndp
 internal class DesktopWebDavClient(private val client: WebDavBackupClient) {
     suspend fun probe(settings: DesktopWebDavSettings) = client.probe(desktopWebDavEndpoint(settings))
 
+    /** The full app's backups; those of Kototoro Pure hold only manga and are left to the Android apps. */
     suspend fun list(settings: DesktopWebDavSettings): List<WebDavBackupFile> =
-        client.list(desktopWebDavEndpoint(settings))
+        WebDavBackupCatalog.withoutPure(client.list(desktopWebDavEndpoint(settings)))
 
     suspend fun upload(settings: DesktopWebDavSettings, file: Path, name: String) {
         val endpoint = desktopWebDavEndpoint(settings)

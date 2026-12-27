@@ -13,6 +13,9 @@ collections = "1.5.0"
 # ELF segments to 16 KB pages, required for Android 15+ 16 KB page-size devices.
 conscrypt = "2.7.0"
 composeBom = "2026.11.01"
+composeHotReload = "1.4.0-alpha01"
+composeSonner = "0.6.0"
+composeUnstyled = "2.11.0"
 glance = "1.1.1"
 constraintlayout = "2.2.1"
 cryptography = "0.6.0"
@@ -50,6 +53,7 @@ leakcanary = "3.0-alpha-8"
 lifecycle = "2.9.4"
 lifecycleNavigation3 = "2.10.0"
 material = "1.14.0-alpha05"
+materialKolor = "6.1.0"
 moshi = "1.15.2"
 nicehttp = "0.4.18"
 okhttp = "5.4.0"
@@ -218,6 +222,10 @@ lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.r
 lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
 mihon-image-decoder = { module = "com.github.mihonapp:image-decoder", version.ref = "mihonImageDecoder" }
 material = { module = "com.google.android.material:material", version.ref = "material" }
+material-kolor-core = { module = "com.materialkolor:material-kolor-core", version.ref = "materialKolor" }
+compose-sonner = { module = "io.github.dokar3:sonner", version.ref = "composeSonner" }
+compose-unstyled-scrollbars = { module = "com.composables:composeunstyled-scrollbars", version.ref = "composeUnstyled" }
+compose-unstyled-modal-bottom-sheet = { module = "com.composables:composeunstyled-modal-bottom-sheet", version.ref = "composeUnstyled" }
 moshi-kotlin = { module = "com.squareup.moshi:moshi-kotlin", version.ref = "moshi" }
 nicehttp = { module = "com.github.Blatzar:NiceHttp", version.ref = "nicehttp" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
@@ -290,6 +298,7 @@ kyant-shapes = { group = "io.github.kyant0", name = "shapes", version.ref = "kya
 
 [plugins]
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose-hot-reload = { id = "org.jetbrains.compose.hot-reload", version.ref = "composeHotReload" }
 android-application = { id = "com.android.application", version.ref = "gradle" }
 android-test = { id = "com.android.test", version.ref = "gradle" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "dagger" }

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.extensions.SelectedSourcesDeletePlan
 import org.skepsun.kototoro.core.extensions.SelectedSourcesNsfwAction
 import org.skepsun.kototoro.core.extensions.resolveSelectedSourcesNsfwAction
@@ -460,18 +461,25 @@ fun UnifiedSourcesRoute(
 
             is UnifiedSourcesDialogState.AddRepositoryKind -> UnifiedSelectionDialog(
                 title = stringResource(R.string.add_repository),
-            options = listOf(
-                UnifiedSourceKind.CLOUDSTREAM,
-                UnifiedSourceKind.LEGADO,
-                UnifiedSourceKind.TVBOX,
-                UnifiedSourceKind.LNREADER,
-                UnifiedSourceKind.JAR,
-                UnifiedSourceKind.MIHON,
-                UnifiedSourceKind.ANIYOMI,
-                UnifiedSourceKind.TSUNDOKU,
-                UnifiedSourceKind.IREADER,
-                UnifiedSourceKind.JS,
-            ),
+                options = if (EditionProfile.isPure) {
+                    listOf(
+                        UnifiedSourceKind.JAR,
+                        UnifiedSourceKind.MIHON,
+                    )
+                } else {
+                    listOf(
+                        UnifiedSourceKind.CLOUDSTREAM,
+                        UnifiedSourceKind.LEGADO,
+                        UnifiedSourceKind.TVBOX,
+                        UnifiedSourceKind.LNREADER,
+                        UnifiedSourceKind.JAR,
+                        UnifiedSourceKind.MIHON,
+                        UnifiedSourceKind.ANIYOMI,
+                        UnifiedSourceKind.TSUNDOKU,
+                        UnifiedSourceKind.IREADER,
+                        UnifiedSourceKind.JS,
+                    )
+                },
                 optionLabel = { kind -> context.getString(kind.dialogLabelResId()) },
             onDismiss = { activeDialog = null },
             onSelected = { kind ->

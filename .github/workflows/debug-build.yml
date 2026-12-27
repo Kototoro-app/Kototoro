@@ -26,7 +26,7 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Debug APK
-      run: ./gradlew assembleDebug --no-daemon --stacktrace
+      run: ./gradlew :app:assembleStandardDebug --no-daemon --stacktrace
 
     - name: List APK outputs
       run: find app/build/outputs/apk -name "*.apk" -type f
@@ -35,5 +35,5 @@ jobs:
       uses: actions/upload-artifact@v6
       with:
         name: Kototoro-debug-arm64-v8a
-        path: app/build/outputs/apk/debug/*arm64-v8a*.apk
+        path: app/build/outputs/apk/standard/debug/*arm64-v8a*.apk
         if-no-files-found: error

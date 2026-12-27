@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest
+	xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools">
+
+	<!-- Pure edition is manga-only (JAR + Mihon + local): drop video MIME, TTS, TVBox, and Aniyomi queries. -->
+	<queries tools:node="replace">
+		<intent>
+			<action android:name="android.intent.action.PROCESS_TEXT" />
+			<data android:mimeType="text/plain" />
+		</intent>
+		<intent>
+			<action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+		</intent>
+		<!-- For Mihon extensions -->
+		<intent>
+			<action android:name="tachiyomi.intent.action.PICK_EXTENSION" />
+		</intent>
+		<intent>
+			<action android:name="eu.kanade.tachiyomi.PICK_EXTENSION" />
+		</intent>
+		<intent>
+			<action android:name="eu.kanade.tachiyomi.UPDATE_EXTENSION" />
+		</intent>
+		<intent>
+			<action android:name="tachiyomi.extension" />
+		</intent>
+	</queries>
+
+	<application>
+		<!-- Pure edition removes aniyomi/anikku add-repo schemes while preserving kototoro/tachiyomi for Mihon repos. -->
+		<activity
+			android:name="org.skepsun.kototoro.settings.sources.unified.UnifiedSourcesActivity"
+			android:exported="true"
+			android:label="@string/extension_management"
+			tools:node="replace">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW" />
+
+				<category android:name="android.intent.category.DEFAULT" />
+				<category android:name="android.intent.category.BROWSABLE" />
+
+				<data android:scheme="kototoro" />
+				<data android:scheme="tachiyomi" />
+				<data android:host="add-repo" />
+			</intent-filter>
+		</activity>
+
+		<!-- Prune non-manga Activities/Services so R8 does not treat them as GC roots in Pure. -->
+		<activity
+			android:name="org.skepsun.kototoro.core.parser.tvbox.TVBoxActionHostActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.reader.novel.NovelReaderActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.dictionary.DictionaryActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.dictionary.DictionaryRulesActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.settings.sources.jsonsource.edit.JsonSourceEditActivity"
+			tools:node="remove" />
+		<activity
+			android:name="org.skepsun.kototoro.video.ui.VideoPlayerActivity"
+			tools:node="remove" />
+		<service
+			android:name="org.skepsun.kototoro.reader.novel.tts.TtsService"
+			tools:node="remove" />
+		<service
+			android:name="org.skepsun.kototoro.backups.ui.backup.AniyomiBackupExportService"
+			tools:node="remove" />
+	</application>
+
+</manifest>

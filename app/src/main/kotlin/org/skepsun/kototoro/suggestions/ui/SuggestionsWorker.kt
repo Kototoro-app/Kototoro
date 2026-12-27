@@ -27,6 +27,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
@@ -38,12 +39,16 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.assisted.AssistedFactory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.community.domain.CommunitySuggestionsRepository
 import org.skepsun.kototoro.community.domain.CommunityMedium
 import org.skepsun.kototoro.community.domain.CommunityRepository
 import org.skepsun.kototoro.community.domain.CommunityRecommendations
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.exceptions.CloudFlareException
 import org.skepsun.kototoro.core.exceptions.resolve.CaptchaHandler
 import org.skepsun.kototoro.core.model.GlobalTagBlacklist
@@ -66,6 +71,7 @@ import org.skepsun.kototoro.core.util.ext.sanitize
 import org.skepsun.kototoro.core.util.ext.toBitmapOrNull
 import org.skepsun.kototoro.core.util.ext.trySetForeground
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -236,7 +242,7 @@ class SuggestionsWorker @AssistedInject constructor(
         val candidates = rawResults.filterNot { it.item in globalTagBlacklist || it.item.id in stored }
         val excludedSources = appSettings.suggestionsExcludedSources
         val preferredSources = appSettings.suggestionsPreferredSources - excludedSources
-        val community = if (!append && appSettings.isCommunityEnabled) {
+        val community = if (!EditionProfile.isPure && !append && appSettings.isCommunityEnabled) {
             communityCandidates(library, sources, preferredSources, candidates.map { it.item }) { item ->
                 item.isAllowedSuggestion(excludedSources, excludeNsfw = true) &&
                     item !in tagsBlacklist && item !in globalTagBlacklist &&
@@ -244,7 +250,11 @@ class SuggestionsWorker @AssistedInject constructor(
             }
         } else emptyList()
         val allCandidates = candidates + community
-        val ratings = communitySuggestions.cachedRatings(allCandidates.map { it.item })
+        val ratings = if (EditionProfile.isPure || !appSettings.isCommunityEnabled) {
+            emptyMap()
+        } else {
+            communitySuggestions.cachedRatings(allCandidates.map { it.item })
+        }
         val suggestions = rankSuggestions(
             candidates = allCandidates,
             profile = profile,
@@ -350,14 +360,18 @@ class SuggestionsWorker @AssistedInject constructor(
     }
 
     private suspend fun getSources(): List<ContentSource> {
-        val sources = if (appSettings.isSuggestionsIncludeDisabledSources) {
+        val sources = if (!EditionProfile.isPure && appSettings.isSuggestionsIncludeDisabledSources) {
             sourcesRepository.getAllAvailableSourcesForActiveTvBoxRepository().sortedBy { it.name }
                 .sortedWith(compareBy(nullsLast(LocaleComparator())) { it.getLocale() })
         } else {
             sourcesRepository.getEnabledSources().sortedBy { it.name }
         }
+        val editionSources = PureBrowseHomePolicy.filterPureSuggestionSources(
+            sources = sources,
+            isPure = EditionProfile.isPure,
+        )
         val excludedSources = appSettings.suggestionsExcludedSources
-        return sources.filterNot {
+        return editionSources.filterNot {
             it.name in excludedSources || (appSettings.suggestionsLanguageOnly &&
                 !appSettings.suggestionsLanguage.accepts(it.getLocale()?.toLanguageTag(), java.util.Locale.getDefault().language))
         }.sortedByDescending {
@@ -576,6 +590,17 @@ class SuggestionsWorker @AssistedInject constructor(
                 .awaitUniqueWorkInfoByName(TAG)
                 .any { !it.state.isFinished }
         }
+
+        fun observeIsRunning(): Flow<Boolean> = combine(
+            workManager.getWorkInfosByTagFlow(TAG),
+            workManager.getWorkInfosByTagFlow(TAG_ONESHOT),
+        ) { periodic, oneshot ->
+            periodic.any { it.state == WorkInfo.State.RUNNING } ||
+                oneshot.any {
+                    it.state == WorkInfo.State.RUNNING ||
+                        (it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount == 0)
+                }
+        }.distinctUntilChanged()
 
         /** Loads further suggestions below the stored ones; ignored while any suggestion run is already going. */
         suspend fun startMore() {

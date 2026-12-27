@@ -52,9 +52,9 @@ import kotlin.coroutines.suspendCoroutine
 class ExceptionResolver private constructor(
     private val host: Host,
     private val settings: AppSettings,
-    private val mangaRepositoryFactory: ContentRepository.Factory,
+    private val mangaRepositoryFactoryProvider: Provider<ContentRepository.Factory>,
     private val scrobblerAuthHelperProvider: Provider<ScrobblerAuthHelper>,
-    private val captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator,
+    private val captchaAutoResolveCoordinatorProvider: Provider<CaptchaAutoResolveCoordinator>,
 ) {
     private val continuations = MutableScatterMap<String, Continuation<Boolean>>(1)
 
@@ -138,7 +138,7 @@ class ExceptionResolver private constructor(
         }
         val autoResolveEnabled = tryAutoResolve &&
             (host.context?.let { !SourceSettings(it, e.source).isCaptchaAutoResolveDisabled } ?: true)
-        return captchaAutoResolveCoordinator.resolve(
+        return captchaAutoResolveCoordinatorProvider.get().resolve(
             source = e.source,
             exception = e,
             tryAutomatic = autoResolveEnabled,
@@ -158,7 +158,7 @@ class ExceptionResolver private constructor(
 
     private fun isCredentialBased(source: ContentSource): Boolean {
         if (source.isLocal) return false
-        val creation = mangaRepositoryFactory.createWithDiagnostics(source)
+        val creation = mangaRepositoryFactoryProvider.get().createWithDiagnostics(source)
         val repo = creation.repository
         if (repo !is ParserContentRepository) {
             creation.logUnavailable("ExceptionResolver", "credential_auth_check_skipped")
@@ -206,17 +206,17 @@ class ExceptionResolver private constructor(
 
     class Factory @Inject constructor(
         private val settings: AppSettings,
-        private val mangaRepositoryFactory: ContentRepository.Factory,
+        private val mangaRepositoryFactoryProvider: Provider<ContentRepository.Factory>,
         private val scrobblerAuthHelperProvider: Provider<ScrobblerAuthHelper>,
-        private val captchaAutoResolveCoordinator: CaptchaAutoResolveCoordinator,
+        private val captchaAutoResolveCoordinatorProvider: Provider<CaptchaAutoResolveCoordinator>,
     ) {
 
         fun create(activity: FragmentActivity) = ExceptionResolver(
             host = Host.ActivityHost(activity),
             settings = settings,
-            mangaRepositoryFactory = mangaRepositoryFactory,
+            mangaRepositoryFactoryProvider = mangaRepositoryFactoryProvider,
             scrobblerAuthHelperProvider = scrobblerAuthHelperProvider,
-            captchaAutoResolveCoordinator = captchaAutoResolveCoordinator,
+            captchaAutoResolveCoordinatorProvider = captchaAutoResolveCoordinatorProvider,
         )
     }
 

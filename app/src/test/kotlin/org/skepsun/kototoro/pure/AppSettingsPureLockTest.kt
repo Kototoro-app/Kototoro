@@ -1,0 +1,299 @@
+package org.skepsun.kototoro.pure
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.Resources
+import android.net.ConnectivityManager
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.preference.PreferenceManager
+import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.prefs.AppFontPreset
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.BackgroundStyle
+import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
+import org.skepsun.kototoro.core.prefs.InterfaceStyle
+import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.prefs.NavItem
+import org.skepsun.kototoro.core.prefs.TopBarStyle
+import org.skepsun.kototoro.core.prefs.defaultMainNavItems
+import org.skepsun.kototoro.core.prefs.pureMainNavItems
+import org.skepsun.kototoro.core.prefs.standardConfigurableNavItems
+import org.skepsun.kototoro.core.ui.theme.PureSeedPalette
+import org.skepsun.kototoro.list.ui.ListDisplaySection
+
+class AppSettingsPureLockTest {
+
+    private val context = mockk<Context>()
+    private val store = mutableMapOf<String, Any?>()
+    private val preferences = mockk<SharedPreferences>()
+    private val editor = mockk<SharedPreferences.Editor>()
+
+    @BeforeEach
+    fun setUp() {
+        store.clear()
+        mockkStatic(PreferenceManager::class)
+        every { PreferenceManager.getDefaultSharedPreferences(context) } returns preferences
+        every { context.getSystemService(Context.CONNECTIVITY_SERVICE) } returns mockk<ConnectivityManager>()
+        every { context.resources } returns mockk<Resources> {
+            every { getStringArray(any()) } returns emptyArray()
+        }
+
+        every { preferences.edit() } returns editor
+        every { preferences.all } answers { store.toMap() }
+        every { preferences.contains(any()) } answers { store.containsKey(firstArg()) }
+        every { preferences.getBoolean(any(), any()) } answers {
+            (store[firstArg()] as? Boolean) ?: secondArg()
+        }
+        every { preferences.getInt(any(), any()) } answers {
+            (store[firstArg()] as? Int) ?: secondArg()
+        }
+        every { preferences.getLong(any(), any()) } answers {
+            (store[firstArg()] as? Long) ?: secondArg()
+        }
+        every { preferences.getFloat(any(), any()) } answers {
+            (store[firstArg()] as? Float) ?: secondArg()
+        }
+        every { preferences.getString(any(), any()) } answers {
+            (store[firstArg()] as? String) ?: secondArg()
+        }
+        @Suppress("UNCHECKED_CAST")
+        every { preferences.getStringSet(any(), any()) } answers {
+            (store[firstArg()] as? Set<String>)?.toMutableSet()
+                ?: secondArg<Set<String>?>()?.toMutableSet()
+        }
+
+        every { editor.putBoolean(any(), any()) } answers {
+            store[firstArg()] = secondArg<Boolean>()
+            editor
+        }
+        every { editor.putInt(any(), any()) } answers {
+            store[firstArg()] = secondArg<Int>()
+            editor
+        }
+        every { editor.putLong(any(), any()) } answers {
+            store[firstArg()] = secondArg<Long>()
+            editor
+        }
+        every { editor.putFloat(any(), any()) } answers {
+            store[firstArg()] = secondArg<Float>()
+            editor
+        }
+        every { editor.putString(any(), any()) } answers {
+            store[firstArg()] = secondArg<String?>()
+            editor
+        }
+        every { editor.putStringSet(any(), any()) } answers {
+            store[firstArg()] = secondArg<Set<String>?>()?.toSet()
+            editor
+        }
+        every { editor.remove(any()) } answers {
+            store.remove(firstArg())
+            editor
+        }
+        every { editor.clear() } answers {
+            store.clear()
+            editor
+        }
+        every { editor.apply() } returns Unit
+        every { editor.commit() } returns true
+    }
+
+    @AfterEach
+    fun tearDown() {
+        unmockkStatic(PreferenceManager::class)
+    }
+
+    @Test
+    fun `pure read-through locks hold even when raw preferences contain legacy conflicting values`() {
+        assumeTrue(EditionProfile.isPure, "Pure lock assertions run on the pure edition flavor")
+
+        // Seed raw SharedPreferences with legacy iOS / M3 / glass / Spaces / AI / non-grid values.
+        store[AppSettings.KEY_INTERFACE_STYLE] = InterfaceStyle.IOS.name
+        store[AppSettings.KEY_BACKGROUND_STYLE] = BackgroundStyle.DYNAMIC_ARTWORK_BLUR.name
+        store[AppSettings.KEY_APP_FONT_PRESET] = AppFontPreset.INTER.name
+        store[AppSettings.KEY_EXPRESSIVE_APP_FONT_PRESET] = AppFontPreset.GOOGLE_SANS.name
+        store[AppSettings.KEY_LIST_MODE] = ListMode.DETAILED_LIST.name
+        store[AppSettings.KEY_LIST_MODE_BROWSE] = ListMode.LIST.name
+        store[AppSettings.KEY_LIST_MODE_HISTORY] = ListMode.LIST.name
+        store[AppSettings.KEY_LIST_MODE_FAVORITES] = ListMode.DETAILED_LIST.name
+        store[AppSettings.KEY_LIST_MODE_SUGGESTIONS] = ListMode.LIST.name
+        store[AppSettings.KEY_LIST_MODE_UPDATED] = ListMode.LIST.name
+        store[AppSettings.KEY_LIST_MODE_SEARCH] = ListMode.DETAILED_LIST.name
+        store["list_mode_${ListDisplaySection.LOCAL.id}"] = ListMode.LIST.name
+        store["list_mode_${ListDisplaySection.FEED.id}"] = ListMode.LIST.name
+        store[AppSettings.KEY_TOP_BAR_STYLE] = TopBarStyle.EXPANDED_SEARCH.name
+        store[AppSettings.KEY_ENTITY_SPACE_ENABLED] = true
+        store[AppSettings.KEY_SPACE_SWITCHER_ENABLED] = true
+        store[AppSettings.KEY_SPACE_PERSISTENT_NAVIGATION_ENABLED] = true
+        store[AppSettings.KEY_SPACE_IMMERSIVE_SWITCH_ENABLED] = true
+        store[AppSettings.KEY_SPACE_ROUTE_PREFERENCES_ENABLED] = true
+        store[AppSettings.KEY_READER_MODE_DETECT] = false
+        store[AppSettings.KEY_GLASS_EFFECT_ENABLED] = true
+        store[AppSettings.KEY_GLASS_IMMERSIVE_TOP] = false
+        store[AppSettings.KEY_GLASS_IMMERSIVE_BOTTOM] = true
+        store[AppSettings.KEY_GLASS_EDGE_BLUR] = 24
+        store[AppSettings.KEY_NAV_LAYERED_SURFACE] = true
+        store[AppSettings.KEY_PANORAMA_ENABLED] = false
+        store[AppSettings.KEY_PANORAMA_ANIMATION_ENABLED] = true
+        store[AppSettings.KEY_DETAILS_PANORAMA_LIMIT_TO_INFO_CARD_MIDPOINT] = false
+        store[AppSettings.KEY_DETAILS_SUMMARY_CARDS] = false
+        store[AppSettings.KEY_READER_HIDE_MENU_BLUR] = false
+        store[AppSettings.KEY_READER_TRANSLATION_ENABLED] = true
+        store[AppSettings.KEY_READER_SUPER_RESOLUTION_ENABLED] = true
+        store[AppSettings.KEY_SUGGESTIONS] = false
+        store[AppSettings.KEY_SUGGESTIONS_DISABLED_SOURCES] = true
+        store[AppSettings.KEY_SUGGESTIONS_EXCLUDE_NSFW] = true
+        store[AppSettings.KEY_DISABLE_NSFW] = false
+        store[AppSettings.KEY_COMMUNITY_ENABLED] = true
+        store[AppSettings.KEY_DISCORD_RPC] = true
+        store[AppSettings.KEY_NAV_MAIN] = "HOME,HISTORY,FEED"
+        store[AppSettings.KEY_REDUCED_VISUAL_EFFECTS] = true
+
+        val settings = AppSettings(context)
+
+        settings.interfaceStyle shouldBe InterfaceStyle.MATERIAL_3_EXPRESSIVE
+        settings.backgroundStyle shouldBe BackgroundStyle.DEFAULT
+        settings.appFontPreset shouldBe AppFontPreset.SYSTEM
+        settings.expressiveAppFontPreset shouldBe AppFontPreset.SYSTEM
+        settings.listMode shouldBe ListMode.COMPACT_GRID
+        settings.browseListMode shouldBe ListMode.COMPACT_GRID
+        settings.historyListMode shouldBe ListMode.COMPACT_GRID
+        settings.favoritesListMode shouldBe ListMode.COMPACT_GRID
+        settings.suggestionsListMode shouldBe ListMode.COMPACT_GRID
+        settings.updatedListMode shouldBe ListMode.COMPACT_GRID
+        settings.listModeOf(null) shouldBe ListMode.COMPACT_GRID
+        ListDisplaySection.entries.forEach { section ->
+            settings.listModeOf(section) shouldBe ListMode.COMPACT_GRID
+        }
+        settings.topBarStyle shouldBe TopBarStyle.COMPACT
+        settings.isEntitySpaceEnabled shouldBe false
+        settings.isSpaceSwitcherEnabled shouldBe false
+        settings.isSpacePersistentNavigationEnabled shouldBe false
+        settings.isSpaceImmersiveSwitchEnabled shouldBe false
+        settings.isSpaceRoutePreferencesEnabled shouldBe false
+        settings.isReaderModeDetectionEnabled shouldBe true
+        settings.isGlassEffectEnabled shouldBe false
+        settings.isGlassImmersiveTopEnabled shouldBe true
+        settings.isGlassImmersiveBottomEnabled shouldBe false
+        settings.glassEdgeBlurRadiusDp shouldBe 0
+        settings.isNavLayeredSurface shouldBe false
+        settings.isPanoramaCoverEnabled shouldBe true
+        settings.isPanoramaCoverAnimationEnabled shouldBe false
+        settings.isDetailsPanoramaLimitedToInfoCardMidpoint shouldBe true
+        settings.isDetailsSummaryCardsEnabled shouldBe true
+        settings.isReaderMenuBlurHidden shouldBe true
+        settings.isReaderTranslationEnabled shouldBe false
+        settings.isReaderSuperResolutionEnabled shouldBe false
+        settings.isSuggestionsEnabled shouldBe true
+        settings.isSuggestionsIncludeDisabledSources shouldBe false
+        settings.isSuggestionsExcludeNsfw shouldBe false
+        settings.isNsfwContentDisabled = true
+        store[AppSettings.KEY_SUGGESTIONS_EXCLUDE_NSFW] = false
+        settings.isSuggestionsExcludeNsfw shouldBe true
+        settings.isCommunityEnabled shouldBe false
+        settings.isDiscordRpcEnabled shouldBe false
+        settings.mainNavItems shouldBe pureMainNavItems
+        // Critical: never lock reduced visual effects to true so MD3E expressive springs and hero transitions stay on.
+        settings.isReducedVisualEffectsEnabled shouldBe false
+    }
+
+    @Test
+    fun `theme, amoled, pure seed color, and cover adaptive tint remain user editable`() {
+        val settings = AppSettings(context)
+
+        // Defaults
+        settings.theme shouldBe AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        settings.isAmoledTheme shouldBe false
+        settings.pureSeedColorKey shouldBe PureSeedPalette.Default.key
+        settings.isPureCoverAdaptiveTintEnabled shouldBe true
+
+        // Mutations
+        settings.theme = AppCompatDelegate.MODE_NIGHT_YES
+        settings.isAmoledTheme = true
+        settings.pureSeedColorKey = PureSeedPalette.COBALT_BLUE.key
+        settings.isPureCoverAdaptiveTintEnabled = false
+
+        settings.theme shouldBe AppCompatDelegate.MODE_NIGHT_YES
+        settings.isAmoledTheme shouldBe true
+        settings.pureSeedColorKey shouldBe PureSeedPalette.COBALT_BLUE.key
+        settings.isPureCoverAdaptiveTintEnabled shouldBe false
+
+        // Wallpaper dynamic & light theme round-trip
+        settings.theme = AppCompatDelegate.MODE_NIGHT_NO
+        settings.isAmoledTheme = false
+        settings.pureSeedColorKey = PureSeedPalette.WALLPAPER_DYNAMIC.key
+        settings.isPureCoverAdaptiveTintEnabled = true
+
+        settings.theme shouldBe AppCompatDelegate.MODE_NIGHT_NO
+        settings.isAmoledTheme shouldBe false
+        settings.pureSeedColorKey shouldBe PureSeedPalette.WALLPAPER_DYNAMIC.key
+        settings.isPureCoverAdaptiveTintEnabled shouldBe true
+    }
+
+    @Test
+    fun `reader double-page preferences remain unlocked, mutable, and backup-restorable in pure`() {
+        val settings = AppSettings(context)
+
+        // Defaults
+        settings.isReaderDoubleOnLandscape shouldBe false
+        settings.isReaderDoubleOnFoldable shouldBe false
+        settings.isReaderDoubleCoverPage shouldBe false
+        settings.isReaderSplitPagesEnabled shouldBe false
+
+        // Mutations
+        settings.isReaderDoubleOnLandscape = true
+        settings.isReaderDoubleOnFoldable = true
+        settings.isReaderDoubleCoverPage = true
+        settings.isReaderSplitPagesEnabled = true
+
+        settings.isReaderDoubleOnLandscape shouldBe true
+        settings.isReaderDoubleOnFoldable shouldBe true
+        settings.isReaderDoubleCoverPage shouldBe true
+        settings.isReaderSplitPagesEnabled shouldBe true
+
+        // Backup restore allowlist includes double-page preferences in Pure
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_PAGES, isPure = true) shouldBe true
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_FOLDABLE, isPure = true) shouldBe true
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_COVER_PAGE, isPure = true) shouldBe true
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_SPLIT_PAGES, isPure = true) shouldBe true
+    }
+
+    @Test
+    fun `pure navigation contract defines four fixed tabs without leaking into standard defaults`() {
+        val settings = AppSettings(context)
+
+        pureMainNavItems shouldBe listOf(
+            NavItem.EXPLORE,
+            NavItem.FAVORITES,
+            NavItem.RECORDS,
+            NavItem.SETTINGS,
+        )
+        defaultMainNavItems shouldNotContain NavItem.RECORDS
+        defaultMainNavItems shouldNotContain NavItem.SETTINGS
+        standardConfigurableNavItems shouldNotContain NavItem.RECORDS
+        standardConfigurableNavItems shouldNotContain NavItem.SETTINGS
+        NavItem.RECORDS.isAvailable(settings) shouldBe EditionProfile.isPure
+        NavItem.SETTINGS.isAvailable(settings) shouldBe EditionProfile.isPure
+    }
+
+    @Test
+    fun `standard edition excludes pure-only nav items when parsing stored navigation`() {
+        assumeTrue(!EditionProfile.isPure, "Standard edition nav exclusion test runs on standard flavor")
+
+        store[AppSettings.KEY_NAV_MAIN] = "HOME,RECORDS,SETTINGS,FAVORITES"
+        store[AppSettings.KEY_NAV_MAIN_LEGACY_THREE_MIGRATED] = true
+
+        val settings = AppSettings(context)
+        settings.mainNavItems shouldBe listOf(NavItem.HOME, NavItem.FAVORITES)
+    }
+}

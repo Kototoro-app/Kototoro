@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.first
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.aniyomi.AniyomiExtensionManager
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.edition.PureLibraryGuard
+import org.skepsun.kototoro.core.edition.PureWorkClassifier
 import org.skepsun.kototoro.core.extensions.GlobalExtensionManager
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.model.getTitle
@@ -47,9 +50,18 @@ class ExternalBackupRepository @Inject constructor(
                 )
             }
         },
-    ).import(payload)
+    ).import(
+        if (EditionProfile.isPure) payload.onlySupportedBy(PureLibraryGuard(database).classifier()) else payload,
+    )
 
-    private suspend fun candidates(): List<ExternalSourceCandidate> = buildList {
+    private suspend fun candidates(): List<ExternalSourceCandidate> {
+        val all = installedCandidates()
+        if (!EditionProfile.isPure) return all
+        val classifier = PureLibraryGuard(database).classifier()
+        return all.filter { classifier.isSupported(it.sourceName) }
+    }
+
+    private suspend fun installedCandidates(): List<ExternalSourceCandidate> = buildList {
         GlobalExtensionManager.contentSources.value.forEach { source ->
             add(ExternalSourceCandidate(source.name, source.name, ExternalSourceKind.NATIVE))
             add(ExternalSourceCandidate(source.name, source.getTitle(context), ExternalSourceKind.NATIVE))
@@ -73,3 +85,9 @@ class ExternalBackupRepository @Inject constructor(
         }
     }
 }
+
+/** The part of another app's backup that Kototoro Pure can open; anime categories go with their works. */
+internal fun ExternalBackupPayload.onlySupportedBy(classifier: PureWorkClassifier): ExternalBackupPayload = copy(
+    records = records.filter { classifier.isSupported(it.sourceName, it.contentType.name) },
+    favoriteCategories = favoriteCategories.filterNot { it.isAnime },
+)

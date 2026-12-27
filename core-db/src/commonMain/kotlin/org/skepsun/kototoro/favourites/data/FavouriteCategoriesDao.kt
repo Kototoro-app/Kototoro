@@ -59,6 +59,10 @@ abstract class FavouriteCategoriesDao {
     @Query("DELETE FROM favourite_categories WHERE deleted_at != 0 AND deleted_at < :maxDeletionTime")
     abstract suspend fun gc(maxDeletionTime: Long)
 
+    /** Removes the row itself. Unlike [delete] it leaves nothing for sync to carry to other devices. */
+    @Query("DELETE FROM favourite_categories WHERE category_id = :id")
+    abstract suspend fun forget(id: Long)
+
     @Query("DELETE FROM favourite_categories")
     abstract suspend fun deleteAll()
 

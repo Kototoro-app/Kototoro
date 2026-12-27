@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -32,9 +33,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_BOOKMARKS
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_CHAPTERS
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_PAGES
@@ -95,8 +98,64 @@ internal fun ComposeReaderOptionsPanel(
     onDestinationChanged: (ReaderMenuDestination) -> Unit = {},
     onSettingsTabChanged: (ReaderSettingsTab) -> Unit = {},
     onCropSave: (() -> Unit)? = null,
+    isPureAutoModeSelected: Boolean? = null,
+    onPureAutoModeSelectedChanged: ((Boolean) -> Unit)? = null,
 ) {
     if (!state.visible) return
+    if (LocalUiEditionPolicy.current.simplifiedFourControlReader) {
+        val context = LocalContext.current
+        val defaultMode = remember(context) { AppSettings(context.applicationContext).defaultReaderMode }
+        var localAutoMode by remember { mutableStateOf(true) }
+        val effectiveAutoMode = isPureAutoModeSelected ?: localAutoMode
+        val setAutoMode: (Boolean) -> Unit = { selected ->
+            localAutoMode = selected
+            onPureAutoModeSelectedChanged?.invoke(selected)
+        }
+        PureReaderModeModalSheet(
+            visible = state.visible,
+            currentMode = state.mode,
+            selectedChoice = resolvePureReaderModeChoice(
+                currentMode = state.mode,
+                isAutoModeSelected = effectiveAutoMode,
+            ),
+            doublePageEnabled = isPureDoublePageEnabled(
+                landscapeEnabled = state.doublePage,
+                foldableEnabled = state.doublePageFoldable,
+            ),
+            eInkMode = eInkMode,
+            onSelectChoice = { choice ->
+                when (choice) {
+                    PureReaderModeChoice.AUTO -> {
+                        setAutoMode(true)
+                        callbacks.onModeChanged(
+                            resolvePureReaderAutoTargetMode(
+                                currentMode = state.mode,
+                                defaultMode = defaultMode,
+                            ),
+                        )
+                    }
+                    PureReaderModeChoice.WEBTOON -> {
+                        setAutoMode(false)
+                        callbacks.onModeChanged(ReaderMode.WEBTOON)
+                    }
+                    PureReaderModeChoice.RTL -> {
+                        setAutoMode(false)
+                        callbacks.onModeChanged(ReaderMode.REVERSED)
+                    }
+                    PureReaderModeChoice.LTR -> {
+                        setAutoMode(false)
+                        callbacks.onModeChanged(ReaderMode.STANDARD)
+                    }
+                }
+            },
+            onDoublePageChanged = { enabled ->
+                callbacks.onDoublePageChanged(enabled)
+                callbacks.onDoublePageFoldableChanged(enabled)
+            },
+            onDismiss = callbacks.onDismiss,
+        )
+        return
+    }
     val colors = mangaReaderPanelColors(state.background, isSystemInDarkTheme(), MaterialTheme.colorScheme)
     val strings = rememberReaderOptionsStrings()
     val destinationStrings = rememberReaderDestinationSheetStrings()

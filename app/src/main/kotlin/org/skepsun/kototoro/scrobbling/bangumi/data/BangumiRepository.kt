@@ -210,6 +210,248 @@ class BangumiRepository @Inject constructor(
         }
     }
 
+    suspend fun getMangaDiscovery(
+        category: String,
+        page: Int,
+        allowNsfw: Boolean = false,
+    ): List<ScrobblerContent> {
+        val limit = 20
+        val offset = ((page - 1).coerceAtLeast(0)) * limit
+        if (category.startsWith("bangumi_manga_tag:")) {
+            val tag = category.removePrefix("bangumi_manga_tag:").trim()
+            if (tag.isEmpty()) return emptyList()
+            val byHeat = runCatching {
+                requestBangumiMangaSearch(
+                    sort = "heat",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    extraTags = listOf(tag),
+                    recentDays = null,
+                    sortByDateDesc = false,
+                )
+            }.getOrNull()
+            if (!byHeat.isNullOrEmpty()) return byHeat
+            return runCatching {
+                requestBangumiMangaSearch(
+                    sort = "rank",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    extraTags = listOf(tag),
+                    recentDays = null,
+                    sortByDateDesc = false,
+                )
+            }.getOrNull().orEmpty()
+        }
+        val apiItems = runCatching {
+            when (category) {
+                "bangumi_manga_rank" -> requestBangumiMangaSearch(
+                    sort = "rank",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    extraTags = emptyList(),
+                    recentDays = null,
+                    sortByDateDesc = false,
+                )
+
+                "bangumi_manga_recent" -> {
+                    val primary = requestBangumiMangaSearch(
+                        sort = "heat",
+                        offset = offset,
+                        limit = limit,
+                        allowNsfw = allowNsfw,
+                        extraTags = emptyList(),
+                        recentDays = 60,
+                        sortByDateDesc = true,
+                    )
+                    if (primary.size >= 6 || page > 1) {
+                        primary
+                    } else {
+                        val wider = requestBangumiMangaSearch(
+                            sort = "heat",
+                            offset = offset,
+                            limit = limit,
+                            allowNsfw = allowNsfw,
+                            extraTags = emptyList(),
+                            recentDays = 180,
+                            sortByDateDesc = true,
+                        )
+                        if (wider.isNotEmpty()) {
+                            wider
+                        } else {
+                            requestBangumiMangaSearch(
+                                sort = "score",
+                                offset = offset,
+                                limit = limit,
+                                allowNsfw = allowNsfw,
+                                extraTags = emptyList(),
+                                recentDays = null,
+                                sortByDateDesc = false,
+                            )
+                        }
+                    }
+                }
+
+                "bangumi_manga_completed" -> {
+                    val completedRanked = requestBangumiMangaSearch(
+                        sort = "rank",
+                        offset = offset,
+                        limit = limit,
+                        allowNsfw = allowNsfw,
+                        extraTags = listOf("完结"),
+                        recentDays = null,
+                        sortByDateDesc = false,
+                    )
+                    if (completedRanked.isNotEmpty()) {
+                        completedRanked
+                    } else {
+                        val completedHot = requestBangumiMangaSearch(
+                            sort = "heat",
+                            offset = offset,
+                            limit = limit,
+                            allowNsfw = allowNsfw,
+                            extraTags = listOf("完结"),
+                            recentDays = null,
+                            sortByDateDesc = false,
+                        )
+                        if (completedHot.isNotEmpty()) {
+                            completedHot
+                        } else {
+                            requestBangumiMangaSearch(
+                                sort = "score",
+                                offset = offset,
+                                limit = limit,
+                                allowNsfw = allowNsfw,
+                                extraTags = emptyList(),
+                                recentDays = null,
+                                sortByDateDesc = false,
+                            )
+                        }
+                    }
+                }
+
+                else -> requestBangumiMangaSearch(
+                    sort = "heat",
+                    offset = offset,
+                    limit = limit,
+                    allowNsfw = allowNsfw,
+                    extraTags = emptyList(),
+                    recentDays = null,
+                    sortByDateDesc = false,
+                )
+            }
+        }.getOrNull()
+        if (!apiItems.isNullOrEmpty()) {
+            return apiItems
+        }
+        val fallbackOrder = when (category) {
+            "bangumi_manga_rank" -> SortOrder.RATING
+            "bangumi_manga_recent" -> SortOrder.NEWEST
+            "bangumi_manga_completed" -> SortOrder.ADDED
+            else -> SortOrder.POPULARITY
+        }
+        return getRankings(category = category, page = page, sortOrder = fallbackOrder)
+            .map { item -> item.copy(mediaType = "manga") }
+    }
+
+    private suspend fun requestBangumiMangaSearch(
+        sort: String,
+        offset: Int,
+        limit: Int,
+        allowNsfw: Boolean,
+        extraTags: List<String>,
+        recentDays: Long?,
+        sortByDateDesc: Boolean,
+    ): List<ScrobblerContent> {
+        val tagArray = JSONArray().put("漫画").apply {
+            extraTags.forEach { tag ->
+                if (tag.isNotBlank() && tag != "漫画") {
+                    put(tag)
+                }
+            }
+        }
+        val filter = JSONObject().apply {
+            put("type", JSONArray().put(1))
+            put("tag", tagArray)
+            if (!allowNsfw) {
+                put("nsfw", false)
+            }
+            if (recentDays != null) {
+                val today = java.time.LocalDate.now()
+                val since = today.minusDays(recentDays)
+                put("air_date", JSONArray().put(">=$since").put("<=$today"))
+            }
+        }
+        val payload = JSONObject().apply {
+            put("keyword", "")
+            put("sort", sort)
+            put("filter", filter)
+        }
+        val baseUrl = publicEndpoints.apiBaseUrl.trimEnd('/')
+        val request = Request.Builder()
+            .url("$baseUrl/v0/search/subjects?limit=$limit&offset=$offset")
+            .header("Accept", "application/json")
+            .header("User-Agent", "Kototoro/2.0 (Android; https://github.com/Kototoro-app/Kototoro)")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        val raw = okHttp.newCall(request).await().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Bangumi searchSubjects HTTP ${response.code}")
+            }
+            response.body.string()
+        }
+        val data = JSONObject(raw).optJSONArray("data") ?: return emptyList()
+        val items = ArrayList<Pair<String, ScrobblerContent>>(data.length())
+        for (i in 0 until data.length()) {
+            val json = data.optJSONObject(i) ?: continue
+            val subjectType = json.optInt("type", 1)
+            if (subjectType != 1) continue
+            val platform = json.optString("platform").trim()
+            if (platform.contains("小说") || platform.contains("画集") ||
+                platform.equals("novel", ignoreCase = true)
+            ) {
+                continue
+            }
+            val id = json.optLong("id", 0L)
+            if (id <= 0L) continue
+            val rawName = json.optString("name").trim()
+            val cnName = json.optString("name_cn").trim()
+            val primaryName = cnName.ifBlank { rawName }
+            if (primaryName.isBlank()) continue
+            val images = json.optJSONObject("images")
+            val cover = images?.getStringOrNull("large")
+                ?: images?.getStringOrNull("common")
+                ?: images?.getStringOrNull("medium")
+            val score = json.optJSONObject("rating")?.optDouble("score", 0.0)
+                ?.takeIf { !it.isNaN() && it > 0.0 }?.toFloat()
+            val date = json.optString("date").trim().takeIf { it.isNotBlank() }
+            val startYear = date?.take(4)?.toIntOrNull()
+            items += (date.orEmpty() to ScrobblerContent(
+                titleVariants = json.workTitleVariants(5),
+                id = id,
+                name = rawName.ifBlank { primaryName },
+                altName = primaryName,
+                primaryTitle = primaryName,
+                secondaryTitle = rawName.takeIf { it.isNotBlank() && it != primaryName },
+                cover = cover,
+                url = bangumiWebUrl("subject/$id"),
+                mediaType = "manga",
+                startYear = startYear,
+                subtitle = date?.takeIf { recentDays != null } ?: startYear?.toString(),
+                score = score,
+                scoreMax = 10f,
+                totalEpisodes = json.optInt("volumes", 0).takeIf { it > 0 },
+            ))
+        }
+        return if (sortByDateDesc) {
+            items.sortedByDescending { it.first }.map { it.second }
+        } else {
+            items.map { it.second }
+        }
+    }
+
     suspend fun getRankings(
         category: String,
         page: Int,
@@ -247,6 +489,7 @@ class BangumiRepository @Inject constructor(
             val altName = el.selectFirst("small.grey")?.text() ?: name
             val coverUrl = el.selectFirst("a.subjectCover img.cover")?.attr("src") ?: ""
             val platformBadge = el.selectFirst("span.ico_subject_type")?.attr("title")?.takeIf { it.isNotBlank() }
+            val score = el.selectFirst("p.rateInfo small.fade")?.text()?.toFloatOrNull()
             var cleanCover = coverUrl.replace("/s/", "/l/").replace("/m/", "/l/") // Get large cover instead of small
             if (cleanCover.startsWith("//")) {
                 cleanCover = "https:$cleanCover"
@@ -259,6 +502,8 @@ class BangumiRepository @Inject constructor(
                 cover = if (cleanCover.startsWith("//")) "https:$cleanCover" else cleanCover,
                 url = bangumiWebUrl("subject/$id"),
                 mediaType = platformBadge,
+                score = score,
+                scoreMax = 10f,
                 isBestMatch = false
             )
         }
@@ -451,6 +696,11 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
     private fun getBrowserPath(category: String): String = when (category) {
         "anime" -> "anime/browser"
         "book" -> "book/browser"
+        "bangumi_manga_heat",
+        "bangumi_manga_rank",
+        "bangumi_manga_recent",
+        "bangumi_manga_completed",
+        -> "book/browser/comic"
         "music" -> "music/browser"
         "game" -> "game/browser"
         "real" -> "real/browser"

@@ -2,6 +2,7 @@ package org.skepsun.kototoro.search.ui.compose
 
 
 import org.skepsun.kototoro.list.ui.ListDisplaySection
+import org.skepsun.kototoro.core.edition.EditionProfile
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -548,6 +549,7 @@ fun AppSearchContentListRoute(
     }
 
     LaunchedEffect(viewModel.onContentActionHostRequest) {
+        if (EditionProfile.isPure) return@LaunchedEffect
         viewModel.onContentActionHostRequest.collect { event ->
             event?.consume { request ->
                 val hostActivity = activity ?: return@consume

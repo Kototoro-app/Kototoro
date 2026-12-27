@@ -27,6 +27,10 @@
    - 访问仓库的 Actions 标签页查看构建进度
    - 构建完成后会自动创建Release并上传APK
 
+   - 主应用发布后，Pure（漫画专用版）由 `android-pure-build.yml` 单独构建，再以
+     `Kototoro-Pure-<版本>-<ABI>.apk` 附加到同一个 Release；它失败不影响主应用。Manual Release 和 Nightly 同样如此。
+   - 不要改 Pure 的文件名格式：已安装的主应用按 `-<ABI>-` 挑选更新包，ABI 放在末尾才不会误下载 Pure。
+
 ### 标签命名规范
 
 - 格式：`v主版本.次版本.修订号`
@@ -63,7 +67,7 @@
    ./gradlew assembleRelease
    ```
    
-   APK位置：`Kototoro/app/build/outputs/apk/release/app-release.apk`
+   APK位置：`Kototoro/app/build/outputs/apk/standard/release/`
 
 2. **在GitHub上创建Release**
    - 访问仓库页面

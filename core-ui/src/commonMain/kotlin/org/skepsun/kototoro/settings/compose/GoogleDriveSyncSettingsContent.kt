@@ -44,6 +44,8 @@ fun GoogleDriveSyncSettingsContent(
     supportsSettingsSync: Boolean = true,
     supportsRemoteDelete: Boolean = true,
     supportsLegacyImport: Boolean = true,
+    /** Kototoro Pure shares the library file with the full app and may only delete its own settings. */
+    deletesOnlySettings: Boolean = false,
 ) {
     var isDeleteRemoteDialogVisible by rememberSaveable { mutableStateOf(false) }
     var isImportLegacyDialogVisible by rememberSaveable { mutableStateOf(false) }
@@ -150,9 +152,11 @@ fun GoogleDriveSyncSettingsContent(
             }
             if (supportsRemoteDelete) item {
                 SettingsActionPreference(
-                    title = uiString("sync_delete_remote_data"),
+                    title = if (deletesOnlySettings) uiString("sync_delete_pure_settings")
+                        else uiString("sync_delete_remote_data"),
                     icon = rememberVectorPainter(ReaderPanelIcons.DeleteAll),
-                    summary = uiString("sync_delete_remote_data_summary"),
+                    summary = if (deletesOnlySettings) uiString("sync_delete_pure_settings_summary")
+                        else uiString("sync_delete_remote_data_summary"),
                     enabled = enabled && state.isGoogleDriveEnabled && !state.isGoogleDriveSyncing,
                     onClick = { isDeleteRemoteDialogVisible = true },
                 )
@@ -194,8 +198,14 @@ fun GoogleDriveSyncSettingsContent(
     if (isDeleteRemoteDialogVisible) {
         SettingsAlertDialog(
             onDismissRequest = { isDeleteRemoteDialogVisible = false },
-            title = uiString("sync_delete_remote_data"),
-            text = { Text(text = uiString("sync_delete_remote_data_confirm")) },
+            title = if (deletesOnlySettings) uiString("sync_delete_pure_settings")
+                else uiString("sync_delete_remote_data"),
+            text = {
+                Text(
+                    text = if (deletesOnlySettings) uiString("sync_delete_pure_settings_confirm")
+                        else uiString("sync_delete_remote_data_confirm"),
+                )
+            },
             confirmButton = {
                 SettingsDialogActionButton(
                     text = uiString("clear"),

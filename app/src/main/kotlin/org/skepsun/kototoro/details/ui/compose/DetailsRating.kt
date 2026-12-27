@@ -68,6 +68,8 @@ internal fun DetailsRatingHost(
     trackerReviewCount: Int = 0,
     onOpenTrackerComments: () -> Unit = {},
     onOpenTrackerReviews: () -> Unit = {},
+    showTopDivider: Boolean = true,
+    showStandaloneTrackerButtons: Boolean = true,
 ) {
     var deselected by rememberSaveable(content.id) { mutableStateOf(emptyList<String>()) }
     var showComments by rememberSaveable { mutableStateOf(false) }
@@ -100,15 +102,17 @@ internal fun DetailsRatingHost(
             add(RatingSyncTarget(key, trackerTitles.getValue(linked.service), selected = key !in deselected))
         }
     }
-    val hasTrackerDiscussion = trackerCommentCount > 0 || trackerReviewCount > 0
+    val hasTrackerDiscussion = showStandaloneTrackerButtons && (trackerCommentCount > 0 || trackerReviewCount > 0)
     if (community == null && scores.isEmpty() && targets.isEmpty() && !hasTrackerDiscussion) return
 
     fun selectedTrackers(): Set<ScrobblerService> = boundTrackers
         .map { it.service }
         .filterTo(mutableSetOf()) { it.name !in deselected }
 
-    Column(modifier = modifier.fillMaxWidth().padding(top = 12.dp)) {
-    DetailsSectionDivider(horizontalPadding = horizontalPadding)
+    Column(modifier = modifier.fillMaxWidth().padding(top = if (showTopDivider) 12.dp else 0.dp)) {
+    if (showTopDivider) {
+        DetailsSectionDivider(horizontalPadding = horizontalPadding)
+    }
     DetailsRatingSection(
         community = community,
         scores = scores,

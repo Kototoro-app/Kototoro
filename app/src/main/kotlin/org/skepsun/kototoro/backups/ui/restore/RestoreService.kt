@@ -22,6 +22,7 @@ import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
 import org.skepsun.kototoro.backups.domain.BackupRestoreFormat
 import org.skepsun.kototoro.backups.domain.BackupSection
+import org.skepsun.kototoro.backups.domain.CrossEditionRestore
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.backups.ui.BaseBackupRestoreService
 import org.skepsun.kototoro.core.nav.AppRouter
@@ -92,8 +93,9 @@ class RestoreService : BaseBackupRestoreService() {
                     operation = "manual backup restore",
                 )
                 val restoreFormat = BackupPayloadGuard.detectRestoreFormat(tempFile)
-                val restoreMode = requestedMode ?: restoreFormat.defaultRestoreMode
-                sections = restoreFormat.sanitize(requestedSections)
+                val edition = BackupPayloadGuard.detectEdition(tempFile)
+                val restoreMode = CrossEditionRestore.mode(requestedMode ?: restoreFormat.defaultRestoreMode, edition)
+                sections = CrossEditionRestore.sections(restoreFormat.sanitize(requestedSections), edition)
                 ZipInputStream(FileInputStream(tempFile)).use { input ->
                     repository.restoreBackup(
                         input = input,

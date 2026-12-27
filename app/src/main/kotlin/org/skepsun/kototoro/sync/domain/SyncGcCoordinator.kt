@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.sync.domain
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,7 +21,8 @@ class SyncGcCoordinator @Inject constructor(
         }
         if (gcFavourites || favourites) {
             db.getFavouritesDao().gc(deletedAt)
-            db.getFavouriteCategoriesDao().gc(deletedAt)
+            // Pure keeps its category deletions: they are not always told to the server, see SyncHelper.
+            if (!EditionProfile.isPure) db.getFavouriteCategoriesDao().gc(deletedAt)
         }
     }
 }

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.backups.webdav.WebDavBackupClient
 import org.skepsun.kototoro.backups.webdav.WebDavBackupFile
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import java.io.File
 
@@ -37,7 +38,7 @@ class WebDavBackupUploaderTest {
     fun `ordinary delete failure continues with remaining selected backups`() = runBlocking {
         coEvery { client.list(any()) } returns files
         coEvery { client.delete(any(), "old.zip") } throws java.io.IOException("offline")
-        uploader.trimRemote(1)
+        uploader.trimRemote(1, RemoteNamespace.V3)
         coVerify(exactly = 1) { client.delete(any(), "old.zip") }
         coVerify(exactly = 1) { client.delete(any(), "oldest.zip") }
         coVerify(exactly = 0) { client.delete(any(), "v2.zip") }
@@ -48,7 +49,7 @@ class WebDavBackupUploaderTest {
     fun `retention cancellation stops subsequent deletion`() = runBlocking {
         coEvery { client.list(any()) } returns files
         coEvery { client.delete(any(), "old.zip") } throws CancellationException("cancel")
-        assertTrue(runCatching { uploader.trimRemote(1) }.exceptionOrNull() is CancellationException)
+        assertTrue(runCatching { uploader.trimRemote(1, RemoteNamespace.V3) }.exceptionOrNull() is CancellationException)
         coVerify(exactly = 0) { client.delete(any(), "oldest.zip") }
     }
 
@@ -65,5 +66,20 @@ class WebDavBackupUploaderTest {
         val file = File.createTempFile("webdav-upload-trim-", ".zip").apply { deleteOnExit() }
         uploader.uploadBackup(file, 8)
         coVerify(exactly = 1) { client.upload(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `each edition uploads under its own name and trims only its own backups`() = runBlocking {
+        coEvery { client.list(any()) } returns RemoteNamespace.entries.flatMap { namespace ->
+            listOf(2L, 1L).map { WebDavBackupFile("$namespace-$it", it, 1, 8, namespace) }
+        }
+        val file = File.createTempFile("webdav-upload-own-", ".zip").apply { deleteOnExit() }
+
+        uploader.uploadBackup(file, 8)
+
+        val prefix = if (EditionProfile.isPure) "kototoro-pure-work-v8-" else "kototoro-v3-work-v8-"
+        coVerify(exactly = 1) { client.upload(any(), match { it.startsWith(prefix) }, any(), any()) }
+        coVerify(exactly = 1) { client.delete(any(), any()) }
+        coVerify(exactly = 1) { client.delete(any(), if (EditionProfile.isPure) "PURE-1" else "V3-1") }
     }
 }

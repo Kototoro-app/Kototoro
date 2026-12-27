@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pure_records_lane_activity">History, Bookmarks &amp; Downloads</string>
+    <string name="pure_records_lane_updates">Found Updates</string>
+    <string name="pure_records_more_updates">%1$d more updates</string>
+    <string name="pure_records_collapse_updates">Collapse</string>
+    <string name="pure_records_overview_all">Period Overview</string>
+    <string name="pure_records_overview_bookmarks">Bookmarks Overview</string>
+    <string name="pure_records_overview_updates">Updates Overview</string>
+    <string name="pure_records_overview_downloads">Downloads Overview</string>
+    <string name="pure_records_metric_reading">Reading</string>
+    <string name="pure_records_metric_updates">Updates</string>
+    <string name="pure_records_metric_downloads">Downloads</string>
+    <string name="pure_records_metric_bookmarks">Bookmarks</string>
+    <string name="pure_records_metric_bookmark_works">Manga</string>
+    <string name="pure_records_metric_updated_works">Updated</string>
+    <string name="pure_records_metric_new_chapters">New Chapters</string>
+    <string name="pure_records_metric_downloaded_works">Offline Manga</string>
+    <string name="pure_records_metric_storage_size">Offline Size</string>
+    <string name="pure_records_chapters_value">%1$d ch</string>
+    <string name="pure_records_positions_value">%1$d saved</string>
+    <string name="pure_records_selected_day_filter">Filtered: %1$s</string>
+    <string name="pure_records_clear_day_filter">Clear</string>
+</resources>

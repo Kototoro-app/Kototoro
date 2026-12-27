@@ -244,6 +244,9 @@ class BackupMergeRemapTest {
 
 		coEvery { mangaDao.find(localWork.id) } returns MangaWithTags(localWork, emptyList())
 		coEvery { mangaDao.find(neq(localWork.id)) } returns null
+		// Only the local id exists: Pure looks up the remapped id before it stores tracks and statistics.
+		coEvery { mangaDao.contains(localWork.id) } returns true
+		coEvery { mangaDao.contains(neq(localWork.id)) } returns false
 		coEvery { mangaDao.findBySourceAndUrl(localWork.source, localWork.url) } returns MangaWithTags(
 			localWork,
 			emptyList(),

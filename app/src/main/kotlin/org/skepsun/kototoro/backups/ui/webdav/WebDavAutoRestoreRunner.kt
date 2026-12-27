@@ -3,14 +3,15 @@ package org.skepsun.kototoro.backups.ui.webdav
 import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import org.skepsun.kototoro.backups.data.BackupRepository
-import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
+import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.BackupUtils
 import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
-import org.skepsun.kototoro.backups.ui.periodical.BackupFileInfo
-import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
+import org.skepsun.kototoro.backups.domain.CrossEditionRestore
+import org.skepsun.kototoro.backups.domain.ownBackupEdition
 import org.skepsun.kototoro.backups.ui.periodical.WebDavBackupUploader
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.util.BackupFlow
@@ -35,6 +36,11 @@ class WebDavAutoRestoreRunner @Inject constructor(
     private val backupWebDavUploadCoordinator: BackupWebDavUploadCoordinator,
 ) {
 
+    private val backups = WebDavEditionBackups(
+        createFile = { File.createTempFile("webdav_backup", ".bk.zip", appContext.cacheDir) },
+        download = { info, file -> webDavUploader.downloadBackup(info.name, file, info.namespace) },
+    )
+
     suspend fun run() {
         val currentTime = System.currentTimeMillis()
         if (isAlreadyCheckedToday(currentTime)) {
@@ -47,19 +53,16 @@ class WebDavAutoRestoreRunner @Inject constructor(
         try {
             Log.d(TAG, "performAutoRestore: listing backups once...")
             val allRemoteFiles = webDavUploader.listAllBackupFiles()
-            val v3Files = allRemoteFiles.filter { it.namespace == RemoteNamespace.V3 }
-
-            val candidate = selectPreferredCandidate(v3Files) ?: run {
-                val reason = if (allRemoteFiles.isEmpty()) "no_remote_backups" else "no_compatible_backup"
-                logBackupFlow(TAG, flow = BackupFlow.WEBDAV_AUTO_RESTORE, event = "restore_skipped", reason = reason)
-                settings.backupWebDavLastAutoRestoreCheckTime = currentTime
-                return
+            val newest = backups.newestOfEach(allRemoteFiles)
+            try {
+                restoreNewest(newest, currentTime, reasonIfNone = if (allRemoteFiles.isEmpty()) {
+                    "no_remote_backups"
+                } else {
+                    "no_compatible_backup"
+                })
+            } finally {
+                newest.delete()
             }
-
-            restoreCandidate(
-                candidate = candidate,
-                currentTime = currentTime,
-            )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to perform auto restore", e)
             throw e
@@ -68,86 +71,99 @@ class WebDavAutoRestoreRunner @Inject constructor(
         settings.backupWebDavLastAutoRestoreCheckTime = currentTime
     }
 
+    /**
+     * Merges this app's newest backup and then the other edition's; either may be missing or broken without keeping
+     * the other from being restored. The merged result is uploaded once, as this app's backup, and only if nothing of
+     * this app's own remote state may have been missed: the upload becomes its newest backup.
+     */
+    private suspend fun restoreNewest(newest: NewestWebDavBackups, currentTime: Long, reasonIfNone: String) {
+        var isAnyRestored = false
+        var isUploadAllowed = false
+        var ownFailure: Exception? = null
+        var otherFailure: Exception? = null
+        for (edition in listOf(ownBackupEdition) + (BackupEdition.entries - ownBackupEdition)) {
+            val backup = newest[edition] ?: continue
+            try {
+                val context = restoreCandidate(backup, currentTime)
+                isAnyRestored = true
+                isUploadAllowed = isUploadAllowed || context.isAuthoritativeSchema
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to restore ${backup.info.name}", e)
+                if (edition == ownBackupEdition) ownFailure = e else otherFailure = e
+            }
+        }
+        // Not settled for today: the next run has to look again.
+        (newest.downloadFailure ?: ownFailure)?.let { throw it }
+        if (!isAnyRestored) {
+            (otherFailure ?: newest.damaged)?.let { throw it }
+            logBackupFlow(TAG, flow = BackupFlow.WEBDAV_AUTO_RESTORE, event = "restore_skipped", reason = reasonIfNone)
+            return
+        }
+        if (isUploadAllowed) {
+            uploadMergedSnapshot(currentTime)
+        } else {
+            logBackupFlow(
+                TAG,
+                flow = BackupFlow.WEBDAV_AUTO_RESTORE,
+                event = "merged_snapshot_upload_skipped",
+                reason = "non_authoritative_restore",
+            )
+        }
+        settings.hasCompletedBackupWebDavV2Migration = true
+    }
+
     private suspend fun restoreCandidate(
-        candidate: BackupFileInfo,
+        backup: FetchedWebDavBackup,
         currentTime: Long,
-    ) {
+    ): BackupRepository.RestoreSemanticContext {
+        val candidate = backup.info
+        val isForeign = CrossEditionRestore.isForeign(backup.edition)
         logBackupFlow(
             TAG,
             flow = BackupFlow.WEBDAV_AUTO_RESTORE,
             event = "backup_selected",
             reason = null,
             "name" to candidate.name,
+            "edition" to backup.edition,
             "version" to candidate.dataVersion,
             "modified" to candidate.lastModified,
             "writerGeneration" to candidate.writerGeneration,
         )
-
-        val tempFile = File.createTempFile("webdav_backup", ".bk.zip", appContext.cacheDir)
-        try {
-            Log.d(TAG, "Downloading backup file: ${candidate.name}")
-            webDavUploader.downloadBackup(candidate.name, tempFile, candidate.namespace)
-            val inspection = BackupPayloadGuard.requireRestorableWorkSnapshot(
-                file = tempFile,
-                operation = "auto WebDAV restore",
+        val restoreResult = ZipInputStream(FileInputStream(backup.file)).use { zis ->
+            backupRepository.restoreBackup(
+                input = zis,
+                sections = CrossEditionRestore.sections(buildRestoreSections(isForeign), backup.edition),
+                progress = null,
+                restoreMode = BackupRepository.RestoreMode.MERGE,
+                preserveLocalSources = true,
             )
-            Log.d(
-                TAG,
-                "Auto restore backup payload: size=${tempFile.length()}b entries=${inspection.describe()}",
-            )
-
-            Log.d(TAG, "Restoring backup from: ${tempFile.absolutePath}")
-            val restoreResult = ZipInputStream(FileInputStream(tempFile)).use { zis ->
-                backupRepository.restoreBackup(
-                    input = zis,
-                    sections = buildRestoreSections(candidate.writerGeneration),
-                    progress = null,
-                    restoreMode = BackupRepository.RestoreMode.MERGE,
-                    preserveLocalSources = true,
-                )
-            }
-            val restoreContext = backupRepository.resolveRestoreSemanticContext(restoreResult.backupIndex)
-            val changesApplied = !restoreResult.result.isEmpty
-
-            val restoreResultCommit = backupWebDavRestoreCoordinator.commitAutoRestore(
-                restoredVersion = candidate.dataVersion,
-                state = BackupWebDavRestoreCoordinator.RestoreSemanticState(
-                    semanticSchemaVersion = restoreContext.semanticSchemaVersion,
-                    transportGeneration = restoreContext.transportGeneration,
-                ),
-                now = currentTime,
-            )
-            logBackupFlow(
-                TAG,
-                flow = BackupFlow.WEBDAV_AUTO_RESTORE,
-                event = "restore_complete",
-                reason = null,
-                "changesApplied" to changesApplied,
-                "version" to restoreResultCommit.restoredVersion,
-                "semanticSchemaVersion" to restoreResultCommit.semanticSchemaVersion,
-                "transportGeneration" to restoreResultCommit.transportGeneration,
-                "legacyJarReposImported" to restoreResult.legacyJarReposImported,
-                "legacyMigration" to false,
-            )
-
-            if (restoreContext.isAuthoritativeSchema) {
-                uploadMergedSnapshot(currentTime)
-            } else {
-                logBackupFlow(
-                    TAG,
-                    flow = BackupFlow.WEBDAV_AUTO_RESTORE,
-                    event = "merged_snapshot_upload_skipped",
-                    reason = "non_authoritative_restore",
-                    "semanticSchemaVersion" to restoreResultCommit.semanticSchemaVersion,
-                    "transportGeneration" to restoreResultCommit.transportGeneration,
-                    )
-            }
-            settings.hasCompletedBackupWebDavV2Migration = true
-        } finally {
-            if (tempFile.exists()) {
-                tempFile.delete()
-            }
         }
+        val restoreContext = backupRepository.resolveRestoreSemanticContext(restoreResult.backupIndex)
+        val restoreResultCommit = backupWebDavRestoreCoordinator.commitAutoRestore(
+            // Each edition counts its own uploads.
+            restoredVersion = candidate.dataVersion.takeUnless { isForeign },
+            state = BackupWebDavRestoreCoordinator.RestoreSemanticState(
+                semanticSchemaVersion = restoreContext.semanticSchemaVersion,
+                transportGeneration = restoreContext.transportGeneration,
+            ),
+            now = currentTime,
+        )
+        logBackupFlow(
+            TAG,
+            flow = BackupFlow.WEBDAV_AUTO_RESTORE,
+            event = "restore_complete",
+            reason = null,
+            "edition" to backup.edition,
+            "changesApplied" to !restoreResult.result.isEmpty,
+            "version" to restoreResultCommit.restoredVersion,
+            "semanticSchemaVersion" to restoreResultCommit.semanticSchemaVersion,
+            "transportGeneration" to restoreResultCommit.transportGeneration,
+            "legacyJarReposImported" to restoreResult.legacyJarReposImported,
+            "legacyMigration" to false,
+        )
+        return restoreContext
     }
 
     private suspend fun uploadMergedSnapshot(currentTime: Long) {
@@ -173,45 +189,29 @@ class WebDavAutoRestoreRunner @Inject constructor(
         }
     }
 
-    private fun selectPreferredCandidate(remoteFiles: List<BackupFileInfo>): BackupFileInfo? {
-        return remoteFiles
-            .sortedWith(
-                compareByDescending<BackupFileInfo> { it.writerGeneration }
-                    .thenByDescending { it.lastModified.time }
-                    .thenByDescending { it.dataVersion ?: Int.MIN_VALUE },
-            )
-            .firstOrNull()
-    }
-
-    private fun buildRestoreSections(writerGeneration: Int): Set<BackupSection> {
-        val baseSections = linkedSetOf(
-            BackupSection.INDEX,
-            BackupSection.HISTORY,
-            BackupSection.CATEGORIES,
-            BackupSection.FAVOURITES,
-            BackupSection.BOOKMARKS,
-            BackupSection.STATS,
-            BackupSection.EXTENSION_REPOS,
-            BackupSection.EXTENSION_GROUPS,
-            BackupSection.TRACKS,
-            BackupSection.TRACK_LOGS,
-            BackupSection.TRACKING_BINDINGS,
-            BackupSection.GLOSSARIES,
-        )
-        if (writerGeneration >= RemoteNamespace.V2.writerGeneration) {
-            baseSections += BackupSection.ENTITY_GRAPH_ENTITIES
-            baseSections += BackupSection.ENTITY_GRAPH_BINDINGS
-            baseSections += BackupSection.ENTITY_GRAPH_RELATIONS
-            baseSections += BackupSection.ENTITY_GRAPH_PREFS
-        }
-        if (writerGeneration >= RemoteNamespace.V3.writerGeneration) {
-            baseSections += BackupSection.WORK_HISTORY
-            baseSections += BackupSection.WORK_FAVOURITES
-            baseSections += BackupSection.WORK_STATS
-            baseSections += BackupSection.SETTINGS
-            baseSections += BackupSection.SETTINGS_READER_GRID
-        }
-        return baseSections
+    private fun buildRestoreSections(isForeign: Boolean): Set<BackupSection> = buildSet {
+        add(BackupSection.INDEX)
+        add(BackupSection.HISTORY)
+        add(BackupSection.CATEGORIES)
+        add(BackupSection.FAVOURITES)
+        add(BackupSection.BOOKMARKS)
+        add(BackupSection.STATS)
+        add(BackupSection.EXTENSION_REPOS)
+        add(BackupSection.EXTENSION_GROUPS)
+        add(BackupSection.TRACKS)
+        add(BackupSection.TRACK_LOGS)
+        add(BackupSection.TRACKING_BINDINGS)
+        add(BackupSection.GLOSSARIES)
+        add(BackupSection.ENTITY_GRAPH_ENTITIES)
+        add(BackupSection.ENTITY_GRAPH_BINDINGS)
+        add(BackupSection.ENTITY_GRAPH_RELATIONS)
+        add(BackupSection.ENTITY_GRAPH_PREFS)
+        add(BackupSection.WORK_HISTORY)
+        add(BackupSection.WORK_FAVOURITES)
+        add(BackupSection.WORK_STATS)
+        add(BackupSection.SETTINGS)
+        add(BackupSection.SETTINGS_READER_GRID)
+        if (isForeign) add(BackupSection.SOURCE_ORIGINS)
     }
 
     private fun isAlreadyCheckedToday(now: Long): Boolean {

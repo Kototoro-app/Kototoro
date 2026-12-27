@@ -10,10 +10,12 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import org.skepsun.kototoro.backups.data.BackupRepository
+import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.data.model.BackupIndex
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
 import org.skepsun.kototoro.backups.domain.BackupRestoreFormat
 import org.skepsun.kototoro.backups.domain.BackupSection
+import org.skepsun.kototoro.backups.domain.CrossEditionRestore
 import org.skepsun.kototoro.backups.domain.of
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
@@ -46,6 +48,9 @@ class RestoreViewModel @Inject constructor(
     val restoreMode = MutableStateFlow(BackupRepository.RestoreMode.SNAPSHOT_REPLACE)
     val restoreFormat = MutableStateFlow<BackupRestoreFormat?>(null)
 
+    /** Set when the other Kototoro edition wrote the backup: only its library can be merged. */
+    val otherEdition = MutableStateFlow<BackupEdition?>(null)
+
     fun initialize(uri: Uri) {
         if (this.uri != null) return
         this.uri = uri
@@ -72,7 +77,9 @@ class RestoreViewModel @Inject constructor(
                 )
                 val format = BackupPayloadGuard.detectRestoreFormat(tempFile)
                 restoreFormat.value = format
-                restoreMode.value = format.defaultRestoreMode
+                val edition = BackupPayloadGuard.detectEdition(tempFile)
+                otherEdition.value = edition?.takeIf { CrossEditionRestore.isForeign(it) }
+                restoreMode.value = CrossEditionRestore.mode(format.defaultRestoreMode, edition)
             } finally {
                 if (tempFile.exists()) tempFile.delete()
             }
@@ -94,9 +101,10 @@ class RestoreViewModel @Inject constructor(
             }
         }
         val format = checkNotNull(restoreFormat.value)
+        val offered = CrossEditionRestore.sections(sections, otherEdition.value)
         availableEntries.value = BackupSection.entries.mapNotNull { entry ->
             // Only sections the archive contains and its format may restore are offered.
-            if (entry == BackupSection.INDEX || entry !in sections || !format.supports(entry)) {
+            if (entry == BackupSection.INDEX || entry !in offered || !format.supports(entry)) {
                 return@mapNotNull null
             }
             val model = BackupSectionModel(
