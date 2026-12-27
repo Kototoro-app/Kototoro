@@ -7,6 +7,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -23,6 +26,7 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.translate.domain.ReaderPageTranslationProcessor
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequest
+import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderOcrLanguage
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReaderPageEnhancementControllerTest {
@@ -99,6 +103,25 @@ class ReaderPageEnhancementControllerTest {
         coVerify { translationProcessor.peekRendered(page, sourceUri, any(), bookKey) }
         coVerify { translationProcessor.process(page, sourceUri, any(), any(), bookKey) }
         coVerify { translationProcessor.retranslateBubble(page.id, 0, "orig", "corrected", bookKey) }
+    }
+
+    @Test
+    fun `work signature does not parse the branch language again`() {
+        val resolver = "org.skepsun.kototoro.reader.translate.domain.ReaderTranslationLanguageResolverKt"
+        mockkStatic(resolver)
+        try {
+            controller.setTranslationLanguageContext(translatedLanguage = "en", sourceLanguage = "ja", branch = "[KO] Group")
+            repeat(3) { controller.currentWorkSignature() }
+
+            verify(exactly = 1) { resolveAutomaticReaderOcrLanguage("en", "ja", "[KO] Group") }
+            verify { settings.readerTranslationRecModelId("ko") }
+
+            controller.setTranslationLanguageContext(translatedLanguage = "en", sourceLanguage = "ja", branch = null)
+            controller.currentWorkSignature()
+            verify { settings.readerTranslationRecModelId("en") }
+        } finally {
+            unmockkStatic(resolver)
+        }
     }
 
     @Test

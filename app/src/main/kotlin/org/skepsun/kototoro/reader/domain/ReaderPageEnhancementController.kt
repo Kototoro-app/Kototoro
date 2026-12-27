@@ -55,6 +55,13 @@ class ReaderPageEnhancementController @Inject constructor(
     @Volatile
     private var bookKey: String? = null
 
+    /**
+     * Resolved once per context: matching the branch name against every language takes tens of milliseconds, and
+     * [currentWorkSignature] needs the result for each page load, on the main thread or under the loader's locks.
+     */
+    @Volatile
+    private var autoRecognizerLanguage: String? = null
+
     fun setTranslationLanguageContext(
         translatedLanguage: String?,
         sourceLanguage: String?,
@@ -65,6 +72,11 @@ class ReaderPageEnhancementController @Inject constructor(
         this.sourceLanguage = sourceLanguage
         this.branch = branch
         this.bookKey = bookKey
+        autoRecognizerLanguage = resolveAutomaticReaderOcrLanguage(
+            translatedLanguage = translatedLanguage,
+            sourceLanguage = sourceLanguage,
+            branch = branch,
+        )
     }
 
     data class PreparedPage(
@@ -76,7 +88,7 @@ class ReaderPageEnhancementController @Inject constructor(
 
     fun currentWorkSignature(): String {
         val backend = settings.resolveEffectiveTranslationBackend()
-        val ocrLanguage = resolveAutoRecognizerLanguage()
+        val ocrLanguage = autoRecognizerLanguage
         return buildString {
             append(settings.isReaderTranslationEnabled)
             append('|')
@@ -153,7 +165,7 @@ class ReaderPageEnhancementController @Inject constructor(
     internal suspend fun editableBubbleTexts(pageId: Long): List<String> = translationProcessor.editableBubbleTexts(pageId)
 
     internal suspend fun openNameReview(page: ContentPage, key: String, frame: ReviewFrame, focused: () -> Boolean) =
-        translationProcessor.openNameReview(page, key, resolveAutoRecognizerLanguage(), frame) {
+        translationProcessor.openNameReview(page, key, autoRecognizerLanguage, frame) {
             bookKey == key && focused()
         }
 
@@ -172,7 +184,7 @@ class ReaderPageEnhancementController @Inject constructor(
         showTranslated: Boolean,
     ): Uri? {
         return if (showTranslated) {
-            translationProcessor.peekRendered(page, currentUri, resolveAutoRecognizerLanguage(), bookKey = bookKey)
+            translationProcessor.peekRendered(page, currentUri, autoRecognizerLanguage, bookKey = bookKey)
         } else {
             translationProcessor.peekSourceOfRendered(currentUri) ?: currentUri
         }
@@ -216,7 +228,7 @@ class ReaderPageEnhancementController @Inject constructor(
         val cachedRecord = translationProcessor.peekRendered(
             page = page,
             sourceUri = readyUri,
-            autoRecognizerLanguage = resolveAutoRecognizerLanguage(),
+            autoRecognizerLanguage = autoRecognizerLanguage,
             bookKey = bookKey,
         )
         if (cachedRecord != null) {
@@ -278,7 +290,7 @@ class ReaderPageEnhancementController @Inject constructor(
                         page = page,
                         sourceUri = uri,
                         forceRefresh = forceRefresh,
-                        autoRecognizerLanguage = resolveAutoRecognizerLanguage(),
+                        autoRecognizerLanguage = autoRecognizerLanguage,
                         bookKey = bookKey,
                     ) != uri
                 } catch (e: CancellationException) {
@@ -323,14 +335,6 @@ class ReaderPageEnhancementController @Inject constructor(
         isNovel = false,
         customProviderLabel = RemoteTranslationConsentPolicy.DEFAULT_PROVIDER_ID,
     )
-
-    private fun resolveAutoRecognizerLanguage(): String? {
-        return resolveAutomaticReaderOcrLanguage(
-            translatedLanguage = translatedLanguage,
-            sourceLanguage = sourceLanguage,
-            branch = branch,
-        )
-    }
 
     fun cancelAllTranslationTasks() {
         val toCancel = synchronized(translationLock) {
