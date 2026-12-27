@@ -1653,6 +1653,35 @@ class WebViewExecutor @Inject constructor(
 		}
 	}
 
+	/**
+	 * Runs [script] in one page until it returns a non-blank value or [timeoutMs] passes, then returns null.
+	 *
+	 * Plugin scripts start asynchronous work on the first call and return its result on a later one, so the
+	 * page, and whatever the script stored on `window`, has to stay alive between the calls.
+	 */
+	suspend fun evaluateJsUntil(baseUrl: String, script: String, timeoutMs: Long): String? = mutex.withLock {
+		withContext(Dispatchers.Main.immediate) {
+			val webView = obtainWebView()
+			try {
+				withTimeoutOrNull(timeoutMs) {
+					suspendCancellableCoroutine { cont ->
+						webView.webViewClient = ContinuationResumeWebViewClient(cont)
+						webView.loadDataWithBaseURL(baseUrl, " ", "text/html", null, null)
+					}
+					pollUntilResult(SCRIPT_POLL_INTERVAL_MS) {
+						suspendCancellableCoroutine { cont ->
+							webView.evaluateJavascript(script) { result ->
+								if (cont.isActive) cont.resume(result)
+							}
+						}
+					}
+				}
+			} finally {
+				webView.reset()
+			}
+		}
+	}
+
     @Deprecated("Archived webview transport automatic resolver; used only when AppSettings.cloudflareStrategy == CloudflareStrategy.TRANSPORT")
     suspend fun tryResolveCaptcha(exception: CloudFlareException, timeout: Long): Boolean =
         resolveCaptchaAutomatically(exception, timeout) == CaptchaAutoResolveResult.SOLVED
@@ -2860,6 +2889,7 @@ class WebViewExecutor @Inject constructor(
 
 	companion object {
 		const val DEFAULT_CAPTCHA_TIMEOUT_MS = 15_000L
+		private const val SCRIPT_POLL_INTERVAL_MS = 250L
 		private const val TRANSPORT_BRIDGE_NAME = "KototoroTransport"
 		private const val ISOLATED_TRANSPORT_BRIDGE_NAME = "KototoroIsolatedTransport"
 		private const val MAX_BROWSER_TEXT_BYTES = 8 * 1024 * 1024
