@@ -954,7 +954,8 @@ fun KototoroApp(
     val tabletBarItemCount = mainNavItems.limitMainNavigationItems().size
     val tabletBarFitsActions = isTabletVerticalBar && tabletVerticalBarFitsActions(
         availableHeight = tabletBarHeight,
-        hasHeader = spaceUiState.switcherEnabled,
+        // Pure keeps its Search button where the full app has the space switcher.
+        hasHeader = spaceUiState.switcherEnabled || EditionProfile.uiPolicy.useFourTabWithDetachedSearch,
         actionsHeight = interfaceStyleTokens.topBarButtonSize * 3 + 12.dp,
         hasAccessory = isMainFabEnabled,
         itemCount = tabletBarItemCount,
@@ -2038,6 +2039,7 @@ fun KototoroApp(
                         reducedMotion = isReducedMotion,
                         isLandscapeNavigation = isLandscapeNavigation,
                         isNavBarOnLeft = isTabletNavBarOnLeft,
+                        isTabletNavLabelsVisible = isTabletNavLabelsVisible,
                         railActionsContent = verticalBarActions?.content,
                         isLayeredSurface = isLayeredSurface,
                         chromeSharedTransitionScope = chromeSharedTransitionScope,
