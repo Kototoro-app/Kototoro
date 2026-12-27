@@ -125,6 +125,41 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  pure:
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android-pure-build.yml
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    with:
+      ref: ${{ needs.build.outputs.built-sha }}
+      channel: release
+      version-name: ${{ needs.build.outputs.version-name }}
+
+  publish-pure:
+    needs: [build, pure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.pure.outputs.artifact-name }}
+          path: release-pure
+      - name: Attach Pure APKs to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG_NAME" >/dev/null
+          gh release upload "$TAG_NAME" release-pure/* --clobber
+
   windows:
     needs: build
     permissions:
