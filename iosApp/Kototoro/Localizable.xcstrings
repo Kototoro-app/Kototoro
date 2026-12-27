@@ -1,6 +1,118 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "用专门的模型在本机识别日文漫画里的文字，比系统识别更适合竖排和手写字体。中文、英文和韩文另有模型，其他语言仍用系统识别；「语言纠错」和「识别调整」对它不起作用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the text of Japanese manga on this device with models made for it, which suit vertical and handwritten lettering better than the system. Chinese, English and Korean have models of their own; other languages still use the system. Language correction and recognition tuning have no effect here."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用專門的模型在本機識別日文漫畫裡的文字，比系統識別更適合直排和手寫字體。中文、英文和韓文另有模型，其他語言仍用系統識別；「語言糾錯」和「識別調整」對它不起作用。"
+          }
+        }
+      }
+    },
+    "中英韩漫画识别": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese, English & Korean manga recognition"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中英韓漫畫識別"
+          }
+        }
+      }
+    },
+    "用专门的模型在本机识别中文、英文和韩文漫画里的文字。日文另有模型，其他语言仍用系统识别；「语言纠错」和「识别调整」对它不起作用。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the text of Chinese, English and Korean comics on this device with models made for it. Japanese has models of its own; other languages still use the system. Language correction and recognition tuning have no effect here."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用專門的模型在本機識別中文、英文和韓文漫畫裡的文字。日文另有模型，其他語言仍用系統識別；「語言糾錯」和「識別調整」對它不起作用。"
+          }
+        }
+      }
+    },
+    "之后中文、英文和韩文漫画改用系统识别，可以随时重新下载。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese, English and Korean comics then use system recognition. You can download the models again at any time."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之後中文、英文和韓文漫畫改用系統識別，可以隨時重新下載。"
+          }
+        }
+      }
+    },
+    "中英韩漫画识别模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese, English & Korean manga recognition models"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中英韓漫畫識別模型"
+          }
+        }
+      }
+    },
+    "中文、英文和韩文页面用下载的模型识别，下面的选项只用于系统识别。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese, English and Korean pages are read by the downloaded models; the options below apply to system recognition only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中文、英文和韓文頁面用下載的模型識別，下面的選項只用於系統識別。"
+          }
+        }
+      }
+    },
+    "下载约 187 MB 的模型后，在本机识别中文、英文和韩文漫画的文字。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download about 187 MB of models to read the text of Chinese, English and Korean comics on this device."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載約 187 MB 的模型後，在本機識別中文、英文和韓文漫畫的文字。"
+          }
+        }
+      }
+    },
     "使用漫画识别模型": {
       "localizations": {
         "en": {
@@ -13,22 +125,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用漫畫識別模型"
-          }
-        }
-      }
-    },
-    "用专门的模型在本机识别日文漫画里的文字，比系统识别更适合竖排和手写字体。其他语言仍用系统识别；「语言纠错」和「识别调整」对它不起作用。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reads the text of Japanese manga on this device with models made for it, which suit vertical and handwritten lettering better than the system. Other languages still use the system. Language correction and recognition tuning have no effect here."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用專門的模型在本機識別日文漫畫裡的文字，比系統識別更適合直排和手寫字體。其他語言仍用系統識別；「語言糾錯」和「識別調整」對它不起作用。"
           }
         }
       }
