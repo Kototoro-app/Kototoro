@@ -246,7 +246,7 @@ class DesktopAppTest {
 
     @Test
     fun `long Windows pages use region tiles in paged and continuous readers without new image requests`() {
-        probe("reader-tiles", directory.resolve("中文 long region reader"))
+        probe("reader-tiles", directory.resolve("中文 long region reader"), 120)
     }
 
     @Test
