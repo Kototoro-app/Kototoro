@@ -245,7 +245,7 @@ class DesktopLibraryBackupTest {
 
     @Test
     fun `legacy work rows restore zero and negative anchors without rebuilding an entity graph`() = runBlocking<Unit> {
-        val file = zip("index" to index, "categories" to categories, "projections" to "[${manga(0)},${manga(-9)}]",
+        val file = zip("index" to index, "categories" to categories, "projections" to "[${manga(0)},${manga(-9).replace("/work", "/other")}]",
             "entity_graph_entities" to "[{\"entity_id\":999}]",
             "work_favourites" to """[{"entity_id":999,"category_id":1,"anchor_manga_id":0,"created_at":20}]""",
             "work_history" to """[{"entity_id":999,"anchor_manga_id":-9,"created_at":20,"updated_at":40,"chapter_id":-22,"page":3,"scroll":9,"percent":0.7,"chapters":10}]""")

@@ -171,7 +171,8 @@ class DesktopTrackerTest {
             DesktopRuntime.open(directory).use { runtime ->
                 val other = SourceRef("MIHON_7", "zh", "MANGA")
                 val library = DesktopLibrary(runtime.database) { name -> if (name == other.name) other else source }
-                val challenged = (11L..13L).map { id -> work(listOf(chapter(1))).copy(id = id, url = "/w$id") }
+                val challenged = (11L..13L).map { id -> work(listOf(chapter(1))).copy(id = id, url = "/w$id",
+                    publicUrl = "https://fixture.invalid/w$id") }
                 val healthy = work(listOf(chapter(1))).copy(id = 20, url = "/w20", source = other)
                 (challenged + healthy).forEach { library.addFavourite(it) }
                 val fetched = ArrayList<Long>()

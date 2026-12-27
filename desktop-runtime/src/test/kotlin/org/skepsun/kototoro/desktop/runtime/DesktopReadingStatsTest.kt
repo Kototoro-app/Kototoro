@@ -28,7 +28,8 @@ class DesktopReadingStatsTest {
         setOf(SourceTag("标签", "tag", source)), "ONGOING", setOf("作者"), source,
         description = "说明", chapters = chapters,
     )
-    private val other = content.copy(id = Long.MAX_VALUE - 1, title = "另一部作品", chapters = listOf(chapter(3, "A")))
+    private val other = content.copy(id = Long.MAX_VALUE - 1, title = "另一部作品", url = "/other",
+        publicUrl = "https://fixture.invalid/other", chapters = listOf(chapter(3, "A")))
 
     /** Android reads the wall clock; the tests need to move it, so the library takes its clock as a parameter. */
     private val start = 1_760_000_000_000L
