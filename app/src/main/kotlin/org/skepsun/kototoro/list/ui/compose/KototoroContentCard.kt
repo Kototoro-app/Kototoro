@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -245,6 +246,13 @@ fun KototoroContentCard(
     }
 }
 
+/**
+ * Keeps a finished cover (artwork, badges, title, rim) as one texture until something on it changes. Scrolling
+ * moves dozens of cards without changing them, and redrawing the many small shapes and texts of each took the
+ * render thread longer than a frame from about five columns up. Nothing may be drawn outside the cover's bounds.
+ */
+private val CachedCoverLayer = Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun KototoroContentCardGrid(
@@ -336,10 +344,10 @@ fun KototoroContentCardGrid(
         titleBottomInset = titleBottomInset,
         isFolder = renderModel.folderSize > 0,
         coverModifier = if (sharedTransitionEnabled) {
-            Modifier.onGloballyPositioned { coordinates ->
+            CachedCoverLayer.onGloballyPositioned { coordinates ->
                 coverBounds.updateCoordinates(coordinates)
             }
-        } else Modifier,
+        } else CachedCoverLayer,
         coverElementModifier = if (sharedState != null && sharedTransitionScope != null && animatedVisibilityScope != null) {
             with(sharedTransitionScope) {
                 listCoverElement(sharedKey, animatedVisibilityScope, cardRadius, state = sharedState)
