@@ -360,6 +360,9 @@ fun MorphingAnchorMenuSurface(
                         alpha = MorphingAnchorMenuGeometry.computeContentAlpha(p)
                         translationY = -contentGlidePx * MorphingAnchorMenuGeometry.computeContentGlideFraction(p)
                     },
+                    // The card is never narrower than `style.minWidth`. Without this, short menus kept their own
+                    // width inside it, and their rows and dividers stopped before the card's edge.
+                    propagateMinConstraints = true,
                 ) {
                     menuContent()
                 }
