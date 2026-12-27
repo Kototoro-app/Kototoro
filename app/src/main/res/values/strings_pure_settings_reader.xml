@@ -55,7 +55,7 @@
     <string name="pure_settings_group_privacy_about">Privacy &amp; about</string>
     <string name="pure_settings_app_lock_summary">Require passcode when opening the app</string>
     <string name="pure_settings_about_title">About &amp; updates</string>
-    <string name="pure_settings_about_summary">Kototoro Pure · v%s</string>
+    <string name="pure_settings_about_summary">Koto · v%s</string>
 
     <!-- 4-Control Dark Manga Reader -->
     <string name="pure_reader_control_mode">Mode</string>

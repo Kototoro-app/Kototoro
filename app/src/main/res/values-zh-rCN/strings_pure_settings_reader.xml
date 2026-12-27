@@ -55,7 +55,7 @@
     <string name="pure_settings_group_privacy_about">隐私与关于</string>
     <string name="pure_settings_app_lock_summary">打开应用时验证访问密码</string>
     <string name="pure_settings_about_title">关于与检查更新</string>
-    <string name="pure_settings_about_summary">Kototoro Pure · v%s</string>
+    <string name="pure_settings_about_summary">Koto · v%s</string>
 
     <!-- 4-Control Dark Manga Reader -->
     <string name="pure_reader_control_mode">阅读模式</string>

@@ -138,7 +138,6 @@ android {
 		pure {
 			dimension 'edition'
 			applicationIdSuffix '.pure'
-			resValue 'string', 'app_name', 'Kototoro Pure'
 			proguardFiles 'proguard-rules-pure.pro'
 		}
 	}
@@ -366,6 +365,12 @@ android {
 				// Languages Pure ships (libraries included). The default resources are English, so it has no
 				// entry here. Keep in sync with src/pure/res/xml/locales_config.xml (PureLocalesTest).
 				variant.androidResources.localeFilters.set(pureLocaleFilters)
+				// The main app's translations name the app too, so Pure's name has to be set for each language.
+				def pureAppName = tasks.register("generate${capName}AppName", GeneratePureAppNameTask) {
+					appName.set([debug: 'Koto Dev', nightly: 'Koto Nightly'].getOrDefault(variant.buildType, 'Koto'))
+					locales.set(pureLocaleFilters)
+				}
+				variant.sources.res.addGeneratedSourceDirectory(pureAppName) { it.outputDir }
 				// ML Kit's own keep rules hold on to its whole text pipeline, so leave the library out. Shared code
 				// still compiles against it; R8 fails on a missing class if any of that becomes reachable in Pure.
 				['com.google.mlkit', 'com.google.android.datatransport'].each { group ->
@@ -946,6 +951,31 @@ abstract class GenerateInstallProfileTask extends DefaultTask {
 }
 
 @CacheableTask
+abstract class GeneratePureAppNameTask extends DefaultTask {
+	@Input
+	abstract Property<String> getAppName()
+
+	@Input
+	abstract ListProperty<String> getLocales()
+
+	@OutputDirectory
+	abstract DirectoryProperty getOutputDir()
+
+	@TaskAction
+	void generate() {
+		def name = appName.get()
+		(['values'] + locales.get().collect { "values-$it" }).each { dir ->
+			def file = new File(outputDir.get().asFile, "$dir/app_name.xml")
+			file.parentFile.mkdirs()
+			file.setText("""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">$name</string>
+</resources>
+""", 'UTF-8')
+		}
+	}
+}
+
 abstract class GenerateAndroidUiStringIdsTask extends DefaultTask {
 	@InputFiles
 	@PathSensitive(PathSensitivity.RELATIVE)
