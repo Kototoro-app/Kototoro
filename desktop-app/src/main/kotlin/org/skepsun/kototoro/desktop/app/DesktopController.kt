@@ -4794,8 +4794,12 @@ class DesktopController(
         if (!reduce && layout.slotIndex >= slots - 1 - NEXT_CHAPTER_LOOKAHEAD) preloadNextChapter(snapshot)
     }
 
-    /** Loads [indices] of the open chapter in the background, nearest first; failures stay for the reader to retry. */
-    internal fun prefetchPages(chapterId: Long, indices: List<Int>) {
+    /**
+     * Loads [indices] of the open chapter in the background, nearest first; failures stay for the reader to retry.
+     * A page that scrolled into view while its prefetch was still running is in [visible]: that download goes on, and
+     * the visible load waits for it instead of starting over.
+     */
+    internal fun prefetchPages(chapterId: Long, indices: List<Int>, visible: List<Int> = emptyList()) {
         val snapshot = state.value
         if (snapshot.screen != DesktopScreen.READER || snapshot.chapter?.id != chapterId) return
         synchronized(prefetchLock) {
@@ -4812,6 +4816,7 @@ class DesktopController(
             val pages = indices.distinct().mapNotNull { snapshot.pages.getOrNull(it) }
                 .filter { it.id !in snapshot.readerImages && it.id !in snapshot.readerFailedPages && it.id !in failed }
             val wanted = pages.mapTo(HashSet()) { it.id }
+            visible.mapNotNullTo(wanted) { snapshot.pages.getOrNull(it)?.id }
             // Requests the new window no longer wants are overtaken: cancelled before they take a download slot.
             prefetchJobs.entries.removeAll { (id, job) ->
                 (id !in wanted).also { if (it) job.cancel() } || !job.isActive

@@ -1,7 +1,12 @@
 package org.skepsun.kototoro.reader.translate.domain
 
-/** Group by a fixed row anchor so a staircase of offset boxes cannot join two rows. */
-internal fun <T> orderOcrRows(
+/**
+ * The reading order of blocks of text on a page, shared by Android and iOS: rows from the top, each read in the
+ * direction of [sourceLang] (right to left for Japanese and the right-to-left scripts).
+ *
+ * Group by a fixed row anchor so a staircase of offset boxes cannot join two rows.
+ */
+fun <T> orderOcrRows(
     items: List<T>,
     sourceLang: String,
     centerX: (T) -> Int,
@@ -30,6 +35,3 @@ internal fun <T> orderOcrRows(
         }
     }
 }
-
-internal fun List<TextFragment>.inPageOrder(sourceLang: String): List<TextFragment> =
-    orderOcrRows(this, sourceLang, { it.rect.centerX() }, { it.rect.centerY() }, { it.rect.height() })

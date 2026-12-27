@@ -5,11 +5,13 @@ import UIKit
 enum OfflineTranslationError: LocalizedError {
     case notInstalled
     case runtime(String)
+    case unsupportedLanguage(String)
 
     var errorDescription: String? {
         switch self {
         case .notInstalled: String(localized: "离线翻译模型尚未下载")
         case .runtime(let message): String(localized: "离线模型运行失败：\(message)")
+        case .unsupportedLanguage(let language): String(localized: "所选离线模型不能翻译成\(language)")
         }
     }
 }
@@ -175,7 +177,7 @@ final class OfflineLanguageModel: @unchecked Sendable {
 
     private func load() throws -> OpaquePointer {
         if let engine { return engine }
-        guard OfflineTranslationModel.isInstalled else { throw OfflineTranslationError.notInstalled }
+        guard OfflineTranslationModel.gemma.isInstalled else { throw OfflineTranslationError.notInstalled }
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: Self.loadingKey) {
             defaults.set(true, forKey: Self.cpuKey)
@@ -196,11 +198,11 @@ final class OfflineLanguageModel: @unchecked Sendable {
 
     private func open(_ backend: String) throws -> OpaquePointer {
         let settings = try Self.create {
-            litert_lm_engine_settings_create(OfflineTranslationModel.file.path, backend, nil, nil, $0)
+            litert_lm_engine_settings_create(OfflineTranslationModel.gemma.file.path, backend, nil, nil, $0)
         }
         defer { litert_lm_engine_settings_delete(settings) }
         try Self.check(litert_lm_engine_settings_set_max_num_tokens(settings, Self.maxTokens))
-        let cache = OfflineTranslationModel.cacheDirectory
+        let cache = OfflineTranslationModel.gemma.cacheDirectory
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         try Self.check(litert_lm_engine_settings_set_cache_dir(settings, cache.path))
         return try Self.create { litert_lm_engine_create(settings, $0) }
