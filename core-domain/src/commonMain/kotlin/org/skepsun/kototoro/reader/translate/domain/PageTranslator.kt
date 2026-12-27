@@ -25,7 +25,7 @@ class PageTranslator(private val ask: suspend (prompt: String) -> String) {
         val before = request.before.toMutableList()
         for (group in PageTranslationPrompt.split(request.texts.filter { it.isNotBlank() })) {
             translateGroup(group, before, request, result)
-            // A line that was skipped usually succeeds alone.
+            // A line that was skipped or left in the original language usually succeeds alone.
             if (group.size > 1) group.forEachIndexed { index, text ->
                 if (text !in result) translateGroup(listOf(text), before + group.take(index), request, result)
             }
@@ -67,7 +67,12 @@ class PageTranslator(private val ask: suspend (prompt: String) -> String) {
             glossary = request.glossary,
         )
         PageTranslationPrompt.parse(ask(prompt), group.size).forEachIndexed { index, translation ->
-            if (translation != null) result[group[index]] = translation
+            val text = group[index]
+            if (translation != null &&
+                !UntranslatedText.isUntranslated(text, translation, request.targetLang, request.glossary)
+            ) {
+                result[text] = translation
+            }
         }
     }
 
