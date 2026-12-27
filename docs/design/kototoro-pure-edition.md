@@ -45,6 +45,7 @@
 
 - Uses Material Color Utilities / MaterialKolor `DynamicScheme` with **`ColorSpec.SpecVersion.SPEC_2025`**.
 - Defaults to **`PaletteStyle.Expressive`** when `expressive = true`, and falls back to **`PaletteStyle.TonalSpot`** when `expressive = false`.
+- Secondary roles take the primary hue and keep their own chroma and tone. Expressive otherwise turns them 90 to 160 degrees away from the seed, so tonal buttons and selected chips would not look like the chosen theme. Tertiary stays the contrasting accent.
 - Maps every Material 3 semantic role, including fixed tones and the full surface container ramp (`surfaceDim`, `surfaceBright`, `surfaceContainerLowest`, `surfaceContainerLow`, `surfaceContainer`, `surfaceContainerHigh`, `surfaceContainerHighest`).
 - **AMOLED Pure Black Mode (`darkTheme && isAmoled`)**: overrides `background`, `surface`, `surfaceDim`, and `surfaceContainerLowest` to `#000000`, while stepping `surfaceContainerLow` (`#0D0D0D`), `surfaceContainer` (`#141414`), `surfaceContainerHigh` (`#1C1C1C`), `surfaceContainerHighest` (`#242424`), `surfaceVariant` (`#202020`), and `surfaceBright` (`#2B2B2B`) cleanly above pure black so cards, sheets, and chips remain visually distinct without gray washout.
 
