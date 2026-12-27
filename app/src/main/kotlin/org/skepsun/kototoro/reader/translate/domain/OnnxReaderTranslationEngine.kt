@@ -292,13 +292,13 @@ class OnnxReaderTranslationEngine @Inject constructor(
         usePageModel(page, "looked for names in ${texts.size} lines") { (it as LiteRtPageTranslator).findNames(texts) }
     }
 
-    /** Proposals for how to write [names] in the target language; names without a usable one are left out. */
-    suspend fun guessNames(names: List<String>, targetLang: String): Map<String, String> {
+    /** Proposals for how to write [names] in the target language; names without a usable one are left out. Null when the model cannot be used. */
+    suspend fun guessNames(names: List<String>, targetLang: String): Map<String, String>? {
         val asked = names.filter { GlossarySuggestions.canGuess(it, targetLang) }
         if (asked.isEmpty()) return emptyMap()
         return lock.withLock {
-            val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return emptyMap()
-            if (page.translator !is LiteRtPageTranslator) return emptyMap()
+            val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return null
+            if (page.translator !is LiteRtPageTranslator) return null
             usePageModel(page, "proposed ${asked.size} names") {
                 (it as LiteRtPageTranslator).translateNames(asked, targetLang)
             }

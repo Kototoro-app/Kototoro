@@ -63,9 +63,23 @@ class GlossarySuggestionsTest {
     }
 
     @Test
+    fun `every name that does not keep its characters can get a proposal`() {
+        listOf("シード", "さくら", "月夜野ベル", "Bell", "민수").forEach {
+            assertTrue(GlossarySuggestions.canGuess(it, "zh"), it)
+        }
+        assertTrue(GlossarySuggestions.canGuess("山城恋", "en"))
+        assertTrue(GlossarySuggestions.isPlausibleGuess("さくら", "樱", "zh"))
+        assertTrue(GlossarySuggestions.isPlausibleGuess("月夜野ベル", "月夜野贝尔", "zh"))
+        assertTrue(GlossarySuggestions.isPlausibleGuess("アイリス・ベル", "艾莉丝·贝尔", "zh"))
+        assertTrue(listOf("さくら" to "さくら", "月夜野ベル" to "月夜野ベル", "Bell" to "Bell").none {
+            GlossarySuggestions.isPlausibleGuess(it.first, it.second, "zh")
+        })
+    }
+
+    @Test
     fun `only the sound of a katakana name is accepted as a proposal`() {
         assertTrue(GlossarySuggestions.canGuess("シード", "zh"))
-        assertTrue(listOf("さくら" to "zh", "若雲" to "zh", "シード" to "fr").none { GlossarySuggestions.canGuess(it.first, it.second) })
+        assertTrue(listOf("若雲" to "zh", "Bell" to "en", "シード" to "fr").none { GlossarySuggestions.canGuess(it.first, it.second) })
         assertTrue(GlossarySuggestions.isPlausibleGuess("シード", "希德", "zh"))
         assertTrue(GlossarySuggestions.isPlausibleGuess("メイ", "梅", "zh"))
         val wrong = listOf("スノウ" to "雪", "シャドウ" to "섀도우", "シャドウ" to "沙ドウ", "ミスト" to "米斯特, ソフィア=索菲亚")

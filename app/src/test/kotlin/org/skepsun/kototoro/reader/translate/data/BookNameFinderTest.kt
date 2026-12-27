@@ -81,10 +81,23 @@ class BookNameFinderTest {
         stored["book" to false] = mapOf("シード" to "", "アイリス" to "", "さくら" to "", "ベル" to "贝尔")
         assertEquals(true, finder.canPropose("book", "zh"))
         finder.propose("book", "zh")
-        coVerify(exactly = 1) { engine.guessNames(listOf("シード", "アイリス"), "zh") }
+        coVerify(exactly = 1) { engine.guessNames(listOf("シード", "アイリス", "さくら"), "zh") }
         assertEquals(mapOf("シード" to "希德", "アイリス" to "", "さくら" to "", "ベル" to "贝尔"), stored["book" to false])
         // Without a usable answer a name is not asked for again.
         assertEquals(false, finder.canPropose("book", "zh"))
+    }
+
+    @Test
+    fun `names are asked for again when the model did not answer`() = runTest {
+        stored["book" to false] = mapOf("シード" to "")
+        coEvery { engine.guessNames(any(), any()) } throws IllegalStateException()
+        finder.propose("book", "zh")
+        coEvery { engine.guessNames(any(), any()) } returns null
+        finder.propose("book", "zh")
+        assertEquals(true, finder.canPropose("book", "zh"))
+        coEvery { engine.guessNames(any(), any()) } returns mapOf("シード" to "希德")
+        finder.propose("book", "zh")
+        assertEquals(mapOf("シード" to "希德"), stored["book" to false])
     }
 
     @Test

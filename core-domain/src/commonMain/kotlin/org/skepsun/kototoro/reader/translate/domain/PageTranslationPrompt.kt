@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.reader.translate.domain
 
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
 
 /**
@@ -108,6 +109,11 @@ object PageTranslationPrompt {
         val language = languageName(targetLang)
         val task = if (language == "English") {
             "Give the usual English spelling of each name. Answer one per line as name=spelling, without explanations."
+        } else if (!names.all(GlossarySuggestions::isKatakana)) {
+            "Give the $language form that a published translation would use for each. Keep the Chinese characters that " +
+                "a name already has, write Japanese names in hiragana and Korean names with the characters usual for " +
+                "them, and write all others how they sound. Answer one per line as name=translation, without " +
+                "explanations."
         } else {
             "Give the $language transliteration that a published translation would use for each. They are names of " +
                 "people: write how they sound, never what the word means. Answer one per line as name=translation, " +
