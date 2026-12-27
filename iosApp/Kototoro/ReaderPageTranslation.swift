@@ -80,15 +80,32 @@ enum PageTextRecognizer {
         guard let cgImage = image.cgImage else { return [] }
         if let language = options.language, let recognizer = options.recognizer(for: language),
            let blocks = await ComicTextReader.shared.blocks(in: cgImage, using: recognizer) {
-            return inReadingOrder(blocks, language: language.languageCode?.identifier ?? "")
+            let code = language.languageCode?.identifier ?? ""
+            return inReadingOrder(prepared(blocks, language: code), language: code)
         }
         let found = try await systemBlocks(in: cgImage, options: options)
         // Without a chosen language, what the system reads tells the language of the page.
         if options.language == nil, let language = language(of: found), let recognizer = options.recognizer(for: language),
            let blocks = await ComicTextReader.shared.blocks(in: cgImage, using: recognizer), !blocks.isEmpty {
-            return inReadingOrder(blocks, language: language.languageCode?.identifier ?? "")
+            let code = language.languageCode?.identifier ?? ""
+            let preparedBlocks = prepared(blocks, language: code)
+            if !preparedBlocks.isEmpty {
+                return inReadingOrder(preparedBlocks, language: code)
+            }
         }
         return found
+    }
+
+    /// Shared OCR source noise filtering and text normalization; geometry and line size stay unchanged.
+    private static func prepared(_ blocks: [PageTextBlock], language: String) -> [PageTextBlock] {
+        blocks.compactMap { block in
+            guard !IosTextFilter.shared.isNoiseSourceText(text: block.text) else { return nil }
+            let text = IosTextFilter.shared.normalizeSourceText(text: block.text, language: language)
+            guard !text.isEmpty else { return nil }
+            var copy = block
+            copy.text = text
+            return copy
+        }
     }
 
     /// The language of a page the system has read: Japanese when a tenth of the letters is kana, else what the text
@@ -133,6 +150,7 @@ enum PageTextRecognizer {
             guard let candidate = observation.topCandidates(1).first, candidate.confidence >= options.confidence,
                   candidate.string.contains(where: \.isLetter) else { return nil }
             let text = candidate.string
+            guard !IosTextFilter.shared.isNoiseSourceText(text: text) else { return nil }
             let box = observation.boundingBox.cgRect
             let rect = CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
             // Vision reports a vertical column as a tall, narrow line.
@@ -141,46 +159,39 @@ enum PageTextRecognizer {
             return PageTextBlock(rect: rect, text: text, vertical: vertical,
                                  lineSize: vertical ? rect.width : rect.height)
         }
-        let blocks = merge(lines, aspect: CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height)), spacing: options.spacing)
-        let language = options.language?.languageCode?.identifier ?? (isJapanese(blocks) ? "ja" : "")
-        return inReadingOrder(blocks, language: language)
+        let language = options.language?.languageCode?.identifier
+            ?? language(of: lines)?.languageCode?.identifier ?? ""
+        let aspect = CGFloat(cgImage.width) / max(1, CGFloat(cgImage.height))
+        let blocks = merge(lines, aspect: aspect, spacing: options.spacing, language: language,
+                           pageWidth: cgImage.width, pageHeight: cgImage.height)
+        return prepared(blocks, language: language)
     }
 
-    /// Lines close to each other (within [spacing] lines, about one by default) belong to one bubble. [aspect] is the
-    /// page's width over its height, so distances compare in the same units horizontally and vertically.
+    /// Lines close to each other (within [spacing] lines, about one by default) belong to one bubble. [pageWidth] and
+    /// [pageHeight] are the real image pixels: the shared rules round normalized boundaries into that pixel space.
+    /// [aspect] is only the fallback scale when no image pixel size is supplied.
     static func merge(_ lines: [PageTextBlock], aspect: CGFloat,
-                      spacing: CGFloat = CGFloat(PageTranslationOptions.defaultSpacing)) -> [PageTextBlock] {
-        /// Whether two lines of one direction sit within about one line of each other. The thicker line sets the
-        /// distance: a line without ascenders ("at noon.") gets a much shorter box than the line above it.
-        func near(_ a: PageTextBlock, _ b: PageTextBlock) -> Bool {
-            guard a.vertical == b.vertical else { return false }
-            let thickness = a.vertical ? max(a.rect.width, b.rect.width) : max(a.rect.height, b.rect.height)
-            let pad = thickness * spacing
-            let padX = a.vertical ? pad : pad / max(aspect, 0.01)
-            let padY = a.vertical ? pad * max(aspect, 0.01) : pad
-            return a.rect.insetBy(dx: -padX / 2, dy: -padY / 2).intersects(b.rect.insetBy(dx: -padX / 2, dy: -padY / 2))
+                      spacing: CGFloat = CGFloat(PageTranslationOptions.defaultSpacing),
+                      language: String? = nil,
+                      pageWidth: Int? = nil,
+                      pageHeight: Int? = nil) -> [PageTextBlock] {
+        guard !lines.isEmpty else { return [] }
+        let safeAspect = max(aspect, 0.01)
+        let width = max(1, pageWidth ?? Int((safeAspect * 1_000).rounded()))
+        let height = max(1, pageHeight ?? 1_000)
+        let pageLanguage = language ?? (isJapanese(lines) ? "ja" : "")
+        let input = lines.map {
+            IosTextMergeBlock(left: Double($0.rect.minX), top: Double($0.rect.minY),
+                              right: Double($0.rect.maxX), bottom: Double($0.rect.maxY),
+                              text: $0.text, vertical: $0.vertical, lineSize: Double($0.lineSize))
         }
-        var groups: [[PageTextBlock]] = []
-        for line in lines {
-            var joined: [Int] = []
-            for (index, group) in groups.enumerated() where group.contains(where: { near($0, line) }) {
-                joined.append(index)
-            }
-            var group = [line]
-            for index in joined.reversed() { group += groups.remove(at: index) }
-            groups.append(group)
-        }
-        return groups.map { group in
-            let vertical = group[0].vertical
-            // Columns read right to left, rows top to bottom.
-            let ordered = vertical ? group.sorted { $0.rect.midX > $1.rect.midX }
-                                   : group.sorted { $0.rect.minY < $1.rect.minY }
-            let rect = ordered.dropFirst().reduce(ordered[0].rect) { $0.union($1.rect) }
-            let joiner = ordered.contains { $0.text.unicodeScalars.contains { $0.properties.isIdeographic } } ? "" : " "
-            // The median line thickness: one tall caption line must not make the whole bubble's lettering large.
-            let sizes = group.map(\.lineSize).sorted()
-            return PageTextBlock(rect: rect, text: ordered.map(\.text).joined(separator: joiner), vertical: vertical,
-                                 lineSize: sizes[sizes.count / 2])
+        let merged = IosTextMerge.shared.merge(blocks: input, width: Int32(width), height: Int32(height),
+                                               spacing: Double(spacing), language: pageLanguage)
+        return merged.map {
+            PageTextBlock(rect: CGRect(x: CGFloat($0.left), y: CGFloat($0.top),
+                                       width: CGFloat($0.right - $0.left),
+                                       height: CGFloat($0.bottom - $0.top)),
+                          text: $0.text, vertical: $0.vertical, lineSize: CGFloat($0.lineSize))
         }
     }
 }
@@ -196,62 +207,122 @@ enum PageTranslationRenderer {
     static func render(_ image: UIImage, blocks: [PageTextBlock], translations: [String],
                        trackLettering: Bool = false) -> Rendered {
         let size = image.size
+        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else {
+            return Rendered(image: image, lettering: [:])
+        }
         let sampler = ColorSampler(image)
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = false
         var lettering: [Int: CGRect] = [:]
-        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+        var prepared: [(index: Int, translation: String,
+                        geometry: IosPageLayoutGeometry, fontSize: CGFloat, box: CGRect)] = []
+        // Shared geometry keeps the background and fitted text inside the original block and preserves the
+        // original reading-order index even when blocks are skipped or suppressed.
+        for (index, pair) in zip(blocks, translations).enumerated() where !pair.1.isEmpty {
+            let (block, translation) = pair
+            let normalized = block.rect
+            guard let geometry = IosPageLayout.shared.geometry(
+                left: Double(normalized.minX), top: Double(normalized.minY),
+                right: Double(normalized.maxX), bottom: Double(normalized.maxY),
+                pageWidth: Double(size.width), pageHeight: Double(size.height)) else { continue }
+            let textRect = cgRect(geometry.text)
+            // The original lettering's size caps the font; without it, fall back to a share of the page's width.
+            let maximumFont = IosPageLayout.shared.maximumFont(
+                contentHeight: Double(textRect.height), lineSize: Double(block.lineSize),
+                vertical: block.vertical, pageWidth: Double(size.width), pageHeight: Double(size.height))
+            // A translation that does not fit leaves its block alone, so it must not suppress another one either.
+            guard let fitted = layout(translation, in: textRect, maximumFont: CGFloat(maximumFont)) else { continue }
+            prepared.append((index, translation, geometry, fitted.fontSize, fitted.box))
+        }
+        let removed: Set<Int>
+        if prepared.count > 1 {
+            let boxes = prepared.map { item in
+                IosSparseOverlapBox(index: Int32(item.index), background: item.geometry.background,
+                                    content: iosRect(item.box))
+            }
+            removed = Set(IosPageLayout.shared.suppressSparseOverlaps(boxes: boxes).map { $0.intValue })
+        } else {
+            removed = []
+        }
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { context in
             image.draw(at: .zero)
-            for (index, pair) in zip(blocks, translations).enumerated() where !pair.1.isEmpty {
-                let (block, translation) = pair
-                var rect = CGRect(x: block.rect.minX * size.width, y: block.rect.minY * size.height,
-                                  width: block.rect.width * size.width, height: block.rect.height * size.height)
-                rect = rect.insetBy(dx: -max(3, rect.width * 0.05), dy: -max(3, rect.height * 0.05))
-                let background = sampler.color(around: rect, in: size)
-                // Translated text runs across; a column bubble gets somewhat more width, but never far past its own.
-                if block.vertical, rect.width < rect.height * 0.75 {
-                    let width = min(size.width, rect.height * 0.75, rect.width * 2.2)
-                    rect = CGRect(x: rect.midX - width / 2, y: rect.minY, width: width, height: rect.height)
-                    rect.origin.x = min(max(0, rect.minX), size.width - rect.width)
-                }
+            let cg = context.cgContext
+            for item in prepared where !removed.contains(item.index) {
+                let region = cgRect(item.geometry.background)
+                let textRect = cgRect(item.geometry.text)
+                // Color sampling may look around the block, but both background and text stay inside its region.
+                let background = sampler.color(around: cgRect(item.geometry.sample), in: size)
+                cg.saveGState()
+                defer { cg.restoreGState() }
+                cg.clip(to: region)
                 background.setFill()
-                UIBezierPath(roundedRect: rect, cornerRadius: min(rect.width, rect.height) * 0.2).fill()
-                // The original lettering's size caps the font; without it, fall back to a share of the page's width.
-                let letter = block.lineSize > 0 ? block.lineSize * (block.vertical ? size.width : size.height)
-                                                : size.width * 0.03
-                let box = draw(translation, in: rect.insetBy(dx: rect.width * 0.04, dy: rect.height * 0.04),
-                               maxFont: max(6, letter * 0.95), color: background.isLight ? .black : .white)
+                UIBezierPath(rect: region).fill()
+                // Use the measured width so rounding cannot wrap the text again.
+                draw(item.translation, in: CGRect(x: textRect.minX, y: item.box.minY, width: textRect.width,
+                                                  height: item.box.height), fontSize: item.fontSize,
+                     color: background.isLight ? .black : .white)
                 guard trackLettering else { continue }
                 // A later bubble can paint over a previously drawn line.
-                for (previous, area) in lettering where area.intersects(rect) { lettering[previous] = nil }
-                if !box.isEmpty, CGRect(origin: .zero, size: size).contains(box) { lettering[index] = box }
+                let overlapping = lettering.filter { $0.value.intersects(region) }.map(\.key)
+                for previous in overlapping { lettering[previous] = nil }
+                if region.contains(item.box) { lettering[item.index] = item.box }
             }
         }
         return Rendered(image: rendered, lettering: lettering)
     }
 
-    /// The largest font (up to the original text height) at which [text] fits [rect], centred.
-    private static func draw(_ text: String, in rect: CGRect, maxFont: CGFloat, color: UIColor) -> CGRect {
+    private static func cgRect(_ rect: IosLayoutRect) -> CGRect {
+        CGRect(x: CGFloat(rect.left), y: CGFloat(rect.top),
+               width: CGFloat(rect.right - rect.left), height: CGFloat(rect.bottom - rect.top))
+    }
+
+    private static func iosRect(_ rect: CGRect) -> IosLayoutRect {
+        IosLayoutRect(left: Double(rect.minX), top: Double(rect.minY), right: Double(rect.maxX), bottom: Double(rect.maxY))
+    }
+
+    private static func attributes(_ fontSize: CGFloat, color: UIColor? = nil) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        paragraph.lineBreakMode = .byWordWrapping
-        func attributes(_ size: CGFloat) -> [NSAttributedString.Key: Any] {
-            [.font: UIFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: color, .paragraphStyle: paragraph]
-        }
-        func height(_ size: CGFloat) -> CGFloat {
-            (text as NSString).boundingRect(with: CGSize(width: rect.width, height: .greatestFiniteMagnitude),
-                                            options: [.usesLineFragmentOrigin], attributes: attributes(size), context: nil).height
-        }
-        var low: CGFloat = 4, high = max(4, min(rect.height, maxFont))
-        for _ in 0..<12 {
-            let middle = (low + high) / 2
-            if height(middle) <= rect.height { low = middle } else { high = middle }
-        }
-        let used = height(low)
-        let box = CGRect(x: rect.minX, y: rect.midY - used / 2, width: rect.width, height: used)
-        (text as NSString).draw(with: box, options: [.usesLineFragmentOrigin], attributes: attributes(low), context: nil)
-        return used <= rect.height ? box : .null
+        // Wraps CJK and long words instead of letting them cross the narrow block's sides.
+        paragraph.lineBreakMode = .byCharWrapping
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+            .paragraphStyle: paragraph,
+        ]
+        if let color { attributes[.foregroundColor] = color }
+        return attributes
+    }
+
+    /// The largest font (up to the original text height) at which [text] fits both the width and height of [rect],
+    /// centred. Nil when even the smallest font does not fit, so the original stays untouched.
+    private static func layout(_ text: String, in rect: CGRect, maximumFont: CGFloat)
+        -> (fontSize: CGFloat, box: CGRect)? {
+        guard rect.width > 0, rect.height > 0, rect.width.isFinite, rect.height.isFinite else { return nil }
+        let minimumFont: CGFloat = 4
+        guard maximumFont.isFinite,
+              let fit = IosPageLayout.shared.fitHorizontalFontSize(
+                width: Double(rect.width),
+                height: Double(rect.height),
+                minimumFontSize: Double(minimumFont),
+                maximumFontSize: Double(maximumFont),
+                measure: { fontSize in
+                    let measured = (text as NSString).boundingRect(
+                        with: CGSize(width: rect.width, height: .greatestFiniteMagnitude),
+                        options: [.usesLineFragmentOrigin], attributes: attributes(CGFloat(fontSize.doubleValue)),
+                        context: nil).size
+                    return IosTextMeasurement(width: Double(measured.width), height: Double(measured.height))
+                }) else { return nil }
+        let used = CGSize(width: CGFloat(fit.width), height: CGFloat(fit.height))
+        guard used.width.isFinite, used.height.isFinite, used.width > 0, used.height > 0 else { return nil }
+        let box = CGRect(x: rect.midX - used.width / 2, y: rect.midY - used.height / 2,
+                         width: used.width, height: used.height)
+        return (CGFloat(fit.fontSize), box)
+    }
+
+    private static func draw(_ text: String, in box: CGRect, fontSize: CGFloat, color: UIColor) {
+        (text as NSString).draw(with: box, options: [.usesLineFragmentOrigin],
+                                attributes: attributes(fontSize, color: color), context: nil)
     }
 
     /// Reads the page's colors from a small copy, so a bubble is covered in the paper around its text.
@@ -445,7 +516,8 @@ final class ReaderPageTranslator: ObservableObject {
             if blocks.isEmpty {
                 finish(key, image: nil)
             } else if Self.fixture {
-                let texts = blocks.map { "[\(target.minimalIdentifier)] \($0.text)" }
+                let rawTexts = blocks.map { "[\(target.minimalIdentifier)] \($0.text)" }
+                let texts = self.qualityFiltered(rawTexts, for: blocks, source: options.language)
                 finish(key, image: PageTranslationRenderer.render(image, blocks: blocks, translations: texts), texts: texts)
             } else if ModelTranslation.isActive {
                 startAI()
@@ -489,8 +561,9 @@ final class ReaderPageTranslator: ObservableObject {
                 if let glossary {
                     terms = await glossary.store.translationTerms(glossary.content, source: source, target: target)
                 }
-                let texts = try await translator.translate(blocks.map(\.text), source: source, target: target,
-                                                           kind: .manga, terms: terms, before: text(before: key))
+                let rawTexts = try await translator.translate(blocks.map(\.text), source: source, target: target,
+                                                              kind: .manga, terms: terms, before: text(before: key))
+                let texts = qualityFiltered(rawTexts, for: blocks, source: source)
                 let reviewSource = translator is OfflineTranslator ? source : nil
                 let page = await Task.detached(priority: .userInitiated) {
                     PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
@@ -506,6 +579,18 @@ final class ReaderPageTranslator: ObservableObject {
                 return
             }
         }
+    }
+
+    /// Shared quality filter keeps one slot per source block so indices, rects and line sizes stay aligned.
+    /// Rejected translations become empty strings and stay undrawn on the original page.
+    private func qualityFiltered(_ translations: [String], for blocks: [PageTextBlock], source: Locale.Language?) -> [String] {
+        let sourceCode = source?.languageCode?.identifier ?? options.language?.languageCode?.identifier ?? ""
+        return IosTextFilter.shared.filterTranslations(
+            sources: blocks.map(\.text),
+            translations: translations,
+            sourceLanguage: sourceCode,
+            targetLanguage: target.minimalIdentifier,
+            qualityFilterEnabled: true)
     }
 
     /// The text recognized on the page before [key], which tells the model what the conversation is about.
@@ -579,12 +664,14 @@ final class ReaderPageTranslator: ObservableObject {
                         TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
                     }
                     let responses = try await session.translations(from: requests)
-                    var texts = Array(repeating: "", count: blocks.count)
+                    var rawTexts = Array(repeating: "", count: blocks.count)
                     for response in responses {
-                        if let index = response.clientIdentifier.flatMap(Int.init), texts.indices.contains(index) {
-                            texts[index] = response.targetText
+                        if let index = response.clientIdentifier.flatMap(Int.init), rawTexts.indices.contains(index) {
+                            rawTexts[index] = response.targetText
                         }
                     }
+                    let source = options.language ?? NovelTranslationSettings.source(of: blocks.map(\.text))
+                    let texts = qualityFiltered(rawTexts, for: blocks, source: source)
                     let page = await Task.detached(priority: .userInitiated) {
                         PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
                     }.value

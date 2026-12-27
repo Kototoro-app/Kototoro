@@ -67,6 +67,8 @@ void logMessage(ggml_log_level level, const char *text, void *) {
         params.n_batch = BATCH_TOKENS;
         params.n_ubatch = BATCH_TOKENS;
         params.n_seq_max = 1;
+        // Only the last token's logits are read, so the reserve needs one output row instead of the whole batch.
+        params.n_outputs_max = 1;
         params.n_threads = threads;
         params.n_threads_batch = threads;
         params.offload_kqv = false;

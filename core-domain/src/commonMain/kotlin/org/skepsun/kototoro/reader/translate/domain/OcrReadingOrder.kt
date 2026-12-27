@@ -13,6 +13,23 @@ fun <T> orderOcrRows(
     centerY: (T) -> Int,
     height: (T) -> Int,
 ): List<T> {
+    return orderOcrRowsByFloat(
+        items = items,
+        sourceLang = sourceLang,
+        centerX = { centerX(it).toFloat() },
+        centerY = { centerY(it).toFloat() },
+        height = { height(it).toFloat() },
+    )
+}
+
+/** The same rule for normalized coordinates, where boxes are fractions of the page instead of whole pixels. */
+fun <T> orderOcrRowsByFloat(
+    items: List<T>,
+    sourceLang: String,
+    centerX: (T) -> Float,
+    centerY: (T) -> Float,
+    height: (T) -> Float,
+): List<T> {
     if (items.size < 2) return items
     val rtl = when (sourceLang.substringBefore('-').lowercase()) {
         "ar", "fa", "he", "ur", "ja" -> true

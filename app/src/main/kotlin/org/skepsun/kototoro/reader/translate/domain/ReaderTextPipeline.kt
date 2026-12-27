@@ -5,20 +5,6 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.net.Uri
 
-data class TextQuad(
-    val points: List<Pair<Float, Float>>,
-) {
-    init {
-        require(points.size == 4) { "TextQuad requires exactly 4 points" }
-    }
-}
-
-enum class TextDirectionHint {
-    UNKNOWN,
-    HORIZONTAL,
-    VERTICAL,
-}
-
 data class TextRegion(
     val rect: Rect,
     val confidence: Float = 1f,
@@ -43,51 +29,36 @@ interface ReaderTextRecognizer {
     suspend fun recognize(bitmap: Bitmap, regions: List<TextRegion>): List<OcrTextBlock>
 }
 
+internal fun Rect.toTextRect(): TextRect {
+    return TextRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+}
+
+internal fun TextRect.toAndroidRect(): Rect {
+    return Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
+}
+
 fun inferTextDirectionHint(
     rect: Rect?,
     text: String = "",
 ): TextDirectionHint {
-    if (rect == null) return TextDirectionHint.UNKNOWN
-    val width = rect.width().coerceAtLeast(1)
-    val height = rect.height().coerceAtLeast(1)
-    if (height > width * 13 / 10) {
-        return TextDirectionHint.VERTICAL
-    }
-    if (width > height * 13 / 10) {
-        return TextDirectionHint.HORIZONTAL
-    }
-    if (text.any { it == '\n' }) {
-        return TextDirectionHint.VERTICAL
-    }
-    return TextDirectionHint.UNKNOWN
+    return inferTextDirectionHint(rect?.toTextRect(), text)
 }
 
 fun inferTextAngleHintDegrees(
     rect: Rect?,
     text: String = "",
 ): Float {
-    return when (inferTextDirectionHint(rect, text)) {
-        TextDirectionHint.VERTICAL -> 90f
-        TextDirectionHint.HORIZONTAL -> 0f
-        TextDirectionHint.UNKNOWN -> 0f
-    }
+    return inferTextAngleHintDegrees(rect?.toTextRect(), text)
 }
 
 fun inferAxisAlignedHint(
     rect: Rect?,
 ): Boolean {
-    return rect != null
+    return inferAxisAlignedHint(rect?.toTextRect())
 }
 
 fun rectToTextQuad(rect: Rect): TextQuad {
-    return TextQuad(
-        points = listOf(
-            rect.left.toFloat() to rect.top.toFloat(),
-            rect.right.toFloat() to rect.top.toFloat(),
-            rect.right.toFloat() to rect.bottom.toFloat(),
-            rect.left.toFloat() to rect.bottom.toFloat(),
-        ),
-    )
+    return rectToTextQuad(rect.toTextRect())
 }
 
 fun textQuadToBoundingRect(quad: TextQuad): Rect {
