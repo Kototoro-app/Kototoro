@@ -27,7 +27,7 @@ class SourceSite private constructor(private val original: Authority, private va
     }
 
     companion object {
-        private val URL = Regex("^(https?)://([^/?#\\\\]*)(.*)$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val URL = Regex("^(https?)://([^/?#\\\\]*)([\\s\\S]*)$", RegexOption.IGNORE_CASE)
 
         /**
          * Null when [originalUrl] is no web address, or [address] is not an https host (a bare host counts): a mirror
