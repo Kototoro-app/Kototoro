@@ -3,6 +3,7 @@ package org.skepsun.kototoro.reader.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Animatable
+import android.net.Uri
 import android.os.Build
 import android.os.Trace
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -27,6 +28,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -88,6 +92,20 @@ class KototoroImagePipelineAdapter(
     private val inFlightLoads = ConcurrentHashMap<PageId, Deferred<ReaderImageAsset?>>()
     private val inFlightSourceLoads = ConcurrentHashMap<PageId, Job>()
     private val regionSources = ConcurrentHashMap<PageId, RegionDecodeSource>()
+    /** Ids that own tiles and a region source, per page. A reload has its own id until the old tiles are released. */
+    private val tileOwners = ConcurrentHashMap<PageId, Set<PageId>>()
+
+    /** Key of the page version whose load was last started. A page without an entry counts as its first load. */
+    private val requestedVersions = ConcurrentHashMap<PageId, Long>()
+
+    /** Source file of the presented asset, so a reload that resolves to the same file does not decode it again. */
+    private val presentedSources = ConcurrentHashMap<PageId, String>()
+
+    /** Last regions requested for a tiled page: what a replacement has to cover before it is shown. */
+    private val lastTileRegions = ConcurrentHashMap<PageId, Pair<IntRect, IntRect?>>()
+
+    @Volatile
+    private var currentWindow: ReaderResourceWindow? = null
     private val decodeAdmissionLock = Any()
     private val inFlightDecodeReservations = IdentityHashMap<Any, Long>()
 
@@ -131,6 +149,7 @@ class KototoroImagePipelineAdapter(
             Trace.setCounter("Reader.RegionSourceCount", regionSources.size.toLong())
         }
         val asset = cachedAssets[pageId] as? ReaderImageAsset.Tiled ?: return
+        lastTileRegions[pageId] = visibleRegion to lookaheadRegion
         actualTileManager.requestTiles(asset.base.grid, visibleRegion, lookaheadRegion)
         asset.target?.let { target ->
             actualTileManager.requestTiles(target.grid, visibleRegion, lookaheadRegion)
@@ -324,6 +343,81 @@ class KototoroImagePipelineAdapter(
         if (!asset.isAuthoritativePresentation || cachedAssets[pageId] !== asset) return
         updateAssets { it + (pageId to asset) }
         setLoadState(pageId, ReaderImageLoadState.Ready)
+        releaseReplacedTiles(pageId, asset)
+    }
+
+    /** Key of the page's current version. Pages the host does not know keep their scene id. */
+    private fun versionOf(pageId: PageId): Long =
+        pageLookup(pageId)?.takeIf { it.reloadNonce != 0L }?.readerKey ?: pageId.value
+
+    /** Whether the host replaced the page since the load behind its current asset, failure or request was started. */
+    private fun isOutdated(pageId: PageId): Boolean =
+        !syntheticAssets.containsKey(pageId) && (requestedVersions[pageId] ?: pageId.value) != versionOf(pageId)
+
+    /**
+     * Reloads pages whose version changed under an unchanged id, visible pages first. What is on screen stays there
+     * until its replacement is decoded; requests and failures of the old version are dropped.
+     */
+    fun reloadChangedPages() {
+        val window = currentWindow ?: return
+        val outdated = window.requests.mapTo(LinkedHashSet()) { it.pageId }.filter(::isOutdated)
+        if (outdated.isEmpty()) return
+        for (pageId in outdated) {
+            inFlightLoads.remove(pageId)?.cancel()
+            inFlightSourceLoads.remove(pageId)?.cancel()
+            synchronized(cachedAssets) {
+                val current = cachedAssets[pageId]
+                if (current is ReaderImageAsset.Encoded) cachedAssets.remove(pageId)
+                if (current?.isAuthoritativePresentation != true) mutableLoadStates.update { it - pageId }
+            }
+        }
+        processRequests(window)
+    }
+
+    /** Releases tiles of earlier versions, after the frames that may still draw them. */
+    private fun releaseReplacedTiles(pageId: PageId, asset: ReaderImageAsset) {
+        val kept = (asset as? ReaderImageAsset.Tiled)?.grid?.pageId
+        if (tileOwners[pageId].orEmpty().none { it != kept }) return
+        scope.launch {
+            delay(REPLACED_TILES_RELEASE_DELAY_MS)
+            // The page may have been replaced or evicted again meanwhile.
+            if (cachedAssets[pageId] === asset) releaseTileOwners(pageId) { it != kept }
+        }
+    }
+
+    private fun releaseTileOwners(pageId: PageId, predicate: (PageId) -> Boolean = { true }) {
+        val released = ArrayList<PageId>()
+        tileOwners.computeIfPresent(pageId) { _, owners ->
+            released += owners.filter(predicate)
+            (owners - released.toSet()).takeIf { it.isNotEmpty() }
+        }
+        for (owner in released) {
+            actualTileManager.releasePage(owner)
+            regionSources.remove(owner)
+        }
+    }
+
+    /** Waits until [asset] can cover what the page it replaces shows, so the swap has no blank or blurred frame. */
+    private suspend fun awaitReplacementTiles(replaced: ReaderImageAsset, asset: ReaderImageAsset.Tiled) {
+        val needed = HashSet<TileKey>()
+        asset.overviewKey?.let(needed::add)
+        val regions = lastTileRegions[asset.pageId]
+        if (regions != null && replaced is ReaderImageAsset.Tiled && replaced.grid.pageSize == asset.grid.pageSize) {
+            actualTileManager.requestTiles(asset.grid, regions.first, regions.second)
+            asset.grid.tilesIntersecting(regions.first).mapTo(needed) { it.key }
+        }
+        withTimeoutOrNull(REPLACEMENT_TILES_TIMEOUT_MS) {
+            actualTileManager.tiles.first { tiles -> needed.all(tiles::containsKey) }
+        }
+    }
+
+    /** Identifies the content behind [uri]; a rendered page may be written again to the same file. */
+    private fun sourceStamp(uri: Uri): String {
+        val value = uri.toString()
+        val file = value.takeIf { it.startsWith("file:") }
+            ?.let { runCatching { File(java.net.URI(it).path) }.getOrNull() }
+            ?: return value
+        return "$value#${file.lastModified()}#${file.length()}"
     }
 
     var onAssetLoaded: ((PageId, ReaderImageAsset) -> Unit)? = null
@@ -346,7 +440,7 @@ class KototoroImagePipelineAdapter(
             return null
         }
 
-        val state = composePipeline.cachedState(pageId.value)
+        val state = composePipeline.cachedState(versionOf(pageId))
         val uri = when (state) {
             is ComposeReaderImageState.OriginalReady -> state.original
             is ComposeReaderImageState.EnhancedReady -> state.enhanced
@@ -362,7 +456,7 @@ class KototoroImagePipelineAdapter(
         val inMemory = cachedAssets[pageId]
         if (inMemory != null) return inMemory
 
-        val state = composePipeline.cachedState(pageId.value)
+        val state = composePipeline.cachedState(versionOf(pageId))
         val uri = when (state) {
             is ComposeReaderImageState.OriginalReady -> state.original
             is ComposeReaderImageState.EnhancedReady -> state.enhanced
@@ -413,10 +507,12 @@ class KototoroImagePipelineAdapter(
         }
         val deferred = synchronized(inFlightLoads) {
             inFlightLoads[pageId]?.let { existing ->
-                if (!existing.isCompleted) return@synchronized existing
+                val isOutdated = isOutdated(pageId)
+                if (!existing.isCompleted && !isOutdated) return@synchronized existing
                 inFlightLoads.remove(pageId, existing)
+                if (isOutdated) existing.cancel()
             }
-            if (!force) {
+            if (!force && !isOutdated(pageId)) {
                 if (loadStates.value[pageId] is ReaderImageLoadState.Failed) return null
                 val cached = cachedAssets[pageId]
                 if (cached is ReaderImageAsset.ComposeImage || cached is ReaderImageAsset.Tiled || cached is ReaderImageAsset.Animated) {
@@ -424,6 +520,11 @@ class KototoroImagePipelineAdapter(
                 }
             }
             val page = pageLookup(pageId) ?: return null
+            val version = versionOf(pageId)
+            requestedVersions[pageId] = version
+            // The first load of a page owns its tiles under the page's own id.
+            val tileOwner = PageId(version)
+            val replaced = cachedAssets[pageId]?.takeIf { it.isAuthoritativePresentation }
             scope.async(ioDispatcher, start = CoroutineStart.LAZY) {
                 // H0: one section around the whole decode/publish of a page, so the load can be attributed to
                 // the pipeline instead of the download or the renderer.
@@ -455,7 +556,7 @@ class KototoroImagePipelineAdapter(
                 var hasDecodeReservation = false
                 try {
                     val readyState = composePipeline.observe(page, force).onEach {
-                        if (it is ComposeReaderImageState.Downloading && loadingAnnounced.get()) {
+                        if (it is ComposeReaderImageState.Downloading && loadingAnnounced.get() && replaced == null) {
                             setLoadState(pageId, ReaderImageLoadState.Loading(it.progress))
                         }
                         if (it is ComposeReaderImageState.PreviewReady) {
@@ -480,6 +581,13 @@ class KototoroImagePipelineAdapter(
                         is ComposeReaderImageState.OriginalReady -> readyState.isAnimated
                         is ComposeReaderImageState.EnhancedReady -> readyState.isAnimated
                         else -> false
+                    }
+
+                    val sourceStamp = sourceStamp(uri)
+                    if (!force && replaced != null && cachedAssets[pageId] === replaced &&
+                        presentedSources[pageId] == sourceStamp
+                    ) {
+                        return@async replaced
                     }
 
                     // Attempt region decoding and planning for non-animated images
@@ -605,7 +713,8 @@ class KototoroImagePipelineAdapter(
                                 // hardware": three states, and the null one preserves today's behaviour.
                                 decodePlan = plan
                                 if (plan is DecodePlan.Tiled) {
-                                    regionSources[pageId] = initialSource
+                                    tileOwners.merge(pageId, setOf(tileOwner)) { owners, added -> owners + added }
+                                    regionSources[tileOwner] = initialSource
                                     val split = page.split.toTileSplit()
                                     // Both rungs are built once, here: the base is the level this page
                                     // needs at fit scale (what a neighbour shows) and the target the
@@ -617,7 +726,7 @@ class KototoroImagePipelineAdapter(
                                         cameraScale = cameraScale,
                                     )
                                     val grid = TileGrid(
-                                        pageId = pageId,
+                                        pageId = tileOwner,
                                         geometry = geometry,
                                         split = split,
                                         tileDimension = plan.tileDimension,
@@ -626,7 +735,7 @@ class KototoroImagePipelineAdapter(
                                     val targetLayer = ladder.targetSampleSize?.let { targetSampleSize ->
                                         ReaderImageAsset.TileLayer(
                                             grid = TileGrid(
-                                                pageId = pageId,
+                                                pageId = tileOwner,
                                                 geometry = geometry,
                                                 split = split,
                                                 tileDimension = plan.tileDimension,
@@ -642,9 +751,11 @@ class KototoroImagePipelineAdapter(
                                         target = targetLayer,
                                         tileStore = actualTileManager,
                                     )
+                                    if (replaced != null) awaitReplacementTiles(replaced, asset)
                                     val retained = storeAsset(pageId, asset, publishPresentation = false)
                                     composePipeline.onImageDecoded(page, grid.pageSize.width, grid.pageSize.height)
                                     if (retained) {
+                                        presentedSources[pageId] = sourceStamp
                                         withContext(Dispatchers.Main) {
                                             onAssetLoaded?.invoke(pageId, asset)
                                             publishStoredPresentation(pageId, asset)
@@ -732,6 +843,7 @@ class KototoroImagePipelineAdapter(
                             storeAsset(pageId, presentationAsset, publishPresentation = false)
                         }
                         if (!retained) return@async null
+                        presentedSources[pageId] = sourceStamp
                         val width = when (presentationAsset) {
                             is ReaderImageAsset.Animated -> presentationAsset.width
                             is ReaderImageAsset.ComposeImage -> presentationAsset.imageBitmap.width
@@ -792,6 +904,7 @@ class KototoroImagePipelineAdapter(
             }
         }
         this.desiredReadiness = desired
+        this.currentWindow = window
 
         // 1. Evict pages completely outside the window
         evictOutside(desired.keys)
@@ -800,6 +913,11 @@ class KototoroImagePipelineAdapter(
         downgradeToSource(desired)
 
         // 3. Process requests
+        processRequests(window)
+    }
+
+    private fun processRequests(window: ReaderResourceWindow) {
+        val desired = desiredReadiness.orEmpty()
         for (request in window.requests) {
             val pageId = request.pageId
             // Synthetic pages have no source to load, but the window evicts and downgrades their asset like any
@@ -814,14 +932,17 @@ class KototoroImagePipelineAdapter(
             }
             val page = pageLookup(pageId) ?: continue
 
-            if (loadStates.value[pageId] is ReaderImageLoadState.Failed) {
+            val isOutdated = isOutdated(pageId)
+            if (!isOutdated && loadStates.value[pageId] is ReaderImageLoadState.Failed) {
                 continue
             }
 
             val targetReadiness = desired[pageId] ?: request.readiness
             if (targetReadiness == PrefetchReadiness.PRESENTATION_READY) {
                 val current = cachedAssets[pageId]
-                if (current is ReaderImageAsset.ComposeImage || current is ReaderImageAsset.Tiled || current is ReaderImageAsset.Animated || inFlightLoads.containsKey(pageId)) {
+                val isPresentable = current is ReaderImageAsset.ComposeImage || current is ReaderImageAsset.Tiled ||
+                    current is ReaderImageAsset.Animated
+                if (!isOutdated && (isPresentable || inFlightLoads.containsKey(pageId))) {
                     continue
                 }
                 inFlightSourceLoads.remove(pageId)?.cancel()
@@ -836,6 +957,7 @@ class KototoroImagePipelineAdapter(
                 ) {
                     continue
                 }
+                requestedVersions[pageId] = versionOf(pageId)
                 val job = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
                     try {
                         val readyState = composePipeline.observe(page).firstOrNull {
@@ -878,8 +1000,9 @@ class KototoroImagePipelineAdapter(
 
             val current = cachedAssets[pageId]
             if (current != null && current !is ReaderImageAsset.Encoded) {
+                presentedSources.remove(pageId)
                 if (current is ReaderImageAsset.Tiled) {
-                    actualTileManager.releasePage(pageId)
+                    releaseTileOwners(pageId)
                 } else if (current is ReaderImageAsset.Animated) {
                     releaseAnimation(current)
                 }
@@ -888,7 +1011,7 @@ class KototoroImagePipelineAdapter(
                 mutableLoadStates.update { it - pageId }
 
                 // Downgrade in-memory cache to lightweight Encoded handle
-                val uri = when (val state = composePipeline.cachedState(pageId.value)) {
+                val uri = when (val state = composePipeline.cachedState(versionOf(pageId))) {
                     is ComposeReaderImageState.OriginalReady -> state.original
                     is ComposeReaderImageState.EnhancedReady -> state.enhanced
                     else -> null
@@ -937,8 +1060,10 @@ class KototoroImagePipelineAdapter(
             releaseAnimation(current)
         }
         inFlightSourceLoads.remove(pageId)?.cancel()
-        actualTileManager.releasePage(pageId)
-        regionSources.remove(pageId)
+        releaseTileOwners(pageId)
+        requestedVersions.remove(pageId)
+        presentedSources.remove(pageId)
+        lastTileRegions.remove(pageId)
         // A page that comes back later deserves its own zoom decision, not the stale one.
         zoomReacquireTargets.remove(pageId)
         updateAssets { it - pageId }
@@ -972,7 +1097,7 @@ class KototoroImagePipelineAdapter(
             var updated = asset
 
             if (asset.base.sampleSize != ladder.baseSampleSize) {
-                actualTileManager.releaseTiles { it.pageId == pageId && it.sampleSize == asset.base.sampleSize }
+                actualTileManager.releaseTiles { it.pageId == asset.grid.pageId && it.sampleSize == asset.base.sampleSize }
                 updated = updated.copy(
                     base = ReaderImageAsset.TileLayer(
                         grid = asset.grid.withSampleSize(ladder.baseSampleSize),
@@ -983,7 +1108,7 @@ class KototoroImagePipelineAdapter(
 
             if (updated.target?.sampleSize != ladder.targetSampleSize) {
                 updated.target?.let { stale ->
-                    actualTileManager.releaseTiles { it.pageId == pageId && it.sampleSize == stale.sampleSize }
+                    actualTileManager.releaseTiles { it.pageId == asset.grid.pageId && it.sampleSize == stale.sampleSize }
                 }
                 updated = updated.copy(
                     target = ladder.targetSampleSize?.let { targetSampleSize ->
@@ -1138,6 +1263,12 @@ private const val ZOOM_REACQUIRE_THRESHOLD = 1.25f
  * the wait is worth showing.
  */
 private const val LOADING_STATE_DELAY_MS = 120L
+
+/** How long the tiles of a replaced page version outlive it: a few frames, until nothing draws them anymore. */
+private const val REPLACED_TILES_RELEASE_DELAY_MS = 250L
+
+/** A replacement that cannot decode its first tiles in this time is shown anyway. */
+private const val REPLACEMENT_TILES_TIMEOUT_MS = 3_000L
 
 /**
  * Whether a sampled page must be decoded again for the current camera.

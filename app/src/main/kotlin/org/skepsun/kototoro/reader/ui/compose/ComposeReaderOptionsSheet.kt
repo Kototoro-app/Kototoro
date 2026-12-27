@@ -647,6 +647,18 @@ private fun ReaderTranslationSettingsContent(
             ReaderOptionDivider()
         }
         item {
+            LocalReviewDisplay.current?.let { display ->
+                NameReviewEntry(display) { open ->
+                    TranslationPageLink(
+                        icon = R.drawable.ic_translate,
+                        title = R.string.name_review_title,
+                        summary = stringResource(R.string.name_review_read_only),
+                        onClick = open,
+                    )
+                }
+            }
+        }
+        item {
             TranslationPageLink(
                 icon = R.drawable.ic_book_page,
                 title = R.string.book_glossary_title,

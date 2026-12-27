@@ -41,6 +41,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderSideProgressSettings
 import org.skepsun.kototoro.reader.translate.ui.BookGlossarySheet
+import org.skepsun.kototoro.reader.translate.domain.nameReviewAllowed
 import org.skepsun.kototoro.reader.translate.ui.BookGlossaryViewModel
 import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.ui.ReaderErrorHost
@@ -72,6 +73,7 @@ internal class ComposeReaderController(
 ) : ReaderNavigator {
 
     private var currentPageKey: Long? by mutableStateOf(null)
+    private val reviewDisplay = ReviewDisplay(viewModel) { currentPageKey.takeIf { requestedPageKey == null } }
     private var currentInternalScroll by mutableIntStateOf(viewModel.getCurrentState()?.scroll ?: 0)
     private val pageMetricsStore = ReaderPageMetricsStore()
     private var requestedPageKey by mutableStateOf<Long?>(null)
@@ -185,7 +187,13 @@ internal class ComposeReaderController(
         } else {
             chromeState
         }
-        CompositionLocalProvider(LocalReaderPageMetricsStore provides pageMetricsStore) {
+        val review = if (nameReviewAllowed(viewModel.isIncognitoMode.collectAsState().value)) {
+            reviewDisplay.also { it.syncFocusedKey() }
+        } else null
+        CompositionLocalProvider(
+            LocalReaderPageMetricsStore provides pageMetricsStore,
+            LocalReviewDisplay provides review,
+        ) {
             ComposeReaderActivityScaffold(
                 state = effectiveChromeState,
                 showFloatingControlLabels = showFloatingControlLabels,

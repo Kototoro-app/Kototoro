@@ -18,6 +18,10 @@ enum OfflineTranslationError: LocalizedError {
 
 /// One translation's use of the model, which can be stopped from any thread.
 final class OfflineModelJob: @unchecked Sendable {
+    let reviewLimit: Int32?
+
+    init(reviewLimit: Int32? = nil) { self.reviewLimit = reviewLimit }
+
     private let lock = NSLock()
     private var conversation: OpaquePointer?
     private var stopped = false
@@ -28,8 +32,11 @@ final class OfflineModelJob: @unchecked Sendable {
     /// Ends the translation.
     func stop() { lock.withLock { stopped = true; cancel() } }
 
-    /// Ends only the current answer, which is asked for again when the app is back on screen.
-    func interrupt() { lock.withLock { interrupted = true; cancel() } }
+    /// Translations can resume in the foreground. A review is always a single attempt.
+    func interrupt() {
+        if reviewLimit != nil { stop(); return }
+        lock.withLock { interrupted = true; cancel() }
+    }
 
     fileprivate func takeInterruption() -> Bool {
         lock.withLock { defer { interrupted = false }; return interrupted }
@@ -107,8 +114,11 @@ final class OfflineLanguageModel: @unchecked Sendable {
     }
 
     func answer(_ prompt: String, for job: OfflineModelJob) async throws -> String {
+        // Translating what is being read comes before a review, as on Android.
+        if job.reviewLimit == nil, let review = lock.withLock({ current }), review.reviewLimit != nil { review.stop() }
         while true {
             while await UIApplication.shared.applicationState == .background {
+                if job.reviewLimit != nil { job.stop() }
                 if job.isStopped { throw CancellationError() }
                 try await Task.sleep(for: .seconds(1))
             }
@@ -146,7 +156,7 @@ final class OfflineLanguageModel: @unchecked Sendable {
         let session = try Self.create { litert_lm_session_config_create($0) }
         defer { litert_lm_session_config_delete(session) }
         try Self.check(litert_lm_session_config_set_sampler_params(session, sampler))
-        try Self.check(litert_lm_session_config_set_max_output_tokens(session, Self.maxOutputTokens))
+        try Self.check(litert_lm_session_config_set_max_output_tokens(session, job.reviewLimit ?? Self.maxOutputTokens))
         let config = try Self.create { litert_lm_conversation_config_create($0) }
         defer { litert_lm_conversation_config_delete(config) }
         try Self.check(litert_lm_conversation_config_set_session_config(config, session))
@@ -281,18 +291,27 @@ private func receiveChunk(_ data: UnsafeMutableRawPointer?, _ chunk: OpaquePoint
 }
 
 /// Hands the shared prompts to the model.
-private final class OfflineModelBridge: IosLanguageModel {
+final class OfflineModelBridge: IosLanguageModel {
     private let job: OfflineModelJob
+    private let isCurrent: @MainActor () -> Bool
 
-    init(job: OfflineModelJob) { self.job = job }
+    init(job: OfflineModelJob, isCurrent: @escaping @MainActor () -> Bool = { true }) {
+        self.job = job
+        self.isCurrent = isCurrent
+    }
 
     func answer(prompt: String, completion: @escaping (String?, String?) -> Void) {
         let job = job
-        Task {
+        Task { [isCurrent] in
+            guard !job.isStopped, await isCurrent() else {
+                job.stop()
+                completion(nil, "Cancelled")
+                return
+            }
             do {
                 completion(try await OfflineLanguageModel.shared.answer(prompt, for: job), nil)
             } catch {
-                completion(nil, error.localizedDescription)
+                completion(nil, job.reviewLimit == nil ? error.localizedDescription : "Review failed")
             }
         }
     }

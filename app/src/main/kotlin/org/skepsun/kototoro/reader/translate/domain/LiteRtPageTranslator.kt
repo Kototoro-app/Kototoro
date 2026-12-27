@@ -20,6 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal interface PageModel : AutoCloseable {
     /** Lines that could not be translated are missing from the result. */
     suspend fun translate(request: PageTranslationRequest): Map<String, String>
+
+    /** One short answer about a name; only the general model gives one. */
+    suspend fun reviewName(prompt: String): String = error("Unsupported")
 }
 
 /** PLaMo Translate on llama.cpp. */
@@ -35,7 +38,7 @@ internal class LlamaPageTranslator(private val model: LlamaModel) : PageModel, A
 
 /** The general language model on LiteRT-LM that translates the lines of a page together. */
 internal class LiteRtPageTranslator private constructor(private val engine: Engine) : PageModel {
-    private val translator = PageTranslator(::ask)
+    private val translator = PageTranslator { ask(it, MAX_OUTPUT_TOKENS) }
 
     override suspend fun translate(request: PageTranslationRequest): Map<String, String> = translator.translate(request)
 
@@ -46,7 +49,9 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
     suspend fun translateNames(names: List<String>, targetLang: String): Map<String, String> =
         translator.translateNames(names, targetLang)
 
-    private suspend fun ask(prompt: String): String = withContext(Dispatchers.IO) {
+    override suspend fun reviewName(prompt: String): String = ask(prompt, NameReview.MAX_OUTPUT_TOKENS)
+
+    private suspend fun ask(prompt: String, maxOutputTokens: Int): String = withContext(Dispatchers.IO) {
         ensureActive()
         val config = ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0))
         engine.createConversation(config).use { conversation ->
@@ -61,7 +66,7 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
                     }
                 }
                 try {
-                    conversation.sendMessage(prompt, maxOutputToken = MAX_OUTPUT_TOKENS).toString()
+                    conversation.sendMessage(prompt, maxOutputToken = maxOutputTokens).toString()
                 } catch (e: Exception) {
                     // A stopped answer is reported as an error of the runtime.
                     currentCoroutineContext().ensureActive()

@@ -1,6 +1,29 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "检查本页译名": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check names on this page"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查本頁譯名"}}}},
+    "仅在本机检查，不会更改译文或词库。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Checked on this device only. Translations and glossary entries stay unchanged."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "僅在本機檢查，不會更改譯文或詞庫。"}}}},
+    "候选": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Candidate"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "候選"}}}},
+    "第 %lld 处": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Match %lld"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "第 %lld 處"}}}},
+    "原句": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original text"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原句"}}}},
+    "原译": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Current translation"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原譯"}}}},
+    "本书词条": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Book glossary"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本書詞條"}}}},
+    "气泡 %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Bubble %lld"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "氣泡 %lld"}}}},
+    "正在读取本书词条…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Reading the book glossary…"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在讀取本書詞條…"}}}},
+    "请选用已安装的离线 Gemma 4 E2B，将日文漫画译为简体中文，并确保本书有有效词条且本页有完整可见的译文。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use the installed offline Gemma 4 E2B model to translate Japanese manga into Simplified Chinese. This book needs an active glossary entry and a fully visible translation on this page."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請選用已安裝的離線 Gemma 4 E2B，將日文漫畫譯為簡體中文，並確保本書有有效詞條且本頁有完整可見的譯文。"}}}},
+    "本页可见的译文中没有需要检查的译名。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No names to check in the visible translations on this page."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本頁可見的譯文中沒有需要檢查的譯名。"}}}},
+    "正在本机检查…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Checking on this device…"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在本機檢查…"}}}},
+    "取消检查": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cancel check"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "取消檢查"}}}},
+    "已取消检查。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check cancelled."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已取消檢查。"}}}},
+    "页面或设置已变化，请关闭后重新检查。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The page or settings changed. Close and check again."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "頁面或設定已變化，請關閉後重新檢查。"}}}},
+    "检查失败，原译未变。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check failed. The translation is unchanged."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查失敗，原譯未變。"}}}},
+    "原文证据": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Source evidence"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原文證據"}}}},
+    "建议": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Suggestion"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "建議"}}}},
+    "将「%@」改为「%@」": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Change “%@” to “%@”"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "將「%@」改為「%@」"}}}},
+    "保留原译": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep translation"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "保留原譯"}}}},
+    "建议保留原译。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep the current translation."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "建議保留原譯。"}}}},
+    "证据不足，无法确定译名。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not enough evidence to decide on a name."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "證據不足，無法確定譯名。"}}}},
+    "检查这处译名": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check this name"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查這處譯名"}}}},
     "下载语言模型后在本机翻译，并使用作品词库。可选 Gemma 4（约 2.5 GB，需要至少 6 GB 内存的设备）或体积更小的 PLaMo 3 Translate。": {
       "localizations": {
         "en": {

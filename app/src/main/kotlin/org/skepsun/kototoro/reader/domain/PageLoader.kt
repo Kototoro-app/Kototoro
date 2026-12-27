@@ -34,12 +34,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.source
 import okio.use
-import org.jetbrains.annotations.Blocking
 import org.skepsun.kototoro.core.util.ContentZipArchive
 import org.skepsun.kototoro.local.data.LocalPdfPages
-import org.skepsun.kototoro.local.data.isFilePdfUri
 import org.skepsun.kototoro.local.data.isPdfPageUri
-import org.skepsun.kototoro.local.data.toSourceContentPdfUri
 import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.image.BitmapDecoderCompat
 import org.skepsun.kototoro.core.network.CommonHeaders
@@ -677,7 +674,7 @@ class PageLoader @Inject constructor(
         if (skipCache || pageUrlOverride != null) {
             originalFiles.remove(key)
         } else {
-            originalFiles[key]?.takeIf { it.isExistingNonEmptyTarget() }?.let { return it }
+            originalFiles[key]?.takeIf { it.isLoadedTargetAvailable() }?.let { return it }
         }
         if (isPrefetch) {
             downloadSlowdownDispatcher.delay(page.source)
@@ -797,37 +794,9 @@ class PageLoader @Inject constructor(
 
     private fun Deferred<PageUriIdentity>.isValid(): Boolean {
         return getCompletionResultOrNull()?.map { identity ->
-            isPageIdentityDisplayValid(identity) { it.isExistingNonEmptyTarget() }
+            isPageIdentityDisplayValid(identity) { it.isLoadedTargetAvailable() }
         }?.getOrDefault(false) != false
     }
-
-    @Blocking
-    private fun Uri.isExistingNonEmptyTarget(): Boolean = when {
-        isFileUri() -> toFile().isNotEmpty()
-        isZipUri() -> {
-            val file = File(requireNotNull(path ?: schemeSpecificPart))
-            file.exists() && ZipFile(file).use { (it.getEntry(fragment)?.size ?: 0L) != 0L }
-        }
-
-        isContentZipUri() -> findContentZipEntrySize()?.let { it != 0L } == true
-        isPdfPageUri() -> if (isFilePdfUri()) {
-            File(requireNotNull(path ?: schemeSpecificPart)).isNotEmpty()
-        } else {
-            runCatching {
-                context.contentResolver.openAssetFileDescriptor(toSourceContentPdfUri(), "r")?.use { it.length != 0L }
-            }.getOrNull() == true
-        }
-        scheme == "content" -> runCatching {
-            context.contentResolver.openAssetFileDescriptor(this, "r")?.use { it.length != 0L }
-        }.getOrNull() == true
-
-        else -> false
-    }
-
-    @Blocking
-    private fun Uri.findContentZipEntrySize(): Long? = runCatching {
-        ContentZipArchive.entrySize(context.contentResolver, this)
-    }.getOrNull()
 
     private class InternalErrorHandler : AbstractCoroutineContextElement(CoroutineExceptionHandler),
         CoroutineExceptionHandler {
@@ -887,6 +856,15 @@ class PageLoader @Inject constructor(
 
     }
 }
+
+/**
+ * Whether a page that was already loaded can still be shown from this URI.
+ *
+ * Only cached files can disappear under the reader, when the cache evicts them. An archive entry or a document is the
+ * page's own address: loading it again gives the same URI, so there is nothing to check. Looking it up means opening
+ * the archive, tens of milliseconds for each page, and callers are on the main thread or hold the loader's locks.
+ */
+internal fun Uri.isLoadedTargetAvailable(): Boolean = !isFileUri() || toFile().isNotEmpty()
 
 /**
  * Task reuse checks only [PageLoader.PageUriIdentity.displayUri] so evicting the cached original

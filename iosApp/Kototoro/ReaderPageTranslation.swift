@@ -186,16 +186,25 @@ enum PageTextRecognizer {
 }
 
 enum PageTranslationRenderer {
+    struct Rendered {
+        let image: UIImage
+        /// Fully drawn lettering in image points, keyed by the original reading-order index.
+        let lettering: [Int: CGRect]
+    }
+
     /// [image] with each block covered in its surrounding color and its translation fitted inside.
-    static func render(_ image: UIImage, blocks: [PageTextBlock], translations: [String]) -> UIImage {
+    static func render(_ image: UIImage, blocks: [PageTextBlock], translations: [String],
+                       trackLettering: Bool = false) -> Rendered {
         let size = image.size
         let sampler = ColorSampler(image)
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = false
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+        var lettering: [Int: CGRect] = [:]
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(at: .zero)
-            for (block, translation) in zip(blocks, translations) where !translation.isEmpty {
+            for (index, pair) in zip(blocks, translations).enumerated() where !pair.1.isEmpty {
+                let (block, translation) = pair
                 var rect = CGRect(x: block.rect.minX * size.width, y: block.rect.minY * size.height,
                                   width: block.rect.width * size.width, height: block.rect.height * size.height)
                 rect = rect.insetBy(dx: -max(3, rect.width * 0.05), dy: -max(3, rect.height * 0.05))
@@ -211,14 +220,19 @@ enum PageTranslationRenderer {
                 // The original lettering's size caps the font; without it, fall back to a share of the page's width.
                 let letter = block.lineSize > 0 ? block.lineSize * (block.vertical ? size.width : size.height)
                                                 : size.width * 0.03
-                draw(translation, in: rect.insetBy(dx: rect.width * 0.04, dy: rect.height * 0.04),
-                     maxFont: max(6, letter * 0.95), color: background.isLight ? .black : .white)
+                let box = draw(translation, in: rect.insetBy(dx: rect.width * 0.04, dy: rect.height * 0.04),
+                               maxFont: max(6, letter * 0.95), color: background.isLight ? .black : .white)
+                guard trackLettering else { continue }
+                // A later bubble can paint over a previously drawn line.
+                for (previous, area) in lettering where area.intersects(rect) { lettering[previous] = nil }
+                if !box.isEmpty, CGRect(origin: .zero, size: size).contains(box) { lettering[index] = box }
             }
         }
+        return Rendered(image: rendered, lettering: lettering)
     }
 
     /// The largest font (up to the original text height) at which [text] fits [rect], centred.
-    private static func draw(_ text: String, in rect: CGRect, maxFont: CGFloat, color: UIColor) {
+    private static func draw(_ text: String, in rect: CGRect, maxFont: CGFloat, color: UIColor) -> CGRect {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byWordWrapping
@@ -237,6 +251,7 @@ enum PageTranslationRenderer {
         let used = height(low)
         let box = CGRect(x: rect.minX, y: rect.midY - used / 2, width: rect.width, height: used)
         (text as NSString).draw(with: box, options: [.usesLineFragmentOrigin], attributes: attributes(low), context: nil)
+        return used <= rect.height ? box : .null
     }
 
     /// Reads the page's colors from a small copy, so a bubble is covered in the paper around its text.
@@ -314,6 +329,13 @@ final class ReaderPageTranslator: ObservableObject {
     private var sources: [String: UIImage] = [:]
     private var order: [String] = []
     private var recognized: [String: [PageTextBlock]] = [:]
+    private struct ReviewRender {
+        let revision = UUID()
+        let source: String
+        let lettering: [Int: CGRect]
+    }
+    private var reviewRenders: [String: ReviewRender] = [:]
+    weak var nameReview: ReaderNameReview?
     private var finished: Set<String> = []
     private var recognizing = false
     private var wake: AsyncStream<Void>.Continuation?
@@ -329,16 +351,15 @@ final class ReaderPageTranslator: ObservableObject {
     private static let fixture = ProcessInfo.processInfo.environment["KOTOTORO_TRANSLATION_FIXTURE"] == "1"
 
     func toggle() {
+        nameReview?.invalidate()
         enabled.toggle()
         if !enabled {
             configuration = nil
             aiTask?.cancel(); aiTask = nil
             status = .idle
         } else {
-            aiSignature = ModelTranslation.signature
-            target = NovelTranslationSettings.target(
-                UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
-            options = .current
+            reloadOptions()
+            recognizeNext()
         }
     }
 
@@ -350,11 +371,13 @@ final class ReaderPageTranslator: ObservableObject {
         let options = PageTranslationOptions.current
         let ai = ModelTranslation.signature
         guard target != self.target || options != self.options || ai != aiSignature else { return }
+        guard enabled else { return }
         self.target = target
         self.options = options
         aiSignature = ai
         aiTask?.cancel(); aiTask = nil
-        guard enabled else { return }
+        nameReview?.invalidate()
+        reviewRenders.removeAll()
         generation += 1
         // The current translations stay on the pages until each is replaced by its redone copy.
         recognized = [:]
@@ -365,7 +388,7 @@ final class ReaderPageTranslator: ObservableObject {
         // A fresh session: the old one may have ended (an error, or its source language changed) and nothing else
         // would start another. Setting it again on the next turn lets the view see nil first and restart its task.
         configuration = nil
-        Task { @MainActor in
+        Task { @MainActor [generation] in
             guard generation == self.generation else { return }
             self.recognizeNext()
         }
@@ -378,6 +401,8 @@ final class ReaderPageTranslator: ObservableObject {
     /// translations stay on the pages until each is replaced.
     func retranslate() {
         guard followsGlossary else { return }
+        nameReview?.invalidate()
+        reviewRenders.removeAll()
         aiTask?.cancel(); aiTask = nil
         generation += 1
         finished = Set(recognized.filter { $0.value.isEmpty }.keys)
@@ -466,11 +491,13 @@ final class ReaderPageTranslator: ObservableObject {
                 }
                 let texts = try await translator.translate(blocks.map(\.text), source: source, target: target,
                                                            kind: .manga, terms: terms, before: text(before: key))
+                let reviewSource = translator is OfflineTranslator ? source : nil
                 let page = await Task.detached(priority: .userInitiated) {
-                    PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
+                    PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
+                                                   trackLettering: reviewSource != nil)
                 }.value
                 guard generation == self.generation, !Task.isCancelled else { return }
-                finish(key, image: page, texts: texts)
+                finish(key, image: page, texts: texts, reviewSource: reviewSource)
             } catch is CancellationError {
                 return
             } catch {
@@ -498,15 +525,42 @@ final class ReaderPageTranslator: ObservableObject {
         configuration = TranslationSession.Configuration(source: source, target: target)
     }
 
-    private func finish(_ key: String, image: UIImage?, texts: [String] = []) {
+    private func finish(_ key: String, image: PageTranslationRenderer.Rendered?, texts: [String] = [],
+                        reviewSource: Locale.Language? = nil) {
+        if nameReview?.key == key { nameReview?.invalidate() }
+        reviewRenders[key] = nil
         finished.insert(key)
         if let image {
-            rendered[key] = image; self.texts[key] = texts; onRendered?()
+            if let reviewSource, recognized[key]?.count == texts.count {
+                reviewRenders[key] = ReviewRender(source: reviewSource.minimalIdentifier, lettering: image.lettering)
+            }
+            rendered[key] = image.image; self.texts[key] = texts; onRendered?()
         } else if rendered[key] != nil {
             // Redone with new options and nothing is recognized now: show the original.
             rendered[key] = nil; self.texts[key] = nil; onRendered?()
         }
         updateStatus()
+    }
+
+    var reviewModelReady: Bool {
+        ModelTranslation.engine == .offline && OfflineTranslationModel.selected == .gemma &&
+            aiSignature == ModelTranslation.signature
+    }
+
+    func reviewPage(key: String, image: UIImage, visible: CGRect) -> ReviewPage? {
+        let currentTarget = NovelTranslationSettings.target(
+            UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
+        guard enabled, reviewModelReady, options == .current, target == currentTarget,
+              sources[key] != nil, finished.contains(key), rendered[key] === image,
+              let render = reviewRenders[key], let blocks = recognized[key], let texts = texts[key],
+              blocks.count == texts.count else { return nil }
+        // There is no per-bubble manual editing on iOS. Only the machine renderer issues a ReviewRender.
+        let lines = blocks.indices.compactMap { index -> IosReviewLine? in
+            guard let box = render.lettering[index], visible.contains(box) else { return nil }
+            return IosReviewLine(index: Int32(index), source: blocks[index].text, shown: texts[index], edited: false)
+        }
+        guard !lines.isEmpty else { return nil }
+        return ReviewPage(revision: render.revision, source: render.source, target: target.minimalIdentifier, lines: lines)
     }
 
     /// Translates recognized pages until the session ends (translation turned off or the reader closed).
@@ -652,6 +706,7 @@ struct PageTranslationOptionControls: DynamicProperty {
 struct PageTranslationSettingsView: View {
     var onChange: () -> Void
     var onGlossary: () -> Void = {}
+    var onReview: (() -> Void)?
     @AppStorage(NovelTranslationSettings.targetKey) private var target = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
@@ -662,6 +717,10 @@ struct PageTranslationSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             TranslationEngineControls()
+            if let onReview {
+                Button(action: onReview) { Label("检查本页译名", systemImage: "text.magnifyingglass") }
+                    .accessibilityIdentifier("reader.translation.review")
+            }
             Button(action: onGlossary) {
                 LabeledContent("作品词库") { Image(systemName: "chevron.right").accessibilityHidden(true) }
                     .contentShape(Rectangle())

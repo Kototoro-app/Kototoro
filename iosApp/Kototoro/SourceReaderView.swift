@@ -25,6 +25,7 @@ struct ReaderSlotRow {
 /// page turn, slot rebuild or another page's image.
 @MainActor
 final class ReaderPageState: ObservableObject {
+    lazy var displays = NSHashTable<ReaderStripPageView>.weakObjects()
     @Published fileprivate(set) var image: UIImage?
     @Published fileprivate(set) var artifact: ReaderImageArtifact?
     @Published fileprivate(set) var failure: SourceReaderModel.PageFailure?
@@ -49,11 +50,16 @@ final class SourceReaderModel: ObservableObject {
         await activity.flush()
     }
     @Published private(set) var chapter: IosSourceChapter {
-        didSet { refreshStorageDirectories() }
+        didSet {
+            if oldValue.id != chapter.id { translator.nameReview?.invalidate() }
+            refreshStorageDirectories()
+        }
     }
     @Published private(set) var pages: [IosSourcePage] = []
     @Published private(set) var index = 0
-    @Published private(set) var windowIndex = 0
+    @Published private(set) var windowIndex = 0 {
+        didSet { if windowIndex != oldValue { translator.nameReview?.invalidate() } }
+    }
     @Published private(set) var windowRevision = 0
     @Published private(set) var sceneRevision = 0
     private var window: [IosReaderPage] = [] {
@@ -137,9 +143,16 @@ final class SourceReaderModel: ObservableObject {
     private var pageStates: [Int: ReaderPageState] = [:]
     private let emptyPageState = ReaderPageState()
     @Published private(set) var loaded = false
-    @Published private(set) var pageRevision = 0 { didSet { syncPageStates() } }
+    @Published private(set) var pageRevision = 0 {
+        didSet {
+            translator.nameReview?.invalidate()
+            syncPageStates()
+        }
+    }
     @Published private(set) var scrollRevision = 0
-    @Published var slotIndex: Int = 0
+    @Published var slotIndex: Int = 0 {
+        didSet { if slotIndex != oldValue { translator.nameReview?.invalidate() } }
+    }
     @Published var autoScroll = false
     /// A page magnified past its fit: drags pan it rather than turning the page.
     var isPageZoomed = false {
@@ -215,7 +228,9 @@ final class SourceReaderModel: ObservableObject {
     private var viewport = CGSize(width: 1, height: 1)
     private var preferences = ReaderPreferences()
     private var offset: Float = 0
-    private var viewportOffset = CGPoint.zero
+    private var viewportOffset = CGPoint.zero {
+        didSet { if viewportOffset != oldValue { translator.nameReview?.invalidate() } }
+    }
     private var savedPosition: IosReadingPosition?
     private(set) var restoreOrigin: CGFloat = 0
     /// The continuous scroll origin of the position being read now.
@@ -305,6 +320,7 @@ final class SourceReaderModel: ObservableObject {
         if preferences.mode != self.preferences.mode || preferences.mode < 3 { stripZoom = 1; engine.setZoom(zoom: 1) }
         viewport = size; self.preferences = preferences
         if layoutChanged {
+            translator.nameReview?.invalidate()
             engine.configure(count: Int32(windowPages.count), width: Int32(size.width), height: Int32(size.height),
                              mode: Int32(preferences.mode), doublePage: preferences.doublePage,
                              cover: preferences.cover, fit: Int32(preferences.fit),
@@ -560,6 +576,37 @@ final class SourceReaderModel: ObservableObject {
     }
 
     private func pageIdentity(_ key: IosReaderPage) -> String { "\(key.chapterId):\(key.index)" }
+
+    static var pureBuild: Bool {
+        #if PURE || KOTOTORO_PURE
+        true
+        #else
+        false
+        #endif
+    }
+
+    var allowsNameReview: Bool {
+        !Self.pureBuild && !incognito && ReadingIncognito.choice(for: content) != .enabled
+    }
+
+    var focusedReviewKey: String? {
+        guard allowsNameReview, loaded, !isLoadingPages, !isUserPaging, window.indices.contains(windowIndex),
+              preferences.mode < 3 || (stripPositionValid && !awaitingRestore),
+              window[windowIndex].chapterId == chapter.id, Int(window[windowIndex].index) == index,
+              pageFailures[windowIndex] == nil else { return nil }
+        return pageIdentity(window[windowIndex])
+    }
+
+    func focusedReviewPage(key: String) -> ReviewPage? {
+        guard focusedReviewKey == key, slots.indices.contains(slotIndex),
+              let placement = slots[slotIndex].placements.first(where: { Int($0.index) == windowIndex }),
+              let state = pageStates[windowIndex], let image = state.image else { return nil }
+        let rectangles = state.displays.allObjects.compactMap {
+            $0.visibleImageRect(for: state, image: image, segment: Int(placement.segment))
+        }
+        guard rectangles.count == 1, let visible = rectangles.first else { return nil }
+        return translator.reviewPage(key: key, image: image, visible: visible)
+    }
 
     /// Android's ChapterPages and this host consume the same reading-order window policy: paged modes show the
     /// neighbors' two boundary pages, continuous strips their complete chapters (Android's webtoon shows every loaded
@@ -1594,6 +1641,8 @@ struct SourceReaderView: View {
     @State private var downloadStatus: String?
     @State private var showingDownloads = false
     @State private var showingGlossary = false
+    @State private var nameReview: ReaderNameReview?
+    @AppStorage(ReadingIncognito.globalKey) private var globalIncognito = false
     @State private var isReaderVisible = false
     @State private var savedIdleTimerDisabled: Bool?
     /// Hardware keys turn pages only while the reading canvas itself has the keyboard focus.
@@ -1713,6 +1762,7 @@ struct SourceReaderView: View {
         .onAppear { isReaderVisible = true; model.setReadingActive(scenePhase == .active); updateIdleTimer() }
         .onChange(of: settings.value.keepScreenOn) { _, _ in updateIdleTimer() }
         .onChange(of: scenePhase) { previous, phase in
+            if phase != .active { model.translator.nameReview?.invalidate() }
             if phase != .active { settings.flush() }
             if phase != .active && scrubbing {
                 scrubbing = false
@@ -1766,7 +1816,8 @@ struct SourceReaderView: View {
             if previous == .more && current != .more { settings.flush() }
             if current == nil { canvasFocused = true }
         }
-        .task(id: model.autoScroll) {
+        .task(id: model.autoScroll && nameReview == nil) {
+            guard nameReview == nil else { return }
             // The strip moves once per screen frame by the time that frame took, not by a fixed 16 ms per sleep.
             let clock = ReaderFrameClock()
             defer { clock.stop() }
@@ -1824,6 +1875,7 @@ struct SourceReaderView: View {
             // The closure holds this view (and so its model): dropped with the reader, rebound when shown again.
             model.accessibilityTurn = nil
             isReaderVisible = false
+            model.translator.nameReview?.invalidate()
             model.setReadingActive(false)
             updateIdleTimer()
             model.autoScroll = false
@@ -1841,6 +1893,12 @@ struct SourceReaderView: View {
         .overlay(alignment: .top) { ReaderTranslationHost(translator: model.translator) }
         .readerPresence(directories: model.storageDirectories)
         .sheet(isPresented: $showingDownloads, onDismiss: restoreCanvasFocus) { ReaderDownloadsSheet() }
+        .sheet(item: $nameReview, onDismiss: restoreCanvasFocus) { review in
+            ReaderNameReviewSheet(review: review)
+        }
+        .onChange(of: appUnlocked) { if appUnlocked != true { nameReview?.invalidate() } }
+        .onChange(of: globalIncognito) { if globalIncognito { nameReview?.invalidate() } }
+        .onChange(of: library.library) { if model.library !== library.library { nameReview?.invalidate() } }
         .sheet(isPresented: $showingGlossary, onDismiss: restoreCanvasFocus) {
             if let glossary = library.library?.glossary {
                 BookGlossarySheet(store: glossary, content: model.content,
@@ -2304,7 +2362,7 @@ struct SourceReaderView: View {
                                     status: currentDownloadStatus, downloading: downloading,
                                     onAction: moreAction,
                                     onTranslationOptions: { model.translator.reloadOptions() },
-                                    onGlossary: { showingGlossary = true })
+                                    onGlossary: { showingGlossary = true }, onReview: reviewAction)
                 }
             }
             .frame(maxHeight: 540)
@@ -2530,7 +2588,7 @@ struct SourceReaderView: View {
     /// The "阅读" menu's commands, only while this reader is in front, unlocked, with no sheet over it and no scrub.
     private func menuActions(size: CGSize) -> ReaderMenuActions? {
         guard isReaderVisible, scenePhase == .active, appUnlocked == true, !scrubbing,
-              !showingDownloads, !showingGlossary, !exporting, !cropping, sharing == nil else {
+              !showingDownloads, !showingGlossary, nameReview == nil, !exporting, !cropping, sharing == nil else {
             return nil
         }
         return ReaderMenuActions(
@@ -2577,6 +2635,15 @@ struct SourceReaderView: View {
         return Array(actions.suffix(4))
     }
     private func save(_ image: UIImage) { export = ReaderPNG(image: image); exporting = true }
+    private var reviewAction: (() -> Void)? {
+        guard !globalIncognito, model.allowsNameReview else { return nil }
+        return {
+            guard isReaderVisible, scenePhase == .active, appUnlocked == true, model.allowsNameReview,
+                  nameReview == nil else { return }
+            nameReview = ReaderNameReview(model: model)
+        }
+    }
+
     private func moreAction(_ action: String) {
         switch action {
         case "chapters": withAnimation(chromeAnimation) { panel = .chapters }

@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.ios
 
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.dictionary.BookDictionary
+import org.skepsun.kototoro.core.dictionary.pairs
 import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
 import org.skepsun.kototoro.core.dictionary.PresetGlossary
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryPolicy
@@ -26,6 +28,7 @@ class IosGlossaryTerms internal constructor(private val pairs: List<DictPair>) {
 
 /** Android's glossaries of books on iOS: the same table, rules and tracking sites. Languages are BCP 47 tags. */
 class IosGlossary internal constructor(library: IosLibrary) {
+    private val database = library.database
     private val store = BookGlossaryStore(library.database)
     private val names = WorkCharacterNames(library.database, CharacterNamesApi(IosTracking.client)) {
         NSUserDefaults.standardUserDefaults.stringForKey("tracking.bangumi.apiBase") ?: CharacterNamesApi.BANGUMI_API
@@ -95,6 +98,28 @@ class IosGlossary internal constructor(library: IosLibrary) {
     fun hasPresets(target: String): Boolean = PresetGlossary.isAvailableFor(target)
 
     private val IosSourceContent.key get() = glossaryBookKey(value.source.name, value.id)
+
+    /** The exact book row, including exclusions. No preset, name fill or tracking lookup. */
+    @Throws(Exception::class)
+    suspend fun prepareNameReview(
+        content: IosSourceContent,
+        revision: String,
+        source: String,
+        target: String,
+        lines: List<IosReviewLine>,
+        incognito: Boolean,
+        pure: Boolean,
+        gemmaReady: Boolean,
+    ): IosNameReview {
+        val key = content.key
+        val dao = database.getTranslationDictionaryDao()
+        val row = if (incognito || pure || !gemmaReady) null else dao.get(key)
+        return IosNameReview(
+            revision, BookDictionary(key, row?.pairs().orEmpty(), row?.updatedAt ?: 0),
+            source, target, lines, incognito, pure, gemmaReady,
+            database.invalidationTracker.createFlow("translation_dictionaries"),
+        ) { dao.get(key) == row }
+    }
 
     private fun List<DictPair>.toTerms() =
         filterNot(DictPair::excluded).map { IosGlossaryTerm(it.original, it.translation) }

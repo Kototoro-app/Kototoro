@@ -17,6 +17,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -28,6 +29,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.skepsun.kototoro.core.dictionary.GlossarySuggestions
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.util.ext.processLifecycleScope
@@ -148,6 +150,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
     )
 
     private val lock = Mutex()
+    @Volatile private var nameReviewJob: Job? = null
     private val tokenizerLock = Mutex()
     private var runtime: RuntimeHolder? = null
     private var pageRelease: Job? = null
@@ -191,7 +194,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
         modelId: String,
         before: List<String> = emptyList(),
         glossary: List<DictPair> = emptyList(),
-    ): Map<String, String> = lock.withLock {
+    ): Map<String, String> = withTranslationPriority {
         // Hold ownership through all child jobs so another batch cannot close a live native session.
         if (texts.isEmpty() || modelId != selectedModelId()) return emptyMap()
         android.util.Log.d(LOG_TAG, "translateBatch: modelId=$modelId, texts.size=${texts.size}")
@@ -257,6 +260,31 @@ class OnnxReaderTranslationEngine @Inject constructor(
     fun canFindNames(): Boolean = selectedModelId() == OfflineTranslationModel.GEMMA_4.id &&
         onnxModelManager.isModelDownloaded(OfflineTranslationModel.GEMMA_4.id)
 
+    private suspend inline fun <T> withTranslationPriority(block: () -> T): T {
+        nameReviewJob?.cancel()
+        return lock.withLock { block() }
+    }
+
+    internal fun canReviewNames(): Boolean = !EditionProfile.isPure && android.os.Process.is64Bit() && canFindNames()
+
+    internal suspend fun reviewName(prompt: String, isCurrent: suspend () -> Boolean): String = coroutineScope {
+        lock.withLock {
+            nameReviewJob = currentCoroutineContext().job
+            try {
+                check(canReviewNames() && isCurrent())
+                val page = ensureRuntime(OfflineTranslationModel.GEMMA_4.id) as? PageRuntime
+                    ?: error("Gemma unavailable")
+                usePageModel(page, "name review", retryOnCpu = false) {
+                    currentCoroutineContext().ensureActive()
+                    check(canReviewNames() && isCurrent())
+                    it.reviewName(prompt)
+                }
+            } finally {
+                nameReviewJob = null
+            }
+        }
+    }
+
     /** The proper names that occur in [texts]; null when the model cannot be used. */
     suspend fun findNames(texts: List<String>): List<String>? = lock.withLock {
         val page = selectedModelId()?.let { ensureRuntime(it) } as? PageRuntime ?: return null
@@ -280,6 +308,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
     private suspend fun <T> usePageModel(
         loaded: PageRuntime,
         description: String,
+        retryOnCpu: Boolean = true,
         block: suspend (PageModel) -> T,
     ): T {
         pageRelease?.cancel()
@@ -292,7 +321,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 val model = used.model
-                if (!used.isGpu) throw e
+                if (!retryOnCpu || !used.isGpu) throw e
                 // Some GPU drivers load the model but cannot run it.
                 Log.w(LOG_TAG, "The page model failed on the GPU, using the CPU", e)
                 isPageGpuBroken = true

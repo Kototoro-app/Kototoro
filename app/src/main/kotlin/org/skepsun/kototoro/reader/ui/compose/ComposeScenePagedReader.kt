@@ -146,7 +146,7 @@ internal fun createInitialPagedPageSpecs(
     breakHint: PageGeometryHint? = null,
 ): List<PagedPageSpec> {
     return pages.map { page ->
-        val pageId = PageId(page.readerKey)
+        val pageId = PageId(page.stableKey)
         val cachedDims = adapter?.probeCachedDimensions(pageId)
         val hint = if (page.isChapterBreak && breakHint != null) {
             breakHint
@@ -230,10 +230,14 @@ fun ComposeScenePagedReader(
     var viewportWidthPx by remember { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableFloatStateOf(0f) }
 
-    val pageMap = remember(pages) { pages.associateBy { it.readerKey } }
+    val pageMap = remember(pages) { pages.associateBy { it.stableKey } }
     val currentPageMap = rememberUpdatedState(pageMap)
     val pageLookup: (PageId) -> ReaderPage? = remember {
         { id -> currentPageMap.value[id.value]?.takeUnless { it.isChapterBreak } }
+    }
+    // The scene keys pages by their stable identity; everything outside of it uses the key of the current load.
+    val readerKeyOf: (PageId) -> Long = remember {
+        { id -> currentPageMap.value[id.value]?.readerKey ?: id.value }
     }
 
     val lodTolerance = org.skepsun.kototoro.reader.ui.scaling.resolveLodResolutionTolerance(scalingConfig.downsampling)
@@ -403,7 +407,7 @@ fun ComposeScenePagedReader(
     }
 
     var lastReportedPages by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
-    var statusPageId by remember { mutableStateOf(PageId(pages[initialPosition].readerKey)) }
+    var statusPageId by remember { mutableStateOf(PageId(pages[initialPosition].stableKey)) }
 
     var pullStartDistancePx by remember { mutableFloatStateOf(0f) }
     var pullEndDistancePx by remember { mutableFloatStateOf(0f) }
@@ -612,10 +616,10 @@ fun ComposeScenePagedReader(
         if (lastAnchoredSlot < 0) return@LaunchedEffect
         snapshotFlow {
             val isIdle = !scrollState.isDragging && !scrollState.isFlinging
-            if (isIdle) Pair(scrollState.offset, sceneRevision) else null
+            if (isIdle) Triple(scrollState.offset, sceneRevision, currentPageMap.value) else null
         }
             .filterNotNull()
-            .mapNotNull { (offset, _) ->
+            .mapNotNull { (offset, _, _) ->
                 if (viewportWidthPx <= 0f || viewportHeightPx <= 0f) return@mapNotNull null
                 val vp = if (readingDirection.isHorizontal) {
                     ReaderViewport(FloatRect.fromLtwh(offset, 0f, viewportWidthPx, viewportHeightPx))
@@ -626,7 +630,7 @@ fun ComposeScenePagedReader(
                 val lowerId = progress.lowerPageId ?: return@mapNotNull null
                 val upperId = progress.upperPageId ?: return@mapNotNull null
                 val activeId = progress.activePageId ?: return@mapNotNull null
-                Triple(lowerId.value, upperId.value, activeId.value)
+                Triple(readerKeyOf(lowerId), readerKeyOf(upperId), readerKeyOf(activeId))
             }
             .distinctUntilChanged()
             .collect { (lowerKey, upperKey, activeKey) ->
@@ -747,7 +751,7 @@ fun ComposeScenePagedReader(
             val targetSlot = if (isFirstAnchor) {
                 val targetPage = pages.getOrNull(initialPage.coerceIn(pages.indices))
                 if (targetPage != null) {
-                    currentScene.slotIndexOf(PageId(targetPage.readerKey)).coerceAtLeast(0)
+                    currentScene.slotIndexOf(PageId(targetPage.stableKey)).coerceAtLeast(0)
                 } else {
                     0
                 }
@@ -814,13 +818,14 @@ fun ComposeScenePagedReader(
                 }
             } else if (initialPosition in pages.indices) {
                 val targetPage = pages[initialPosition]
-                val targetSlot = currentScene.slotIndexOf(PageId(targetPage.readerKey))
+                val targetSlot = currentScene.slotIndexOf(PageId(targetPage.stableKey))
                 if (targetSlot >= 0 && pe > 0f) {
                     val targetOffset = (targetSlot * pe).coerceIn(0f, scrollState.maxOffset)
                     scrollState.snapTo(targetOffset)
                 }
             }
             updateResourceWindow(currentScene, scrollState.offset)
+            adapter.reloadChangedPages()
         }
     }
 
@@ -952,7 +957,7 @@ fun ComposeScenePagedReader(
         if (requestedPage != null && scene != null && primaryExtent > 0f) {
             val targetPage = pages.getOrNull(requestedPage)
             if (targetPage != null) {
-                val targetSlot = scene.slotIndexOf(PageId(targetPage.readerKey))
+                val targetSlot = scene.slotIndexOf(PageId(targetPage.stableKey))
                 if (targetSlot >= 0) {
                     navigateToSlot(targetSlot, smooth = requestedPageSmooth)
                 }
@@ -1459,7 +1464,7 @@ fun ComposeScenePagedReader(
         }
 
         fun settledActiveSlot(): Int = lastReportedPages?.third?.let { key ->
-            scene?.slotIndexOf(PageId(key))
+            pages.firstOrNull { it.readerKey == key }?.let { scene?.slotIndexOf(PageId(it.stableKey)) }
         } ?: -1
 
         val viewportActions = SceneReaderViewportActions(

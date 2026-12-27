@@ -87,6 +87,9 @@ import org.skepsun.kototoro.reader.domain.AdjacentChapterLoad
 import org.skepsun.kototoro.reader.translate.data.BookGlossaryAutoFill
 import org.skepsun.kototoro.reader.translate.data.BookNameFinder
 import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
+import org.skepsun.kototoro.reader.translate.domain.ReaderNameReview
+import org.skepsun.kototoro.reader.translate.domain.ReviewFrame
+import org.skepsun.kototoro.reader.translate.domain.nameReviewAllowed
 import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
 import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase
@@ -503,6 +506,18 @@ class ReaderViewModel @Inject constructor(
 
     /** The glossary of the work that is open. */
     internal fun glossaryBook(): GlossaryBook? = getContentOrNull()?.glossaryBook()
+
+    internal suspend fun openNameReview(frame: ReviewFrame, stillVisible: () -> Boolean): ReaderNameReview? {
+        if (!nameReviewAllowed(isIncognitoMode.value)) return null
+        val book = glossaryBook() ?: return null
+        val page = content.value.pages.firstOrNull { it.readerKey == frame.pageKey && !it.isChapterBreak }
+            ?: return null
+        return enhancementController.openNameReview(page.toContentPage(), book.key, frame) {
+            val state = readingState.value
+            nameReviewAllowed(isIncognitoMode.value) && stillVisible() && glossaryBook() == book &&
+                state?.chapterId == page.chapterId && state.page == page.index && page in content.value.pages
+        }
+    }
 
     /** How many names found in the text wait to be confirmed. */
     fun waitingNamesCount(): Int = glossaryBook()?.let { nameFinder.waitingNames(it.key).size } ?: 0

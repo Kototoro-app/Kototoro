@@ -353,6 +353,41 @@ class PageLoaderTranslationReuseTest {
         }
     }
 
+    @Test
+    fun `reusing a loaded archive page does not open the archive again`() = runBlocking<Unit> {
+        val page = page(id = 501L)
+        // Strict mock: anything beyond the scheme, such as the path of the archive, fails the test.
+        val archivePage = mockk<Uri> { every { scheme } returns "zip" }
+        val h = createHarness(coroutineContext)
+        try {
+            h.cachedRendered[page.id] = archivePage
+            withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe archivePage
+            val peeks = h.peekCount(page.id)
+
+            withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe archivePage
+            h.peekCount(page.id) shouldBe peeks
+        } finally {
+            h.close()
+        }
+    }
+
+    @Test
+    fun `a cached page evicted from disk is loaded again`() = runBlocking<Unit> {
+        val page = page(id = 502L)
+        val h = createHarness(coroutineContext)
+        try {
+            h.cachedRendered[page.id] = translatedUri
+            withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe translatedUri
+            val peeks = h.peekCount(page.id)
+
+            translatedFile.delete()
+            withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }
+            h.peekCount(page.id) shouldBe peeks + 1
+        } finally {
+            h.close()
+        }
+    }
+
     private fun page(id: Long) = ContentPage(
         id = id,
         url = "https://example.invalid/page-$id.jpg",

@@ -65,6 +65,8 @@ import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -117,20 +119,79 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val renderedSourceMap = LruCache<String, String>(512)
     private val editingPages = LruCache<Long, EditableTranslationPage>(24)
     private val viewedRenderKeys = LruCache<Long, String>(128)
+    private val renderChanges = MutableStateFlow(0L)
     private val bubbleEdits = context.getSharedPreferences("reader_bubble_edits", Context.MODE_PRIVATE)
 
     internal suspend fun editableBubbleTexts(pageId: Long): List<String> {
-        if (EditionProfile.isPure) return emptyList()
-        val key = viewedRenderKeys[pageId] ?: return emptyList()
-        val snapshot = editingPages[pageId]?.takeIf { it.renderKey == key } ?: run {
+        return editablePage(pageId)?.inputs?.map(BubbleInput::sourceText).orEmpty()
+    }
+
+    private suspend fun editablePage(pageId: Long): EditableTranslationPage? {
+        if (EditionProfile.isPure) return null
+        val key = viewedRenderKeys[pageId] ?: return null
+        return editingPages[pageId]?.takeIf { it.renderKey == key } ?: run {
             val stored = loadPageSnapshot(editablePageKey(pageId, editedRenderKey(pageId, key) ?: key))
-                ?: return emptyList()
+                ?: return null
             synchronized(pageStateLock) {
-                if (viewedRenderKeys[pageId] != key) return emptyList()
+                if (viewedRenderKeys[pageId] != key) return null
                 editingPages[pageId]?.takeIf { it.renderKey == key } ?: stored.also { editingPages.put(pageId, it) }
             }
         }
-        return snapshot.inputs.map(BubbleInput::sourceText)
+    }
+
+    internal suspend fun openNameReview(
+        page: ContentPage,
+        bookKey: String,
+        language: String?,
+        frame: ReviewFrame,
+        focused: () -> Boolean,
+    ): ReaderNameReview? = withContext(Dispatchers.IO) {
+        if (EditionProfile.isPure || !focused() || !settings.isReaderTranslationEnabled ||
+            !settings.isReaderTranslationShowTranslated || !onnxTranslationEngine.canReviewNames()
+        ) return@withContext null
+        val snapshot = editablePage(page.id) ?: return@withContext null
+        val drawn = snapshot.drawn ?: return@withContext null
+        val target = settings.readerTranslationTargetLanguage
+        if (snapshot.bookKey != bookKey || snapshot.sourceLang != resolveSourceLanguage(page, language) ||
+            snapshot.targetLang != target.normalizeReaderTranslationLanguageTag() ||
+            drawn.uri != frame.uri || drawn.stamp != frame.stamp || drawn.stamp.isEmpty()
+        ) return@withContext null
+        val space = settings.activeSpaceId
+        val mode = settings.readerTranslationMode
+        val model = settings.readerTranslationOnnxModelId
+        val source = settings.readerTranslationSourceLanguage
+        fun current() = focused() && settings.isReaderTranslationEnabled && settings.isReaderTranslationShowTranslated &&
+            settings.activeSpaceId == space && settings.readerTranslationMode == mode &&
+            settings.readerTranslationOnnxModelId == model &&
+            settings.readerTranslationSourceLanguage == source && settings.readerTranslationTargetLanguage == target &&
+            editingPages[page.id] === snapshot && viewedRenderKeys[page.id] == snapshot.renderKey &&
+            drawn.key == (editedRenderKey(page.id, snapshot.renderKey) ?: snapshot.renderKey)
+
+        if (!current() || cache[drawn.key]?.toUri() != frame.uri ||
+            frame.uri.toFile().renderStamp() != drawn.stamp
+        ) return@withContext null
+        val dictionary = translationDictionaryRepository.get(bookKey)
+        val review = NameReview.prepare(
+            NameReviewPage(
+                revision = java.util.UUID.randomUUID().toString(),
+                bookKey = bookKey,
+                dictionary = dictionary,
+                sourceLang = snapshot.sourceLang,
+                targetLang = target,
+                translated = true,
+                focused = current(),
+                visible = true,
+                incognito = false,
+                pure = EditionProfile.isPure,
+                gemmaReady = onnxTranslationEngine.canReviewNames(),
+                lines = snapshot.visibleLines(frame),
+            ),
+        )
+        ReaderNameReview(
+            review, onnxTranslationEngine, settings, renderChanges, translationDictionaryRepository, dictionary,
+            current = ::current,
+            sameImage = { frame.uri.toFile().renderStamp() == drawn.stamp },
+        )
     }
 
     internal suspend fun retranslateBubble(
@@ -164,7 +225,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             val inputs = snapshot.inputs.toMutableList().apply { this[index] = bubble.copy(sourceText = correction) }
             val corrections = snapshot.corrections + (index to translation)
             val editedKey = "${snapshot.renderKey}:bubble-edit:${java.util.UUID.randomUUID()}"
-            renderChapterPage(
+            val drawn = renderChapterPage(
                 pageId = pageId,
                 localUri = snapshot.localUri,
                 renderCacheKey = editedKey,
@@ -173,12 +234,15 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 targetLang = snapshot.targetLang,
                 bubbleTranslations = corrections,
             ) ?: return@withPermit false
-            val updated = snapshot.copy(inputs = inputs, corrections = corrections, bookKey = effectiveBookKey)
+            val updated = snapshot.copy(
+                inputs = inputs, corrections = corrections, bookKey = effectiveBookKey, drawn = drawn,
+            )
             saveEditablePage(pageId, updated, editablePageKey(pageId, editedKey))
             synchronized(pageStateLock) {
                 if (editingPages[pageId] !== snapshot || viewedRenderKeys[pageId] != snapshot.renderKey) return@synchronized false
                 bubbleEdits.edit { putString(pageId.toString(), editedKey) }
                 editingPages.put(pageId, updated)
+                renderChanges.update { it + 1 }
                 true
             }
         }
@@ -199,6 +263,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             bubbleEdits.edit { remove(pageId.toString()) }
             editingPages.put(pageId, snapshot)
             viewedRenderKeys.put(pageId, snapshot.renderKey)
+            renderChanges.update { it + 1 }
         }
     }
 
@@ -276,7 +341,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             prepareTranslatedBubble = ::prepareTranslatedBubble,
             qualityFilterEnabled = { settings.isReaderTranslationQualityFilterEnabled },
             log = ::log,
-            oneLine = ::oneLine,
         )
     }
     private val textMergeCoordinator by lazy(LazyThreadSafetyMode.NONE) {
@@ -337,6 +401,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             editingPages.evictAll()
             viewedRenderKeys.evictAll()
             bubbleEdits.edit { clear() }
+            renderChanges.update { it + 1 }
         }
         renderCacheEpoch += 1
         log { "translation caches cleared epoch=$renderCacheEpoch" }
@@ -350,6 +415,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             bubbleEdits.edit { remove(pageId.toString()) }
             val current = pageRenderEpochs[pageId] ?: 0
             pageRenderEpochs.put(pageId, current + 1)
+            renderChanges.update { it + 1 }
         }
         log { "translation page cache cleared page=$pageId" }
     }
@@ -421,7 +487,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                         bitmap = page,
                         bubbleTranslations = snapshot.corrections,
                     ).preparedBubbles
-                    if (bubbles.isEmpty()) renderedUri else drawTranslation(page, bubbles, redrawnKey, backgroundUri)
+                    if (bubbles.isEmpty()) renderedUri else drawTranslation(page, bubbles, redrawnKey, backgroundUri).uri
                 } finally {
                     page.recycle()
                 }
@@ -451,7 +517,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         bubbles: List<PreparedBubble>,
         cacheKey: String,
         background: Uri? = null,
-    ): Uri {
+    ): DrawnPage {
         val displayWidth = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
         val target = withContext(Dispatchers.IO) {
             if (background == null) {
@@ -466,15 +532,21 @@ class ReaderPageTranslationProcessor @Inject constructor(
             for (bubble in bubbles) {
                 drawBubbleBackground(canvas, bubble)
             }
+            val drawn = mutableMapOf<Int, Rect>()
             for (bubble in bubbles) {
-                drawBubbleText(canvas, bubble)
+                if (drawBubbleText(canvas, bubble)) {
+                    drawn[bubble.inputIndex] = Rect(bubble.rect).apply {
+                        for (segment in bubble.segments) union(segment.contentRect)
+                    }
+                }
             }
             if (settings.isReaderTranslationDebugLogsEnabled) {
                 for (bubble in bubbles) {
                     drawBubbleDebugOverlay(canvas, bubble)
                 }
             }
-            return cache.setRendered(cacheKey, target).toUri()
+            val file = cache.setRendered(cacheKey, target)
+            return DrawnPage(file.toUri(), file.renderStamp().orEmpty(), cacheKey, page.width, page.height, drawn)
         } finally {
             if (target !== page) target.recycle()
         }
@@ -813,6 +885,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                         work.bubbleInputs,
                         translatedMap,
                         bookKey = bookKey,
+                        drawn = output,
                     ),
                 )
                 renderedPageIds += work.page.id
@@ -870,7 +943,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         translatedMap: Map<String, String>,
         targetLang: String,
         bubbleTranslations: Map<Int, String> = emptyMap(),
-    ): Uri? {
+    ): DrawnPage? {
         val sourceBitmap = runInterruptible(Dispatchers.IO) {
             BitmapDecoderCompat.decode(localUri.toFile())
         }
@@ -902,7 +975,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 null
             } else {
                 val output = drawTranslation(bitmap, preparedBubbles, renderCacheKey)
-                rememberRenderedSource(output, localUri)
+                rememberRenderedSource(output.uri, localUri)
                 appendPageLog(pageId, "metric.render.total_ms=${SystemClock.elapsedRealtime() - renderStartMs}")
                 appendPageLog(pageId, "metric.render.bubbles=${preparedBubbles.size}")
                 output
@@ -995,7 +1068,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 return sourceUri
             }
             val output = drawTranslation(bitmap, preparedBubbles, renderCacheKey)
-            rememberRenderedSource(output, sourceUri)
+            rememberRenderedSource(output.uri, sourceUri)
             renderDurationMs = SystemClock.elapsedRealtime() - renderStartMs
             processResult = "rendered"
             rememberEditablePage(
@@ -1008,9 +1081,10 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     bubbleInputs,
                     translatedMap,
                     bookKey = bookKey,
+                    drawn = output,
                 ),
             )
-            return output
+            return output.uri
         } finally {
             renderedBitmap?.recycle()
             log { "metric.ocr.cache_hit=${if (ocrCacheHit) 1 else 0}" }
@@ -2234,8 +2308,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
         canvas.drawRoundRect(RectF(bubble.rect), roundRadius, roundRadius, paint)
     }
 
-    private fun drawBubbleText(canvas: Canvas, bubble: PreparedBubble) {
+    private fun drawBubbleText(canvas: Canvas, bubble: PreparedBubble): Boolean {
         if (bubble.segments.isNotEmpty()) {
+            var complete = true
             for (segment in bubble.segments) {
                 val vertical = segment.verticalPlan
                 if (vertical != null) {
@@ -2257,10 +2332,11 @@ class ReaderPageTranslationProcessor @Inject constructor(
                             contentWidth = segment.contentRect.width(),
                             contentHeight = segment.contentRect.height(),
                         )
-                    }
+                    } ?: run { complete = false }
                 }
+                if (vertical != null && vertical.glyphs.isEmpty()) complete = false
             }
-            return
+            return complete
         }
         val contentLeft = (bubble.rect.left + bubble.padding).toFloat()
         val contentTop = (bubble.rect.top + bubble.padding).toFloat()
@@ -2284,8 +2360,9 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     contentWidth = bubble.contentWidth,
                     contentHeight = bubble.contentHeight,
                 )
-            }
+            } ?: return false
         }
+        return vertical == null || vertical.glyphs.isNotEmpty()
     }
 
     private fun drawBubbleDebugOverlay(canvas: Canvas, bubble: PreparedBubble) {
@@ -4060,7 +4137,10 @@ class ReaderPageTranslationProcessor @Inject constructor(
 
     private fun noteViewedRenderKey(pageId: Long, key: String) {
         synchronized(pageStateLock) {
-            if (viewedRenderKeys.put(pageId, key) != key) editingPages.remove(pageId)
+            if (viewedRenderKeys.put(pageId, key) != key) {
+                editingPages.remove(pageId)
+                renderChanges.update { it + 1 }
+            }
         }
     }
 

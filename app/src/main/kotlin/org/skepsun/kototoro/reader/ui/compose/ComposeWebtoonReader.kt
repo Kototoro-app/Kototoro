@@ -1072,6 +1072,7 @@ private fun ComposeWebtoonPage(
                     if (binding.useSubsampling) {
                         ComposeWebtoonStaticSubsamplingImage(
                             uri = binding.uri,
+                            isPageVisible = isPageVisible,
                             pageKey = page.readerKey,
                             split = page.split,
                             cropBounds = cropBounds,

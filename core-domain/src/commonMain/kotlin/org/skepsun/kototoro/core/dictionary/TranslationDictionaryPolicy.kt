@@ -13,7 +13,13 @@ object TranslationDictionaryPolicy {
     const val MAX_PROMPT_TERMS = 40
 
     /** The terms that occur in [text], and the parts of names that occur in it without the rest of the name. */
-    fun selectRelevant(text: String, pairs: List<DictPair>): List<DictPair> {
+    fun selectRelevant(text: String, pairs: List<DictPair>): List<DictPair> =
+        relevantMatches(text, pairs)
+            .distinctBy { normalize(it.original) }
+            .sortedByDescending { it.original.length }
+
+    /** Preserve competing translations until the caller has decided whether ambiguity is acceptable. */
+    internal fun relevantMatches(text: String, pairs: List<DictPair>): List<DictPair> {
         val normalizedText = normalize(text)
         if (normalizedText.isBlank()) return emptyList()
         val active = pairs
@@ -36,9 +42,7 @@ object TranslationDictionaryPolicy {
             .filterNot { it in PresetGlossary }
             .flatMap { GlossarySuggestions.shortenedIn(text, it) }
             .filterNot { part -> part.original in excluded || whole.any { part.original in it.original } }
-        return (whole + shortened)
-            .distinctBy { normalize(it.original) }
-            .sortedByDescending { it.original.length }
+        return whole + shortened
     }
 
     fun mergeDiscovered(existing: List<DictPair>, discovered: List<DictPair>): List<DictPair> {

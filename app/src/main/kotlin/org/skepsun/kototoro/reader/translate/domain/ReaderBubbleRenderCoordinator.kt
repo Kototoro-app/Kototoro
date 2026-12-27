@@ -12,7 +12,6 @@ internal class ReaderBubbleRenderCoordinator(
     private val prepareTranslatedBubble: (BubbleInput, String, Int, Int, Boolean) -> PreparedBubble?,
     private val qualityFilterEnabled: () -> Boolean,
     private val log: (() -> String) -> Unit,
-    private val oneLine: (String, Int) -> String,
 ) {
 
     fun prepareBubbles(
@@ -26,20 +25,17 @@ internal class ReaderBubbleRenderCoordinator(
         var nonEmptyTranslatedCount = 0
         for ((index, bubble) in bubbleInputs.withIndex()) {
             val translated = (bubbleTranslations[index] ?: translatedMap[bubble.sourceText]).orEmpty().trim()
-            log {
-                "bubble translate src=${oneLine(bubble.sourceText, 140)} out=${oneLine(translated, 140)} box=${bubble.rect}"
-            }
             if (translated.isBlank()) continue
             nonEmptyTranslatedCount++
             if (qualityFilterEnabled() && isLikelyGarbledText(translated)) {
                 log {
-                    "bubble render skipped_garbled src=${oneLine(bubble.sourceText, 140)} out=${oneLine(translated, 140)} box=${bubble.rect}"
+                    "bubble render skipped_garbled index=$index"
                 }
                 continue
             }
             if (shouldSuppressRenderedBubble(bubble.sourceText, translated, targetLang)) {
                 log {
-                    "bubble render suppressed src=${oneLine(bubble.sourceText, 140)} out=${oneLine(translated, 140)} box=${bubble.rect}"
+                    "bubble render suppressed index=$index"
                 }
                 continue
             }
@@ -61,7 +57,7 @@ internal class ReaderBubbleRenderCoordinator(
             )
             if (prepared == null) {
                 log {
-                    "bubble render skipped_layout src=${oneLine(bubble.sourceText, 140)} out=${oneLine(translated, 140)} box=${bubble.rect} verticalPreferred=${bubble.verticalPreferred} bubbleLike=$bubbleLikeRegion"
+                    "bubble render skipped_layout index=$index"
                 }
                 continue
             }
@@ -71,7 +67,7 @@ internal class ReaderBubbleRenderCoordinator(
                         "source=${overlay.sourceRect} content=${overlay.contentRect} prepared=${overlay.preparedRect} contentArea=${overlay.contentAreaRect}"
                 }
             }
-            preparedBubbles.add(prepared)
+            preparedBubbles.add(prepared.copy(inputIndex = index))
         }
         val filteredBubbles = suppressSparseOverlappingBubbles(preparedBubbles)
         return BubbleRenderPreparationResult(

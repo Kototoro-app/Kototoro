@@ -46,6 +46,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ComposeWebtoonStaticSubsamplingImage(
     uri: Uri,
+    isPageVisible: Boolean,
     pageKey: Long? = null,
     split: ReaderPageSplit,
     cropBounds: IntRect?,
@@ -65,6 +66,7 @@ internal fun ComposeWebtoonStaticSubsamplingImage(
         bitmapConfig = bitmapConfig,
         colorFilter = colorFilter,
         contentScale = ContentScale.FillWidth,
+        isPageVisible = isPageVisible,
         contentAlignment = Alignment.TopCenter,
         gestures = EnabledZoomGestures.None,
         onImageSizeResolved = onImageSizeResolved,
@@ -78,6 +80,7 @@ internal fun ComposeWebtoonStaticSubsamplingImage(
 @Composable
 internal fun ComposePagedTelephotoImage(
     uri: Uri,
+    isPageVisible: Boolean,
     pageKey: Long,
     split: ReaderPageSplit,
     cropBounds: IntRect?,
@@ -110,6 +113,7 @@ internal fun ComposePagedTelephotoImage(
         contentAlignment = contentAlignmentOverride
             ?: if (zoomMode == ZoomMode.KEEP_START) Alignment.TopCenter else Alignment.Center,
         initialZoomMode = zoomMode,
+        isPageVisible = isPageVisible,
         placeholder = placeholder,
         gestures = if (isZoomEnabled) EnabledZoomGestures.ZoomAndPan else EnabledZoomGestures.None,
         zoomCommand = zoomCommand,
@@ -125,6 +129,7 @@ internal fun ComposePagedTelephotoImage(
 @Composable
 private fun ComposeTelephotoSubsamplingImage(
     uri: Uri,
+    isPageVisible: Boolean,
     pageKey: Long? = null,
     split: ReaderPageSplit = ReaderPageSplit.NONE,
     cropBounds: IntRect? = null,
@@ -316,7 +321,14 @@ private fun ComposeTelephotoSubsamplingImage(
             )
         }
     }
-    Box(modifier = modifier.onSizeChanged { viewportSize = it }) {
+    val display = LocalReviewDisplay.current
+    val fullSize = uncroppedOriginalSize
+    val placement = if (display != null && pageKey != null && isPageVisible && !isEnhanced &&
+        display.syncFocusedKey() == pageKey && fullSize != null && imageState.isImageDisplayedInFullQuality
+    ) {
+        reviewPlacement(display, pageKey, uri, fullSize, imageRegion(fullSize, cropBounds, split), zoomableState)
+    } else Modifier
+    Box(modifier = modifier.onSizeChanged { viewportSize = it }.then(placement)) {
         if (!imageState.isImageDisplayedInFullQuality) {
             placeholder?.invoke()
         }
