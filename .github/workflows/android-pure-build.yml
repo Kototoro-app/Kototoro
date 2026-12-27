@@ -106,7 +106,9 @@ jobs:
             cp "$apk" "release/Kototoro-Pure-${VERSION_NAME}-${abi}.apk"
           done
           ls -l release
-          echo "artifact_name=kototoro-pure-${CHANNEL}-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+          # No channel in the name: GitHub drops a job output that contains the value of any secret this job reads, and
+          # the publish job would then download every artifact of the run. The run ID already makes the name unique.
+          echo "artifact_name=kototoro-pure-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v6
         with:
