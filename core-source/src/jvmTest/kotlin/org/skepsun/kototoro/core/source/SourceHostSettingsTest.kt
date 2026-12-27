@@ -26,6 +26,7 @@ class SourceHostSettingsTest {
             "http://cdn.old.example/5 http://old.example.net/6 http://old.example:81/7 my-old.example Visit new.example:8443.", moved)
         assertEquals(page, site.toOriginal(moved))
         assertEquals("nothing here", site.toSite("nothing here"))
+        assertEquals("https://new.example:8443/a\n{\"b\"}\r\n", site.toSiteUrl("http://old.example/a\n{\"b\"}\r\n"))
     }
 
     @Test
