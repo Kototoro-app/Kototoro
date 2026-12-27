@@ -23,6 +23,7 @@ import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.data.TWO_STAGE_PIPELINE_ID
 import org.skepsun.kototoro.reader.translate.data.resolveEffectiveTranslationBackend
 import org.skepsun.kototoro.reader.translate.domain.ReaderPageTranslationProcessor
+import org.skepsun.kototoro.reader.translate.domain.ReviewFrame
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentDecision
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentPolicy
 import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequest
@@ -150,6 +151,11 @@ class ReaderPageEnhancementController @Inject constructor(
     fun getTranslationDebugLog(pageId: Long): String = translationProcessor.getPageDebugLog(pageId)
 
     internal suspend fun editableBubbleTexts(pageId: Long): List<String> = translationProcessor.editableBubbleTexts(pageId)
+
+    internal suspend fun openNameReview(page: ContentPage, key: String, frame: ReviewFrame, focused: () -> Boolean) =
+        translationProcessor.openNameReview(page, key, resolveAutoRecognizerLanguage(), frame) {
+            bookKey == key && focused()
+        }
 
     internal suspend fun retranslateBubble(pageId: Long, index: Int, expectedText: String, originalText: String): Boolean {
         val decision = evaluateMangaConsent()

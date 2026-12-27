@@ -106,6 +106,7 @@ internal data class PreparedBubble(
     val verticalPlan: VerticalLayoutPlan?,
     val segments: List<PreparedBubbleSegment> = emptyList(),
     val debugOverlay: BubbleDebugOverlay? = null,
+    val inputIndex: Int = -1,
 )
 
 internal data class PreparedBubbleSegment(

@@ -547,6 +547,7 @@ private fun PagedReaderImage(
     } else if (!forceCoil) {
         ComposePagedTelephotoImage(
             uri = uri,
+            isPageVisible = isPageVisible,
             placeholder = placeholder,
             pageKey = pageKey,
             split = split,

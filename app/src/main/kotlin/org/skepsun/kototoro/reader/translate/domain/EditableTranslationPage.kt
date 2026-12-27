@@ -5,6 +5,44 @@ import android.net.Uri
 import androidx.core.net.toUri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+
+/** Identity of the actual image, including replacements at the same cache path. */
+internal fun File.renderStamp(): String? = runCatching {
+    val stat = android.system.Os.stat(absolutePath)
+    "${stat.st_dev}:${stat.st_ino}:${stat.st_size}:${stat.st_mtime}"
+}.getOrNull()
+
+internal data class DrawnPage(
+    val uri: Uri,
+    val stamp: String,
+    val key: String,
+    val width: Int,
+    val height: Int,
+    val bounds: Map<Int, Rect>,
+) {
+    fun encode() = JSONObject().apply {
+        put("uri", uri.toString())
+        put("stamp", stamp)
+        put("key", key)
+        put("width", width)
+        put("height", height)
+        put("bounds", JSONObject(bounds.mapKeys { it.key.toString() }.mapValues { it.value.flattenToString() }))
+    }
+
+    companion object {
+        fun decode(data: JSONObject): DrawnPage {
+            val bounds = data.getJSONObject("bounds")
+            return DrawnPage(
+                data.getString("uri").toUri(), data.getString("stamp"), data.getString("key"),
+                data.getInt("width"), data.getInt("height"),
+                bounds.keys().asSequence().associate {
+                    it.toInt() to checkNotNull(Rect.unflattenFromString(bounds.getString(it)))
+                },
+            )
+        }
+    }
+}
 
 internal data class EditableTranslationPage(
     val localUri: Uri,
@@ -15,12 +53,14 @@ internal data class EditableTranslationPage(
     val machineTranslations: Map<String, String>,
     val corrections: Map<Int, String> = emptyMap(),
     val bookKey: String? = null,
+    val drawn: DrawnPage? = null,
 ) {
     fun encode(): String = JSONObject().apply {
         put("uri", localUri.toString())
         put("key", renderKey)
         put("source", sourceLang)
         put("target", targetLang)
+        drawn?.let { put("drawn", it.encode()) }
         if (!bookKey.isNullOrBlank()) {
             put("bookKey", bookKey)
         }
@@ -68,6 +108,7 @@ internal data class EditableTranslationPage(
                 machineTranslations = translations.keys().asSequence().associateWith(translations::getString),
                 corrections = corrections.keys().asSequence().associate { it.toInt() to corrections.getString(it) },
                 bookKey = data.optString("bookKey").ifBlank { null },
+                drawn = data.optJSONObject("drawn")?.let(DrawnPage::decode),
             )
         }
     }

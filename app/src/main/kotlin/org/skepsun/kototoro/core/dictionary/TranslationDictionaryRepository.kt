@@ -2,6 +2,8 @@ package org.skepsun.kototoro.core.dictionary
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -17,6 +19,11 @@ class TranslationDictionaryRepository @Inject constructor(
     private val dao: TranslationDictionaryDao,
     private val json: Json,
 ) {
+
+    internal fun observeBook(bookKey: String) = database.invalidationTracker
+        .createFlow("translation_dictionaries")
+        .map { get(bookKey) }
+        .distinctUntilChanged()
 
     suspend fun get(bookKey: String): BookDictionary = withContext(Dispatchers.IO) {
         val entity = dao.get(bookKey) ?: return@withContext BookDictionary(bookKey)
