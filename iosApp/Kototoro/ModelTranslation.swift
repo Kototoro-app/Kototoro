@@ -95,6 +95,19 @@ struct OfflineTranslationSettingsView: View {
     var body: some View {
         let choice = OfflineTranslationModel(rawValue: selected) ?? .gemma
         OfflineModelForm(choice: choice, selection: $selected).id(choice)
+            .onChange(of: selected) { oldValue, newValue in
+                let old = OfflineTranslationModel(rawValue: oldValue) ?? .gemma
+                let new = OfflineTranslationModel(rawValue: newValue) ?? .gemma
+                guard old != new else { return }
+                // Let the old engine finish its current answer on its own queue, then free it before the next model loads.
+                Task {
+                    if old.isPlamo {
+                        await LlamaLanguageModel.shared.release()
+                    } else {
+                        await OfflineLanguageModel.shared.release()
+                    }
+                }
+            }
     }
 }
 
