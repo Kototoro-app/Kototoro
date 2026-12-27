@@ -194,22 +194,5 @@ class ContentZipArchive private constructor(
             }
             return zip
         }
-
-        /** The uncompressed size of the entry a `zip+content` [uri] points at, or null when unknown or missing. */
-        @Blocking
-        fun entrySize(resolver: ContentResolver, uri: Uri): Long? {
-            val entryName = uri.fragment ?: return null
-            open(resolver, uri.toUnderlyingZipUri())?.use { archive ->
-                return archive.fileSystem.metadataOrNull(entryName.toZipEntryPath())?.size
-            }
-            val input = resolver.openInputStream(uri.toUnderlyingZipUri()) ?: return null
-            return ZipInputStream(input.buffered()).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null && entry.name != entryName) {
-                    entry = zip.nextEntry
-                }
-                entry?.size
-            }
-        }
     }
 }
