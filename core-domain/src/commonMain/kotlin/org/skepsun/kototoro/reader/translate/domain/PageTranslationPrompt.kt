@@ -158,7 +158,7 @@ object PageTranslationPrompt {
     }
 
     /** The English name of the language, which is what the model is told; others are given by their tag, and "auto" is unknown. */
-    internal fun languageName(tag: String): String {
+    fun languageName(tag: String): String {
         val parts = tag.trim().lowercase().split('-', '_')
         if (parts.first() == "zh") {
             return if (parts.any { it in traditionalTags }) "Traditional Chinese" else "Simplified Chinese"

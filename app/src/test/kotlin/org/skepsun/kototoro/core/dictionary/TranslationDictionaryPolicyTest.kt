@@ -21,6 +21,17 @@ class TranslationDictionaryPolicyTest {
     }
 
     @Test
+    fun `names of sections are never the translation`() {
+        fun parse(raw: String) = AiTranslationOutputParser.parse(raw).translatedText
+
+        assertEquals("", parse("[result]"))
+        assertEquals("", parse("[/result]"))
+        assertEquals("停下。", parse("[result]\n停下。\n[/result]"))
+        assertEquals("停下。", parse("停下。\n[result]"))
+        assertEquals("[停下]", parse("[停下]"))
+    }
+
+    @Test
     fun `selects exact and contained terms from a source paragraph`() {
         val pairs = listOf(
             DictPair("Doctor Smith", "史密斯医生"),
