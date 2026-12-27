@@ -95,7 +95,7 @@ private object PureAmoledSurfaces {
 
 /**
  * Generates a full Material 3 Expressive [ColorScheme] in pure KMP from [seedColor] using
- * MaterialKolor HCT (`SPEC_2025`).
+ * MaterialKolor HCT (`SPEC_2025`). Secondary roles share the primary hue; tertiary stays the contrasting accent.
  *
  * When [darkTheme] and [isAmoled] are both true, base surfaces are pinned to pure black (`#000000`)
  * with calibrated stepped neutral containers above black so cards and sheets stay legible.
@@ -112,6 +112,11 @@ fun buildMaterialKolorScheme(
         style = style,
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
     )
+
+    // Expressive turns the secondary palette 90 to 160 degrees away from the seed, which paints tonal buttons and
+    // selected chips blue in a terracotta theme. Keep their tone, and with it the contrast, but use the theme's hue.
+    val themeHue = scheme.primaryPalette.hue
+    fun Int.withThemeHue(): Color = Color(this).toHct().let { Hct.from(themeHue, it.chroma, it.tone).toColor() }
 
     val useAmoled = darkTheme && isAmoled
     val background = if (useAmoled) PureAmoledSurfaces.background else Color(scheme.background)
@@ -152,10 +157,10 @@ fun buildMaterialKolorScheme(
             primaryContainer = Color(scheme.primaryContainer),
             onPrimaryContainer = Color(scheme.onPrimaryContainer),
             inversePrimary = Color(scheme.inversePrimary),
-            secondary = Color(scheme.secondary),
-            onSecondary = Color(scheme.onSecondary),
-            secondaryContainer = Color(scheme.secondaryContainer),
-            onSecondaryContainer = Color(scheme.onSecondaryContainer),
+            secondary = scheme.secondary.withThemeHue(),
+            onSecondary = scheme.onSecondary.withThemeHue(),
+            secondaryContainer = scheme.secondaryContainer.withThemeHue(),
+            onSecondaryContainer = scheme.onSecondaryContainer.withThemeHue(),
             tertiary = Color(scheme.tertiary),
             onTertiary = Color(scheme.onTertiary),
             tertiaryContainer = Color(scheme.tertiaryContainer),
@@ -187,10 +192,10 @@ fun buildMaterialKolorScheme(
             primaryFixedDim = Color(scheme.primaryFixedDim),
             onPrimaryFixed = Color(scheme.onPrimaryFixed),
             onPrimaryFixedVariant = Color(scheme.onPrimaryFixedVariant),
-            secondaryFixed = Color(scheme.secondaryFixed),
-            secondaryFixedDim = Color(scheme.secondaryFixedDim),
-            onSecondaryFixed = Color(scheme.onSecondaryFixed),
-            onSecondaryFixedVariant = Color(scheme.onSecondaryFixedVariant),
+            secondaryFixed = scheme.secondaryFixed.withThemeHue(),
+            secondaryFixedDim = scheme.secondaryFixedDim.withThemeHue(),
+            onSecondaryFixed = scheme.onSecondaryFixed.withThemeHue(),
+            onSecondaryFixedVariant = scheme.onSecondaryFixedVariant.withThemeHue(),
             tertiaryFixed = Color(scheme.tertiaryFixed),
             tertiaryFixedDim = Color(scheme.tertiaryFixedDim),
             onTertiaryFixed = Color(scheme.onTertiaryFixed),
@@ -203,10 +208,10 @@ fun buildMaterialKolorScheme(
             primaryContainer = Color(scheme.primaryContainer),
             onPrimaryContainer = Color(scheme.onPrimaryContainer),
             inversePrimary = Color(scheme.inversePrimary),
-            secondary = Color(scheme.secondary),
-            onSecondary = Color(scheme.onSecondary),
-            secondaryContainer = Color(scheme.secondaryContainer),
-            onSecondaryContainer = Color(scheme.onSecondaryContainer),
+            secondary = scheme.secondary.withThemeHue(),
+            onSecondary = scheme.onSecondary.withThemeHue(),
+            secondaryContainer = scheme.secondaryContainer.withThemeHue(),
+            onSecondaryContainer = scheme.onSecondaryContainer.withThemeHue(),
             tertiary = Color(scheme.tertiary),
             onTertiary = Color(scheme.onTertiary),
             tertiaryContainer = Color(scheme.tertiaryContainer),
@@ -238,10 +243,10 @@ fun buildMaterialKolorScheme(
             primaryFixedDim = Color(scheme.primaryFixedDim),
             onPrimaryFixed = Color(scheme.onPrimaryFixed),
             onPrimaryFixedVariant = Color(scheme.onPrimaryFixedVariant),
-            secondaryFixed = Color(scheme.secondaryFixed),
-            secondaryFixedDim = Color(scheme.secondaryFixedDim),
-            onSecondaryFixed = Color(scheme.onSecondaryFixed),
-            onSecondaryFixedVariant = Color(scheme.onSecondaryFixedVariant),
+            secondaryFixed = scheme.secondaryFixed.withThemeHue(),
+            secondaryFixedDim = scheme.secondaryFixedDim.withThemeHue(),
+            onSecondaryFixed = scheme.onSecondaryFixed.withThemeHue(),
+            onSecondaryFixedVariant = scheme.onSecondaryFixedVariant.withThemeHue(),
             tertiaryFixed = Color(scheme.tertiaryFixed),
             tertiaryFixedDim = Color(scheme.tertiaryFixedDim),
             onTertiaryFixed = Color(scheme.onTertiaryFixed),

@@ -2,6 +2,8 @@ package org.skepsun.kototoro.core.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.materialkolor.ktx.toHct
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.test.Test
@@ -79,6 +81,25 @@ class MaterialKolorSchemeTest {
                 wcagContrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
                 "Dark surface/onSurface contrast must pass WCAG AA for ${palette.key}",
             )
+        }
+    }
+
+    /** Filter chips and tonal buttons use the secondary roles; they have to look like the chosen theme colour. */
+    @Test
+    fun secondaryRolesKeepTheThemeHueAndContrast() {
+        val coverSeeds = listOf(Color(0xFF00FFFF), Color(0xFFFF00FF), Color(0xFF0B1F66), Color(0xFFFFFF00))
+        for (seed in PureSeedPalette.curatedSeeds.map { it.resolvedSeedColor() } + coverSeeds) {
+            for (dark in listOf(false, true)) {
+                val scheme = buildMaterialKolorScheme(seed, darkTheme = dark)
+                val themeHue = scheme.primary.toHct().hue
+                for (color in listOf(scheme.secondary, scheme.secondaryContainer, scheme.secondaryFixed)) {
+                    val hct = color.toHct()
+                    val difference = abs(hct.hue - themeHue).let { min(it, 360.0 - it) }
+                    assertTrue(difference < 15.0, "seed=$seed dark=$dark hue is off by $difference")
+                }
+                assertTrue(wcagContrastRatio(scheme.secondary, scheme.onSecondary) >= 4.5)
+                assertTrue(wcagContrastRatio(scheme.secondaryContainer, scheme.onSecondaryContainer) >= 4.5)
+            }
         }
     }
 
