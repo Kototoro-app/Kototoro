@@ -4,6 +4,7 @@ import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import kotlinx.coroutines.CancellationException
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.source.SourceChallengeException
 import org.skepsun.kototoro.core.source.SourceChapter
 import org.skepsun.kototoro.core.source.SourceContent
@@ -218,9 +219,16 @@ class SourceTracker(
     /** Android: the history branch, else the branch of the last known chapter, else the preferred branch. */
     private suspend fun branchOf(details: SourceContent, lastChapterId: Long): String? {
         val chapters = details.chapters.orEmpty()
-        library.progress(details.id)?.let { history -> chapters.firstOrNull { it.id == history.chapterId } }
+        fun findByIdOrLegacy(targetId: Long): SourceChapter? {
+            if (targetId == 0L) return null
+            chapters.firstOrNull { it.id == targetId }?.let { return it }
+            return chapters.firstOrNull { ch ->
+                MihonModelRules.isLegacyChapterId(targetId, ch.url, ch.source.name, details.url)
+            }
+        }
+        library.progress(details.id)?.let { history -> findByIdOrLegacy(history.chapterId) }
             ?.let { return it.branch }
-        chapters.firstOrNull { it.id == lastChapterId }?.let { return it.branch }
+        findByIdOrLegacy(lastChapterId)?.let { return it.branch }
         return preferredBranch(details)
     }
 }

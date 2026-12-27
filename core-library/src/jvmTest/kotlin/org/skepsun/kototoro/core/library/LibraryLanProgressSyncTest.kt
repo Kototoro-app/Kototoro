@@ -189,6 +189,72 @@ class LibraryLanProgressSyncTest {
         }
     }
 
+    @Test
+    fun lanSyncPrefersMigratedChapterIdOnTieAndRemapsNewerIncomingLegacyId() = runBlocking {
+        val db = database()
+        try {
+            val sourceName = "MIHON_6903152116398407246"
+            val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+            val book1Url = "https://komga.example/api/v1/books/0S5MR89VZZ001"
+            val book2Url = "https://komga.example/api/v1/books/0S5MR89VZZ002"
+            val legacyBook1Id = org.skepsun.kototoro.core.source.MihonModelRules
+                .legacyChapterId(book1Url, sourceName, seriesUrl)
+            val newBook1Id = org.skepsun.kototoro.core.source.MihonModelRules
+                .chapterId(book1Url, sourceName, seriesUrl)
+            val legacyBook2Id = org.skepsun.kototoro.core.source.MihonModelRules
+                .legacyChapterId(book2Url, sourceName, seriesUrl)
+            val newBook2Id = org.skepsun.kototoro.core.source.MihonModelRules
+                .chapterId(book2Url, sourceName, seriesUrl)
+
+            db.getMangaDao().upsert(
+                work(42).copy(
+                    source = sourceName,
+                    url = seriesUrl,
+                    publicUrl = "https://komga.example/series/0S5MR89VZZ4XE",
+                ),
+            )
+            db.getChaptersDao().replaceAll(
+                42,
+                listOf(
+                    org.skepsun.kototoro.core.db.entity.ChapterEntity(
+                        newBook1Id, 42, "Ch 1", 1f, 0, book1Url, null, 0L, null, sourceName, 0,
+                    ),
+                    org.skepsun.kototoro.core.db.entity.ChapterEntity(
+                        newBook2Id, 42, "Ch 2", 2f, 0, book2Url, null, 0L, null, sourceName, 1,
+                    ),
+                ),
+            )
+            db.getHistoryDao().upsertSync(SyncHistory(42, 10, 100, chapterId = newBook1Id).toEntity())
+
+            val lan = LibraryLanProgressSync(db)
+            val sources = setOf(sourceName)
+            fun komgaPacket(progress: SyncHistory) = LanProgressCodec.encode(
+                LanProgressBatch(
+                    1,
+                    listOf(LanProgressEntry(sourceName, "https://komga.example/series/0S5MR89VZZ4XE", progress)),
+                ),
+            )
+
+            // Equal timestamp with a numerically larger negative-hash legacy ID must NOT undo the 63-bit ID.
+            val largerLegacy = (-17).toLong() and Long.MAX_VALUE
+            assertEquals(
+                LanProgressImportResult(0, unchanged = 1),
+                lan.importBatch(komgaPacket(SyncHistory(42, 10, 100, chapterId = largerLegacy)), sources),
+            )
+            assertEquals(newBook1Id, db.getHistoryDao().find(42)?.chapterId)
+
+            // A newer remote peer still on legacy 32-bit IDs advances history AND gets remapped to the 63-bit ID.
+            assertEquals(
+                LanProgressImportResult(changed = 1),
+                lan.importBatch(komgaPacket(SyncHistory(42, 10, 200, chapterId = legacyBook2Id)), sources),
+            )
+            assertEquals(newBook2Id, db.getHistoryDao().find(42)?.chapterId)
+            assertEquals(200L, db.getHistoryDao().find(42)?.updatedAt)
+        } finally {
+            db.close()
+        }
+    }
+
     private fun work(id: Long) = MangaEntity(
         id = id, title = "Fixture", altTitles = null, url = "/series", publicUrl = "https://example.org/series",
         rating = 0f, isNsfw = false, contentRating = null, coverUrl = "", largeCoverUrl = null,

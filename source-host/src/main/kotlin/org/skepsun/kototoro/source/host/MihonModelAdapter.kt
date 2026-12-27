@@ -46,8 +46,14 @@ internal class MihonModelAdapter(private val lease: MihonJarRegistry.SourceLease
         )
     }
 
-    fun manga(content: SourceContent): Any = MihonReflection.create(lease.loader, "SMangaImpl").also {
-        write(it, "setUrl", MihonModelRules.mangaUrl(baseUrl, content.url))
+    fun manga(content: SourceContent, stripBaseUrl: Boolean = false): Any =
+        MihonReflection.create(lease.loader, "SMangaImpl").also {
+            val url = if (stripBaseUrl) {
+                MihonModelRules.mangaUrl(baseUrl, content.url)
+            } else {
+                MihonModelRules.repairMangaUrl(content.url)
+            }
+        write(it, "setUrl", url)
         write(it, "setTitle", content.title)
         write(it, "setAuthor", content.authors.firstOrNull())
         write(it, "setArtist", content.authors.drop(1).firstOrNull())

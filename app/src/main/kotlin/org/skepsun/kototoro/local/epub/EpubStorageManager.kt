@@ -75,14 +75,25 @@ class EpubStorageManager @Inject constructor(
         return if (epubFile.exists()) epubFile else null
     }
 
-    fun findPageEbookFile(mangaId: Long, chapterId: Long): File? {
+    fun findPageEbookFile(
+        mangaId: Long,
+        chapterId: Long,
+        fallbackChapterIds: Collection<Long> = emptyList(),
+    ): File? {
         val epubDir = File(resolveEpubRootDir(), mangaId.toString())
         if (!epubDir.exists()) {
             return null
         }
-        return PAGE_EBOOK_EXTENSIONS.firstNotNullOfOrNull { ext ->
-            File(epubDir, "chapter_${chapterId}.$ext").takeIf { it.isFile && it.length() > 0L }
+        fun findFor(id: Long): File? = PAGE_EBOOK_EXTENSIONS.firstNotNullOfOrNull { ext ->
+            File(epubDir, "chapter_${id}.$ext").takeIf { it.isFile && it.length() > 0L }
         }
+        findFor(chapterId)?.let { return it }
+        for (fallbackId in fallbackChapterIds) {
+            if (fallbackId != chapterId) {
+                findFor(fallbackId)?.let { return it }
+            }
+        }
+        return null
     }
 
     /**

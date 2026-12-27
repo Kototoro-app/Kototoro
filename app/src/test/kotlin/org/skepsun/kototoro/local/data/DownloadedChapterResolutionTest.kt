@@ -256,6 +256,32 @@ class DownloadedChapterResolutionTest {
         assertTrue(cleared.rows(downloadedOnly = true).isEmpty())
     }
 
+    @Test
+    fun `ContentDetails mergeChapters matches legacy 32-bit extension local chapter and keeps 63-bit ID`() {
+        val mihonSource = object : ParserContentSource {
+            override val name = "MIHON_6903152116398407246"
+            override val locale = "all"
+            override val contentType = ContentType.MANGA
+        }
+        val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+        val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+        val legacyId = org.skepsun.kototoro.core.source.MihonModelRules
+            .legacyChapterId(bookUrl, mihonSource.name, seriesUrl)
+        val upgradedId = org.skepsun.kototoro.core.source.MihonModelRules
+            .chapterId(bookUrl, mihonSource.name, seriesUrl)
+        val remoteChapter = ContentChapter(upgradedId, "Chapter 28", 28f, 0, bookUrl, null, 0L, null, mihonSource)
+        val legacyLocalChapter = ContentChapter(
+            legacyId, "Chapter 28", 28f, 0, "file:///tmp/0_Ch_28.cbz", null, 0L, null, LocalMangaSource,
+        )
+        val remote = sampleContent(42L, "QQ", mihonSource, listOf(remoteChapter)).copy(url = seriesUrl)
+        val local = LocalContent(remote.copy(chapters = listOf(legacyLocalChapter)), tempDir, Uri.fromFile(tempDir))
+
+        val merged = ContentDetails(remote).withLocalContent(local).allChapters
+
+        assertEquals(listOf(upgradedId), merged.map { it.id })
+        assertEquals(listOf("file:///tmp/0_Ch_28.cbz"), merged.map { it.url })
+    }
+
     private fun writeArchive(file: File, entries: Map<String, String>) {
         ZipOutputStream(file.outputStream()).use { zip ->
             for ((path, value) in entries) {
@@ -568,6 +594,10 @@ class DownloadedChapterResolutionTest {
 
         assertEquals("chapter_9001.pdf", manager.findPageEbookFile(101L, 9001L)?.name)
         assertEquals("chapter_9002.cbz", manager.findPageEbookFile(101L, 9002L)?.name)
+        assertEquals(
+            "chapter_9001.pdf",
+            manager.findPageEbookFile(101L, 9_000_000_001L, fallbackChapterIds = listOf(9001L))?.name,
+        )
         assertNull(manager.findPageEbookFile(101L, 9003L))
     }
 

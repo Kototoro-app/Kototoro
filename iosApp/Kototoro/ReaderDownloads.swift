@@ -11,8 +11,28 @@ enum ReaderDownloads {
         // A downloaded book's chapters live in the download they are listed from.
         let chapter = content.bookOf(chapter: chapter) ?? chapter
         let root = try NativeSourceTransport.dataDirectory.appendingPathComponent("downloads", isDirectory: true)
-        let hash = ReaderStorageMetadata.directoryID(contentID: content.id, chapterID: chapter.id)
-        return root.appendingPathComponent(hash, isDirectory: true)
+        let primary = root.appendingPathComponent(
+            ReaderStorageMetadata.directoryID(contentID: content.id, chapterID: chapter.id),
+            isDirectory: true
+        )
+        if FileManager.default.fileExists(atPath: primary.path) {
+            return primary
+        }
+        for legacyID in content.legacyChapterIds(chapter: chapter) {
+            let legacy = root.appendingPathComponent(
+                ReaderStorageMetadata.directoryID(contentID: content.id, chapterID: legacyID),
+                isDirectory: true
+            )
+            if FileManager.default.fileExists(atPath: legacy.path),
+               ChapterOfflineValidator.legacyDirectoryMatches(
+                   legacy,
+                   chapterURL: chapter.url,
+                   isSharedLegacyID: content.isSharedLegacyChapterId(legacyId: legacyID)
+               ) {
+                return legacy
+            }
+        }
+        return primary
     }
     static func isDownloaded(content: IosSourceContent, chapter: IosSourceChapter) -> Bool {
         if content.mediaKind == "VIDEO" { return VideoDownloads.isDownloaded(content: content, chapter: chapter) }

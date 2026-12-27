@@ -21,6 +21,9 @@ abstract class BookmarksDao {
     @Query("SELECT * FROM bookmarks WHERE manga_id = :mangaId AND page_id = :pageId")
     abstract suspend fun find(mangaId: Long, pageId: Long): BookmarkEntity?
 
+    @Query("SELECT * FROM bookmarks WHERE manga_id = :mangaId")
+    abstract suspend fun findByMangaId(mangaId: Long): List<BookmarkEntity>
+
     @Transaction
     @Query(
         "SELECT * FROM manga JOIN bookmarks ON bookmarks.manga_id = manga.manga_id ORDER BY percent LIMIT :limit OFFSET :offset",

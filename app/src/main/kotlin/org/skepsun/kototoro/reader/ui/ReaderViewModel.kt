@@ -56,6 +56,7 @@ import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.prefs.observeAsStateFlow
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.util.ext.call
@@ -1112,10 +1113,17 @@ class ReaderViewModel @Inject constructor(
             if (isBookmarkAdded.value) {
                 val manga = requireContent()
                 bookmarksRepository.removeBookmark(manga.id, state.chapterId, state.page)
-                val snapshotFile = File(context.filesDir, "bookmarks/manga_${manga.id}_chapter_${state.chapterId}_page_${state.page}.jpg")
-                if (snapshotFile.exists()) {
-                    snapshotFile.delete()
-                }
+                val chapter = manga.findChapterById(state.chapterId)
+                val fallbackIds = chapter?.let {
+                    MihonModelRules.legacyChapterIds(it.url, it.source.name, manga.url)
+                }.orEmpty()
+                org.skepsun.kototoro.bookmarks.domain.BookmarkSnapshotFiles.delete(
+                    context,
+                    manga.id,
+                    state.chapterId,
+                    state.page,
+                    fallbackIds,
+                )
                 onShowToast.call(R.string.bookmark_removed)
             } else {
                 val page = checkNotNull(getCurrentPage()) { "Page not found" }
@@ -1261,7 +1269,30 @@ class ReaderViewModel @Inject constructor(
                                 return@FlowCollector
                             }
                         } else {
-                            val state = readingState.value!!
+                            var state = readingState.value!!
+                            if (chaptersLoader.peekChapter(state.chapterId) == null) {
+                                val previousChapter = mangaDetails.value?.allChapters?.firstOrNull {
+                                    it.id == state.chapterId
+                                }
+                                val remapped = previousChapter?.url?.takeIf { it.isNotBlank() }?.let { oldUrl ->
+                                    details.allChapters.firstOrNull {
+                                        it.url == oldUrl &&
+                                            it.source.name == previousChapter.source.name &&
+                                            it.branch == previousChapter.branch
+                                    } ?: details.allChapters.firstOrNull {
+                                        it.url == oldUrl && it.source.name == previousChapter.source.name
+                                    }
+                                } ?: findChapterOrLegacy(manga, state.chapterId)
+                                if (remapped != null && remapped.id != state.chapterId) {
+                                    state = state.copy(chapterId = remapped.id)
+                                    readingState.value = state
+                                    try {
+                                        chaptersLoader.loadSingleChapter(state.chapterId)
+                                    } catch (e: Exception) {
+                                        exception = e.mergeWith(exception)
+                                    }
+                                }
+                            }
                             if (chaptersLoader.isChapterLocal(state.chapterId)) {
                                 val loadedPages = chaptersLoader.getPages(state.chapterId)
                                 val hasRemotePages = loadedPages.any {
@@ -1286,8 +1317,10 @@ class ReaderViewModel @Inject constructor(
                         // save state
                         if (isIncognitoMode.value == false) {
                             readingState.value?.let {
-                                val percent = computePercent(it.chapterId, it.page)
-                                historyUpdateUseCase(manga, it, percent, finishedChapterIds(it.chapterId, it.page))
+                                if (chaptersLoader.peekChapter(it.chapterId) != null) {
+                                    val percent = computePercent(it.chapterId, it.page)
+                                    historyUpdateUseCase(manga, it, percent, finishedChapterIds(it.chapterId, it.page))
+                                }
                             }
                         }
                         notifyStateChanged()
@@ -1689,10 +1722,9 @@ class ReaderViewModel @Inject constructor(
         // specific state is requested
         val requestedState: ReaderState? = savedStateHandle[ReaderIntent.EXTRA_STATE]
         if (requestedState != null) {
-            return if (manga.findChapterById(requestedState.chapterId) != null) {
-                requestedState
-            } else {
-                null
+            val matched = findChapterOrLegacy(manga, requestedState.chapterId)
+            return matched?.let {
+                if (it.id == requestedState.chapterId) requestedState else requestedState.copy(chapterId = it.id)
             }
         }
 
@@ -1700,17 +1732,21 @@ class ReaderViewModel @Inject constructor(
         // continue reading
         val history = historyRepository.getOne(manga)
         if (history != null) {
-            val chapter = manga.findChapterById(history.chapterId)
+            val chapter = findChapterOrLegacy(manga, history.chapterId)
+            val resolvedState = chapter?.let {
+                val base = ReaderState(history)
+                if (it.id == base.chapterId) base else base.copy(chapterId = it.id)
+            }
             // specified branch is requested
             return if (ReaderIntent.EXTRA_BRANCH in savedStateHandle) {
-                if (chapter != null && chapter.branch == requestedBranch) {
-                    ReaderState(history)
+                if (chapter != null && chapter.branch == requestedBranch && resolvedState != null) {
+                    resolvedState
                 } else {
                     ReaderState(manga, requestedBranch)
                 }
             } else {
-                if (chapter != null) {
-                    ReaderState(history)
+                if (resolvedState != null) {
+                    resolvedState
                 } else {
                     ReaderState(manga, manga.getPreferredBranch(null))
                 }
@@ -1720,6 +1756,14 @@ class ReaderViewModel @Inject constructor(
         // start from beginning
         val preferredBranch = requestedBranch ?: manga.getPreferredBranch(null)
         return ReaderState(manga, preferredBranch)
+    }
+
+    private fun findChapterOrLegacy(manga: Content, chapterId: Long): ContentChapter? {
+        manga.findChapterById(chapterId)?.let { return it }
+        if (!MihonModelRules.isLegacyChapterIdShape(chapterId)) return null
+        return manga.chapters?.firstOrNull { chapter ->
+            MihonModelRules.isLegacyChapterId(chapterId, chapter.url, chapter.source.name, manga.url)
+        }
     }
 
     private fun Exception.mergeWith(other: Exception?): Exception = if (other == null) {

@@ -17,8 +17,10 @@ import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.bookmarks.domain.Bookmark
+import org.skepsun.kototoro.bookmarks.domain.BookmarkSnapshotFiles
 import org.skepsun.kototoro.bookmarks.domain.extractNovelBookmarkPreview
 import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.ui.compose.DetailsBookmarkCard
 import org.skepsun.kototoro.core.ui.compose.DetailsBookmarkText
 import org.skepsun.kototoro.core.ui.theme.LocalBackgroundStyle
@@ -93,5 +95,11 @@ fun BookmarkCard(
 }
 
 /** Android keeps a page snapshot per saved position; the card prefers it over the remote page image. */
-private fun bookmarkSnapshotFile(context: Context, bookmark: Bookmark): File =
-    File(context.filesDir, "bookmarks/manga_${bookmark.manga.id}_chapter_${bookmark.chapterId}_page_${bookmark.page}.jpg")
+private fun bookmarkSnapshotFile(context: Context, bookmark: Bookmark): File {
+    val chapterUrl = bookmark.chapterUrl
+        ?: bookmark.manga.chapters?.firstOrNull { it.id == bookmark.chapterId }?.url
+    val fallbackChapterIds = chapterUrl?.let {
+        MihonModelRules.legacyChapterIds(it, bookmark.manga.source.name, bookmark.manga.url)
+    }.orEmpty()
+    return BookmarkSnapshotFiles.find(context, bookmark.manga.id, bookmark.chapterId, bookmark.page, fallbackChapterIds)
+}

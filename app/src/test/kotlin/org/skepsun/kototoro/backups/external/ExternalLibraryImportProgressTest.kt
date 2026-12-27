@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.mihon.model.toKotoChapter
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -38,28 +39,31 @@ class ExternalLibraryImportProgressTest {
     }
 
     @Test
-    fun `non Mihon chapters and video episodes keep their existing identities`() {
+    fun `non extension chapters keep existing identities and extension chapters match MihonModelRules`() {
         val record = payload().records.first()
         val chapterUrl = "/chapter/1"
+        assertEquals(
+            9223372036222790504L,
+            ExternalLibraryImport.generateChapterId(record.copy(sourceName = "MANGADEX"), chapterUrl),
+        )
+        assertEquals(
+            9223372035474050452L,
+            ExternalLibraryImport.generateChapterId(
+                record.copy(sourceName = "JSON_test", contentType = ContentType.VIDEO),
+                chapterUrl,
+            ),
+        )
         listOf(
-            "MANGADEX" to 9223372036222790504L,
-            "ANIYOMI_123" to 9223372036079224106L,
-            "TSUNDOKU_123" to 9223372035304712363L,
-        ).forEach { (sourceName, expectedId) ->
+            "MIHON_123" to ContentType.MANGA,
+            "MIHON_123" to ContentType.VIDEO,
+            "ANIYOMI_123" to ContentType.MANGA,
+            "ANIYOMI_123" to ContentType.VIDEO,
+            "TSUNDOKU_123" to ContentType.MANGA,
+        ).forEach { (sourceName, contentType) ->
             assertEquals(
-                expectedId,
-                ExternalLibraryImport.generateChapterId(record.copy(sourceName = sourceName), chapterUrl),
-            )
-        }
-        listOf(
-            "MIHON_123" to 9223372035008727039L,
-            "ANIYOMI_123" to 1048349372L,
-            "JSON_test" to 9223372035474050452L,
-        ).forEach { (sourceName, expectedId) ->
-            assertEquals(
-                expectedId,
+                MihonModelRules.chapterId(chapterUrl, sourceName, record.url),
                 ExternalLibraryImport.generateChapterId(
-                    record.copy(sourceName = sourceName, contentType = ContentType.VIDEO),
+                    record.copy(sourceName = sourceName, contentType = contentType),
                     chapterUrl,
                 ),
             )

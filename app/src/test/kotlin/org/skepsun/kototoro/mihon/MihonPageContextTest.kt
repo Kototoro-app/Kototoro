@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.arch.core.executor.ArchTaskExecutor
 import androidx.arch.core.executor.TaskExecutor
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import io.mockk.coEvery
 import io.mockk.every
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.cache.MemoryContentCache
 import org.skepsun.kototoro.mihon.model.MihonMangaSource
+import org.skepsun.kototoro.mihon.model.toKotoContent
 import org.skepsun.kototoro.parsers.model.ContentChapter
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -44,6 +48,8 @@ class MihonPageContextTest {
     private val source = MihonMangaSource(upstream, "test.comix")
     private val cache = mockk<MemoryContentCache>(relaxed = true) {
         coEvery { getPages(any(), any()) } returns null
+        coEvery { getDetails(any(), any()) } returns null
+        every { putDetails(any(), any(), any()) } returns Unit
     }
     private val repository = MihonMangaRepository(source, cache)
     private val chapterUrl = "https://example.org/chapter/609?token=a+b&title=正文"
@@ -150,6 +156,104 @@ class MihonPageContextTest {
         val pages = repository.getPages(chapter)
 
         assertEquals(indices.map(::imageUrl), pages.map { repository.getPageUrl(it) })
+    }
+
+    @Test
+    fun `Komga-style cold details preserve absolute URLs and assign unique IDs across consecutive TSIDs`() = runTest {
+        val seriesUrl = "https://example.org/api/v1/series/0S5MR89VZZ4XE"
+        val alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+        val rawChapters = (0 until 122).map { i ->
+            val tsid = "0S5MR89VZZ0${alphabet[i / 32]}${alphabet[i % 32]}"
+            SChapter.create().apply {
+                url = "https://example.org/api/v1/books/$tsid"
+                name = "Chapter ${i + 1}"
+                chapter_number = (i + 1).toFloat()
+            }
+        }.asReversed()
+        coEvery { upstream.getMangaUpdate(any(), any(), true, true) } answers {
+            val incoming = firstArg<SManga>()
+            // Komga passes SManga.url directly to OkHttp HttpUrl.get(), which requires http(s)://.
+            require(incoming.url.startsWith("https://")) { "Expected absolute URL, got ${incoming.url}" }
+            SMangaUpdate(manga = incoming, chapters = rawChapters)
+        }
+        every { upstream.getMangaUrl(any()) } returns "https://example.org/series/0S5MR89VZZ4XE"
+
+        val seed = SManga.create().apply {
+            url = seriesUrl
+            title = "The Quintessential Quintuplets"
+        }.toKotoContent(source)
+        val details = repository.getDetails(seed)
+
+        val chapters = requireNotNull(details.chapters)
+        assertEquals(122, chapters.size)
+        assertEquals(122, chapters.map { it.id }.toSet().size)
+        assertEquals((1..122).map { it.toFloat() }, chapters.map { it.number })
+    }
+
+    @Test
+    fun `relative-URL extension that rejects an absolute URL retries with baseUrl stripped`() = runTest {
+        val seed = SManga.create().apply {
+            url = "https://example.org/manga/legacy"
+            title = "Legacy"
+        }.toKotoContent(source)
+        coEvery { upstream.getMangaUpdate(any(), any(), true, true) } answers {
+            val incoming = firstArg<SManga>()
+            if (incoming.url.startsWith("https://")) {
+                throw IllegalArgumentException("Expected relative URL")
+            }
+            assertEquals("/manga/legacy", incoming.url)
+            SMangaUpdate(manga = incoming, chapters = emptyList())
+        }
+        every { upstream.getMangaUrl(any()) } returns "https://example.org/manga/legacy"
+
+        val details = repository.getDetails(seed)
+
+        assertEquals("/manga/legacy", details.url)
+    }
+
+    @Test
+    fun `relative-URL extension that fails with network error on doubled host retries with baseUrl stripped`() =
+        runTest {
+        val seed = SManga.create().apply {
+            url = "https://example.org/manga/doubled"
+            title = "Doubled"
+        }.toKotoContent(source)
+        coEvery { upstream.getMangaUpdate(any(), any(), true, true) } answers {
+            val incoming = firstArg<SManga>()
+            if (incoming.url.startsWith("https://")) {
+                throw java.net.UnknownHostException("example.orghttps")
+            }
+            assertEquals("/manga/doubled", incoming.url)
+            SMangaUpdate(manga = incoming, chapters = emptyList())
+        }
+        every { upstream.getMangaUrl(any()) } returns "https://example.org/manga/doubled"
+
+        val details = repository.getDetails(seed)
+
+        assertEquals("/manga/doubled", details.url)
+    }
+
+    @Test
+    fun `transient HTTP failure on absolute URL does not switch to stripped URL`() = runTest {
+        val seed = SManga.create().apply {
+            url = "https://example.org/api/v1/series/0S5MR89VZZ4XE"
+            title = "Komga"
+        }.toKotoContent(source)
+        val seenUrls = mutableListOf<String>()
+        coEvery { upstream.getMangaUpdate(any(), any(), true, true) } answers {
+            val incoming = firstArg<SManga>()
+            seenUrls += incoming.url
+            if (seenUrls.size == 1) {
+                throw java.net.SocketTimeoutException("Read timed out")
+            }
+            SMangaUpdate(manga = incoming, chapters = emptyList())
+        }
+        every { upstream.getMangaUrl(any()) } returns "https://example.org/series/0S5MR89VZZ4XE"
+
+        val details = repository.getDetails(seed)
+
+        assertEquals(listOf(seed.url, seed.url), seenUrls)
+        assertEquals(seed.url, details.url)
     }
 
     private fun imageUrl(index: Int) = "https://images.example.org/$index.webp#scramble=$index"

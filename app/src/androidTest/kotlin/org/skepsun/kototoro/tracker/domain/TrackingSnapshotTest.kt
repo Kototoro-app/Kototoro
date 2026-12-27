@@ -51,6 +51,7 @@ import org.skepsun.kototoro.tracker.data.TrackEntity
 import org.skepsun.kototoro.tracker.domain.feed.FeedCardMapper
 import org.skepsun.kototoro.tracker.domain.feed.FeedSnapshotStore
 import org.skepsun.kototoro.tracker.domain.model.MangaUpdates
+import org.skepsun.kototoro.video.data.VideoDownloadIndex
 
 /** Uses production writes/reads with an isolated Room database, never the user's library. */
 @RunWith(AndroidJUnit4::class)
@@ -90,6 +91,7 @@ class TrackingSnapshotTest {
             Provider { error("Downloads are outside this test") },
             StoredContentIdentityResolver(db),
             settings,
+            VideoDownloadIndex(ApplicationProvider.getApplicationContext()),
         )
         repository = TrackingRepository(
             db,

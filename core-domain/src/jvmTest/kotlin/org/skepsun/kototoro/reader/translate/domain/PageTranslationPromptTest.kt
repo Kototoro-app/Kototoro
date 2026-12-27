@@ -25,7 +25,12 @@ class PageTranslationPromptTest {
         val prompt = PageTranslationPrompt.build(listOf("待て\nよ", "え?"), "ja", "zh-TW")
         assertTrue("2 numbered lines of Japanese text" in prompt)
         assertTrue("colloquial Traditional Chinese." in prompt)
-        assertTrue(prompt.endsWith("\n\n1. 待てよ\n2. え?"))
+        assertTrue(
+            prompt.endsWith(
+                "\n\n1. 待てよ\n2. え?\n\nWrite the translations in Traditional Chinese only, never in Japanese.",
+            ),
+        )
+        assertTrue(PageTranslationPrompt.build(listOf("x"), "auto", "zh").endsWith("in Simplified Chinese only."))
         assertTrue("1. wait for me" in PageTranslationPrompt.build(listOf("wait\nfor me"), "en", "zh"))
         assertTrue("colloquial Simplified Chinese." in PageTranslationPrompt.build(listOf("x"), "en", "zh"))
     }
@@ -59,7 +64,7 @@ class PageTranslationPromptTest {
         )
         assertTrue("terms:\n山城恋 = 山城恋\n\nThe lines just before these" in prompt, prompt)
         assertTrue("again:\n前10\n前11\n" in prompt, prompt)
-        assertTrue(prompt.endsWith("前20\n違う\n\nLines to translate:\n1. 私は山城恋"), prompt)
+        assertTrue("前20\n違う\n\nLines to translate:\n1. 私は山城恋\n\nWrite" in prompt, prompt)
 
         val long = PageTranslationPrompt.build(listOf("x"), "en", "zh", before = listOf("a".repeat(300), "b".repeat(300)))
         assertTrue("b".repeat(300) in long && "aaa" !in long)
@@ -111,6 +116,25 @@ class PageTranslationPromptTest {
         val result = translator.translate(PageTranslationRequest(listOf("one", "two", "three"), "en", "zh"))
         assertEquals(mapOf("one" to "一", "three" to "三", "two" to "二"), result)
         assertEquals(2, prompts.size)
-        assertTrue("again:\none\n" in prompts[1] && prompts[1].endsWith("1. two"), prompts[1])
+        assertTrue("again:\none\n" in prompts[1] && "\n1. two\n" in prompts[1], prompts[1])
+    }
+
+    @Test
+    fun `lines left in the original language are asked for again alone`() = runBlocking {
+        val prompts = mutableListOf<String>()
+        val translator = PageTranslator { prompt ->
+            prompts += prompt
+            when (prompts.size) {
+                1 -> "1. 攻撃ですらないなんて\n2. 宿直室\n3. 这就是……"
+                else -> "连攻击都算不上"
+            }
+        }
+        val texts = listOf("攻撃ですらないとは", "宿直室", "これが…")
+        val result = translator.translate(PageTranslationRequest(texts, "ja", "zh"))
+        assertEquals(mapOf(texts[0] to "连攻击都算不上", texts[1] to "宿直室", texts[2] to "这就是……"), result)
+        assertEquals(2, prompts.size)
+        // Nothing is better than the original text presented as its translation.
+        val copy = PageTranslator { "これが" }.translate(PageTranslationRequest(listOf("これが"), "ja", "zh"))
+        assertTrue(copy.isEmpty())
     }
 }

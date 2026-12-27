@@ -71,6 +71,12 @@ object PageTranslationPrompt {
                 append("\n${index + 1}. ")
                 append(text.trim().replace(lineBreak, separator))
             }
+            // Without a reminder after the text, Gemma answered some Japanese pages in Japanese.
+            append("\n\nWrite the translations in ${languageName(targetLang)} only")
+            if (sourceLang.substringBefore('-').lowercase() !in setOf("auto", targetLang.substringBefore('-').lowercase())) {
+                append(", never in ${languageName(sourceLang)}")
+            }
+            append('.')
         }
     }
 
@@ -152,7 +158,7 @@ object PageTranslationPrompt {
     }
 
     /** The English name of the language, which is what the model is told; others are given by their tag, and "auto" is unknown. */
-    internal fun languageName(tag: String): String {
+    fun languageName(tag: String): String {
         val parts = tag.trim().lowercase().split('-', '_')
         if (parts.first() == "zh") {
             return if (parts.any { it in traditionalTags }) "Traditional Chinese" else "Simplified Chinese"

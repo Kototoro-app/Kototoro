@@ -270,6 +270,78 @@ class StoredContentIdentityResolverTest {
 		coVerify(exactly = 0) { db.getMangaDao() }
 	}
 
+	@Test
+	fun `resolveStoredListIdentities re-anchors existing works and masks colliding unstored IDs`() = runTest {
+		val storedItem = content(id = 9001L, url = "/series/0S5MR89VZZ00P", publicUrl = "https://komga.test/00P")
+		val collidingUnstored = content(id = 42L, url = "/series/0S5MR89VZZ011", publicUrl = "https://komga.test/011")
+		val unrelatedNew = content(id = 9002L, url = "/series/0S5MR89VZZ020", publicUrl = "https://komga.test/020")
+		coEvery { mangaDao.findLanInternalUrls(any()) } returns listOf(
+			MangaDao.LanIdentityRow(
+				id = 100L,
+				source = "source",
+				publicUrl = "https://komga.test/00P",
+				url = "/series/0S5MR89VZZ00P",
+			),
+		)
+		coEvery { mangaDao.findLanIdentities(any()) } returns emptyList()
+		coEvery { mangaDao.findEntitiesByIds(any()) } returns listOf(
+			mangaWithTags(
+				id = 42L,
+				source = "source",
+				url = "/series/0S5MR89VZZ00A",
+				publicUrl = "https://komga.test/00A",
+			).manga,
+		)
+
+		val resolutions = resolver.resolveStoredListIdentities(listOf(storedItem, collidingUnstored, unrelatedNew))
+
+		assertEquals(
+			StoredContentIdentityResolver.ResolvedListIdentity(storedId = 100L, hasCollidingStoredId = false),
+			resolutions[0],
+		)
+		assertEquals(
+			StoredContentIdentityResolver.ResolvedListIdentity(storedId = null, hasCollidingStoredId = true),
+			resolutions[1],
+		)
+		assertEquals(null, resolutions[2])
+	}
+
+	@Test
+	fun `resolveStoredListIdentities keeps matching library rows on their own IDs without URL scans`() = runTest {
+		val firstRow = content(id = 100L, url = "/series/same", publicUrl = "https://komga.test/same")
+		val secondRow = content(id = 200L, url = "/series/same", publicUrl = "https://komga.test/same")
+		coEvery { mangaDao.findEntitiesByIds(listOf(100L, 200L)) } returns listOf(
+			mangaWithTags(id = 100L, source = "source", url = "/series/same", publicUrl = "https://komga.test/same").manga,
+			mangaWithTags(id = 200L, source = "source", url = "/series/same", publicUrl = "https://komga.test/same").manga,
+		)
+
+		val resolutions = resolver.resolveStoredListIdentities(listOf(firstRow, secondRow))
+
+		assertEquals(emptyMap<Int, StoredContentIdentityResolver.ResolvedListIdentity>(), resolutions)
+		coVerify(exactly = 0) { mangaDao.findLanInternalUrls(any()) }
+		coVerify(exactly = 0) { mangaDao.findLanIdentities(any()) }
+	}
+
+	@Test
+	fun `resolveStoredListIdentities refuses to merge distinct works sharing one publicUrl`() = runTest {
+		val first = content(id = 9010L, url = "/series/alpha", publicUrl = "https://shared.example/series")
+		val second = content(id = 9011L, url = "/series/beta", publicUrl = "https://shared.example/series")
+		coEvery { mangaDao.findEntitiesByIds(any()) } returns emptyList()
+		coEvery { mangaDao.findLanInternalUrls(any()) } returns emptyList()
+		coEvery { mangaDao.findLanIdentities(any()) } returns listOf(
+			MangaDao.LanIdentityRow(
+				id = 500L,
+				source = "source",
+				publicUrl = "https://shared.example/series",
+				url = "/series/old",
+			),
+		)
+
+		val resolutions = resolver.resolveStoredListIdentities(listOf(first, second))
+
+		assertEquals(emptyMap<Int, StoredContentIdentityResolver.ResolvedListIdentity>(), resolutions)
+	}
+
 	private fun content(
 		id: Long,
 		url: String,

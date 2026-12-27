@@ -94,4 +94,31 @@ class DesktopReadChaptersCleanupTest {
             assertFalse(store.records.value.first().chapter.id == Long.MAX_VALUE)
         }
     }
+
+    @Test
+    fun `legacy 32-bit extension downloads keep the currently read chapter when saved chapters use 63-bit IDs`() {
+        val komga = SourceRef("MIHON_6903152116398407246", "all", "MANGA")
+        val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+        val urls = (1..3).map { "https://komga.example/api/v1/books/0S5MR89VZZ00$it" }
+        val legacyChapters = urls.mapIndexed { idx, url ->
+            SourceChapter(
+                org.skepsun.kototoro.core.source.MihonModelRules.legacyChapterId(url, komga.name, seriesUrl),
+                "Ch ${idx + 1}", (idx + 1).toFloat(), 0, url, null, 0L, null, komga,
+            )
+        }
+        val savedChapters = urls.mapIndexed { idx, url ->
+            SourceChapter(
+                org.skepsun.kototoro.core.source.MihonModelRules.chapterId(url, komga.name, seriesUrl),
+                "Ch ${idx + 1}", (idx + 1).toFloat(), 0, url, null, 0L, null, komga,
+            )
+        }
+
+        val read = desktopReadSavedChapters(
+            saved = savedChapters,
+            downloaded = legacyChapters,
+            currentChapterId = savedChapters[1].id,
+        )
+
+        assertEquals(listOf(legacyChapters[0].id), read.map { it.id })
+    }
 }
