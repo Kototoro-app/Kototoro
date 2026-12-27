@@ -63,6 +63,27 @@ class ReaderTextMergeCoordinatorTest {
     }
 
     @Test
+    fun `lines are merged by the detected block they lie in`() {
+        val blocks = listOf(
+            // One block for both bubbles, which the distance rules would keep apart.
+            TextRegion(rect(95, 95, 475, 325), detectorId = "bubble_detector:rtdetr:1"),
+            TextRegion(rect(100, 1500, 300, 1600), detectorId = "bubble_detector:rtdetr:2"),
+        )
+
+        val assigned = assignLinesToBlocks(lines.map { TextRegion(it, detectorId = "dbnet") }, blocks)
+        val merged = coordinator.merge(
+            assigned.mapIndexed { i, line -> TextFragment(line.rect, "$i", detectorId = line.detectorId) },
+            "ja",
+        ).single()
+
+        // The caption lies in no block.
+        assertEquals(4, assigned.size)
+        assertEquals("2301", merged.text)
+        assertEquals("bubble_detector:rtdetr:1", merged.detectorId)
+        assertTrue(assignLinesToBlocks(assigned, emptyList()).isEmpty())
+    }
+
+    @Test
     fun `a single rotated line keeps its quad`() {
         val quad = TextQuad(listOf(10f to 0f, 40f to 5f, 30f to 90f, 0f to 85f))
         val region = TextRegion(rect(0, 0, 40, 90), detectorId = "dbnet", isAxisAligned = false, quadPoints = quad)

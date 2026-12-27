@@ -30,6 +30,7 @@ import org.skepsun.kototoro.reader.translate.domain.RemoteTranslationConsentRequ
 import org.skepsun.kototoro.reader.translate.domain.evaluateRemoteTranslationConsent
 import org.skepsun.kototoro.reader.translate.domain.readerRenderSignature
 import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderOcrLanguage
+import org.skepsun.kototoro.reader.translate.domain.resolveReaderOcrLanguage
 import javax.inject.Inject
 
 @ActivityRetainedScoped
@@ -88,7 +89,7 @@ class ReaderPageEnhancementController @Inject constructor(
 
     fun currentWorkSignature(): String {
         val backend = settings.resolveEffectiveTranslationBackend()
-        val ocrLanguage = autoRecognizerLanguage
+        val ocrLanguage = resolveReaderOcrLanguage(settings.readerTranslationSourceLanguage, autoRecognizerLanguage)
         return buildString {
             append(settings.isReaderTranslationEnabled)
             append('|')

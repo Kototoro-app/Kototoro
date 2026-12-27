@@ -27,7 +27,7 @@ import org.skepsun.kototoro.reader.translate.domain.CharSpotOcrReaderTextRecogni
 import org.skepsun.kototoro.reader.translate.domain.DefaultDbNetTextDetector
 import org.skepsun.kototoro.reader.translate.domain.ComicTextDetectorOnnx
 import org.skepsun.kototoro.reader.translate.domain.ReaderOcrLanguageGroup
-import org.skepsun.kototoro.reader.translate.domain.canReadDetector
+import org.skepsun.kototoro.reader.translate.domain.needsLinesInsideBlocks
 import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderDetectorModelId
 import org.skepsun.kototoro.reader.translate.domain.resolveAutomaticReaderRecognizerModelId
 import org.skepsun.kototoro.settings.compose.OcrLanguageUiState
@@ -159,9 +159,10 @@ fun OcrModelsRoute(
             .takeUnless { it == AppSettings.OCR_MODEL_AUTO }
             ?: resolveAutomaticReaderRecognizerModelId(group.representativeLanguage)
         val detector = settings.getReaderTranslationDetModelSelection(group)
-            .takeIf { it != AppSettings.OCR_MODEL_AUTO && canReadDetector(recognizer, it) }
+            .takeUnless { it == AppSettings.OCR_MODEL_AUTO }
             ?: resolveAutomaticReaderDetectorModelId(recognizer)
-        listOf(recognizer, detector).filterNot(onnxModelManager::isModelDownloaded).forEach(::downloadModel)
+        val lineDetector = DefaultDbNetTextDetector.MODEL_ID.takeIf { needsLinesInsideBlocks(recognizer, detector) }
+        listOfNotNull(recognizer, detector, lineDetector).filterNot(onnxModelManager::isModelDownloaded).forEach(::downloadModel)
     }
 
     fun handleModelClick(modelId: String) {
@@ -253,7 +254,6 @@ private fun buildOcrLanguageUiState(
 
     val defaultRecognizer = resolveAutomaticReaderRecognizerModelId(group.representativeLanguage)
     val activeRecognizer = recognizer.takeUnless { it == AppSettings.OCR_MODEL_AUTO } ?: defaultRecognizer
-    val detectors = READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS.filter { canReadDetector(activeRecognizer, it) }
     return OcrLanguageUiState(
         group = group,
         title = when (group) {
@@ -266,10 +266,10 @@ private fun buildOcrLanguageUiState(
         },
         recognizer = recognizer,
         recognizerOptions = options(defaultRecognizer, group.recognizerModelIds),
-        detector = detector.takeIf { it in detectors } ?: AppSettings.OCR_MODEL_AUTO,
+        detector = detector,
         detectorOptions = options(
             resolveAutomaticReaderDetectorModelId(activeRecognizer),
-            detectors,
+            READER_TRANSLATION_VISIBLE_DETECTOR_MODEL_IDS,
         ),
     )
 }

@@ -429,7 +429,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         if (EditionProfile.isPure || !settings.isReaderTranslationEnabled) {
             return null
         }
-        val normalizedAutoRecognizerLanguage = autoRecognizerLanguage.normalizeReaderTranslationLanguageTag()
+        val normalizedAutoRecognizerLanguage =
+            resolveReaderOcrLanguage(settings.readerTranslationSourceLanguage, autoRecognizerLanguage)
         val sourceLang = resolveSourceLanguage(page, normalizedAutoRecognizerLanguage)
         val targetLang = settings.readerTranslationTargetLanguage.normalizeReaderTranslationLanguageTag() ?: "zh"
         if (sourceLang == targetLang) {
@@ -567,7 +568,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         if (!enabled) {
             return sourceUri
         }
-        val normalizedAutoRecognizerLanguage = autoRecognizerLanguage.normalizeReaderTranslationLanguageTag()
+        val normalizedAutoRecognizerLanguage =
+            resolveReaderOcrLanguage(settings.readerTranslationSourceLanguage, autoRecognizerLanguage)
         val sourceLang = resolveSourceLanguage(page, normalizedAutoRecognizerLanguage)
         val targetLang = settings.readerTranslationTargetLanguage.normalizeReaderTranslationLanguageTag() ?: "zh"
         Log.d(LOG_TAG, "process debug: page=${page.id} sourceLang=$sourceLang targetLang=$targetLang")
@@ -603,12 +605,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
             appendPageLog(page.id, "process skip: remote translation consent required")
             return sourceUri
         }
+        val startRecModelId = resolveRecognizerModelId(normalizedAutoRecognizerLanguage)
         val processStartLog =
             "process start page=${page.id} sourceLang=$sourceLang targetLang=$targetLang " +
                 "ocr=${settings.readerTranslationOcrEngine.name} " +
-                "det=${settings.readerTranslationDetModelId(normalizedAutoRecognizerLanguage)} " +
+                "det=${resolveDetectorModelId(startRecModelId, normalizedAutoRecognizerLanguage)} " +
                 "auto=${settings.isReaderTranslationDetModelAutomatic(normalizedAutoRecognizerLanguage)} " +
-                "rec=${settings.readerTranslationRecModelId(normalizedAutoRecognizerLanguage)} " +
+                "rec=$startRecModelId " +
                 "autoRecLang=${normalizedAutoRecognizerLanguage ?: "none"}"
         log { processStartLog }
 
@@ -707,7 +710,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         onProgress: suspend (phase: ChapterTranslationPhase, index: Int, total: Int) -> Unit = { _, _, _ -> },
     ): ChapterTranslationOutcome {
         if (EditionProfile.isPure) throw UnsupportedOperationException("Translation is not part of this edition")
-        val normalizedAutoRecognizerLanguage = autoRecognizerLanguage.normalizeReaderTranslationLanguageTag()
+        val normalizedAutoRecognizerLanguage =
+            resolveReaderOcrLanguage(settings.readerTranslationSourceLanguage, autoRecognizerLanguage)
         val targetLang = settings.readerTranslationTargetLanguage.normalizeReaderTranslationLanguageTag() ?: "zh"
         val renderedPageIds = LinkedHashSet<Long>()
         val cachedPageIds = LinkedHashSet<Long>()
@@ -1292,13 +1296,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
         ) {
             OnnxModelDownloadWorker.enqueue(context, BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID)
         }
-        val selectedDetector = resolveDetectorBackend(detModelId)
-        // Line recognizers cannot read the whole blocks that the bubble detector returns.
-        val detBackend = if (selectedDetector == OcrDetectorBackend.BUBBLE && recBackend.readsOnlyLines) {
-            OcrDetectorBackend.DBNET
-        } else {
-            selectedDetector
-        }
+        val detBackend = resolveDetectorBackend(detModelId)
+        log { "metric.ocr.route.language=${language ?: "none"} det=$detModelId rec=$recModelId" }
         if (configuredRecModelId == "AUTO") {
             log {
                 "metric.ocr.auto_recognizer.language=${automaticRecognizerLanguage.get() ?: "none"} " +
@@ -1329,16 +1328,25 @@ class ReaderPageTranslationProcessor @Inject constructor(
         )
     }
 
-    private fun resolveDetectorModelId(recognizerModelId: String): String {
-        val language = automaticRecognizerLanguage.get()
+    private fun resolveRecognizerModelId(language: String?): String {
+        return settings.readerTranslationRecModelId(language).takeUnless { it == AppSettings.OCR_MODEL_AUTO }
+            ?: resolveAutomaticReaderRecognizerModelId(language, onnxModelManager::isModelDownloaded)
+    }
+
+    private fun resolveDetectorModelId(
+        recognizerModelId: String,
+        language: String? = automaticRecognizerLanguage.get(),
+    ): String {
         if (!settings.isReaderTranslationDetModelAutomatic(language)) return settings.readerTranslationDetModelId(language)
         return resolveAutomaticReaderDetectorModelId(recognizerModelId, onnxModelManager::isModelDownloaded)
     }
 
     /** Keeps text cached from RT-DETR and DBNet apart. */
     private fun detectorCacheId(): String {
-        val recognizer = settings.readerTranslationRecModelId(automaticRecognizerLanguage.get())
-        return resolveDetectorModelId(if (recognizer == "AUTO") resolveAutomaticRecognizerModelId() else recognizer)
+        val recognizer = resolveRecognizerModelId(automaticRecognizerLanguage.get())
+        val detector = resolveDetectorModelId(recognizer)
+        // This pair used to run DBNet alone, under the ID of RT-DETR.
+        return if (needsLinesInsideBlocks(recognizer, detector)) "$detector+lines" else detector
     }
 
     /** Keeps text cached while AUTO meant a line recognizer apart from what CharSpot and Hayai read. */
@@ -1536,8 +1544,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             }
                 route.detector == OcrDetectorBackend.BUBBLE &&
                     route.recognizer == OcrRecognizerBackend.PADDLE -> {
-                    val regions = bubbleReaderTextDetector.detect(sourceUri)
-                    log { "metric.ocr.bubble.detected_regions=${regions.size}" }
+                    val regions = detectLinesInsideBlocks(sourceUri)
                     if (regions.isEmpty()) return emptyList()
                     val recognized = paddleOcrEngine.recognize(sourceUri, regions, automaticRecognizerLanguage.get())
                     log { "metric.ocr.bubble_paddle.recognized_blocks=${recognized.size}" }
@@ -1554,6 +1561,18 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 }
                 else -> emptyList()
         }
+    }
+
+    /** RT-DETR decides what is text and which lines belong together, DBNet finds the lines. */
+    private suspend fun detectLinesInsideBlocks(sourceUri: Uri): List<TextRegion> {
+        val blocks = bubbleReaderTextDetector.detect(sourceUri)
+        log { "metric.ocr.bubble.detected_regions=${blocks.size}" }
+        val isRtDetrInstalled = onnxModelManager.isModelDownloaded(BubbleReaderTextDetector.COMIC_TEXT_RT_DETR_MODEL_ID)
+        if (blocks.isEmpty() && isRtDetrInstalled) return emptyList()
+        val lines = dbNetTextDetector.detect(sourceUri)
+        log { "metric.ocr.dbnet.detected_regions=${lines.size}" }
+        if (!isRtDetrInstalled) return lines
+        return assignLinesToBlocks(lines, blocks).also { log { "metric.ocr.bubble.lines_in_blocks=${it.size}" } }
     }
 
     private suspend fun recognizeWithBaberu(
@@ -4162,9 +4181,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             /** Reads whole text blocks, so detected lines are grouped before recognition. */
             val readsWholeBlocks: Boolean
                 get() = this == CHARSPOT || this == CHARSPOT_FORMER || this == HAYAI
-
-            val readsOnlyLines: Boolean
-                get() = this == MLKIT || this == PADDLE
         }
 
         private data class OcrQualityStats(
@@ -4188,7 +4204,8 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 get() = "${detector.name.lowercase()}_${recognizer.name.lowercase()}"
 
             val returnsWholeBlocks: Boolean
-                get() = recognizer.readsWholeBlocks || detector == OcrDetectorBackend.BUBBLE
+                get() = recognizer.readsWholeBlocks ||
+                    (detector == OcrDetectorBackend.BUBBLE && recognizer != OcrRecognizerBackend.PADDLE)
         }
 
         private data class OcrRecognitionOutcome(
