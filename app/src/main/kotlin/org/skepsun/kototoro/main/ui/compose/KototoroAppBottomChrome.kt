@@ -164,6 +164,7 @@ internal fun BoxScope.MainBottomChrome(
     reducedMotion: Boolean,
     isLandscapeNavigation: Boolean,
     isNavBarOnLeft: Boolean,
+    isTabletNavLabelsVisible: Boolean,
     isLayeredSurface: Boolean,
     chromeSharedTransitionScope: SharedTransitionScope?,
     heroTransitionInProgress: Boolean,
@@ -322,8 +323,10 @@ internal fun BoxScope.MainBottomChrome(
                             onItemReselected = onItemReselected,
                             onSearchClick = pureSearchClick ?: {},
                             onSearchAnchorBoundsChanged = pureSearchAnchorBoundsChanged ?: {},
-                            isResumeEnabled = isResumeEnabled,
-                            onResumeClick = onResumeClick,
+                            isBarOnLeft = isNavBarOnLeft,
+                            showLabels = isTabletNavLabelsVisible,
+                            actions = railActionsContent,
+                            accessory = adjacentAction,
                         )
                     } else {
                         PureFloatingBottomBar(

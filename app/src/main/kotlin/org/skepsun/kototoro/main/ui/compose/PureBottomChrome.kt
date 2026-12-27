@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,12 +26,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -40,10 +39,6 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalAbsoluteTonalElevation
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -66,6 +61,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dokar.sonner.Toaster
 import com.dokar.sonner.ToasterState
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -87,12 +85,14 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.NavItem
 import org.skepsun.kototoro.core.prefs.pureMainNavItems
+import org.skepsun.kototoro.core.ui.adaptive.LocalTabletVerticalBarControlSize
+import org.skepsun.kototoro.core.ui.adaptive.TabletNavigationDestination
+import org.skepsun.kototoro.core.ui.adaptive.TabletVerticalBar
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
 import org.skepsun.kototoro.core.ui.widgets.BadgeInfo
 import org.skepsun.kototoro.core.ui.widgets.BottomNavState
+import org.skepsun.kototoro.core.ui.widgets.TabletVerticalBarEdgeGap
 import org.skepsun.kototoro.core.ui.widgets.premiumIconResId
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 internal const val PURE_BOTTOM_CHROME_MINIMIZE_THRESHOLD_DP = 44f
 internal const val PURE_BOTTOM_CHROME_MINIMIZE_FLING_VELOCITY_DP_PER_SEC = 850f
@@ -815,10 +815,9 @@ private fun PureFloatingNavTab(
 }
 
 /**
- * Wide-screen / tablet Navigation Rail mapping the same 4 Pure tabs (`浏览 / 作品库 / 记录 / 设置`)
- * alongside the detached circular Search FAB and optional Resume reading button. Zero backdrop blur.
+ * The wide-screen navigation of the full app ([TabletVerticalBar]: a floating column along one screen edge) with Pure's
+ * tabs and opaque surfaces. Pure has no spaces, so the header position belongs to the detached Search button.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PureNavigationRail(
     state: StateFlow<BottomNavState>,
@@ -826,106 +825,108 @@ internal fun PureNavigationRail(
     onItemReselected: (Int) -> Unit,
     onSearchClick: () -> Unit,
     onSearchAnchorBoundsChanged: (Rect) -> Unit,
-    isResumeEnabled: Boolean,
-    onResumeClick: () -> Unit,
+    isBarOnLeft: Boolean,
+    showLabels: Boolean,
     modifier: Modifier = Modifier,
+    actions: (@Composable () -> Unit)? = null,
+    accessory: (@Composable () -> Unit)? = null,
 ) {
     val navState by state.collectAsStateWithLifecycle()
-    val items = remember(navState.items) {
+    val items = remember(navState.items, navState.itemVisibility) {
         val visible = navState.items.filter { navState.itemVisibility[it.id] != false }
         if (visible.isNotEmpty()) visible else pureMainNavItems
     }
-    val statusTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+    val layoutDirection = LocalLayoutDirection.current
+    val systemBars = WindowInsets.systemBarsIgnoringVisibility.asPaddingValues()
+    val edgeInset = if (isBarOnLeft) {
+        systemBars.calculateLeftPadding(layoutDirection)
+    } else {
+        systemBars.calculateRightPadding(layoutDirection)
+    }
 
-    NavigationRail(
+    TabletVerticalBar(
+        destinations = items.map { TabletNavigationDestination(it.id, stringResource(it.title)) },
+        selectedId = navState.selectedItemId,
+        onSelect = onItemSelected,
+        onReselect = onItemReselected,
+        icon = { id, selected ->
+            val item = items.first { it.id == id }
+            PureNavIcon(
+                iconRes = pureNavItemIconRes(item, selected),
+                contentDescription = stringResource(item.title),
+                badge = navState.badges[id],
+            )
+        },
+        capsule = { capsuleModifier, content ->
+            CompositionLocalProvider(LocalAbsoluteTonalElevation provides 0.dp) {
+                Surface(
+                    modifier = capsuleModifier,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
+                    ),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 6.dp,
+                ) {
+                    Box(content = content)
+                }
+            }
+        },
         modifier = modifier
             .fillMaxHeight()
-            .padding(top = statusTop, bottom = navBottom),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+            .absolutePadding(
+                left = TabletVerticalBarEdgeGap + if (isBarOnLeft) edgeInset else 0.dp,
+                right = TabletVerticalBarEdgeGap + if (isBarOnLeft) 0.dp else edgeInset,
+                top = systemBars.calculateTopPadding() + TabletVerticalBarEdgeGap,
+                bottom = systemBars.calculateBottomPadding() + TabletVerticalBarEdgeGap,
+            ),
+        showLabels = showLabels,
+        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
         header = {
             FloatingActionButton(
                 onClick = onSearchClick,
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp, pressedElevation = 8.dp),
                 modifier = Modifier
-                    .padding(top = 8.dp, bottom = 12.dp)
-                    .size(52.dp)
-                    .onGloballyPositioned { coords ->
-                        onSearchAnchorBoundsChanged(coords.boundsInRoot())
-                    },
+                    // A short bar shrinks its circular controls together.
+                    .size(LocalTabletVerticalBarControlSize.current)
+                    .onGloballyPositioned { coords -> onSearchAnchorBoundsChanged(coords.boundsInRoot()) },
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = stringResource(R.string.pure_search_fab_description),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         },
-    ) {
-        Spacer(modifier = Modifier.weight(1f))
-        items.forEach { item ->
-            val isSelected = navState.selectedItemId == item.id
-            val badge = navState.badges[item.id]
-            val showBadge = badge != null && badge.isVisible && badge.number > 0
-            NavigationRailItem(
-                selected = isSelected,
-                onClick = {
-                    if (isSelected) onItemReselected(item.id) else onItemSelected(item.id)
-                },
-                icon = {
-                    BadgedBox(
-                        badge = {
-                            if (showBadge) {
-                                val count = badge!!.number
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ) {
-                                    Text(if (count > 99) "99+" else count.toString())
-                                }
-                            }
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(pureNavItemIconRes(item, isSelected)),
-                            contentDescription = stringResource(item.title),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(item.title),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            )
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        if (isResumeEnabled) {
-            SmallFloatingActionButton(
-                onClick = onResumeClick,
-                shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(bottom = 12.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.continue_reading),
-                )
+        actions = actions,
+        accessory = accessory,
+    )
+}
+
+@Composable
+private fun PureNavIcon(@DrawableRes iconRes: Int, contentDescription: String, badge: BadgeInfo?) {
+    BadgedBox(
+        badge = {
+            if (badge != null && badge.isVisible && badge.number > 0) {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Text(if (badge.number > 99) "99+" else badge.number.toString())
+                }
             }
-        }
+        },
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
