@@ -51,6 +51,8 @@ class NameReviewCandidate internal constructor(
     val focus: NameReviewLine,
     val term: DictPair,
     internal val before: List<NameReviewLine>,
+    /** Other glossary names of this line that are already translated as the book wants. */
+    internal val satisfied: List<DictPair>,
 )
 
 class NameReviewResult internal constructor(
@@ -109,7 +111,8 @@ class NameReview private constructor(
             fun unavailable() = NameReview(page.revision, NameReviewStatus.NOT_READY)
             if (page.pure || page.incognito || !page.gemmaReady || !page.translated || !page.focused || !page.visible ||
                 page.revision.isBlank() || page.bookKey.isBlank() || page.dictionary.bookKey != page.bookKey ||
-                page.sourceLang.tag() !in setOf("ja", "ja-jp") || page.targetLang.tag() !in simplifiedChinese
+                page.sourceLang.tag() !in setOf("ja", "ja-jp") || page.targetLang.tag() !in simplifiedChinese ||
+                page.lines.none(NameReviewLine::displayed)
             ) return unavailable()
 
             val pairs = page.dictionary.pairs
@@ -125,8 +128,9 @@ class NameReview private constructor(
             for (line in page.lines) {
                 if (line.index < 0 || !indices.add(line.index)) return unavailable()
                 if (!line.displayed || line.edited || line.source.isBlank() || line.shown.isBlank()) continue
-                val term = conflict(line, terms)
-                if (term != null) candidates += NameReviewCandidate(line, term, before.toList())
+                val matches = TranslationDictionaryPolicy.relevantMatches(line.source, terms).distinct()
+                val term = conflict(line, matches)
+                if (term != null) candidates += NameReviewCandidate(line, term, before.toList(), matches - term)
                 if (before.size == 2) before.removeFirst()
                 before.addLast(line)
             }
@@ -138,8 +142,7 @@ class NameReview private constructor(
 
         private fun String.tag() = trim().lowercase().replace('_', '-')
 
-        private fun conflict(line: NameReviewLine, terms: List<DictPair>): DictPair? {
-            val matches = TranslationDictionaryPolicy.relevantMatches(line.source, terms).distinct()
+        private fun conflict(line: NameReviewLine, matches: List<DictPair>): DictPair? {
             val conflict = matches.singleOrNull { !line.shown.contains(it.translation, ignoreCase = true) }
                 ?: return null
             val source = line.source.lowercase()

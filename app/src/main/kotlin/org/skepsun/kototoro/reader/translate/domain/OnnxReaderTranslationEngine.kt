@@ -276,7 +276,7 @@ class OnnxReaderTranslationEngine @Inject constructor(
                     ?: error("Gemma unavailable")
                 usePageModel(page, "name review", retryOnCpu = false) {
                     currentCoroutineContext().ensureActive()
-                    check(it is LiteRtPageTranslator && canReviewNames() && isCurrent())
+                    check(canReviewNames() && isCurrent())
                     it.reviewName(prompt)
                 }
             } finally {

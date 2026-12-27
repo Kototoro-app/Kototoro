@@ -48,6 +48,7 @@ class NameReviewTest {
             page.copy(sourceLang = "auto"), page.copy(sourceLang = "ko"), page.copy(targetLang = "zh-TW"),
             page.copy(targetLang = "zh-Hant"), page.copy(targetLang = "en"), page.copy(revision = ""),
             page.copy(bookKey = "other"), page.copy(lines = listOf(focus, focus)),
+            page.copy(lines = emptyList()), page.copy(lines = listOf(focus.copy(displayed = false))),
             page.copy(dictionary = BookDictionary(page.bookKey, emptyList())),
         )) {
             val review = NameReview.prepare(unavailable)
@@ -65,7 +66,7 @@ class NameReviewTest {
     @Test
     fun skipsHiddenEditedEmptySatisfiedRepeatedAndAmbiguousLines() {
         for (line in listOf(
-            focus.copy(displayed = false), focus.copy(edited = true), focus.copy(source = ""),
+            focus.copy(edited = true), focus.copy(source = ""),
             focus.copy(shown = "\t"), focus.copy(source = "夏"), focus.copy(shown = "小春，你好"),
             focus.copy(source = "春、春！"),
         )) {
@@ -213,6 +214,22 @@ class NameReviewTest {
             assertEquals(NameReviewStatus.INSUFFICIENT_EVIDENCE, result.status, shown)
             assertNull(result.proposed)
         }
+    }
+
+    @Test
+    fun neverReplacesAnotherNameThatAlreadyFollowsTheGlossary() = runTest {
+        val review = NameReview.prepare(
+            page.copy(
+                dictionary = BookDictionary(page.bookKey, listOf(spring, DictPair("秋", "小秋"))),
+                lines = listOf(focus.copy(source = "春と秋だ！", shown = "春天和小秋！")),
+            ),
+        )
+        for (old in listOf("小秋", "春天和小秋", "秋")) {
+            val result = review.review(0, { revision }) { replace.replace("春天", old) }
+            assertEquals(NameReviewStatus.INSUFFICIENT_EVIDENCE, result.status, old)
+            assertNull(result.proposed)
+        }
+        assertEquals("小春和小秋！", review.review(0, { revision }) { replace }.proposed)
     }
 
     @Test

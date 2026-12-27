@@ -195,7 +195,7 @@ struct ReaderNameReviewSheet: View {
             Text("已取消检查。")
             checkButton
         case .stale: Text("页面或设置已变化，请关闭后重新检查。")
-        case .failed: Text("检查失败，原译未变。")
+        case .failed: failure
         case .result(let result):
             if !result.evidence.isEmpty {
                 Section("原文证据") {
@@ -216,9 +216,14 @@ struct ReaderNameReviewSheet: View {
             } else if result.status == "INSUFFICIENT_EVIDENCE" {
                 Text("证据不足，无法确定译名。")
             } else {
-                Text("检查失败，原译未变。")
+                failure
             }
         }
+    }
+
+    @ViewBuilder private var failure: some View {
+        Text("检查失败，原译未变。")
+        if review.candidate != nil { checkButton }
     }
 
     private var checkButton: some View {

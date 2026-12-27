@@ -20,6 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal interface PageModel : AutoCloseable {
     /** Lines that could not be translated are missing from the result. */
     suspend fun translate(request: PageTranslationRequest): Map<String, String>
+
+    /** One short answer about a name; only the general model gives one. */
+    suspend fun reviewName(prompt: String): String = error("Unsupported")
 }
 
 /** PLaMo Translate on llama.cpp. */
@@ -46,7 +49,7 @@ internal class LiteRtPageTranslator private constructor(private val engine: Engi
     suspend fun translateNames(names: List<String>, targetLang: String): Map<String, String> =
         translator.translateNames(names, targetLang)
 
-    suspend fun reviewName(prompt: String): String = ask(prompt, NameReview.MAX_OUTPUT_TOKENS)
+    override suspend fun reviewName(prompt: String): String = ask(prompt, NameReview.MAX_OUTPUT_TOKENS)
 
     private suspend fun ask(prompt: String, maxOutputTokens: Int): String = withContext(Dispatchers.IO) {
         ensureActive()

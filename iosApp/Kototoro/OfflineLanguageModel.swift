@@ -114,6 +114,8 @@ final class OfflineLanguageModel: @unchecked Sendable {
     }
 
     func answer(_ prompt: String, for job: OfflineModelJob) async throws -> String {
+        // Translating what is being read comes before a review, as on Android.
+        if job.reviewLimit == nil, let review = lock.withLock({ current }), review.reviewLimit != nil { review.stop() }
         while true {
             while await UIApplication.shared.applicationState == .background {
                 if job.reviewLimit != nil { job.stop() }

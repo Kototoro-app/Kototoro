@@ -59,6 +59,14 @@ internal class NameReviewPrompt private constructor(
         val end = start + old.length
         // Replacing all meaningful text (even with punctuation left behind) would rewrite the bubble.
         if (shown.removeRange(start, end).none(Char::isLetterOrDigit)) return null
+        // The wrong name is never part of a name that already follows the glossary.
+        for (other in candidate.satisfied) {
+            var at = shown.indexOf(other.translation, ignoreCase = true)
+            while (at >= 0) {
+                if (at < end && start < at + other.translation.length) return null
+                at = shown.indexOf(other.translation, at + 1, ignoreCase = true)
+            }
+        }
         val proposed = shown.replaceRange(start, end, candidate.term.translation)
         if (UntranslatedText.isUntranslated(candidate.focus.source, proposed, "zh-Hans", listOf(candidate.term))) {
             return null
