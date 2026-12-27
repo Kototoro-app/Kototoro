@@ -94,14 +94,14 @@ class PageLoaderTranslationReuseTest {
 
     @Test
     fun `identity reuse entry rejects stale task created during active retranslation`() = runBlocking<Unit> {
-        withTimeout(10_000L) {
+        withTimeout(TEST_TIMEOUT_MS) {
             val page = page(id = 101L)
             val h = createHarness(coroutineContext)
             try {
                 h.runStaleRetranslationFlow(this, page) {
-                    withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
+                    withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
                 }
-                withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe translatedUri
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe translatedUri
             } finally {
                 h.close()
             }
@@ -110,19 +110,19 @@ class PageLoaderTranslationReuseTest {
 
     @Test
     fun `uri reuse entry rejects stale task created during active retranslation`() = runBlocking<Unit> {
-        withTimeout(10_000L) {
+        withTimeout(TEST_TIMEOUT_MS) {
             val page = page(id = 102L)
             val h = createHarness(coroutineContext)
             try {
                 h.runStaleRetranslationFlow(this, page) {
                     val uriTask = h.loader.loadPageAsync(page, force = false)
-                    val loaded = withTimeout(3_000L) { uriTask.await() }
+                    val loaded = withTimeout(STEP_TIMEOUT_MS) { uriTask.await() }
                     h.loader.releasePageTask(page, uriTask)
                     loaded shouldBe originalUri
                 }
                 // Directly call loadPageAsync without calling loadPageIdentity first.
                 val refreshedTask = h.loader.loadPageAsync(page, force = false)
-                val refreshed = withTimeout(3_000L) { refreshedTask.await() }
+                val refreshed = withTimeout(STEP_TIMEOUT_MS) { refreshedTask.await() }
                 h.loader.releasePageTask(page, refreshedTask)
                 refreshed shouldBe translatedUri
             } finally {
@@ -133,7 +133,7 @@ class PageLoaderTranslationReuseTest {
 
     @Test
     fun `prefetch reuse entry rejects stale task created during active retranslation`() = runBlocking<Unit> {
-        withTimeout(10_000L) {
+        withTimeout(TEST_TIMEOUT_MS) {
             val page = page(id = 103L)
             val blockerPage = page(id = 903L)
             val h = createHarness(coroutineContext)
@@ -144,20 +144,20 @@ class PageLoaderTranslationReuseTest {
             try {
                 // Keep counter > 0 so prefetch() checks canReuseTask and enqueues without immediately invoking onIdle().
                 val blockerJob = async { h.loader.loadPageIdentity(blockerPage, force = false) }
-                withTimeout(3_000L) { blockerStarted.await() }
+                withTimeout(STEP_TIMEOUT_MS) { blockerStarted.await() }
 
                 h.runStaleRetranslationFlow(this, page) {
-                    withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
+                    withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
                 }
                 val peeksBeforePrefetch = h.peekCount(page.id)
                 val refetched = CompletableDeferred<Unit>()
                 h.onPeekAfter[page.id] = { if (h.peekCount(page.id) > peeksBeforePrefetch) refetched.complete(Unit) }
 
-                withTimeout(3_000L) { h.loader.prefetch(listOf(readerPage(page))).join() }
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.prefetch(listOf(readerPage(page))).join() }
                 // Release blocker so onIdle drains the queue prefetch() populated; skipped entry would leave queue empty.
                 releaseBlocker.complete(Unit)
-                withTimeout(3_000L) { blockerJob.await() }
-                withTimeout(3_000L) { refetched.await() }
+                withTimeout(STEP_TIMEOUT_MS) { blockerJob.await() }
+                withTimeout(STEP_TIMEOUT_MS) { refetched.await() }
 
                 (h.peekCount(page.id) > peeksBeforePrefetch) shouldBe true
                 h.lastPeekResult[page.id] shouldBe translatedUri
@@ -170,7 +170,7 @@ class PageLoaderTranslationReuseTest {
 
     @Test
     fun `onIdle reuse entry rejects stale task created after page was already queued`() = runBlocking<Unit> {
-        withTimeout(10_000L) {
+        withTimeout(TEST_TIMEOUT_MS) {
             val page = page(id = 104L)
             val blockerPage = page(id = 904L)
             val h = createHarness(coroutineContext)
@@ -181,12 +181,12 @@ class PageLoaderTranslationReuseTest {
             try {
                 // Keep counter > 0 and enqueue page while tasks[page] is still empty (onIdle has not run yet).
                 val blockerJob = async { h.loader.loadPageIdentity(blockerPage, force = false) }
-                withTimeout(3_000L) { blockerStarted.await() }
-                withTimeout(3_000L) { h.loader.prefetch(listOf(readerPage(page))).join() }
+                withTimeout(STEP_TIMEOUT_MS) { blockerStarted.await() }
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.prefetch(listOf(readerPage(page))).join() }
 
                 // Now create stale task B while retranslation is active and finish retranslation (bumps renderVersion).
                 h.runStaleRetranslationFlow(this, page) {
-                    withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
+                    withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
                 }
                 val peeksBeforeIdle = h.peekCount(page.id)
                 val idleRefetched = CompletableDeferred<Unit>()
@@ -194,8 +194,8 @@ class PageLoaderTranslationReuseTest {
 
                 // Releasing blocker drops counter to 0, triggering onIdle() directly against the stale record.
                 releaseBlocker.complete(Unit)
-                withTimeout(3_000L) { blockerJob.await() }
-                withTimeout(3_000L) { idleRefetched.await() }
+                withTimeout(STEP_TIMEOUT_MS) { blockerJob.await() }
+                withTimeout(STEP_TIMEOUT_MS) { idleRefetched.await() }
 
                 (h.peekCount(page.id) > peeksBeforeIdle) shouldBe true
                 h.lastPeekResult[page.id] shouldBe translatedUri
@@ -208,7 +208,7 @@ class PageLoaderTranslationReuseTest {
 
     @Test
     fun `completed READY and FAILED pages keep state and progress when leaving chapter and returning to reused tasks`() = runBlocking<Unit> {
-        withTimeout(10_000L) {
+        withTimeout(TEST_TIMEOUT_MS) {
             val pageReady = page(id = 201L)
             val pageFailed = page(id = 202L)
             val pageOtherChapter = page(id = 203L)
@@ -221,13 +221,13 @@ class PageLoaderTranslationReuseTest {
             val store = ReaderTranslationStateStore { chapterId -> pagesByChapter[chapterId].orEmpty() }
             try {
                 // First load schedules translation for pageReady (succeeds) and pageFailed (returns sourceUri -> FAILED).
-                withTimeout(3_000L) { h.loader.loadPageIdentity(pageReady, force = false) }.displayUri shouldBe originalUri
-                withTimeout(3_000L) { h.loader.loadPageIdentity(pageFailed, force = false) }.displayUri shouldBe originalUri
-                withTimeout(3_000L) { h.waitForState(pageReady.id, TranslationLayerState.READY) }
-                withTimeout(3_000L) { h.waitForState(pageFailed.id, TranslationLayerState.FAILED) }
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(pageReady, force = false) }.displayUri shouldBe originalUri
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(pageFailed, force = false) }.displayUri shouldBe originalUri
+                withTimeout(STEP_TIMEOUT_MS) { h.waitForState(pageReady.id, TranslationLayerState.READY) }
+                withTimeout(STEP_TIMEOUT_MS) { h.waitForState(pageFailed.id, TranslationLayerState.FAILED) }
 
                 // Reload pageReady once so its completed PageTaskRecord holds translatedUri (pageFailed's already holds originalUri).
-                withTimeout(3_000L) { h.loader.loadPageIdentity(pageReady, force = false) }.displayUri shouldBe translatedUri
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(pageReady, force = false) }.displayUri shouldBe translatedUri
 
                 store.applySnapshot(
                     snapshot = h.controller.observeTranslationStateSnapshot().value,
@@ -242,15 +242,15 @@ class PageLoaderTranslationReuseTest {
 
                 // Switch to chapter 2 and load another page.
                 store.syncContext { 2L to pageOtherChapter.id }
-                withTimeout(3_000L) { h.loader.loadPageIdentity(pageOtherChapter, force = false) }
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(pageOtherChapter, force = false) }
                 store.state.value.chapterId shouldBe 2L
 
                 // Record peekRendered counts: returning to chapter 1 must reuse completed PageTaskRecords without re-running preparePage.
                 val readyPeeksBefore = h.peekCount(pageReady.id)
                 val failedPeeksBefore = h.peekCount(pageFailed.id)
 
-                val returnedReady = withTimeout(3_000L) { h.loader.loadPageIdentity(pageReady, force = false) }
-                val returnedFailed = withTimeout(3_000L) { h.loader.loadPageIdentity(pageFailed, force = false) }
+                val returnedReady = withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(pageReady, force = false) }
+                val returnedFailed = withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(pageFailed, force = false) }
                 returnedReady.displayUri shouldBe translatedUri
                 returnedFailed.displayUri shouldBe originalUri
                 h.peekCount(pageReady.id) shouldBe readyPeeksBefore
@@ -275,21 +275,21 @@ class PageLoaderTranslationReuseTest {
 
     @Test
     fun `invalidate clears tasks and renderVersions without breaking subsequent retranslate invalidation`() = runBlocking<Unit> {
-        withTimeout(10_000L) {
+        withTimeout(TEST_TIMEOUT_MS) {
             val page = page(id = 301L)
             val h = createHarness(coroutineContext)
             try {
-                withTimeout(3_000L) { h.loader.retranslate(page) }
-                withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe translatedUri
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.retranslate(page) }
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe translatedUri
 
                 h.cachedRendered.remove(page.id)
-                withTimeout(3_000L) { h.loader.invalidate(clearCache = false) }
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.invalidate(clearCache = false) }
 
                 // After invalidate clears tasks and renderVersions, a fresh stale load during retranslation is still invalidated.
                 h.runStaleRetranslationFlow(this, page) {
-                    withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
+                    withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe originalUri
                 }
-                withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe translatedUri
+                withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe translatedUri
             } finally {
                 h.close()
             }
@@ -307,7 +307,7 @@ class PageLoaderTranslationReuseTest {
             coEvery { h.srManager.processImage(originalUri, any(), any(), any(), any(), any()) } returns upscaled
             h.redraw = { background -> if (background() == upscaled) redrawn else null }
 
-            val identity = withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }
+            val identity = withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }
 
             identity.displayUri shouldBe redrawn
             identity.isSuperResolution shouldBe true
@@ -326,7 +326,7 @@ class PageLoaderTranslationReuseTest {
             coEvery { h.srManager.processImage(any(), any(), any(), any(), any(), any()) } returns null
             h.redraw = { background -> background() ?: translatedUri }
 
-            val identity = withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }
+            val identity = withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }
 
             identity.displayUri shouldBe translatedUri
             identity.isSuperResolution shouldBe false
@@ -346,7 +346,7 @@ class PageLoaderTranslationReuseTest {
             coEvery { h.srManager.processImage(translatedUri, any(), any(), any(), any(), any()) } returns upscaled
             h.redraw = { null }
 
-            withTimeout(3_000L) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe upscaled
+            withTimeout(STEP_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }.displayUri shouldBe upscaled
             coVerify(exactly = 0) { h.srManager.processImage(originalUri, any(), any(), any(), any(), any()) }
         } finally {
             h.close()
@@ -505,10 +505,10 @@ class PageLoaderTranslationReuseTest {
                 }
             }
             try {
-                withTimeout(3_000L) { started.await() }
+                withTimeout(STEP_TIMEOUT_MS) { started.await() }
                 loadWhileInFlight()
                 allowFinish.complete(Unit)
-                withTimeout(3_000L) { retranslateJob.await() }
+                withTimeout(STEP_TIMEOUT_MS) { retranslateJob.await() }
             } finally {
                 allowFinish.complete(Unit)
                 retranslateStarted.remove(page.id)
@@ -539,5 +539,12 @@ class PageLoaderTranslationReuseTest {
         override val name: String = "TEST"
         override val locale: String = "en"
         override val contentType: ContentType = ContentType.MANGA
+    }
+
+    private companion object {
+        // Only there to end a hung test. The first test of the class also pays for loading the mocked classes,
+        // which took more than three seconds on a busy CI runner.
+        const val STEP_TIMEOUT_MS = 15_000L
+        const val TEST_TIMEOUT_MS = 60_000L
     }
 }
