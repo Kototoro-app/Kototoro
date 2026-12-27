@@ -174,6 +174,17 @@ abstract class HistoryDao {
     @Query("UPDATE history SET furthest_chapter_id = :furthestChapterId WHERE manga_id = :mangaId")
     abstract suspend fun setFurthestChapter(mangaId: Long, furthestChapterId: Long)
 
+    @Query(
+        "UPDATE history SET chapter_id = :chapterId, parent_chapter_id = :parentChapterId, " +
+            "furthest_chapter_id = :furthestChapterId WHERE manga_id = :mangaId",
+    )
+    abstract suspend fun updateChapterIds(
+        mangaId: Long,
+        chapterId: Long,
+        parentChapterId: Long?,
+        furthestChapterId: Long,
+    ): Int
+
     @Transaction
     open suspend fun upsert(entity: HistoryEntity): Boolean {
         return if (update(entity) == 0) {

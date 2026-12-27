@@ -328,6 +328,7 @@ class IosLibrary {
     @Throws(Exception::class)
     suspend fun storedContent(id: String): IosSourceContent? {
         val contentId = id.toLongOrNull() ?: return null
+        records.rekeyLegacyExtensionWork(contentId)
         val content = records.findMany(listOf(contentId)).firstOrNull() ?: return null
         return IosSourceContent(content, tracking.selected(listOf(contentId))[contentId])
     }
@@ -498,6 +499,7 @@ class IosLibrary {
         listener: IosUpdateProgressListener? = null,
     ): IosUpdateReport {
         trackerSources.store(sources)
+        sources.attachLibrary(this)
         val result = tracker.checkAll(respectSchedule = respectSchedule, skipCompleted = skipCompleted,
             onCounts = { counts, total ->
                 listener?.onUpdateProgress(IosUpdateProgress(counts.checked, total, counts.withUpdates,

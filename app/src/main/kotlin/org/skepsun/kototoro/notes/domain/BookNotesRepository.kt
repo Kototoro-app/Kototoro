@@ -108,7 +108,20 @@ class BookNotesRepository @Inject constructor(
                 R.string.book_notes_page_fallback,
                 b.page + 1,
             )
-            val snapshotFile = File(context.filesDir, "bookmarks/manga_${b.mangaId}_chapter_${b.chapterId}_page_${b.page}.jpg")
+            val fallbackChapterIds = chapter?.let {
+                org.skepsun.kototoro.core.source.MihonModelRules.legacyChapterIds(
+                    it.url,
+                    it.source,
+                    manga?.url,
+                )
+            }.orEmpty()
+            val snapshotFile = org.skepsun.kototoro.bookmarks.domain.BookmarkSnapshotFiles.find(
+                context,
+                b.mangaId,
+                b.chapterId,
+                b.page,
+                fallbackChapterIds,
+            )
             val localSnapshotUri = if (snapshotFile.exists() && snapshotFile.length() > 0) {
                 snapshotFile.toUri().toString()
             } else if (b.imageUrl.startsWith("file://")) {
@@ -192,10 +205,20 @@ class BookNotesRepository @Inject constructor(
             is BookNoteItem.NovelHighlight -> database.getNovelMarkingDao().deleteById(item.id)
             is BookNoteItem.BookmarkEntry -> {
                 database.getBookmarksDao().delete(item.id)
-                val snapshotFile = File(context.filesDir, "bookmarks/manga_${item.mangaId}_chapter_${item.chapterId}_page_${item.page}.jpg")
-                if (snapshotFile.exists()) {
-                    snapshotFile.delete()
+                val chapter = database.getChaptersDao().findAll(item.mangaId).firstOrNull {
+                    it.chapterId == item.chapterId
                 }
+                val parentUrl = database.getMangaDao().find(item.mangaId)?.manga?.url
+                val fallbackChapterIds = chapter?.let {
+                    org.skepsun.kototoro.core.source.MihonModelRules.legacyChapterIds(it.url, it.source, parentUrl)
+                }.orEmpty()
+                org.skepsun.kototoro.bookmarks.domain.BookmarkSnapshotFiles.delete(
+                    context,
+                    item.mangaId,
+                    item.chapterId,
+                    item.page,
+                    fallbackChapterIds,
+                )
             }
             is BookNoteItem.MangaCropNote -> {
                 database.getMediaNoteDao().deleteById(item.id)

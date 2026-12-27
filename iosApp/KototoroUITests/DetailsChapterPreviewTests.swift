@@ -71,6 +71,63 @@ final class DetailsChapterPreviewTests: XCTestCase {
         XCTAssertNil(state("video", "VIDEO"))
     }
 
+    func testLegacyDirectoryDisambiguatesCollidingChaptersUsingRequestPayload() throws {
+        let root = try temporaryDirectory()
+        let sharedLegacyID = "123456"
+        let ch17URL = "https://komga.example/api/v1/books/0S5MR89VZZ00P"
+        let ch28URL = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+        try write("{}", "chapter.json", chapter: sharedLegacyID, root: root)
+
+        let ch17 = ChapterOfflineCandidate(
+            chapterID: "900000000017",
+            directoryChapterID: "900000000017",
+            isLocal: false,
+            isBookChapter: false,
+            legacyDirectoryChapterIDs: [sharedLegacyID],
+            chapterURL: ch17URL,
+            sharedLegacyDirectoryChapterIDs: [sharedLegacyID]
+        )
+        let ch28 = ChapterOfflineCandidate(
+            chapterID: "900000000028",
+            directoryChapterID: "900000000028",
+            isLocal: false,
+            isBookChapter: false,
+            legacyDirectoryChapterIDs: [sharedLegacyID],
+            chapterURL: ch28URL,
+            sharedLegacyDirectoryChapterIDs: [sharedLegacyID]
+        )
+
+        // Without request.json, neither colliding chapter claims the unverified shared legacy folder.
+        XCTAssertNil(ChapterOfflineValidator.evaluate(ch17, contentID: "work", mediaKind: "MANGA", downloadsRoot: root))
+        XCTAssertNil(ChapterOfflineValidator.evaluate(ch28, contentID: "work", mediaKind: "MANGA", downloadsRoot: root))
+
+        // With request.json identifying chapter 28's URL, only chapter 28 matches the legacy folder.
+        let payload = #"{"version":1,"chapter":{"url":"https://komga.example/api/v1/books/0S5MR89VZZ011"}}"#
+        try write(payload, "request.json", chapter: sharedLegacyID, root: root)
+        XCTAssertNil(ChapterOfflineValidator.evaluate(ch17, contentID: "work", mediaKind: "MANGA", downloadsRoot: root))
+        XCTAssertEqual(
+            ChapterOfflineValidator.evaluate(ch28, contentID: "work", mediaKind: "MANGA", downloadsRoot: root),
+            .downloaded
+        )
+
+        // A non-colliding legacy download without request.json remains recognized.
+        let uniqueLegacyID = "654321"
+        try write("{}", "chapter.json", chapter: uniqueLegacyID, root: root)
+        let unique = ChapterOfflineCandidate(
+            chapterID: "900000000001",
+            directoryChapterID: "900000000001",
+            isLocal: false,
+            isBookChapter: false,
+            legacyDirectoryChapterIDs: [uniqueLegacyID],
+            chapterURL: "https://komga.example/api/v1/books/0S5MR89VZZ001",
+            sharedLegacyDirectoryChapterIDs: []
+        )
+        XCTAssertEqual(
+            ChapterOfflineValidator.evaluate(unique, contentID: "work", mediaKind: "MANGA", downloadsRoot: root),
+            .downloaded
+        )
+    }
+
     @MainActor
     func testOfflineIndexChecksOnlyRowsOnScreenAndRevalidatesThem() async throws {
         let root = try temporaryDirectory()

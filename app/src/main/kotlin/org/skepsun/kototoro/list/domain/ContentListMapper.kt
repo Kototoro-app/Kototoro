@@ -98,31 +98,42 @@ class ContentListMapper @Inject constructor(
         pinnedIds: Set<Long>? = null,
     ) {
         val options = getOptions(flags)
-        val mangaIds = manga.map { it.id }
+        val items = if (manga is List<Content>) manga else manga.toList()
+        val resolutions = dataRepository.resolveStoredListIdentities(items)
+        val resolvedItems = items.mapIndexed { index, item ->
+            resolutions[index]?.storedId?.let { item.copy(id = it) } ?: item
+        }
+        val lookupIds = resolvedItems.mapIndexedNotNull { index, item ->
+            if (resolutions[index]?.hasCollidingStoredId == true) null else item.id
+        }
         val manualOverrides = dataRepository.getOverrides()
-        val metadataSelections = dataRepository.getMetadataSourceSelections(mangaIds)
-        val counters = getCounters(mangaIds, options)
-        val progress = getProgress(mangaIds, options)
-        val readingStatuses = getReadingStatuses(mangaIds)
+        val metadataSelections = dataRepository.getMetadataSourceSelections(lookupIds)
+        val counters = getCounters(lookupIds, options)
+        val progress = getProgress(lookupIds, options)
+        val readingStatuses = getReadingStatuses(lookupIds)
         val trackingDetailsCache = prefetchTrackingDetails(
             buildList { metadataSelections.forEach { _, selection -> add(selection) } },
         )
-        manga.mapTo(destination) {
-            val metadataSelection = metadataSelections[it.id]
-            toListModelImpl(
-                manga = it,
-                mode = mode,
-                options = options,
-                pinnedIds = pinnedIds,
-                counters = counters,
-                progress = progress,
-                readingStatuses = readingStatuses,
-                metadataTrackingService = getMetadataTrackingService(metadataSelection),
-                override = resolveDisplayOverride(
-                    manga = it,
-                    manualOverride = manualOverrides[it.id],
-                    metadataSelection = metadataSelection,
-                    trackingDetailsCache = trackingDetailsCache,
+        resolvedItems.forEachIndexed { index, item ->
+            val lookupId = if (resolutions[index]?.hasCollidingStoredId == true) null else item.id
+            val metadataSelection = lookupId?.let { metadataSelections[it] }
+            destination.add(
+                toListModelImpl(
+                    manga = item,
+                    lookupId = lookupId,
+                    mode = mode,
+                    options = options,
+                    pinnedIds = pinnedIds,
+                    counters = counters,
+                    progress = progress,
+                    readingStatuses = readingStatuses,
+                    metadataTrackingService = getMetadataTrackingService(metadataSelection),
+                    override = resolveDisplayOverride(
+                        manga = item,
+                        manualOverride = lookupId?.let { manualOverrides[it] },
+                        metadataSelection = metadataSelection,
+                        trackingDetailsCache = trackingDetailsCache,
+                    ),
                 ),
             )
         }
@@ -136,13 +147,23 @@ class ContentListMapper @Inject constructor(
         pinnedIds: Set<Long>? = null,
     ) {
         val options = getOptions(flags)
-        val mangaIds = requests.map { it.manga.id }
-        val metadataIds = requests.asSequence()
-            .filterNot(ListModelRequest::useMetadataSelectionOverride)
-            .map { it.manga.id }
-            .distinct()
-            .toList()
-        val manualOverrides = if (requests.all(ListModelRequest::useManualOverride)) {
+        val requestList = if (requests is List<ListModelRequest>) requests else requests.toList()
+        val resolutions = dataRepository.resolveStoredListIdentities(requestList.map { it.manga })
+        val resolvedRequests = requestList.mapIndexed { index, request ->
+            val resolvedManga = resolutions[index]?.storedId?.let { request.manga.copy(id = it) } ?: request.manga
+            if (resolvedManga === request.manga) request else request.copy(manga = resolvedManga)
+        }
+        val lookupIds = resolvedRequests.mapIndexedNotNull { index, request ->
+            if (resolutions[index]?.hasCollidingStoredId == true) null else request.manga.id
+        }
+        val metadataIds = resolvedRequests.mapIndexedNotNull { index, request ->
+            if (request.useMetadataSelectionOverride || resolutions[index]?.hasCollidingStoredId == true) {
+                null
+            } else {
+                request.manga.id
+            }
+        }.distinct()
+        val manualOverrides = if (resolvedRequests.all(ListModelRequest::useManualOverride)) {
             MutableLongObjectMap<ContentOverride>(0)
         } else {
             dataRepository.getOverrides()
@@ -152,37 +173,43 @@ class ContentListMapper @Inject constructor(
         } else {
             dataRepository.getMetadataSourceSelections(metadataIds)
         }
-        val counters = getCounters(mangaIds, options)
-        val progress = getProgress(mangaIds, options)
-        val readingStatuses = getReadingStatuses(mangaIds)
-        val resolvedMetadataSelections = requests.associate { request ->
-            request.manga.id to if (request.useMetadataSelectionOverride) {
+        val counters = getCounters(lookupIds, options)
+        val progress = getProgress(lookupIds, options)
+        val readingStatuses = getReadingStatuses(lookupIds)
+        val resolvedMetadataSelections = resolvedRequests.mapIndexed { index, request ->
+            if (request.useMetadataSelectionOverride) {
                 request.metadataSelectionOverride
+            } else if (resolutions[index]?.hasCollidingStoredId == true) {
+                null
             } else {
                 metadataSelections[request.manga.id]
             }
         }
-        val trackingDetailsCache = prefetchTrackingDetails(resolvedMetadataSelections.values)
-        requests.mapTo(destination) { request ->
-            val metadataSelection = resolvedMetadataSelections[request.manga.id]
-            toListModelImpl(
-                manga = request.manga,
-                mode = mode,
-                options = options,
-                pinnedIds = pinnedIds,
-                counters = counters,
-                progress = progress,
-                readingStatuses = readingStatuses,
-                metadataTrackingService = getMetadataTrackingService(metadataSelection),
-                override = resolveDisplayOverride(
+        val trackingDetailsCache = prefetchTrackingDetails(resolvedMetadataSelections)
+        resolvedRequests.forEachIndexed { index, request ->
+            val lookupId = if (resolutions[index]?.hasCollidingStoredId == true) null else request.manga.id
+            val metadataSelection = resolvedMetadataSelections[index]
+            destination.add(
+                toListModelImpl(
                     manga = request.manga,
-                    manualOverride = if (request.useManualOverride) {
-                        request.manualOverride
-                    } else {
-                        manualOverrides[request.manga.id]
-                    },
-                    metadataSelection = metadataSelection,
-                    trackingDetailsCache = trackingDetailsCache,
+                    lookupId = lookupId,
+                    mode = mode,
+                    options = options,
+                    pinnedIds = pinnedIds,
+                    counters = counters,
+                    progress = progress,
+                    readingStatuses = readingStatuses,
+                    metadataTrackingService = getMetadataTrackingService(metadataSelection),
+                    override = resolveDisplayOverride(
+                        manga = request.manga,
+                        manualOverride = if (request.useManualOverride) {
+                            request.manualOverride
+                        } else {
+                            lookupId?.let { manualOverrides[it] }
+                        },
+                        metadataSelection = metadataSelection,
+                        trackingDetailsCache = trackingDetailsCache,
+                    ),
                 ),
             )
         }
@@ -195,22 +222,26 @@ class ContentListMapper @Inject constructor(
         metadataSelectionOverride: ContentDataRepository.MetadataSourceSelection? = null,
         useMetadataSelectionOverride: Boolean = false,
     ): ContentListModel {
+        val resolution = dataRepository.resolveStoredListIdentities(listOf(manga))[0]
+        val resolvedManga = resolution?.storedId?.let { manga.copy(id = it) } ?: manga
+        val lookupId = if (resolution?.hasCollidingStoredId == true) null else resolvedManga.id
         val metadataSelection = if (useMetadataSelectionOverride) {
             metadataSelectionOverride
         } else {
-            dataRepository.getMetadataSourceSelection(manga.id)
+            lookupId?.let { dataRepository.getMetadataSourceSelection(it) }
         }
         return toListModelImpl(
-            manga = manga,
+            manga = resolvedManga,
+            lookupId = lookupId,
             mode = mode,
             options = getOptions(flags),
             counters = null,
             progress = null,
-            readingStatuses = getReadingStatuses(listOf(manga.id)),
+            readingStatuses = lookupId?.let { getReadingStatuses(listOf(it)) },
             metadataTrackingService = getMetadataTrackingService(metadataSelection),
             override = resolveDisplayOverride(
-                manga = manga,
-                manualOverride = dataRepository.getOverride(manga.id),
+                manga = resolvedManga,
+                manualOverride = lookupId?.let { dataRepository.getOverride(it) },
                 metadataSelection = metadataSelection,
                 trackingDetailsCache = HashMap(1),
             ),
@@ -282,6 +313,7 @@ class ContentListMapper @Inject constructor(
 
     private suspend fun toCompactListModel(
         manga: Content,
+        lookupId: Long?,
         @Options options: Int,
         pinnedIds: Set<Long>?,
         counters: Map<Long, Int>?,
@@ -290,21 +322,22 @@ class ContentListMapper @Inject constructor(
         metadataTrackingService: ScrobblerService?,
         override: ContentOverride?,
     ): ContentCompactListModel {
-        val resolvedProgress = getProgress(manga.id, options, progress)
+        val resolvedProgress = lookupId?.let { getProgress(it, options, progress) }
         return ContentCompactListModel(
             manga = manga,
             override = override,
             subtitle = manga.tags.joinToString(", ") { it.title }.ifBlank { null },
-            counter = getCounter(manga.id, options, counters),
+            counter = lookupId?.let { getCounter(it, options, counters) } ?: 0,
             progress = resolvedProgress,
-            isPinned = isPinned(manga.id, options, pinnedIds),
+            isPinned = lookupId?.let { isPinned(it, options, pinnedIds) } == true,
             metadataTrackingService = metadataTrackingService,
-            readingStatus = deriveReadingStatus(readingStatuses?.get(manga.id), resolvedProgress),
+            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress),
         )
     }
 
     private suspend fun toDetailedListModel(
         manga: Content,
+        lookupId: Long?,
         @Options options: Int,
         pinnedIds: Set<Long>?,
         counters: Map<Long, Int>?,
@@ -313,24 +346,25 @@ class ContentListMapper @Inject constructor(
         metadataTrackingService: ScrobblerService?,
         override: ContentOverride?,
     ): ContentDetailedListModel {
-        val resolvedProgress = getProgress(manga.id, options, progress)
+        val resolvedProgress = lookupId?.let { getProgress(it, options, progress) }
         return ContentDetailedListModel(
             subtitle = manga.altTitles.firstOrNull(),
             manga = manga,
             override = override,
-            counter = getCounter(manga.id, options, counters),
+            counter = lookupId?.let { getCounter(it, options, counters) } ?: 0,
             progress = resolvedProgress,
-            isFavorite = isFavorite(manga.id, options),
-            isSaved = isSaved(manga.id, options),
+            isFavorite = lookupId?.let { isFavorite(it, options) } == true,
+            isSaved = lookupId?.let { isSaved(it, options) } == true,
             tags = mapTags(manga.tags),
-            isPinned = isPinned(manga.id, options, pinnedIds),
+            isPinned = lookupId?.let { isPinned(it, options, pinnedIds) } == true,
             metadataTrackingService = metadataTrackingService,
-            readingStatus = deriveReadingStatus(readingStatuses?.get(manga.id), resolvedProgress),
+            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress),
         )
     }
 
     private suspend fun toGridModel(
         manga: Content,
+        lookupId: Long?,
         @Options options: Int,
         pinnedIds: Set<Long>?,
         counters: Map<Long, Int>?,
@@ -339,23 +373,24 @@ class ContentListMapper @Inject constructor(
         metadataTrackingService: ScrobblerService?,
         override: ContentOverride?
     ): ContentGridModel {
-        val resolvedProgress = getProgress(manga.id, options, progress)
+        val resolvedProgress = lookupId?.let { getProgress(it, options, progress) }
         return ContentGridModel(
             manga = manga,
             override = override,
             subtitle = manga.altTitles.firstOrNull(),
-            counter = getCounter(manga.id, options, counters),
+            counter = lookupId?.let { getCounter(it, options, counters) } ?: 0,
             progress = resolvedProgress,
-            isFavorite = isFavorite(manga.id, options),
-            isSaved = isSaved(manga.id, options),
-            isPinned = isPinned(manga.id, options, pinnedIds),
+            isFavorite = lookupId?.let { isFavorite(it, options) } == true,
+            isSaved = lookupId?.let { isSaved(it, options) } == true,
+            isPinned = lookupId?.let { isPinned(it, options, pinnedIds) } == true,
             metadataTrackingService = metadataTrackingService,
-            readingStatus = deriveReadingStatus(readingStatuses?.get(manga.id), resolvedProgress),
+            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress),
         )
     }
 
     private suspend fun toListModelImpl(
         manga: Content,
+        lookupId: Long?,
         mode: ListMode,
         @Options options: Int,
         pinnedIds: Set<Long>? = null,
@@ -367,6 +402,7 @@ class ContentListMapper @Inject constructor(
     ): ContentListModel = when (mode) {
         ListMode.LIST -> toCompactListModel(
             manga,
+            lookupId,
             options,
             pinnedIds,
             counters,
@@ -377,6 +413,7 @@ class ContentListMapper @Inject constructor(
         )
         ListMode.DETAILED_LIST -> toDetailedListModel(
             manga,
+            lookupId,
             options,
             pinnedIds,
             counters,
@@ -390,6 +427,7 @@ class ContentListMapper @Inject constructor(
         ListMode.MOVIE_GRID,
         ListMode.COMPACT_MOVIE_GRID -> toGridModel(
             manga,
+            lookupId,
             options,
             pinnedIds,
             counters,

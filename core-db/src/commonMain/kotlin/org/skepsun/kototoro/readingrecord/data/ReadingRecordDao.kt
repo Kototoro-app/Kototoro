@@ -41,6 +41,19 @@ abstract class ReadingRecordDao {
     abstract suspend fun updateSession(entity: ReadingRecordEntity)
 
     @Query(
+        "UPDATE reading_sessions SET start_chapter_id = :startChapterId, end_chapter_id = :endChapterId WHERE id = :id",
+    )
+    abstract suspend fun updateSessionChapterIds(id: Long, startChapterId: Long, endChapterId: Long): Int
+
+    @Query("SELECT * FROM reading_jump_points WHERE manga_id = :mangaId")
+    abstract suspend fun findAllJumpPoints(mangaId: Long): List<ReadingJumpPointEntity>
+
+    @Query(
+        "UPDATE reading_jump_points SET from_chapter_id = :fromChapterId, to_chapter_id = :toChapterId WHERE id = :id",
+    )
+    abstract suspend fun updateJumpPointChapterIds(id: Long, fromChapterId: Long, toChapterId: Long): Int
+
+    @Query(
         """
 		SELECT end_chapter_id AS chapter_id,
 			COUNT(*) AS sessions_count,

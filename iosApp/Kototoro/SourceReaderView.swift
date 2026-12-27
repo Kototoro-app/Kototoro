@@ -48,7 +48,9 @@ final class SourceReaderModel: ObservableObject {
         activity.setActive(false)
         await activity.flush()
     }
-    @Published private(set) var chapter: IosSourceChapter
+    @Published private(set) var chapter: IosSourceChapter {
+        didSet { refreshStorageDirectories() }
+    }
     @Published private(set) var pages: [IosSourcePage] = []
     @Published private(set) var index = 0
     @Published private(set) var windowIndex = 0
@@ -59,6 +61,7 @@ final class SourceReaderModel: ObservableObject {
             windowPositions = Dictionary(window.enumerated().map { (pageIdentity($0.element), $0.offset) },
                                          uniquingKeysWith: { first, _ in first })
             slotIdentities = [:]
+            refreshStorageDirectories()
             // States are kept, not dropped with positions past the window: a page view may still hold one.
             for (target, state) in pageStates {
                 let description = pageDescription(at: target)
@@ -68,11 +71,22 @@ final class SourceReaderModel: ObservableObject {
     }
     /// Window positions by page identity, for the resource window's lookups.
     private var windowPositions: [String: Int] = [:]
-    /// Read on every reader body update: hash the window's few chapters, not each of its pages.
-    var storageDirectories: Set<String> {
-        Set(Set(window.map(\.chapterId) + [chapter.id]).map {
-            ReaderStorageMetadata.directoryID(contentID: content.id, chapterID: $0)
-        })
+    /// Cached per-window storage directory IDs so SwiftUI body updates never touch Kotlin bridges or disk.
+    private var cachedStorageChapterIDs: Set<String> = []
+    private(set) var storageDirectories: Set<String> = []
+
+    private func refreshStorageDirectories() {
+        let chapterIDs = Set(window.map(\.chapterId) + [chapter.id])
+        guard chapterIDs != cachedStorageChapterIDs else { return }
+        cachedStorageChapterIDs = chapterIDs
+        var ids = Set(chapterIDs.map { ReaderStorageMetadata.directoryID(contentID: content.id, chapterID: $0) })
+        for id in chapterIDs {
+            if let candidate = chapterByID[id],
+               let resolved = try? ReaderDownloads.directory(content: content, chapter: candidate) {
+                ids.insert(resolved.lastPathComponent)
+            }
+        }
+        storageDirectories = ids
     }
     private var windowPages: [IosSourcePage] = []
     private var chapterPages: [String: [IosSourcePage]] = [:]
@@ -260,6 +274,7 @@ final class SourceReaderModel: ObservableObject {
         self.initialPage = initialPage
         self.initialBookmark = initialBookmark
         chapterByID = Dictionary(content.chapters.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        refreshStorageDirectories()
         translator.onRendered = { [weak self] in self?.syncPageStates() }
     }
 

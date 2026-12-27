@@ -79,6 +79,22 @@ class GoogleDriveSyncMergerTest {
     }
 
     @Test
+    fun `equal timestamp Drive sync prefers migrated 63-bit chapter ID over numerically larger legacy ID`() {
+        val legacyNegativeHash = (-42).toLong() and Long.MAX_VALUE
+        val migratedShaId = 1_234_567_890_123L
+        val legacy = GoogleDriveSyncSnapshot(
+            history = listOf(SyncHistory(1, createdAt = 10, updatedAt = 100, chapterId = legacyNegativeHash)),
+        )
+        val migrated = GoogleDriveSyncSnapshot(
+            history = listOf(SyncHistory(1, createdAt = 10, updatedAt = 100, chapterId = migratedShaId)),
+        )
+        for ((local, remote) in listOf(legacy to migrated, migrated to legacy)) {
+            val merged = GoogleDriveSyncMerger.mergeSnapshots(local, remote)
+            assertEquals(migratedShaId, merged.history.single().chapterId)
+        }
+    }
+
+    @Test
     fun `category deletion survives stale snapshots in either merge order`() {
         val active = SyncFavouriteCategory(4, 10, 0, "Shelf", "NEWEST", true, true)
         val deleted = SyncFavouriteCategory(4, 10, 0, "Shelf", "NEWEST", true, true, deletedAt = 100)

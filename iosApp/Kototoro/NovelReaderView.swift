@@ -77,7 +77,20 @@ final class NovelReaderModel: NSObject, ObservableObject {
         await activity.flush()
     }
     @Published private(set) var chapter: IosSourceChapter {
-        didSet { displayTitle = chapter.title }
+        didSet {
+            displayTitle = chapter.title
+            refreshStorageDirectories()
+        }
+    }
+    /// Cached storage directory IDs for the active chapter so SwiftUI body updates avoid disk checks.
+    private(set) var storageDirectories: Set<String> = []
+
+    private func refreshStorageDirectories() {
+        var ids: Set<String> = [ReaderStorageMetadata.directoryID(contentID: content.id, chapterID: chapter.id)]
+        if let resolved = try? ReaderDownloads.directory(content: content, chapter: chapter) {
+            ids.insert(resolved.lastPathComponent)
+        }
+        storageDirectories = ids
     }
     /// The chapter title after the title replacement rules.
     @Published private(set) var displayTitle = ""
@@ -117,7 +130,11 @@ final class NovelReaderModel: NSObject, ObservableObject {
     @Published private(set) var challenge: IosChallenge?
     @Published private(set) var isLoading = false
     let runtime: IosSources
-    @Published private(set) var content: IosSourceContent
+    @Published private(set) var content: IosSourceContent {
+        didSet {
+            refreshStorageDirectories()
+        }
+    }
     private var request: UUID?
     private var bookListingTask: Task<IosSourceContent, Never>?
     private var booksListed = false
@@ -153,6 +170,7 @@ final class NovelReaderModel: NSObject, ObservableObject {
         self.initialBookmark = initialBookmark
         self.initialIndex = initialIndex
         super.init()
+        refreshStorageDirectories()
         speech.onLine = { [weak self] index in self?.follow(index) }
         speech.onRemoteSkip = { [weak self] delta in self?.skipSpeech(delta) }
         speech.onChapterEnd = { [weak self] in
@@ -1037,9 +1055,7 @@ struct NovelReaderView: View {
             model.updateTranslationSettings(bilingual: translationBilingual, target: translationTarget,
                                             source: translationSource)
         }
-        .readerPresence(directories: [
-            ReaderStorageMetadata.directoryID(contentID: model.content.id, chapterID: model.chapter.id)
-        ])
+        .readerPresence(directories: model.storageDirectories)
     }
 
     private var chromeAnimation: Animation? { reduceMotion ? nil : .spring }

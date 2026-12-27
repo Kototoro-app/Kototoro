@@ -299,4 +299,149 @@ class DesktopDownloadsTest {
             assertEquals(2, DesktopDownloadStore(preferences).records.value.size)
         }
     }
+
+    @Test
+    fun `legacy 32-bit download pauses by row key and replaces in place on extension revision bump`() =
+        runBlocking<Unit> {
+            val komga = SourceRef("MIHON_6903152116398407246", "all", "MANGA")
+            val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+            val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+            val legacyChapter = SourceChapter(
+                MihonModelRules.legacyChapterId(bookUrl, komga.name, seriesUrl),
+                "Ch 28", 28f, 0, bookUrl, null, 0L, null, komga,
+            )
+            val upgradedChapter = legacyChapter.copy(
+                id = MihonModelRules.chapterId(bookUrl, komga.name, seriesUrl),
+            )
+            val upgradedPages = (0..1).map { idx ->
+                SourcePage(
+                    MihonModelRules.pageId(upgradedChapter.id.toString(), idx),
+                    bookUrl,
+                    null,
+                    komga,
+                    requestContext = SourcePageRequestContext(idx, bookUrl, "/img/$idx"),
+                )
+            }
+            val files = FileSourceImageStore(directory.resolve("images"))
+            FileSourcePreferenceStore(directory.resolve("prefs")).use { preferences ->
+                val store = DesktopDownloadStore(preferences)
+                val legacySeed = SourceChapterDownload(
+                    contentId = 42L,
+                    chapter = legacyChapter,
+                    extensionRevision = revision,
+                    pages = listOf(SourceDownloadPage(upgradedPages[0])),
+                    contentTitle = "QQ",
+                )
+                store.save(legacySeed)
+
+                val started = CompletableDeferred<Unit>()
+                val stopped = CompletableDeferred<Unit>()
+                var currentRevision = revision
+                val cache = DesktopReaderImages(files.directory, preferences.open("cache")) { artifact(files, it) }
+                val queue = DesktopDownloads(store, this, { currentRevision }, { upgradedPages }, { page, hash, known ->
+                    if (!started.isCompleted) {
+                        started.complete(Unit)
+                        try { awaitCancellation() } finally { stopped.complete(Unit) }
+                    }
+                    cache.prepareDownload(page, hash, known)
+                }, serialQueueSettings())
+
+                val running = queue.enqueue(42L, upgradedChapter, "QQ")
+                withTimeout(2000) { started.await() }
+                val rowKey = queue.state.value.single().key
+                queue.pause(rowKey)
+                running.join()
+                withTimeout(2000) { stopped.await() }
+                assertEquals(DesktopDownloadStatus.PAUSED, queue.state.value.single().status)
+                assertEquals(1, store.records.value.size)
+
+                // A revision bump re-fetches under the same key without leaving a duplicate empty shadowing record.
+                currentRevision = "b".repeat(64)
+                queue.enqueue(42L, upgradedChapter, "QQ").join()
+                assertEquals(1, store.records.value.size)
+                assertEquals(currentRevision, store.records.value.single().extensionRevision)
+                assertTrue(store.records.value.single().isComplete)
+                assertEquals(DesktopDownloadStatus.COMPLETE, queue.state.value.single().status)
+            }
+        }
+
+    @Test
+    fun `DesktopController opens and deletes legacy 32-bit downloads for a migrated extension work`() =
+        runBlocking<Unit> {
+            val komga = SourceRef("MIHON_6903152116398407246", "all", "MANGA")
+            val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+            val book1Url = "https://komga.example/api/v1/books/0S5MR89VZZ001"
+            val book2Url = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+            val legacy1 = SourceChapter(
+                MihonModelRules.legacyChapterId(book1Url, komga.name, seriesUrl),
+                "Ch 1", 1f, 0, book1Url, null, 0L, null, komga,
+            )
+            val legacy2 = SourceChapter(
+                MihonModelRules.legacyChapterId(book2Url, komga.name, seriesUrl),
+                "Ch 2", 2f, 0, book2Url, null, 0L, null, komga,
+            )
+            val upgraded1 = legacy1.copy(id = MihonModelRules.chapterId(book1Url, komga.name, seriesUrl))
+            val upgraded2 = legacy2.copy(id = MihonModelRules.chapterId(book2Url, komga.name, seriesUrl))
+            val content = SourceContent(
+                id = 42L,
+                title = "QQ",
+                altTitles = emptySet(),
+                url = seriesUrl,
+                publicUrl = seriesUrl,
+                rating = 0f,
+                contentRating = null,
+                coverUrl = null,
+                tags = emptySet(),
+                state = null,
+                authors = emptySet(),
+                source = komga,
+                chapters = listOf(upgraded1, upgraded2),
+            )
+
+            val session = DesktopSession.open(directory.resolve("controller-data"))
+            try {
+                session.library.save(content)
+                fun saveLegacyDownload(ch: SourceChapter, pageIdx: Int): SourceChapterDownload {
+                    val pageId = "${ch.id}|page|$pageIdx".hashCode().toLong() and Long.MAX_VALUE
+                    val page = SourcePage(
+                        pageId, ch.url, null, komga,
+                        requestContext = SourcePageRequestContext(pageIdx, ch.url, "/img/$pageIdx"),
+                    )
+                    val art = session.storage.images.materialize(
+                        komga, pageId, ByteArrayInputStream(png), png.size.toLong(), {},
+                    )
+                    return SourceChapterDownload(
+                        contentId = content.id,
+                        chapter = ch,
+                        extensionRevision = revision,
+                        pages = listOf(SourceDownloadPage(page, art, 1, 1)),
+                        contentTitle = content.title,
+                    ).also(session.downloadStore::save)
+                }
+                val record1 = saveLegacyDownload(legacy1, 0)
+                saveLegacyDownload(legacy2, 0)
+
+                val controller = DesktopController(session)
+                try {
+                    controller.readDownload(record1).join()
+                    assertNull(controller.state.value.error, controller.state.value.error)
+                    assertEquals(DesktopScreen.READER, controller.state.value.screen)
+                    assertEquals(upgraded1.id, controller.state.value.chapter?.id)
+                    assertEquals(upgraded1.id, session.library.progress(content.id)?.chapterId)
+
+                    controller.deleteChapterDownload(upgraded1).join()
+                    assertNull(controller.state.value.error, controller.state.value.error)
+                    assertEquals(1, session.downloadStore.records.value.size)
+
+                    controller.deleteChapterDownloads(listOf(upgraded2)).join()
+                    assertNull(controller.state.value.error, controller.state.value.error)
+                    assertTrue(session.downloadStore.records.value.isEmpty())
+                    assertTrue(controller.downloads.state.value.isEmpty())
+                } finally {
+                    controller.shutdown()
+                }
+            } finally {
+                session.close()
+            }
+        }
 }

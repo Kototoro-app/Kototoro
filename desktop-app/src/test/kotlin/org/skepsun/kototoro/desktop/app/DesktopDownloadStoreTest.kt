@@ -197,4 +197,64 @@ class DesktopDownloadStoreTest {
             assertTrue(store.errors.any { it.contains("旧版下载索引读取失败") })
         }
     }
+
+    @Test
+    fun `legacy 32-bit extension downloads remain readable and removable after SHA-256 ID upgrade`() {
+        val komgaSource = SourceRef("MIHON_6903152116398407246", "all", "MANGA")
+        val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+        val bookUrl = "https://komga.example/api/v1/books/0S5MR89VZZ011"
+        val legacyChapterId = MihonModelRules.legacyChapterId(bookUrl, komgaSource.name, seriesUrl)
+        val upgradedChapterId = MihonModelRules.chapterId(bookUrl, komgaSource.name, seriesUrl)
+        val legacyChapter = SourceChapter(legacyChapterId, "Ch 28", 28f, 0, bookUrl, null, 0L, null, komgaSource)
+        val upgradedChapter = legacyChapter.copy(id = upgradedChapterId)
+
+        // Two pages share the chapter URL and differ by requestContext.index (as Mihon extensions do).
+        val pageHashes = listOf("1".repeat(64), "2".repeat(64))
+        val legacyPages = listOf(0, 1).map { idx ->
+            val legacyPageId = "$legacyChapterId|page|$idx".hashCode().toLong() and Long.MAX_VALUE
+            val page = SourcePage(
+                id = legacyPageId,
+                url = bookUrl,
+                preview = null,
+                source = komgaSource,
+                requestContext = SourcePageRequestContext(idx, bookUrl, "/img/$idx"),
+            )
+            SourceDownloadPage(
+                page = page,
+                artifact = SourceImageArtifact(
+                    komgaSource,
+                    legacyPageId,
+                    "${pageHashes[idx]}.img",
+                    pageHashes[idx],
+                    100,
+                    "image/jpeg",
+                ),
+                width = 400,
+                height = 600,
+            )
+        }
+        val upgradedPages = listOf(0, 1).map { idx ->
+            SourcePage(
+                id = MihonModelRules.pageId(upgradedChapterId.toString(), idx),
+                url = bookUrl,
+                preview = null,
+                source = komgaSource,
+                requestContext = SourcePageRequestContext(idx, bookUrl, "/img/$idx"),
+            )
+        }
+        val legacyRecord = SourceChapterDownload(42L, legacyChapter, revision, legacyPages, "QQ")
+
+        FileSourcePreferenceStore(directory).use { preferences ->
+            val store = DesktopDownloadStore(preferences)
+            store.save(legacyRecord)
+
+            assertEquals(legacyRecord, store.find(42L, upgradedChapter))
+            assertTrue(store.hasOfflinePages(42L, upgradedChapter, upgradedPages))
+            assertEquals("${pageHashes[0]}.img", store.page(upgradedPages[0])?.artifact?.relativePath)
+            assertEquals("${pageHashes[1]}.img", store.page(upgradedPages[1])?.artifact?.relativePath)
+            assertTrue(store.delete(42L, upgradedChapter, preferences))
+            assertNull(store.find(42L, upgradedChapter))
+            assertTrue(store.records.value.isEmpty())
+        }
+    }
 }

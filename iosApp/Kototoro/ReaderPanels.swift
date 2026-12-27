@@ -336,9 +336,10 @@ struct ReaderChapterPanel: View {
                         busy = false
                         return
                     }
-                    try await storage.removeDirectory(
-                        ReaderStorageMetadata.directoryID(contentID: model.content.id, chapterID: chapter.id)
-                    )
+                    let directoryID = (try? ReaderDownloads.directory(content: model.content, chapter: chapter))
+                        .map(\.lastPathComponent)
+                        ?? ReaderStorageMetadata.directoryID(contentID: model.content.id, chapterID: chapter.id)
+                    try await storage.removeDirectory(directoryID)
                     done += 1
                 }
                 status = String(localized: "完成 \(done) 章")

@@ -267,4 +267,68 @@ class DeleteReadChaptersUseCaseTest {
 		assertEquals(1, deletedCount)
 		coVerify { localContentRepository.deleteChapters(manga, setOf(1L)) }
 	}
+
+	@Test
+	fun `legacy 32-bit local download of currently read chapter is never deleted when history uses 63-bit ID`() = runTest {
+		val mihonSource = object : org.skepsun.kototoro.parsers.model.ContentSource {
+			override val name = "MIHON_6903152116398407246"
+			override val locale = "all"
+			override val contentType = org.skepsun.kototoro.parsers.model.ContentType.MANGA
+		}
+		val seriesUrl = "https://komga.example/api/v1/series/0S5MR89VZZ4XE"
+		val ch1Url = "https://komga.example/api/v1/books/0S5MR89VZZ001"
+		val ch2Url = "https://komga.example/api/v1/books/0S5MR89VZZ002"
+		val ch3Url = "https://komga.example/api/v1/books/0S5MR89VZZ003"
+		val legacyCh1Id = org.skepsun.kototoro.core.source.MihonModelRules
+			.legacyChapterId(ch1Url, mihonSource.name, seriesUrl)
+		val legacyCh2Id = org.skepsun.kototoro.core.source.MihonModelRules
+			.legacyChapterId(ch2Url, mihonSource.name, seriesUrl)
+		val legacyCh3Id = org.skepsun.kototoro.core.source.MihonModelRules
+			.legacyChapterId(ch3Url, mihonSource.name, seriesUrl)
+		val newCh1Id = org.skepsun.kototoro.core.source.MihonModelRules
+			.chapterId(ch1Url, mihonSource.name, seriesUrl)
+		val newCh2Id = org.skepsun.kototoro.core.source.MihonModelRules
+			.chapterId(ch2Url, mihonSource.name, seriesUrl)
+		val newCh3Id = org.skepsun.kototoro.core.source.MihonModelRules
+			.chapterId(ch3Url, mihonSource.name, seriesUrl)
+
+		val localChapters = listOf(
+			ContentChapter(legacyCh1Id, "Ch 1", 1f, 0, "file:///tmp/manga/1.cbz", null, 0L, null, mihonSource),
+			ContentChapter(legacyCh2Id, "Ch 2", 2f, 0, "file:///tmp/manga/2.cbz", null, 0L, null, mihonSource),
+			ContentChapter(legacyCh3Id, "Ch 3", 3f, 0, "file:///tmp/manga/3.cbz", null, 0L, null, mihonSource),
+		)
+		val dbChapters = listOf(
+			org.skepsun.kototoro.core.db.entity.ChapterEntity(
+				newCh1Id, 100L, "Ch 1", 1f, 0, ch1Url, null, 0L, null, mihonSource.name, 0,
+			),
+			org.skepsun.kototoro.core.db.entity.ChapterEntity(
+				newCh2Id, 100L, "Ch 2", 2f, 0, ch2Url, null, 0L, null, mihonSource.name, 1,
+			),
+			org.skepsun.kototoro.core.db.entity.ChapterEntity(
+				newCh3Id, 100L, "Ch 3", 3f, 0, ch3Url, null, 0L, null, mihonSource.name, 2,
+			),
+		)
+		val localManga = createContent(100L, localChapters).copy(url = seriesUrl, source = mihonSource)
+		val localContent = org.skepsun.kototoro.local.domain.model.LocalContent(localManga, File("/tmp/manga/100"))
+
+		coEvery { localContentRepository.getRemoteContent(localManga) } returns localManga
+		coEvery { db.getChaptersDao().findAll(100L) } returns dbChapters
+		coEvery { historyRepository.getOne(localManga) } returns ContentHistory(
+			createdAt = Instant.now(),
+			updatedAt = Instant.now(),
+			chapterId = newCh2Id,
+			page = 5,
+			scroll = 0,
+			percent = 0.5f,
+			chaptersCount = 3,
+		)
+		coEvery { localContentRepository.getAll() } returns listOf(localManga)
+		coEvery { localContentRepository.findSavedContent(localManga) } returns localContent
+
+		val deletedCount = useCase.invoke()
+
+		// Only chapter 1 (before currently-read chapter 2) should be deleted; chapter 2 MUST survive!
+		assertEquals(1, deletedCount)
+		coVerify(exactly = 1) { localContentRepository.deleteChapters(localManga, setOf(legacyCh1Id)) }
+	}
 }

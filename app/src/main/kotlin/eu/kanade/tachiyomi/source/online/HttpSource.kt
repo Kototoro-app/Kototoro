@@ -286,9 +286,14 @@ abstract class HttpSource : CatalogueSource {
         )
     }
 
-    open fun mangaDetailsRequest(manga: SManga): Request {
-        return GET(baseUrl + manga.url, headers)
-    }
+    private fun resolveEndpointUrl(pathOrUrl: String): String =
+        if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+            pathOrUrl
+        } else {
+            baseUrl + pathOrUrl
+        }
+
+    open fun mangaDetailsRequest(manga: SManga): Request = GET(resolveEndpointUrl(manga.url), headers)
 
     protected abstract fun mangaDetailsParse(response: Response): SManga
 
@@ -346,9 +351,7 @@ abstract class HttpSource : CatalogueSource {
         return getChapterList(manga)
     }
 
-    protected open fun chapterListRequest(manga: SManga): Request {
-        return GET(baseUrl + manga.url, headers)
-    }
+    protected open fun chapterListRequest(manga: SManga): Request = GET(resolveEndpointUrl(manga.url), headers)
 
     protected abstract fun chapterListParse(response: Response): List<SChapter>
 
@@ -379,9 +382,7 @@ abstract class HttpSource : CatalogueSource {
         )
     }
 
-    protected open fun pageListRequest(chapter: SChapter): Request {
-        return GET(baseUrl + chapter.url, headers)
-    }
+    protected open fun pageListRequest(chapter: SChapter): Request = GET(resolveEndpointUrl(chapter.url), headers)
 
     protected abstract fun pageListParse(response: Response): List<Page>
 

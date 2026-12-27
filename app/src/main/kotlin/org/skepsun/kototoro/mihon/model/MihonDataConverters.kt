@@ -143,13 +143,17 @@ fun SManga.toKotoContent(
 /**
  * Convert Kototoro Content to Mihon SManga (for calling Mihon APIs).
  */
-fun Content.toMihonManga(): SManga {
+fun Content.toMihonManga(stripBaseUrl: Boolean = false): SManga {
     // Get baseUrl from source if available
     val baseUrl = (source as? MihonMangaSource)?.let { mihonSource ->
         (mihonSource.catalogueSource as? HttpSource)?.baseUrl ?: ""
     } ?: ""
 
-    val cleanUrl = MihonModelRules.mangaUrl(baseUrl, url)
+    val cleanUrl = if (stripBaseUrl) {
+        MihonModelRules.mangaUrl(baseUrl, url)
+    } else {
+        MihonModelRules.repairMangaUrl(url)
+    }
     android.util.Log.d("MihonDataConverters", "toMihonManga: original='$url' cleaned='$cleanUrl'")
 
     return SManga.create().apply {

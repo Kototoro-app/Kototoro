@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.source.RoutedSourceRuntime
 import org.skepsun.kototoro.core.library.SourceChapterPart
 import org.skepsun.kototoro.core.library.withTrackingMetadata
@@ -64,6 +65,8 @@ import org.skepsun.kototoro.reader.novel.positionOf
 import org.skepsun.kototoro.reader.novel.splitNovelPageLineRanges
 import okio.Path.Companion.toPath
 import platform.Foundation.NSUUID
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Swift owns the synchronous JNI transport; shared protocol work runs off the UI thread. */
 interface IosSourceTransport {
@@ -585,6 +588,26 @@ class IosSourceContent internal constructor(
         val count = part?.count ?: 1
         return branch.indexOfFirst { it.id == stored.id } * count + (part?.index ?: 0) to branch.size * count
     }
+
+    private val legacyChapterIdCounts: Map<Long, Int> by lazy {
+        val counts = HashMap<Long, Int>()
+        for (item in value.chapters.orEmpty()) {
+            for (legacyId in MihonModelRules.legacyChapterIds(item.url, item.source.name, value.url)) {
+                counts[legacyId] = (counts[legacyId] ?: 0) + 1
+            }
+        }
+        counts
+    }
+
+    /** Legacy 32-bit extension chapter IDs for locating downloads stored before the SHA-256 chapter ID upgrade. */
+    fun legacyChapterIds(chapter: IosSourceChapter): List<String> =
+        MihonModelRules.legacyChapterIds(chapter.value.url, chapter.value.source.name, value.url)
+            .filter { it != chapter.value.id }
+            .map(Long::toString)
+
+    /** True when more than one listed chapter hashes to [legacyId] under the old 32-bit formula. */
+    fun isSharedLegacyChapterId(legacyId: String): Boolean =
+        (legacyChapterIdCounts[legacyId.toLongOrNull()] ?: 0) > 1
 }
 
 /** Android's id for chapter [index] of an EPUB download (`EpubInternalChapterLoader`), so history matches. */
@@ -614,6 +637,7 @@ internal fun localChapterTitle(source: String, title: String?, sourceData: Strin
 
 class IosSourceChapter internal constructor(internal val value: SourceChapter) {
     val id: String get() = value.id.toString()
+    val url: String get() = value.url
     val title: String get() = localChapterTitle(value.source.name, value.title, value.sourceData)
         ?.takeIf(String::isNotBlank) ?: localized("第 %@ 话", chapterNumber(value.number))
     val branch: String? get() = value.branch
@@ -654,6 +678,7 @@ class IosCancellation {
 /** Longer than any single image download a source completes, short enough that a stalled one frees its slot. */
 private const val IMAGE_TIMEOUT_MILLIS = 90_000L
 
+@OptIn(ExperimentalAtomicApi::class)
 class IosSources(
     transport: IosSourceTransport?,
     private val videoSources: IosVideoSources?,
@@ -691,6 +716,17 @@ class IosSources(
     private val descriptorsMutex = Mutex()
     private val panels = mutableMapOf<String, IosFilterPanel>()
     private var sourceCacheRevision = 0L
+    private val attachedLibrary = AtomicReference<IosLibrary?>(null)
+
+    fun attachLibrary(library: IosLibrary) {
+        attachedLibrary.store(library)
+    }
+
+    private suspend fun resolveStored(items: List<SourceContent>): List<SourceContent> =
+        attachedLibrary.load()?.records?.resolveStoredContents(items) ?: items
+
+    private suspend fun resolveStored(content: SourceContent): SourceContent =
+        attachedLibrary.load()?.records?.resolveStoredContent(content) ?: content
 
     val hasExtensionRuntime: Boolean get() = extensions != null
 
@@ -811,7 +847,7 @@ class IosSources(
 
     @Throws(Exception::class)
     suspend fun list(sourceName: String, offset: Int): List<IosSourceContent> =
-        runtime.getList(sourceName, offset, null, null).map(::IosSourceContent)
+        resolveStored(runtime.getList(sourceName, offset, null, null)).map(::IosSourceContent)
 
     @Throws(Exception::class)
     suspend fun browserSession(sourceName: String): IosBrowserSession =
@@ -959,7 +995,7 @@ class IosSources(
                 else selection?.order ?: MacCmsSourceRuntime.ORDER_NEWEST
             else -> selection?.order?.takeIf { it in descriptor.sortOrders }
         }
-        return runtime.getList(sourceName, offset, order, filter).map(::IosSourceContent)
+        return resolveStored(runtime.getList(sourceName, offset, order, filter)).map(::IosSourceContent)
     }
 
     /**
@@ -984,16 +1020,22 @@ class IosSources(
             search != null -> MacCmsSourceRuntime.ORDER_RELEVANCE
             else -> MacCmsSourceRuntime.ORDER_NEWEST
         }
-        return runtime.getList(sourceName, offset, order, filter).map(::IosSourceContent)
+        return resolveStored(runtime.getList(sourceName, offset, order, filter)).map(::IosSourceContent)
     }
 
     @Throws(Exception::class)
-    suspend fun details(content: IosSourceContent): IosSourceContent =
-        IosSourceContent(runtime.getDetails(content.value, SourceDetailsFetchMode.ALLOW_CACHE))
+    suspend fun details(content: IosSourceContent): IosSourceContent {
+        val resolved = resolveStored(content.value)
+        attachedLibrary.load()?.records?.rekeyLegacyExtensionWork(resolved.id)
+        return IosSourceContent(runtime.getDetails(resolved, SourceDetailsFetchMode.ALLOW_CACHE))
+    }
 
     @Throws(Exception::class)
-    suspend fun refreshDetails(content: IosSourceContent): IosSourceContent =
-        IosSourceContent(runtime.getDetails(content.value, SourceDetailsFetchMode.FORCE_REFRESH))
+    suspend fun refreshDetails(content: IosSourceContent): IosSourceContent {
+        val resolved = resolveStored(content.value)
+        attachedLibrary.load()?.records?.rekeyLegacyExtensionWork(resolved.id)
+        return IosSourceContent(runtime.getDetails(resolved, SourceDetailsFetchMode.FORCE_REFRESH))
+    }
 
     /** Older source hosts do not advertise this capability and continue to receive full-detail requests. */
     internal suspend fun refreshChaptersIfSupported(content: SourceContent): SourceContent? {

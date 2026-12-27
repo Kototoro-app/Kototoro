@@ -30,7 +30,14 @@ class BookmarksRepository @Inject constructor(
     }
 
     fun observeBookmarks(manga: Content): Flow<List<Bookmark>> {
-        return db.getBookmarksDao().observe(manga.id).mapItems { it.toBookmark(manga) }
+        val chaptersById = manga.chapters?.associateBy { it.id }.orEmpty()
+        return db.getBookmarksDao().observe(manga.id).mapItems { entity ->
+            val chapter = chaptersById[entity.chapterId]
+            entity.toBookmark(manga).copy(
+                chapterTitle = chapter?.title ?: entity.toBookmark(manga).chapterTitle,
+                chapterUrl = chapter?.url,
+            )
+        }
     }
 
     fun observeBookmarks(): Flow<Map<Content, List<Bookmark>>> {
@@ -111,17 +118,19 @@ class BookmarksRepository @Inject constructor(
         if (isEmpty()) {
             return this
         }
-        val chapterTitles = db.getChaptersDao()
+        val chaptersById = db.getChaptersDao()
             .findAll(mangaId)
-            .associateBy(ChapterEntity::chapterId, ChapterEntity::title)
+            .associateBy(ChapterEntity::chapterId)
         val epubChapterMappings = db.getEpubChapterMappingDao()
             .findByContentId(mangaId)
             .associateBy({ it.internalChapterId }, { it.chapterTitle })
         return map { bookmark ->
+            val chapter = chaptersById[bookmark.chapterId]
             bookmark.copy(
-                chapterTitle = chapterTitles[bookmark.chapterId]
+                chapterTitle = chapter?.title
                     ?: epubChapterMappings[bookmark.chapterId]
                     ?: bookmark.chapterTitle,
+                chapterUrl = chapter?.url ?: bookmark.chapterUrl,
             )
         }
     }
