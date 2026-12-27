@@ -139,7 +139,7 @@ class HayaiOcrReaderTextRecognizer @Inject constructor(
                 val next = argMax(result[0] as OnnxTensor)
                 if (next == HayaiOcrModel.EOS_ID || next == HayaiOcrModel.PAD_ID) break
                 tokens += next
-                if (tokens.size == MAX_NEW_TOKENS) break
+                if (tokens.size == HayaiOcrModel.MAX_NEW_TOKENS) break
                 checkActive()
                 val following = runWith(
                     runtime.decoder,
@@ -192,12 +192,7 @@ class HayaiOcrReaderTextRecognizer @Inject constructor(
 
     private fun loadVocabulary(file: File): List<String> {
         val entries = JSONObject(file.readText()).getJSONObject("model").getJSONObject("vocab")
-        val vocabulary = MutableList(entries.length()) { "" }
-        for (token in entries.keys()) {
-            val id = entries.getInt(token)
-            if (id in vocabulary.indices) vocabulary[id] = token
-        }
-        return vocabulary
+        return HayaiOcrModel.vocabulary(entries.keys().asSequence().associateWith(entries::getInt))
     }
 
     companion object {
@@ -205,7 +200,6 @@ class HayaiOcrReaderTextRecognizer @Inject constructor(
         private val FILE_NAMES =
             listOf("hayai_prefill_int4.onnx", "hayai_decode_int4.onnx", "pos_embedding.npy", "tokenizer.json")
         private const val INTRA_OP_THREADS = 4
-        private const val MAX_NEW_TOKENS = 128
         private const val MIN_CROP_SIZE = 16
     }
 }
