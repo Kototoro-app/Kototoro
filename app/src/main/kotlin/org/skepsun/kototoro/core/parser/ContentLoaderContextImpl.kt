@@ -40,7 +40,7 @@ import javax.inject.Singleton
 class ContentLoaderContextImpl @Inject constructor(
     @ContentHttpClient override val httpClient: OkHttpClient,
     override val cookieJar: MutableCookieJar,
-    @ApplicationContext private val androidContext: Context,
+    @ApplicationContext internal val androidContext: Context,
     private val webViewExecutor: WebViewExecutor,
     val webViewRequestInterceptorExecutor: org.skepsun.kototoro.core.network.webview.WebViewRequestInterceptorExecutor,
 ) : ContentLoaderContext() {
@@ -63,6 +63,10 @@ class ContentLoaderContextImpl @Inject constructor(
     override suspend fun evaluateJs(baseUrl: String, script: String): String? = withTimeout(jsTimeout) {
         webViewExecutor.evaluateJs(baseUrl, script)
     }
+
+    /** For plugins that name their own timeout and expect the script to be re-run in the same page. */
+    suspend fun evaluateJsUntil(baseUrl: String, script: String, timeout: Long): String? =
+        webViewExecutor.evaluateJsUntil(baseUrl, script, timeout)
 
     override fun getDefaultUserAgent(): String = webViewExecutor.defaultUserAgent ?: UserAgents.FIREFOX_MOBILE
 
