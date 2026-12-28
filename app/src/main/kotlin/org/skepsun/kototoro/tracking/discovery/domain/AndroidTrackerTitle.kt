@@ -31,7 +31,7 @@ internal fun JSONObject.workTitleVariants(service: Int): Map<String, String> {
 
 /** Installed once from AppSettings. Reading mode in a composable observes preference changes. */
 internal object AndroidTrackerTitles {
-    private const val KEY = "tracker_title_language"
+    const val KEY_TITLE_LANGUAGE = "tracker_title_language"
     private var prefs: android.content.SharedPreferences? = null
     private val selected = kotlinx.coroutines.flow.MutableStateFlow(TrackingTitleLanguage.DEFAULT)
     val changes: kotlinx.coroutines.flow.StateFlow<TrackingTitleLanguage> = selected
@@ -40,12 +40,12 @@ internal object AndroidTrackerTitles {
 
     fun initialize(preferences: android.content.SharedPreferences) {
         prefs = preferences
-        mode = TrackingTitleLanguage.fromKey(preferences.getString(KEY, null))
+        mode = TrackingTitleLanguage.fromKey(preferences.getString(KEY_TITLE_LANGUAGE, null))
         selected.value = mode
     }
 
     fun chooseMode(value: TrackingTitleLanguage) {
-        prefs?.edit()?.putString(KEY, value.key)?.apply()
+        prefs?.edit()?.putString(KEY_TITLE_LANGUAGE, value.key)?.apply()
         mode = value
         selected.value = value
     }

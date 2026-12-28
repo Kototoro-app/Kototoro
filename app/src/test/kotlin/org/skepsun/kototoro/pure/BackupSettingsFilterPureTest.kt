@@ -95,6 +95,7 @@ class BackupSettingsFilterPureTest {
             AppSettings.KEY_SPACE_ROUTE_PREFERENCES_ENABLED,
             // AI / OCR / Super-resolution / Suggestions
             AppSettings.KEY_READER_TRANSLATION_ENABLED,
+            AppSettings.KEY_CHAPTER_TRANSLATE_BUTTON,
             AppSettings.KEY_READER_TRANSLATION_API_KEY,
             AppSettings.KEY_READER_SUPER_RESOLUTION_ENABLED,
             AppSettings.KEY_SUGGESTIONS,
@@ -114,6 +115,7 @@ class BackupSettingsFilterPureTest {
             // Proxy & DoH
             AppSettings.KEY_PROXY_TYPE,
             AppSettings.KEY_PROXY_ADDRESS,
+            AppSettings.KEY_PROXY_PORT,
             AppSettings.KEY_DOH,
             AppSettings.KEY_DOH_CUSTOM_URL,
             // Tap grid / reader controls

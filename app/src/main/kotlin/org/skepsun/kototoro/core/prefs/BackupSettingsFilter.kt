@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.prefs
 
 import org.skepsun.kototoro.list.ui.ListDisplaySection
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 
 /** Keys that never leave the device in a backup; restore keeps their local values instead of wiping them. */
 object BackupSettingsFilter {
@@ -83,6 +84,9 @@ object BackupSettingsFilter {
         AppSettings.KEY_DOWNLOADS_FORMAT,
         AppSettings.KEY_DOWNLOADS_THREADS,
         AppSettings.KEY_DOWNLOADS_MAX_ACTIVE_SERIES,
+        AppSettings.KEY_DOWNLOADS_REQUEST_DELAY,
+        AppSettings.KEY_DOWNLOADS_RETRY_COUNT,
+        AppSettings.KEY_DOWNLOADS_RETRY_DELAY,
         AppSettings.KEY_LOCAL_STORAGE,
         AppSettings.KEY_LOCAL_STORAGE_URI,
         AppSettings.KEY_LOCAL_MANGA_DIRS,
@@ -91,6 +95,7 @@ object BackupSettingsFilter {
         AppSettings.KEY_PAGES_SAVE_ASK,
         AppSettings.KEY_PAGES_SAVE_PER_MANGA_FOLDER,
         AppSettings.KEY_PAGES_SAVE_MANGA_TITLE_LENGTH,
+        AppSettings.KEY_CHAPTERS_CLEAR_AUTO,
         // Library update tracker & manga tracking accounts
         AppSettings.KEY_TRACKER_ENABLED,
         AppSettings.KEY_TRACKER_WIFI_ONLY,
@@ -109,6 +114,7 @@ object BackupSettingsFilter {
         AppSettings.KEY_ENABLED_TRACKING_SOURCES,
         AppSettings.KEY_HIDDEN_TRACKING_SOURCES,
         AppSettings.KEY_PREFERRED_TRACKING_SITE,
+        AndroidTrackerTitles.KEY_TITLE_LANGUAGE,
         AppSettings.KEY_NOTIFICATIONS_SOUND,
         AppSettings.KEY_NOTIFICATIONS_VIBRATE,
         AppSettings.KEY_NOTIFICATIONS_LIGHT,
@@ -138,6 +144,9 @@ object BackupSettingsFilter {
         AppSettings.KEY_HIDE_READ_CHAPTERS,
         AppSettings.KEY_KEEP_READ_CHAPTERS_DIMMED,
         AppSettings.KEY_MERGE_REPEATED_CHAPTERS,
+        AppSettings.KEY_GRID_VIEW_CHAPTERS,
+        AppSettings.KEY_CHAPTER_DOWNLOAD_BUTTON,
+        AppSettings.KEY_CHAPTER_THUMBNAILS,
         AppSettings.KEY_SOURCES_ORDER,
         AppSettings.KEY_SOURCES_ENABLED_ALL,
         AppSettings.KEY_EXTENSION_INSTALL_POLICIES,
@@ -148,6 +157,8 @@ object BackupSettingsFilter {
         AppSettings.KEY_BACKUP_PERIODICAL_TRIM,
         AppSettings.KEY_BACKUP_PERIODICAL_COUNT,
         AppSettings.KEY_BACKUP_PERIODICAL_OUTPUT,
+        // App updates
+        AppSettings.KEY_UPDATES_UNSTABLE,
     )
 
     fun isBackupableKey(key: String): Boolean =

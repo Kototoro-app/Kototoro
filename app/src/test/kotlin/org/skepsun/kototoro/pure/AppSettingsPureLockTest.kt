@@ -22,17 +22,23 @@ import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.BackgroundStyle
 import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
+import org.skepsun.kototoro.core.prefs.DownloadFormat
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.ListModePolicy
 import org.skepsun.kototoro.core.prefs.NavItem
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.TopBarStyle
+import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.prefs.defaultMainNavItems
 import org.skepsun.kototoro.core.prefs.pureMainNavItems
 import org.skepsun.kototoro.core.prefs.standardConfigurableNavItems
 import org.skepsun.kototoro.core.ui.theme.PureSeedPalette
+import org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy
 import org.skepsun.kototoro.list.ui.ListDisplaySection
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
+import org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage
 
 class AppSettingsPureLockTest {
 
@@ -350,9 +356,76 @@ class AppSettingsPureLockTest {
         store[AppSettings.KEY_READER_VOLUME_BUTTONS] = true
         store[AppSettings.KEY_TRACKER_ENABLED] = false
         store[AppSettings.KEY_TRACKER_WIFI_ONLY] = true
-        val written = store.toMap()
+        assertSurvivesPureBackup(settings)
+    }
 
-        // As in BackupRepository: dump to JSON, drop what Pure does not restore, replace the settings.
+    @Test
+    fun `values of the settings sub-pages survive a pure backup round trip`() {
+        val settings = AppSettings(context)
+        store.clear()
+        // Downloads and content directories
+        settings.preferredDownloadFormat = DownloadFormat.SINGLE_CBZ
+        settings.allowDownloadOnMeteredNetwork = TriStateOption.DISABLED
+        settings.downloadThreads = 7
+        settings.downloadMaxActiveSeries = 2
+        settings.downloadRequestDelayMs = 3200
+        settings.downloadRetryCount = 5
+        settings.downloadRetryDelayMs = 4500
+        settings.isPagesSavingAskEnabled = false
+        settings.isPagesSavePerMangaFolder = true
+        store[AppSettings.KEY_PAGES_SAVE_DIR] = "content://pages"
+        store[AppSettings.KEY_LOCAL_STORAGE_URI] = "content://manga"
+        store[AppSettings.KEY_LOCAL_MANGA_DIR_URIS] = setOf("content://manga", "content://more")
+        // Backups
+        settings.periodicalBackupFrequency = 3f
+        settings.isPeriodicalBackupTrimEnabled = false
+        settings.periodicalBackupCount = 3
+        store[AppSettings.KEY_BACKUP_PERIODICAL_OUTPUT] = "content://backups"
+        // Tracking accounts
+        store[AndroidTrackerTitles.KEY_TITLE_LANGUAGE] = TrackingTitleLanguage.ROMAJI.key
+        settings.preferredTrackingSite = ScrobblerService.MAL
+        settings.automaticTrackingSuggestions = false
+        settings.automaticTrackingSuggestionsForImageCollections = true
+        settings.trackerTwoWayProgressEnabled = true
+        store[AppSettings.KEY_HIDDEN_TRACKING_SOURCES] = """{"hidden":"Hidden"}"""
+        store[AppSettings.KEY_ENABLED_TRACKING_SOURCES] = setOf("enabled")
+        // Data removal
+        store[AppSettings.KEY_CHAPTERS_CLEAR_AUTO] = true
+        // Extension management and its settings
+        settings.jarPriorityOrder = "second.jar,first.jar"
+        settings.isSideloadSystemApkUpdatesEnabled = true
+        settings.setExtensionInstallPolicy("JAR", ExtensionInstallPolicy.INSTALL_AND_ENABLE)
+        settings.extensionLanguages = setOf("en", "ja")
+        settings.isStrictExtensionLanguageFilter = true
+        store[AppSettings.KEY_SOURCE_NSFW_OVERRIDES] = setOf("ADULT")
+        store[AppSettings.KEY_SOURCE_SFW_OVERRIDES] = setOf("SAFE")
+        // About
+        store[AppSettings.KEY_UPDATES_UNSTABLE] = true
+
+        assertSurvivesPureBackup(settings)
+    }
+
+    @Test
+    fun `choices of the reader panels survive a pure backup round trip`() {
+        val settings = AppSettings(context)
+        store.clear()
+        // Reading mode sheet
+        settings.isReaderDoubleOnLandscape = true
+        settings.isReaderDoubleOnFoldable = true
+        // Chapter panel menu
+        settings.isChaptersReverse = true
+        settings.isChaptersGridView = true
+        settings.isHideReadChapters = true
+        settings.isMergeRepeatedChapters = true
+        settings.isChapterDownloadButtonVisible = false
+        settings.isChapterThumbnailsEnabled = true
+
+        assertSurvivesPureBackup(settings)
+    }
+
+    /** As in BackupRepository: dump to JSON, drop what Pure does not restore, replace the settings. */
+    private fun assertSurvivesPureBackup(settings: AppSettings) {
+        val written = store.toMap()
         val json = JSONObject(settings.getAllValues().filterKeys(BackupSettingsFilter::isBackupableKey)).toString()
         val restored = JSONObject(json).let { data -> data.keys().asSequence().associateWith(data::get) }
             .filterKeys { BackupSettingsFilter.isRestorableKey(it, isPure = true) }
