@@ -28,7 +28,6 @@ import org.skepsun.kototoro.reader.ui.compose.ReaderTopChrome
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderRulerInset
 import org.skepsun.kototoro.reader.ui.compose.isPureDoublePageEnabled
 import org.skepsun.kototoro.reader.ui.compose.isPureDoublePageSwitchEnabled
-import org.skepsun.kototoro.reader.ui.compose.resolvePureReaderAutoTargetMode
 import org.skepsun.kototoro.reader.ui.compose.resolvePureReaderModeChoice
 import org.skepsun.kototoro.reader.ui.compose.resolveReaderFloatingPlacement
 import org.skepsun.kototoro.reader.ui.compose.resolveReaderTopChrome
@@ -287,10 +286,6 @@ class PureDetailsAndReaderPolicyTest {
 
     @Test
     fun `Pure reader mode resolution and unified MD3E chrome placement stay consistent`() {
-        resolvePureReaderAutoTargetMode(ReaderMode.WEBTOON, ReaderMode.REVERSED) shouldBe ReaderMode.WEBTOON
-        resolvePureReaderAutoTargetMode(ReaderMode.STANDARD, ReaderMode.REVERSED) shouldBe ReaderMode.REVERSED
-        resolvePureReaderAutoTargetMode(ReaderMode.REVERSED, ReaderMode.STANDARD) shouldBe ReaderMode.STANDARD
-
         resolvePureReaderModeChoice(ReaderMode.STANDARD, isAutoModeSelected = true) shouldBe PureReaderModeChoice.AUTO
         resolvePureReaderModeChoice(ReaderMode.WEBTOON, isAutoModeSelected = false) shouldBe PureReaderModeChoice.WEBTOON
         resolvePureReaderModeChoice(ReaderMode.REVERSED, isAutoModeSelected = false) shouldBe PureReaderModeChoice.RTL

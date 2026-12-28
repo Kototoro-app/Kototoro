@@ -144,10 +144,12 @@ The Pure manga reader (`simplifiedFourControlReader = true`) stays on a distract
 
 1. **Top Navigation & Chapter Title** (Back + current chapter title + quick chapter list sheet)
 2. **Page Scrubber** (Expressive bottom slider with page counter `current / total`)
-3. **Reading Mode Quick Toggle** (Connected switch: RTL / LTR / Webtoon)
+3. **Reading Mode Quick Toggle** (Connected switch: Auto / Webtoon / RTL / LTR)
 4. **Compact Reader Sheet** (Brightness/dimming, screen orientation lock, landscape/foldable double-page & cover-page/split-page toggles, crop toggle)
 
 Landscape and foldable double-page reading preferences (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain **unlocked, user-editable, and backup-restorable** in Pure (`BackupSettingsFilter.kt`). AI translation overlays, OCR buttons, community comment drawers, and video/novel controls are completely absent.
+
+**Auto reading mode.** Detection measures one page of the chapter and has three outcomes: webtoon, paged (the default direction) or unknown. An unknown result uses the default mode for this session, stores nothing and is tried again next time. The `preferences.mode_origin` column records whether the stored mode was detected (1) or chosen by hand (2), and the sheet highlights *Auto* or the chosen mode from it. A mode stored before v97 has no origin and shows as the actual mode. Tapping *Auto* detects again from the current chapter, whatever is stored; the reader stays usable meanwhile, keeps its mode when detection fails, and a mode chosen by hand in the meantime wins (`ReaderModeSession`). With Webtoon as the default mode, *Auto* is always Webtoon.
 
 ### 3.6 Zero-Onboarding Empty State
 

@@ -29,6 +29,8 @@ import org.skepsun.kototoro.core.os.AppShortcutManager
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.prefs.ReaderModeOrigin
+import org.skepsun.kototoro.core.prefs.ReaderModeSelection
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.util.ext.toFileOrNull
 import org.skepsun.kototoro.parsers.model.Content
@@ -70,11 +72,11 @@ class ContentDataRepository @Inject constructor(
         val remoteId: Long,
     )
 
-    suspend fun saveReaderMode(manga: Content, mode: ReaderMode) {
+    suspend fun saveReaderMode(manga: Content, mode: ReaderMode, origin: ReaderModeOrigin) {
         db.withTransaction {
             val stored = storeContentAndReturn(manga, replaceExisting = false)
             val entity = db.getPreferencesDao().find(stored.id) ?: newEntity(stored.id)
-            db.getPreferencesDao().upsert(entity.copy(mode = mode.id))
+            db.getPreferencesDao().upsert(entity.copy(mode = mode.id, modeOrigin = origin.id))
         }
     }
 
@@ -109,8 +111,13 @@ class ContentDataRepository @Inject constructor(
         db.getPreferencesDao().resetColorFilters()
     }
 
-    suspend fun getReaderMode(mangaId: Long): ReaderMode? {
-        return db.getPreferencesDao().find(mangaId)?.let { ReaderMode.valueOf(it.mode) }
+    /** Null when no mode is stored, including rows that only hold a colour filter, an override and the like. */
+    suspend fun getReaderMode(mangaId: Long): ReaderModeSelection? {
+        val entity = db.getPreferencesDao().find(mangaId) ?: return null
+        return ReaderModeSelection(
+            mode = ReaderMode.valueOf(entity.mode) ?: return null,
+            origin = ReaderModeOrigin.valueOf(entity.modeOrigin),
+        )
     }
 
     suspend fun getColorFilter(mangaId: Long): ReaderColorFilter? {

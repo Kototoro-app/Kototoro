@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -92,7 +93,7 @@ import org.skepsun.kototoro.reader.translate.domain.ReviewFrame
 import org.skepsun.kototoro.reader.translate.domain.nameReviewAllowed
 import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
-import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase
+import org.skepsun.kototoro.reader.domain.ReaderModeSession
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.core.model.getMergeKey
 import org.skepsun.kototoro.core.model.mergeRepeated
@@ -145,7 +146,7 @@ class ReaderViewModel @Inject constructor(
     private val detailsLoadUseCase: DetailsLoadUseCase,
     private val historyUpdateUseCase: HistoryUpdateUseCase,
     private val readingRecordRepository: ReadingRecordRepository,
-    private val detectReaderModeUseCase: DetectReaderModeUseCase,
+    private val readerModeSession: ReaderModeSession,
     private val statsCollector: StatsCollector,
     private val discordRpc: DiscordRpc,
     @LocalStorageChanges localStorageChanges: SharedFlow<LocalContent?>,
@@ -203,6 +204,7 @@ class ReaderViewModel @Inject constructor(
     private var pageSaveJob: Job? = null
     private var bookmarkJob: Job? = null
     private var stateChangeJob: Job? = null
+    private var readerModeDetectionJob: Job? = null
     @Volatile
     private var readerWindowGeneration = 0L
     private data class ReaderAdjacentLoadRequest(
@@ -215,7 +217,10 @@ class ReaderViewModel @Inject constructor(
     private val pendingReaderAdjacentLoads = mutableSetOf<ReaderAdjacentLoadRequest>()
     private val completedReaderAdjacentLoads = mutableSetOf<ReaderAdjacentLoadRequest>()
 
-    val readerMode = MutableStateFlow<ReaderMode?>(null)
+    val readerMode: StateFlow<ReaderMode?> = readerModeSession.mode
+
+    /** Whether [readerMode] follows automatic detection rather than a choice made for this title. */
+    val isReaderModeAutomatic: StateFlow<Boolean> = readerModeSession.isAutomatic
     val isChapterOrderReversed = MutableStateFlow(false)
 
     @Volatile
@@ -680,15 +685,37 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun switchMode(newMode: ReaderMode) {
+        readerModeDetectionJob?.cancel()
         launchJob {
             val manga = checkNotNull(getContentOrNull())
-            dataRepository.saveReaderMode(
-                manga = manga,
-                mode = newMode,
-            )
-            readerMode.value = newMode
+            readerModeSession.select(manga, newMode)
             content.update {
                 it.copy(pages = getSplitPagesSnapshot(), state = getCurrentState())
+            }
+        }
+    }
+
+    /**
+     * Detects the mode from the current chapter again, ignoring the stored one. The reader keeps working meanwhile
+     * and stays untouched when detection fails, finds the mode already shown or is overtaken by [switchMode].
+     */
+    fun detectModeAgain() {
+        val manga = getContentOrNull() ?: return
+        val state = getCurrentState() ?: return
+        readerModeDetectionJob?.cancel()
+        readerModeDetectionJob = launchJob {
+            when (readerModeSession.redetect(manga, state.chapterId, chaptersLoader.getPages(state.chapterId))) {
+                ReaderModeSession.Redetection.CHANGED -> {
+                    content.update {
+                        // A chapter that is still loading builds its pages for the new mode by itself.
+                        if (it.pages.isEmpty()) it else it.copy(getSplitPagesSnapshot(), getCurrentState())
+                    }
+                }
+
+                ReaderModeSession.Redetection.FAILED -> onShowToast.call(R.string.pure_reader_mode_auto_failed)
+                ReaderModeSession.Redetection.UNCHANGED,
+                ReaderModeSession.Redetection.SUPERSEDED,
+                -> Unit
             }
         }
     }
@@ -1259,9 +1286,7 @@ class ReaderViewModel @Inject constructor(
                                 return@FlowCollector // manga not loaded yet if cannot get state
                             }
                             readingState.value = newState
-                            val mode = runCatchingCancellable {
-                                detectReaderModeUseCase(manga, newState)
-                            }.getOrDefault(settings.defaultReaderMode)
+                            readerModeSession.open(manga, newState.chapterId)
                             val branch = chaptersLoader.peekChapter(newState.chapterId)?.branch
                             selectedBranch.value = branch
                             pageLoader.setTranslationLanguageContext(
@@ -1270,7 +1295,6 @@ class ReaderViewModel @Inject constructor(
                                 branch = branch,
                                 bookKey = bookKey,
                             )
-                            readerMode.value = mode
                             try {
                                 chaptersLoader.loadSingleChapter(newState.chapterId)
                             } catch (e: Exception) {

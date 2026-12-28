@@ -80,15 +80,6 @@ internal fun resolvePureReaderModeChoice(
     else -> PureReaderModeChoice.LTR
 }
 
-internal fun resolvePureReaderAutoTargetMode(
-    currentMode: ReaderMode,
-    defaultMode: ReaderMode,
-): ReaderMode = if (currentMode == ReaderMode.WEBTOON) {
-    ReaderMode.WEBTOON
-} else {
-    defaultMode
-}
-
 internal fun isPureDoublePageEnabled(
     landscapeEnabled: Boolean,
     foldableEnabled: Boolean,

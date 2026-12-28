@@ -433,6 +433,10 @@ class ReaderActivity :
                         composeReaderController.updateAutoScroll { copy(pauseOnUi = it) }
                     },
                 ),
+                onAutoReaderMode = {
+                    viewModel.saveCurrentState(composeReaderController.getCurrentState())
+                    viewModel.detectModeAgain()
+                },
                 options = ComposeReaderOptionsCallbacks(
                     onModeChanged = { mode ->
                         composeReaderController.updateOptions {
@@ -1143,6 +1147,12 @@ class ReaderActivity :
         }
         if (composeReaderController.readerMode != mode) {
             composeReaderController.updateConfiguration(mode, isDoubleReaderMode)
+        }
+        if (composeReaderController.isOptionsVisible) {
+            // A detected mode did not come from the open panel, so the panel has to be told.
+            composeReaderController.updateOptions {
+                if (this.mode == mode) this else copy(mode = mode, cropPages = settings.isPagesCropEnabled(mode))
+            }
         }
         // The controls are only shown for a moment at first, unless they were open before a rotation.
         val keepControls = areControlsRestored
