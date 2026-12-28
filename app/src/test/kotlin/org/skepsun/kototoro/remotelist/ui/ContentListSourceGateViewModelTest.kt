@@ -2,11 +2,17 @@ package org.skepsun.kototoro.remotelist.ui
 
 import androidx.lifecycle.SavedStateHandle
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.types.shouldNotBeInstanceOf
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -25,7 +31,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalForInheritanceCoroutinesApi::class)
 class ContentListSourceGateViewModelTest {
 	private val dispatcher = UnconfinedTestDispatcher()
 
@@ -43,13 +49,27 @@ class ContentListSourceGateViewModelTest {
 		val readyBeforeChange = AtomicReference<Boolean>()
 		val registryChanges = MutableStateFlow<List<ContentSourceInfo>>(emptyList())
 		val restoredSources = listOf(mockk<ContentSourceInfo>())
+		val collecting = AtomicBoolean(false)
+		val collectionEnd = AtomicReference<Throwable>()
+		// Records how the gate stops collecting: a match aborts the flow, the 5 s fallback times it out.
+		val observedRegistry = object : StateFlow<List<ContentSourceInfo>> by registryChanges {
+			override suspend fun collect(collector: FlowCollector<List<ContentSourceInfo>>): Nothing {
+				collecting.set(true)
+				try {
+					registryChanges.collect(collector)
+				} catch (e: Throwable) {
+					collectionEnd.set(e)
+					throw e
+				}
+			}
+		}
 		val sourcesRepository = mockk<ContentSourcesRepository> {
 			every { isSourceAvailable("JAR_TEST") } answers {
 				// Holds the first check, which precedes the gate's 5 s fallback, until the gate itself can be read.
 				val gate = created.get(10, TimeUnit.SECONDS)
 				val result = available.get()
 				checks += result
-				if (checks.size == 2) {
+				if (collecting.get() && !result && readyBeforeChange.get() == null) {
 					// The gate is now collecting the registry and found the source missing. Publishing the change
 					// right here, without a thread switch, leaves no time for the fallback to open the gate first.
 					readyBeforeChange.set(gate.isResolutionReady.value)
@@ -58,7 +78,7 @@ class ContentListSourceGateViewModelTest {
 				}
 				result
 			}
-			every { observeEnabledSources() } returns registryChanges
+			every { observeEnabledSources() } returns observedRegistry
 		}
 		val viewModel = ContentListSourceGateViewModel(
 			SavedStateHandle(mapOf("sourceName" to "JAR_TEST")),
@@ -71,7 +91,9 @@ class ContentListSourceGateViewModelTest {
 			withTimeout(10_000L) { viewModel.isResolutionReady.first { it } }
 		} shouldBe true
 		readyBeforeChange.get() shouldBe false
-		// Fast path, initial registry value, registry change. The fallback opens the gate without the last check.
-		checks.toList() shouldBe listOf(false, false, true)
+		// The gate must have opened because the check caused by the change matched, not because it gave up waiting.
+		collectionEnd.get() shouldNotBe null
+		collectionEnd.get().shouldNotBeInstanceOf<TimeoutCancellationException>()
+		checks.last() shouldBe true
 	}
 }
