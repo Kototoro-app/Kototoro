@@ -226,7 +226,7 @@ class UnifiedSourcesBatchOverlapTest {
         systemInstaller.reportInstalled(B)
         awaitInstalledMessage()
         assertEquals(1, openedInstallers(events.value), "B still shows its installer")
-        systemInstaller.installer.onInstallerActivityReturned()
+        systemInstaller.installer.onInstallerActivityReturned(TASK)
         events.await("installer of C") { openedInstallers(it) == 2 }
         assertTrue(viewModel.updateAllInProgress.value)
         systemInstaller.reportInstalled(C)
@@ -504,7 +504,7 @@ class UnifiedSourcesBatchOverlapTest {
                 .collect { event ->
                     // What the activity does when it opens the installer.
                     if (event is UnifiedSourcesEvent.StartInstall) {
-                        systemInstaller.installer.onInstallerOpened(event.intent)
+                        systemInstaller.installer.onInstallerOpened(event.intent, TASK)
                     }
                     events.update { it + event }
                 }
@@ -712,6 +712,7 @@ class UnifiedSourcesBatchOverlapTest {
 
     private companion object {
         const val WAIT_MS = 5_000L
+        const val TASK = 1
 
         const val A = "eu.kanade.tachiyomi.extension.en.a"
         const val B = "eu.kanade.tachiyomi.extension.en.b"

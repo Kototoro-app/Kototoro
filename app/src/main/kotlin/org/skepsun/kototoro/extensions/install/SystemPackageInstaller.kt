@@ -34,7 +34,8 @@ import org.skepsun.kototoro.BuildConfig
  *
  * The end of a session and the return of its installer are separate events: the package broadcast ends the session
  * while its installer still shows "Done". The return names no package, so installers are matched by the order they
- * were opened in: they lie on top of each other in our task, and the one on top returns first.
+ * were opened in: they lie on top of each other in the task that opened them, and the one on top returns first.
+ * Other tasks (a repository link opened from a browser gets its own) are independent of that order.
  */
 @Singleton
 class SystemPackageInstaller @Inject constructor(
@@ -128,22 +129,22 @@ class SystemPackageInstaller @Inject constructor(
         installed.cancel()
     }
 
-    /** The installer for [intent] is on the screen now, whether or not its session is still active. */
+    /** The installer for [intent] is open in the task [taskId] now, whether or not its session is still active. */
     @Synchronized
-    fun onInstallerOpened(intent: Intent) {
-        state.update { it.copy(opened = it.opened + intent) }
+    fun onInstallerOpened(intent: Intent, taskId: Int) {
+        state.update { it.copy(opened = it.opened + OpenedInstaller(intent, taskId)) }
     }
 
     /** The installer for [intent] could not be opened, so it will not return. */
     @Synchronized
     fun onInstallerLaunchFailed(intent: Intent) = notifyReturned(intent)
 
-    /** The installer opened last has returned, whether or not it installed anything. */
+    /** The installer opened last in the task [taskId] has returned, whether or not it installed anything. */
     @Synchronized
-    fun onInstallerActivityReturned() {
-        val returned = state.value.opened.lastOrNull() ?: return
-        state.update { it.copy(opened = it.opened - returned, givenUp = it.givenUp - returned) }
-        notifyReturned(returned)
+    fun onInstallerActivityReturned(taskId: Int) {
+        val returned = state.value.opened.lastOrNull { it.taskId == taskId } ?: return
+        state.update { it.copy(opened = it.opened - returned, givenUp = it.givenUp - returned.intent) }
+        notifyReturned(returned.intent)
     }
 
     private fun notifyReturned(intent: Intent) {
@@ -181,15 +182,18 @@ class SystemPackageInstaller @Inject constructor(
     private data class InstallerState(
         /** The session the user is asked to install. */
         val active: SystemPackageInstallSession? = null,
-        /** Installers that have not returned yet, the one on top last. */
-        val opened: List<Intent> = emptyList(),
+        /** Installers that have not returned yet, the one opened last at the end. */
+        val opened: List<OpenedInstaller> = emptyList(),
         /** Part of [opened] nobody waits for any more, still kept to recognise a late return. */
         val givenUp: Set<Intent> = emptySet(),
     ) {
         val blocker: Blocker?
             get() = active?.let { Blocker(it.intent, it, ABANDONED_SESSION_LIMIT_MS) }
-                ?: opened.lastOrNull { it !in givenUp }?.let { Blocker(it, null, INSTALLER_RETURN_LIMIT_MS) }
+                ?: opened.lastOrNull { it.intent !in givenUp }
+                    ?.let { Blocker(it.intent, null, INSTALLER_RETURN_LIMIT_MS) }
     }
+
+    private data class OpenedInstaller(val intent: Intent, val taskId: Int)
 
     /** An active [session], or without one only the installer for [intent] left on the screen. */
     private data class Blocker(val intent: Intent, val session: SystemPackageInstallSession?, val limitMs: Long)

@@ -51,7 +51,7 @@ class UnifiedSourcesActivity : BaseComposeActivity() {
     }
 
     private val installLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        viewModel.onInstallerActivityReturned()
+        viewModel.onInstallerActivityReturned(taskId)
     }
 
     private val uninstallLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -240,7 +240,7 @@ class UnifiedSourcesActivity : BaseComposeActivity() {
                 onOpenLocalJarPicker = ::openLocalJarPicker,
                 onStartInstall = { intent ->
                     runCatching { installLauncher.launch(intent) }
-                        .onSuccess { viewModel.onInstallerOpened(intent) }
+                        .onSuccess { viewModel.onInstallerOpened(intent, taskId) }
                         .onFailure {
                             viewModel.onInstallerLaunchFailed(intent)
                             Toast.makeText(this@UnifiedSourcesActivity, it.message, Toast.LENGTH_SHORT).show()

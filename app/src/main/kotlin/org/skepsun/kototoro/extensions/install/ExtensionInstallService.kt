@@ -90,16 +90,34 @@ class ExtensionInstallService @Inject constructor(
             // Another install for this package is already running (e.g. double tap): ignore this request.
             return ExtensionInstallResult.Completed
         }
+        var archive: File? = null
+        var isHandedOver = false
         try {
-            return performInstall(extension, mode)
+            archive = createArchiveFile(extension)
+            return performInstall(extension, mode, archive).also {
+                isHandedOver = it is ExtensionInstallResult.RequiresInstaller
+            }
         } finally {
+            // The system install session deletes the archive it was given.
+            if (!isHandedOver) archive?.delete()
             _installing.update { it - pkg }
         }
+    }
+
+    /** A new name each time: a retry may start while the session of the previous attempt still owns its archive. */
+    private fun createArchiveFile(extension: RepoAvailableExtension): File {
+        val directory = File(context.cacheDir, "extension-installs").apply { mkdirs() }
+        // Left behind by a killed process. No install takes that long.
+        val staleBefore = System.currentTimeMillis() - STALE_ARCHIVE_AGE_MS
+        directory.listFiles()?.filter { it.lastModified() < staleBefore }?.forEach { it.delete() }
+        val archiveExtension = extension.archiveName.substringAfterLast('.', missingDelimiterValue = "apk")
+        return File.createTempFile("${extension.pkgName}-${extension.versionCode}-", ".$archiveExtension", directory)
     }
 
     private suspend fun performInstall(
         extension: RepoAvailableExtension,
         mode: ExtensionInstallMode,
+        outputFile: File,
     ): ExtensionInstallResult {
         val rawUrl = extension.archiveUrl ?: when (extension.type) {
             ExternalExtensionType.CLOUDSTREAM -> "${extension.repoUrl}/${extension.archiveName}"
@@ -107,9 +125,6 @@ class ExtensionInstallService @Inject constructor(
         }
         val mirrorEntry = mirrorRepository.entry(settings.gitHubMirrorId) ?: GitHubMirrorCatalog.NATIVE
         val candidates = gitHubArchiveCandidates(rawUrl, mirrorEntry, mirrorRepository.entries.value)
-        val outputDir = File(context.cacheDir, "extension-installs").apply { mkdirs() }
-        val archiveExtension = extension.archiveName.substringAfterLast('.', missingDelimiterValue = "apk")
-        val outputFile = File(outputDir, "${extension.pkgName}-${extension.versionCode}.$archiveExtension")
         var lastError: Exception? = null
         var downloaded = false
         for (archiveUrl in candidates) {
@@ -293,12 +308,12 @@ class ExtensionInstallService @Inject constructor(
         systemPackageInstaller.awaitTurn(session)
     }
 
-    fun onInstallerActivityReturned() {
-        systemPackageInstaller.onInstallerActivityReturned()
+    fun onInstallerActivityReturned(taskId: Int) {
+        systemPackageInstaller.onInstallerActivityReturned(taskId)
     }
 
-    fun onInstallerOpened(intent: Intent) {
-        systemPackageInstaller.onInstallerOpened(intent)
+    fun onInstallerOpened(intent: Intent, taskId: Int) {
+        systemPackageInstaller.onInstallerOpened(intent, taskId)
     }
 
     fun onInstallerLaunchFailed(intent: Intent) {
@@ -330,6 +345,8 @@ class ExtensionInstallService @Inject constructor(
         }
     }
 }
+
+private const val STALE_ARCHIVE_AGE_MS = 24 * 60 * 60_000L
 
 sealed interface ExtensionInstallResult {
     data object Completed : ExtensionInstallResult

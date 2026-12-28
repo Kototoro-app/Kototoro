@@ -36,7 +36,7 @@ class SystemPackageInstallerTurnTest {
         fixture.assertOpen(true, b)
 
         fixture.reportInstalled("b")
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         assertTrue(resultOfB.await().isSuccess)
         turn.join()
 
@@ -53,7 +53,7 @@ class SystemPackageInstallerTurnTest {
         val turn = launch { installer.awaitTurn(fixture.createSession("c")) }
         runCurrent()
 
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         turn.join()
 
         assertTrue(resultOfB.await().isFailure)
@@ -70,7 +70,7 @@ class SystemPackageInstallerTurnTest {
         assertTrue(resultOfB.await().isSuccess)
 
         advanceTimeBy(5_000)
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         advanceTimeBy(60_000)
 
         fixture.assertOpen(true, c)
@@ -106,12 +106,12 @@ class SystemPackageInstallerTurnTest {
         val resultOfC = async { runCatching { c.awaitCompletion() } }
 
         // B returns before the page gets to open C.
-        installer.onInstallerActivityReturned()
-        installer.onInstallerOpened(intentOfC)
+        installer.onInstallerActivityReturned(TASK)
+        installer.onInstallerOpened(intentOfC, TASK)
         advanceTimeBy(60_000)
         fixture.assertOpen(true, c)
 
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         assertTrue(resultOfC.await().isFailure)
         fixture.assertOpen(false, c)
     }
@@ -126,17 +126,39 @@ class SystemPackageInstallerTurnTest {
         fixture.assertOpen(false, b)
         fixture.assertOpen(true, d)
 
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         assertTrue(resultOfD.await().isFailure)
         assertEquals(RETURN_GRACE_MS, currentTime)
 
         // The installer of B is on the screen again, and its return must not count for C.
         val c = fixture.createSession("c")
         install(c, isQueued = true)
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         advanceTimeBy(60_000)
         fixture.assertOpen(true, c)
         c.cancel()
+    }
+
+    @Test
+    fun `return in one task does not count for the installer in another`() = runTest {
+        val resultOfB = install(fixture.createSession("b"))
+        fixture.reportInstalled("b")
+        assertTrue(resultOfB.await().isSuccess)
+        val d = fixture.createSession("d")
+        val resultOfD = install(d, taskId = OTHER_TASK)
+
+        installer.onInstallerActivityReturned(TASK)
+        advanceTimeBy(60_000)
+        fixture.assertOpen(true, d)
+
+        fixture.reportInstalled("d")
+        installer.onInstallerActivityReturned(OTHER_TASK)
+        assertTrue(resultOfD.await().isSuccess)
+        fixture.assertOpen(false, d)
+        // Neither installer is waited for any more.
+        val before = currentTime
+        installer.awaitTurn(fixture.createSession("c"))
+        assertEquals(before, currentTime)
     }
 
     @Test
@@ -153,7 +175,7 @@ class SystemPackageInstallerTurnTest {
 
         val c = fixture.createSession("c")
         install(c, isQueued = true)
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         advanceTimeBy(60_000)
         fixture.assertOpen(true, c)
         c.cancel()
@@ -171,7 +193,7 @@ class SystemPackageInstallerTurnTest {
     @Test
     fun `session nobody waits for any more does not block the installer forever`() = runTest {
         val abandoned = fixture.createSession("b")
-        installer.onInstallerOpened(abandoned.awaitUserAction()!!)
+        installer.onInstallerOpened(abandoned.awaitUserAction()!!, TASK)
         val c = fixture.createSession("c")
 
         installer.awaitTurn(c)
@@ -196,7 +218,7 @@ class SystemPackageInstallerTurnTest {
         fixture.assertOpen(false, abandoned)
         fixture.assertOpen(true, d)
         fixture.reportInstalled("d")
-        installer.onInstallerActivityReturned()
+        installer.onInstallerActivityReturned(TASK)
         assertTrue(resultOfD.await().isSuccess)
         runCurrent()
         fixture.reportInstalled("c")
@@ -276,13 +298,16 @@ class SystemPackageInstallerTurnTest {
     private fun TestScope.install(
         session: SystemPackageInstallSession,
         isQueued: Boolean = false,
+        taskId: Int = TASK,
     ): Deferred<Result<Unit>> = async {
         if (isQueued) installer.awaitTurn(session)
-        session.awaitUserAction()?.let(installer::onInstallerOpened)
+        session.awaitUserAction()?.let { installer.onInstallerOpened(it, taskId) }
         runCatching { session.awaitCompletion() }
     }.also { runCurrent() }
 
     private companion object {
+        const val TASK = 1
+        const val OTHER_TASK = 2
         const val SESSION_LIMIT_MS = 5 * 60_000L
         const val RETURN_GRACE_MS = 10_000L
         const val LOST_RETURN_MS = 30_000L

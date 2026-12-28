@@ -191,7 +191,7 @@ class SettingsActivity :
 
     override fun launchSystemInstall(intent: Intent) {
         runCatching { unifiedSourcesInstallLauncher.launch(intent) }
-            .onSuccess { unifiedSourcesViewModel.onInstallerOpened(intent) }
+            .onSuccess { unifiedSourcesViewModel.onInstallerOpened(intent, taskId) }
             .onFailure { error ->
                 unifiedSourcesViewModel.onInstallerLaunchFailed(intent)
                 Toast.makeText(
@@ -472,7 +472,7 @@ class SettingsActivity :
     private val unifiedSourcesInstallLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
-        unifiedSourcesViewModel.onInstallerActivityReturned()
+        unifiedSourcesViewModel.onInstallerActivityReturned(taskId)
     }
 
     private val unifiedSourcesUninstallLauncher = registerForActivityResult(
@@ -1622,7 +1622,7 @@ class SettingsActivity :
                         onOpenLocalJarPicker = ::openUnifiedSourcesLocalJarPicker,
                         onStartInstall = { intent ->
                             runCatching { unifiedSourcesInstallLauncher.launch(intent) }
-                                .onSuccess { unifiedSourcesViewModel.onInstallerOpened(intent) }
+                                .onSuccess { unifiedSourcesViewModel.onInstallerOpened(intent, taskId) }
                                 .onFailure {
                                     unifiedSourcesViewModel.onInstallerLaunchFailed(intent)
                                     Toast.makeText(this, it.message, Toast.LENGTH_SHORT).show()

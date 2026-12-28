@@ -796,12 +796,12 @@ class UnifiedSourcesViewModel @Inject constructor(
         }
     }
 
-    fun onInstallerActivityReturned() {
-        installService.onInstallerActivityReturned()
+    fun onInstallerActivityReturned(taskId: Int) {
+        installService.onInstallerActivityReturned(taskId)
     }
 
-    fun onInstallerOpened(intent: Intent) {
-        installService.onInstallerOpened(intent)
+    fun onInstallerOpened(intent: Intent, taskId: Int) {
+        installService.onInstallerOpened(intent, taskId)
     }
 
     fun onInstallerLaunchFailed(intent: Intent) {
