@@ -176,7 +176,11 @@ Following [CMP Shared UI Guidelines](../architecture/shared-ui-guidelines.md):
 
 Pure enforces read-through preference locks in `AppSettings.kt` (verified by `AppSettingsPureLockTest.kt`) so legacy or restored Standard preferences cannot drift Pure's UX:
 
-- **Immersive Compact Grid (`ListMode.COMPACT_GRID`)**: Locked across `listMode`, `browseListMode`, `historyListMode`, `favoritesListMode`, `suggestionsListMode`, `updatedListMode`, and `listModeOf(section)` so every Pure manga grid uses cover-overlaid compact cards.
+- **Selectable List Layouts (`ListModePolicy`)**: Not locked. Each page offers `LIST`, `DETAILED_LIST`, `GRID` and `COMPACT_GRID`, starts as `COMPACT_GRID`, and stores its layout and grid size under its own `ListDisplaySection`. The movie-poster layouts are not offered; a stored `MOVIE_GRID` is read as `GRID` and `COMPACT_MOVIE_GRID` as `COMPACT_GRID`. `core/prefs/ListModePolicy.kt` is the only place that holds the choices, defaults and this mapping (verified by `ListModePolicyTest`).
+  - The grid-size slider is shown only while a grid layout is selected.
+  - The browse home is made of horizontal rails and offers no layout choice; the tracking-site category lists opened from it do (section `BROWSE`).
+  - Records shows a single display-options button instead of the ⋮ menu, whose other entries do nothing there. Its timeline is the page's `DETAILED_LIST` and stays until another layout is picked. Segments map to the `HISTORY`, `UPDATED` and `LOCAL` sections; All and Bookmarks share `FEED`.
+  - Pure has no general layout: `listMode` ignores a stored value, so pages without a choice keep `COMPACT_GRID`. `BackupSettingsFilter.kt` restores the per-page layouts and sizes from Pure's own backups.
 - **Details Half-Screen Panorama & Compact Summary Cards**: `isPanoramaCoverEnabled`, `isDetailsPanoramaLimitedToInfoCardMidpoint`, and `isDetailsSummaryCardsEnabled` are locked to `true` in Pure so manga details keep the half-screen cover-tinted panorama header and tight summary info cards below the cover (still with zero Liquid Glass / `:backdrop` blur).
 - **Unlocked User Preferences**: Theme mode, AMOLED pure black, `PureSeedPalette`, cover-adaptive tinting, and landscape/foldable double-page reader settings (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain fully editable and included in `BackupSettingsFilter.kt`.
 

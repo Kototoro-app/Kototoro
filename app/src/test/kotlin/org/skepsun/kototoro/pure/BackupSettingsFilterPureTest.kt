@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
+import org.skepsun.kototoro.list.ui.ListDisplaySection
 
 class BackupSettingsFilterPureTest {
 
@@ -42,7 +43,17 @@ class BackupSettingsFilterPureTest {
     }
 
     @Test
-    fun `pure restore drops locked appearance, glass, nav, spaces, ai, community, media, network and grid keys`() {
+    fun `pure restore keeps the layout and grid size of every page`() {
+        val keys = ListDisplaySection.entries.flatMap {
+            listOf(AppSettings.listModeKeyOf(it), AppSettings.gridSizeKeyOf(it))
+        } + AppSettings.KEY_GRID_SIZE
+        keys.forEach { key ->
+            assertTrue(BackupSettingsFilter.isRestorableKey(key, isPure = true), "Expected '$key' to be restorable")
+        }
+    }
+
+    @Test
+    fun `pure restore drops locked appearance, glass, nav, spaces, ai, community, media, network and tap grid keys`() {
         val droppedKeys = listOf(
             // Locked appearance & fonts
             AppSettings.KEY_INTERFACE_STYLE,
@@ -50,8 +61,9 @@ class BackupSettingsFilterPureTest {
             AppSettings.KEY_BACKGROUND_STYLE,
             AppSettings.KEY_APP_FONT_PRESET,
             AppSettings.KEY_EXPRESSIVE_APP_FONT_PRESET,
+            // General and home layouts: Pure edits neither
             AppSettings.KEY_LIST_MODE,
-            AppSettings.KEY_LIST_MODE_BROWSE,
+            AppSettings.KEY_LIST_MODE_HOME,
             AppSettings.KEY_TOP_BAR_STYLE,
             AppSettings.KEY_PANORAMA_ENABLED,
             AppSettings.KEY_REDUCED_VISUAL_EFFECTS,

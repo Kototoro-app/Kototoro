@@ -409,7 +409,8 @@ internal fun resolveTopBarDisplayOptionsCapabilities(
     val isBrowseRoute = key == ExploreNavKey || key == DiscoverNavKey
     val isPureBrowseRoute = isPureEdition && isBrowseRoute
     return TopBarDisplayOptionsCapabilities(
-        supportsDisplayModeMenu = !isPureEdition && key.supportsDisplayModeMenu(),
+        // Pure's browse home is made of horizontal rails, so a list layout would change nothing there.
+        supportsDisplayModeMenu = key.supportsDisplayModeMenu() && !isPureBrowseRoute,
         supportsGridSizeSlider = key.supportsGridSizeSlider() && !isPureBrowseRoute,
         supportsExtraInfoToggle = !isPureBrowseRoute,
         supportsBrowseTrackingToggles = isBrowseRoute && !isPureEdition,

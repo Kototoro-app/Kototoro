@@ -303,11 +303,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean("has_seen_plugin_welcome", value) }
 
     var listMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE, ListMode.GRID)
+        get() = listModeOf(null)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE, value) }
 
     var browseListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_BROWSE, ListMode.GRID)
+        get() = listModeOf(ListDisplaySection.BROWSE)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_BROWSE, value) }
 
     var homeListMode: ListMode
@@ -789,48 +789,39 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
 
     var historyListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_HISTORY, listMode)
+        get() = listModeOf(ListDisplaySection.HISTORY)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_HISTORY, value) }
 
     var suggestionsListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_SUGGESTIONS, listMode)
+        get() = listModeOf(ListDisplaySection.SUGGESTIONS)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_SUGGESTIONS, value) }
 
     var favoritesListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_FAVORITES, listMode)
+        get() = listModeOf(ListDisplaySection.FAVORITES)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_FAVORITES, value) }
 
     var updatedListMode: ListMode
-        get() = if (EditionProfile.isPure) ListMode.COMPACT_GRID else prefs.getEnumValue(KEY_LIST_MODE_UPDATED, listMode)
+        get() = listModeOf(ListDisplaySection.UPDATED)
         set(value) = prefs.edit { putEnumValue(KEY_LIST_MODE_UPDATED, value) }
 
     /** List layout of one page; [section] null is the general value. */
-    fun listModeOf(section: ListDisplaySection?): ListMode {
-        if (EditionProfile.isPure) return ListMode.COMPACT_GRID
-        return when (section) {
-            ListDisplaySection.FAVORITES -> favoritesListMode
-            ListDisplaySection.HISTORY -> historyListMode
-            ListDisplaySection.SUGGESTIONS -> suggestionsListMode
-            ListDisplaySection.UPDATED -> updatedListMode
-            ListDisplaySection.BROWSE -> browseListMode
-            ListDisplaySection.SEARCH -> prefs.getEnumValue(KEY_LIST_MODE_SEARCH, listMode)
-            ListDisplaySection.LOCAL, ListDisplaySection.FEED -> prefs.getEnumValue(listModeKeyOf(section), listMode)
-            null -> listMode
-        }
-    }
+    fun listModeOf(section: ListDisplaySection?): ListMode = ListModePolicy.current.resolve(
+        section = section,
+        own = section?.let { storedListMode(listModeKeyOf(it)) },
+        general = storedListMode(KEY_LIST_MODE),
+    )
+
+    /** The layout chosen for [section] itself, or null while the page still uses its default. */
+    fun chosenListModeOf(section: ListDisplaySection): ListMode? =
+        storedListMode(listModeKeyOf(section))?.let(ListModePolicy.current::normalize)
 
     fun setListModeOf(section: ListDisplaySection?, value: ListMode) {
-        when (section) {
-            ListDisplaySection.FAVORITES -> favoritesListMode = value
-            ListDisplaySection.HISTORY -> historyListMode = value
-            ListDisplaySection.SUGGESTIONS -> suggestionsListMode = value
-            ListDisplaySection.UPDATED -> updatedListMode = value
-            ListDisplaySection.BROWSE -> browseListMode = value
-            ListDisplaySection.SEARCH -> prefs.edit { putEnumValue(KEY_LIST_MODE_SEARCH, value) }
-            ListDisplaySection.LOCAL, ListDisplaySection.FEED ->
-                prefs.edit { putEnumValue(listModeKeyOf(section), value) }
-            null -> listMode = value
-        }
+        prefs.edit { putEnumValue(section?.let(::listModeKeyOf) ?: KEY_LIST_MODE, value) }
+    }
+
+    private fun storedListMode(key: String): ListMode? {
+        val raw = prefs.getString(key, null) ?: return null
+        return ListMode.entries.firstOrNull { it.name == raw }
     }
 
     /** Grid size of one page; follows the general size until the page's own is set. */
@@ -3918,25 +3909,22 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_SOURCE_HEALTH_BANNER = "source_health_banner"
         const val KEY_SHOW_EXTRA_INFO_ON_CARDS = "show_extra_info_on_cards"
 
-        private fun listModeKeyOf(section: ListDisplaySection) = "list_mode_${section.id}"
+        fun listModeKeyOf(section: ListDisplaySection): String = when (section) {
+            ListDisplaySection.FAVORITES -> KEY_LIST_MODE_FAVORITES
+            ListDisplaySection.HISTORY -> KEY_LIST_MODE_HISTORY
+            ListDisplaySection.SUGGESTIONS -> KEY_LIST_MODE_SUGGESTIONS
+            ListDisplaySection.UPDATED -> KEY_LIST_MODE_UPDATED
+            ListDisplaySection.BROWSE -> KEY_LIST_MODE_BROWSE
+            ListDisplaySection.SEARCH -> KEY_LIST_MODE_SEARCH
+            ListDisplaySection.LOCAL, ListDisplaySection.FEED -> "list_mode_${section.id}"
+        }
 
         fun gridSizeKeyOf(section: ListDisplaySection) = "grid_size_${section.id}"
         fun extraInfoKeyOf(section: ListDisplaySection) = "show_extra_info_${section.id}"
 
         /** Keys that change what [listModeOf] returns: the page's own one and the general fallback. */
-        fun listModeKeysOf(section: ListDisplaySection?): Set<String> = setOfNotNull(
-            KEY_LIST_MODE,
-            when (section) {
-                ListDisplaySection.FAVORITES -> KEY_LIST_MODE_FAVORITES
-                ListDisplaySection.HISTORY -> KEY_LIST_MODE_HISTORY
-                ListDisplaySection.SUGGESTIONS -> KEY_LIST_MODE_SUGGESTIONS
-                ListDisplaySection.UPDATED -> KEY_LIST_MODE_UPDATED
-                ListDisplaySection.BROWSE -> KEY_LIST_MODE_BROWSE
-                ListDisplaySection.SEARCH -> KEY_LIST_MODE_SEARCH
-                ListDisplaySection.LOCAL, ListDisplaySection.FEED -> listModeKeyOf(section)
-                null -> null
-            },
-        )
+        fun listModeKeysOf(section: ListDisplaySection?): Set<String> =
+            setOfNotNull(KEY_LIST_MODE, section?.let(::listModeKeyOf))
 
         fun gridSizeKeysOf(section: ListDisplaySection?): Set<String> =
             setOfNotNull(KEY_GRID_SIZE, section?.let(::gridSizeKeyOf))

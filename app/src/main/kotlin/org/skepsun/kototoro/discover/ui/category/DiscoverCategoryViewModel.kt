@@ -16,6 +16,8 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.ContentSource
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ListModePolicy
+import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
@@ -116,6 +118,13 @@ class DiscoverCategoryViewModel @Inject constructor(
     }
 
     init {
+        ListModePolicy.current.discoverCategorySection?.let { section ->
+            viewModelScope.launch {
+                appSettings.observeAsFlow(AppSettings.listModeKeysOf(section)) { listModeOf(section) }
+                    .drop(1)
+                    .collect { remapItems() }
+            }
+        }
         viewModelScope.launch {
             filterCoordinator.observe()
                 .distinctUntilChanged()
@@ -173,6 +182,15 @@ class DiscoverCategoryViewModel @Inject constructor(
 
     fun selectToday() {
         applyDateFilter(todayMillis())
+    }
+
+    /** Rebuilds the cards after a layout change; an unfinished first page picks the new layout up by itself. */
+    private suspend fun remapItems() {
+        val items = _items.value
+        if (items.isEmpty()) return
+        val models = items.toDiscoverModels()
+        if (items !== _items.value) return
+        _contentState.value = if (_contentState.value.lastOrNull() is LoadingState) models + LoadingState else models
     }
 
     fun getCurrentSortOptions(): List<TrackingSiteSortOption> {
@@ -446,7 +464,8 @@ class DiscoverCategoryViewModel @Inject constructor(
                 chapters = item.totalEpisodes?.let { count -> List(count) { org.skepsun.kototoro.parsers.model.ContentChapter(0L, null, 0f, 0, "", null, 0L, null, ContentSource("TRACKING_${item.service.name}")) } },
             )
         }
-        return contentListMapper.toListModelList(proxyContents, appSettings.listMode).map { model ->
+        val listMode = appSettings.listModeOf(ListModePolicy.current.discoverCategorySection)
+        return contentListMapper.toListModelList(proxyContents, listMode).map { model ->
             val contentModel = model as? org.skepsun.kototoro.list.ui.model.ContentListModel ?: return@map model
             val item = itemById[contentModel.id] ?: return@map model
             val secondaryTitle = item.displaySecondaryTitle()

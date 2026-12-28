@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.core.prefs
 
+import org.skepsun.kototoro.list.ui.ListDisplaySection
+
 /** Keys that never leave the device in a backup; restore keeps their local values instead of wiping them. */
 object BackupSettingsFilter {
 
@@ -21,7 +23,8 @@ object BackupSettingsFilter {
      * Allowlist of user-editable preferences that Kototoro Pure permits on backup restore.
      * Locked appearance, glass, navigation, spaces, AI/OCR, super-resolution, community,
      * video/novel, proxy/DoH, and tap-grid keys are intentionally excluded so restoring a
-     * Standard backup cannot poison Pure's locked configuration.
+     * Standard backup cannot poison Pure's locked configuration. A movie-poster layout that comes
+     * along is mapped when it is read, see [ListModePolicy.normalize].
      */
     private val PURE_RESTORABLE_KEYS = setOf(
         // Appearance (editable in Pure)
@@ -30,6 +33,10 @@ object BackupSettingsFilter {
         KEY_PURE_SEED_COLOR,
         KEY_PURE_COVER_ADAPTIVE_TINT,
         AppSettings.KEY_PURE_BROWSE_HOME_CHOICE,
+        // List layout and grid size of each page
+        AppSettings.KEY_GRID_SIZE,
+        *ListDisplaySection.entries.map(AppSettings::listModeKeyOf).toTypedArray(),
+        *ListDisplaySection.entries.map(AppSettings::gridSizeKeyOf).toTypedArray(),
         // Locale & language filters
         AppSettings.KEY_APP_LOCALE,
         AppSettings.KEY_CONTENT_LANGUAGES,

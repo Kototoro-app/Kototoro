@@ -23,6 +23,7 @@ import org.skepsun.kototoro.core.prefs.BackgroundStyle
 import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.prefs.ListModePolicy
 import org.skepsun.kototoro.core.prefs.NavItem
 import org.skepsun.kototoro.core.prefs.TopBarStyle
 import org.skepsun.kototoro.core.prefs.defaultMainNavItems
@@ -117,20 +118,11 @@ class AppSettingsPureLockTest {
     fun `pure read-through locks hold even when raw preferences contain legacy conflicting values`() {
         assumeTrue(EditionProfile.isPure, "Pure lock assertions run on the pure edition flavor")
 
-        // Seed raw SharedPreferences with legacy iOS / M3 / glass / Spaces / AI / non-grid values.
+        // Seed raw SharedPreferences with legacy iOS / M3 / glass / Spaces / AI values.
         store[AppSettings.KEY_INTERFACE_STYLE] = InterfaceStyle.IOS.name
         store[AppSettings.KEY_BACKGROUND_STYLE] = BackgroundStyle.DYNAMIC_ARTWORK_BLUR.name
         store[AppSettings.KEY_APP_FONT_PRESET] = AppFontPreset.INTER.name
         store[AppSettings.KEY_EXPRESSIVE_APP_FONT_PRESET] = AppFontPreset.GOOGLE_SANS.name
-        store[AppSettings.KEY_LIST_MODE] = ListMode.DETAILED_LIST.name
-        store[AppSettings.KEY_LIST_MODE_BROWSE] = ListMode.LIST.name
-        store[AppSettings.KEY_LIST_MODE_HISTORY] = ListMode.LIST.name
-        store[AppSettings.KEY_LIST_MODE_FAVORITES] = ListMode.DETAILED_LIST.name
-        store[AppSettings.KEY_LIST_MODE_SUGGESTIONS] = ListMode.LIST.name
-        store[AppSettings.KEY_LIST_MODE_UPDATED] = ListMode.LIST.name
-        store[AppSettings.KEY_LIST_MODE_SEARCH] = ListMode.DETAILED_LIST.name
-        store["list_mode_${ListDisplaySection.LOCAL.id}"] = ListMode.LIST.name
-        store["list_mode_${ListDisplaySection.FEED.id}"] = ListMode.LIST.name
         store[AppSettings.KEY_TOP_BAR_STYLE] = TopBarStyle.EXPANDED_SEARCH.name
         store[AppSettings.KEY_ENTITY_SPACE_ENABLED] = true
         store[AppSettings.KEY_SPACE_SWITCHER_ENABLED] = true
@@ -165,16 +157,6 @@ class AppSettingsPureLockTest {
         settings.backgroundStyle shouldBe BackgroundStyle.DEFAULT
         settings.appFontPreset shouldBe AppFontPreset.SYSTEM
         settings.expressiveAppFontPreset shouldBe AppFontPreset.SYSTEM
-        settings.listMode shouldBe ListMode.COMPACT_GRID
-        settings.browseListMode shouldBe ListMode.COMPACT_GRID
-        settings.historyListMode shouldBe ListMode.COMPACT_GRID
-        settings.favoritesListMode shouldBe ListMode.COMPACT_GRID
-        settings.suggestionsListMode shouldBe ListMode.COMPACT_GRID
-        settings.updatedListMode shouldBe ListMode.COMPACT_GRID
-        settings.listModeOf(null) shouldBe ListMode.COMPACT_GRID
-        ListDisplaySection.entries.forEach { section ->
-            settings.listModeOf(section) shouldBe ListMode.COMPACT_GRID
-        }
         settings.topBarStyle shouldBe TopBarStyle.COMPACT
         settings.isEntitySpaceEnabled shouldBe false
         settings.isSpaceSwitcherEnabled shouldBe false
@@ -205,6 +187,79 @@ class AppSettingsPureLockTest {
         settings.mainNavItems shouldBe pureMainNavItems
         // Critical: never lock reduced visual effects to true so MD3E expressive springs and hero transitions stay on.
         settings.isReducedVisualEffectsEnabled shouldBe false
+    }
+
+    @Test
+    fun `every page starts as a compact grid in pure`() {
+        assumeTrue(EditionProfile.isPure, "Pure layout default")
+        val settings = AppSettings(context)
+
+        settings.listModeOf(null) shouldBe ListMode.COMPACT_GRID
+        settings.browseListMode shouldBe ListMode.COMPACT_GRID
+        ListDisplaySection.entries.forEach { section ->
+            settings.listModeOf(section) shouldBe ListMode.COMPACT_GRID
+            settings.chosenListModeOf(section) shouldBe null
+        }
+    }
+
+    @Test
+    fun `a general layout left over from elsewhere does not reach pure pages`() {
+        assumeTrue(EditionProfile.isPure, "Pure has no general layout")
+        store[AppSettings.KEY_LIST_MODE] = ListMode.LIST.name
+        val settings = AppSettings(context)
+
+        settings.listMode shouldBe ListMode.COMPACT_GRID
+        ListDisplaySection.entries.forEach { settings.listModeOf(it) shouldBe ListMode.COMPACT_GRID }
+    }
+
+    @Test
+    fun `each page keeps its own layout and grid size after a restart`() {
+        val modes = ListModePolicy.current.modes
+        ListDisplaySection.entries.forEach { target ->
+            modes.forEach { mode ->
+                store.clear()
+                val settings = AppSettings(context)
+                val others = ListDisplaySection.entries - target
+                val modesBefore = others.map(settings::listModeOf)
+                val sizesBefore = others.map(settings::gridSizeOf)
+
+                settings.setListModeOf(target, mode)
+                settings.setGridSizeOf(target, 140)
+
+                // A new instance reads what was stored, as after a restart.
+                val reopened = AppSettings(context)
+                reopened.listModeOf(target) shouldBe mode
+                reopened.chosenListModeOf(target) shouldBe mode
+                reopened.gridSizeOf(target) shouldBe 140
+                others.map(reopened::listModeOf) shouldBe modesBefore
+                others.map(reopened::gridSizeOf) shouldBe sizesBefore
+            }
+        }
+    }
+
+    @Test
+    fun `stored movie layouts are read as the matching cover grid in pure`() {
+        assumeTrue(EditionProfile.isPure, "Pure has no movie posters")
+        ListDisplaySection.entries.forEach { section ->
+            store[AppSettings.listModeKeyOf(section)] = ListMode.MOVIE_GRID.name
+            AppSettings(context).listModeOf(section) shouldBe ListMode.GRID
+            store[AppSettings.listModeKeyOf(section)] = ListMode.COMPACT_MOVIE_GRID.name
+            AppSettings(context).listModeOf(section) shouldBe ListMode.COMPACT_GRID
+        }
+    }
+
+    @Test
+    fun `standard keeps the general layout as the fallback of every page but browse`() {
+        assumeTrue(!EditionProfile.isPure, "Standard layout fallback")
+        AppSettings(context).listMode shouldBe ListMode.GRID
+        store[AppSettings.KEY_LIST_MODE] = ListMode.MOVIE_GRID.name
+        val settings = AppSettings(context)
+
+        settings.listMode shouldBe ListMode.MOVIE_GRID
+        settings.browseListMode shouldBe ListMode.GRID
+        (ListDisplaySection.entries - ListDisplaySection.BROWSE).forEach {
+            settings.listModeOf(it) shouldBe ListMode.MOVIE_GRID
+        }
     }
 
     @Test
