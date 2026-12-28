@@ -14,6 +14,7 @@ import io.mockk.unmockkConstructor
 import io.mockk.unmockkStatic
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -120,5 +121,68 @@ class ReaderPageMetricsTest {
             tempFile.delete()
             tempZip.delete()
         }
+    }
+
+    @Test
+    fun `probeOrientedImageBounds falls back to JXL decoder when BitmapFactory returns unknown bounds`() {
+        val tempJxl = File.createTempFile("kototoro-metrics-", ".jxl").apply {
+            // Bare JXL codestream signature (0xFF 0x0A)
+            writeBytes(byteArrayOf(0xFF.toByte(), 0x0A.toByte(), 0x00, 0x00))
+            deleteOnExit()
+        }
+        mockkStatic(BitmapFactory::class)
+        io.mockk.mockkObject(org.skepsun.kototoro.core.image.MihonImageDecoderCompat)
+        try {
+            every { BitmapFactory.decodeFile(any(), any()) } answers {
+                val options = secondArg<BitmapFactory.Options>()
+                options.outWidth = -1
+                options.outHeight = -1
+                null
+            }
+            every {
+                org.skepsun.kototoro.core.image.MihonImageDecoderCompat.probeSize(any(), any(), any())
+            } returns (3600 to 2700)
+
+            assertEquals(IntSize(3600, 2700), probeOrientedImageBounds(tempJxl))
+        } finally {
+            io.mockk.unmockkObject(org.skepsun.kototoro.core.image.MihonImageDecoderCompat)
+            unmockkStatic(BitmapFactory::class)
+            tempJxl.delete()
+        }
+    }
+
+    @Test
+    fun `probeOrientedImageBoundsFromSingleStream routes JXL container before BitmapFactory without mark invalidation`() {
+        // ISOBMFF JXL container signature: 00 00 00 0C 4A 58 4C 20 0D 0A 87 0A
+        val jxlContainer = byteArrayOf(
+            0x00, 0x00, 0x00, 0x0C,
+            0x4A, 0x58, 0x4C, 0x20,
+            0x0D, 0x0A, 0x87.toByte(), 0x0A,
+            0x00, 0x00, 0x00, 0x00,
+        )
+        io.mockk.mockkObject(org.skepsun.kototoro.core.image.MihonImageDecoderCompat)
+        try {
+            every {
+                org.skepsun.kototoro.core.image.MihonImageDecoderCompat.probeSize(any(), any(), any())
+            } returns (3600 to 2700)
+
+            val result = probeOrientedImageBoundsFromSingleStream(
+                ByteArrayInputStream(jxlContainer),
+                "content+zip://archive#page7.jxl",
+            )
+            assertEquals(IntSize(3600, 2700), result)
+        } finally {
+            io.mockk.unmockkObject(org.skepsun.kototoro.core.image.MihonImageDecoderCompat)
+        }
+    }
+
+    @Test
+    fun `probeOrientedImageBoundsFromSingleStream detects mif1 AVIF compatible brand beyond 32 bytes`() {
+        // ftyp box of size 40 with major="mif1", minor=0, compatible brands=["msf1","heic","miaf","heix","avif"]
+        val ftyp = ByteArray(40)
+        ftyp[3] = 40
+        "ftypmif1".toByteArray(Charsets.US_ASCII).copyInto(ftyp, 4)
+        "msf1heicmiafheixavif".toByteArray(Charsets.US_ASCII).copyInto(ftyp, 16)
+        assertTrue(org.skepsun.kototoro.core.image.isAvifFileType(ftyp))
     }
 }

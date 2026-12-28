@@ -391,10 +391,10 @@ internal class ReaderScaledBitmapCache(
     }
 
     companion object {
-        private const val MAX_CACHE_BYTES = 24L * 1024L * 1024L // 24 MiB bounded working set
+        private const val MAX_CACHE_BYTES = 36L * 1024L * 1024L // 36 MiB bounded working set (fits Fold wide spreads)
         private const val MAX_CACHE_ENTRIES = 32 // supports multi-tile viewports without thrashing
         private const val MAX_SOURCE_PIXELS = 24_000_000L // 24 MP cap per single resize job
-        private const val MAX_TARGET_PIXELS = 6_000_000L // <=24 MiB ARGB_8888 output cap
+        private const val MAX_TARGET_PIXELS = 8_500_000L // <=34 MiB ARGB_8888 output cap (e.g. 3072x2184 Fit-to-Height)
         private const val MAX_TARGET_EDGE_PX = 4096
         private const val SETTLE_DEBOUNCE_MS = 60L
         private const val SCALING_ENGINE_TAG = "ReaderScalingEngine"

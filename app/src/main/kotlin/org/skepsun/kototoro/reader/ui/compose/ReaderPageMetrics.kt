@@ -14,7 +14,10 @@ import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.aomedia.avif.android.AvifDecoder
 import org.skepsun.kototoro.BuildConfig
+import org.skepsun.kototoro.core.image.MihonImageDecoderCompat
+import org.skepsun.kototoro.core.image.isAvifFileType
 import org.skepsun.kototoro.core.util.ContentZipArchive
 import org.skepsun.kototoro.core.util.ext.isContentZipUri
 import org.skepsun.kototoro.core.util.ext.isFileUri
@@ -25,7 +28,9 @@ import org.skepsun.kototoro.reader.core.ZoomMode
 import org.skepsun.kototoro.reader.image.ReaderImageAsset
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
@@ -359,41 +364,61 @@ internal fun probeOrientedImageBounds(context: Context, uri: Uri): IntSize? = ru
                 val entry = zip.getEntry(entryName)?.takeUnless { it.isDirectory }
                     ?: return@runCatching null
                 val raw = zip.getInputStream(entry).use(::decodeBoundsFromStream)
-                    ?: return@runCatching null
-                val orientation = runCatching {
-                    zip.getInputStream(entry).use(::readExifOrientationFromStream)
-                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-                applyExifOrientationToBounds(raw, orientation)
+                if (raw != null) {
+                    val orientation = runCatching {
+                        zip.getInputStream(entry).use(::readExifOrientationFromStream)
+                    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+                    applyExifOrientationToBounds(raw, orientation)
+                } else {
+                    zip.getInputStream(entry).use { probeFallbackImageBoundsFromStream(it, uri.toString()) }
+                }
             }
         }
         uri.isContentZipUri() -> {
             var result: IntSize? = null
             ContentZipArchive.withEntry(context.contentResolver, uri) { input ->
-                result = probeOrientedImageBoundsFromSingleStream(input)
+                result = probeOrientedImageBoundsFromSingleStream(input, uri.toString())
             }
             result
         }
         uri.scheme == "content" -> {
             val raw = context.contentResolver.openInputStream(uri)?.use(::decodeBoundsFromStream)
-                ?: return@runCatching null
-            val orientation = runCatching {
-                context.contentResolver.openInputStream(uri)?.use(::readExifOrientationFromStream)
-            }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-            applyExifOrientationToBounds(raw, orientation)
+            if (raw != null) {
+                val orientation = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use(::readExifOrientationFromStream)
+                }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+                applyExifOrientationToBounds(raw, orientation)
+            } else {
+                context.contentResolver.openInputStream(uri)?.use {
+                    probeFallbackImageBoundsFromStream(it, uri.toString())
+                }
+            }
         }
         else -> null
     }
 }.getOrNull()
 
-private fun probeOrientedImageBoundsFromSingleStream(input: InputStream): IntSize? {
+internal fun probeOrientedImageBoundsFromSingleStream(input: InputStream, uriString: String? = null): IntSize? {
     val buffered = BufferedInputStream(input, HEADER_MARK_LIMIT_BYTES)
+    val prefix = peekStreamHeader(buffered, FALLBACK_HEADER_PEEK_BYTES) ?: return null
+    // Route JXL before BitmapFactory so BitmapFactory cannot read past the mark and invalidate it
+    // on single-pass archive streams (content+zip://).
+    if (MihonImageDecoderCompat.isJxl(prefix)) {
+        return probeJxlBoundsFromStream(buffered, uriString)
+    }
+    if (isAvifFileType(prefix)) {
+        return probeAvifBoundsFromStream(buffered)
+    }
     buffered.mark(HEADER_MARK_LIMIT_BYTES)
-    val raw = decodeBoundsFromStream(buffered) ?: return null
-    val orientation = runCatching {
-        buffered.reset()
-        readExifOrientationFromStream(buffered)
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-    return applyExifOrientationToBounds(raw, orientation)
+    val raw = decodeBoundsFromStream(buffered)
+    if (raw != null) {
+        val orientation = runCatching {
+            buffered.reset()
+            readExifOrientationFromStream(buffered)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        return applyExifOrientationToBounds(raw, orientation)
+    }
+    return null
 }
 
 private fun decodeBoundsFromStream(input: InputStream): IntSize? {
@@ -419,10 +444,13 @@ internal fun applyExifOrientationToBounds(raw: IntSize, orientation: Int): IntSi
 }
 
 private const val HEADER_MARK_LIMIT_BYTES = 128 * 1024
+private const val FALLBACK_HEADER_PEEK_BYTES = 64
+private const val MAX_AVIF_HEADER_PROBE_BYTES = 32L * 1024L * 1024L
 
 /**
  * Header-only oriented pixel dimension probe for a local cached page file.
  * Reads only the image header + EXIF orientation without allocating a pixel buffer.
+ * Falls back to native JXL / AVIF header probing when [BitmapFactory] does not support the format.
  */
 internal fun probeOrientedImageBounds(file: File): IntSize? = runCatching {
     if (!file.isFile || !file.canRead()) return@runCatching null
@@ -430,15 +458,153 @@ internal fun probeOrientedImageBounds(file: File): IntSize? = runCatching {
     BitmapFactory.decodeFile(file.absolutePath, options)
     val rawW = options.outWidth
     val rawH = options.outHeight
-    if (rawW <= 0 || rawH <= 0) return@runCatching null
-    val orientation = runCatching {
-        ExifInterface(file.absolutePath).getAttributeInt(
-            ExifInterface.TAG_ORIENTATION,
-            ExifInterface.ORIENTATION_NORMAL,
-        )
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-    applyExifOrientationToBounds(IntSize(rawW, rawH), orientation)
+    if (rawW > 0 && rawH > 0) {
+        val orientation = runCatching {
+            ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        return@runCatching applyExifOrientationToBounds(IntSize(rawW, rawH), orientation)
+    }
+    probeFallbackImageBoundsFromFile(file)
 }.getOrNull()
+
+private fun probeFallbackImageBoundsFromFile(file: File): IntSize? {
+    val prefix = readFileHeader(file, FALLBACK_HEADER_PEEK_BYTES) ?: return null
+    if (MihonImageDecoderCompat.isJxl(prefix)) {
+        return probeJxlBoundsFromStream(file.inputStream(), file.absolutePath)
+    }
+    if (isAvifFileType(prefix)) {
+        val size = file.length()
+        if (size in 12L..MAX_AVIF_HEADER_PROBE_BYTES) {
+            val direct = readFileToDirectBuffer(file, size.toInt()) ?: return null
+            val raw = probeAvifBoundsFromBuffer(direct) ?: return null
+            val orientation = runCatching {
+                ExifInterface(file.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            return applyExifOrientationToBounds(raw, orientation)
+        }
+    }
+    return null
+}
+
+private fun probeFallbackImageBoundsFromStream(input: InputStream, uriString: String?): IntSize? {
+    val buffered = if (input is BufferedInputStream) input else BufferedInputStream(input, HEADER_MARK_LIMIT_BYTES)
+    val prefix = peekStreamHeader(buffered, FALLBACK_HEADER_PEEK_BYTES) ?: return null
+    if (MihonImageDecoderCompat.isJxl(prefix)) {
+        return probeJxlBoundsFromStream(buffered, uriString)
+    }
+    if (isAvifFileType(prefix)) {
+        return probeAvifBoundsFromStream(buffered)
+    }
+    return null
+}
+
+private fun probeAvifBoundsFromStream(input: InputStream): IntSize? {
+    val direct = readBoundedDirectBuffer(input, MAX_AVIF_HEADER_PROBE_BYTES.toInt()) ?: return null
+    val raw = probeAvifBoundsFromBuffer(direct) ?: return null
+    val orientation = runCatching {
+        readExifOrientationFromStream(DirectBufferInputStream(direct.duplicate()))
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    return applyExifOrientationToBounds(raw, orientation)
+}
+
+private fun probeJxlBoundsFromStream(input: InputStream, uriString: String?): IntSize? = runCatching {
+    input.use { stream ->
+        MihonImageDecoderCompat.probeSize(stream, uriString)?.let { (w, h) -> IntSize(w, h) }
+    }
+}.getOrNull()
+
+private fun probeAvifBoundsFromBuffer(buffer: ByteBuffer): IntSize? = runCatching {
+    val probe = buffer.duplicate()
+    if (!AvifDecoder.isAvifImage(probe)) return@runCatching null
+    val info = AvifDecoder.Info()
+    if (!AvifDecoder.getInfo(probe, probe.remaining(), info)) return@runCatching null
+    if (info.width > 0 && info.height > 0) IntSize(info.width, info.height) else null
+}.getOrNull()
+
+private fun peekStreamHeader(buffered: BufferedInputStream, maxBytes: Int): ByteArray? {
+    buffered.mark(maxBytes)
+    val header = ByteArray(maxBytes)
+    val count = readAtMost(buffered, header)
+    buffered.reset()
+    if (count < 2) return null
+    return if (count == header.size) header else header.copyOf(count)
+}
+
+private fun readFileHeader(file: File, maxBytes: Int): ByteArray? = runCatching {
+    FileInputStream(file).use { stream ->
+        val header = ByteArray(maxBytes)
+        val count = readAtMost(stream, header)
+        if (count < 2) null else if (count == header.size) header else header.copyOf(count)
+    }
+}.getOrNull()
+
+private fun readFileToDirectBuffer(file: File, size: Int): ByteBuffer? = runCatching {
+    FileInputStream(file).channel.use { channel ->
+        val buffer = ByteBuffer.allocateDirect(size)
+        while (buffer.hasRemaining()) {
+            if (channel.read(buffer) <= 0) break
+        }
+        buffer.flip()
+        buffer
+    }
+}.getOrNull()
+
+private fun readAtMost(input: InputStream, buffer: ByteArray): Int {
+    var offset = 0
+    while (offset < buffer.size) {
+        val read = input.read(buffer, offset, buffer.size - offset)
+        if (read <= 0) break
+        offset += read
+    }
+    return offset
+}
+
+private fun readBoundedDirectBuffer(input: InputStream, maxBytes: Int): ByteBuffer? {
+    val chunks = ArrayList<ByteArray>()
+    val sizes = IntArray(64)
+    var chunkSizes = sizes
+    var chunkCount = 0
+    var total = 0
+    while (true) {
+        val buf = ByteArray(16 * 1024)
+        val read = input.read(buf)
+        if (read < 0) break
+        if (read == 0) continue
+        total += read
+        if (total > maxBytes) return null
+        chunks.add(buf)
+        if (chunkCount == chunkSizes.size) {
+            chunkSizes = chunkSizes.copyOf(chunkSizes.size * 2)
+        }
+        chunkSizes[chunkCount++] = read
+    }
+    if (total <= 0) return null
+    val direct = ByteBuffer.allocateDirect(total)
+    for (i in 0 until chunkCount) {
+        direct.put(chunks[i], 0, chunkSizes[i])
+    }
+    chunks.clear()
+    direct.flip()
+    return direct
+}
+
+private class DirectBufferInputStream(private val buffer: ByteBuffer) : InputStream() {
+    override fun read(): Int = if (buffer.hasRemaining()) buffer.get().toInt() and 0xFF else -1
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len <= 0) return 0
+        if (!buffer.hasRemaining()) return -1
+        val toRead = min(len, buffer.remaining())
+        buffer.get(b, off, toRead)
+        return toRead
+    }
+}
 
 /**
  * Computes projected physical pixel size for a page drawn inside [viewportWidth] × [viewportHeight]
