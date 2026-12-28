@@ -203,6 +203,9 @@ abstract class MangaDao {
     @Query("SELECT content_type FROM manga WHERE manga_id = :id")
     protected abstract suspend fun findContentType(id: Long): String?
 
+    @Query("SELECT content_rating_override FROM preferences WHERE manga_id = :id")
+    protected abstract suspend fun findContentRatingOverride(id: Long): String?
+
     @Query("UPDATE manga SET content_type = :contentType WHERE content_type IS NULL AND source IN (:sources)")
     abstract suspend fun setContentTypeIfMissingForSources(
         sources: Collection<String>,
@@ -371,7 +374,7 @@ abstract class MangaDao {
             manga.copy(contentType = findContentType(manga.id))
         } else {
             manga
-        }
+        }.withRatingOverride(findContentRatingOverride(manga.id))
         upsertEntity(stableManga)
         if (tags != null) {
             clearTagRelation(manga.id)
@@ -382,4 +385,11 @@ abstract class MangaDao {
             }
         }
     }
+}
+
+/** The user's own adult or safe mark outlives a refresh, which brings the rating of the source again. */
+private fun MangaEntity.withRatingOverride(rating: String?): MangaEntity = when (rating) {
+    "ADULT" -> copy(isNsfw = true, contentRating = rating)
+    "SAFE" -> copy(isNsfw = false, contentRating = rating)
+    else -> this
 }

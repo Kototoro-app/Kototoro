@@ -18,6 +18,7 @@ import java.nio.file.Path
 import org.skepsun.kototoro.core.db.entity.ChapterEntity
 import org.skepsun.kototoro.core.db.entity.MangaSourceEntity
 import org.skepsun.kototoro.core.db.entity.MangaEntity
+import org.skepsun.kototoro.core.db.entity.MangaPrefsEntity
 import org.skepsun.kototoro.core.db.entity.RestoreCheckpointEntity
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
 import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
@@ -56,6 +57,37 @@ class MangaDatabaseDaoSmokeTest {
             assertTrue(missing.none { it.favourite })
             assertEquals(204, manga.findLibrarySourceReferences().size)
             assertEquals(203, manga.findLibrarySourceReferences("ANIYOMI_123").size)
+        } finally { db.close() }
+    }
+
+    @Test
+    fun `a refresh of the source keeps the adult or safe mark of the user`() = runBlocking {
+        val db = newDb()
+        try {
+            fun work(id: Long, nsfw: Boolean, rating: String?) = MangaEntity(
+                id = id, title = "Work $id", altTitles = null, url = "/$id", publicUrl = "https://fixture.invalid/$id",
+                rating = 0f, isNsfw = nsfw, contentRating = rating, coverUrl = "", largeCoverUrl = null,
+                state = null, authors = null, source = "MIHON_123",
+            )
+            fun prefs(id: Long, rating: String?) = MangaPrefsEntity(
+                mangaId = id, mode = -1, cfBrightness = 0f, cfContrast = 0f, cfInvert = false, cfGrayscale = false,
+                cfBookEffect = false, titleOverride = null, coverUrlOverride = null, contentRatingOverride = rating,
+                metadataSourceKind = null, metadataSourceService = null, metadataSourceRemoteId = null,
+                readingStatus = null, ignoredTrackingSuggestionService = null, ignoredTrackingSuggestionRemoteId = null,
+            )
+            val dao = db.getMangaDao()
+            suspend fun mark(id: Long) = dao.find(id)!!.manga.let { it.isNsfw to it.contentRating }
+            val fromSource = listOf(work(1, false, null), work(2, true, "ADULT"), work(3, true, "ADULT"))
+            fromSource.forEach { dao.upsert(it) }
+            db.getPreferencesDao().upsert(prefs(1, "ADULT"))
+            db.getPreferencesDao().upsert(prefs(2, "SAFE"))
+            db.getPreferencesDao().upsert(prefs(3, null))
+
+            fromSource.forEach { dao.upsert(it) }
+
+            assertEquals(true to "ADULT", mark(1))
+            assertEquals(false to "SAFE", mark(2))
+            assertEquals(true to "ADULT", mark(3))
         } finally { db.close() }
     }
 
