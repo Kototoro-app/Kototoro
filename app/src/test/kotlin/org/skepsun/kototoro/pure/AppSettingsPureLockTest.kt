@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.PreferenceManager
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
+import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -39,6 +42,7 @@ import org.skepsun.kototoro.list.ui.ListDisplaySection
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 import org.skepsun.kototoro.tracking.domain.TrackingTitleLanguage
+import java.math.BigDecimal
 
 class AppSettingsPureLockTest {
 
@@ -423,11 +427,141 @@ class AppSettingsPureLockTest {
         assertSurvivesPureBackup(settings)
     }
 
+    @Test
+    fun `choices of the details page survive a pure backup round trip`() {
+        val settings = AppSettings(context)
+        store.clear()
+        settings.gridSizeChapters = 130
+        settings.gridSizePages = 70
+        settings.pageThumbnailAspectRatio = 0.5f
+        settings.isPageThumbnailsFitPreview = true
+        settings.lastDetailsTab = 2
+
+        assertSurvivesPureBackup(settings)
+    }
+
+    /** Settings of this device next to the different ones of a backup; none of them is restored by Pure. */
+    private val deviceAndBackupValues = mapOf<String, Pair<Any, Any>>(
+        AppSettings.KEY_BACKUP_WEBDAV_ENABLED to (true to false),
+        AppSettings.KEY_BACKUP_WEBDAV_AUTO_RESTORE to (true to false),
+        AppSettings.KEY_BACKUP_WEBDAV_KEEP_LOCAL_COPY to (false to true),
+        AppSettings.KEY_BACKUP_WEBDAV_URL to ("https://device.example/dav" to "https://backup.example/dav"),
+        AppSettings.KEY_BACKUP_WEBDAV_USERNAME to ("device-user" to "backup-user"),
+        AppSettings.KEY_BACKUP_WEBDAV_PASSWORD to ("device-password" to "backup-password"),
+        AppSettings.KEY_BACKUP_WEBDAV_PATH to ("device" to "backup"),
+        AppSettings.KEY_BACKUP_WEBDAV_DATA_VERSION to (12 to 3),
+        AppSettings.KEY_BACKUP_WEBDAV_WRITER_GENERATION to (4 to 2),
+        AppSettings.KEY_BACKUP_WEBDAV_LAST_UPLOAD_KIND to ("manual" to "auto"),
+        AppSettings.KEY_BACKUP_WEBDAV_LAST_UPLOAD_TIME to (1_800_000_000_000L to 1_700_000_000_000L),
+        AppSettings.KEY_BACKUP_WEBDAV_LAST_RESTORE_TIME to (1_800_000_000_001L to 1_700_000_000_001L),
+        AppSettings.KEY_BACKUP_WEBDAV_LAST_MANUAL_RESTORE_TIME to (1_800_000_000_002L to 1_700_000_000_002L),
+        AppSettings.KEY_BACKUP_WEBDAV_LAST_AUTO_RESTORE_CHECK_TIME to (1_800_000_000_003L to 1_700_000_000_003L),
+        AppSettings.KEY_BACKUP_DEVICE_ID to ("device-id" to "backup-id"),
+        AppSettings.KEY_PROXY_TYPE to ("SOCKS" to "HTTP"),
+        AppSettings.KEY_PROXY_ADDRESS to ("10.0.0.1" to "10.0.0.2"),
+        AppSettings.KEY_PROXY_PORT to ("1080" to "8080"),
+        AppSettings.KEY_GITHUB_MIRROR to ("device-mirror" to "backup-mirror"),
+        AppSettings.KEY_APP_UPDATE_MIRROR to ("device-update" to "backup-update"),
+    )
+
+    @Test
+    fun `a pure restore keeps the device settings it does not restore`() {
+        assumeTrue(EditionProfile.isPure, "Only Pure restores a part of the settings")
+        val settings = AppSettings(context)
+        val device = deviceAndBackupValues.mapValues { it.value.first }
+
+        // Whether the backup has other values or none at all
+        listOf(deviceAndBackupValues.mapValues { it.value.second }, emptyMap()).forEach { backup ->
+            store.clear()
+            store.putAll(device)
+            settings.upsertAll(backup)
+            device.keys.associateWith(store::get) shouldBe device
+        }
+
+        // Nothing of the backup shows up on a device without these settings; the times and versions start at 0
+        store.clear()
+        settings.upsertAll(deviceAndBackupValues.mapValues { it.value.second })
+        settings.backupWebDavServerUrl shouldBe null
+        settings.backupWebDavUsername shouldBe null
+        settings.backupWebDavPassword shouldBe null
+        settings.isBackupWebDavAutoRestoreEnabled shouldBe false
+        settings.backupWebDavLastUploadTime shouldBe 0L
+        store[AppSettings.KEY_PROXY_ADDRESS] shouldBe null
+        deviceAndBackupValues.forEach { (key, values) ->
+            if (values.second != false && values.second != 2) store[key] shouldNotBe values.second
+        }
+    }
+
+    @Test
+    fun `automatic restore stays configured and keeps the newer data version after a pure restore`() {
+        assumeTrue(EditionProfile.isPure, "Only Pure restores a part of the settings")
+        val settings = AppSettings(context)
+        store.clear()
+        store.putAll(deviceAndBackupValues.mapValues { it.value.first })
+        val checkedAt = settings.backupWebDavLastAutoRestoreCheckTime
+
+        settings.upsertAll(deviceAndBackupValues.mapValues { it.value.second })
+        BackupWebDavRestoreCoordinator(settings).commitAutoRestore(
+            restoredVersion = 3,
+            state = BackupWebDavRestoreCoordinator.RestoreSemanticState(3, 4),
+            now = 1_900_000_000_000L,
+        )
+
+        BackupFlowPolicy(settings).autoRestoreStartupDecision().allowed shouldBe true
+        settings.backupWebDavDataVersion shouldBe 12
+        settings.backupWebDavLastRestoreTime shouldBe 1_900_000_000_000L
+        settings.backupWebDavLastAutoRestoreCheckTime shouldBe checkedAt
+        settings.backupWebDavLastUploadTime shouldBe 1_800_000_000_000L
+    }
+
+    @Test
+    fun `restorable settings missing from the backup return to their defaults`() {
+        val settings = AppSettings(context)
+        settings.isAmoledTheme = true
+        settings.downloadRetryCount = 5
+        settings.isPageThumbnailsFitPreview = true
+        settings.setGridSizeOf(ListDisplaySection.HISTORY, 140)
+
+        settings.upsertAll(mapOf(AppSettings.KEY_DOWNLOADS_THREADS to 7))
+
+        settings.downloadThreads shouldBe 7
+        listOf(
+            AppSettings.KEY_THEME_AMOLED,
+            AppSettings.KEY_DOWNLOADS_RETRY_COUNT,
+            AppSettings.KEY_PAGE_THUMBNAILS_FIT_PREVIEW,
+            AppSettings.gridSizeKeyOf(ListDisplaySection.HISTORY),
+        ).filter(store::containsKey) shouldBe emptyList()
+    }
+
+    @Test
+    fun `a standard restore still replaces every setting except the device-local ones`() {
+        assumeTrue(!EditionProfile.isPure, "Pure restores only a part of the settings")
+        val settings = AppSettings(context)
+        val backup = deviceAndBackupValues.mapValues { it.value.second }
+        store.clear()
+        store.putAll(deviceAndBackupValues.mapValues { it.value.first })
+        store[AppSettings.KEY_STARTUP_PAGE] = NavItem.HOME.name
+        store[AppSettings.KEY_PROXY_PASSWORD] = "device-secret"
+
+        settings.upsertAll(backup + (AppSettings.KEY_PROXY_PASSWORD to "backup-secret"))
+
+        backup.keys.associateWith(store::get) shouldBe backup
+        store.containsKey(AppSettings.KEY_STARTUP_PAGE) shouldBe false
+        store[AppSettings.KEY_PROXY_PASSWORD] shouldBe "device-secret"
+
+        settings.upsertAll(emptyMap<String, Any>())
+        settings.backupWebDavServerUrl shouldBe null
+        store.containsKey(AppSettings.KEY_PROXY_ADDRESS) shouldBe false
+        store[AppSettings.KEY_PROXY_PASSWORD] shouldBe "device-secret"
+    }
+
     /** As in BackupRepository: dump to JSON, drop what Pure does not restore, replace the settings. */
     private fun assertSurvivesPureBackup(settings: AppSettings) {
         val written = store.toMap()
         val json = JSONObject(settings.getAllValues().filterKeys(BackupSettingsFilter::isBackupableKey)).toString()
+        // Android's org.json reads a decimal as Double, the one of the JVM tests as BigDecimal.
         val restored = JSONObject(json).let { data -> data.keys().asSequence().associateWith(data::get) }
+            .mapValues { (_, value) -> if (value is BigDecimal) value.toDouble() else value }
             .filterKeys { BackupSettingsFilter.isRestorableKey(it, isPure = true) }
         store.clear()
         settings.upsertAll(restored)

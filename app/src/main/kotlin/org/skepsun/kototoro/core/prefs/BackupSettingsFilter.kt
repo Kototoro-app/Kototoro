@@ -24,7 +24,8 @@ object BackupSettingsFilter {
      * Allowlist of user-editable preferences that Kototoro Pure permits on backup restore.
      * Locked appearance, glass, navigation, spaces, AI/OCR, super-resolution, community,
      * video/novel, proxy/DoH, and tap-grid keys are intentionally excluded so restoring a
-     * Standard backup cannot poison Pure's locked configuration. A movie-poster layout that comes
+     * Standard backup cannot poison Pure's locked configuration; a restore leaves their local values
+     * alone, see [AppSettings.upsertAll]. A movie-poster layout that comes
      * along is mapped when it is read, see [ListModePolicy.normalize].
      */
     private val PURE_RESTORABLE_KEYS = setOf(
@@ -147,6 +148,12 @@ object BackupSettingsFilter {
         AppSettings.KEY_GRID_VIEW_CHAPTERS,
         AppSettings.KEY_CHAPTER_DOWNLOAD_BUTTON,
         AppSettings.KEY_CHAPTER_THUMBNAILS,
+        // Details page: grid sizes, page thumbnails and the tab opened last
+        AppSettings.KEY_GRID_SIZE_CHAPTERS,
+        AppSettings.KEY_GRID_SIZE_PAGES,
+        AppSettings.KEY_PAGE_THUMBNAIL_ASPECT_RATIO,
+        AppSettings.KEY_PAGE_THUMBNAILS_FIT_PREVIEW,
+        AppSettings.KEY_DETAILS_LAST_TAB,
         AppSettings.KEY_SOURCES_ORDER,
         AppSettings.KEY_SOURCES_ENABLED_ALL,
         AppSettings.KEY_EXTENSION_INSTALL_POLICIES,

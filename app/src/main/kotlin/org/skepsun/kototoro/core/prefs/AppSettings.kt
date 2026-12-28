@@ -71,7 +71,6 @@ import org.skepsun.kototoro.core.util.ext.getSafeFloat
 import org.skepsun.kototoro.core.util.ext.getSafeInt
 import org.skepsun.kototoro.core.util.ext.observeChanges
 import org.skepsun.kototoro.core.util.ext.putAll
-import org.skepsun.kototoro.core.util.ext.removeAll
 import org.skepsun.kototoro.core.util.ext.putEnumValue
 import org.skepsun.kototoro.core.util.ext.takeIfReadable
 import org.skepsun.kototoro.core.util.ext.toUriOrNull
@@ -3312,12 +3311,16 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
     }
 
+    /**
+     * Replaces the restorable settings with [m]: those missing from it return to their defaults. What this edition does
+     * not restore is neither written nor cleared, so the local values stay.
+     */
     fun upsertAll(m: Map<String, *>) {
-        val local = prefs.all.filterKeys { !BackupSettingsFilter.isBackupableKey(it) }
+        val isReplaced = { key: String -> BackupSettingsFilter.isRestorableKey(key, EditionProfile.isPure) }
         prefs.edit {
-            removeAll(prefs)
-            putAll(m.filterKeys { BackupSettingsFilter.isBackupableKey(it) })
-            putAll(local)
+            // Key by key instead of clear(), which does not notify listeners on every Android version.
+            prefs.all.keys.filter(isReplaced).forEach { remove(it) }
+            putAll(m.filterKeys(isReplaced))
         }
         migrateLegacyUiPreferences()
         migrateRetiredGeminiModels()

@@ -117,6 +117,15 @@ class BackupSettingsFilterPureTest {
             AppSettings.KEY_PROXY_ADDRESS,
             AppSettings.KEY_PROXY_PORT,
             AppSettings.KEY_DOH,
+            AppSettings.KEY_GITHUB_MIRROR,
+            AppSettings.KEY_APP_UPDATE_MIRROR,
+            // WebDAV: the account, its switches and the sync state belong to the device
+            AppSettings.KEY_BACKUP_WEBDAV_ENABLED,
+            AppSettings.KEY_BACKUP_WEBDAV_URL,
+            AppSettings.KEY_BACKUP_WEBDAV_USERNAME,
+            AppSettings.KEY_BACKUP_WEBDAV_PASSWORD,
+            AppSettings.KEY_BACKUP_WEBDAV_AUTO_RESTORE,
+            AppSettings.KEY_BACKUP_WEBDAV_DATA_VERSION,
             AppSettings.KEY_DOH_CUSTOM_URL,
             // Tap grid / reader controls
             AppSettings.KEY_READER_CONTROLS,

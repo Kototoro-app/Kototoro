@@ -92,12 +92,12 @@ class AppSettingsBackupRestoreCompatTest {
 
 		settings.upsertAll(
 			mapOf(
-				"legacy_float" to 0.75,
-				"legacy_set" to JSONArray(listOf("manga", "novel")),
+				AppSettings.KEY_PAGE_THUMBNAIL_ASPECT_RATIO to 0.75,
+				AppSettings.KEY_EXTENSION_LANGUAGES to JSONArray(listOf("en", "ja")),
 			),
 		)
 
-		verify { editor.putFloat("legacy_float", 0.75f) }
-		verify { editor.putStringSet("legacy_set", setOf("manga", "novel")) }
+		verify { editor.putFloat(AppSettings.KEY_PAGE_THUMBNAIL_ASPECT_RATIO, 0.75f) }
+		verify { editor.putStringSet(AppSettings.KEY_EXTENSION_LANGUAGES, setOf("en", "ja")) }
 	}
 }
