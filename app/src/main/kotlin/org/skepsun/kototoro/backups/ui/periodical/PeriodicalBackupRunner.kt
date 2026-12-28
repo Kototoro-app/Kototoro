@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
 import org.skepsun.kototoro.backups.domain.BackupFlowPolicy.PeriodicalBackupDestinations
+import org.skepsun.kototoro.backups.domain.BackupFlowPolicy.PeriodicalBackupPlan
 import org.skepsun.kototoro.backups.domain.BackupUtils
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
 import org.skepsun.kototoro.backups.domain.ExternalBackupStorage
@@ -36,17 +37,28 @@ class PeriodicalBackupRunner @Inject constructor(
 
     suspend fun run() {
         log("backup_start")
-        val plan = backupFlowPolicy.periodicalBackupPlan(telegramBackupUploader.isAvailable)
-        if (!plan.decision.allowed) {
-            log("backup_skipped", plan.decision.reason)
-            return
-        }
+        val plan = allowedPlan() ?: return
         if (plan.isWebDavLeftToAutoRestore) {
             // Not under the lock: these copies must not wait for the server.
             backUpWithoutWebDav(plan.destinations.copy(hasWebDavDestination = false))
-        } else {
-            backupWebDavUploadCoordinator.exclusive { backUp(plan.destinations) }
+            return
         }
+        backupWebDavUploadCoordinator.exclusive {
+            // The user may have changed the settings during the wait.
+            val current = allowedPlan() ?: return@exclusive
+            if (current.isWebDavLeftToAutoRestore) {
+                backUpWithoutWebDav(current.destinations.copy(hasWebDavDestination = false))
+            } else {
+                backUp(current.destinations)
+            }
+        }
+    }
+
+    private fun allowedPlan(): PeriodicalBackupPlan? {
+        val plan = backupFlowPolicy.periodicalBackupPlan(telegramBackupUploader.isAvailable)
+        if (plan.decision.allowed) return plan
+        log("backup_skipped", plan.decision.reason)
+        return null
     }
 
     private suspend fun backUp(destinations: PeriodicalBackupDestinations) {

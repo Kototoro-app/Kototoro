@@ -23,6 +23,8 @@ import org.skepsun.kototoro.backups.domain.ownBackupEdition
 import org.skepsun.kototoro.backups.ui.periodical.BackupFileInfo
 import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
 import org.skepsun.kototoro.backups.ui.periodical.WebDavBackupUploader
+import org.skepsun.kototoro.backups.webdav.WebDavBackupCatalog
+import org.skepsun.kototoro.backups.webdav.WebDavResource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.util.CompositeResult
 import java.io.File
@@ -69,7 +71,7 @@ class WebDavAutoRestoreRunnerTest {
     }
     private val repository = mockk<BackupRepository>(relaxed = true).also {
         every { it.resolveRestoreSemanticContext(any()) } returns BackupRepository.RestoreSemanticContext(3, 4)
-        coEvery { it.restoreBackup(any(), any(), any(), any(), any(), any(), any()) } answers {
+        coEvery { it.restoreBackup(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
             val zip = firstArg<ZipInputStream>()
             zip.nextEntry
             val appId = zip.readBytes().decodeToString().substringAfter("app_id\":\"").substringBefore('"')
@@ -208,6 +210,20 @@ class WebDavAutoRestoreRunnerTest {
         put(BackupEdition.PURE, 1)
         for (edition in BackupEdition.entries) {
             assertEquals(edition, backups.newestFor(edition, remote.keys.toList(), false)?.edition)
+        }
+    }
+
+    @Test
+    fun `backups of the same second are restored and cleaned up in one order`() {
+        val names = listOf("kototoro-v3-work-v9-a.zip", "kototoro-v3-work-v9-b.zip", "kototoro-v3-work-v10-a.zip")
+        for (answer in listOf(names, names.reversed())) {
+            val cleanup = WebDavBackupCatalog.classify(answer.map { WebDavResource(it, 1000L, 1) })
+            val restore = answer.map { name ->
+                info(name, checkNotNull(cleanup.single { it.name == name }.dataVersion), RemoteNamespace.V3)
+                    .copy(lastModified = Date(1000L))
+            }.newestIn(RemoteNamespace.V3)
+            assertEquals(names.reversed(), restore.map { it.name })
+            assertEquals(cleanup.map { it.name }, restore.map { it.name })
         }
     }
 

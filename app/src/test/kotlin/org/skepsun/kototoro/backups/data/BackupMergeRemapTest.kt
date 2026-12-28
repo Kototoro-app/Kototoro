@@ -17,10 +17,15 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.BuildConfig
+import org.skepsun.kototoro.backups.data.model.BookmarkBackup
+import org.skepsun.kototoro.backups.data.model.CategoryBackup
 import org.skepsun.kototoro.backups.data.model.ContentBackup
 import org.skepsun.kototoro.backups.data.model.ScrobblingBackup
 import org.skepsun.kototoro.backups.data.model.TrackBackup
 import org.skepsun.kototoro.backups.domain.BackupSection
+import org.skepsun.kototoro.bookmarks.data.BookmarkEntity
+import org.skepsun.kototoro.bookmarks.data.BookmarksDao
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.dao.ChaptersDao
 import org.skepsun.kototoro.core.db.dao.MangaDao
@@ -33,6 +38,8 @@ import org.skepsun.kototoro.core.db.entity.RestoreCheckpointDao
 import org.skepsun.kototoro.core.db.entity.RestoreCheckpointEntity
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import org.skepsun.kototoro.favourites.data.FavouriteCategoriesDao
+import org.skepsun.kototoro.favourites.data.FavouriteCategoryEntity
 import org.skepsun.kototoro.filter.data.SavedFiltersRepository
 import org.skepsun.kototoro.reader.data.TapGridSettings
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingDao
@@ -272,6 +279,62 @@ class BackupMergeRemapTest {
 			).result
 
 			assertEquals(listOf("disk full"), result.failures.map { it.message })
+		} finally {
+			unmockkStatic("androidx.room.RoomDatabaseKt")
+		}
+	}
+
+	@Test
+	fun `a backup that is not the newest only adds categories and bookmarks`() = runTest {
+		val work = mangaEntity(id = 5L, source = "MIHON_1", url = "/local")
+		val env = createEnvironment(localWork = work)
+		val categories = mockk<FavouriteCategoriesDao>(relaxed = true)
+		val bookmarks = mockk<BookmarksDao>(relaxed = true)
+		every { env.db.getFavouriteCategoriesDao() } returns categories
+		every { env.db.getBookmarksDao() } returns bookmarks
+		val old = FavouriteCategoryEntity(1, 1L, 1, "Old name", "NEWEST", true, true, 0L)
+		coEvery { categories.findIncludingDeleted(any()) } returns null
+		coEvery { categories.findIncludingDeleted(1L) } returns old.copy(title = "New name")
+		coEvery { categories.findIncludingDeleted(2L) } returns old.copy(categoryId = 2, deletedAt = 9L)
+		coEvery { bookmarks.find(5L, any()) } returns null
+		coEvery { bookmarks.find(5L, 50L) } returns BookmarkEntity(5L, 50L, 7L, 0, 0, "new.png", 2L, 0.5f)
+		val zip = buildZip(
+			BackupSection.INDEX to
+				"""[{"app_id":"${BuildConfig.APPLICATION_ID}","app_version":1,"semantic_schema_version":4,"created_at":1}]""",
+			BackupSection.CATEGORIES to
+				json.encodeToString((1..3).map { CategoryBackup(old.copy(categoryId = it)) }),
+			BackupSection.BOOKMARKS to json.encodeToString(
+				listOf(
+					BookmarkBackup(
+						MangaWithTags(work, emptyList()),
+						listOf(50L, 51L).map { BookmarkEntity(5L, it, 7L, 0, 0, "old.png", 1L, 0.1f) },
+					),
+				),
+			),
+		)
+		mockkStatic("androidx.room.RoomDatabaseKt")
+		try {
+			coEvery { env.db.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+				secondArg<suspend () -> Any?>().invoke()
+			}
+			for (keepsLocal in listOf(true, false)) {
+				val stored = ArrayList<Int>()
+				val pages = ArrayList<Long>()
+				coEvery { categories.upsert(any()) } answers { stored += firstArg<FavouriteCategoryEntity>().categoryId }
+				coEvery { bookmarks.upsert(any()) } answers {
+					firstArg<Collection<BookmarkEntity>>().mapTo(pages) { it.pageId }
+				}
+				val result = env.repository.restoreBackup(
+					input = ZipInputStream(ByteArrayInputStream(zip)),
+					sections = setOf(BackupSection.CATEGORIES, BackupSection.BOOKMARKS),
+					progress = null,
+					keepsLocalCategoriesAndBookmarks = keepsLocal,
+				).result
+				assertEquals(emptyList<Throwable>(), result.failures)
+				// The deleted category comes back with the favourites that are in it.
+				assertEquals(if (keepsLocal) listOf(2, 3) else listOf(1, 2, 3), stored)
+				assertEquals(if (keepsLocal) listOf(51L) else listOf(50L, 51L), pages)
+			}
 		} finally {
 			unmockkStatic("androidx.room.RoomDatabaseKt")
 		}

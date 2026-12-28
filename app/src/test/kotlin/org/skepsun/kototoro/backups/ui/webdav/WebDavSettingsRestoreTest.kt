@@ -98,12 +98,12 @@ class WebDavSettingsRestoreTest {
         )
         repository = mockk {
             every { resolveRestoreSemanticContext(any()) } answers { real.resolveRestoreSemanticContext(firstArg()) }
-            coEvery { restoreBackup(any(), any(), any(), any(), any(), any(), any()) } coAnswers {
-                real.restoreBackup(arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6))
+            coEvery { restoreBackup(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+                real.restoreBackup(arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6), arg(7))
             }
             coEvery { createBackup(any(), any(), any()) } answers {
                 onSnapshot()
-                firstArg<ZipOutputStream>().writeSections(emptyMap<String, Any>())
+                firstArg<ZipOutputStream>().writeSections(mapOf(MARKER to marker().orEmpty()))
             }
         }
         state = WebDavSyncState(context, settings)
@@ -190,6 +190,34 @@ class WebDavSettingsRestoreTest {
         autoRestore.run()
 
         assertEquals("local", marker())
+    }
+
+    @Test
+    fun `settings changed after an upload are kept and uploaded the next day`() = test {
+        for (isUploadEnabled in listOf(false, true)) {
+            preferences.edit().putBoolean(AppSettings.KEY_BACKUP_WEBDAV_ENABLED, isUploadEnabled).apply()
+            server.put(name(12), backup(mapOf(MARKER to "theirs")))
+            settings.backupWebDavLastAutoRestoreCheckTime = 0L
+            autoRestore.run()
+            assertEquals("theirs", marker(), "a backup that is new here still brings its settings")
+
+            for (value in listOf("changed", "changed again")) {
+                preferences.edit().putString(MARKER, value).apply()
+                server.requests.clear()
+                settings.backupWebDavLastAutoRestoreCheckTime = 0L
+
+                autoRestore.run()
+
+                assertEquals(value, marker())
+                assertEquals(1, server.requests.count { it.startsWith("PUT") })
+                assertEquals(value, uploadedMarker())
+            }
+        }
+    }
+
+    private fun uploadedMarker(): String = ZipInputStream(server.bytes(server.newest()).inputStream()).use { zip ->
+        generateSequence { zip.nextEntry }.first { it.name == BackupSection.SETTINGS.entryName }
+        JSONArray(zip.readBytes().decodeToString()).getJSONObject(0).getString(MARKER)
     }
 
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(60_000) { block() } }

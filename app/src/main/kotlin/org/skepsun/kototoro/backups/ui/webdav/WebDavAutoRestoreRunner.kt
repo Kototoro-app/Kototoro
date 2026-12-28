@@ -7,7 +7,6 @@ import kotlinx.coroutines.CancellationException
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
-import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
 import org.skepsun.kototoro.backups.domain.CrossEditionRestore
@@ -56,7 +55,8 @@ class WebDavAutoRestoreRunner @Inject constructor(
 
     /** What merging a group of backups led to. */
     private class MergeResult(
-        val isAnyRestored: Boolean = false,
+        /** A backup is in this library, whether it was merged now or before. */
+        val isAnyMerged: Boolean = false,
         val isUploadAllowed: Boolean = false,
         /** Something may be missing here that an upload would hide. */
         val failure: Exception? = null,
@@ -120,12 +120,12 @@ class WebDavAutoRestoreRunner @Inject constructor(
         // Either edition may be missing or broken without keeping the other from being restored.
         val isOwnMissing = files.none { it.namespace == ownRemoteNamespace }
         val other = mergeOther(files, progress, isOwnMissing, now)
-        if (own.isAnyRestored || other.isAnyRestored) {
+        if (own.isAnyMerged || other.isAnyMerged) {
             settings.hasCompletedBackupWebDavV2Migration = true
         }
         own.failure?.let { throw it }
         val otherFailure = other.failure?.takeIf {
-            other.isDownloadFailure || !own.isAnyRestored && !other.isAnyRestored
+            other.isDownloadFailure || !own.isAnyMerged && !other.isAnyMerged
         }
         // The other edition must not keep this one's backups from being made for good.
         if (otherFailure != null && !isUploadDue) throw otherFailure
@@ -143,8 +143,11 @@ class WebDavAutoRestoreRunner @Inject constructor(
     }
 
     /**
-     * Merges this app's newest backup and those this device has not merged yet, oldest first so that the newest one has
-     * the last word. Older ones can hold data the newest lacks when a device uploaded without merging.
+     * Merges this app's backups this device has not merged yet, oldest first so that the newest one has the last word.
+     * Older ones can hold data the newest lacks when a device uploaded without merging.
+     *
+     * One that is in this library already is not restored again, because it would undo what the user changed since. The
+     * newest one still lets the library be uploaded then, and keeps older ones from bringing their settings.
      *
      * Only the newest one can fail the run. An older one that cannot be merged stays on the server, because retention
      * leaves alone what [WebDavSyncState] does not know. It is tried again after all the others, so that a few broken
@@ -160,19 +163,19 @@ class WebDavAutoRestoreRunner @Inject constructor(
         val newest = own.firstOrNull()
         val failedBefore = syncState.failed
         val candidates = own.filter { info ->
-            isFirstPass && info == newest || info.name !in progress.handled && !syncState.isMerged(info.name)
+            info.name !in progress.handled && !syncState.isMerged(info.name)
         }.sortedBy { if (it == newest) -1 else failedBefore.indexOf(it.name) }
             .take(MAX_BACKUPS_PER_PASS)
             .sortedWith(NEWEST_FIRST)
         // The rest of a long backlog is left for the next days.
         (if (isFirstPass) own else candidates).mapTo(progress.handled) { it.name }
 
-        var isAnyRestored = false
-        var isUploadAllowed = false
+        own.firstOrNull { syncState.isMerged(it.name) }?.let(progress::isNewestForSettings)
+        var isAnyMerged = newest != null && syncState.isMerged(newest.name)
+        var isUploadAllowed = isAnyMerged && newest != null && !syncState.isOutdated(newest.name)
         var failure: Exception? = null
         fun onFailure(info: BackupFileInfo, e: Exception) {
             Log.e(TAG, "Failed to merge ${info.name}: ${e.describe()}")
-            if (syncState.isMerged(info.name)) return
             syncState.addFailed(info.name)
             if (info == newest) failure = e
         }
@@ -203,9 +206,11 @@ class WebDavAutoRestoreRunner @Inject constructor(
             for (backup in fetched.asReversed()) {
                 val isForeign = CrossEditionRestore.isForeign(backup.edition)
                 try {
-                    val context = restore(backup, now, withSettings = backup === settingsSource)
+                    val context = restore(
+                        backup, now, withSettings = backup === settingsSource, keepsLocal = backup.info != newest,
+                    )
                     isUploadAllowed = isUploadAllowed || context.isAuthoritativeSchema
-                    isAnyRestored = true
+                    isAnyMerged = true
                     // Records of the other edition that do not fit are no error, but it is not merged either.
                     if (!syncState.isMerged(backup.info.name)) syncState.addFailed(backup.info.name)
                 } catch (e: CancellationException) {
@@ -222,7 +227,7 @@ class WebDavAutoRestoreRunner @Inject constructor(
         } finally {
             fetched.forEach(FetchedWebDavBackup::delete)
         }
-        return MergeResult(isAnyRestored, isUploadAllowed, failure)
+        return MergeResult(isAnyMerged, isUploadAllowed, failure)
     }
 
     /**
@@ -236,11 +241,13 @@ class WebDavAutoRestoreRunner @Inject constructor(
         now: Long,
     ): MergeResult {
         val namespace = if (ownRemoteNamespace == RemoteNamespace.PURE) RemoteNamespace.V3 else RemoteNamespace.PURE
+        val newestOwn = files.newestIn(ownRemoteNamespace).firstOrNull()
         var needsOwn = isOwnMissing
-        var isAnyRestored = false
+        var isAnyMerged = false
         var isUploadAllowed = false
         var failure: Exception? = null
         for (info in files.newestIn(namespace).take(MAX_BACKUPS_PER_PASS)) {
+            // Also when it is merged already: only the archive tells which edition wrote it.
             val backup = try {
                 backups.fetchForMerge(info)
             } catch (e: CancellationException) {
@@ -250,14 +257,20 @@ class WebDavAutoRestoreRunner @Inject constructor(
                 failure = failure ?: e
                 continue
             } catch (e: Exception) {
-                return MergeResult(isAnyRestored, isUploadAllowed, e, isDownloadFailure = true)
+                return MergeResult(isAnyMerged, isUploadAllowed, e, isDownloadFailure = true)
             }
             try {
                 val isOwn = backup.edition == ownBackupEdition
                 if (isOwn && !needsOwn) continue
-                val context = restore(backup, now, withSettings = isOwn && progress.isNewestForSettings(info))
-                isAnyRestored = true
-                isUploadAllowed = isUploadAllowed || context.isAuthoritativeSchema
+                val isNewestForSettings = isOwn && progress.isNewestForSettings(info)
+                val isCurrentFormat = if (syncState.isMerged(info.name)) {
+                    !syncState.isOutdated(info.name)
+                } else {
+                    val keepsLocal = newestOwn != null && NEWEST_FIRST.compare(info, newestOwn) > 0
+                    restore(backup, now, isNewestForSettings, keepsLocal).isAuthoritativeSchema
+                }
+                isAnyMerged = true
+                isUploadAllowed = isUploadAllowed || isCurrentFormat
                 if (!isOwn) break
                 needsOwn = false
             } catch (e: CancellationException) {
@@ -270,14 +283,18 @@ class WebDavAutoRestoreRunner @Inject constructor(
                 backup.delete()
             }
         }
-        return MergeResult(isAnyRestored, isUploadAllowed, failure)
+        return MergeResult(isAnyMerged, isUploadAllowed, failure)
     }
 
-    /** Merges [backup]; throws when some of this app's own records could not be stored. */
+    /**
+     * Merges [backup]; throws when some of this app's own records could not be stored. [keepsLocal] is for one that is
+     * not the latest word: what has no time of its own to compare is then only added.
+     */
     private suspend fun restore(
         backup: FetchedWebDavBackup,
         now: Long,
         withSettings: Boolean,
+        keepsLocal: Boolean,
     ): BackupRepository.RestoreSemanticContext {
         val candidate = backup.info
         val isForeign = CrossEditionRestore.isForeign(backup.edition)
@@ -293,20 +310,24 @@ class WebDavAutoRestoreRunner @Inject constructor(
         val restoreResult = ZipInputStream(FileInputStream(backup.file)).use { zis ->
             backupRepository.restoreBackup(
                 input = zis,
-                sections = CrossEditionRestore.sections(buildRestoreSections(isForeign, withSettings), backup.edition),
+                sections = CrossEditionRestore.sections(
+                    mergedSections(isForeign) + (if (withSettings) SETTINGS_SECTIONS else emptySet()),
+                    backup.edition,
+                ),
                 progress = null,
                 restoreMode = BackupRepository.RestoreMode.MERGE,
                 preserveLocalSources = true,
                 isFromWebDav = true,
+                keepsLocalCategoriesAndBookmarks = keepsLocal,
             )
         }
+        val restoreContext = backupRepository.resolveRestoreSemanticContext(restoreResult.backupIndex)
         val failures = restoreResult.result.failures
         if (failures.isNotEmpty()) {
             Log.w(TAG, "${failures.size} records of ${candidate.name} were not stored: ${failures.first().describe()}")
         } else {
-            syncState.addMerged(candidate.name)
+            syncState.addMerged(candidate.name, isOutdated = !restoreContext.isAuthoritativeSchema)
         }
-        val restoreContext = backupRepository.resolveRestoreSemanticContext(restoreResult.backupIndex)
         val commit = backupWebDavRestoreCoordinator.commitAutoRestore(
             // Each edition counts its own uploads.
             restoredVersion = candidate.dataVersion.takeUnless { isForeign },
@@ -363,34 +384,6 @@ class WebDavAutoRestoreRunner @Inject constructor(
             mergeOwn(files, progress, isFirstPass = false, now).failure?.let { throw it }
         }
         throw IllegalStateException("The WebDAV directory keeps changing")
-    }
-
-    private fun buildRestoreSections(isForeign: Boolean, withSettings: Boolean): Set<BackupSection> = buildSet {
-        add(BackupSection.INDEX)
-        add(BackupSection.HISTORY)
-        add(BackupSection.CATEGORIES)
-        add(BackupSection.FAVOURITES)
-        add(BackupSection.BOOKMARKS)
-        add(BackupSection.STATS)
-        add(BackupSection.EXTENSION_REPOS)
-        add(BackupSection.EXTENSION_GROUPS)
-        add(BackupSection.TRACKS)
-        add(BackupSection.TRACK_LOGS)
-        add(BackupSection.TRACKING_BINDINGS)
-        add(BackupSection.GLOSSARIES)
-        add(BackupSection.ENTITY_GRAPH_ENTITIES)
-        add(BackupSection.ENTITY_GRAPH_BINDINGS)
-        add(BackupSection.ENTITY_GRAPH_RELATIONS)
-        add(BackupSection.ENTITY_GRAPH_PREFS)
-        add(BackupSection.WORK_HISTORY)
-        add(BackupSection.WORK_FAVOURITES)
-        add(BackupSection.WORK_STATS)
-        if (withSettings) {
-            // Replaced as a whole, so only the newest backup may bring them.
-            add(BackupSection.SETTINGS)
-            add(BackupSection.SETTINGS_READER_GRID)
-        }
-        if (isForeign) add(BackupSection.SOURCE_ORIGINS)
     }
 
     private fun isAlreadyCheckedToday(now: Long): Boolean {

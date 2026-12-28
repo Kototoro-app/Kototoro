@@ -30,6 +30,7 @@ class WebDavSyncStateTest {
         every { backupWebDavServerUrl } answers { url }
         every { backupWebDavRemotePath } answers { path }
         every { backupWebDavUsername } answers { user }
+        every { backupWebDavPassword } returns "fixture-password"
     }
 
     private fun state() = WebDavSyncState(mockk<Context> { every { noBackupFilesDir } returns directory }, settings)

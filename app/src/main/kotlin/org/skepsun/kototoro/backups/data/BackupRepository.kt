@@ -621,6 +621,8 @@ class BackupRepository @Inject constructor(
         checkpointId: String? = null,
         preserveLocalSources: Boolean = false,
         isFromWebDav: Boolean = false,
+        /** Only adds missing ones: they have no time of change that would tell which side is newer. */
+        keepsLocalCategoriesAndBookmarks: Boolean = false,
     ): RestoreBackupResult {
         val restoreStartedAt = SystemClock.elapsedRealtime()
         val effectiveSections = sections.withImplicitRestoreSections()
@@ -700,7 +702,15 @@ class BackupRepository @Inject constructor(
                         } else if (restoreContext.isLegacySemanticSchema && restoreMode == RestoreMode.MERGE) {
                             restoreLegacyCategory(it, legacyCategoryIdMapping)
                         } else {
-                            getFavouriteCategoriesDao().upsert(it.toEntity())
+                            val dao = getFavouriteCategoriesDao()
+                            val category = it.toEntity()
+                            val local = if (keepsLocalCategoriesAndBookmarks) {
+                                dao.findIncludingDeleted(category.categoryId.toLong())
+                            } else {
+                                null
+                            }
+                            // One deleted here comes back, or the favourites in it would be lost.
+                            if (local == null || local.deletedAt != 0L) dao.upsert(category)
                         }
                     }
 
@@ -813,14 +823,16 @@ class BackupRepository @Inject constructor(
                             protectOwnerIdentity = portableTracking,
                             mergeContentIdMap = if (restoreMode == RestoreMode.MERGE) restoredContentIdMap else null,
                         )
-                        val remapped = it.bookmarks.map { b ->
+                        val remapped = it.bookmarks.mapNotNull { b ->
                             val entity = b.toEntity().copy(mangaId = targetMangaId)
                             val nextChapterId = remapLegacyExtensionChapterId(targetMangaId, entity.chapterId)
                             val nextPageId = if (entity.pageId == entity.chapterId) nextChapterId else entity.pageId
                             val candidate = entity.copy(pageId = nextPageId, chapterId = nextChapterId)
                             if (restoreMode == RestoreMode.MERGE) {
                                 val local = getBookmarksDao().find(targetMangaId, candidate.pageId)
-                                if (
+                                if (local != null && keepsLocalCategoriesAndBookmarks) {
+                                    null
+                                } else if (
                                     local != null &&
                                     local.page == candidate.page &&
                                     MihonModelRules.isLegacyChapterIdShape(candidate.chapterId) &&

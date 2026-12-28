@@ -42,7 +42,12 @@ object WebDavBackupCatalog {
                 namespace,
             )
         }
-        .sortedByDescending { it.lastModifiedMillis }
+        // The name decides last: servers count in seconds, and every reader has to agree on the order.
+        .sortedWith(
+            compareByDescending<WebDavBackupFile> { it.lastModifiedMillis }
+                .thenByDescending { it.dataVersion ?: Int.MIN_VALUE }
+                .thenByDescending { it.name },
+        )
 
     /** What the full apps work with: everything except the manga-only backups of Kototoro Pure. */
     fun withoutPure(files: List<WebDavBackupFile>): List<WebDavBackupFile> =

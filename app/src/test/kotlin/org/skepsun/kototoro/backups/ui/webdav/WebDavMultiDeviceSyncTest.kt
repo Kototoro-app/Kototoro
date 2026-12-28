@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -40,11 +41,12 @@ class WebDavMultiDeviceSyncTest {
         dataVersion: Int,
         retention: Int = 1,
         autoRestore: Boolean = true,
+        upload: Boolean = true,
         localCopy: Boolean = false,
         telegram: Boolean = false,
     ) = WebDavTestDevice(
         server, File(directory, name), works = works, dataVersion = dataVersion, retention = retention,
-        isAutoRestoreEnabled = autoRestore, keepsLocalCopy = localCopy, sendsToTelegram = telegram,
+        isAutoRestoreEnabled = autoRestore, isUploadEnabled = upload, keepsLocalCopy = localCopy, sendsToTelegram = telegram,
     )
 
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(60_000) { block() } }
@@ -558,5 +560,223 @@ class WebDavMultiDeviceSyncTest {
         val b = device("b", dataVersion = 8)
         b.autoRestore()
         assertEquals(listOf(false, false, true), b.restoredSections.map { BackupSection.SETTINGS in it })
+        assertEquals(listOf(true, true, false), b.keptLocal, "nor does an older one replace what is here")
     }
+
+    // region A backup is merged once
+
+    @Test
+    fun `with automatic restore alone the library is uploaded daily without restoring the own backup`() =
+        uploadsDaily(isUploadEnabled = false)
+
+    @Test
+    fun `with both switches the library is uploaded daily without restoring the own backup`() =
+        uploadsDaily(isUploadEnabled = true)
+
+    private fun uploadsDaily(isUploadEnabled: Boolean) = test {
+        server.putBackup(12, listOf("new-on-a"))
+        val b = device("b", "only-on-b", dataVersion = 8, upload = isUploadEnabled)
+        b.autoRestore()
+        assertEquals(1, b.restoredSections.size, "an unknown newest backup is merged once")
+
+        repeat(3) { day ->
+            b.nextDay()
+            b.library += "day-$day"
+            server.requests.clear()
+            repeat(2) {
+                b.periodicalBackup()
+                b.autoRestore()
+            }
+            assertEquals(1, server.requests.count { it.startsWith("PUT") })
+            assertEquals(b.library.toSet(), server.library(server.newest()))
+        }
+        assertEquals(1, b.restoredSections.size)
+        assertEquals(1, server.names.size)
+    }
+
+    @Test
+    fun `a merged backup of an old format is no reason to upload the next day either`() = test {
+        server.putBackup(12, listOf("old"))
+        val b = device("b", dataVersion = 8, upload = false)
+        b.schema = BackupRepository.RestoreSemanticContext(3, 1)
+        repeat(2) {
+            b.nextDay()
+            b.autoRestore()
+        }
+        assertEquals(1, b.restoredSections.size)
+        assertFalse(server.requests.any { it.startsWith("PUT") })
+
+        b.isUploadEnabled = true
+        b.nextDay()
+        b.autoRestore()
+        assertEquals(1, server.requests.count { it.startsWith("PUT") })
+    }
+
+    @Test
+    fun `an older backup that is found after the newest was merged brings no settings`() = test {
+        val b = device("b", "only-on-b", dataVersion = 8)
+        b.autoRestore()
+        server.putOldest(server.newest().replace("-v9-", "-v3-"), FakeWebDavServer.archive(listOf("older")))
+        b.nextDay()
+        b.autoRestore()
+        assertEquals(listOf(false), b.restoredSections.map { BackupSection.SETTINGS in it })
+        assertEquals(listOf(true), b.keptLocal)
+        assertEquals(setOf("older", "only-on-b"), server.everything())
+    }
+
+    @Test
+    fun `a merged backup of the other edition is not restored again`() = test {
+        val other = if (ownRemoteNamespace == RemoteNamespace.PURE) RemoteNamespace.V3 else RemoteNamespace.PURE
+        server.putBackup(3, listOf("theirs"), other)
+        val b = device("b", dataVersion = 8, upload = false)
+        repeat(3) {
+            b.nextDay()
+            b.autoRestore()
+        }
+        assertEquals(1, b.restoredSections.size)
+        assertEquals(3, server.requests.count { it.startsWith("PUT") })
+
+        server.putBackup(4, listOf("theirs", "theirs-new"), other)
+        b.nextDay()
+        b.autoRestore()
+        assertTrue("theirs-new" in b.library)
+    }
+
+    @Test
+    fun `a manual restore reads all that the automatic one would`() = test {
+        for (namespace in listOf(RemoteNamespace.V3, RemoteNamespace.PURE)) {
+            server.putBackup(12, listOf("work"), namespace)
+            val automatic = device("a-$namespace", dataVersion = 8, upload = false)
+            automatic.autoRestore()
+            val manual = device("m-$namespace", dataVersion = 8)
+            manual.manualRestore.restore(
+                manual.uploader.listAllBackupFiles().first { it.namespace == namespace },
+                BackupRepository.RestoreMode.MERGE,
+            )
+            val read = manual.restoredSections.single()
+            assertTrue(BackupSection.TRACKS in read && BackupSection.TRACK_LOGS in read)
+            val isOwn = namespace == ownRemoteNamespace
+            val expected = automatic.restoredSections.single { (BackupSection.SETTINGS in it) == isOwn }
+            assertEquals(emptySet<BackupSection>(), expected - read)
+        }
+    }
+
+    // endregion
+
+    // region Uploads at the same time
+
+    @Test
+    fun `retention keeps the backup just uploaded when others arrive before the cleanup`() = test {
+        for (retention in 1..2) {
+            server.names.forEach { server.remove(it) }
+            val a = device("a$retention", "only-on-a", dataVersion = 20, retention = retention, autoRestore = false)
+            var isUploaded = false
+            server.intercept = { method, _ ->
+                if (method == "PUT") isUploaded = true
+                if (method == "PROPFIND" && isUploaded) {
+                    isUploaded = false
+                    repeat(retention) { server.putBackup(30 + it, listOf("on-b-$it")) }
+                }
+                null
+            }
+            a.uploadNow()
+            assertEquals(List(retention) { "on-b-$it" }.toSet() + "only-on-a", server.everything())
+
+            // The next upload has all of it, so the kept one goes then.
+            server.intercept = { _, _ -> null }
+            val kept = server.names.first()
+            a.uploadNow()
+            assertFalse(kept in server.names)
+        }
+    }
+
+    // endregion
+
+    // region The connection is changed meanwhile
+
+    @Test
+    fun `a sync ends on the server it started with`() = test {
+        FakeWebDavServer().use { second ->
+            val foreign = server.putBackup(12, listOf("new-on-a"))
+            // A copy of the directory, so the same name may be there.
+            second.put(foreign, FakeWebDavServer.archive(listOf("on-second")))
+            for (isChangedEarly in listOf(true, false)) {
+                val b = device("b-$isChangedEarly", "only-on-b", dataVersion = 8)
+                if (isChangedEarly) b.onRestore = { b.serverUrl = second.url } else b.onSnapshot = { b.serverUrl = second.url }
+
+                b.autoRestore()
+
+                assertEquals(emptyList<String>(), second.requests)
+                assertEquals(1, server.names.size)
+                assertTrue("only-on-b" in server.everything())
+                assertFalse(b.state.isMerged(foreign), "nothing is known about the second server")
+                b.serverUrl = server.url
+                assertTrue(b.state.isMerged(server.newest()))
+            }
+        }
+    }
+
+    @Test
+    fun `an upload cleans up where it uploaded`() = test {
+        FakeWebDavServer().use { second ->
+            val b = device("b", "only-on-b", dataVersion = 8, autoRestore = false)
+            b.uploadNow()
+            val old = server.newest()
+            second.put(old, FakeWebDavServer.archive(listOf("on-second")))
+            server.intercept = { method, _ ->
+                if (method == "PUT") b.serverUrl = second.url
+                null
+            }
+            b.uploadNow()
+            assertEquals(emptyList<String>(), second.requests)
+            assertFalse(old in server.names)
+        }
+    }
+
+    @Test
+    fun `a listed backup is not looked up on another server`() = test {
+        FakeWebDavServer().use { second ->
+            val name = server.putBackup(12, listOf("on-first"))
+            second.put(name, FakeWebDavServer.archive(listOf("on-second")))
+            val b = device("b", dataVersion = 8)
+            val listed = b.uploader.listAllBackupFiles().single()
+            b.serverUrl = second.url
+            val error = runCatching { b.manualRestore.restore(listed, BackupRepository.RestoreMode.MERGE) }
+            assertTrue(error.exceptionOrNull() is WebDavConnectionChangedException)
+            assertEquals(emptySet<String>(), b.library.toSet())
+        }
+    }
+
+    // endregion
+
+    // region Switches changed during the wait
+
+    @Test
+    fun `a periodical backup that waited leaves the upload to an automatic restore switched on meanwhile`() = test {
+        val b = device("b", "only-on-b", dataVersion = 8, autoRestore = false, localCopy = true)
+        b.periodicalBackupAfterWait { b.isAutoRestoreEnabled = true }
+        assertEquals(emptyList<String>(), server.requests)
+        assertEquals(1, b.localCopies.size)
+    }
+
+    @Test
+    fun `a periodical backup that waited does not upload once that is switched off`() = test {
+        val b = device("b", "only-on-b", dataVersion = 8, autoRestore = false, localCopy = true)
+        b.periodicalBackupAfterWait { b.isUploadEnabled = false }
+        assertEquals(emptyList<String>(), server.requests)
+        assertEquals(1, b.localCopies.size)
+    }
+
+    private suspend fun WebDavTestDevice.periodicalBackupAfterWait(change: () -> Unit) = coroutineScope {
+        val mayFinish = CompletableDeferred<Unit>()
+        val other = launch(start = CoroutineStart.UNDISPATCHED) { state.exclusive { mayFinish.await() } }
+        val backup = launch(start = CoroutineStart.UNDISPATCHED) { periodicalBackup() }
+        assertTrue(backup.isActive)
+        change()
+        mayFinish.complete(Unit)
+        other.join()
+        backup.join()
+    }
+
+    // endregion
 }

@@ -5,6 +5,7 @@ import android.net.Uri
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableSharedFlow
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.data.model.BackupIndex
@@ -39,6 +40,7 @@ internal class WebDavTestDevice(
     var dataVersion: Int,
     var retention: Int = 1,
     var isAutoRestoreEnabled: Boolean = true,
+    var isUploadEnabled: Boolean = true,
     keepsLocalCopy: Boolean = false,
     sendsToTelegram: Boolean = false,
 ) {
@@ -48,6 +50,16 @@ internal class WebDavTestDevice(
     /** Works this device cannot store, such as one whose number belongs to another work here. */
     val rejected = HashSet<String>()
     val restoredSections = ArrayList<Set<BackupSection>>()
+
+    /** For every restore, whether it left alone the categories and bookmarks that are here. */
+    val keptLocal = ArrayList<Boolean>()
+
+    /** The format of the backups that are restored. */
+    var schema = BackupRepository.RestoreSemanticContext(3, 4)
+    var serverUrl = server.url
+
+    /** Emits the key of a changed preference. */
+    val changes = MutableSharedFlow<String?>(extraBufferCapacity = 1)
     val localCopies = ArrayList<Set<String>>()
     val telegramCopies = ArrayList<Set<String>>()
 
@@ -62,12 +74,13 @@ internal class WebDavTestDevice(
     private var lastLocalCopy: Date? = null
 
     val settings: AppSettings = mockk(relaxed = true) {
-        every { backupWebDavServerUrl } returns server.url
+        every { backupWebDavServerUrl } answers { serverUrl }
+        every { observe(*anyVararg()) } returns changes
         every { backupWebDavRemotePath } returns ""
         every { backupWebDavUsername } returns "fixture"
         every { backupWebDavPassword } returns "fixture-password"
         every { isPeriodicalBackupEnabled } returns true
-        every { isBackupWebDavUploadEnabled } returns true
+        every { isBackupWebDavUploadEnabled } answers { isUploadEnabled }
         every { isBackupWebDavAutoRestoreEnabled } answers { isAutoRestoreEnabled }
         every { isBackupWebDavKeepLocalCopyEnabled } returns keepsLocalCopy
         every { periodicalBackupDirectory } returns if (keepsLocalCopy) mockk<Uri>() else null
@@ -91,7 +104,7 @@ internal class WebDavTestDevice(
     }
 
     val repository: BackupRepository = mockk {
-        every { resolveRestoreSemanticContext(any()) } returns BackupRepository.RestoreSemanticContext(3, 4)
+        every { resolveRestoreSemanticContext(any()) } answers { schema }
         coEvery { createBackup(any(), any(), any()) } coAnswers {
             onSnapshot()
             val zip = firstArg<ZipOutputStream>()
@@ -103,9 +116,10 @@ internal class WebDavTestDevice(
                 }
             }
         }
-        coEvery { restoreBackup(any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { restoreBackup(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
             onRestore()
             restoredSections += secondArg<Set<BackupSection>>()
+            keptLocal += arg<Boolean>(7)
             var result = CompositeResult.EMPTY
             for (work in FakeWebDavServer.readLibrary(firstArg<ZipInputStream>())) {
                 result += runCatching {

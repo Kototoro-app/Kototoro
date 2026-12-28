@@ -47,6 +47,7 @@ class WebDavManualRestore @Inject constructor(
     }
 
     suspend fun restore(file: BackupFileInfo, mode: BackupRepository.RestoreMode): Int = syncState.exclusive {
+        uploader.requireListedHere(file)
         restore(backups.fetch(file), mode, includeSources = true)
     }
 
@@ -56,7 +57,8 @@ class WebDavManualRestore @Inject constructor(
         includeSources: Boolean,
     ): Int {
         try {
-            val sections = if (includeSources) SECTIONS + BackupSection.SOURCES else SECTIONS
+            val sections = mergedSections(CrossEditionRestore.isForeign(backup.edition)) + SETTINGS_SECTIONS +
+                (if (includeSources) setOf(BackupSection.SOURCES) else emptySet())
             Log.d(TAG, "restore: name=${backup.info.name} size=${backup.file.length()}b edition=${backup.edition}")
             val effectiveMode = CrossEditionRestore.mode(mode, backup.edition)
             if (effectiveMode == BackupRepository.RestoreMode.SNAPSHOT_REPLACE) syncState.forgetMerged()
@@ -70,11 +72,11 @@ class WebDavManualRestore @Inject constructor(
                 )
             }
             val isComplete = result.result.isAllSuccess
+            val context = repository.resolveRestoreSemanticContext(result.backupIndex)
             if (isComplete) {
-                syncState.addMerged(backup.info.name)
+                syncState.addMerged(backup.info.name, isOutdated = !context.isAuthoritativeSchema)
                 settleProblem(backup.info)
             }
-            val context = repository.resolveRestoreSemanticContext(result.backupIndex)
             coordinator.commitManualRestore(
                 state = BackupWebDavRestoreCoordinator.RestoreSemanticState(
                     semanticSchemaVersion = context.semanticSchemaVersion,
@@ -112,27 +114,5 @@ class WebDavManualRestore @Inject constructor(
 
     private companion object {
         const val TAG = "WebDavManualRestore"
-
-        val SECTIONS = setOf(
-            BackupSection.INDEX,
-            BackupSection.HISTORY,
-            BackupSection.TRACKING_BINDINGS,
-            BackupSection.GLOSSARIES,
-            BackupSection.CATEGORIES,
-            BackupSection.FAVOURITES,
-            BackupSection.BOOKMARKS,
-            BackupSection.STATS,
-            BackupSection.WORK_HISTORY,
-            BackupSection.WORK_FAVOURITES,
-            BackupSection.WORK_STATS,
-            BackupSection.EXTENSION_REPOS,
-            BackupSection.EXTENSION_GROUPS,
-            BackupSection.SETTINGS,
-            BackupSection.SETTINGS_READER_GRID,
-            BackupSection.ENTITY_GRAPH_ENTITIES,
-            BackupSection.ENTITY_GRAPH_BINDINGS,
-            BackupSection.ENTITY_GRAPH_RELATIONS,
-            BackupSection.ENTITY_GRAPH_PREFS,
-        )
     }
 }

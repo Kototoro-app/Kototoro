@@ -4453,6 +4453,7 @@
     <string name="webdav_remote_backup_status_unrestorable">无法安全恢复</string>
     <string name="webdav_remote_backup_deleted">已删除远程 WebDAV 备份</string>
     <string name="webdav_remote_backups_cleared">已清除远程 WebDAV 备份</string>
+    <string name="webdav_remote_backups_outdated">WebDAV 连接已更改，请重新列出远程备份。</string>
     <string name="pref_panorama_top_opacity">顶部不透明度</string>
     <string name="pref_panorama_top_opacity_summary">控制顶部封面的可见度；底部始终保持完全透明</string>
     <string name="pref_panorama_transition_intensity">全景封面过渡范围</string>

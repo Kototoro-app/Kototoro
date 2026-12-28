@@ -104,6 +104,12 @@ internal class FakeWebDavServer : AutoCloseable {
             .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END)
     }
 
+    fun remove(name: String) {
+        files.remove(name)
+    }
+
+    fun bytes(name: String): ByteArray = checkNotNull(files[name]).bytes
+
     fun library(name: String): Set<String> = readLibrary(checkNotNull(files[name]).bytes)
 
     /** Everything a device could still get from the server. */

@@ -2700,6 +2700,7 @@
     <string name="webdav_remote_backup_status_unrestorable">Cannot restore safely</string>
     <string name="webdav_remote_backup_deleted">Remote WebDAV backup deleted</string>
     <string name="webdav_remote_backups_cleared">Remote WebDAV backups cleared</string>
+    <string name="webdav_remote_backups_outdated">The WebDAV connection was changed. List the remote backups again.</string>
 	<string name="action_upload">Upload</string>
 	<string name="action_auto_upload">Auto upload</string>
 	<string name="action_manual_upload">Manual upload</string>

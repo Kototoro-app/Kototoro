@@ -3398,6 +3398,7 @@
     <string name="webdav_remote_backup_status_unrestorable">不可安全恢復</string>
     <string name="webdav_remote_backup_deleted">已刪除遠端 WebDAV 備份</string>
     <string name="webdav_remote_backups_cleared">已清空遠端 WebDAV 備份</string>
+    <string name="webdav_remote_backups_outdated">WebDAV 連線已變更，請重新列出遠端備份。</string>
     <string name="filter_name">篩選器名稱</string>
     <string name="enable_auto_apply">開啟時自動啟用</string>
     <string name="disable_auto_apply">取消自動啟用</string>

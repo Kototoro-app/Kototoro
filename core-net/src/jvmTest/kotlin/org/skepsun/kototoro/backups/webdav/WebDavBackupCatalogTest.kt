@@ -36,13 +36,20 @@ class WebDavBackupCatalogTest {
     }
 
     @Test
-    fun `timestamps descend and equal timestamps preserve response order`() {
+    fun `timestamps descend and equal timestamps are settled by version and name`() {
         val files = WebDavBackupCatalog.classify(
             listOf(WebDavResource("a.zip", 0, -1), WebDavResource("b.zip", 5, 2),
                 WebDavResource("c.zip", 5, 3), WebDavResource("d.zip", -1, 4)),
         )
-        assertEquals(listOf("b.zip", "c.zip", "a.zip", "d.zip"), files.map { it.name })
+        assertEquals(listOf("c.zip", "b.zip", "a.zip", "d.zip"), files.map { it.name })
         assertEquals(-1L, files[2].size)
+
+        val sameSecond = listOf("kototoro-v3-work-v10-a.zip", "kototoro-v3-work-v9-b.zip", "kototoro-v3-work-v9-a.zip")
+        for (answer in listOf(sameSecond, sameSecond.reversed())) {
+            val sorted = WebDavBackupCatalog.classify(answer.map { WebDavResource(it, 5, 1) })
+            assertEquals(sameSecond, sorted.map { it.name })
+            assertEquals(sameSecond.drop(1), WebDavBackupCatalog.retired(sorted, 1, RemoteNamespace.V3).map { it.name })
+        }
     }
 
     @Test

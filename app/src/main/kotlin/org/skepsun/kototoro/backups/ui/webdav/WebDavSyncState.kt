@@ -6,16 +6,14 @@ import androidx.annotation.StringRes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.skepsun.kototoro.R
-import org.skepsun.kototoro.backups.webdav.WebDavEndpoint
 import org.skepsun.kototoro.core.prefs.AppSettings
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,6 +47,8 @@ class WebDavSyncState @Inject constructor(
         val directory: String = "",
         /** Oldest entry first. */
         val merged: List<String> = emptyList(),
+        /** Those of [merged] written in an old format, which alone are no reason to upload. */
+        val outdated: List<String> = emptyList(),
         /** The one tried last comes last. */
         val failed: List<String> = emptyList(),
         val problem: WebDavSyncProblem? = null,
@@ -59,14 +59,27 @@ class WebDavSyncState @Inject constructor(
     private val mutex = Mutex()
     private var cached: Data? = null
 
+    /** The directory the running operation works on, even if the settings name another one by now. */
+    @Volatile
+    private var lockedDirectory: String? = null
+
     private val file: File
         get() = File(context.noBackupFilesDir, FILE_NAME)
 
     /**
      * Runs one WebDAV upload or restore at a time, from creating or fetching the snapshot to storing the outcome.
-     * Not reentrant: [block] must not call another entry point that takes the lock.
+     * Not reentrant: [block] must not call another entry point that takes the lock. All of [block] talks to the
+     * [WebDavConnection] that is set when it starts.
      */
-    suspend fun <T> exclusive(block: suspend () -> T): T = mutex.withLock { block() }
+    suspend fun <T> exclusive(block: suspend () -> T): T = mutex.withLock {
+        val connection = WebDavConnection(settings)
+        lockedDirectory = connection.directoryId
+        try {
+            withContext(connection) { block() }
+        } finally {
+            lockedDirectory = null
+        }
+    }
 
     /**
      * Restores a backup file from outside WebDAV with [block]. One that replaces the library needs the lock, or a sync
@@ -85,12 +98,20 @@ class WebDavSyncState @Inject constructor(
     /** Whether everything in the remote backup [name] is in this library: it was merged, or uploaded from here. */
     fun isMerged(name: String): Boolean = name in read().merged
 
+    /** Whether the merged backup [name] was written in an old format. */
+    fun isOutdated(name: String): Boolean = name in read().outdated
+
     /**
      * A name is not dropped when a listing lacks it: some servers show an upload late, and a backup forgotten here is
      * never cleaned up. The length is limited instead.
      */
-    fun addMerged(name: String) = update {
-        it.copy(merged = (it.merged - name + name).takeLast(MAX_NAMES), failed = it.failed - name)
+    fun addMerged(name: String, isOutdated: Boolean = false) = update {
+        val merged = (it.merged - name + name).takeLast(MAX_NAMES)
+        it.copy(
+            merged = merged,
+            outdated = (if (isOutdated) it.outdated - name + name else it.outdated - name).filter(merged::contains),
+            failed = it.failed - name,
+        )
     }
 
     /** Names of backups that could not be merged, the one that waits longest for another try first. */
@@ -105,7 +126,7 @@ class WebDavSyncState @Inject constructor(
      */
     @Synchronized
     fun forgetMerged() {
-        val new = read().copy(merged = emptyList(), failed = emptyList())
+        val new = read().copy(merged = emptyList(), outdated = emptyList(), failed = emptyList())
         cached = new
         if (!write(new) && file.exists() && !file.delete()) {
             throw IOException("Cannot reset the WebDAV sync state")
@@ -132,7 +153,7 @@ class WebDavSyncState @Inject constructor(
         val stored = cached ?: runCatching {
             json.decodeFromString<Data>(file.readText())
         }.getOrDefault(Data()).also { cached = it }
-        val directory = directoryId()
+        val directory = lockedDirectory ?: WebDavConnection(settings).directoryId
         return if (stored.directory == directory) {
             stored
         } else {
@@ -159,18 +180,6 @@ class WebDavSyncState @Inject constructor(
     } catch (e: IOException) {
         Log.w(TAG, "Cannot store the WebDAV sync state: ${e.javaClass.simpleName}")
         false
-    }
-
-    private fun directoryId(): String {
-        val url = WebDavEndpoint(
-            serverUrl = settings.backupWebDavServerUrl.orEmpty(),
-            remotePath = settings.backupWebDavRemotePath.orEmpty(),
-        ).url()
-        // Lowercases the scheme and host and drops the default port.
-        val normalized = url.toHttpUrlOrNull()?.toString() ?: url
-        return MessageDigest.getInstance("SHA-256")
-            .digest("$normalized\n${settings.backupWebDavUsername.orEmpty()}".toByteArray())
-            .toHexString()
     }
 
     private companion object {

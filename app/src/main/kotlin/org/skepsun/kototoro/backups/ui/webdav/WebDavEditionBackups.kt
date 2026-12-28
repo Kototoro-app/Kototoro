@@ -3,6 +3,7 @@ package org.skepsun.kototoro.backups.ui.webdav
 import kotlinx.coroutines.CancellationException
 import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
+import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.edition
 import org.skepsun.kototoro.backups.ui.periodical.BackupFileInfo
 import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
@@ -110,3 +111,34 @@ internal fun List<BackupFileInfo>.newestIn(namespace: RemoteNamespace): List<Bac
 
 internal val NEWEST_FIRST: Comparator<BackupFileInfo> = compareByDescending<BackupFileInfo> { it.lastModified.time }
     .thenByDescending { it.dataVersion ?: Int.MIN_VALUE }
+    .thenByDescending { it.name }
+
+/**
+ * What makes a remote backup count as merged. The automatic and the manual restore read the same sections, because the
+ * one does not look again at what the other has merged.
+ */
+internal fun mergedSections(isForeign: Boolean): Set<BackupSection> = buildSet {
+    add(BackupSection.INDEX)
+    add(BackupSection.HISTORY)
+    add(BackupSection.CATEGORIES)
+    add(BackupSection.FAVOURITES)
+    add(BackupSection.BOOKMARKS)
+    add(BackupSection.STATS)
+    add(BackupSection.EXTENSION_REPOS)
+    add(BackupSection.EXTENSION_GROUPS)
+    add(BackupSection.TRACKS)
+    add(BackupSection.TRACK_LOGS)
+    add(BackupSection.TRACKING_BINDINGS)
+    add(BackupSection.GLOSSARIES)
+    add(BackupSection.ENTITY_GRAPH_ENTITIES)
+    add(BackupSection.ENTITY_GRAPH_BINDINGS)
+    add(BackupSection.ENTITY_GRAPH_RELATIONS)
+    add(BackupSection.ENTITY_GRAPH_PREFS)
+    add(BackupSection.WORK_HISTORY)
+    add(BackupSection.WORK_FAVOURITES)
+    add(BackupSection.WORK_STATS)
+    if (isForeign) add(BackupSection.SOURCE_ORIGINS)
+}
+
+/** Replaced as a whole, so of several backups only the newest may bring them. */
+internal val SETTINGS_SECTIONS = setOf(BackupSection.SETTINGS, BackupSection.SETTINGS_READER_GRID)
