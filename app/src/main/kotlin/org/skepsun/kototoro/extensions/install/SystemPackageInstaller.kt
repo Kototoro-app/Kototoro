@@ -16,16 +16,21 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.BuildConfig
 
 @Singleton
 class SystemPackageInstaller @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private var activeSession: SystemPackageInstallSession? = null
+    /** The one session whose installer may be open: the installer reports back without naming its package. */
+    private val activeSession = MutableStateFlow<SystemPackageInstallSession?>(null)
 
+    /** The session becomes active, replacing any other, only with [SystemPackageInstallSession.awaitUserAction]. */
     fun createSession(
         apkFile: File,
         expectedPackageName: String,
@@ -42,8 +47,8 @@ class SystemPackageInstaller @Inject constructor(
                 receiver?.let { runCatching { context.unregisterReceiver(it) } }
                 apkFile.delete()
                 synchronized(this@SystemPackageInstaller) {
-                    if (activeSession === installSession) {
-                        activeSession = null
+                    if (activeSession.value === installSession) {
+                        activeSession.value = null
                     }
                 }
             }
@@ -65,6 +70,8 @@ class SystemPackageInstaller @Inject constructor(
                     expectedVersion = expectedVersionCode,
                 )
             },
+            isClosed = cleanedUp::get,
+            onActivate = { activate(installSession, isReplacing = true) },
             onClose = ::cleanUp,
         )
         receiver = object : BroadcastReceiver() {
@@ -88,10 +95,6 @@ class SystemPackageInstaller @Inject constructor(
                 // Package broadcasts can originate from privileged OEM package manager processes.
                 ContextCompat.RECEIVER_EXPORTED,
             )
-            synchronized(this) {
-                activeSession?.cancel()
-                activeSession = installSession
-            }
             return installSession
         } catch (error: Throwable) {
             cleanUp()
@@ -99,9 +102,33 @@ class SystemPackageInstaller @Inject constructor(
         }
     }
 
+    /**
+     * Makes [session] the active one once no other is, instead of replacing it. A session ends when its package is
+     * installed, soon after the installer returns, or at its own time limit, but only while its owner awaits it. One
+     * that outlives that limit was abandoned, so it is replaced after all.
+     */
+    suspend fun awaitTurn(session: SystemPackageInstallSession) {
+        withTimeoutOrNull(MAX_INSTALL_DURATION_MS + INSTALLER_RETURN_GRACE_PERIOD_MS) {
+            while (!activate(session, isReplacing = false)) {
+                activeSession.first { it == null }
+            }
+        }
+    }
+
+    /** False when another session is active and must not be replaced. A session that has ended stays inactive. */
+    @Synchronized
+    private fun activate(session: SystemPackageInstallSession, isReplacing: Boolean): Boolean {
+        val current = activeSession.value
+        if (current === session || session.isClosed()) return true
+        if (current != null && !isReplacing) return false
+        current?.cancel()
+        activeSession.value = session
+        return true
+    }
+
     @Synchronized
     fun onInstallerActivityReturned() {
-        activeSession?.notifyInstallerReturned()
+        activeSession.value?.notifyInstallerReturned()
     }
 }
 
@@ -110,11 +137,18 @@ class SystemPackageInstallSession internal constructor(
     private val completion: CompletableDeferred<Unit>,
     private val installerReturned: CompletableDeferred<Unit>,
     private val isExpectedVersionInstalled: () -> Boolean,
+    internal val isClosed: () -> Boolean,
+    private val onActivate: () -> Unit,
     private val onClose: () -> Unit,
 ) {
+    /** The installer to open, or null when the package has been installed in the meantime. */
     suspend fun awaitUserAction(): Intent? {
-        return intent
+        onActivate()
+        return intent.takeUnless { isClosed() }
     }
+
+    /** For an owner that gives up before [awaitCompletion], which closes the session itself. */
+    fun close() = onClose()
 
     suspend fun awaitCompletion() {
         try {

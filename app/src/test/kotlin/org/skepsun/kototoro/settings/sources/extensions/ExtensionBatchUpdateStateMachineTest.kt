@@ -66,4 +66,37 @@ class ExtensionBatchUpdateStateMachineTest {
 		assertTrue(cancelled.isEmpty())
 		assertFalse(machine.inProgress.value)
 	}
+
+	@Test
+	fun `callbacks of a cancelled batch do not move the next one`() {
+		val machine = ExtensionBatchUpdateStateMachine()
+		machine.start(listOf("pkg.one"))
+		val oldBatch = machine.batchId
+		machine.beginInstall("pkg.one")
+		machine.cancel {}
+
+		// The same package again: its name alone does not tell the two installs apart.
+		machine.start(listOf("pkg.one", "pkg.two"))
+		machine.nextAction()
+		machine.beginInstall("pkg.one")
+
+		assertFalse(machine.markInstallerIntentDispatched(oldBatch))
+		assertFalse(machine.awaitingInstallerResult)
+		assertEquals(ExtensionBatchUpdateStateMachine.NextAction.None, machine.finishCurrentInstall(oldBatch))
+		assertEquals("pkg.one", machine.currentPackage)
+		assertEquals(
+			ExtensionBatchUpdateStateMachine.NextAction.InstallNext("pkg.two"),
+			machine.finishCurrentInstall(machine.batchId),
+		)
+	}
+
+	@Test
+	fun `installer of a cancelled batch is not opened`() {
+		val machine = ExtensionBatchUpdateStateMachine()
+		machine.start(listOf("pkg.one"))
+		machine.beginInstall("pkg.one")
+		machine.cancel {}
+
+		assertFalse(machine.markInstallerIntentDispatched(machine.batchId))
+	}
 }

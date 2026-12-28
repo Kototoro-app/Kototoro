@@ -1,14 +1,12 @@
 package org.skepsun.kototoro.settings.sources.unified
 
 import android.content.Context
-import android.content.Intent
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkConstructor
-import io.mockk.unmockkConstructor
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -22,8 +20,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -42,20 +41,22 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.lnreader.LNReaderPluginInfo
-import org.skepsun.kototoro.core.lnreader.LNReaderRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.extensions.install.ExtensionInstallDownloadState
 import org.skepsun.kototoro.extensions.install.ExtensionInstallMode
 import org.skepsun.kototoro.extensions.install.ExtensionInstallResult
 import org.skepsun.kototoro.extensions.install.ExtensionInstallService
+import org.skepsun.kototoro.extensions.install.SystemInstallerFixture
 import org.skepsun.kototoro.extensions.install.SystemPackageInstallSession
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionRepoRepository
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
 import org.skepsun.kototoro.extensions.repo.InstalledExtensionSignatureValidator
 import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
+import org.skepsun.kototoro.extensions.runtime.ExternalExtensionReloadGate
 
 /**
  * "Update all" while one of its packages is also being updated on its own. The queue is A, B, C; the user starts B
@@ -63,13 +64,19 @@ import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
  *
  * Every install waits for the test to finish it, and [freezePage] holds back page rebuilds. A real page lags the
  * install service in the same way: rebuilds are coalesced, and they stop while the page is in the background.
+ * System installs run through the real installer, which has room for a single session.
  */
 class UnifiedSourcesBatchOverlapTest {
 
     private lateinit var main: ExecutorCoroutineDispatcher
     private val collectors = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val viewModelStore = ViewModelStore()
     private lateinit var viewModel: UnifiedSourcesViewModel
     private val events = MutableStateFlow<List<UnifiedSourcesEvent>>(emptyList())
+
+    private val systemInstaller = SystemInstallerFixture()
+    private val sessions = ConcurrentHashMap<String, SystemPackageInstallSession>()
+    private val waitingForInstaller = MutableStateFlow<Set<String>>(emptySet())
 
     private val installCalls = MutableStateFlow<List<String>>(emptyList())
     private val cancelledDownloads = MutableStateFlow<List<String>>(emptyList())
@@ -78,9 +85,11 @@ class UnifiedSourcesBatchOverlapTest {
     private var startGate = CompletableDeferred(Unit)
     private val downloadGates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val installGates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
-    private val installerGates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
 
     private val catalog = MutableStateFlow(UnifiedSourceCatalogState())
+    private val repoVersions = ConcurrentHashMap<String, Long>()
+    private val catalogSeedClass =
+        Class.forName("org.skepsun.kototoro.settings.sources.unified.UnifiedCatalogSeedCache")
     private val pageGate = MutableStateFlow(CountDownLatch(0))
 
     /** Mirrors the real service: both maps cover the download, only [installing] the rest, neither the installer. */
@@ -91,6 +100,16 @@ class UnifiedSourcesBatchOverlapTest {
             val pkg = firstArg<String>()
             cancelledDownloads.update { it + pkg }
             if (pkg in downloads.value) gate(downloadGates, pkg).completeExceptionally(CancellationException("cancel"))
+        }
+        coEvery { awaitSystemInstaller(any()) } coAnswers {
+            val session = firstArg<SystemPackageInstallSession>()
+            val pkg = sessions.entries.single { it.value === session }.key
+            waitingForInstaller.update { it + pkg }
+            try {
+                systemInstaller.installer.awaitTurn(session)
+            } finally {
+                waitingForInstaller.update { it - pkg }
+            }
         }
         coEvery { install(any(), any()) } coAnswers {
             val pkg = firstArg<RepoAvailableExtension>().pkgName
@@ -105,7 +124,9 @@ class UnifiedSourcesBatchOverlapTest {
                     downloads.update { it - pkg }
                 }
                 if (secondArg<ExtensionInstallMode>() == ExtensionInstallMode.SYSTEM) {
-                    ExtensionInstallResult.RequiresInstaller(session(pkg))
+                    val session = systemInstaller.createSession(pkg)
+                    sessions[pkg] = session
+                    ExtensionInstallResult.RequiresInstaller(session)
                 } else {
                     gate(installGates, pkg).await()
                     ExtensionInstallResult.Completed
@@ -125,19 +146,24 @@ class UnifiedSourcesBatchOverlapTest {
 
     @AfterEach
     fun tearDown() {
-        pageGate.value.countDown()
-        runBlocking {
-            withTimeout(WAIT_MS) {
-                if (::viewModel.isInitialized) {
-                    viewModel.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
+        try {
+            pageGate.value.countDown()
+            // Clears the ViewModel like a closed page does, so that a batch a failed test left behind releases the
+            // process-wide reload gate.
+            viewModelStore.clear()
+            runBlocking {
+                withTimeout(WAIT_MS) {
+                    if (::viewModel.isInitialized) viewModel.viewModelScope.coroutineContext[Job]?.join()
+                    collectors.coroutineContext[Job]?.cancelAndJoin()
+                    ExternalExtensionReloadGate.awaitOpen()
                 }
-                collectors.coroutineContext[Job]?.cancelAndJoin()
             }
+        } finally {
+            clearCatalogSeed()
+            systemInstaller.close()
+            Dispatchers.resetMain()
+            main.close()
         }
-        clearCatalogSeed()
-        unmockkConstructor(LNReaderRepository::class)
-        Dispatchers.resetMain()
-        main.close()
     }
 
     @Test
@@ -145,9 +171,7 @@ class UnifiedSourcesBatchOverlapTest {
         startBatchThenUpdateBAlone()
 
         finishInstall(A)
-        awaitInstallOf(C)
-        finishInstall(C)
-        awaitBatchEnd()
+        installAndEndWith(C)
 
         assertTrue(B in downloads.value, "the separate update of B must be left running")
         finishInstall(B)
@@ -163,42 +187,122 @@ class UnifiedSourcesBatchOverlapTest {
         assertTrue(B in installing.value)
 
         finishInstall(A)
-        awaitInstallOf(C)
-        finishInstall(C)
-        awaitBatchEnd()
+        installAndEndWith(C)
 
         finishInstall(B)
         assertInstalledOnce(A, B, C)
     }
 
     @Test
-    fun `queue does not start a package again while its system installer is open`() = runTestBody(sideload = false) {
+    fun `queue passes over a package with an open system installer`() = runTestBody(system = setOf(B)) {
         startBatchThenUpdateBAlone()
-        gate(downloadGates, B).complete(Unit)
-        // The service is done with B once the installer has it, so neither of its maps lists B any more.
-        installing.await("B handed to the installer") { B !in it }
+        openInstallerOfB()
+
+        finishInstall(A)
+        installAndEndWith(C)
+
+        systemInstaller.reportInstalled(B)
+        awaitInstalledMessage()
+        assertInstalledOnce(A, B, C)
+    }
+
+    @Test
+    fun `system install of the queue waits for the one the user started`() = runTestBody(system = setOf(B, C)) {
+        startBatchThenUpdateBAlone()
+        openInstallerOfB()
 
         finishInstall(A)
         awaitInstallOf(C)
-        finishInstall(C)
+        gate(downloadGates, C).complete(Unit)
+        awaitCAtInstaller()
+        assertFalse(sessions.getValue(B).isClosed(), "C must not take the installer from B")
+        assertEquals(1, openedInstallers(events.value))
+
+        systemInstaller.reportInstalled(B)
+        awaitInstalledMessage()
+        events.await("installer of C") { openedInstallers(it) == 2 }
+        assertTrue(viewModel.updateAllInProgress.value)
+        systemInstaller.reportInstalled(C)
         awaitBatchEnd()
 
-        finishInstall(B)
+        assertInstalledOnce(A, B, C)
+        assertFalse(UnifiedSourcesEvent.Message("${R.string.canceled}") in events.value, "${events.value}")
+    }
+
+    @Test
+    fun `batch can be cancelled while it waits for the system installer`() = runTestBody(system = setOf(B, C)) {
+        startBatchThenUpdateBAlone()
+        openInstallerOfB()
+        finishInstall(A)
+        awaitInstallOf(C)
+        gate(downloadGates, C).complete(Unit)
+        awaitCAtInstaller()
+
+        viewModel.onUpdateAllPackagesAction()
+
+        assertFalse(viewModel.updateAllInProgress.value)
+        viewModel.claimedPackages.await("C given up") { C !in it }
+        assertTrue(sessions.getValue(C).isClosed())
+        assertFalse(sessions.getValue(B).isClosed())
+        ExternalExtensionReloadGate.awaitOpen()
+
+        systemInstaller.reportInstalled(B)
+        awaitInstalledMessage()
+        assertEquals(1, openedInstallers(events.value), "the installer of C must not open any more")
         assertInstalledOnce(A, B, C)
     }
+
+    @Test
+    fun `install left over from a cancelled batch does not move the next batch`() = runTestBody(system = setOf(A)) {
+        freezePage()
+        viewModel.onUpdateAllPackagesAction()
+        awaitInstallOf(A)
+        gate(downloadGates, A).complete(Unit)
+        events.await("installer of A") { openedInstallers(it) == 1 }
+
+        viewModel.onUpdateAllPackagesAction()
+        assertFalse(viewModel.updateAllInProgress.value)
+        viewModel.onUpdateAllPackagesAction()
+        awaitInstallOf(B)
+        systemInstaller.reportInstalled(A)
+        awaitInstalledMessage()
+
+        val startedC = withTimeoutOrNull(QUIET_MS) { installCalls.first { C in it } }
+        assertEquals(null, startedC, "B is still being installed")
+        assertTrue(viewModel.updateAllInProgress.value)
+        finishInstall(B)
+        installAndEndWith(C)
+        assertInstalledOnce(A, B, C)
+    }
+
+    @Test
+    fun `restarted batch leaves a package the cancelled one still installs alone`() =
+        runTestBody(packages = listOf(A), system = setOf(A)) {
+            freezePage()
+            viewModel.onUpdateAllPackagesAction()
+            awaitInstallOf(A)
+            gate(downloadGates, A).complete(Unit)
+            events.await("installer of A") { openedInstallers(it) == 1 }
+
+            viewModel.onUpdateAllPackagesAction()
+            viewModel.onUpdateAllPackagesAction()
+            awaitBatchEnd()
+
+            assertFalse(sessions.getValue(A).isClosed())
+            systemInstaller.reportInstalled(A)
+            awaitInstalledMessage()
+            assertInstalledOnce(A)
+        }
 
     @Test
     fun `queue does not install a package again that just finished on its own`() = runTestBody {
         startBatchThenUpdateBAlone()
         finishInstall(B)
-        installing.await("B finished") { B !in it }
-        // B's own "installed" message: its update is complete, but the page still lists it.
-        events.await("message for B") { list -> list.any { it is UnifiedSourcesEvent.Message } }
+        // The update of B is complete, but the page still lists it.
+        awaitInstalledMessage()
 
         finishInstall(A)
-        awaitInstallOf(C)
-        finishInstall(C)
-        awaitBatchEnd()
+        installAndEndWith(C)
 
         assertInstalledOnce(A, B, C)
     }
@@ -212,9 +316,7 @@ class UnifiedSourcesBatchOverlapTest {
         awaitUpdates(C)
 
         finishInstall(A)
-        awaitInstallOf(C)
-        finishInstall(C)
-        awaitBatchEnd()
+        installAndEndWith(C)
 
         finishInstall(B)
         assertInstalledOnce(A, B, C)
@@ -233,7 +335,7 @@ class UnifiedSourcesBatchOverlapTest {
     }
 
     @Test
-    fun `batch started with only a package that is already updating ends at once`() = runTestBody(packages = listOf(B)) {
+    fun `batch of only a package that is already updating ends at once`() = runTestBody(packages = listOf(B)) {
         freezePage()
         viewModel.installPackage(idOf(B))
         awaitInstallOf(B)
@@ -246,13 +348,27 @@ class UnifiedSourcesBatchOverlapTest {
     }
 
     @Test
+    fun `queue passes over thousands of packages in a row`() {
+        val busy = List(5_000) { "eu.kanade.tachiyomi.extension.en.b%04d".format(it) }
+        runTestBody(packages = listOf(A) + busy + C) {
+            freezePage()
+            installing.value = busy.toSet()
+            viewModel.onUpdateAllPackagesAction()
+            awaitInstallOf(A)
+
+            finishInstall(A)
+            installAndEndWith(C)
+
+            assertInstalledOnce(A, C)
+        }
+    }
+
+    @Test
     fun `queue goes on after a failed update and reports it`() = runTestBody {
         startBatchThenUpdateBAlone()
 
         gate(downloadGates, A).completeExceptionally(IOException("no network"))
-        awaitInstallOf(C)
-        finishInstall(C)
-        awaitBatchEnd()
+        installAndEndWith(C)
 
         events.await("failure of A") { list -> list.count { it is UnifiedSourcesEvent.InstallFailed } == 1 }
         finishInstall(B)
@@ -260,14 +376,13 @@ class UnifiedSourcesBatchOverlapTest {
     }
 
     @Test
-    fun `queue goes on when the user dismisses the system installer`() = runTestBody(sideload = false) {
+    fun `queue goes on when the user dismisses the system installer`() = runTestBody(system = setOf(A)) {
         startBatchThenUpdateBAlone()
 
         gate(downloadGates, A).complete(Unit)
-        gate(installerGates, A).completeExceptionally(CancellationException("dismissed"))
-        awaitInstallOf(C)
-        finishInstall(C)
-        awaitBatchEnd()
+        events.await("installer of A") { openedInstallers(it) == 1 }
+        sessions.getValue(A).cancel()
+        installAndEndWith(C)
 
         finishInstall(B)
         assertInstalledOnce(A, B, C)
@@ -289,20 +404,51 @@ class UnifiedSourcesBatchOverlapTest {
     }
 
     @Test
+    fun `closing the page during a batch releases the reload gate`() = runTestBody {
+        viewModel.onUpdateAllPackagesAction()
+        awaitInstallOf(A)
+        assertEquals(null, withTimeoutOrNull(QUIET_MS) { ExternalExtensionReloadGate.awaitOpen() })
+
+        viewModelStore.clear()
+
+        withTimeout(WAIT_MS) { ExternalExtensionReloadGate.awaitOpen() }
+        assertFalse(viewModel.updateAllInProgress.value)
+    }
+
+    @Test
     fun `package updated on its own can be updated again once the page has caught up`() = runTestBody {
         viewModel.installPackage(idOf(B))
         awaitInstallOf(B)
         finishInstall(B)
         publishInstalled(A to 1L, B to 2L, C to 1L)
         awaitUpdates(A, C)
+        viewModel.claimedPackages.await("page caught up with B") { it.isEmpty() }
 
         // Removing the new copy brings the old version back.
         publishInstalled(A to 1L, B to 1L, C to 1L)
         awaitUpdates(A, B, C)
         finishInstall(A)
+        finishInstall(C)
         viewModel.onUpdateAllPackagesAction()
+        awaitBatchEnd()
 
-        installCalls.await("second update of B") { calls -> calls.count { it == B } == 2 }
+        assertInstalledOnce(A, B, B, C)
+    }
+
+    @Test
+    fun `newer version offered meanwhile does not keep an updated package blocked`() = runTestBody {
+        viewModel.installPackage(idOf(B))
+        awaitInstallOf(B)
+        repoVersions[B] = 3L
+        finishInstall(B)
+        publishInstalled(A to 1L, B to 2L, C to 1L)
+        viewModel.uiState.await("version 3 of B") { state ->
+            (state as? UnifiedSourcesUiState.Ready)?.allPackages.orEmpty().any {
+                it.packageName == B && it.versionCode == 3L && it.state == UnifiedSourcePackageState.UPDATE_AVAILABLE
+            }
+        }
+
+        viewModel.claimedPackages.await("B free again") { it.isEmpty() }
     }
 
     @Test
@@ -322,21 +468,25 @@ class UnifiedSourcesBatchOverlapTest {
     // ---- harness ---------------------------------------------------------------------------
 
     private fun runTestBody(
-        sideload: Boolean = true,
         packages: List<String> = listOf(A, B, C),
+        system: Set<String> = emptySet(),
         lnReaderUpdate: Boolean = false,
         body: suspend () -> Unit,
     ) = runBlocking {
         val plugins = if (lnReaderUpdate) listOf(LN_PLUGIN) else emptyList()
         catalog.value = UnifiedSourceCatalogState(
-            packages = packages.map { installed(UnifiedSourceKind.MIHON, it, 1) } +
-                plugins.map { installed(UnifiedSourceKind.LNREADER, it, 1) },
+            packages = packages.map { installed(UnifiedSourceKind.MIHON, it, 1, it in system) } +
+                plugins.map { installed(UnifiedSourceKind.LNREADER, it, 1, false) },
         )
-        viewModel = createViewModel(packages.map(::repoEntry), sideload, lnReaderUpdate)
+        if (lnReaderUpdate) seedLnReaderUpdate(packages)
+        viewModel = createViewModel(packages)
+        viewModelStore.put("page", viewModel)
         val subscribed = CompletableDeferred<Unit>()
         collectors.launch { viewModel.uiState.collect {} }
         collectors.launch {
-            viewModel.events.onSubscription { subscribed.complete(Unit) }.collect { event -> events.update { it + event } }
+            viewModel.events
+                .onSubscription { subscribed.complete(Unit) }
+                .collect { event -> events.update { it + event } }
         }
         withTimeout(WAIT_MS) { subscribed.await() }
         awaitUpdates(*(packages + plugins).toTypedArray())
@@ -359,7 +509,7 @@ class UnifiedSourcesBatchOverlapTest {
     }
 
     private fun finishInstall(pkg: String) {
-        listOf(downloadGates, installGates, installerGates).forEach { gate(it, pkg).complete(Unit) }
+        listOf(downloadGates, installGates).forEach { gate(it, pkg).complete(Unit) }
     }
 
     private suspend fun awaitInstallOf(pkg: String) = installCalls.await("install of $pkg") { pkg in it }
@@ -369,17 +519,38 @@ class UnifiedSourcesBatchOverlapTest {
     private suspend fun awaitUpdates(vararg packages: String) =
         viewModel.uiState.await("updates ${packages.toList()}") { it.updates() == packages.toSet() }
 
-    private suspend fun <T> StateFlow<T>.await(what: String, condition: (T) -> Boolean) {
+    private suspend fun <T> Flow<T>.await(what: String, condition: suspend (T) -> Boolean) {
         withTimeoutOrNull(WAIT_MS) { first(condition) }
-            ?: throw AssertionError("timed out waiting for $what; installs=${installCalls.value} value=$value")
+            ?: throw AssertionError("timed out waiting for $what; installs=${installCalls.value}")
     }
 
     private fun assertInstalledOnce(vararg packages: String) =
         assertEquals(packages.sorted(), installCalls.value.sorted(), "every package is installed exactly once")
 
-    private fun session(pkg: String) = mockk<SystemPackageInstallSession> {
-        coEvery { awaitUserAction() } returns mockk<Intent>()
-        coEvery { awaitCompletion() } coAnswers { gate(installerGates, pkg).await() }
+    private suspend fun installAndEndWith(pkg: String) {
+        awaitInstallOf(pkg)
+        finishInstall(pkg)
+        awaitBatchEnd()
+    }
+
+    private suspend fun openInstallerOfB() {
+        gate(downloadGates, B).complete(Unit)
+        // The service is done with B once the installer has it, so neither of its maps lists B any more.
+        events.await("installer of B") { openedInstallers(it) == 1 }
+        installing.await("B handed over") { B !in it }
+    }
+
+    /** C has either queued up behind B or, wrongly, opened its installer. */
+    private suspend fun awaitCAtInstaller() = combine(waitingForInstaller, events) { waiting, list ->
+        C in waiting || openedInstallers(list) > 1
+    }.await("C at the installer") { it }
+
+    private fun openedInstallers(events: List<UnifiedSourcesEvent>) =
+        events.count { it is UnifiedSourcesEvent.StartInstall }
+
+    /** Only packages installed outside a running batch report this. */
+    private suspend fun awaitInstalledMessage() = events.await("installed message") {
+        UnifiedSourcesEvent.Message("${R.string.unified_sources_package_installed}") in it
     }
 
     private fun gate(gates: ConcurrentHashMap<String, CompletableDeferred<Unit>>, pkg: String) =
@@ -395,50 +566,53 @@ class UnifiedSourcesBatchOverlapTest {
 
     private fun publishInstalled(vararg versions: Pair<String, Long>) {
         catalog.value = UnifiedSourceCatalogState(
-            packages = versions.map { (pkg, version) -> installed(UnifiedSourceKind.MIHON, pkg, version) },
+            packages = versions.map { (pkg, version) -> installed(UnifiedSourceKind.MIHON, pkg, version, false) },
         )
     }
 
     /** The silent catalog seed is cached per process; keep other tests' packages out, and these ones in. */
     private fun clearCatalogSeed() {
-        Class.forName("org.skepsun.kototoro.settings.sources.unified.UnifiedCatalogSeedCache")
-            .getDeclaredField("snapshot")
-            .apply { isAccessible = true }
-            .set(null, null)
+        catalogSeedClass.getDeclaredField("snapshot").apply { isAccessible = true }.set(null, null)
     }
 
-    private fun createViewModel(
-        available: List<RepoAvailableExtension>,
-        sideload: Boolean,
-        lnReaderUpdate: Boolean,
-    ): UnifiedSourcesViewModel {
+    /** Offers the plugin through that cache: its index cannot be parsed here, where org.json is only a stub. */
+    private fun seedLnReaderUpdate(packages: List<String>) {
+        val plugin = LNReaderPluginInfo(LN_PLUGIN, LN_PLUGIN, "", "en", "2.0.0", "https://example.test/plugin.js", "")
+        val cache = catalogSeedClass.getDeclaredField("INSTANCE").apply { isAccessible = true }.get(null)
+        catalogSeedClass.getDeclaredMethod("store", List::class.java, List::class.java, List::class.java)
+            .apply { isAccessible = true }
+            .invoke(
+                cache,
+                packages.map(::repoEntry),
+                listOf(LnReaderAvailablePlugin(plugin, "https://example.test/index.json", "Example")),
+                emptyList<UnifiedSourcePackageItem>(),
+            )
+    }
+
+    private fun createViewModel(packages: List<String>): UnifiedSourcesViewModel {
         val context = mockk<Context>(relaxed = true) {
-            every { getString(any()) } returns "message"
-            every { getString(any(), *anyVararg()) } returns "message"
+            every { getString(any()) } answers { firstArg<Int>().toString() }
+            every { getString(any(), *anyVararg()) } answers { firstArg<Int>().toString() }
         }
         val settings = mockk<AppSettings>(relaxed = true) {
             every { observeChanges() } returns emptyFlow()
             every { extensionLanguages } returns setOf("en")
             every { isStrictExtensionLanguageFilter } returns false
-            every { lnReaderRepoUrls } returns if (lnReaderUpdate) setOf("https://example.test/index.json") else emptySet()
+            every { lnReaderRepoUrls } returns emptySet()
             every { legadoRepoUrls } returns emptySet()
             every { tvBoxRepoUrls } returns emptySet()
-            every { isSideloadSystemApkUpdatesEnabled } returns sideload
+            every { isSideloadSystemApkUpdatesEnabled } returns false
         }
         val repoRepository = mockk<ExternalExtensionRepoRepository>(relaxed = true) {
             ExternalExtensionType.entries.forEach { type ->
-                coEvery { getCatalogExtensions(type) } returns available.filter { it.type == type }
+                coEvery { getCatalogExtensions(type) } answers {
+                    if (type == ExternalExtensionType.MIHON) packages.map(::repoEntry) else emptyList()
+                }
             }
         }
         val database = mockk<MangaDatabase>(relaxed = true) {
             every { getSourceOriginsDao().observeAll() } returns flowOf(emptyList())
             every { getMangaDao().observeExtensionSourcesReferencedByUserState() } returns flowOf(emptyList())
-        }
-        if (lnReaderUpdate) {
-            // The ViewModel builds its own repository, and org.json is only a stub here.
-            mockkConstructor(LNReaderRepository::class)
-            coEvery { anyConstructed<LNReaderRepository>().fetchPluginIndex(any()) } returns
-                Result.success(listOf(LNReaderPluginInfo(LN_PLUGIN, LN_PLUGIN, "", "en", "2.0.0", "https://x", "")))
         }
         return UnifiedSourcesViewModel(
             appContext = context,
@@ -469,7 +643,12 @@ class UnifiedSourcesBatchOverlapTest {
         )
     }
 
-    private fun installed(kind: UnifiedSourceKind, packageName: String, versionCode: Long) = UnifiedSourcePackageItem(
+    private fun installed(
+        kind: UnifiedSourceKind,
+        packageName: String,
+        versionCode: Long,
+        isSystem: Boolean,
+    ) = UnifiedSourcePackageItem(
         id = "package:${kind.name}:$packageName",
         kind = kind,
         name = packageName,
@@ -484,7 +663,11 @@ class UnifiedSourcesBatchOverlapTest {
         sourceCount = 1,
         sourceNames = listOf(packageName),
         installedVersionName = "$versionCode.0.0",
-        installLocation = UnifiedSourcePackageInstallLocation.SYSTEM,
+        installLocation = if (isSystem) {
+            UnifiedSourcePackageInstallLocation.SYSTEM
+        } else {
+            UnifiedSourcePackageInstallLocation.LOCAL_APK
+        },
     )
 
     private fun repoEntry(packageName: String) = RepoAvailableExtension(
@@ -492,7 +675,7 @@ class UnifiedSourcesBatchOverlapTest {
         name = packageName,
         pkgName = packageName,
         versionName = "2.0.0",
-        versionCode = 2,
+        versionCode = repoVersions[packageName] ?: 2L,
         libVersion = 1.4,
         lang = "en",
         isNsfw = false,
@@ -508,6 +691,7 @@ class UnifiedSourcesBatchOverlapTest {
 
     private companion object {
         const val WAIT_MS = 5_000L
+        const val QUIET_MS = 300L
 
         const val A = "eu.kanade.tachiyomi.extension.en.a"
         const val B = "eu.kanade.tachiyomi.extension.en.b"

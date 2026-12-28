@@ -287,6 +287,11 @@ class ExtensionInstallService @Inject constructor(
         }
     }
 
+    /** Waits until the system installer is free for [session], instead of replacing the session using it. */
+    suspend fun awaitSystemInstaller(session: SystemPackageInstallSession) {
+        systemPackageInstaller.awaitTurn(session)
+    }
+
     fun onInstallerActivityReturned() {
         systemPackageInstaller.onInstallerActivityReturned()
     }
