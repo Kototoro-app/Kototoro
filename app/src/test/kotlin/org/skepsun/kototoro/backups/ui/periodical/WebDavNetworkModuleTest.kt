@@ -90,9 +90,9 @@ class WebDavNetworkModuleTest {
             assertEquals("PUT", first.method)
             assertEquals(first.path, second.path)
             val name = if (EditionProfile.isPure) {
-                "kototoro-pure-work-v8-[0-9]{8}-[0-9]{6}\\.purebk"
+                "kototoro-pure-work-v8-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.purebk"
             } else {
-                "kototoro-v3-work-v8-[0-9]{8}-[0-9]{6}\\.zip"
+                "kototoro-v3-work-v8-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.zip"
             }
             assertTrue(first.path!!.matches(Regex("/dav/backups/$name")))
             assertEquals(Credentials.basic("fixture-ü", "fixture-password"), first.getHeader("Authorization"))

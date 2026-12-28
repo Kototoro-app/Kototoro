@@ -95,7 +95,7 @@ class DesktopWebDavTest {
             withClient({ request ->
                 assertEquals(HttpMethod.Put, request.method)
                 assertTrue(
-                    Regex("""/dav/backups/kototoro-v3-work-v1-\d{8}-\d{6}\.zip""").matches(request.url.encodedPath),
+                    Regex("""/dav/backups/kototoro-v3-work-v1-\d{8}-\d{6}-[0-9a-f]{8}\.zip""").matches(request.url.encodedPath),
                     request.url.encodedPath,
                 )
                 assertArrayEquals(bytes, request.body.toByteArray())

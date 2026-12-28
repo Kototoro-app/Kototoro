@@ -246,6 +246,37 @@ class BackupMergeRemapTest {
 		}
 	}
 
+	@Test
+	fun `skipped statistics do not hide that their work could not be stored`() = runTest {
+		val env = createEnvironment(localWork = mangaEntity(id = 5L, source = "MIHON_1", url = "/local"))
+		coEvery { env.mangaDao.upsert(any(), any()) } throws IllegalStateException("disk full")
+		val work = ContentBackup(
+			id = 404L, title = "New", url = "/new", publicUrl = "/new", coverUrl = "", source = "MIHON_1",
+		)
+		mockkStatic("androidx.room.RoomDatabaseKt")
+		try {
+			coEvery { env.db.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+				secondArg<suspend () -> Any?>().invoke()
+			}
+			val result = env.repository.restoreBackup(
+				input = ZipInputStream(
+					ByteArrayInputStream(
+						buildZip(
+							BackupSection.CONTENTS to json.encodeToString(listOf(work)),
+							BackupSection.STATS to """[{"manga_id":404,"started_at":1,"duration":2,"pages":3}]""",
+						),
+					),
+				),
+				sections = setOf(BackupSection.CONTENTS, BackupSection.STATS),
+				progress = null,
+			).result
+
+			assertEquals(listOf("disk full"), result.failures.map { it.message })
+		} finally {
+			unmockkStatic("androidx.room.RoomDatabaseKt")
+		}
+	}
+
 	private data class TestEnv(
 		val db: MangaDatabase,
 		val mangaDao: MangaDao,

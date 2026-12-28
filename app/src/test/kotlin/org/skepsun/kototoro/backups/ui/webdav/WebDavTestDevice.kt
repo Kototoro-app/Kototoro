@@ -103,7 +103,7 @@ internal class WebDavTestDevice(
                 }
             }
         }
-        coEvery { restoreBackup(any(), any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { restoreBackup(any(), any(), any(), any(), any(), any(), any()) } coAnswers {
             onRestore()
             restoredSections += secondArg<Set<BackupSection>>()
             var result = CompositeResult.EMPTY
@@ -137,7 +137,7 @@ internal class WebDavTestDevice(
         WebDavBackupClient(createWebDavHttpClient(base, 30), createWebDavHttpClient(base, 120), ::parseWebDavResponse)
     }
 
-    val state = WebDavSyncState(context)
+    val state = WebDavSyncState(context, settings)
     val policy = BackupFlowPolicy(settings)
     val uploader = WebDavBackupUploader(settings, client, state)
     val uploads = BackupWebDavUploadCoordinator(settings, uploader, state)

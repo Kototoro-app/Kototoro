@@ -83,6 +83,7 @@ import org.skepsun.kototoro.core.edition.PureWorkClassifier
 import org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
+import org.skepsun.kototoro.core.prefs.withWebDavSettingsOf
 import org.skepsun.kototoro.settings.sources.groups.SourceGroupsDirectory
 import org.skepsun.kototoro.core.util.CompositeResult
 import org.skepsun.kototoro.core.util.progress.Progress
@@ -619,6 +620,7 @@ class BackupRepository @Inject constructor(
         restoreMode: RestoreMode = RestoreMode.MERGE,
         checkpointId: String? = null,
         preserveLocalSources: Boolean = false,
+        isFromWebDav: Boolean = false,
     ): RestoreBackupResult {
         val restoreStartedAt = SystemClock.elapsedRealtime()
         val effectiveSections = sections.withImplicitRestoreSections()
@@ -786,7 +788,9 @@ class BackupRepository @Inject constructor(
                                 this[AppSettings.KEY_DOWNLOADS_MAX_ACTIVE_SERIES] = AppSettings.DOWNLOADS_MAX_ACTIVE_SERIES_DEFAULT
                             }
                         }
-                        settings.upsertAll(finalMap)
+                        settings.upsertAll(
+                            if (isFromWebDav) finalMap.withWebDavSettingsOf(settings.getAllValues()) else finalMap,
+                        )
                         CompositeResult.success()
                     }
 

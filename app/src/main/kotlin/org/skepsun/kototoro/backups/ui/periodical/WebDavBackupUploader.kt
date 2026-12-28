@@ -112,6 +112,14 @@ class WebDavBackupUploader @Inject constructor(
         client.delete(endpoint(), fileName)
     }
 
+    /** Deletes the backups the user picked, and no others that turned up since. Takes the lock. */
+    suspend fun deletePicked(files: List<BackupFileInfo>, onDeleted: (BackupFileInfo) -> Unit) = syncState.exclusive {
+        for (file in files) {
+            deleteRemote(file.name, file.namespace)
+            onDeleted(file)
+        }
+    }
+
     /**
      * Removes backups past [maxCount], but only those this device has merged or uploaded. Others may hold data that is
      * nowhere else; they go once a device has merged them.
@@ -119,7 +127,6 @@ class WebDavBackupUploader @Inject constructor(
     suspend fun trimRemote(maxCount: Int, namespace: RemoteNamespace = ownRemoteNamespace) {
         if (maxCount <= 0) return
         val files = listRemoteFiles()
-        syncState.retainMerged(files.mapTo(HashSet()) { it.name })
         WebDavBackupCatalog.retired(files, maxCount, namespace).filter { syncState.isMerged(it.name) }.forEach { file ->
             try {
                 deleteRemote(file.name, namespace)

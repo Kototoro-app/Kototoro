@@ -49,7 +49,12 @@ class WebDavAutoRestoreRunnerTest {
 
     private val own = ownBackupEdition
     private val other = BackupEdition.entries.single { it != own }
-    private val settings = mockk<AppSettings>(relaxed = true)
+    private val settings = mockk<AppSettings>(relaxed = true) {
+        every { isBackupWebDavAutoRestoreEnabled } returns true
+        every { backupWebDavServerUrl } returns "https://fixture.test/"
+        every { backupWebDavUsername } returns "fixture"
+        every { backupWebDavPassword } returns "fixture-password"
+    }
     private val uploads = mockk<BackupWebDavUploadCoordinator>(relaxed = true)
     private val restores = mockk<BackupWebDavRestoreCoordinator>(relaxed = true)
     private val remote = LinkedHashMap<BackupFileInfo, () -> ByteArray>()
@@ -64,7 +69,7 @@ class WebDavAutoRestoreRunnerTest {
     }
     private val repository = mockk<BackupRepository>(relaxed = true).also {
         every { it.resolveRestoreSemanticContext(any()) } returns BackupRepository.RestoreSemanticContext(3, 4)
-        coEvery { it.restoreBackup(any(), any(), any(), any(), any(), any()) } answers {
+        coEvery { it.restoreBackup(any(), any(), any(), any(), any(), any(), any()) } answers {
             val zip = firstArg<ZipInputStream>()
             zip.nextEntry
             val appId = zip.readBytes().decodeToString().substringAfter("app_id\":\"").substringBefore('"')
@@ -81,7 +86,7 @@ class WebDavAutoRestoreRunnerTest {
         }
         WebDavAutoRestoreRunner(
             context, settings, repository, uploader, restores, uploads, BackupFlowPolicy(settings),
-            WebDavSyncState(context),
+            WebDavSyncState(context, settings),
         ).run()
     }
 

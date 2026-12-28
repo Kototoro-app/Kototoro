@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.backups.webdav
 
 import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
+import kotlin.random.Random
 
 /** Platform XML/date parsing projects only these portable resource fields. */
 data class WebDavResource(val name: String, val lastModifiedMillis: Long, val size: Long)
@@ -56,11 +57,18 @@ object WebDavBackupCatalog {
     fun retired(files: List<WebDavBackupFile>, maxCount: Int, namespace: RemoteNamespace): List<WebDavBackupFile> =
         if (maxCount <= 0) emptyList() else files.filter { it.namespace == namespace }.drop(maxCount)
 
-    fun remoteName(version: Int, namespace: RemoteNamespace, timestamp: String): String = when (namespace) {
-        RemoteNamespace.V1 -> "kototoro-v$version-$timestamp.zip"
-        RemoteNamespace.V2 -> "kototoro-v2-data-v$version-$timestamp.zip"
-        RemoteNamespace.V3 -> "kototoro-v3-work-v$version-$timestamp.zip"
-        RemoteNamespace.PURE -> "$PURE_PREFIX$version-$timestamp$PURE_EXTENSION"
+    /**
+     * The random end keeps apart what two devices upload within the same second. Every released app only reads the
+     * start, up to the version, and the extension.
+     */
+    fun remoteName(version: Int, namespace: RemoteNamespace, timestamp: String): String {
+        val id = "$version-$timestamp-${Random.nextBytes(4).toHexString()}"
+        return when (namespace) {
+            RemoteNamespace.V1 -> "kototoro-v$id.zip"
+            RemoteNamespace.V2 -> "kototoro-v2-data-v$id.zip"
+            RemoteNamespace.V3 -> "kototoro-v3-work-v$id.zip"
+            RemoteNamespace.PURE -> "$PURE_PREFIX$id$PURE_EXTENSION"
+        }
     }
 
     private fun isPureName(name: String) = name.startsWith(PURE_PREFIX) && name.endsWith(PURE_EXTENSION, ignoreCase = true)

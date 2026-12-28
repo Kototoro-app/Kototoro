@@ -10,8 +10,10 @@ import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.backups.domain.CrossEditionRestore
 import org.skepsun.kototoro.backups.domain.ownBackupEdition
+import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
 import org.skepsun.kototoro.backups.ui.periodical.BackupFileInfo
 import org.skepsun.kototoro.backups.ui.periodical.WebDavBackupUploader
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import java.io.File
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
@@ -56,15 +58,22 @@ class WebDavManualRestore @Inject constructor(
         try {
             val sections = if (includeSources) SECTIONS + BackupSection.SOURCES else SECTIONS
             Log.d(TAG, "restore: name=${backup.info.name} size=${backup.file.length()}b edition=${backup.edition}")
+            val effectiveMode = CrossEditionRestore.mode(mode, backup.edition)
+            if (effectiveMode == BackupRepository.RestoreMode.SNAPSHOT_REPLACE) syncState.forgetMerged()
             val result = ZipInputStream(backup.file.inputStream()).use { input ->
                 repository.restoreBackup(
                     input = input,
                     sections = CrossEditionRestore.sections(sections, backup.edition),
                     progress = null,
-                    restoreMode = CrossEditionRestore.mode(mode, backup.edition),
+                    restoreMode = effectiveMode,
+                    isFromWebDav = true,
                 )
             }
-            if (result.result.isAllSuccess) syncState.addMerged(backup.info.name)
+            val isComplete = result.result.isAllSuccess
+            if (isComplete) {
+                syncState.addMerged(backup.info.name)
+                settleProblem(backup.info)
+            }
             val context = repository.resolveRestoreSemanticContext(result.backupIndex)
             coordinator.commitManualRestore(
                 state = BackupWebDavRestoreCoordinator.RestoreSemanticState(
@@ -73,6 +82,11 @@ class WebDavManualRestore @Inject constructor(
                 ),
             )
             return when {
+                !isComplete -> if (result.legacyJarReposImported) {
+                    R.string.data_restored_with_errors_legacy_jar_hint
+                } else {
+                    R.string.data_restored_with_errors
+                }
                 CrossEditionRestore.isForeign(backup.edition) -> when (backup.edition) {
                     BackupEdition.FULL -> R.string.webdav_restore_success_from_full
                     BackupEdition.PURE -> R.string.webdav_restore_success_from_pure
@@ -83,6 +97,17 @@ class WebDavManualRestore @Inject constructor(
         } finally {
             backup.delete()
         }
+    }
+
+    /** The automatic upload waits for this app's newest backup, which is now restored completely. */
+    private suspend fun settleProblem(restored: BackupFileInfo) {
+        when (syncState.problem) {
+            WebDavSyncProblem.RECORDS_NOT_RESTORED, WebDavSyncProblem.NEWEST_DAMAGED -> Unit
+            else -> return
+        }
+        val newest = runCatchingCancellable { uploader.listAllBackupFiles() }.getOrNull()
+            ?.newestIn(ownRemoteNamespace)?.firstOrNull() ?: return
+        if (newest.name == restored.name) syncState.setProblem(null)
     }
 
     private companion object {

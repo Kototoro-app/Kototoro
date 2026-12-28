@@ -60,6 +60,14 @@ internal class FakeWebDavServer : AutoCloseable {
         http.start()
     }
 
+    /** Files the listing does not show yet. */
+    val hidden: MutableSet<String> = Collections.synchronizedSet(HashSet())
+
+    /** Stores a file that is older than all the others, as one that shows up late does. */
+    fun putOldest(name: String, bytes: ByteArray) = synchronized(files) {
+        files[name] = Stored(bytes, (files.values.minOfOrNull { it.modified } ?: clock) - 1000)
+    }
+
     fun put(name: String, bytes: ByteArray) {
         synchronized(files) {
             clock += 1000
@@ -116,6 +124,7 @@ internal class FakeWebDavServer : AutoCloseable {
         append("<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\">")
         synchronized(files) {
             for ((name, file) in files) {
+                if (name in hidden) continue
                 append("<D:response><D:href>/dav/$name</D:href><D:propstat><D:prop><D:getlastmodified>")
                 append(date.format(Date(file.modified)))
                 append("</D:getlastmodified><D:getcontentlength>${file.bytes.size}</D:getcontentlength>")

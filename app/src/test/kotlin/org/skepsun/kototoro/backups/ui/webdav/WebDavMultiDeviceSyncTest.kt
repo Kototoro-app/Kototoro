@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.backups.ui.webdav
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
@@ -159,6 +161,81 @@ class WebDavMultiDeviceSyncTest {
     }
 
     @Test
+    fun `broken old backups do not keep the others from being merged`() = test {
+        val waiting = listOf(1, 2).map { server.putBackup(it, listOf("work-$it")) }
+        repeat(6) { server.putDamaged(10 + it) }
+        server.putBackup(30, listOf("newest"))
+        val b = device("b", dataVersion = 40)
+        // One of the two good ones fails at first, so it waits among the broken ones.
+        var hasFailed = false
+        server.intercept = { method, name ->
+            if (method == "GET" && name == waiting[0] && !hasFailed) {
+                hasFailed = true
+                MockResponse().setResponseCode(503)
+            } else {
+                null
+            }
+        }
+        repeat(6) {
+            b.nextDay()
+            b.autoRestore()
+        }
+        assertTrue(hasFailed)
+        assertEquals(setOf("work-1", "work-2", "newest"), b.library.toSet())
+        assertEquals(7, server.names.size, "the broken ones stay")
+    }
+
+    @Test
+    fun `an upload the server lists late is still cleaned up`() = test {
+        val c = device("c", "only-on-c", dataVersion = 20, autoRestore = false)
+        server.intercept = { method, name ->
+            if (method == "PUT") server.hidden += name
+            null
+        }
+        repeat(2) { c.uploadNow() }
+        assertEquals(2, server.names.size)
+
+        server.intercept = { _, _ -> null }
+        server.hidden.clear()
+        c.uploadNow()
+
+        assertEquals(1, server.names.size)
+    }
+
+    @Test
+    fun `replacing the library forgets what was merged into the old one`() = test {
+        val first = server.putBackup(1, listOf("first"))
+        val second = server.putBackup(2, listOf("second"))
+        val c = device("c", dataVersion = 20, retention = 1, autoRestore = false)
+        c.manualRestore.restore(c.uploader.listAllBackupFiles().last(), BackupRepository.RestoreMode.MERGE)
+        assertTrue(c.state.isMerged(first))
+
+        c.manualRestore.restoreLatest(BackupRepository.RestoreMode.SNAPSHOT_REPLACE, false, false)
+        assertFalse(c.state.isMerged(first))
+        assertTrue(c.state.isMerged(second))
+        c.uploadNow()
+        assertTrue(first in server.names)
+
+        c.rejected += "second"
+        c.manualRestore.restore(
+            c.uploader.listAllBackupFiles().last(),
+            BackupRepository.RestoreMode.SNAPSHOT_REPLACE,
+        )
+        assertFalse(c.state.isMerged(second))
+    }
+
+    @Test
+    fun `an upload does not depend on storing what was merged`() = test {
+        val c = device("c", "only-on-c", dataVersion = 20, autoRestore = false)
+        assertTrue(File(directory, "c/no_backup/webdav_sync_state.json.tmp").mkdir())
+
+        repeat(2) { c.uploadNow() }
+
+        assertEquals(1, server.names.size)
+        assertEquals(setOf("only-on-c"), server.everything())
+    }
+
+    @Test
     fun `a manual upload keeps an unmerged newer backup and the next check merges it`() = test {
         val foreign = server.putBackup(12, listOf("new-on-a"))
         val b = device("b", "only-on-b", dataVersion = 8)
@@ -272,6 +349,34 @@ class WebDavMultiDeviceSyncTest {
     }
 
     @Test
+    fun `an incomplete manual restore says so and a complete one settles the problem`() = test {
+        val older = server.putBackup(11, listOf("older"))
+        server.putBackup(12, listOf("good", "conflicting"))
+        val b = device("b", dataVersion = 8)
+        b.rejected += "conflicting"
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+
+        assertEquals(
+            R.string.data_restored_with_errors,
+            b.manualRestore.restoreLatest(BackupRepository.RestoreMode.MERGE, false, false),
+        )
+        assertEquals(WebDavSyncProblem.RECORDS_NOT_RESTORED, b.state.problem)
+
+        b.manualRestore.restore(
+            b.uploader.listAllBackupFiles().single { it.name == older },
+            BackupRepository.RestoreMode.MERGE,
+        )
+        assertEquals(WebDavSyncProblem.RECORDS_NOT_RESTORED, b.state.problem, "only the newest one matters")
+
+        b.rejected.clear()
+        assertEquals(
+            R.string.webdav_restore_success,
+            b.manualRestore.restoreLatest(BackupRepository.RestoreMode.MERGE, false, false),
+        )
+        assertNull(b.state.problem)
+    }
+
+    @Test
     fun `this device's own broken upload does not lock it out`() = test {
         val b = device("b", "only-on-b", dataVersion = 8)
         server.intercept = { method, name ->
@@ -313,12 +418,10 @@ class WebDavMultiDeviceSyncTest {
         runBlocking(Dispatchers.Default) {
             val merge = async { b.autoRestore() }
             isMerging.await()
-            val uploadStarted = CompletableDeferred<Unit>()
-            val upload = async {
-                uploadStarted.complete(Unit)
-                b.uploadNow()
-            }
-            uploadStarted.await()
+            // Runs until it has to wait. Without the lock it would get as far as taking its snapshot.
+            val upload = async(start = CoroutineStart.UNDISPATCHED) { b.uploadNow() }
+            assertEquals(0, snapshots)
+            assertTrue(upload.isActive)
             mayFinish.complete(Unit)
             merge.await()
             upload.await()
@@ -326,6 +429,25 @@ class WebDavMultiDeviceSyncTest {
         assertEquals(2, snapshots)
         assertEquals(setOf("new-on-a", "only-on-b"), server.library(server.newest()))
         assertEquals(1, server.names.size)
+    }
+
+    @Test
+    fun `an automatic restore that waited does nothing once it is switched off`() = test {
+        server.putBackup(12, listOf("new-on-a"))
+        val b = device("b", "only-on-b", dataVersion = 8)
+        val mayFinish = CompletableDeferred<Unit>()
+        runBlocking {
+            val other = launch(start = CoroutineStart.UNDISPATCHED) { b.state.exclusive { mayFinish.await() } }
+            val restore = async(start = CoroutineStart.UNDISPATCHED) { b.autoRestore() }
+            assertTrue(restore.isActive)
+            b.isAutoRestoreEnabled = false
+            mayFinish.complete(Unit)
+            other.join()
+            restore.await()
+        }
+        assertEquals(emptyList<String>(), server.requests)
+        assertEquals(setOf("only-on-b"), b.library.toSet())
+        assertNull(b.state.problem)
     }
 
     @Test

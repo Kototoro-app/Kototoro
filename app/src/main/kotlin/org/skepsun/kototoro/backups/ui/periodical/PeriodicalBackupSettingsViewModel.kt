@@ -8,6 +8,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
@@ -244,8 +245,7 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             try {
                 isWebDavRemoteBackupBusy.value = true
-                webDavUploader.deleteRemote(file.name, file.namespace)
-                webDavRemoteBackups.value = webDavRemoteBackups.value.filterNot { it.file.name == file.name }
+                webDavUploader.deletePicked(listOf(file), ::removeFromList)
                 onActionDone.call(ReversibleAction(R.string.webdav_remote_backup_deleted, null))
             } catch (e: Exception) {
                 errorEvent.call(e)
@@ -255,14 +255,12 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         }
     }
 
-    fun clearWebDavRemoteBackups() {
+    /** [files] are the ones on screen when the user confirmed; a backup uploaded since then stays. */
+    fun clearWebDavRemoteBackups(files: List<BackupFileInfo>) {
         launchJob(Dispatchers.Default) {
             try {
                 isWebDavRemoteBackupBusy.value = true
-                webDavUploader.listAllBackupFiles().filter { it.isClearedByThisApp() }.forEach { file ->
-                    webDavUploader.deleteRemote(file.name, file.namespace)
-                }
-                webDavRemoteBackups.value = webDavRemoteBackups.value.filterNot { it.file.isClearedByThisApp() }
+                webDavUploader.deletePicked(files.filter { it.isClearedByThisApp() }, ::removeFromList)
                 onActionDone.call(ReversibleAction(R.string.webdav_remote_backups_cleared, null))
             } catch (e: Exception) {
                 errorEvent.call(e)
@@ -271,6 +269,9 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
             }
         }
     }
+
+    private fun removeFromList(file: BackupFileInfo) =
+        webDavRemoteBackups.update { list -> list.filterNot { it.file.name == file.name } }
 
     /** The other edition's backups stay; one of them can still be deleted on its own from the list. */
     private fun BackupFileInfo.isClearedByThisApp() = namespace.edition == ownRemoteNamespace.edition

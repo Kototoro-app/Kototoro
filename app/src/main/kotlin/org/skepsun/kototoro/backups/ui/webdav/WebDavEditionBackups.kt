@@ -106,7 +106,7 @@ internal class WebDavEditionBackups(
 }
 
 internal fun List<BackupFileInfo>.newestIn(namespace: RemoteNamespace): List<BackupFileInfo> =
-    filter { it.namespace == namespace }.sortedWith(
-        compareByDescending<BackupFileInfo> { it.lastModified.time }
-            .thenByDescending { it.dataVersion ?: Int.MIN_VALUE },
-    )
+    filter { it.namespace == namespace }.sortedWith(NEWEST_FIRST)
+
+internal val NEWEST_FIRST: Comparator<BackupFileInfo> = compareByDescending<BackupFileInfo> { it.lastModified.time }
+    .thenByDescending { it.dataVersion ?: Int.MIN_VALUE }
