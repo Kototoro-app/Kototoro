@@ -872,13 +872,17 @@ class SettingsActivity :
 
     private fun navigateToPreference(item: SettingsItem) {
         settingsSearchDestination = item.destination
-        settingsSearchTarget = SettingsSearchTarget(item.key, ++settingsSearchRequestId, item.title.toString())
+        // Also drops the target of the previous result when this one only opens a page.
+        val target = item.searchTarget(++settingsSearchRequestId)
+        settingsSearchTarget = target
         // A row of the root page shows where the results are, so the search has to close.
         val isOnRootPage = item.destination == SettingsDestination.Root
         keepSearchForDestination = item.destination.takeUnless { isOnRootPage }
         returnToSearchResults = !isOnRootPage
-        val args = buildBundle(1) {
-            putString(ARG_PREF_KEY, item.key)
+        val args = target?.let {
+            buildBundle(1) {
+                putString(ARG_PREF_KEY, it.key)
+            }
         }
         openDestination(item.destination, args, true)
     }

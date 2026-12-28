@@ -1,7 +1,9 @@
 package org.skepsun.kototoro.pure
 
 import android.content.Context
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeUnique
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.ui.settings.SettingsSearchTarget
 import org.skepsun.kototoro.settings.PureSettingsPolicy
 import org.skepsun.kototoro.settings.PureSettingsRow
 import org.skepsun.kototoro.settings.SettingsDestination
@@ -53,6 +56,42 @@ class PureSettingsSearchTest {
         }
         index.none { it.destination == SettingsDestination.ReaderSettings } shouldBe true
         PureSettingsPolicy.isDestinationAllowed(SettingsDestination.ReaderSettings, isPure = true) shouldBe false
+    }
+
+    @Test
+    fun `rows edited on the page are located and rows of other pages only open them`() {
+        val opensPage = setOf(
+            PureSettingsRow.EXTENSIONS,
+            PureSettingsRow.DOWNLOADS,
+            PureSettingsRow.LOCAL_BACKUP,
+            PureSettingsRow.CLOUD_SYNC,
+            PureSettingsRow.TRACKING_ACCOUNTS,
+            PureSettingsRow.CLEAR_CACHE,
+            PureSettingsRow.ABOUT,
+        )
+        val items = PureSettingsRow.searchItems(context).associateBy { it.key }
+
+        items.size shouldBe PureSettingsRow.entries.size
+        PureSettingsRow.entries.forEach { row ->
+            withClue(row) {
+                val item = items.getValue(row.key)
+                (item.destination != SettingsDestination.Root) shouldBe (row in opensPage)
+                item.searchTarget(requestId = 7) shouldBe if (row in opensPage) {
+                    null
+                } else {
+                    SettingsSearchTarget(row.key, 7, "string-${row.titleRes}")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `settings inside other pages are still located`() {
+        val pageRows = PureSettingsRow.entries.filter { it.destination != SettingsDestination.Root }.map { it.key }
+        val items = SettingsSearchHelper(context).inflatePreferences().filter { it.key !in pageRows }
+
+        items.map { it.key } shouldContain "local_content_directories"
+        items.forEach { it.searchTarget(requestId = 7) shouldBe SettingsSearchTarget(it.key, 7, it.title.toString()) }
     }
 
     @Test

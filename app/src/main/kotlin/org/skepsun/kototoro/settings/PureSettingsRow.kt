@@ -132,6 +132,8 @@ internal enum class PureSettingsRow(
                 breadcrumbs = listOf(context.getString(row.group.titleRes)),
                 destination = row.destination,
                 aliases = listOfNotNull(row.aliasRes?.let(context::getString)),
+                // The keys of rows that open another page mean nothing there.
+                locatesRow = row.destination == SettingsDestination.Root,
             )
         }
     }
