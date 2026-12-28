@@ -3324,6 +3324,9 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
         migrateLegacyUiPreferences()
         migrateRetiredGeminiModels()
+        // These keep a copy in memory that does not follow the preferences.
+        org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.reload()
+        SourceNsfwOverrides.update(sourceNsfwOverrides, sourceSfwOverrides)
     }
 
     private fun migrateLegacyUiPreferences() {

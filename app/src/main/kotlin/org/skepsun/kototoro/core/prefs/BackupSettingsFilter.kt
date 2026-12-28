@@ -27,6 +27,10 @@ object BackupSettingsFilter {
      * Standard backup cannot poison Pure's locked configuration; a restore leaves their local values
      * alone, see [AppSettings.upsertAll]. A movie-poster layout that comes
      * along is mapped when it is read, see [ListModePolicy.normalize].
+     *
+     * [AppSettings.KEY_CHAPTERS_CLEAR_AUTO] is editable in Pure but stays with the device: it deletes
+     * downloaded read chapters on start, so a backup of another device (the automatic restore asks
+     * nothing) could remove downloads that were kept here on purpose.
      */
     private val PURE_RESTORABLE_KEYS = setOf(
         // Appearance (editable in Pure)
@@ -96,7 +100,6 @@ object BackupSettingsFilter {
         AppSettings.KEY_PAGES_SAVE_ASK,
         AppSettings.KEY_PAGES_SAVE_PER_MANGA_FOLDER,
         AppSettings.KEY_PAGES_SAVE_MANGA_TITLE_LENGTH,
-        AppSettings.KEY_CHAPTERS_CLEAR_AUTO,
         // Library update tracker & manga tracking accounts
         AppSettings.KEY_TRACKER_ENABLED,
         AppSettings.KEY_TRACKER_WIFI_ONLY,

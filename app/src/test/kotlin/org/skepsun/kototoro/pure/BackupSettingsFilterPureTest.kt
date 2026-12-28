@@ -127,6 +127,8 @@ class BackupSettingsFilterPureTest {
             AppSettings.KEY_BACKUP_WEBDAV_AUTO_RESTORE,
             AppSettings.KEY_BACKUP_WEBDAV_DATA_VERSION,
             AppSettings.KEY_DOH_CUSTOM_URL,
+            // Deletes downloads, so the choice stays with the device
+            AppSettings.KEY_CHAPTERS_CLEAR_AUTO,
             // Tap grid / reader controls
             AppSettings.KEY_READER_CONTROLS,
             // Device-local & secrets

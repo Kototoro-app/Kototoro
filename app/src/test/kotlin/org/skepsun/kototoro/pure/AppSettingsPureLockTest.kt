@@ -13,6 +13,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
 import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.model.SourceNsfwOverrides
 import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.BackgroundStyle
@@ -393,8 +396,6 @@ class AppSettingsPureLockTest {
         settings.trackerTwoWayProgressEnabled = true
         store[AppSettings.KEY_HIDDEN_TRACKING_SOURCES] = """{"hidden":"Hidden"}"""
         store[AppSettings.KEY_ENABLED_TRACKING_SOURCES] = setOf("enabled")
-        // Data removal
-        store[AppSettings.KEY_CHAPTERS_CLEAR_AUTO] = true
         // Extension management and its settings
         settings.jarPriorityOrder = "second.jar,first.jar"
         settings.isSideloadSystemApkUpdatesEnabled = true
@@ -457,6 +458,7 @@ class AppSettingsPureLockTest {
         AppSettings.KEY_BACKUP_WEBDAV_LAST_MANUAL_RESTORE_TIME to (1_800_000_000_002L to 1_700_000_000_002L),
         AppSettings.KEY_BACKUP_WEBDAV_LAST_AUTO_RESTORE_CHECK_TIME to (1_800_000_000_003L to 1_700_000_000_003L),
         AppSettings.KEY_BACKUP_DEVICE_ID to ("device-id" to "backup-id"),
+        AppSettings.KEY_CHAPTERS_CLEAR_AUTO to (false to true),
         AppSettings.KEY_PROXY_TYPE to ("SOCKS" to "HTTP"),
         AppSettings.KEY_PROXY_ADDRESS to ("10.0.0.1" to "10.0.0.2"),
         AppSettings.KEY_PROXY_PORT to ("1080" to "8080"),
@@ -489,6 +491,66 @@ class AppSettingsPureLockTest {
         store[AppSettings.KEY_PROXY_ADDRESS] shouldBe null
         deviceAndBackupValues.forEach { (key, values) ->
             if (values.second != false && values.second != 2) store[key] shouldNotBe values.second
+        }
+    }
+
+    @Test
+    fun `a pure restore never turns on deleting read chapters`() {
+        assumeTrue(EditionProfile.isPure, "Standard restores this switch")
+        val settings = AppSettings(context)
+        // Switched off, and never touched
+        listOf(mapOf(AppSettings.KEY_CHAPTERS_CLEAR_AUTO to false), emptyMap()).forEach { device ->
+            store.clear()
+            store.putAll(device)
+            settings.upsertAll(mapOf(AppSettings.KEY_CHAPTERS_CLEAR_AUTO to true))
+            settings.isAutoLocalChaptersCleanupEnabled shouldBe false
+        }
+        store[AppSettings.KEY_CHAPTERS_CLEAR_AUTO] = true
+        settings.upsertAll(mapOf(AppSettings.KEY_CHAPTERS_CLEAR_AUTO to false))
+        settings.isAutoLocalChaptersCleanupEnabled shouldBe true
+    }
+
+    @Test
+    fun `a restored tracker title language applies at once, and a missing one is the default`() {
+        val settings = AppSettings(context)
+        try {
+            AndroidTrackerTitles.chooseMode(TrackingTitleLanguage.ENGLISH)
+
+            // Restores run on a background thread.
+            runBlocking(Dispatchers.IO) {
+                settings.upsertAll(mapOf(AndroidTrackerTitles.KEY_TITLE_LANGUAGE to TrackingTitleLanguage.ROMAJI.key))
+            }
+            store[AndroidTrackerTitles.KEY_TITLE_LANGUAGE] shouldBe TrackingTitleLanguage.ROMAJI.key
+            AndroidTrackerTitles.mode shouldBe TrackingTitleLanguage.ROMAJI
+            AndroidTrackerTitles.changes.value shouldBe TrackingTitleLanguage.ROMAJI
+
+            settings.upsertAll(emptyMap<String, Any>())
+            store.containsKey(AndroidTrackerTitles.KEY_TITLE_LANGUAGE) shouldBe false
+            AndroidTrackerTitles.mode shouldBe TrackingTitleLanguage.DEFAULT
+            AndroidTrackerTitles.changes.value shouldBe TrackingTitleLanguage.DEFAULT
+        } finally {
+            AndroidTrackerTitles.chooseMode(TrackingTitleLanguage.DEFAULT)
+        }
+    }
+
+    @Test
+    fun `restored adult marks of sources apply at once, and missing ones are gone`() {
+        val settings = AppSettings(context)
+        try {
+            settings.setSourceNsfwOverride(listOf("OLD"), isNsfw = true)
+
+            settings.upsertAll(
+                mapOf(
+                    AppSettings.KEY_SOURCE_NSFW_OVERRIDES to setOf("ADULT"),
+                    AppSettings.KEY_SOURCE_SFW_OVERRIDES to setOf("SAFE"),
+                ),
+            )
+            listOf("OLD", "ADULT", "SAFE").map(SourceNsfwOverrides::resolve) shouldBe listOf(null, true, false)
+
+            settings.upsertAll(emptyMap<String, Any>())
+            listOf("ADULT", "SAFE").map(SourceNsfwOverrides::resolve) shouldBe listOf(null, null)
+        } finally {
+            SourceNsfwOverrides.update(emptySet(), emptySet())
         }
     }
 
