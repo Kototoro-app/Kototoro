@@ -69,7 +69,9 @@ class SettingsSearchHelperTest {
 		settings.shouldOpenInFullAppOnly("description_collapse", SettingsDestination.AppearanceDetailsSettings)
 		settings.shouldOpenInFullAppOnly("home_hero_mode", SettingsDestination.AppearanceHomeSettings)
 		settings.shouldOpenInFullAppOnly("app_font_preset", SettingsDestination.AppearanceSettings)
-        settings.shouldOpenInFullAppOnly("app_locale", SettingsDestination.AppearanceSettings)
+        // Pure edits the language on its settings page.
+        settings.getValue("app_locale").destination shouldBe
+            if (EditionProfile.isPure) SettingsDestination.Root else SettingsDestination.AppearanceSettings
         listOf("background_artwork_opacity", "background_artwork_overlay_strength", "background_artwork_blur")
             .forEach { key ->
                 settings.shouldOpenInFullAppOnly(key, SettingsDestination.AppearanceInterfaceSettings)

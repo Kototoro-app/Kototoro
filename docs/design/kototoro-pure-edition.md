@@ -132,6 +132,8 @@ Pure replaces the multi-level settings hierarchy with a single scrollable page (
 20. **Screenshot policy** (Choice)
 21. **About Kototoro Pure** (sub-page)
 
+`PureSettingsRow` defines the title, group and search target of these rows for both the page and the settings search. A row edited here is found as this page: tapping the result closes the search, scrolls to the row and highlights it. A row that opens a sub-page is found as that sub-page.
+
 Two more pages are reachable without a row here (`PureSettingsPolicy`): **Extension settings**, from extension management, holds the JAR priority order and the install behavior of the two supported types; **Proxy** opens from a proxy error or the settings search. Every other settings destination redirects to this page, so an entry that leads to one must be hidden or retargeted in Pure.
 
 Sub-pages shared with the full app leave out rows that only serve novels, video, AI or unsupported extension types; `PureSettingsPolicy.hiddenSearchKeys` keeps the settings search in step. Stored values of hidden rows are not touched.

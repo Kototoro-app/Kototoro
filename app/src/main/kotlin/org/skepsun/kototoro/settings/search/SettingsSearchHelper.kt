@@ -7,6 +7,7 @@ import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.PureSettingsPolicy
+import org.skepsun.kototoro.settings.PureSettingsRow
 import org.skepsun.kototoro.settings.SettingsDestination
 import javax.inject.Inject
 
@@ -831,6 +832,9 @@ class SettingsSearchHelper @Inject constructor(
             )
         }
 
+        if (EditionProfile.isPure) {
+            result.addAll(PureSettingsRow.searchItems(context))
+        }
         return PureSettingsPolicy.filterSearchItems(result, isPure = EditionProfile.isPure)
     }
 }
