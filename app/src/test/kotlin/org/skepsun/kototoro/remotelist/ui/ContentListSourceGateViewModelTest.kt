@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -46,6 +47,9 @@ class ContentListSourceGateViewModelTest {
 		available = true
 		registryChanges.value = listOf(mockk())
 
-		withTimeout(2_000L) { viewModel.isResolutionReady.first { it } } shouldBe true
+		// The gate resolves on the real Dispatchers.Default, so the timeout must not run on runTest's virtual clock.
+		withContext(Dispatchers.Default) {
+			withTimeout(10_000L) { viewModel.isResolutionReady.first { it } }
+		} shouldBe true
 	}
 }
