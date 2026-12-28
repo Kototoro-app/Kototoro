@@ -110,12 +110,6 @@ internal fun buildSourcePinnedTags(
     val frequencyOrdered = counts.entries
         .sortedWith(compareByDescending<Map.Entry<ContentTag, Int>> { it.value }.thenBy { it.key.title })
         .map { it.key }
-    val fallbackTags = availableTags
-        .asSequence()
-        .distinct()
-        .filterNot { counts.containsKey(it) }
-        .sortedBy { it.title }
-        .toList()
     return buildList(limit) {
         selectedTags
             .sortedBy { it.title }
@@ -130,11 +124,15 @@ internal fun buildSourcePinnedTags(
                 add(tag)
             }
         }
-        fallbackTags.forEach { tag ->
-            if (size >= limit) return@forEach
-            if (tag !in this) {
-                add(tag)
-            }
+        // A source can offer hundreds of tags, so they are only sorted when the list itself has too few.
+        if (size < limit) {
+            availableTags
+                .distinct()
+                .filterNot { counts.containsKey(it) }
+                .sortedBy { it.title }
+                .forEach { tag ->
+                    if (size < limit && tag !in this) add(tag)
+                }
         }
     }
 }

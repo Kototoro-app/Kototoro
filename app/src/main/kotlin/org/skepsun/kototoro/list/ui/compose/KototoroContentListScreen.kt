@@ -379,6 +379,7 @@ fun KototoroContentListScreen(
                                     spacing = gridSpacing,
                                 )
                             }
+                            val returnBuild = rememberGridReturnBuild(actualGridState, constraints.maxWidth)
                             val gridContentPadding = PaddingValues(
                                 start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr) + GridHorizontalPadding,
                                 top = innerPadding.calculateTopPadding(),
@@ -408,53 +409,55 @@ fun KototoroContentListScreen(
                                     .rangeGesture(rangeSelection, actualGridState, gridContentPadding)
                                     .then(if (isTvPresentation) Modifier.focusGroup() else Modifier),
                             ) { index ->
-                                val listModel = getItem(index) ?: return@ContentCollectionGrid
-                                if (listModel is ContentGridModel) {
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        contentAlignment = Alignment.TopCenter,
-                                    ) {
-                                        KototoroContentCardGrid(
+                                GridReturnItem(returnBuild, itemKey(index)) {
+                                    val listModel = getItem(index) ?: return@GridReturnItem
+                                    if (listModel is ContentGridModel) {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentAlignment = Alignment.TopCenter,
+                                        ) {
+                                            KototoroContentCardGrid(
+                                                item = listModel,
+                                                range = range,
+                                                isSelected = listModel.id in selectedItemsIds,
+                                                isHighlighted = listModel.id == highlightedItemId,
+                                                onClick = { coverBounds ->
+                                                    returnBuild.onOpen(itemKey(index))
+                                                    onPrepareItemTransition(listModel, coverBounds)
+                                                    onItemClick(listModel)
+                                                },
+                                                onLongClick = { onItemLongClick(listModel) },
+                                                sharedTransitionEnabled = sharedTransitionEnabled,
+                                                sharedElementInstanceKey = sharedElementInstanceKey,
+                                                showSourceInfo = showSourceOnCards,
+                                                gridScale = effectiveGridScale,
+                                                cardStyle = effectivePosterStyle,
+                                                compactOverlay = listMode.hasTitleOverlay,
+                                                cellContentPadding = PaddingValues(0.dp),
+                                                uiPrefs = cardUiPrefs,
+                                                focusRequester = firstContentFocusRequester.takeIf {
+                                                    isTvPresentation && listModel.id == focusTargetId
+                                                },
+                                                onFocused = { focusedContentId = listModel.id },
+                                                modifier = Modifier.width(effectivePosterStyle.itemWidth),
+                                            )
+                                        }
+                                    } else {
+                                        SupplementaryListItem(
                                             item = listModel,
-                                            range = range,
-                                            isSelected = listModel.id in selectedItemsIds,
-                                            isHighlighted = listModel.id == highlightedItemId,
-                                            onClick = { coverBounds ->
-                                                onPrepareItemTransition(listModel, coverBounds)
-                                                onItemClick(listModel)
-                                            },
-                                            onLongClick = { onItemLongClick(listModel) },
-                                            sharedTransitionEnabled = sharedTransitionEnabled,
-                                            sharedElementInstanceKey = sharedElementInstanceKey,
-                                            showSourceInfo = showSourceOnCards,
+                                            listMode = listMode,
                                             gridScale = effectiveGridScale,
-                                            cardStyle = effectivePosterStyle,
-                                            compactOverlay = listMode.hasTitleOverlay,
-                                            cellContentPadding = PaddingValues(0.dp),
-                                            uiPrefs = cardUiPrefs,
-                                            focusRequester = firstContentFocusRequester.takeIf {
-                                                isTvPresentation && listModel.id == focusTargetId
-                                            },
-                                            onFocused = { focusedContentId = listModel.id },
-                                            modifier = Modifier.width(effectivePosterStyle.itemWidth),
+                                            horizontalBleed = GridHorizontalPadding,
+                                            onQuickFilterOptionClick = onQuickFilterOptionClick,
+                                            showQuickFilterInline = showQuickFilterInline,
+                                            leadingContent = quickFilterLeadingContent,
+                                            onEmptyActionClick = onEmptyActionClick,
+                                            onHeaderToggle = onHeaderToggle,
+                                            onRetry = onRetry,
+                                            onSecondaryAction = secondaryAction,
                                         )
                                     }
-                                } else {
-                                    SupplementaryListItem(
-                                        item = listModel,
-                                        listMode = listMode,
-                                        gridScale = effectiveGridScale,
-                                        horizontalBleed = GridHorizontalPadding,
-                                        onQuickFilterOptionClick = onQuickFilterOptionClick,
-                                        showQuickFilterInline = showQuickFilterInline,
-                                        leadingContent = quickFilterLeadingContent,
-                                        onEmptyActionClick = onEmptyActionClick,
-                                        onHeaderToggle = onHeaderToggle,
-                                        onRetry = onRetry,
-                                        onSecondaryAction = secondaryAction,
-                                    )
                                 }
-
                             }
                             if (showScrollbar) {
                                 VerticalScrollbar(
