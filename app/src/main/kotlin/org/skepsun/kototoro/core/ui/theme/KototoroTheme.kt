@@ -38,6 +38,7 @@ import org.skepsun.kototoro.core.util.ext.findActivity
 import org.skepsun.kototoro.core.util.ext.getThemeColor
 import org.skepsun.kototoro.core.ui.BaseActivityEntryPoint
 import org.skepsun.kototoro.core.ui.compose.ContentSourceResolutionProvider
+import org.skepsun.kototoro.core.ui.compose.ProvideComposeRipple
 import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.progress.LocalProgressIndicatorStyle
 import org.skepsun.kototoro.core.ui.progress.ProgressIndicatorStyle
@@ -273,14 +274,14 @@ fun KototoroTheme(
                     motionScheme = remember(expressiveComponents) { MotionScheme.expressive() },
                     shapes = shapes,
                     typography = typography,
-                    content = content,
+                    content = { ProvideComposeRipple(content) },
                 )
             } else {
                 MaterialTheme(
                     colorScheme = colorScheme,
                     shapes = shapes,
                     typography = typography,
-                    content = content,
+                    content = { ProvideComposeRipple(content) },
                 )
             }
         }

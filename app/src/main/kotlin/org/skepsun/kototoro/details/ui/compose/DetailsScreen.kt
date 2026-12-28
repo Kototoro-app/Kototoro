@@ -121,6 +121,7 @@ import org.skepsun.kototoro.core.ui.compose.KototoroSnackbarHost
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassLayerBackdrop
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.compose.ProvideComposeRipple
 import org.skepsun.kototoro.core.ui.compose.sharedCoverMemoryCacheKey
 import org.skepsun.kototoro.core.nav.PendingDetailsNavigation
 import org.skepsun.kototoro.core.ui.compose.rememberSafePainter
@@ -332,12 +333,12 @@ fun DetailsScreen(
             motionScheme = remember { MotionScheme.expressive() },
             shapes = MaterialTheme.shapes,
             typography = MaterialTheme.typography,
-            content = contentBlock,
+            content = { ProvideComposeRipple(contentBlock) },
         )
     } else {
         MaterialTheme(
             colorScheme = targetColorScheme,
-            content = contentBlock,
+            content = { ProvideComposeRipple(contentBlock) },
         )
     }
 }

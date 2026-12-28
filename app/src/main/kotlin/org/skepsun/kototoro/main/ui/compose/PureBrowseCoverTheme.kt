@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import org.skepsun.kototoro.core.ui.compose.ProvideComposeRipple
 import org.skepsun.kototoro.core.ui.theme.LocalAmoledTheme
 import org.skepsun.kototoro.core.ui.theme.buildMaterialKolorScheme
 import org.skepsun.kototoro.core.ui.theme.isDarkTheme
@@ -129,7 +130,7 @@ internal fun PureBrowseAdaptiveChromeTheme(
             motionScheme = MaterialTheme.motionScheme,
             shapes = MaterialTheme.shapes,
             typography = MaterialTheme.typography,
-            content = content,
+            content = { ProvideComposeRipple(content) },
         )
     }
 }
