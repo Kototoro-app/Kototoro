@@ -66,6 +66,7 @@
     <string name="pure_reader_mode_sheet_title">阅读模式</string>
     <string name="pure_reader_mode_auto">自动</string>
     <string name="pure_reader_mode_auto_subtitle">自动识别条漫，其余按默认阅读模式打开</string>
+    <string name="pure_reader_mode_auto_webtoon_subtitle">默认模式为条漫：不识别，清除本作品的已存模式并使用条漫</string>
     <string name="pure_reader_mode_auto_failed">无法识别阅读模式，已保留当前模式</string>
     <string name="pure_reader_mode_webtoon">条漫</string>
     <string name="pure_reader_mode_webtoon_subtitle">竖向连续滚动阅读</string>

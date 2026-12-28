@@ -66,6 +66,7 @@
     <string name="pure_reader_mode_sheet_title">Reading mode</string>
     <string name="pure_reader_mode_auto">Auto</string>
     <string name="pure_reader_mode_auto_subtitle">Automatically detects webtoon or uses the default reading mode</string>
+    <string name="pure_reader_mode_auto_webtoon_subtitle">Default is Webtoon: skips detection, clears this title\'s saved mode and uses Webtoon</string>
     <string name="pure_reader_mode_auto_failed">Could not detect the reading mode. The current mode was kept.</string>
     <string name="pure_reader_mode_webtoon">Webtoon</string>
     <string name="pure_reader_mode_webtoon_subtitle">Continuous vertical scrolling strip</string>

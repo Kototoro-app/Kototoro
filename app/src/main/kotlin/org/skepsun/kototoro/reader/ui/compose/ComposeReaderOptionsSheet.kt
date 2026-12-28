@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -32,8 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
+import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_BOOKMARKS
@@ -101,9 +104,13 @@ internal fun ComposeReaderOptionsPanel(
 ) {
     if (!state.visible) return
     if (LocalUiEditionPolicy.current.simplifiedFourControlReader) {
+        val context = LocalContext.current
+        val settings = remember(context) { AppSettings(context.applicationContext) }
+        val defaultMode by settings.observeAsState(AppSettings.KEY_READER_MODE) { defaultReaderMode }
         PureReaderModeModalSheet(
             visible = state.visible,
             currentMode = state.mode,
+            defaultMode = defaultMode,
             selectedChoice = resolvePureReaderModeChoice(
                 currentMode = state.mode,
                 isAutoModeSelected = isAutomaticReaderMode,

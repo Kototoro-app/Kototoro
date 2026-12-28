@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.ContentSourceInfo
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderProgressPosition
@@ -28,6 +29,7 @@ import org.skepsun.kototoro.reader.ui.compose.ReaderTopChrome
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderRulerInset
 import org.skepsun.kototoro.reader.ui.compose.isPureDoublePageEnabled
 import org.skepsun.kototoro.reader.ui.compose.isPureDoublePageSwitchEnabled
+import org.skepsun.kototoro.reader.ui.compose.pureAutoModeSubtitleRes
 import org.skepsun.kototoro.reader.ui.compose.resolvePureReaderModeChoice
 import org.skepsun.kototoro.reader.ui.compose.resolveReaderFloatingPlacement
 import org.skepsun.kototoro.reader.ui.compose.resolveReaderTopChrome
@@ -282,6 +284,14 @@ class PureDetailsAndReaderPolicyTest {
         isPureDoublePageSwitchEnabled(ReaderMode.WEBTOON).shouldBeFalse()
         isPureDoublePageSwitchEnabled(ReaderMode.VERTICAL).shouldBeFalse()
         isPureDoublePageSwitchEnabled(ReaderMode.CONTINUOUS_HORIZONTAL).shouldBeFalse()
+    }
+
+    @Test
+    fun `Auto tells that it does not detect while webtoon is the default`() {
+        pureAutoModeSubtitleRes(ReaderMode.WEBTOON) shouldBe R.string.pure_reader_mode_auto_webtoon_subtitle
+        (ReaderMode.entries - ReaderMode.WEBTOON).forEach {
+            pureAutoModeSubtitleRes(it) shouldBe R.string.pure_reader_mode_auto_subtitle
+        }
     }
 
     @Test
