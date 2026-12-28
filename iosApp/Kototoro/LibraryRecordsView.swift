@@ -843,7 +843,7 @@ private struct RecordsTimeline: View {
             HStack(alignment: .top, spacing: 8) {
                 if alignment == .leading { cover }
                 VStack(alignment: alignment, spacing: 2) {
-                    let unseen = item.event.map { $0.isUpdate && $0.isUnseen && !seenEvents.contains($0.id) } ?? false
+                    let unseen = isUnseen(item)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if unseen {
                             Circle().fill(.red).frame(width: 6, height: 6)
@@ -861,8 +861,8 @@ private struct RecordsTimeline: View {
                                 .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
                         }
                     } else if let count = item.downloadCount {
-                        Label("下载 \(count) 章", systemImage: "arrow.down.circle")
-                            .font(.caption).foregroundStyle(.tint).lineLimit(1)
+                        Label("下载 \(count) 章", systemImage: ChapterOfflineMark.downloaded.icon)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     } else if let event = item.event {
                         if event.isUpdate {
                             updateSummary(event).font(.caption).lineLimit(2)
@@ -928,13 +928,18 @@ private struct RecordsTimeline: View {
         return alignment == .leading ? .leading : .trailing
     }
 
-    /// The item's stop on the axis, coloured by what kind of record it is.
+    /// The item's stop on the axis: an update still to be seen is red like every count of new chapters, reading takes
+    /// the accent, and what asks nothing of the reader stays gray.
     private func axisNode(for item: TimelineItem) -> some View {
-        let color: Color = item.bookmark != nil ? .yellow : item.downloadCount != nil ? .green
-            : item.isUpdate ? .orange : .accentColor
+        let color: Color = item.bookmark != nil ? .yellow : item.downloadCount != nil ? .secondary
+            : item.isUpdate ? (isUnseen(item) ? .red : .secondary) : .accentColor
         return Circle().fill(color).frame(width: 7, height: 7)
             .padding(1.5).background(Circle().fill(Color(uiColor: .systemGroupedBackground)))
             .accessibilityHidden(true)
+    }
+
+    private func isUnseen(_ item: TimelineItem) -> Bool {
+        item.event.map { $0.isUpdate && $0.isUnseen && !seenEvents.contains($0.id) } ?? false
     }
 
     /// Opening an update acknowledges it, so its unseen dot goes away.
@@ -951,7 +956,7 @@ private struct RecordsTimeline: View {
     /// The update's new chapters and what is still unread, on one line.
     private func updateSummary(_ event: IosTimelineEvent) -> Text {
         let added = Text(event.count < 0 ? String(localized: "有章节更新") : String(localized: "新增 \(event.count) 章节"))
-            .foregroundStyle(.orange)
+            .fontWeight(.medium).foregroundStyle(.primary)
         guard event.pendingCount >= 0 else { return added }
         let pending = Text(event.pendingCount == 0 ? String(localized: "已读完")
                            : String(localized: "待读 \(event.pendingCount) 章")).foregroundStyle(.secondary)

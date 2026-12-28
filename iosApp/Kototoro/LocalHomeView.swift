@@ -554,14 +554,7 @@ private struct UpdateTile: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                Text(verbatim: "+\(update.newChapters)")
-                    .font(featured ? .caption.weight(.bold).monospacedDigit() : .caption2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, featured ? 7 : 4)
-                    .padding(.vertical, 2)
-                    .background(Color.accentColor, in: .capsule)
-                    .padding(featured ? 8 : 4)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                NewChapterBadge(update.newChapters).padding(featured ? 8 : 4)
             }
             .clipShape(shape)
             .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }

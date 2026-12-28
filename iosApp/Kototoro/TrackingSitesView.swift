@@ -767,20 +767,6 @@ struct TrackingSitesView: View {
     }
 }
 
-/// A star hugging its score; `Label` puts a wide gap between icon and title, which reads as two separate items.
-struct StarScore: View {
-    let value: String
-    var spacing: CGFloat = 3
-    var body: some View {
-        HStack(spacing: spacing) {
-            Image(systemName: "star.fill").foregroundStyle(.yellow).imageScale(.small)
-            Text(verbatim: value).monospacedDigit()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("评分 \(value)")
-    }
-}
-
 enum TrackingBindNotice {
     static func text(_ outcome: TrackingAccountsModel.BindOutcome, site: String, usedMetadata: Bool) -> String {
         let shown = usedMetadata ? String(localized: "，并使用其资料展示") : ""
@@ -883,7 +869,7 @@ private struct TrackingPreviewHero: View {
                 }.font(.caption).foregroundStyle(.white.opacity(0.75))
                 if let score = item.score, item.scoreMax > 0 {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+                        Image(systemName: "star.fill").font(.caption)
                         Text(String(format: "%.1f", score.floatValue / item.scoreMax * 10))
                             .font(.title3.bold().monospacedDigit())
                         Text("/ 10").font(.caption).foregroundStyle(.white.opacity(0.65))
@@ -1759,13 +1745,10 @@ struct TrackingBindingsPanel: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     if let rating {
-                        HStack(spacing: 2) {
-                            Image(systemName: "star.fill").font(.caption2.weight(.bold)).imageScale(.small)
-                                .foregroundStyle(.yellow)
-                            Text(rating).font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(.white)
-                        }
+                        StarScore(value: rating, spacing: 2)
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(.black.opacity(0.6), in: .capsule).padding(4)
+                            .background(CoverMark.neutral, in: .capsule).padding(4)
                             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }
                 }

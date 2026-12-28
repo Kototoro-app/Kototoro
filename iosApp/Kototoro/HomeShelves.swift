@@ -290,14 +290,7 @@ struct UpNextCard: View {
                     }
                     .overlay(alignment: .topTrailing) {
                         if item.newChapters > 0 {
-                            Text(verbatim: "+\(item.newChapters)")
-                                .font(.caption2.weight(.bold).monospacedDigit())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(Color.accentColor, in: .capsule)
-                                .padding(5)
-                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                            NewChapterBadge(item.newChapters).padding(5)
                         }
                     }
                     .overlay(alignment: .bottomLeading) {
@@ -315,10 +308,7 @@ struct UpNextCard: View {
                     }
                     .overlay(alignment: .bottom) {
                         if showsProgressBar {
-                            ProgressView(value: Double(item.progress))
-                                .progressViewStyle(.linear)
-                                .tint(.white)
-                                .scaleEffect(y: 0.7, anchor: .bottom)
+                            CoverProgressBar(progress: item.progress)
                                 .padding(.horizontal, 5)
                                 .padding(.bottom, 4)
                                 .accessibilityHidden(true)

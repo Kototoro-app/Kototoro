@@ -1454,19 +1454,6 @@ private enum ExtensionIconLoader {
     }
 }
 
-/// Marks adult content as a rating, like the App Store's age label: a neutral outline rather than the accent orange
-/// that the page keeps for actions and new versions.
-private struct AdultBadge: View {
-    var body: some View {
-        Text(verbatim: "18+")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 4).padding(.vertical, 1)
-            .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(.secondary, lineWidth: 1) }
-            .accessibilityLabel("成人内容")
-    }
-}
-
 /// Built from values, not the model: observing `RepositoriesModel` redrew every visible row on each status line,
 /// progress step or install of another package. `Equatable` over what the row draws lets SwiftUI skip the rest.
 private struct ExtensionRow: View, Equatable {
@@ -1915,7 +1902,9 @@ private struct ExtensionDetailsView: View {
                         }.padding(.vertical, 8)
                         LabeledContent("版本", value: row.installedVersion ?? row.version)
                         if !row.languageDescription.isEmpty { LabeledContent("语言", value: row.languageDescription) }
-                        if row.isAdult { Label("成人内容", systemImage: "18.circle").foregroundStyle(.orange) }
+                        if row.isAdult {
+                            LabeledContent("成人内容") { AdultBadge().accessibilityHidden(true) }
+                        }
                         if let available = row.available {
                             LabeledContent("仓库", value: available.repositoryTitle)
                                 .accessibilityIdentifier("extension.repository")

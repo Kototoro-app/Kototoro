@@ -185,12 +185,10 @@ struct TrackingCommunityFeedView: View {
                 }
                 Spacer(minLength: 0)
                 if let rating = post.rating, rating.floatValue > 0 {
-                    HStack(spacing: 3) {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
-                        Text(String(format: "%.1f", rating.floatValue)).font(.caption.weight(.semibold).monospacedDigit())
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.orange.opacity(0.12), in: .capsule)
+                    StarScore(value: String(format: "%.1f", rating.floatValue))
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color(.tertiarySystemFill), in: .capsule)
                 }
             }
 
@@ -385,9 +383,8 @@ struct BrowseCommunitySection: View {
                                             Text(verbatim: post.author).font(.caption.weight(.semibold)).lineLimit(1)
                                             Spacer(minLength: 0)
                                             if let rating = post.rating, rating.floatValue > 0 {
-                                                Label(String(format: "%.1f", rating.floatValue), systemImage: "star.fill")
+                                                StarScore(value: String(format: "%.1f", rating.floatValue))
                                                     .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(.orange)
                                             }
                                         }
                                         if !post.title.isEmpty {
@@ -818,8 +815,8 @@ struct WorkCommunitySection: View {
                     HStack(spacing: 6) {
                         Text(verbatim: thread.author).font(.subheadline.weight(.semibold)).lineLimit(1)
                         if let rating = thread.rating, rating.floatValue > 0 {
-                            Label(String(format: "%.0f", rating.floatValue), systemImage: "star.fill")
-                                .font(.caption2).foregroundStyle(.orange)
+                            StarScore(value: String(format: "%.0f", rating.floatValue))
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                         if let postedAt = thread.postedAt, !postedAt.isEmpty {
                             Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
@@ -1144,8 +1141,8 @@ private struct WorkAllCommentsSheet: View {
                     HStack(spacing: 6) {
                         Text(verbatim: thread.author).font(.subheadline.weight(.semibold)).lineLimit(1)
                         if let rating = thread.rating, rating.floatValue > 0 {
-                            Label(String(format: "%.0f", rating.floatValue), systemImage: "star.fill")
-                                .font(.caption2).foregroundStyle(.orange)
+                            StarScore(value: String(format: "%.0f", rating.floatValue))
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                         if let postedAt = thread.postedAt, !postedAt.isEmpty {
                             Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
@@ -1368,9 +1365,8 @@ private struct TrackerReviewByline: View {
             }
             Spacer(minLength: 4)
             if let rating, rating > 0 {
-                Label(String(format: "%.1f", rating), systemImage: "star.fill")
+                StarScore(value: String(format: "%.1f", rating))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
             }
         }
     }

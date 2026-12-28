@@ -78,9 +78,8 @@ struct CommunityHighlightsSection: View {
                         .background(Circle().fill(rank <= 3 ? AnyShapeStyle(Color.orange.gradient) : AnyShapeStyle(.quaternary)))
                 }
                 Spacer()
-                Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
-                Text(entry.score.formatted(.number.precision(.fractionLength(1))))
-                    .font(.caption.weight(.semibold).monospacedDigit())
+                StarScore(value: entry.score.formatted(.number.precision(.fractionLength(1))))
+                    .font(.caption.weight(.semibold))
             }
             Text(verbatim: entry.title).font(.subheadline.weight(.medium)).lineLimit(2)
                 .multilineTextAlignment(.leading)
