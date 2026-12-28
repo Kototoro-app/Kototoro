@@ -2,10 +2,13 @@ package org.skepsun.kototoro.scrobbling.mangaupdates.data
 
 import android.util.Log
 import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -80,6 +83,21 @@ internal fun parseMangaUpdatesJson(response: okhttp3.Response): JSONObject {
         throw IOException(message)
     }
     return json ?: throw IOException("Empty MangaUpdates API response (HTTP $code)")
+}
+
+internal fun requireMangaUpdatesMutationSuccess(response: okhttp3.Response) {
+    response.use {
+        if (!it.isSuccessful) {
+            parseMangaUpdatesJson(it) // always throws for a non-2xx response
+        }
+        val raw = it.body.string()
+        val envelope = try { JSONObject(raw) } catch (_: JSONException) { null }
+        val status = envelope?.optString("status").orEmpty()
+        if (status.equals("exception", ignoreCase = true) || status.equals("error", ignoreCase = true)) {
+            val reason = envelope?.optString("reason").orEmpty().ifBlank { status }
+            throw IOException("MangaUpdates API error (HTTP ${it.code}): $reason")
+        }
+    }
 }
 
 internal fun toMangaUpdatesRating(rating: Float): Int {
@@ -862,49 +880,68 @@ class MangaUpdatesRepository(
         )
     }
 
+    private val bindingMutex = Mutex()
+
     override suspend fun createRate(mangaId: Long, content: ScrobblerContent) {
-        val scrobblerContentId = content.id
-        Log.d(TAG, "createRate: mangaId=$mangaId, targetId=$scrobblerContentId, title=${content.name}")
-        val lines = listOf(
-            "[",
-            "  {",
-            "    \"series\": {",
-            "      \"id\": $scrobblerContentId",
-            "    },",
-            "    \"list_id\": 0,",
-            "    \"status\": {",
-            "      \"chapter\": 0",
-            "    }",
-            "  }",
-            "]",
-        )
-        val payloadStr = lines.joinToString("\n")
+        bindRate(mangaId, content)
+    }
 
-        val request = Request.Builder()
-            .post(payloadStr.toRequestBody(CONTENT_TYPE))
-            .url("$BASE_API_URL/lists/series")
-
-        val response = okHttp.newCall(request.build()).await()
-        val responseCode = response.code
-        val isSuccessful = response.isSuccessful
-        response.close()
-        if (isSuccessful) {
-            Log.d(TAG, "createRate: success, targetId=$scrobblerContentId")
-            val entity = ScrobblingEntity(
-                scrobbler = ScrobblerService.MANGAUPDATES.id,
-                id = scrobblerContentId.toInt(),
-                mangaId = mangaId,
-                targetId = scrobblerContentId,
-                status = "0",
-                chapter = 0,
-                comment = null,
-                rating = 0f
-            )
-            db.upsertScrobblingForManga(entity, mangaId = mangaId)
-        } else {
-            Log.e(TAG, "createRate: FAILED code=$responseCode")
-            throw IOException("Failed to create rate: $responseCode")
+    /** True only for a newly-created entry, so callers may initialize it from local history. */
+    internal suspend fun bindRate(mangaId: Long, content: ScrobblerContent): Boolean = bindingMutex.withLock {
+        val targetId = content.id
+        require(targetId > 0L)
+        // An existing remote list entry must not be recreated or reset when linking locally.
+        val existingRequest = Request.Builder()
+            .get()
+            .url("$BASE_API_URL/lists/series/$targetId")
+            .build()
+        val existing = okHttp.newCall(existingRequest).await().let { response ->
+            if (response.code == 404) {
+                response.close()
+                null
+            } else {
+                parseMangaUpdatesJson(response)
+            }
         }
+        val listId: Long
+        val chapter: Int
+        val rating: Float
+        if (existing != null) {
+            val remoteId = existing.optJSONObject("series")?.optLong("id", -1L)
+            if (remoteId != null && remoteId != targetId) {
+                throw IOException("MangaUpdates returned a different series")
+            }
+            listId = existing.optLong("list_id", -1L)
+            if (listId < 0L) throw IOException("MangaUpdates returned an invalid list entry")
+            chapter = existing.optJSONObject("status")?.optInt("chapter", 0) ?: 0
+            rating = fetchUserSeriesRating(targetId) ?: 0f
+        } else {
+            // The add endpoint takes series and list_id; chapter is set via the update endpoint.
+            listId = 0L
+            chapter = 0
+            rating = 0f
+            val payload = JSONArray().put(JSONObject()
+                .put("series", JSONObject().put("id", targetId))
+                .put("list_id", listId))
+            val request = Request.Builder()
+                .post(payload.toString().toRequestBody(CONTENT_TYPE))
+                .url("$BASE_API_URL/lists/series")
+                .build()
+            requireMangaUpdatesMutationSuccess(okHttp.newCall(request).await())
+        }
+
+        val entity = ScrobblingEntity(
+            scrobbler = ScrobblerService.MANGAUPDATES.id,
+            id = targetId.toInt(),
+            mangaId = mangaId,
+            targetId = targetId,
+            status = listId.toString(),
+            chapter = chapter,
+            comment = null,
+            rating = rating,
+        )
+        db.upsertScrobblingForManga(entity, mangaId = mangaId)
+        existing == null
     }
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
@@ -917,7 +954,7 @@ class MangaUpdatesRepository(
 
         val payload = JSONArray().apply {
             put(JSONObject().apply {
-                put("series", JSONObject().apply { put("id", rateId) })
+                put("series", JSONObject().apply { put("id", entity.targetId) })
                 put("list_id", entity.status?.toLongOrNull() ?: 0L)
                 put("status", JSONObject().apply { put("chapter", chapter) })
             })
@@ -927,12 +964,7 @@ class MangaUpdatesRepository(
             .post(payload.toString().toRequestBody(CONTENT_TYPE))
             .url("$BASE_API_URL/lists/series/update")
 
-        val response = okHttp.newCall(request.build()).await()
-        if (response.isSuccessful) {
-            Log.d(TAG, "updateRate(chapter): success")
-        } else {
-            Log.e(TAG, "updateRate(chapter): FAILED code=${response.code}")
-        }
+        requireMangaUpdatesMutationSuccess(okHttp.newCall(request.build()).await())
 
         val updated = entity.copy(chapter = chapter)
         db.upsertScrobblingForManga(updated, mangaId = mangaId)
@@ -944,8 +976,8 @@ class MangaUpdatesRepository(
 
         val payload = JSONArray().apply {
             put(JSONObject().apply {
-                put("series", JSONObject().apply { put("id", rateId) })
-                put("list_id", status?.toLongOrNull() ?: 0L)
+                put("series", JSONObject().apply { put("id", entity.targetId) })
+                put("list_id", status?.toLongOrNull() ?: entity.status?.toLongOrNull() ?: 0L)
                 put("status", JSONObject().apply { put("chapter", entity.chapter) })
             })
         }
@@ -954,11 +986,7 @@ class MangaUpdatesRepository(
             .post(payload.toString().toRequestBody(CONTENT_TYPE))
             .url("$BASE_API_URL/lists/series/update")
 
-        okHttp.newCall(request.build()).await().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Failed to update MangaUpdates list entry: HTTP ${response.code}")
-            }
-        }
+        requireMangaUpdatesMutationSuccess(okHttp.newCall(request.build()).await())
 
         val remoteRating = toMangaUpdatesRating(rating)
         if (remoteRating > 0) {
@@ -967,24 +995,17 @@ class MangaUpdatesRepository(
             }
             val ratingRequest = Request.Builder()
                 .put(scorePayload.toString().toRequestBody(CONTENT_TYPE))
-                .url("$BASE_API_URL/series/$rateId/rating")
-            okHttp.newCall(ratingRequest.build()).await().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("Failed to update MangaUpdates rating: HTTP ${response.code}")
-                }
-            }
+                .url("$BASE_API_URL/series/${entity.targetId}/rating")
+            requireMangaUpdatesMutationSuccess(okHttp.newCall(ratingRequest.build()).await())
         } else {
             val ratingRequest = Request.Builder()
                 .delete()
-                .url("$BASE_API_URL/series/$rateId/rating")
-            okHttp.newCall(ratingRequest.build()).await().use { response ->
-                if (!response.isSuccessful && response.code != 404) {
-                    throw IOException("Failed to delete MangaUpdates rating: HTTP ${response.code}")
-                }
-            }
+                .url("$BASE_API_URL/series/${entity.targetId}/rating")
+            val response = okHttp.newCall(ratingRequest.build()).await()
+            if (response.code == 404) response.close() else requireMangaUpdatesMutationSuccess(response)
         }
 
-        val updated = entity.copy(status = status, rating = rating, comment = comment)
+        val updated = entity.copy(status = status ?: entity.status, rating = rating, comment = comment)
         db.upsertScrobblingForManga(updated, mangaId = mangaId)
     }
 
@@ -995,6 +1016,8 @@ class MangaUpdatesRepository(
 
         val lists = try {
             fetchUserLists()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "syncLibrary: failed to fetch user lists", e)
             return -1
@@ -1013,8 +1036,11 @@ class MangaUpdatesRepository(
                 val entries = fetchListSeries(listId, listStatus, existingEntries)
                 synced.addAll(entries)
                 Log.d(TAG, "syncLibrary: listId=$listId status=$listStatus fetched ${entries.size} entries")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "syncLibrary: failed to fetch listId=$listId", e)
+                return -1
             }
         }
 
@@ -1065,8 +1091,7 @@ class MangaUpdatesRepository(
 
         val response = okHttp.newCall(request.build()).await()
         if (!response.isSuccessful) {
-            Log.e(TAG, "fetchUserLists: HTTP ${response.code}")
-            throw IOException("Failed to fetch lists: ${response.code}")
+            parseMangaUpdatesJson(response) // throws with the API reason and closes the response
         }
 
         val results = response.parseJsonArray()
@@ -1115,16 +1140,10 @@ class MangaUpdatesRepository(
                 .post(payload.toString().toRequestBody(CONTENT_TYPE))
                 .url("$BASE_API_URL/lists/$listId/search")
 
-            val callResponse = okHttp.newCall(request.build()).await()
-            if (!callResponse.isSuccessful) {
-                Log.w(TAG, "fetchListSeries: HTTP ${callResponse.code}")
-                callResponse.close()
-                break
-            }
-
-            val json = callResponse.parseJson()
+            val json = parseMangaUpdatesJson(okHttp.newCall(request.build()).await())
             val results = json.optJSONArray("results")
-            if (results == null || results.length() == 0) {
+                ?: throw IOException("MangaUpdates returned no list results")
+            if (results.length() == 0) {
                 hasMore = false
                 break
             }
@@ -1214,18 +1233,16 @@ class MangaUpdatesRepository(
                 .url("$BASE_API_URL/series/$targetId/rating")
             val response = okHttp.newCall(request.build()).await()
             if (response.code == 404) {
+                response.close()
                 Log.d(TAG, "fetchUserSeriesRating: targetId=$targetId returned 404, keeping local rating")
                 return null
             }
-            if (!response.isSuccessful) {
-                Log.w(TAG, "fetchUserSeriesRating: targetId=$targetId HTTP ${response.code}")
-                return null
-            }
-            val json = response.parseJson()
+            val json = parseMangaUpdatesJson(response)
             parseMangaUpdatesUserRating(json)?.also { rating ->
                 Log.d(TAG, "fetchUserSeriesRating: targetId=$targetId rating=$rating")
             }
         }.getOrElse { error ->
+            if (error is CancellationException) throw error
             Log.w(TAG, "fetchUserSeriesRating: targetId=$targetId failed", error)
             null
         }
