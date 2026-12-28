@@ -1,0 +1,104 @@
+# Code that Android compiles while it installs the app, on top of what the libraries ask for themselves. Without it, this
+# code is interpreted the first times it runs, which shows as a stutter when a title is opened after an update.
+#
+# It names busy functions and leaves their parameters open, so that a changed signature does not drop a rule. A rule that
+# matches nothing is ignored. Every rule costs storage on the device, about four times the size of the code it names:
+# whole packages were tried and cost far more than they gained.
+
+# Opening a title: the page, its header and backdrop, and the reveal
+HSPLorg/skepsun/kototoro/details/ui/DetailsViewModel;-><init>(**)**
+HSPLorg/skepsun/kototoro/details/ui/DetailsViewModel;->syncDisplayedState**(**)**
+HSPLorg/skepsun/kototoro/details/ui/DetailsViewModel;->updateSourceOptions**(**)**
+HSPLorg/skepsun/kototoro/details/ui/DetailsViewModel$readingSearchUiState$*;->**(**)**
+HSPLorg/skepsun/kototoro/details/ui/DetailsViewModel;->refreshReadingSearchSources**(**)**
+HSPLorg/skepsun/kototoro/details/ui/DetailsViewModel$relatedContent$*;->**(**)**
+HSPLorg/skepsun/kototoro/details/ui/ChaptersMapperKt;->mapChapters**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/AnimatedPanoramaBackdropKt;->AnimatedPanoramaBackdrop**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsScreenKt;->DetailsScreen**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsScreenScrollableKt;->DetailsScrollableContent**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsScreenStateKt;->rememberDetailsScreenState**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsHeaderKt;->DetailsHeader**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsHeaderInfoPanelKt;->ReadingStatusChip**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsHeaderInfoPanelKt;->SourceSummarySegment**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsMenuDialogsKt;->DetailsOverflowMenu**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsDockKt;->ChapterOptionsButton**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsDockKt;->DetailsPaneActionsRow**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsDockKt;->ReadDock**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsPaneKt;->DetailsPaneContent**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsRevealKt;->detailsReveal**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsRevealKt;->rememberDetailsReveal**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/DetailsVideoAndColorSupportKt;->rememberCoverDominantColor**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/SharedDetailsComponentsKt;->DetailsCoverFrame**(**)**
+
+# Its chapters
+HSPLorg/skepsun/kototoro/details/ui/compose/ChaptersPagesTabsContentKt;->ChaptersPagesTabsContent**(**)**
+HSPLorg/skepsun/kototoro/details/ui/compose/ChaptersPagesTabsContentKt;->DetailsChapterPanels**(**)**
+HSPLorg/skepsun/kototoro/details/ui/pager/ChaptersPagesViewModel;-><init>(**)**
+HSPLorg/skepsun/kototoro/details/ui/pager/chapters/compose/ChapterItemCardKt;->ChapterListCard**(**)**
+HSPLorg/skepsun/kototoro/details/ui/pager/chapters/compose/ChapterItemCardKt;->cardData**(**)**
+HSPLorg/skepsun/kototoro/details/ui/pager/chapters/compose/ChaptersScreenKt;->ChaptersScreen**(**)**
+HSPLorg/skepsun/kototoro/details/ui/pager/chapters/compose/ChaptersScreenRootKt;->ChaptersScreenRoot**(**)**
+HSPLorg/skepsun/kototoro/core/ui/chapters/ChapterDirectoryLayoutKt;->ChapterDirectoryLayout**(**)**
+HSPLorg/skepsun/kototoro/core/ui/chapters/ChapterItemCardKt;->ChapterListCard**(**)**
+
+# Loading it
+HSPLorg/skepsun/kototoro/details/domain/DetailsLoadUseCase;->invoke**(**)**
+HSPLorg/skepsun/kototoro/details/domain/DetailsLoadUseCase$loadRemote$*;->**(**)**
+HSPLorg/skepsun/kototoro/core/db/entity/EntityMappingKt;->toContent**(**)**
+HSPLorg/skepsun/kototoro/core/model/ContentKt;->getPreferredBranch**(**)**
+
+# The preview next to a list
+HSPLorg/skepsun/kototoro/core/ui/preview/TabletPreviewContentKt;->TabletPreviewContent**(**)**
+HSPLorg/skepsun/kototoro/core/ui/preview/TabletPreviewStylesKt;->AppleMusicPreviewLayout**(**)**
+HSPLorg/skepsun/kototoro/core/ui/preview/TabletPreviewStylesKt;->EditorialChapterRow**(**)**
+HSPLorg/skepsun/kototoro/core/ui/preview/TabletPreviewStylesKt;->TabletPreview**(**)**
+HSPLorg/skepsun/kototoro/search/ui/compose/SearchPreviewCardKt;->SearchPreviewCard**(**)**
+
+# Lists of titles
+HSPLorg/skepsun/kototoro/favourites/domain/library/FavouritesCardMapper;->map**(**)**
+HSPLorg/skepsun/kototoro/favourites/ui/compose/FavoritesHostScreenKt;->KototoroFavoritesHostRoute**(**)**
+HSPLorg/skepsun/kototoro/list/domain/ContentListMapper;->toGridModel**(**)**
+HSPLorg/skepsun/kototoro/list/domain/ContentListMapper;->toListModelList**(**)**
+HSPLorg/skepsun/kototoro/list/ui/compose/AppContentListRouteKt;->AppContentListRoute**(**)**
+HSPLorg/skepsun/kototoro/list/ui/compose/KototoroContentCardKt;->KototoroContentCardGrid**(**)**
+HSPLorg/skepsun/kototoro/list/ui/compose/SharedContentCardBadgesKt;->ContentCardBadge**(**)**
+HSPLorg/skepsun/kototoro/list/ui/compose/SharedContentCardsKt;->ContentPosterCard**(**)**
+HSPLorg/skepsun/kototoro/list/ui/compose/SharedPosterCoverKt;->TabletPosterCover**(**)**
+HSPLorg/skepsun/kototoro/search/ui/compose/SearchContentListScreenKt;->AppSearchContentListRoute**(**)**
+HSPLorg/skepsun/kototoro/search/ui/compose/SearchContentTopBarKt;->SearchContentTopBar**(**)**
+HSPLorg/skepsun/kototoro/search/ui/compose/SearchInputRowsKt;->PinnedRowPill**(**)**
+HSPLorg/skepsun/kototoro/search/ui/compose/SearchInputRowsKt;->buildSourcePinnedTags**(**)**
+
+# The main screen around them
+HSPLorg/skepsun/kototoro/main/ui/compose/KototoroAppKt;->KototoroApp**(**)**
+HSPLorg/skepsun/kototoro/main/ui/compose/KototoroAppPrefsKt;->rememberKototoroAppPrefs**(**)**
+HSPLorg/skepsun/kototoro/main/ui/compose/KototoroAppTopChromeKt;->MainTopChrome**(**)**
+HSPLorg/skepsun/kototoro/main/ui/compose/KototoroTopBarKt;->KototoroTopBar**(**)**
+HSPLorg/skepsun/kototoro/main/ui/compose/GlassDropdownMenuKt;->GlassDropdownMenu**(**)**
+
+# Shared pieces
+HSPLorg/skepsun/kototoro/core/ui/adaptive/TabletLayoutKt;->rememberAndroidTabletLayoutClass**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/ComposeRippleNode;->**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/PressRipple;->**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/ContentSourceUiKt;->ContentSourceResolvedIcon**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/ContentSourceUiKt;->rememberResolvedContentSource**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/ContentSourceUiKt;->rememberResolvedSourceTitle**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/DetailsSectionKt;->DetailsMetaStripRow**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/DetailsTagChipsKt;->DetailsTagChips**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/ExpandableDescriptionTextKt;->ExpandableDescriptionText**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/KototoroLoadingIndicatorKt;->KototoroPullToRefreshBox**(**)**
+HSPLorg/skepsun/kototoro/core/ui/compose/VerticalScrollbarKt;->FastScrollbar**(**)**
+
+# Library code without hints of its own: the shared transition into the page, and what loads its data
+HSPLandroidx/compose/animation/*;->**(**)**
+HSPLandroidx/compose/foundation/border/BorderLogic**;->**(**)**
+HSPLandroidx/compose/foundation/text/selection/SelectionContainerKt;->SelectionContainer**(**)**
+HSPLandroidx/compose/material3/IconButtonKt;->IconButtonImpl**(**)**
+HSPLandroidx/compose/material3/IconKt;->Icon**(**)**
+HSPLandroidx/compose/material3/ScaffoldKt;->Scaffold**(**)**
+HSPLandroidx/compose/material3/pulltorefresh/PullToRefreshDefaults;->IndicatorBox**(**)**
+HSPLandroidx/compose/ui/viewinterop/AndroidView_androidKt;->AndroidView**(**)**
+HSPLandroidx/navigation3/ui/NavDisplayKt**;->NavDisplay**(**)**
+HSPLkotlinx/coroutines/channels/*;->**(**)**
+HSPLkotlinx/coroutines/scheduling/*;->**(**)**
+HSPLokio/Buffer;->**(**)**

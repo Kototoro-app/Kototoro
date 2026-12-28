@@ -57,6 +57,7 @@ docs/.vitepress/dist/
 .pi-loom/
 .pirc.json
 *.txt
+!/app/src/main/baseline-prof.txt
 policy
 chroma
 reasonix.toml
