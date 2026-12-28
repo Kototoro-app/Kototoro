@@ -70,6 +70,9 @@ final class LlamaLanguageModel: @unchecked Sendable {
         }
     }
 
+    /// Frees the model's memory, after the current answer. Not to be called from the main thread.
+    func releaseAndWait() { queue.sync { loaded = nil } }
+
     /// The continuation of [prompt] by [choice] up to the next tag of PLaMo's format.
     func complete(_ prompt: String, with choice: OfflineTranslationModel, for job: LlamaJob) async throws -> String {
         while true {

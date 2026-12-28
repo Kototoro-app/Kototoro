@@ -171,13 +171,21 @@ class ReaderAutomaticOcrLanguageTest {
 	}
 
 	@Test
-	fun `RT-DETR is only paired with recognizers that read whole blocks`() {
+	fun `only line recognizers need the lines inside RT-DETR blocks`() {
 		listOf("charspot_v2_small_fast", "hayai_ocr_v27_zh_int4", "mangaocr_2025_onnx").forEach {
-			assertTrue(canReadDetector(it, "comic_text_rtdetr_v4s_int8"))
+			assertFalse(needsLinesInsideBlocks(it, "comic_text_rtdetr_v4s_int8"))
 		}
 		listOf("ppocrv6_medium_rec_onnx", "manga_48px_ctc_onnx").forEach {
-			assertFalse(canReadDetector(it, "comic_text_rtdetr_v4s_int8"))
-			assertTrue(canReadDetector(it, "manga_default_det_20241225_onnx"))
+			assertTrue(needsLinesInsideBlocks(it, "comic_text_rtdetr_v4s_int8"))
+			assertFalse(needsLinesInsideBlocks(it, "manga_default_det_20241225_onnx"))
 		}
+	}
+
+	@Test
+	fun `the source language set by the user decides which OCR models are used`() {
+		assertEquals("ja", resolveReaderOcrLanguage("ja", null))
+		assertEquals("ja", resolveReaderOcrLanguage("ja-JP", "zh"))
+		assertEquals("ko", resolveReaderOcrLanguage("auto", "ko-KR"))
+		assertNull(resolveReaderOcrLanguage("auto", null))
 	}
 }

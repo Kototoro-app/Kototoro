@@ -45,7 +45,9 @@ class PageTranslator(private val ask: suspend (prompt: String) -> String) {
             return PageTranslationPrompt.parseNameTranslations(answer, some)
                 .filter { (name, guess) -> GlossarySuggestions.isPlausibleGuess(name, guess, targetLang) }
         }
-        return names.chunked(MAX_NAMES).fold(emptyMap()) { result, some ->
+        // Names in katakana have a prompt of their own.
+        val (katakana, others) = names.partition(GlossarySuggestions::isKatakana)
+        return (katakana.chunked(MAX_NAMES) + others.chunked(MAX_NAMES)).fold(emptyMap()) { result, some ->
             val guesses = guess(some)
             // A name that was answered wrongly among others often succeeds alone.
             val missing = if (some.size > 1) some - guesses.keys else emptyList()

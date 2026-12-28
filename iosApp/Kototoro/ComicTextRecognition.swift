@@ -103,6 +103,9 @@ final class ComicTextReader: @unchecked Sendable {
         }
     }
 
+    /// Frees the models' memory, after the page being read. Not to be called from the main thread.
+    func releaseAndWait() { queue.sync { models = nil } }
+
     /// The text of a page, one block for each bubble or caption, in the order the detector found them; nil when the
     /// models cannot be used.
     func blocks(in image: CGImage, using recognizer: ComicTextRecognizer) async -> [PageTextBlock]? {

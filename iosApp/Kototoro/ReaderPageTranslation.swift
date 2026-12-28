@@ -431,6 +431,8 @@ final class ReaderPageTranslator: ObservableObject {
         } else {
             reloadOptions()
             recognizeNext()
+            // Pages that were recognized before translation failed or was turned off.
+            if ModelTranslation.isActive { startAI() }
         }
     }
 
@@ -799,48 +801,62 @@ struct PageTranslationSettingsView: View {
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
+    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.gemma.rawValue
+    // Pages are redone when a download ends and its model is used from then on.
+    @ObservedObject private var gemma = DownloadedModelStore.translation
+    @ObservedObject private var plamoSmall = DownloadedModelStore.plamoSmall
+    @ObservedObject private var plamoLarge = DownloadedModelStore.plamoLarge
+    @ObservedObject private var comicText = DownloadedModelStore.comicText
+    @ObservedObject private var hayaiText = DownloadedModelStore.hayaiText
     private let options = PageTranslationOptionControls()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            TranslationEngineControls()
-            if let onReview {
-                Button(action: onReview) { Label("检查本页译名", systemImage: "text.magnifyingglass") }
-                    .accessibilityIdentifier("reader.translation.review")
+            PanelGroup("翻译") {
+                TranslationEngineControls()
+                LabeledContent("目标语言") {
+                    TranslationTargetPicker().labelsHidden().accessibilityIdentifier("reader.translation.target")
+                }
             }
-            Button(action: onGlossary) {
-                LabeledContent("作品词库") { Image(systemName: "chevron.right").accessibilityHidden(true) }
-                    .contentShape(Rectangle())
+            PanelGroup("名字与术语", footer: "固定人名和专有名词的译法，用于 AI 接口和离线模型。") {
+                Button(action: onGlossary) { PanelLinkLabel(title: "作品词库") }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("reader.translation.glossary")
+                if let onReview {
+                    Button(action: onReview) { PanelLinkLabel(title: "检查本页译名") }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("reader.translation.review")
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("reader.translation.glossary")
-            note("固定人名和专有名词的译法，用于 AI 接口和离线模型。")
-            LabeledContent("目标语言") {
-                TranslationTargetPicker().labelsHidden().accessibilityIdentifier("reader.translation.target")
+            PanelGroup("文字识别", footer: PageTranslationOptionControls.languageNote) {
+                LabeledContent("原文语言") {
+                    PageRecognitionLanguagePicker().labelsHidden().accessibilityIdentifier("reader.translation.language")
+                }
+                RecognitionModelPicker(title: "日文页面", identifier: "reader.translation.comicText", page: .comicText,
+                                       enabled: options.$comicModel, store: comicText)
+                RecognitionModelPicker(title: "中英韩页面", identifier: "reader.translation.hayaiText", page: .hayaiText,
+                                       enabled: options.$hayaiModel, store: hayaiText)
             }
-            LabeledContent("原文语言") {
-                PageRecognitionLanguagePicker().labelsHidden().accessibilityIdentifier("reader.translation.language")
+            PanelGroup("系统识别选项", footer: "只用于系统识别，对下载的识别模型不起作用。") {
+                options.correctionToggle
+                VStack(alignment: .leading, spacing: 4) {
+                    options.confidenceSlider
+                    note(PageTranslationOptionControls.confidenceNote)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    options.spacingSlider
+                    note(PageTranslationOptionControls.spacingNote)
+                }
             }
-            note(PageTranslationOptionControls.languageNote)
-            if ComicTextModel.model.isInstalled {
-                Toggle("日文漫画识别模型", isOn: options.$comicModel)
-                    .accessibilityIdentifier("reader.translation.comicText")
-                note("日文页面用下载的模型识别，下面的选项只用于系统识别。")
-            }
-            if HayaiTextModel.model.isInstalled {
-                Toggle("中英韩漫画识别模型", isOn: options.$hayaiModel)
-                    .accessibilityIdentifier("reader.translation.hayaiText")
-                note("中文、英文和韩文页面用下载的模型识别，下面的选项只用于系统识别。")
-            }
-            options.correctionToggle
-            note(PageTranslationOptionControls.correctionNote)
-            options.confidenceSlider
-            note(PageTranslationOptionControls.confidenceNote)
-            options.spacingSlider
-            note(PageTranslationOptionControls.spacingNote)
             options.resetButton.buttonStyle(.glass)
         }
-        .onChange(of: "\(target)|\(options.signature)|\(aiEnabled)|\(offlineEnabled)|\(aiStyle)|\(aiCustomStyles.count)") { onChange() }
+        .onChange(of: signature) { onChange() }
+    }
+
+    private var signature: String {
+        [target, options.signature, "\(aiEnabled)|\(offlineEnabled)|\(offlineModel)", aiStyle, "\(aiCustomStyles.count)",
+         ModelTranslation.signature, "\(comicText.state == .installed)|\(hayaiText.state == .installed)"]
+            .joined(separator: "|")
     }
 
     private func note(_ text: LocalizedStringKey) -> some View {
@@ -965,10 +981,10 @@ struct ReaderTranslationHost: View {
         Group {
             if translator.enabled, let text = translator.status.text {
                 Label(text, systemImage: "translate")
-                    .font(.footnote.weight(.medium))
+                    .font(.footnote.weight(.medium)).lineLimit(6)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.top, 64)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
+                    .padding(.top, 64).padding(.horizontal, 16)
                     .accessibilityIdentifier("reader.translationStatus")
             } else {
                 Color.clear.frame(width: 1, height: 1)

@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "名字与术语": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Names and terms"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "名字與術語"}}}},
+    "内存不足，无法载入离线模型。请重启应用后再试，或改用更小的 PLaMo 模型。自行签名安装时，签名需包含「扩展虚拟寻址」和「提高内存上限」权限。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not enough memory to load the offline model. Restart the app and try again, or use a smaller PLaMo model. If you signed the app yourself, the signature must include the Extended Virtual Addressing and Increased Memory Limit entitlements."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "記憶體不足，無法載入離線模型。請重新啟動應用程式後再試，或改用較小的 PLaMo 模型。自行簽署安裝時，簽署需包含「擴充虛擬定址」和「提高記憶體上限」權限。"}}}},
+    "接口与模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API and model"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "介面與模型"}}}},
+    "下载与管理离线模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download and manage offline models"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "下載與管理離線模型"}}}},
+    "%@（未下载）": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ (not downloaded)"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "%@（未下載）"}}}},
+    "系统识别": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "System recognition"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "系統識別"}}}},
+    "文字识别": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Text recognition"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "文字識別"}}}},
+    "日文页面": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Japanese pages"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "日文頁面"}}}},
+    "中英韩页面": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Chinese, English and Korean pages"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "中英韓頁面"}}}},
+    "系统识别选项": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "System recognition options"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "系統識別選項"}}}},
+    "只用于系统识别，对下载的识别模型不起作用。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only for system recognition; downloaded recognition models ignore them."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "只用於系統識別，對下載的識別模型不起作用。"}}}},
     "检查本页译名": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check names on this page"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查本頁譯名"}}}},
     "仅在本机检查，不会更改译文或词库。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Checked on this device only. Translations and glossary entries stay unchanged."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "僅在本機檢查，不會更改譯文或詞庫。"}}}},
     "候选": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Candidate"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "候選"}}}},

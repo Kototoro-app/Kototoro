@@ -84,6 +84,7 @@ class PageTranslationPromptTest {
         val names = listOf("シード", "ベル", "アイリス")
         assertEquals(mapOf("シード" to "希德", "ベル" to "贝尔"), PageTranslationPrompt.parseNameTranslations(answer, names))
         assertTrue("Simplified Chinese transliteration" in PageTranslationPrompt.buildNameTranslations(names, "zh"))
+        assertTrue("Keep the Chinese characters" in PageTranslationPrompt.buildNameTranslations(listOf("さくら"), "zh"))
         assertTrue("usual English spelling" in PageTranslationPrompt.buildNameTranslations(names, "en"))
     }
 

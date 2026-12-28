@@ -260,6 +260,11 @@ final class DownloadedModelStore: ObservableObject {
         }
     }
 
+    /// The name of [model] in a list of choices, which tells when it has to be downloaded first.
+    static func title(_ model: DownloadedModel) -> String {
+        model.isInstalled ? model.name : String(localized: "\(model.name)（未下载）")
+    }
+
     static func format(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 
     private static func hasSpace(_ bytes: Int64) -> Bool {

@@ -12,9 +12,16 @@ internal class ReaderTextMergeCoordinator(
         fragments: List<TextFragment>,
         sourceLang: String,
     ): List<TextFragment> {
-        if (fragments.size < 2) return fragments
+        val inBlocks = fragments.isNotEmpty() &&
+            fragments.all { it.detectorId.startsWith(BLOCK_LINE_DETECTOR_ID_PREFIX) }
+        if (fragments.size < 2 && !inBlocks) return fragments
 
-        return group(fragments).mapNotNull { indices ->
+        val groups = if (inBlocks) {
+            fragments.indices.groupBy { fragments[it].detectorId }.values
+        } else {
+            group(fragments)
+        }
+        return groups.mapNotNull { indices ->
             val group = indices.map(fragments::get)
             val mergedRect = mergeRects(group.map { it.rect }) ?: return@mapNotNull null
             val mergedText = composeMergedText(group, sourceLang).trim()
@@ -29,6 +36,7 @@ internal class ReaderTextMergeCoordinator(
                     angleHintDegrees = ReaderTextMerge.majorityAngle(sharedGroup),
                     isAxisAligned = group.all { it.isAxisAligned },
                     quadPoints = ReaderTextMerge.mergeQuadPoints(sharedGroup, mergedRect.toTextRect()),
+                    detectorId = if (inBlocks) blockDetectorId(group.first().detectorId) else "",
                 )
             }
         }.inPageOrder(sourceLang)
@@ -74,4 +82,26 @@ internal class ReaderTextMergeCoordinator(
             shouldMerge = { a, b -> shouldMergeFragments(a, b) },
         )
     }
+}
+
+/** Marks a line that belongs to a detected block, followed by the block's index and its own detector ID. */
+internal const val BLOCK_LINE_DETECTOR_ID_PREFIX = "block_line:"
+
+private fun blockDetectorId(lineDetectorId: String): String =
+    lineDetectorId.removePrefix(BLOCK_LINE_DETECTOR_ID_PREFIX).substringAfter(':')
+
+/** Keeps the [lines] that lie in one of the [blocks] and marks each with the block that covers most of it. */
+internal fun assignLinesToBlocks(lines: List<TextRegion>, blocks: List<TextRegion>): List<TextRegion> {
+    return lines.mapNotNull { line ->
+        val index = blocks.indices.maxByOrNull { overlapArea(line.rect, blocks[it].rect) } ?: return@mapNotNull null
+        val lineArea = (line.rect.right - line.rect.left).toLong() * (line.rect.bottom - line.rect.top)
+        if (overlapArea(line.rect, blocks[index].rect) * 2 < lineArea) return@mapNotNull null
+        line.copy(detectorId = "$BLOCK_LINE_DETECTOR_ID_PREFIX$index:${blocks[index].detectorId}")
+    }
+}
+
+private fun overlapArea(a: Rect, b: Rect): Long {
+    val width = (minOf(a.right, b.right) - maxOf(a.left, b.left)).coerceAtLeast(0)
+    val height = (minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)).coerceAtLeast(0)
+    return width.toLong() * height
 }

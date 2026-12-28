@@ -34,7 +34,7 @@ object GlossarySuggestions {
     private val familyAndKanaName = Regex("($HAN+)([ぁ-ゖァ-ヺー]{2,})")
     private val nameSeparator = Regex("""[\s\u3000]*[・･·•=＝][\s\u3000]*""")
     private val repeated = Regex("(.)々")
-    private val latin = Regex("""\p{L}[\p{L}' .-]{1,30}""")
+    private val latin = Regex("""[A-Za-zÀ-ɏ][A-Za-zÀ-ɏ' .-]{1,30}""")
     private val space = Regex("""[\s\u3000]+""")
     private val words = Regex("$HAN{2,}|$KATAKANA{2,}")
 
@@ -105,13 +105,23 @@ object GlossarySuggestions {
         return names.flatMap { split(nameIn(it)) }.distinct().filter { it.isNotEmpty() && count(it) > 1 }
     }
 
-    /** Whether a model can be asked how to write [name]; it renders the sound of katakana well, but not of hiragana. */
-    fun canGuess(name: String, targetLang: String): Boolean =
-        katakana.matches(name) && (isChinese(targetLang) || isEnglish(targetLang))
+    /**
+     * Whether a model can be asked how to write [name]. In Chinese that is every name that does not simply keep its
+     * characters, in English every name in another script.
+     */
+    fun canGuess(name: String, targetLang: String): Boolean = when {
+        isChinese(targetLang) -> name.any(Char::isLetter) && defaultTranslation(name, targetLang).isEmpty()
+        isEnglish(targetLang) -> name.any(Char::isLetter) && !latin.matches(name)
+        else -> false
+    }
+
+    /** Whether [name] is written by its sound alone; other names may keep or get Chinese characters with a meaning. */
+    fun isKatakana(name: String): Boolean = katakana.matches(name)
 
     /** Leaves out a [guess] that is in the wrong script, or that is the meaning of the word instead of its sound. */
     fun isPlausibleGuess(name: String, guess: String, targetLang: String): Boolean = if (isChinese(targetLang)) {
-        han.matches(guess) && guess.length <= name.length + 1 && (guess.length > 1 || name.length <= MIN_PART)
+        guess.split(nameSeparator).all(han::matches) && guess.length <= name.length + 1 &&
+            (guess.length > 1 || name.length <= MIN_PART || !isKatakana(name))
     } else {
         latin.matches(guess)
     }

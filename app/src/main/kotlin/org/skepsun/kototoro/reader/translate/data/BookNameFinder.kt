@@ -101,9 +101,13 @@ class BookNameFinder internal constructor(
 
     /** Translations a model proposes for [names]. They are only a help, so a failure leaves them out. */
     suspend fun guess(names: List<String>, targetLang: String): Map<String, String> =
+        guessOrNull(names, targetLang).orEmpty()
+
+    /** Null when the model did not answer, so that it can be asked again. */
+    private suspend fun guessOrNull(names: List<String>, targetLang: String): Map<String, String>? =
         runCatchingCancellable { engine.guessNames(names, targetLang) }
             .onFailure { it.printStackTraceDebug() }
-            .getOrDefault(emptyMap())
+            .getOrNull()
 
     /** Whether names wait that a model could still propose a translation for. */
     fun canPropose(bookKey: String, targetLang: String): Boolean =
@@ -113,7 +117,7 @@ class BookNameFinder internal constructor(
     suspend fun propose(bookKey: String, targetLang: String): Unit = lock.withLock {
         val names = namesToPropose(bookKey, targetLang)
         if (names.isEmpty() || !engine.canFindNames()) return
-        val guesses = guess(names, targetLang)
+        val guesses = guessOrNull(names, targetLang) ?: return
         // Names without a usable answer are not asked for again each time.
         names.mapTo(askedNames) { it to targetLang }
         val waiting = store.names(bookKey, isIgnored = false)

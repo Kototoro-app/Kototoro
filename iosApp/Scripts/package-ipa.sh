@@ -129,6 +129,20 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/Payload" "$output"
 ditto "$app" "$stage/Payload/Kototoro.app"
+# An ad-hoc signature carries the entitlements, which signing tools read to know what the app needs. Without the memory
+# ones iOS refuses to map the offline translation model. Nested code has to be signed first.
+signed="$stage/Payload/Kototoro.app"
+while IFS= read -r -d '' code; do
+    codesign --force --sign - --timestamp=none "$code"
+done < <(find "$signed" -depth \( -name '*.framework' -o -name '*.dylib' \) -print0)
+for extension in "$signed"/PlugIns/*.appex; do
+    [[ -d "$extension" ]] || continue
+    codesign --force --sign - --timestamp=none --generate-entitlement-der \
+        --entitlements iosApp/KototoroWidget/KototoroWidget.entitlements "$extension"
+done
+codesign --force --sign - --timestamp=none --generate-entitlement-der \
+    --entitlements iosApp/Kototoro/Kototoro.entitlements "$signed"
+codesign --verify --deep "$signed"
 rm -f "$output/$asset.ipa" "$output/$asset.sha256"
 (cd "$stage" && zip -qry -X "$root/$output/$asset.ipa" Payload)
 (cd "$output" && shasum -a 256 "$asset.ipa" > "$asset.sha256")
