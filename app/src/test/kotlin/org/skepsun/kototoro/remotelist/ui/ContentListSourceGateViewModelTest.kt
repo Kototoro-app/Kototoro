@@ -19,6 +19,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.model.ContentSourceInfo
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import java.util.Collections
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContentListSourceGateViewModelTest {
@@ -32,24 +37,41 @@ class ContentListSourceGateViewModelTest {
 
 	@Test
 	fun `gate opens when restored source appears in registry`() = runTest {
-		var available = false
+		val created = CompletableFuture<ContentListSourceGateViewModel>()
+		val available = AtomicBoolean(false)
+		val checks = Collections.synchronizedList(mutableListOf<Boolean>())
+		val readyBeforeChange = AtomicReference<Boolean>()
 		val registryChanges = MutableStateFlow<List<ContentSourceInfo>>(emptyList())
+		val restoredSources = listOf(mockk<ContentSourceInfo>())
 		val sourcesRepository = mockk<ContentSourcesRepository> {
-			every { isSourceAvailable("JAR_TEST") } answers { available }
+			every { isSourceAvailable("JAR_TEST") } answers {
+				// Holds the first check, which precedes the gate's 5 s fallback, until the gate itself can be read.
+				val gate = created.get(10, TimeUnit.SECONDS)
+				val result = available.get()
+				checks += result
+				if (checks.size == 2) {
+					// The gate is now collecting the registry and found the source missing. Publishing the change
+					// right here, without a thread switch, leaves no time for the fallback to open the gate first.
+					readyBeforeChange.set(gate.isResolutionReady.value)
+					available.set(true)
+					registryChanges.value = restoredSources
+				}
+				result
+			}
 			every { observeEnabledSources() } returns registryChanges
 		}
 		val viewModel = ContentListSourceGateViewModel(
 			SavedStateHandle(mapOf("sourceName" to "JAR_TEST")),
 			sourcesRepository,
 		)
-
-		viewModel.isResolutionReady.value shouldBe false
-		available = true
-		registryChanges.value = listOf(mockk())
+		created.complete(viewModel)
 
 		// The gate resolves on the real Dispatchers.Default, so the timeout must not run on runTest's virtual clock.
 		withContext(Dispatchers.Default) {
 			withTimeout(10_000L) { viewModel.isResolutionReady.first { it } }
 		} shouldBe true
+		readyBeforeChange.get() shouldBe false
+		// Fast path, initial registry value, registry change. The fallback opens the gate without the last check.
+		checks.toList() shouldBe listOf(false, false, true)
 	}
 }

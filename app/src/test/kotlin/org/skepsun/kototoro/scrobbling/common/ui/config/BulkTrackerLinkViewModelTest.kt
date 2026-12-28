@@ -15,9 +15,9 @@ import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.db.entity.TrackingSiteItemEntity
 import org.skepsun.kototoro.core.library.CatalogueFavourite
+import org.skepsun.kototoro.core.library.FavouriteCandidate
 import org.skepsun.kototoro.core.library.FavouritePreview
 import org.skepsun.kototoro.core.library.FavouriteSearchProgress
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -55,11 +57,18 @@ class BulkTrackerLinkViewModelTest {
     fun tearDown() {
         // A cancelled search still returns from Dispatchers.IO to Main. Wait for it before Main is reset,
         // otherwise its failure is reported by whichever runTest comes next in this JVM.
-        runBlocking {
-            withTimeout(5000) { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        // A scope that does not stop in time fails the test, but must not keep Main set for the next one.
+        try {
+            val scopes = models.map { it.viewModelScope.coroutineContext.job }
+            scopes.forEach { it.cancel() }
+            runBlocking { withTimeout(5000) { scopes.joinAll() } }
+        } finally {
+            try {
+                Dispatchers.resetMain()
+            } finally {
+                main.close()
+            }
         }
-        Dispatchers.resetMain()
-        main.close()
     }
 
     @Test
@@ -149,10 +158,18 @@ class BulkTrackerLinkViewModelTest {
 
     @Test
     fun reopenedDialogRejectsReviewAndNextBatchFromPreviousSelection() = runBlocking(Dispatchers.Main) {
-        val newIds = setOf(7L)
+        // Work 3 is in both selections, so only the check on the review itself can reject applying it.
+        val newIds = setOf(3L, 7L)
         val oldWork = CatalogueFavourite(3L, "source", "https://example.com/work", "Old", emptySet(), "MANGA")
+        val oldMatch = FavouriteCandidate(
+            oldWork,
+            mockk<TrackingSiteItemEntity> {
+                every { service } returns site.id
+                every { remoteId } returns 2L
+            },
+        )
         coEvery { catalog.preview(site, ids, null, any()) } returns
-            FavouritePreview(emptyList(), listOf(oldWork), 1, 0)
+            FavouritePreview(listOf(oldMatch), emptyList(), 1, 0)
         val first = newSession()
         val second = newSession()
         try {
@@ -165,9 +182,15 @@ class BulkTrackerLinkViewModelTest {
             val newModel = model(second)
             assertSame(BulkTrackerLinkState.ChooseService, newModel.state.value)
             newModel.search(setOf(site), newIds, oldReview)
-            newModel.applyCatalogue(oldReview, newIds, setOf("3:${site.id}:2"))
+            newModel.awaitStartedJobs()
             assertSame(BulkTrackerLinkState.ChooseService, newModel.state.value)
             coVerify(exactly = 0) { catalog.preview(site, newIds, any(), any()) }
+
+            val keys = setOf(oldMatch.key)
+            assertEquals(listOf(oldMatch), oldReview.review.selected(keys))
+            newModel.applyCatalogue(oldReview, newIds, keys)
+            newModel.awaitStartedJobs()
+            assertSame(BulkTrackerLinkState.ChooseService, newModel.state.value)
             coVerify(exactly = 0) { catalog.apply(any(), any(), any()) }
         } finally {
             first.close()
@@ -187,6 +210,10 @@ class BulkTrackerLinkViewModelTest {
     }
 
     private fun newModel() = BulkTrackerLinkViewModel(catalog, mockk(), emptySet()).also(models::add)
+
+    /** A wrongly accepted call is only queued on Main, so let it finish before asserting that nothing happened. */
+    private suspend fun BulkTrackerLinkViewModel.awaitStartedJobs() =
+        withTimeout(5000) { viewModelScope.coroutineContext.job.children.toList().joinAll() }
 
     private fun newSession() = BulkTrackerDialogSession(parent)
 
