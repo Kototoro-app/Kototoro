@@ -43,10 +43,15 @@ class BackupSettingsFilterPureTest {
     }
 
     @Test
-    fun `pure restore keeps the layout and grid size of every page`() {
+    fun `pure restore keeps the display options of every page`() {
         val keys = ListDisplaySection.entries.flatMap {
-            listOf(AppSettings.listModeKeyOf(it), AppSettings.gridSizeKeyOf(it))
-        } + AppSettings.KEY_GRID_SIZE
+            listOf(AppSettings.listModeKeyOf(it), AppSettings.gridSizeKeyOf(it), AppSettings.extraInfoKeyOf(it))
+        } + listOf(
+            AppSettings.KEY_GRID_SIZE,
+            AppSettings.KEY_SHOW_EXTRA_INFO_ON_CARDS,
+            AppSettings.KEY_SOURCE_HEALTH_BANNER,
+            AppSettings.KEY_EXPLORE_SOURCE_ROWS,
+        )
         keys.forEach { key ->
             assertTrue(BackupSettingsFilter.isRestorableKey(key, isPure = true), "Expected '$key' to be restorable")
         }

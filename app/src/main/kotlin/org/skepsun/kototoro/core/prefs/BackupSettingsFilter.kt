@@ -33,10 +33,14 @@ object BackupSettingsFilter {
         KEY_PURE_SEED_COLOR,
         KEY_PURE_COVER_ADAPTIVE_TINT,
         AppSettings.KEY_PURE_BROWSE_HOME_CHOICE,
-        // List layout and grid size of each page
+        // Display options of each page: layout, grid size and extra card info
         AppSettings.KEY_GRID_SIZE,
         *ListDisplaySection.entries.map(AppSettings::listModeKeyOf).toTypedArray(),
         *ListDisplaySection.entries.map(AppSettings::gridSizeKeyOf).toTypedArray(),
+        AppSettings.KEY_SHOW_EXTRA_INFO_ON_CARDS,
+        *ListDisplaySection.entries.map(AppSettings::extraInfoKeyOf).toTypedArray(),
+        AppSettings.KEY_SOURCE_HEALTH_BANNER,
+        AppSettings.KEY_EXPLORE_SOURCE_ROWS,
         // Locale & language filters
         AppSettings.KEY_APP_LOCALE,
         AppSettings.KEY_CONTENT_LANGUAGES,

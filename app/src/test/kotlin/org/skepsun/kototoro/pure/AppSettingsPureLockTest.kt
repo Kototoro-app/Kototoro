@@ -12,6 +12,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import org.json.JSONObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
@@ -25,6 +26,7 @@ import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.ListModePolicy
 import org.skepsun.kototoro.core.prefs.NavItem
+import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.TopBarStyle
 import org.skepsun.kototoro.core.prefs.defaultMainNavItems
 import org.skepsun.kototoro.core.prefs.pureMainNavItems
@@ -321,6 +323,43 @@ class AppSettingsPureLockTest {
         BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_FOLDABLE, isPure = true) shouldBe true
         BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_COVER_PAGE, isPure = true) shouldBe true
         BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_SPLIT_PAGES, isPure = true) shouldBe true
+    }
+
+    @Test
+    fun `display options and settings page values survive a pure backup round trip`() {
+        val settings = AppSettings(context)
+        store.clear()
+        ListDisplaySection.entries.forEach { section ->
+            settings.setListModeOf(section, ListMode.LIST)
+            settings.setGridSizeOf(section, 140)
+            settings.setShowExtraInfoOf(section, true)
+        }
+        settings.gridSize = 120
+        settings.showExtraInfoOnCards = true
+        settings.isSourceHealthBannerEnabled = false
+        settings.exploreSourceRows = 5
+        settings.theme = AppCompatDelegate.MODE_NIGHT_YES
+        settings.isAmoledTheme = true
+        settings.pureSeedColorKey = PureSeedPalette.COBALT_BLUE.key
+        settings.isPureCoverAdaptiveTintEnabled = false
+        settings.isNsfwContentDisabled = true
+        store[AppSettings.KEY_READER_MODE] = ReaderMode.WEBTOON.name
+        settings.isReaderDoubleOnLandscape = true
+        settings.isReaderDoubleOnFoldable = true
+        store[AppSettings.KEY_READER_SCREEN_ON] = false
+        store[AppSettings.KEY_READER_VOLUME_BUTTONS] = true
+        store[AppSettings.KEY_TRACKER_ENABLED] = false
+        store[AppSettings.KEY_TRACKER_WIFI_ONLY] = true
+        val written = store.toMap()
+
+        // As in BackupRepository: dump to JSON, drop what Pure does not restore, replace the settings.
+        val json = JSONObject(settings.getAllValues().filterKeys(BackupSettingsFilter::isBackupableKey)).toString()
+        val restored = JSONObject(json).let { data -> data.keys().asSequence().associateWith(data::get) }
+            .filterKeys { BackupSettingsFilter.isRestorableKey(it, isPure = true) }
+        store.clear()
+        settings.upsertAll(restored)
+
+        written.keys.associateWith(store::get) shouldBe written
     }
 
     @Test
