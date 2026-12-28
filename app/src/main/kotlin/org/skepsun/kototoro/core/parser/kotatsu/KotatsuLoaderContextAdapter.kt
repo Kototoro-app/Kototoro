@@ -10,6 +10,7 @@ import org.koitharu.kotatsu.parsers.model.MangaSource as KTContentSource
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.exceptions.InteractiveActionRequiredException
 import org.skepsun.kototoro.core.network.CommonHeaders
+import org.skepsun.kototoro.core.parser.ContentLoaderContextImpl
 import org.skepsun.kototoro.parsers.ContentLoaderContext
 import org.skepsun.kototoro.parsers.network.CloudFlareHelper
 import org.skepsun.kototoro.parsers.config.ContentSourceConfig
@@ -41,7 +42,14 @@ internal class KotatsuLoaderContextAdapter(
 
 
 
-    override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? = delegate.evaluateJs(baseUrl, script)
+    override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? {
+        val host = delegate as? ContentLoaderContextImpl
+        return if (host != null && baseUrl.isNotEmpty() && timeout > 0) {
+            host.evaluateJsUntil(baseUrl, script, timeout)
+        } else {
+            delegate.evaluateJs(baseUrl, script)
+        }
+    }
 
     override fun requestBrowserAction(parser: org.koitharu.kotatsu.parsers.MangaParser, url: String): Nothing {
         val source = KotatsuParserSource(parser.source)

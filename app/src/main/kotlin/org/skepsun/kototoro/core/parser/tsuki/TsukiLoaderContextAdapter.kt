@@ -1,10 +1,12 @@
 package org.skepsun.kototoro.core.parser.tsuki
 
+import android.content.Context
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import org.skepsun.kototoro.core.extensions.JarExtensionLoader
 import org.skepsun.kototoro.core.extensions.LoadedJarPlugin
+import org.skepsun.kototoro.core.parser.ContentLoaderContextImpl
 import org.skepsun.kototoro.parsers.ContentLoaderContext
 import java.util.Locale
 
@@ -12,6 +14,13 @@ internal class TsukiLoaderContextAdapter(
     private val delegate: ContentLoaderContext,
     private val plugin: LoadedJarPlugin,
 ) : tsuki.MangaLoaderContext() {
+
+    /**
+     * UMA plugins look for a field of type [Context] on this object to open a WebView of their own, which they
+     * need for scripts whose result arrives after the first call. Nothing in the app reads it.
+     */
+    @Suppress("unused")
+    private val androidContext: Context? = (delegate as? ContentLoaderContextImpl)?.androidContext
 
     override val httpClient: OkHttpClient get() = delegate.httpClient
     override val cookieJar: CookieJar get() = delegate.cookieJar
