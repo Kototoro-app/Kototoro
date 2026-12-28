@@ -463,6 +463,10 @@ class ReaderActivity :
                         settings.zoomMode = zoomMode
                         composeReaderController.updateOptions { copy(zoomMode = zoomMode) }
                     },
+                    onPanBeforePageTurnChanged = { enabled ->
+                        settings.isReaderPanBeforePageTurnEnabled = enabled
+                        composeReaderController.updateOptions { copy(panBeforePageTurn = enabled) }
+                    },
                     onDoublePageChanged = { enabled ->
                         settings.isReaderDoubleOnLandscape = enabled
                         composeReaderController.updateOptions { copy(doublePage = enabled) }
@@ -1412,6 +1416,7 @@ class ReaderActivity :
                 pagedSceneReader = settings.isExperimentalPagedSceneReaderEnabled,
                 animation = settings.readerAnimation,
                 zoomMode = settings.zoomMode,
+                panBeforePageTurn = settings.isReaderPanBeforePageTurnEnabled,
                 doublePage = settings.isReaderDoubleOnLandscape,
                 doublePageFoldable = settings.isReaderDoubleOnFoldable,
                 doublePageCover = settings.isReaderDoubleCoverPage,

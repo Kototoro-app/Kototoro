@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -152,6 +153,8 @@ private fun ComposeTelephotoSubsamplingImage(
     val metricsStore = LocalReaderPageMetricsStore.current
     val externalScale = LocalReaderExternalScale.current
     val pageSlot = LocalReaderPageSlot.current
+    val panTurnHost = LocalPagedPanTurnHost.current
+    val panScope = rememberCoroutineScope()
     val currentOnImageSizeResolved by rememberUpdatedState(onImageSizeResolved)
     val currentOnImageError by rememberUpdatedState(onImageError)
     val currentOnZoomedChanged by rememberUpdatedState(onZoomedChanged)
@@ -210,6 +213,28 @@ private fun ComposeTelephotoSubsamplingImage(
     }
     DisposableEffect(uri, pageKey, split) {
         onDispose { currentOnZoomedChanged(false) }
+    }
+    if (panTurnHost != null && isPageVisible && gestures != EnabledZoomGestures.None) {
+        val currentIsAnimationEnabled = rememberUpdatedState(isAnimationEnabled)
+        val telephotoPanState = remember(uri, pageKey, split, zoomableState) { TelephotoPanStepState() }
+        DisposableEffect(panTurnHost, uri, pageKey, split, zoomableState, viewportSize) {
+            val unregister = panTurnHost.register { delta ->
+                tryPanTelephotoZoomable(
+                    delta = delta,
+                    readingDirection = panTurnHost.readingDirection,
+                    zoomableState = zoomableState,
+                    viewportWidth = viewportSize.width.toFloat(),
+                    viewportHeight = viewportSize.height.toFloat(),
+                    animate = currentIsAnimationEnabled.value,
+                    scope = panScope,
+                    panState = telephotoPanState,
+                )
+            }
+            onDispose {
+                telephotoPanState.cancel()
+                unregister()
+            }
+        }
     }
     val imageState = rememberSubSamplingImageState(
         imageSource = imageSource,

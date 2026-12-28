@@ -2946,6 +2946,7 @@
     <string name="you_have_not_favourites_yet">暂无收藏</string>
     <string name="you_may_like">猜你喜欢</string>
     <string name="zoom_in">放大</string>
+    <string name="reader_pan_before_page_turn">翻页前先平移页面</string>
     <string name="zoom_mode_fit_center">填充屏幕</string>
     <string name="zoom_mode_fit_height">适应高度</string>
     <string name="zoom_mode_fit_width">适应宽度</string>

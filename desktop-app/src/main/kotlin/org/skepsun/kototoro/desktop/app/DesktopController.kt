@@ -4617,6 +4617,7 @@ class DesktopController(
             "mode" to SourcePreferenceValue.Text(settings.mode.name),
             "right_to_left" to SourcePreferenceValue.Toggle(settings.rightToLeft),
             "fit_mode" to SourcePreferenceValue.Text(settings.fitMode.name),
+            "reader_pan_before_turn" to SourcePreferenceValue.Toggle(settings.panBeforePageTurn),
             "upscale_model" to SourcePreferenceValue.Text(settings.upscale.model?.name ?: ""),
             "upscale_noise" to SourcePreferenceValue.Integer(settings.upscale.noise),
             "animation" to SourcePreferenceValue.Text(settings.animation.name),
@@ -4656,6 +4657,7 @@ class DesktopController(
             readerImages = if (reload) emptyMap() else it.readerImages) }
         if (state.value.screen == DesktopScreen.READER &&
             previous.copy(animation = settings.animation,
+                panBeforePageTurn = settings.panBeforePageTurn,
                 hideMenuBlur = settings.hideMenuBlur,
                 colorFilter = settings.colorFilter, background = settings.background, pageNumbers = settings.pageNumbers,
                 autoScrollSpeed = settings.autoScrollSpeed, tapGrid = settings.tapGrid) != settings) {
@@ -4717,6 +4719,7 @@ class DesktopController(
                 ?.coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
             liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: true,
             hideMenuBlur = (snapshot["reader_hide_menu_blur"] as? SourcePreferenceValue.Toggle)?.value ?: false,
+            panBeforePageTurn = (snapshot["reader_pan_before_turn"] as? SourcePreferenceValue.Toggle)?.value ?: true,
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }
     }
 

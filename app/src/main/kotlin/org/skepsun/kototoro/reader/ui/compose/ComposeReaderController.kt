@@ -84,6 +84,16 @@ internal class ComposeReaderController(
     private var cumulativeWebtoonPageTurnDelta = 0L
     private var zoomCommand: ComposeReaderZoomCommand? by mutableStateOf(null)
     private var webtoonZoomCommand: ComposeWebtoonZoomCommand? by mutableStateOf(null)
+    private var pagedPanTurnHandler: ((Int) -> Boolean)? = null
+
+    private fun registerPagedPanHandler(handler: (Int) -> Boolean): () -> Unit {
+        pagedPanTurnHandler = handler
+        return {
+            if (pagedPanTurnHandler === handler) {
+                pagedPanTurnHandler = null
+            }
+        }
+    }
     var readerMode by mutableStateOf(viewModel.readerMode.value ?: ReaderMode.STANDARD)
         private set
     private var isDoublePage by mutableStateOf(false)
@@ -242,6 +252,7 @@ internal class ComposeReaderController(
                     requestedPageKey = requestedPageKey,
                     requestedPageSmooth = requestedPositionSmooth,
                     onPageRequestInterrupted = { requestedPageKey = null },
+                    onRegisterPagedPanHandler = ::registerPagedPanHandler,
                     webtoonScrollRequest = scrollRequest,
                     webtoonPageTurnRequest = webtoonPageTurnRequest,
                     zoomCommand = zoomCommand,
@@ -1000,6 +1011,13 @@ internal class ComposeReaderController(
                 delta = delta,
                 cumulativeDelta = cumulativeWebtoonPageTurnDelta,
             )
+            return
+        }
+        if (delta != 0 &&
+            viewModel.readerSettingsProducer.value.isReaderPanBeforePageTurnEnabled &&
+            requestedPageKey == null &&
+            pagedPanTurnHandler?.invoke(delta) == true
+        ) {
             return
         }
         val pages = viewModel.content.value.pages

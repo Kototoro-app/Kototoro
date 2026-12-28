@@ -471,6 +471,7 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     animations = stringArrayResource(R.array.reader_animation).toList(),
     scaleMode = stringResource(R.string.scale_mode),
     zoomModes = stringArrayResource(R.array.zoom_modes).toList(),
+    panBeforePageTurn = stringResource(R.string.reader_pan_before_page_turn),
     sectionTwoPages = stringResource(R.string.reader_panel_section_two_pages),
     doublePageLandscape = stringResource(R.string.double_page_landscape),
     doublePageFoldable = stringResource(R.string.double_page_foldable),

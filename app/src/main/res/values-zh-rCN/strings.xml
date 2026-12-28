@@ -403,6 +403,7 @@
     <string name="right_to_left">从右到左</string>
     <string name="create_category">添加分类</string>
     <string name="scale_mode">缩放模式</string>
+    <string name="reader_pan_before_page_turn">翻页前先平移页面</string>
     <string name="zoom_mode_fit_center">填充屏幕</string>
     <string name="zoom_mode_fit_height">适应高度</string>
     <string name="zoom_mode_fit_width">适应宽度</string>

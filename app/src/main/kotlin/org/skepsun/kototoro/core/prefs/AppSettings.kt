@@ -1883,6 +1883,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_ZOOM_MODE, ZoomMode.FIT_CENTER)
         set(value) = prefs.edit { putEnumValue(KEY_ZOOM_MODE, value) }
 
+    var isReaderPanBeforePageTurnEnabled: Boolean
+        get() = prefs.getBoolean(KEY_READER_PAN_BEFORE_TURN, true)
+        set(value) = prefs.edit { putBoolean(KEY_READER_PAN_BEFORE_TURN, value) }
+
     var trackSources: Set<String>
         get() = prefs.getStringSet(KEY_TRACK_SOURCES, null) ?: setOf(TRACK_FAVOURITES)
         set(value) = prefs.edit { putStringSet(KEY_TRACK_SOURCES, value) }
@@ -3665,6 +3669,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_APP_PASSWORD_NUMERIC = "app_password_num"
         const val KEY_PROTECT_APP_BIOMETRIC = "protect_app_bio"
         const val KEY_ZOOM_MODE = "zoom_mode"
+        const val KEY_READER_PAN_BEFORE_TURN = "reader_pan_before_turn"
         const val KEY_BACKUP_PERIODICAL_FREQUENCY = "backup_periodic_freq"
         const val KEY_BACKUP_PERIODICAL_TRIM = "backup_periodic_trim"
         const val KEY_BACKUP_PERIODICAL_COUNT = "backup_periodic_count"

@@ -39,6 +39,20 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
     var panel by remember { mutableStateOf<DesktopReaderPanel?>(null) }
     val autoScroll = remember { DesktopReaderAutoScroll() }
     val enabled = !state.busy && !closing
+    val pagedTurnHandler = remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val registerPagedTurnHandler: ((Boolean) -> Unit) -> (() -> Unit) = remember(pagedTurnHandler) {
+        { handler ->
+            pagedTurnHandler.value = handler
+            {
+                if (pagedTurnHandler.value === handler) {
+                    pagedTurnHandler.value = null
+                }
+            }
+        }
+    }
+    val turnPaged: (Boolean) -> Unit = { forward ->
+        pagedTurnHandler.value?.invoke(forward) ?: controller.turnPage(forward)
+    }
     // Lambdas, not local funs: a `::name` reference compares equal across recompositions whatever it captures,
     // so a remembered caller could keep one holding a stale fullscreen flag.
     val back: () -> Unit = {
@@ -96,14 +110,14 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
                 return@onPreviewKeyEvent true
             }
             val command: (() -> Unit)? = when (event.key) {
-                Key.DirectionRight -> { { controller.turnPage(settings.vertical || !settings.rightToLeft) } }
-                Key.DirectionLeft -> { { controller.turnPage(!settings.vertical && settings.rightToLeft) } }
+                Key.DirectionRight -> { { turnPaged(settings.vertical || !settings.rightToLeft) } }
+                Key.DirectionLeft -> { { turnPaged(!settings.vertical && settings.rightToLeft) } }
                 // Vertical paging turns with the up / down arrows too.
-                Key.DirectionDown -> if (settings.vertical) { { controller.turnPage(true) } } else null
-                Key.DirectionUp -> if (settings.vertical) { { controller.turnPage(false) } } else null
-                Key.PageDown -> { { controller.turnPage(true) } }
-                Key.PageUp -> { { controller.turnPage(false) } }
-                Key.Spacebar -> { { controller.turnPage(!event.isShiftPressed) } }
+                Key.DirectionDown -> if (settings.vertical) { { turnPaged(true) } } else null
+                Key.DirectionUp -> if (settings.vertical) { { turnPaged(false) } } else null
+                Key.PageDown -> { { turnPaged(true) } }
+                Key.PageUp -> { { turnPaged(false) } }
+                Key.Spacebar -> { { turnPaged(!event.isShiftPressed) } }
                 Key.MoveHome -> { { controller.page(0) } }
                 Key.MoveEnd -> { { controller.page(state.pages.lastIndex) } }
                 Key.Escape -> { { back() } }
@@ -129,7 +143,8 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
                     onToggleControls = onToggleControls, autoScroll, showMenu, horizontal = horizontalStrip,
                     reversed = settings.continuousHorizontalReversed, controlsVisible = controlsVisible)
                 else DesktopReaderCanvas(controller, displayState, focus, enabled, pageModifier, controlsVisible,
-                    onToggleControls = onToggleControls, autoScroll, showMenu)
+                    onToggleControls = onToggleControls, autoScroll, showMenu,
+                    onRegisterTurnHandler = registerPagedTurnHandler)
             }
             DesktopReaderChrome(controller, state, controlsVisible, enabled, continuous, layout, autoScroll,
                 onBack = back, onChapters = { panel = DesktopReaderPanel.CHAPTERS },

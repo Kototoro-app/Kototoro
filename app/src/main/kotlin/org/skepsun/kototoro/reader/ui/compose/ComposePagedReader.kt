@@ -138,6 +138,7 @@ fun ComposePagedReader(
     imageLoader: ImageLoader,
     imagePipeline: ComposeReaderImagePipeline,
     onPageChanged: (ReaderPage) -> Unit,
+    onRegisterPanTurnHandler: ((Int) -> Boolean) -> (() -> Unit) = { {} },
     requestedPage: Int? = null,
     requestedPageSmooth: Boolean = false,
     zoomCommand: ComposeReaderZoomCommand? = null,
@@ -362,30 +363,45 @@ fun ComposePagedReader(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        if (isVertical) {
-            VerticalPager(
-                state = pagerState,
-                beyondViewportPageCount = resolveReaderBeyondViewportPageCount(isPreloadReductionEnabled),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .trackComposeReaderPageCurl(pageCurlState, pageAnimation == ReaderAnimation.SIMULATION),
-                key = { displayedPages[it].readerKey },
-                pageContent = pageContent,
-            )
-        } else {
-            HorizontalPager(
-                state = pagerState,
-                beyondViewportPageCount = resolveReaderBeyondViewportPageCount(isPreloadReductionEnabled),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .trackComposeReaderPageCurl(pageCurlState, pageAnimation == ReaderAnimation.SIMULATION),
-                reverseLayout = reverseLayout,
-                key = { displayedPages[it].readerKey },
-                pageContent = pageContent,
-            )
+    val panTurnReadingDirection = when (mode) {
+        ReaderMode.REVERSED -> org.skepsun.kototoro.reader.core.SceneReadingDirection.RIGHT_TO_LEFT
+        ReaderMode.VERTICAL -> org.skepsun.kototoro.reader.core.SceneReadingDirection.TOP_TO_BOTTOM
+        else -> org.skepsun.kototoro.reader.core.SceneReadingDirection.LEFT_TO_RIGHT
+    }
+    val currentOnRegisterPanTurnHandler = androidx.compose.runtime.rememberUpdatedState(onRegisterPanTurnHandler)
+    val panTurnHost = remember(panTurnReadingDirection) {
+        PagedPanTurnHost(
+            readingDirection = panTurnReadingDirection,
+            register = { handler -> currentOnRegisterPanTurnHandler.value(handler) },
+        )
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalPagedPanTurnHost provides panTurnHost) {
+        Box(modifier = modifier.fillMaxSize()) {
+            if (isVertical) {
+                VerticalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = resolveReaderBeyondViewportPageCount(isPreloadReductionEnabled),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .trackComposeReaderPageCurl(pageCurlState, pageAnimation == ReaderAnimation.SIMULATION),
+                    key = { displayedPages[it].readerKey },
+                    pageContent = pageContent,
+                )
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = resolveReaderBeyondViewportPageCount(isPreloadReductionEnabled),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .trackComposeReaderPageCurl(pageCurlState, pageAnimation == ReaderAnimation.SIMULATION),
+                    reverseLayout = reverseLayout,
+                    key = { displayedPages[it].readerKey },
+                    pageContent = pageContent,
+                )
+            }
+            pageOverlay()
         }
-        pageOverlay()
     }
 }
 

@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.desktop.app
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.prefs.ReaderAnimation
 import org.skepsun.kototoro.reader.core.PagedCameraTransform
@@ -67,7 +70,8 @@ import kotlin.math.roundToInt
 @Composable
 internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAppState, focus: FocusRequester,
     enabled: Boolean, modifier: Modifier, controlsVisible: Boolean = true, onToggleControls: () -> Unit = {},
-    autoScroll: DesktopReaderAutoScroll = remember { DesktopReaderAutoScroll() }, onShowMenu: () -> Unit = {}) {
+    autoScroll: DesktopReaderAutoScroll = remember { DesktopReaderAutoScroll() }, onShowMenu: () -> Unit = {},
+    onRegisterTurnHandler: ((Boolean) -> Unit) -> (() -> Unit) = { {} }) {
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current
         // The reader chrome floats over the page (Android's layout), so the canvas takes the whole height.
@@ -125,23 +129,38 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
         var manipulated by remember(state.chapter?.id, slot.progressAnchorPageId, slot.pageIds, settings, loaded) {
             mutableStateOf(false)
         }
+        var panAnimationJob by remember(state.chapter?.id, slot.progressAnchorPageId, slot.pageIds, settings, loaded) {
+            mutableStateOf<Job?>(null)
+        }
+        var panTargetOffset by remember(state.chapter?.id, slot.progressAnchorPageId, slot.pageIds, settings, loaded) {
+            mutableStateOf<Offset?>(null)
+        }
         fun current() = if (manipulated) motion.constrained(slot) else PagedCameraTransform.initial(slot, rightToLeft)
         val camera = current()
-        fun reset() { manipulated = false; motion = PagedCameraTransform.initial(slot, rightToLeft) }
+        fun reset() {
+            panAnimationJob?.cancel()
+            panTargetOffset = null
+            manipulated = false
+            motion = PagedCameraTransform.initial(slot, rightToLeft)
+        }
         fun transform(factor: Float = 1f, pan: Offset = Offset.Zero, anchor: Offset? = null) {
+            panAnimationJob?.cancel()
+            panTargetOffset = null
             motion = current().transform(slot, factor, pan.x, pan.y, anchor?.x ?: width / 2f, anchor?.y ?: height / 2f)
             manipulated = true
         }
-        /** The pan range of the current camera along the turning axis: how far a drag moves the page before it turns. */
-        fun panRange(): ClosedFloatingPointRange<Float> {
+        /** The pan range of the current camera along both axes. */
+        fun panRanges(): Pair<ClosedFloatingPointRange<Float>, ClosedFloatingPointRange<Float>> {
             val base = current()
             val far = 1e7f
-            val low = base.transform(slot, 1f, if (vertical) 0f else -far, if (vertical) -far else 0f, width / 2f, height / 2f)
-            val high = base.transform(slot, 1f, if (vertical) 0f else far, if (vertical) far else 0f, width / 2f, height / 2f)
-            val a = if (vertical) low.offsetY else low.offsetX
-            val b = if (vertical) high.offsetY else high.offsetX
-            return minOf(a, b)..maxOf(a, b)
+            val lowX = base.transform(slot, 1f, -far, 0f, width / 2f, height / 2f).offsetX
+            val highX = base.transform(slot, 1f, far, 0f, width / 2f, height / 2f).offsetX
+            val lowY = base.transform(slot, 1f, 0f, -far, width / 2f, height / 2f).offsetY
+            val highY = base.transform(slot, 1f, 0f, far, width / 2f, height / 2f).offsetY
+            return (minOf(lowX, highX)..maxOf(lowX, highX)) to (minOf(lowY, highY)..maxOf(lowY, highY))
         }
+        /** The pan range of the current camera along the turning axis: how far a drag moves the page before it turns. */
+        fun panRange(): ClosedFloatingPointRange<Float> = panRanges().let { (rx, ry) -> if (vertical) ry else rx }
         fun axisOffset(camera: PagedCameraTransform) = if (vertical) camera.offsetY else camera.offsetX
 
         /** Animates a turn to the neighbour [step] slots away (±1), then commits it; a boundary hands over to the controller. */
@@ -150,12 +169,85 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
         val turn: (Boolean) -> Unit = turn@{ forward ->
             if (!enabled) return@turn
             if (breakOpen) { controller.turnPage(forward); return@turn }
+            if (settings.panBeforePageTurn && !travel.isRunning) {
+                val base = current()
+                val startOffset = panTargetOffset ?: Offset(base.offsetX, base.offsetY)
+                val (rx, ry) = panRanges()
+                val step = org.skepsun.kototoro.reader.core.PagedPanStepResolver.resolveNextPanStep(
+                    delta = if (forward) 1 else -1,
+                    readingDirection = direction,
+                    currentOffsetX = startOffset.x,
+                    currentOffsetY = startOffset.y,
+                    panRangeX = rx,
+                    panRangeY = ry,
+                    viewportWidth = width.toFloat(),
+                    viewportHeight = height.toFloat(),
+                )
+                if (step != null) {
+                    val target = Offset(step.offsetX, step.offsetY)
+                    panAnimationJob?.cancel()
+                    if (animated) {
+                        panTargetOffset = target
+                        val animStartX = base.offsetX
+                        val animStartY = base.offsetY
+                        var appliedX = animStartX
+                        var appliedY = animStartY
+                        panAnimationJob = scope.launch {
+                            try {
+                                animate(
+                                    initialValue = 0f,
+                                    targetValue = 1f,
+                                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                                ) { fraction, _ ->
+                                    val desiredX = animStartX + (target.x - animStartX) * fraction
+                                    val desiredY = animStartY + (target.y - animStartY) * fraction
+                                    val dx = desiredX - appliedX
+                                    val dy = desiredY - appliedY
+                                    appliedX = desiredX
+                                    appliedY = desiredY
+                                    motion = current().transform(slot, 1f, dx, dy, width / 2f, height / 2f)
+                                    manipulated = true
+                                }
+                                val finalBase = current()
+                                motion = finalBase.transform(
+                                    slot,
+                                    1f,
+                                    target.x - finalBase.offsetX,
+                                    target.y - finalBase.offsetY,
+                                    width / 2f,
+                                    height / 2f,
+                                )
+                                manipulated = true
+                            } finally {
+                                if (panTargetOffset == target) panTargetOffset = null
+                            }
+                        }
+                    } else {
+                        panTargetOffset = null
+                        motion = base.transform(slot, 1f, target.x - base.offsetX, target.y - base.offsetY, width / 2f, height / 2f)
+                        manipulated = true
+                    }
+                    return@turn
+                }
+            }
+            panAnimationJob?.cancel()
+            panTargetOffset = null
             val target = layout.turnIndex(forward)
             if (target == null || !animated) { controller.turnPage(forward); return@turn }
             scope.launch {
                 travel.animateTo(if (forward) 1f else -1f, tween(TURN_MILLIS))
                 committedByDrag = true
                 controller.page(target)
+            }
+        }
+        val currentOnRegisterTurnHandler = rememberUpdatedState(onRegisterTurnHandler)
+        val currentTurn = rememberUpdatedState(turn)
+        DisposableEffect(Unit) {
+            val unregister = currentOnRegisterTurnHandler.value { forward -> currentTurn.value(forward) }
+            onDispose {
+                panAnimationJob?.cancel()
+                panTargetOffset = null
+                unregister()
             }
         }
 

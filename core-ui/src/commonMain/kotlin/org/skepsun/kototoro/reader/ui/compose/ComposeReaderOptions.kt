@@ -116,6 +116,7 @@ data class ComposeReaderOptionsState(
     val pagedSceneReader: Boolean = false,
     val animation: ReaderAnimation = ReaderAnimation.DEFAULT,
     val zoomMode: ZoomMode = ZoomMode.FIT_CENTER,
+    val panBeforePageTurn: Boolean = true,
     val doublePage: Boolean = false,
     val doublePageFoldable: Boolean = false,
     val doublePageCover: Boolean = false,
@@ -161,6 +162,7 @@ data class ComposeReaderOptionsCallbacks(
     val onPagedSceneReaderChanged: (Boolean) -> Unit = {},
     val onAnimationChanged: (ReaderAnimation) -> Unit = {},
     val onZoomModeChanged: (ZoomMode) -> Unit = {},
+    val onPanBeforePageTurnChanged: (Boolean) -> Unit = {},
     val onDoublePageChanged: (Boolean) -> Unit = {},
     val onDoublePageFoldableChanged: (Boolean) -> Unit = {},
     val onDoublePageCoverChanged: (Boolean) -> Unit = {},
@@ -247,6 +249,7 @@ data class ReaderOptionsStrings(
     val animations: List<String>,
     val scaleMode: String,
     val zoomModes: List<String>,
+    val panBeforePageTurn: String = "",
     val sectionTwoPages: String,
     val doublePageLandscape: String,
     val doublePageFoldable: String,
@@ -457,6 +460,18 @@ fun ReaderLayoutOptionsPage(
                     },
                     modifier = Modifier.testTag("reader-options-zoom"),
                 )
+            }
+        }
+        if (!state.mode.isContinuous && strings.panBeforePageTurn.isNotBlank()) {
+            item {
+                ReaderOptionGroup {
+                    ReaderOptionSwitchRow(
+                        label = strings.panBeforePageTurn,
+                        checked = state.panBeforePageTurn,
+                        onCheckedChange = callbacks.onPanBeforePageTurnChanged,
+                        modifier = Modifier.testTag("reader-options-pan-before-turn"),
+                    )
+                }
             }
         }
         item {

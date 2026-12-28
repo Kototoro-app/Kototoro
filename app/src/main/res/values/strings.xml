@@ -373,6 +373,7 @@
     <string name="right_to_left">Right-to-left</string>
     <string name="create_category">New category</string>
     <string name="scale_mode">Scale mode</string>
+    <string name="reader_pan_before_page_turn">Pan before turning page</string>
     <string name="zoom_mode_fit_center">Fit center</string>
     <string name="zoom_mode_fit_height">Fit to height</string>
     <string name="zoom_mode_fit_width">Fit to width</string>

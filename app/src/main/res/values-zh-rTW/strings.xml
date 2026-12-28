@@ -139,6 +139,7 @@
     <string name="right_to_left">由右至左</string>
     <string name="create_category">新分類</string>
     <string name="scale_mode">縮放模式</string>
+    <string name="reader_pan_before_page_turn">翻頁前先平移頁面</string>
     <string name="backup_restore">備份與還原</string>
     <string name="create_backup">建立資料備份</string>
     <string name="restore_backup">從備份中還原</string>
