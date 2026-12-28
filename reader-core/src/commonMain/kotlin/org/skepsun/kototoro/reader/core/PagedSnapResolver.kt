@@ -34,7 +34,16 @@ object PagedSnapResolver {
 
         val delta: Int = when {
             abs(normalizedVelocity) >= velocityThreshold -> {
-                normalizedVelocity.sign.toInt()
+                val velocityDir = normalizedVelocity.sign.toInt()
+                // An opposite-sign flick while already displaced toward one side cancels the
+                // turn back to the current slot instead of overshooting to the opposite page.
+                if (abs(offsetFraction) > OPPOSITE_VELOCITY_CANCEL_DEADZONE &&
+                    velocityDir != offsetFraction.sign.toInt()
+                ) {
+                    0
+                } else {
+                    velocityDir
+                }
             }
             abs(offsetFraction) >= fractionThreshold -> {
                 offsetFraction.sign.toInt()
@@ -44,4 +53,6 @@ object PagedSnapResolver {
 
         return (clampedCurrent + delta).coerceIn(0, totalSlots - 1)
     }
+
+    private const val OPPOSITE_VELOCITY_CANCEL_DEADZONE = 0.01f
 }

@@ -23,6 +23,12 @@ fun resolveTapGridArea(position: Offset, size: IntSize): TapGridArea? {
     return TapGridArea.entries[row * 3 + column]
 }
 
+fun didTapMovePastSlop(
+    start: Offset,
+    current: Offset,
+    touchSlop: Float,
+): Boolean = abs(current.x - start.x) > touchSlop || abs(current.y - start.y) > touchSlop
+
 fun isTapGridDoubleTapCandidate(
     previousPosition: Offset?,
     previousTapAt: Long,
@@ -71,9 +77,7 @@ fun Modifier.readerTapGestures(
                     if (start != null) {
                         if (change.changedToUpIgnoreConsumed()) {
                             secondaryDown = null
-                            if (abs(change.position.x - start.x) <= viewConfiguration.touchSlop &&
-                                abs(change.position.y - start.y) <= viewConfiguration.touchSlop
-                            ) {
+                            if (!didTapMovePastSlop(start, change.position, viewConfiguration.touchSlop)) {
                                 resolveTapGridArea(start, size)?.let { onSecondaryTap(it, start, size) }
                             }
                         }
@@ -127,9 +131,7 @@ fun Modifier.readerTapGestures(
                     }
                     downPosition != null && change.pressed -> {
                         val start = downPosition ?: continue
-                        if (abs(change.position.x - start.x) > viewConfiguration.touchSlop ||
-                            abs(change.position.y - start.y) > viewConfiguration.touchSlop
-                        ) {
+                        if (didTapMovePastSlop(start, change.position, viewConfiguration.touchSlop)) {
                             moved = true
                             longPressJob?.cancel()
                         }
@@ -137,7 +139,11 @@ fun Modifier.readerTapGestures(
                     change.changedToUpIgnoreConsumed() -> {
                         longPressJob?.cancel()
                         val position = downPosition
-                        if (!moved && !longPressDispatched && position != null && !doubleTapInProgress) {
+                        // A single-frame fast swipe can jump past touchSlop directly in ACTION_UP
+                        // without an intermediate pressed move; verify slop on lift as well.
+                        val movedOnUp = position != null &&
+                            didTapMovePastSlop(position, change.position, viewConfiguration.touchSlop)
+                        if (!moved && !movedOnUp && !longPressDispatched && position != null && !doubleTapInProgress) {
                             lastTapPosition = position
                             lastTapAt = change.uptimeMillis
                             pendingTapJob = launch {
