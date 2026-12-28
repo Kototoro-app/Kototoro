@@ -27,8 +27,8 @@
     <string name="pure_settings_cover_tint_summary">Tint headers and resume bar from manga cover color</string>
 
     <string name="pure_settings_group_reading_downloads">Reading &amp; downloads</string>
-    <string name="pure_settings_reading_direction_title">Default page direction</string>
-    <string name="pure_settings_reading_direction_summary">Webtoon auto-detection is always on</string>
+    <string name="pure_settings_reading_mode_title">Default reading mode</string>
+    <string name="pure_settings_reading_mode_summary">For manga without a mode of their own. Left and right turn still detect webtoons automatically; Webtoon opens all of them as webtoons</string>
     <string name="pure_settings_direction_rtl">Left turn (R→L)</string>
     <string name="pure_settings_direction_ltr">Right turn (L→R)</string>
     <string name="pure_settings_double_page_title">Landscape &amp; foldable double-page</string>
@@ -65,7 +65,7 @@
 
     <string name="pure_reader_mode_sheet_title">Reading mode</string>
     <string name="pure_reader_mode_auto">Auto</string>
-    <string name="pure_reader_mode_auto_subtitle">Automatically detects webtoon or uses default direction</string>
+    <string name="pure_reader_mode_auto_subtitle">Automatically detects webtoon or uses the default reading mode</string>
     <string name="pure_reader_mode_webtoon">Webtoon</string>
     <string name="pure_reader_mode_webtoon_subtitle">Continuous vertical scrolling strip</string>
     <string name="pure_reader_mode_rtl">Left turn (R→L)</string>

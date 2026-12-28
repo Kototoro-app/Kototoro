@@ -60,6 +60,7 @@ import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContentPage
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContentListFilter
 import org.skepsun.kototoro.details.ui.model.DetailsOrigin
+import org.skepsun.kototoro.settings.SettingsDestination
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
 import org.skepsun.kototoro.tracking.discovery.domain.trackingCategorySourceName
 import org.skepsun.kototoro.core.network.CommonHeaders
@@ -1506,6 +1507,26 @@ class AppRouter(
         fun suggestionsSettingsIntent(context: Context) =
             Intent(context, SettingsActivity::class.java)
                 .setAction(ACTION_SUGGESTIONS)
+
+        /** Where the storage cleanup notification leads: Pure has no suggestions page, but it has data cleanup. */
+        fun storageCleanupNotificationIntent(context: Context, isPure: Boolean = EditionProfile.isPure): Intent =
+            if (isPure) {
+                SettingsActivity.newDestinationIntent(context, SettingsDestination.DataCleanupSettings)
+            } else {
+                suggestionsSettingsIntent(context)
+            }
+
+        /** Where the suggestions update notification leads: Pure shows suggestions while browsing, with no settings. */
+        fun suggestionsNotificationIntent(context: Context, isPure: Boolean = EditionProfile.isPure): Intent =
+            if (isPure) homeIntent(context) else suggestionsSettingsIntent(context)
+
+        /** Where the update check notification leads: in Pure its only switch is on the root settings page. */
+        fun trackerNotificationIntent(context: Context, isPure: Boolean = EditionProfile.isPure): Intent =
+            if (isPure) {
+                SettingsActivity.newDestinationIntent(context, SettingsDestination.Root)
+            } else {
+                trackerSettingsIntent(context)
+            }
 
         fun entityOrganizeSettingsIntent(
             context: Context,

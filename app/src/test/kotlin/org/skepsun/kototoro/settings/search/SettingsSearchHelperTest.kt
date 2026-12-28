@@ -1,13 +1,16 @@
 package org.skepsun.kototoro.settings.search
 
 import android.content.Context
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.maps.shouldNotContainKey
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.SettingsDestination
 
@@ -16,12 +19,23 @@ class SettingsSearchHelperTest {
 		every { getString(any()) } answers { "string-${firstArg<Int>()}" }
 	}
 
+	/** Rows of pages Pure does not have: listed in the full app, absent from the whole Pure index. */
+	private fun <T> fullAppOnly(rows: List<T>): List<T> = if (EditionProfile.isPure) emptyList() else rows
+
+	private fun Map<String, SettingsItem>.shouldOpenInFullAppOnly(key: String, destination: SettingsDestination) {
+		if (EditionProfile.isPure) {
+			this shouldNotContainKey key
+		} else {
+			getValue(key).destination shouldBe destination
+		}
+	}
+
     @Test
     fun `reader compatibility settings remain searchable when their group is collapsed`() {
         val settings = SettingsSearchHelper(context).inflatePreferences().associateBy { it.key }
         listOf("reader_threads", "avif_animation_memory_limit_mb", "avif_animation_downsampling",
             "reader_experimental_scene_engine", "reader_experimental_paged_scene_engine").forEach { key ->
-            settings.getValue(key).destination shouldBe SettingsDestination.ReaderSettings
+            settings.shouldOpenInFullAppOnly(key, SettingsDestination.ReaderSettings)
         }
     }
 
@@ -41,29 +55,27 @@ class SettingsSearchHelperTest {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
 			.filter { it.destination == SettingsDestination.AppearanceSettings }
 
-		settings.map { it.key to it.title } shouldContainExactly expectedSettings.map { (key, titleRes) ->
-			key to "string-$titleRes"
-		}
-		settings.map { it.breadcrumbs }.distinct() shouldBe listOf(listOf("string-${R.string.appearance}"))
+		settings.map { it.key to it.title } shouldContainExactly fullAppOnly(
+			expectedSettings.map { (key, titleRes) -> key to "string-$titleRes" },
+		)
+		settings.map { it.breadcrumbs }.distinct() shouldBe fullAppOnly(listOf(listOf("string-${R.string.appearance}")))
 	}
 
 	@Test
 	fun `appearance search results open focused subpages`() {
 		val settings = SettingsSearchHelper(context).inflatePreferences().associateBy { it.key }
 
-		settings.getValue("list_mode_2").destination shouldBe SettingsDestination.AppearanceListSettings
-		settings.getValue("description_collapse").destination shouldBe
-			SettingsDestination.AppearanceDetailsSettings
-		settings.getValue("home_hero_mode").destination shouldBe SettingsDestination.AppearanceHomeSettings
-		settings.getValue("app_font_preset").destination shouldBe SettingsDestination.AppearanceSettings
-        settings.getValue("app_locale").destination shouldBe SettingsDestination.AppearanceSettings
+		settings.shouldOpenInFullAppOnly("list_mode_2", SettingsDestination.AppearanceListSettings)
+		settings.shouldOpenInFullAppOnly("description_collapse", SettingsDestination.AppearanceDetailsSettings)
+		settings.shouldOpenInFullAppOnly("home_hero_mode", SettingsDestination.AppearanceHomeSettings)
+		settings.shouldOpenInFullAppOnly("app_font_preset", SettingsDestination.AppearanceSettings)
+        settings.shouldOpenInFullAppOnly("app_locale", SettingsDestination.AppearanceSettings)
         listOf("background_artwork_opacity", "background_artwork_overlay_strength", "background_artwork_blur")
             .forEach { key ->
-                settings.getValue(key).destination shouldBe SettingsDestination.AppearanceInterfaceSettings
+                settings.shouldOpenInFullAppOnly(key, SettingsDestination.AppearanceInterfaceSettings)
             }
-		settings.getValue(AppSettings.KEY_CARD_BADGES).destination shouldBe SettingsDestination.AppearanceBadgesSettings
-		settings.getValue("show_language_preset_filter").destination shouldBe
-			SettingsDestination.AppearanceSearchFiltersSettings
+		settings.shouldOpenInFullAppOnly(AppSettings.KEY_CARD_BADGES, SettingsDestination.AppearanceBadgesSettings)
+		settings.shouldOpenInFullAppOnly("show_language_preset_filter", SettingsDestination.AppearanceSearchFiltersSettings)
 	}
 
 	@Test
@@ -71,17 +83,17 @@ class SettingsSearchHelperTest {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
 			.filter { it.destination == SettingsDestination.AppearanceGlassSettings }
 
-		settings.map { it.key to it.title } shouldContainExactly listOf(
+		settings.map { it.key to it.title } shouldContainExactly fullAppOnly(listOf(
 			"glass_tuner" to "string-${R.string.appearance_group_glass_tuner}",
 			"glass_effect" to "string-${R.string.pref_glass_effect}",
 			"reduce_visual_effects" to "string-${R.string.pref_reduce_visual_effects}",
-		)
-		settings.map { it.breadcrumbs }.distinct() shouldBe listOf(
+		))
+		settings.map { it.breadcrumbs }.distinct() shouldBe fullAppOnly(listOf(
 			listOf(
 				"string-${R.string.appearance}",
 				"string-${R.string.appearance_group_glass_tuner}",
 			),
-		)
+		))
 	}
 
 
@@ -90,20 +102,20 @@ class SettingsSearchHelperTest {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
 			.filter { it.destination == SettingsDestination.AppearanceImmersiveSettings }
 
-		settings.map { it.key to it.title } shouldContainExactly listOf(
+		settings.map { it.key to it.title } shouldContainExactly fullAppOnly(listOf(
 			"appearance_immersive" to "string-${R.string.appearance_group_immersive}",
 			"glass_immersive_top" to "string-${R.string.pref_glass_immersive_top}",
 			"glass_immersive_bottom" to "string-${R.string.pref_glass_immersive_bottom}",
 			"glass_immersive_strength" to "string-${R.string.pref_glass_immersive_strength}",
 			"glass_edge_blur" to "string-${R.string.pref_glass_edge_blur}",
 			"glass_blur_quality" to "string-${R.string.pref_glass_blur_quality}",
-		)
-		settings.map { it.breadcrumbs }.distinct() shouldBe listOf(
+		))
+		settings.map { it.breadcrumbs }.distinct() shouldBe fullAppOnly(listOf(
 			listOf(
 				"string-${R.string.appearance}",
 				"string-${R.string.appearance_group_immersive}",
 			),
-		)
+		))
 	}
 
 	@Test
@@ -111,7 +123,7 @@ class SettingsSearchHelperTest {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
 			.filter { it.destination == SettingsDestination.AppearanceNavigationSettings }
 
-		settings.map { it.key to it.title } shouldContainExactly listOf(
+		settings.map { it.key to it.title } shouldContainExactly fullAppOnly(listOf(
 			"nav_main" to "string-${R.string.main_screen_sections}",
 			"main_fab" to "string-${R.string.main_screen_fab}",
 			"nav_pinned" to "string-${R.string.pin_navigation_ui}",
@@ -125,13 +137,13 @@ class SettingsSearchHelperTest {
 			"nav_accent_sample_blue" to "string-${R.string.pref_nav_accent_sample_blue}",
 			"nav_height" to "string-${R.string.pref_nav_height}",
 			"nav_floating_height" to "string-${R.string.pref_nav_floating_height}",
-		)
-		settings.map { it.breadcrumbs }.distinct() shouldBe listOf(
+		))
+		settings.map { it.breadcrumbs }.distinct() shouldBe fullAppOnly(listOf(
 			listOf(
 				"string-${R.string.appearance}",
 				"string-${R.string.appearance_navigation_group}",
 			),
-		)
+		))
 	}
 
 	@Test
@@ -139,7 +151,7 @@ class SettingsSearchHelperTest {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
 			.filter { it.destination == SettingsDestination.PanoramaSettings }
 
-		settings.map { it.key to it.title } shouldContainExactly listOf(
+		settings.map { it.key to it.title } shouldContainExactly fullAppOnly(listOf(
 			"panorama_layout_mode" to "string-${R.string.panorama_settings_layout_mode}",
 			"panorama_style" to "string-${R.string.panorama_settings_style}",
 			"details_panorama_scroll_linked" to "string-${R.string.pref_details_panorama_scroll_linked}",
@@ -147,13 +159,13 @@ class SettingsSearchHelperTest {
 			"panorama_blur" to "string-${R.string.pref_panorama_blur}",
 			"panorama_top_opacity" to "string-${R.string.pref_panorama_top_opacity}",
 			"panorama_transition_intensity" to "string-${R.string.pref_panorama_transition_intensity}",
-		)
-		settings.map { it.breadcrumbs }.distinct() shouldBe listOf(
+		))
+		settings.map { it.breadcrumbs }.distinct() shouldBe fullAppOnly(listOf(
 			listOf(
 				"string-${R.string.appearance}",
 				"string-${R.string.panorama_settings_title}",
 			),
-		)
+		))
 	}
 
 	@Test
@@ -161,18 +173,18 @@ class SettingsSearchHelperTest {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
 			.filter { it.destination == SettingsDestination.SpacesSettings }
 
-		settings.map { it.key to it.title } shouldContainExactly listOf(
+		settings.map { it.key to it.title } shouldContainExactly fullAppOnly(listOf(
 			"spaces" to "string-${R.string.spaces}",
 			"entity_space_enabled" to "string-${R.string.spaces_enabled}",
 			"entity_space_switcher_position" to "string-${R.string.space_switcher_position}",
 			"add_custom_space" to "string-${R.string.add_custom_space}",
-		)
-		settings.map { it.breadcrumbs } shouldContainExactly listOf(
+		))
+		settings.map { it.breadcrumbs } shouldContainExactly fullAppOnly(listOf(
 			listOf("string-${R.string.users}"),
 			listOf("string-${R.string.users}", "string-${R.string.spaces}"),
 			listOf("string-${R.string.users}", "string-${R.string.spaces}"),
 			listOf("string-${R.string.users}", "string-${R.string.spaces}"),
-		)
+		))
 	}
 
 	@Test
@@ -181,6 +193,10 @@ class SettingsSearchHelperTest {
 
 		val hits = index.searchSettings("string-${R.string.check_for_new_chapters_alias}")
 
+		if (EditionProfile.isPure) {
+			hits.shouldBeEmpty()
+			return
+		}
 		hits.shouldNotBeEmpty()
 		hits.forEach { it.destination shouldBe SettingsDestination.TrackerSettings }
 	}
@@ -206,7 +222,7 @@ class SettingsSearchHelperTest {
 		val settings = SettingsSearchHelper(context).inflatePreferences().associateBy { it.key }
 
 		listOf("panorama_blur", "panorama_top_opacity", "panorama_transition_intensity").forEach { key ->
-			settings.getValue(key).destination shouldBe SettingsDestination.PanoramaSettings
+			settings.shouldOpenInFullAppOnly(key, SettingsDestination.PanoramaSettings)
 		}
 	}
 }

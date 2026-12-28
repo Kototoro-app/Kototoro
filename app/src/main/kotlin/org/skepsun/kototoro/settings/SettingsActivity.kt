@@ -1989,7 +1989,7 @@ class SettingsActivity :
             )
             return
         }
-        if (isMasterDetails) {
+        if (isMasterDetails && !PureSettingsPolicy.returnsToCaller(currentDestination)) {
             onLeavingComposeDestination(currentDestination)
             openComposeDestination(
                 destination = SettingsDestination.Root,

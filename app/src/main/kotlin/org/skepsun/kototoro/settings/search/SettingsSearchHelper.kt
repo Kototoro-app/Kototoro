@@ -712,7 +712,10 @@ class SettingsSearchHelper @Inject constructor(
             )
         }
 
-        val proxyBreadcrumbs = listOf(context.getString(R.string.storage_and_network))
+        // Pure has no storage and network page; the proxy page stands alone there.
+        val proxyBreadcrumbs = listOf(
+            context.getString(if (EditionProfile.isPure) R.string.proxy else R.string.storage_and_network),
+        )
         val proxyKeys = listOf(
             "proxy_type_2" to R.string.type,
             "proxy_address" to R.string.address,

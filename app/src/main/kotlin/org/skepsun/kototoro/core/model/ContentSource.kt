@@ -10,7 +10,9 @@ import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.text.inSpans
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.extensions.PluginContentSource
 import org.skepsun.kototoro.core.parser.external.ExternalContentSource
+import org.skepsun.kototoro.core.parser.tsuki.TsukiContentSource
 import org.skepsun.kototoro.core.util.ext.getDisplayName
 import org.skepsun.kototoro.core.util.ext.toLocale
 import org.skepsun.kototoro.core.util.ext.toLocaleOrNull
@@ -309,13 +311,8 @@ fun ContentSource.getTitle(context: Context): String {
                 source.name.removePrefix("TRACKING_")
             } else {
                 // If it's a dynamic plugin, it might have a title property reflectively, or we use name
-                val underlying = if (source is org.skepsun.kototoro.core.extensions.PluginContentSource) source.originalSource else source
-                val titleMethod = try { underlying.javaClass.getMethod("getTitle") } catch(e: Exception) { null }
-                if (titleMethod != null) {
-                    titleMethod.invoke(underlying) as? String ?: source.name
-                } else {
-                    source.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
-                }
+                source.pluginTitleOrNull()
+                    ?: source.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
             }
         }
     }
@@ -323,6 +320,20 @@ fun ContentSource.getTitle(context: Context): String {
         "$baseTitle (${context.getString(R.string.source_broken)})"
     } else {
         baseTitle
+    }
+}
+
+/**
+ * The title a dynamic plugin source declares, or null when it has none.
+ *
+ * Tsuki (UMA) sources are wrapped in a host class, which R8 renames in the Pure edition, so they are read directly.
+ * Sources that come from the plugin JAR itself are never renamed and only expose their title reflectively.
+ */
+internal fun ContentSource.pluginTitleOrNull(): String? {
+    val source = unwrap()
+    return when (val underlying = (source as? PluginContentSource)?.originalSource ?: source) {
+        is TsukiContentSource -> underlying.title
+        else -> runCatching { underlying.javaClass.getMethod("getTitle").invoke(underlying) as? String }.getOrNull()
     }
 }
 
@@ -344,6 +355,9 @@ fun ContentSource.getStableIdentityKey(): String {
             "json_list:${source.name}:${source.contentType.name}"
         is KotatsuParserSource ->
             "kotatsu:${source.name}:${source.locale}:${source.contentType.name}"
+        // The key is persisted, so it spells out the class name that obfuscation would change between builds.
+        is PluginContentSource ->
+            "org.skepsun.kototoro.core.extensions.PluginContentSource:${source.name}:${source.locale}:${source.contentType.name}"
         else ->
             "${source::class.java.name}:${source.name}:${source.locale}:${source.contentType.name}"
     }

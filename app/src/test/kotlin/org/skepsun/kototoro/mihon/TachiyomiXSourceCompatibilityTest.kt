@@ -98,6 +98,18 @@ class TachiyomiXSourceCompatibilityTest {
 	}
 
 	@Test
+	fun `default client drops the host compression interceptor by type`() {
+		val network = KotoNetworkHelper(
+			baseClient = OkHttpClient.Builder()
+				.addInterceptor(org.skepsun.kototoro.core.network.GZipInterceptor())
+				.build(),
+			cookieJar = CookieJar.NO_COOKIES,
+		)
+
+		assertFalse(network.client.interceptors.any { it is org.skepsun.kototoro.core.network.GZipInterceptor })
+	}
+
+	@Test
 	fun `default client does not duplicate Mihon compatibility interceptors`() {
 		val baseClient = OkHttpClient.Builder()
 			.addInterceptor(UncaughtExceptionInterceptor())

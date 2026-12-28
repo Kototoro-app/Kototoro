@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.local.data.LocalPdfPages
 import org.skepsun.kototoro.core.prefs.isLight
 import android.app.assist.AssistContent
@@ -376,7 +377,10 @@ class ReaderActivity :
                     onOptions = {
                         if (!composeReaderController.closeOptions()) openMenu()
                     },
-                    onOptionsLongClick = router::openReaderSettings,
+                    onOptionsLongClick = {
+                        // Pure has no reader settings page; its reading options are the menu itself.
+                        if (EditionProfile.isPure) openMenu() else router.openReaderSettings()
+                    },
                     onSliderValueChangeStarted = {
                         val origin = composeReaderController.getCurrentState()?.takeIf { it.page >= 0 }
                             ?: viewModel.getCurrentState()
