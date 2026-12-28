@@ -976,7 +976,9 @@ class BackupRepository @Inject constructor(
 
                     BackupSection.STATS -> sectionInput.readJsonArray<StatisticBackup>(serializer()).restoreToDb("STATS") {
                         val targetMangaId = mapContentId(it.mangaId)
-                        if (isMissingInPure(targetMangaId)) return@restoreToDb
+                        // Left behind by a work that is gone, so it is not in the backup either. A work that is but
+                        // could not be stored has been reported by its own section.
+                        if (targetMangaId !in getMangaDao()) return@restoreToDb
                         val mappedStat = if (targetMangaId == it.mangaId) {
                             it
                         } else {

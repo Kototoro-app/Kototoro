@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.backups.ui.webdav.WebDavSyncState
 import org.skepsun.kototoro.backups.webdav.WebDavBackupClient
 import org.skepsun.kototoro.backups.webdav.WebDavBackupFile
 import org.skepsun.kototoro.core.edition.EditionProfile
@@ -21,7 +22,11 @@ class WebDavBackupUploaderTest {
         every { it.periodicalBackupRemoteMaxCount } returns 1
     }
     private val client = mockk<WebDavBackupClient>(relaxed = true)
-    private val uploader = WebDavBackupUploader(settings, client)
+    private val unmerged = HashSet<String>()
+    private val syncState = mockk<WebDavSyncState>(relaxed = true).also {
+        every { it.isMerged(any()) } answers { firstArg<String>() !in unmerged }
+    }
+    private val uploader = WebDavBackupUploader(settings, client, syncState)
     private val files = listOf("new.zip", "old.zip", "oldest.zip").mapIndexed { index, name ->
         WebDavBackupFile(name, (3 - index).toLong(), 1, 8, RemoteNamespace.V3)
     } + WebDavBackupFile("v2.zip", 0, 1, 7, RemoteNamespace.V2)
@@ -43,6 +48,15 @@ class WebDavBackupUploaderTest {
         coVerify(exactly = 1) { client.delete(any(), "oldest.zip") }
         coVerify(exactly = 0) { client.delete(any(), "v2.zip") }
         coVerify(exactly = 0) { client.delete(any(), "new.zip") }
+    }
+
+    @Test
+    fun `retention leaves a backup that was not merged here`() = runBlocking {
+        coEvery { client.list(any()) } returns files
+        unmerged += "old.zip"
+        uploader.trimRemote(1, RemoteNamespace.V3)
+        coVerify(exactly = 1) { client.delete(any(), any()) }
+        coVerify(exactly = 1) { client.delete(any(), "oldest.zip") }
     }
 
     @Test

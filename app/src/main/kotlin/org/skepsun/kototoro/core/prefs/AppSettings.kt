@@ -3659,7 +3659,17 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_CLOUDFLARE_SOURCES = "cloudflare_sources"
 
         /** Keys that describe this device only: excluded from backups and sync, kept on restore. */
-        val DEVICE_LOCAL_KEYS: Set<String> = setOf(KEY_AVAILABLE_SOURCES, KEY_EMPTY_SOURCES, KEY_CLOUDFLARE_SOURCES)
+        val DEVICE_LOCAL_KEYS: Set<String> = setOf(
+            KEY_AVAILABLE_SOURCES,
+            KEY_EMPTY_SOURCES,
+            KEY_CLOUDFLARE_SOURCES,
+            // When this device last synced. Taken from another one, they would skip a check or an upload here.
+            KEY_BACKUP_WEBDAV_LAST_RESTORE_TIME,
+            KEY_BACKUP_WEBDAV_LAST_UPLOAD_TIME,
+            KEY_BACKUP_WEBDAV_LAST_UPLOAD_KIND,
+            KEY_BACKUP_WEBDAV_LAST_AUTO_RESTORE_CHECK_TIME,
+            KEY_BACKUP_WEBDAV_LAST_MANUAL_RESTORE_TIME,
+        )
 
         const val KEY_APP_PASSWORD = "app_password"
         const val KEY_APP_PASSWORD_NUMERIC = "app_password_num"

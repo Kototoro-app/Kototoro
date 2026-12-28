@@ -19,6 +19,7 @@ import org.skepsun.kototoro.backups.domain.CrossEditionRestore
 import org.skepsun.kototoro.backups.domain.edition
 import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
 import org.skepsun.kototoro.backups.ui.webdav.WebDavManualRestore
+import org.skepsun.kototoro.backups.ui.webdav.WebDavSyncState
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.ui.util.ReversibleAction
@@ -60,6 +61,7 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     private val webDavUploader: WebDavBackupUploader,
     private val backupWebDavUploadCoordinator: BackupWebDavUploadCoordinator,
     private val webDavManualRestore: WebDavManualRestore,
+    private val webDavSyncState: WebDavSyncState,
     private val backupStorage: ExternalBackupStorage,
     private val repository: org.skepsun.kototoro.backups.data.BackupRepository,
     private val googleDriveSyncSettings: GoogleDriveSyncSettings,
@@ -129,28 +131,12 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
 
     fun uploadWebDavNow() {
         launchJob(Dispatchers.Default) {
-            val output = org.skepsun.kototoro.backups.domain.BackupUtils.createTempFile(appContext)
             try {
                 webDavUploadBusyMessageRes.value = R.string.webdav_upload_in_progress
-                java.util.zip.ZipOutputStream(output.outputStream()).use {
-                    repository.createBackup(it, null)
-                }
-                // 根据设置决定是否保留本地副本
-                var localCopyFailed = false
-                if (settings.isBackupWebDavKeepLocalCopyEnabled) {
-                    // 本地副本失败不应阻断 WebDAV 上传
-                    runCatching {
-                        backupStorage.put(output)
-                        backupStorage.trim(settings.periodicalBackupMaxCount)
-                    }.onFailure { localCopyFailed = true }
-                }
-                backupWebDavUploadCoordinator.uploadAndCommit(
-                    file = output,
-                    uploadKind = "manual",
-                )
+                val isLocalCopyFailed = backupWebDavUploadCoordinator.exclusive { createAndUploadBackup() }
                 onActionDone.call(
                     ReversibleAction(
-                        if (localCopyFailed) R.string.webdav_upload_success_local_copy_failed
+                        if (isLocalCopyFailed) R.string.webdav_upload_success_local_copy_failed
                         else R.string.webdav_upload_success,
                         null,
                     ),
@@ -164,8 +150,33 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
                 errorEvent.call(e)
             } finally {
                 webDavUploadBusyMessageRes.value = null
-                output.delete()
             }
+        }
+    }
+
+    /** Returns whether the local copy the user asked for could not be written. */
+    private suspend fun createAndUploadBackup(): Boolean {
+        val output = BackupUtils.createTempFile(appContext)
+        try {
+            java.util.zip.ZipOutputStream(output.outputStream()).use {
+                repository.createBackup(it, null)
+            }
+            // 根据设置决定是否保留本地副本
+            var isLocalCopyFailed = false
+            if (settings.isBackupWebDavKeepLocalCopyEnabled) {
+                // 本地副本失败不应阻断 WebDAV 上传
+                runCatching {
+                    backupStorage.put(output)
+                    backupStorage.trim(settings.periodicalBackupMaxCount)
+                }.onFailure { isLocalCopyFailed = true }
+            }
+            backupWebDavUploadCoordinator.uploadAndCommit(
+                file = output,
+                uploadKind = "manual",
+            )
+            return isLocalCopyFailed
+        } finally {
+            output.delete()
         }
     }
 
@@ -313,6 +324,11 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     }
 
     private fun updateWebDavLastAction() = launchJob(Dispatchers.Default) {
+        // Until it is resolved, why nothing is uploaded matters more than what happened before.
+        webDavSyncState.problem?.let {
+            webDavLastAction.value = it.messageRes to webDavSyncState.problemTime
+            return@launchJob
+        }
         val upload = settings.backupWebDavLastUploadTime
         val autoRestore = settings.backupWebDavLastRestoreTime
         val manualRestore = settings.backupWebDavLastManualRestoreTime

@@ -3377,6 +3377,9 @@
     <string name="sync_freq_daily">每天</string>
     <string name="sync_freq_weekly">每週</string>
     <string name="webdav_sync_attention_title">同步注意事項</string>
+    <string name="webdav_sync_problem_records">伺服器上的最新備份未能完整還原。為避免覆蓋它，已暫停自動上傳。若要以本機資料繼續，請使用「立即上傳備份」，伺服器上的那份備份會保留。</string>
+    <string name="webdav_sync_problem_damaged">伺服器上的最新備份無法讀取。為避免覆蓋它，已暫停自動上傳。請在寫入它的裝置上重新上傳，或在本機使用「立即上傳備份」。</string>
+    <string name="webdav_sync_problem_upload">WebDAV 自動備份未完成，下次啟動應用程式時會重試。</string>
     <string name="webdav_legacy_restore_block_summary">此裝置從舊版備份格式恢復。為避免覆蓋較新的遠端資料，已臨時阻止自動 WebDAV 上傳。請檢查恢復的資料，然後使用\"立即上傳備份\"建立新的資料基線。</string>
     <string name="webdav_connection_check_in_progress">正在檢查 WebDAV 連線…</string>
     <string name="webdav_upload_in_progress">正在上傳備份到 WebDAV…</string>

@@ -10,6 +10,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
 import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
+import org.skepsun.kototoro.backups.ui.webdav.WebDavSyncState
 import org.skepsun.kototoro.backups.webdav.WebDavBackupCatalog
 import org.skepsun.kototoro.backups.webdav.WebDavBackupClient
 import org.skepsun.kototoro.backups.webdav.WebDavBackupFile
@@ -33,6 +34,7 @@ data class BackupFileInfo(
 class WebDavBackupUploader @Inject constructor(
     private val settings: AppSettings,
     private val client: WebDavBackupClient,
+    private val syncState: WebDavSyncState,
 ) {
     private fun endpoint() = WebDavEndpoint(
         checkNotNull(settings.backupWebDavServerUrl) { "WebDAV server URL not set in settings" },
@@ -52,6 +54,8 @@ class WebDavBackupUploader @Inject constructor(
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val name = WebDavBackupCatalog.remoteName(targetVersion, namespace, timestamp)
         Log.d(TAG, "uploadBackup: PUT $name")
+        // Before the request, because a failed one may leave a partial file that is still this device's own.
+        syncState.addMerged(name)
         client.upload(endpoint(), name, file.length()) { channel ->
             withContext(Dispatchers.IO) {
                 // Open a fresh stream for every upload attempt.
@@ -108,9 +112,15 @@ class WebDavBackupUploader @Inject constructor(
         client.delete(endpoint(), fileName)
     }
 
+    /**
+     * Removes backups past [maxCount], but only those this device has merged or uploaded. Others may hold data that is
+     * nowhere else; they go once a device has merged them.
+     */
     suspend fun trimRemote(maxCount: Int, namespace: RemoteNamespace = ownRemoteNamespace) {
         if (maxCount <= 0) return
-        WebDavBackupCatalog.retired(listRemoteFiles(), maxCount, namespace).forEach { file ->
+        val files = listRemoteFiles()
+        syncState.retainMerged(files.mapTo(HashSet()) { it.name })
+        WebDavBackupCatalog.retired(files, maxCount, namespace).filter { syncState.isMerged(it.name) }.forEach { file ->
             try {
                 deleteRemote(file.name, namespace)
             } catch (e: CancellationException) {

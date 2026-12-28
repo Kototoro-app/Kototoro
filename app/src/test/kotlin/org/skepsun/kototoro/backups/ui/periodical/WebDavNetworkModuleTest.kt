@@ -45,7 +45,7 @@ class WebDavNetworkModuleTest {
         createWebDavHttpClient(base, 30).use { metadata ->
             createWebDavHttpClient(base, 120).use { transfer ->
                 val protocol = WebDavBackupClient(metadata, transfer, ::parseWebDavResponse)
-                test(WebDavBackupUploader(settings(server), protocol))
+                test(WebDavBackupUploader(settings(server), protocol, mockk(relaxed = true)))
             }
         }
     }

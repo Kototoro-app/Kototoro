@@ -22,6 +22,7 @@ class WebDavManualRestore @Inject constructor(
     private val repository: BackupRepository,
     private val uploader: WebDavBackupUploader,
     private val coordinator: BackupWebDavRestoreCoordinator,
+    private val syncState: WebDavSyncState,
 ) {
 
     private val backups = WebDavEditionBackups(
@@ -37,14 +38,15 @@ class WebDavManualRestore @Inject constructor(
         mode: BackupRepository.RestoreMode,
         includeOldGenerations: Boolean,
         includeSources: Boolean,
-    ): Int? {
+    ): Int? = syncState.exclusive {
         val backup = backups.newestFor(ownBackupEdition, uploader.listAllBackupFiles(), includeOldGenerations)
-            ?: return null
-        return restore(backup, mode, includeSources)
+            ?: return@exclusive null
+        restore(backup, mode, includeSources)
     }
 
-    suspend fun restore(file: BackupFileInfo, mode: BackupRepository.RestoreMode): Int =
+    suspend fun restore(file: BackupFileInfo, mode: BackupRepository.RestoreMode): Int = syncState.exclusive {
         restore(backups.fetch(file), mode, includeSources = true)
+    }
 
     private suspend fun restore(
         backup: FetchedWebDavBackup,
@@ -62,6 +64,7 @@ class WebDavManualRestore @Inject constructor(
                     restoreMode = CrossEditionRestore.mode(mode, backup.edition),
                 )
             }
+            if (result.result.isAllSuccess) syncState.addMerged(backup.info.name)
             val context = repository.resolveRestoreSemanticContext(result.backupIndex)
             coordinator.commitManualRestore(
                 state = BackupWebDavRestoreCoordinator.RestoreSemanticState(

@@ -1,0 +1,440 @@
+package org.skepsun.kototoro.backups.ui.webdav
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.MockResponse
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.skepsun.kototoro.backups.data.BackupRepository
+import org.skepsun.kototoro.backups.domain.BackupSection
+import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
+import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
+import java.io.File
+
+/** Several devices sharing one WebDAV directory. Runs in both flavors, each under its own file names. */
+class WebDavMultiDeviceSyncTest {
+
+    @TempDir
+    lateinit var directory: File
+
+    private val server = FakeWebDavServer()
+
+    @AfterEach
+    fun tearDown() = server.close()
+
+    private fun device(
+        name: String,
+        vararg works: String,
+        dataVersion: Int,
+        retention: Int = 1,
+        autoRestore: Boolean = true,
+        localCopy: Boolean = false,
+        telegram: Boolean = false,
+    ) = WebDavTestDevice(
+        server, File(directory, name), works = works, dataVersion = dataVersion, retention = retention,
+        isAutoRestoreEnabled = autoRestore, keepsLocalCopy = localCopy, sendsToTelegram = telegram,
+    )
+
+    private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(60_000) { block() } }
+
+    // region Stale data must not replace newer data
+
+    @Test
+    fun `a device with old data merges the newer backup before it uploads`() = test {
+        val a = device("a", "shared", "new-on-a", dataVersion = 11)
+        val b = device("b", "shared", "only-on-b", dataVersion = 8)
+        a.uploadNow()
+
+        b.periodicalBackup()
+        b.autoRestore()
+
+        assertTrue("new-on-a" in b.library)
+        assertEquals(setOf("shared", "new-on-a", "only-on-b"), server.everything())
+        assertEquals(1, server.names.size)
+    }
+
+    @Test
+    fun `the order in which the two startup jobs run does not matter and there is one upload`() = test {
+        val a = device("a", "new-on-a", dataVersion = 11)
+        val b = device("b", "only-on-b", dataVersion = 8)
+        a.uploadNow()
+        server.requests.clear()
+
+        b.autoRestore()
+        b.periodicalBackup()
+        b.autoRestore()
+
+        assertEquals(setOf("new-on-a", "only-on-b"), server.library(server.newest()))
+        assertEquals(1, server.requests.count { it.startsWith("PUT") })
+    }
+
+    @Test
+    fun `a backup that arrives between the merge and the upload is merged too`() = test {
+        server.putBackup(12, listOf("first"))
+        val b = device("b", "only-on-b", dataVersion = 8)
+        var snapshots = 0
+        b.onSnapshot = { if (++snapshots == 1) server.putBackup(13, listOf("late")) }
+
+        b.autoRestore()
+
+        assertEquals(2, snapshots)
+        assertEquals(setOf("first", "late", "only-on-b"), b.library)
+        assertEquals(b.library, server.everything())
+        assertEquals(1, server.names.size)
+    }
+
+    @Test
+    fun `a server that keeps changing gets no upload and is looked at again`() = test {
+        server.putBackup(12, listOf("work-12"))
+        val b = device("b", "only-on-b", dataVersion = 8)
+        var version = 12
+        b.onSnapshot = { server.putBackup(++version, listOf("work-$version")) }
+
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+
+        assertTrue(version in 13..20, "bounded")
+        assertFalse(server.requests.any { it.startsWith("PUT") || it.startsWith("DELETE") })
+        assertEquals(0L, b.lastCheckTime)
+        b.onSnapshot = {}
+        b.autoRestore()
+        assertTrue(server.library(server.newest()).containsAll((12..version).map { "work-$it" } + "only-on-b"))
+    }
+
+    @Test
+    fun `an unreadable listing before the upload means no upload`() = test {
+        server.putBackup(12, listOf("first"))
+        val b = device("b", dataVersion = 8)
+        b.onSnapshot = { server.intercept = { _, _ -> MockResponse().setResponseCode(503) } }
+
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+
+        assertFalse(server.requests.any { it.startsWith("PUT") })
+        assertEquals(0L, b.lastCheckTime)
+    }
+
+    // endregion
+
+    // region Retention
+
+    @Test
+    fun `retention never removes a backup this device has not merged`() = test {
+        val c = device("c", "only-on-c", dataVersion = 20, autoRestore = false)
+        val foreign = server.putBackup(12, listOf("new-on-a"))
+
+        repeat(4) {
+            c.nextDay()
+            c.periodicalBackup()
+        }
+
+        assertEquals(2, server.names.size, "the unmerged one and the newest of its own")
+        assertTrue(foreign in server.names)
+
+        // Once some device has merged it, it is cleaned up.
+        val b = device("b", "only-on-b", dataVersion = 50)
+        b.autoRestore()
+        assertEquals(1, server.names.size)
+        assertEquals(setOf("new-on-a", "only-on-b", "only-on-c"), server.everything())
+    }
+
+    @Test
+    fun `a backlog of unknown backups shrinks to the configured count`() = test {
+        repeat(12) { server.putBackup(it + 1, listOf("work-$it")) }
+        val b = device("b", dataVersion = 40, retention = 2)
+        repeat(4) {
+            b.nextDay()
+            b.autoRestore()
+        }
+        assertEquals(2, server.names.size)
+        assertEquals(List(12) { "work-$it" }.toSet(), server.library(server.newest()))
+    }
+
+    @Test
+    fun `a manual upload keeps an unmerged newer backup and the next check merges it`() = test {
+        val foreign = server.putBackup(12, listOf("new-on-a"))
+        val b = device("b", "only-on-b", dataVersion = 8)
+
+        b.uploadNow()
+        assertTrue(foreign in server.names)
+
+        b.autoRestore()
+        assertTrue("new-on-a" in b.library)
+        assertEquals(setOf("new-on-a", "only-on-b"), server.library(server.newest()))
+        assertEquals(1, server.names.size)
+    }
+
+    @Test
+    fun `the other edition's backups are merged but never counted or removed`() = test {
+        val other = if (ownRemoteNamespace == RemoteNamespace.PURE) RemoteNamespace.V3 else RemoteNamespace.PURE
+        val theirs = listOf(3, 4).map { server.putBackup(it, listOf("theirs-$it"), other) }
+        repeat(2) { server.putBackup(12 + it, listOf("mine-$it")) }
+        val b = device("b", dataVersion = 20)
+
+        b.autoRestore()
+
+        assertEquals(theirs, server.own(other))
+        assertEquals(1, server.own().size)
+        assertEquals(setOf("mine-0", "mine-1", "theirs-4"), b.library)
+    }
+
+    // endregion
+
+    // region Incomplete restores
+
+    @Test
+    fun `a backup with records that cannot be stored is not replaced`() = test {
+        val foreign = server.putBackup(12, listOf("good", "conflicting"))
+        val b = device("b", "only-on-b", dataVersion = 8)
+        b.rejected += "conflicting"
+
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+
+        assertEquals(listOf(foreign), server.names)
+        assertEquals(0L, b.lastCheckTime)
+        assertTrue("good" in b.library)
+        assertEquals(WebDavSyncProblem.RECORDS_NOT_RESTORED, b.state.problem)
+
+        // The user can still upload, which settles the matter without giving up the records on the server.
+        b.uploadNow()
+        assertNull(b.state.problem)
+        assertTrue(foreign in server.names)
+        b.nextDay()
+        b.autoRestore()
+        assertTrue(foreign in server.names)
+        assertEquals(2, server.names.size)
+    }
+
+    @Test
+    fun `a damaged newest backup is not passed over in favour of an older one`() = test {
+        val older = server.putBackup(11, listOf("older"))
+        val damaged = server.putDamaged(12)
+        val b = device("b", "only-on-b", dataVersion = 8)
+
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+
+        assertEquals(listOf(older, damaged), server.names)
+        assertEquals(0L, b.lastCheckTime)
+        assertEquals(WebDavSyncProblem.NEWEST_DAMAGED, b.state.problem)
+
+        // The device that wrote it uploads again.
+        server.putBackup(13, listOf("older", "repaired"))
+        b.autoRestore()
+        assertNull(b.state.problem)
+        assertEquals(setOf("older", "repaired", "only-on-b"), server.library(server.newest()))
+        assertTrue(b.lastCheckTime > 0L)
+    }
+
+    @Test
+    fun `a download cut off between two sections is not taken for the whole backup`() = test {
+        val newest = server.putBackup(12, listOf("only-on-a"))
+        val b = device("b", "only-on-b", dataVersion = 8)
+        // The server announces no length, so only the archive itself can tell.
+        server.intercept = { method, name ->
+            if (method == "GET") server.cutAfterFirstSection(name) else null
+        }
+
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+        assertTrue(
+            runCatching {
+                b.manualRestore.restoreLatest(BackupRepository.RestoreMode.MERGE, false, false)
+            }.isFailure,
+        )
+
+        assertEquals(listOf(newest), server.names)
+        assertEquals(setOf("only-on-b"), b.library.toSet())
+        assertFalse(b.state.isMerged(newest))
+        assertEquals(0L, b.lastCheckTime)
+
+        server.intercept = { _, _ -> null }
+        b.autoRestore()
+        assertEquals(setOf("only-on-a", "only-on-b"), server.library(server.newest()))
+    }
+
+    @Test
+    fun `a damaged backup of the other edition does not stop this one`() = test {
+        val other = if (ownRemoteNamespace == RemoteNamespace.PURE) RemoteNamespace.V3 else RemoteNamespace.PURE
+        server.putDamaged(12, other)
+        val b = device("b", "only-on-b", dataVersion = 8)
+
+        b.autoRestore()
+
+        assertEquals(setOf("only-on-b"), server.library(server.newest()))
+        assertTrue(b.lastCheckTime > 0L)
+    }
+
+    @Test
+    fun `this device's own broken upload does not lock it out`() = test {
+        val b = device("b", "only-on-b", dataVersion = 8)
+        server.intercept = { method, name ->
+            if (method == "PUT") {
+                server.put(name, byteArrayOf(1, 2, 3))
+                MockResponse().setResponseCode(507)
+            } else {
+                null
+            }
+        }
+        assertTrue(runCatching { b.uploadNow() }.isFailure)
+        server.intercept = { _, _ -> null }
+
+        b.autoRestore()
+
+        assertEquals(1, server.names.size)
+        assertEquals(setOf("only-on-b"), server.library(server.newest()))
+    }
+
+    // endregion
+
+    // region One at a time
+
+    @Test
+    fun `a manual upload waits for the running merge`() = test {
+        server.putBackup(12, listOf("new-on-a"))
+        val b = device("b", "only-on-b", dataVersion = 8)
+        val isMerging = CompletableDeferred<Unit>()
+        val mayFinish = CompletableDeferred<Unit>()
+        b.onRestore = {
+            isMerging.complete(Unit)
+            mayFinish.await()
+        }
+        var snapshots = 0
+        b.onSnapshot = {
+            snapshots++
+            assertTrue(mayFinish.isCompleted, "no snapshot may be taken during a merge")
+        }
+        runBlocking(Dispatchers.Default) {
+            val merge = async { b.autoRestore() }
+            isMerging.await()
+            val uploadStarted = CompletableDeferred<Unit>()
+            val upload = async {
+                uploadStarted.complete(Unit)
+                b.uploadNow()
+            }
+            uploadStarted.await()
+            mayFinish.complete(Unit)
+            merge.await()
+            upload.await()
+        }
+        assertEquals(2, snapshots)
+        assertEquals(setOf("new-on-a", "only-on-b"), server.library(server.newest()))
+        assertEquals(1, server.names.size)
+    }
+
+    @Test
+    fun `cancellation and errors release the lock`() = test {
+        server.putBackup(12, listOf("new-on-a"))
+        val b = device("b", dataVersion = 8)
+        val isMerging = CompletableDeferred<Unit>()
+        b.onRestore = {
+            isMerging.complete(Unit)
+            CompletableDeferred<Unit>().await()
+        }
+        runBlocking(Dispatchers.Default) {
+            val merge = launch { b.autoRestore() }
+            isMerging.await()
+            merge.cancelAndJoin()
+        }
+        assertEquals(0L, b.lastCheckTime)
+        assertNull(b.state.problem)
+
+        b.onRestore = { throw IllegalStateException("broken database") }
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+
+        b.onRestore = {}
+        b.autoRestore()
+        assertTrue("new-on-a" in b.library)
+    }
+
+    @Test
+    fun `a manual restore holds the lock and lets the merged backup be cleaned up`() = test {
+        val foreign = server.putBackup(12, listOf("new-on-a"))
+        val c = device("c", "only-on-c", dataVersion = 20, autoRestore = false)
+
+        c.manualRestore.restoreLatest(BackupRepository.RestoreMode.MERGE, includeOldGenerations = false, includeSources = false)
+        c.uploadNow()
+
+        assertFalse(foreign in server.names)
+        assertEquals(setOf("new-on-a", "only-on-c"), server.everything())
+    }
+
+    // endregion
+
+    // region Periodical backups
+
+    @Test
+    fun `without automatic restore the periodical backup only uploads and trims its own files`() = test {
+        val c = device("c", "only-on-c", dataVersion = 20, retention = 2, autoRestore = false)
+        repeat(4) {
+            c.nextDay()
+            c.periodicalBackup()
+            c.periodicalBackup()
+        }
+        assertEquals(4, server.requests.count { it.startsWith("PUT") }, "at most once per interval")
+        assertFalse(server.requests.any { it.startsWith("GET") })
+        assertEquals(2, server.names.size)
+        assertEquals(24, c.dataVersion)
+    }
+
+    @Test
+    fun `local and Telegram copies do not depend on the server`() = test {
+        server.intercept = { _, _ -> MockResponse().setResponseCode(503) }
+        val b = device("b", "only-on-b", dataVersion = 8, localCopy = true, telegram = true)
+
+        b.periodicalBackup()
+        assertTrue(runCatching { b.autoRestore() }.isFailure)
+        b.periodicalBackup()
+
+        assertEquals(listOf(setOf("only-on-b")), b.localCopies)
+        assertEquals(listOf(setOf("only-on-b")), b.telegramCopies)
+        assertEquals(WebDavSyncProblem.UPLOAD_FAILED, b.state.problem)
+    }
+
+    @Test
+    fun `daily merged uploads do not hold back the local copy`() = test {
+        val b = device("b", "only-on-b", dataVersion = 8, localCopy = true)
+        b.lastUploadTime = System.currentTimeMillis() - WebDavTestDevice.DAY
+        b.periodicalBackup()
+        assertEquals(1, b.localCopies.size)
+    }
+
+    @Test
+    fun `an empty server receives the first backup once`() = test {
+        val b = device("b", "only-on-b", dataVersion = 8)
+        b.periodicalBackup()
+        b.autoRestore()
+        b.autoRestore()
+        assertEquals(1, server.names.size)
+        assertEquals(setOf("only-on-b"), server.everything())
+    }
+
+    @Test
+    fun `an upload that falls due after today's check looks at the server first`() = test {
+        val b = device("b", "only-on-b", dataVersion = 8)
+        b.autoRestore()
+        server.putBackup(30, listOf("new-on-a"))
+        b.lastUploadTime = System.currentTimeMillis() - 30 * WebDavTestDevice.DAY
+
+        b.periodicalBackup()
+        b.autoRestore()
+
+        assertEquals(setOf("new-on-a", "only-on-b"), server.library(server.newest()))
+    }
+
+    // endregion
+
+    @Test
+    fun `only the newest backup brings its settings`() = test {
+        repeat(3) { server.putBackup(it + 1, listOf("work-$it")) }
+        val b = device("b", dataVersion = 8)
+        b.autoRestore()
+        assertEquals(listOf(false, false, true), b.restoredSections.map { BackupSection.SETTINGS in it })
+    }
+}

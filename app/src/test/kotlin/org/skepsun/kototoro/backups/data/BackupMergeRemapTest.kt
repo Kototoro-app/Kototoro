@@ -219,6 +219,33 @@ class BackupMergeRemapTest {
 		}
 	}
 
+	@Test
+	fun `statistics of a work that is gone are skipped while a conflicting work is a failure`() = runTest {
+		val localId = 5L
+		val env = createEnvironment(localWork = mangaEntity(id = localId, source = "MIHON_1", url = "/local"))
+		coEvery { env.db.getTrackingSiteDao().hasManualTrackingLink(localId) } returns true
+		val statistic = """[{"manga_id":404,"started_at":1,"duration":2,"pages":3}]"""
+		val conflicting = ContentBackup(
+			id = localId, title = "Other", url = "/other", publicUrl = "/other", coverUrl = "", source = "MIHON_1",
+		)
+		mockkStatic("androidx.room.RoomDatabaseKt")
+		try {
+			coEvery { env.db.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+				secondArg<suspend () -> Any?>().invoke()
+			}
+			suspend fun failures(vararg entries: Pair<BackupSection, String>) = env.repository.restoreBackup(
+				input = ZipInputStream(ByteArrayInputStream(buildZip(*entries))),
+				sections = setOf(BackupSection.CONTENTS, BackupSection.STATS),
+				progress = null,
+			).result.failures.size
+
+			assertEquals(0, failures(BackupSection.STATS to statistic))
+			assertEquals(1, failures(BackupSection.CONTENTS to json.encodeToString(listOf(conflicting))))
+		} finally {
+			unmockkStatic("androidx.room.RoomDatabaseKt")
+		}
+	}
+
 	private data class TestEnv(
 		val db: MangaDatabase,
 		val mangaDao: MangaDao,

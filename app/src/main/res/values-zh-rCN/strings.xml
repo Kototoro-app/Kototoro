@@ -2671,6 +2671,9 @@
     <string name="webdav_auto_sync">自动备份到 WebDAV</string>
     <string name="webdav_auto_sync_summary">仅在非计量网络下自动上传整包备份到 WebDAV，每天最多一次。</string>
     <string name="webdav_sync_attention_title">同步注意事项</string>
+    <string name="webdav_sync_problem_records">服务器上的最新备份未能完整恢复。为避免覆盖它，已暂停自动上传。如需以本机数据继续，请使用“立即上传备份”，服务器上的那份备份会保留。</string>
+    <string name="webdav_sync_problem_damaged">服务器上的最新备份无法读取。为避免覆盖它，已暂停自动上传。请在写入它的设备上重新上传，或在本机使用“立即上传备份”。</string>
+    <string name="webdav_sync_problem_upload">WebDAV 自动备份未完成，下次启动应用时会重试。</string>
     <string name="webdav_legacy_restore_block_summary">此设备从旧版备份格式恢复。为避免覆盖较新的远端数据，已临时阻止自动 WebDAV 上传。请检查恢复的数据，然后使用\"立即上传备份\"建立新的数据基线。</string>
     <string name="webdav_upload_now">立即上传备份</string>
     <string name="webdav_restore_now">恢复最新备份</string>

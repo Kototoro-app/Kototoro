@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.data.model.BackupIndex
+import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
 import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
@@ -36,6 +37,9 @@ class WebDavAutoRestoreRunnerTest {
 
     @TempDir
     lateinit var directory: File
+
+    @TempDir
+    lateinit var stateDirectory: File
 
     private class Restored(
         val sections: Set<BackupSection>,
@@ -73,9 +77,12 @@ class WebDavAutoRestoreRunnerTest {
     private fun run() = runBlocking {
         val context = mockk<Context>(relaxed = true) {
             every { cacheDir } returns directory
-            every { getExternalFilesDir(any()) } returns directory
+            every { noBackupFilesDir } returns stateDirectory
         }
-        WebDavAutoRestoreRunner(context, settings, repository, uploader, restores, uploads).run()
+        WebDavAutoRestoreRunner(
+            context, settings, repository, uploader, restores, uploads, BackupFlowPolicy(settings),
+            WebDavSyncState(context),
+        ).run()
     }
 
     @Test
@@ -112,13 +119,16 @@ class WebDavAutoRestoreRunnerTest {
     fun `a damaged backup of either edition does not block the other`() {
         for (damaged in BackupEdition.entries) {
             remote.clear(); restored.clear()
+            stateDirectory.listFiles().orEmpty().forEach { it.delete() }
             put(own, 7); put(other, 90)
             val info = remote.keys.single { it.namespace == namespace(damaged) }
             remote[info] = { "not a zip".toByteArray().let { bytes -> brokenArchive(bytes) } }
-            run()
+            assertEquals(damaged == own, runCatching { run() }.isFailure)
             assertEquals(listOf(appId(BackupEdition.entries.single { it != damaged })), restored.map { it.appId })
         }
-        coVerify(exactly = 2) { uploads.uploadAndCommit(any(), any(), any()) }
+        // Over this app's own damaged backup nothing is uploaded.
+        coVerify(exactly = 1) { uploads.uploadAndCommit(any(), any(), any()) }
+        verify(exactly = 1) { settings.backupWebDavLastAutoRestoreCheckTime = any() }
     }
 
     @Test
@@ -163,11 +173,6 @@ class WebDavAutoRestoreRunnerTest {
             download = { info, file -> file.writeBytes(remote.getValue(info)()) },
         )
 
-        val newest = backups.newestOfEach(remote.keys.toList())
-        assertEquals("kototoro-v3-work-v3-c.zip", newest[BackupEdition.PURE]?.info?.name)
-        assertEquals("kototoro-v3-work-v2-b.zip", newest[BackupEdition.FULL]?.info?.name)
-        newest.delete()
-
         val latestFull = backups.newestFor(BackupEdition.FULL, remote.keys.toList(), includeOldGenerations = true)!!
         assertEquals("kototoro-v3-work-v2-b.zip", latestFull.info.name)
         latestFull.delete()
@@ -175,6 +180,16 @@ class WebDavAutoRestoreRunnerTest {
         assertEquals("kototoro-v3-work-v3-c.zip", latestPure.info.name)
         latestPure.delete()
         assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `early Pure uploads never bring their settings to the full app`() {
+        listOf(BackupEdition.FULL, BackupEdition.PURE).forEachIndexed { index, edition ->
+            remote[info("kototoro-v3-work-v$index-x.zip", index, RemoteNamespace.V3)] = { archive(appId(edition)) }
+        }
+        run()
+        assertEquals(BackupEdition.entries.map(::appId).toSet(), restored.map { it.appId }.toSet())
+        assertEquals(listOf(appId(own)), restored.filter { BackupSection.SETTINGS in it.sections }.map { it.appId })
     }
 
     @Test
