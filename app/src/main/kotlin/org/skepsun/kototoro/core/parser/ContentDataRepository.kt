@@ -80,6 +80,14 @@ class ContentDataRepository @Inject constructor(
         }
     }
 
+    /** Forgets the stored mode, so the title follows the default and detection again. */
+    suspend fun clearReaderMode(mangaId: Long) {
+        db.withTransaction {
+            val entity = db.getPreferencesDao().find(mangaId) ?: return@withTransaction
+            db.getPreferencesDao().upsert(entity.copy(mode = MODE_NONE, modeOrigin = null))
+        }
+    }
+
     suspend fun saveColorFilter(manga: Content, colorFilter: ReaderColorFilter?) {
         db.withTransaction {
             val stored = storeContentAndReturn(manga, replaceExisting = false)
@@ -643,7 +651,7 @@ class ContentDataRepository @Inject constructor(
 
     private fun newEntity(mangaId: Long) = MangaPrefsEntity(
         mangaId = mangaId,
-        mode = -1,
+        mode = MODE_NONE,
         cfBrightness = ReaderColorFilter.EMPTY.brightness,
         cfContrast = ReaderColorFilter.EMPTY.contrast,
         cfInvert = ReaderColorFilter.EMPTY.isInverted,
@@ -673,5 +681,11 @@ class ContentDataRepository @Inject constructor(
                 normalized
             }
         }
+    }
+
+    private companion object {
+
+        /** Not a [ReaderMode] id: the row holds other settings of the title, but no mode. */
+        const val MODE_NONE = -1
     }
 }

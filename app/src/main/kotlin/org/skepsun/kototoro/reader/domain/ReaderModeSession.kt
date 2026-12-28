@@ -79,19 +79,29 @@ class ReaderModeSession @Inject constructor(
         }
     }
 
-    /** Detects the mode again, whatever is stored. Unless the result is [Redetection.CHANGED], the reader stays as is. */
+    /**
+     * Detects the mode again, whatever is stored. Unless the result is [Redetection.CHANGED], the reader stays as is.
+     *
+     * With webtoon as the default no page is looked at. That is the default at work and not something known about the
+     * title, so the stored mode is cleared: once the default changes, the title is detected like any other.
+     */
     suspend fun redetect(manga: Content, chapterId: Long?, loadedPages: List<ContentPage>): Redetection {
         val request = requests.incrementAndGet()
         val defaultMode = settings.defaultReaderMode
-        val detected = if (defaultMode == ReaderMode.WEBTOON) {
-            ReaderMode.WEBTOON
+        val isDetectionSkipped = defaultMode == ReaderMode.WEBTOON
+        val detected = if (isDetectionSkipped) {
+            defaultMode
         } else {
             detect(manga, chapterId, loadedPages, defaultMode)
         }
         return commitMutex.withLock {
             if (request != requests.get()) return Redetection.SUPERSEDED
             if (detected == null) return Redetection.FAILED
-            dataRepository.saveReaderMode(manga, detected, ReaderModeOrigin.AUTO)
+            if (isDetectionSkipped) {
+                dataRepository.clearReaderMode(manga.id)
+            } else {
+                dataRepository.saveReaderMode(manga, detected, ReaderModeOrigin.AUTO)
+            }
             // A manual choice made during the write is waiting for the lock and will replace the stored mode.
             if (request != requests.get()) return Redetection.SUPERSEDED
             val isChanged = _mode.value != detected

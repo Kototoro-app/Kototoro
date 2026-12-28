@@ -113,7 +113,7 @@ Pure replaces the multi-level settings hierarchy with a single scrollable page (
 7. **Language** (Choice)
 
 **Reading & downloads**
-8. **Default reading mode** (Paged RTL / Paged LTR / Webtoon). It applies to manga without a recorded mode. The paged choices keep webtoon detection on; Webtoon skips detection, so all those manga open as webtoons. A stored mode that only the full app offers shows as LTR and is not rewritten until the user picks one.
+8. **Default reading mode** (Paged RTL / Paged LTR / Webtoon). It applies to manga without a recorded mode; both a choice made by hand and a detected mode are recorded and outlast a change of the default. The paged choices keep webtoon detection on; Webtoon skips detection, so all those manga open as webtoons. A stored mode that only the full app offers shows as LTR and is not rewritten until the user picks one.
 9. **Double page** on landscape and unfolded screens (Toggle)
 10. **Keep screen on** (Toggle, on by default)
 11. **Volume button page turns** (Toggle, off by default)
@@ -149,7 +149,7 @@ The Pure manga reader (`simplifiedFourControlReader = true`) stays on a distract
 
 Landscape and foldable double-page reading preferences (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain **unlocked, user-editable, and backup-restorable** in Pure (`BackupSettingsFilter.kt`). AI translation overlays, OCR buttons, community comment drawers, and video/novel controls are completely absent.
 
-**Auto reading mode.** Detection measures one page of the chapter and has three outcomes: webtoon, paged (the default direction) or unknown. An unknown result uses the default mode for this session, stores nothing and is tried again next time. The `preferences.mode_origin` column records whether the stored mode was detected (1) or chosen by hand (2), and the sheet highlights *Auto* or the chosen mode from it. A mode stored before v97 has no origin and shows as the actual mode. Tapping *Auto* detects again from the current chapter, whatever is stored; the reader stays usable meanwhile, keeps its mode when detection fails, and a mode chosen by hand in the meantime wins (`ReaderModeSession`). With Webtoon as the default mode, *Auto* is always Webtoon.
+**Auto reading mode.** Detection measures one page of the chapter and has three outcomes: webtoon, paged (the default direction) or unknown. An unknown result uses the default mode for this session, stores nothing and is tried again next time. The `preferences.mode_origin` column records whether the stored mode was detected (1) or chosen by hand (2), and the sheet highlights *Auto* or the chosen mode from it. A mode stored before v97 has no origin and shows as the actual mode. Tapping *Auto* detects again from the current chapter, whatever is stored; the reader stays usable meanwhile, keeps its mode when detection fails, and a mode chosen by hand in the meantime wins (`ReaderModeSession`). With Webtoon as the default mode, *Auto* skips detection, opens the title as Webtoon and clears its stored mode, so it is detected normally once the default is paged again.
 
 ### 3.6 Zero-Onboarding Empty State
 

@@ -52,6 +52,7 @@ class ReaderModeSessionTest {
         coEvery { saveReaderMode(manga, any(), any()) } answers {
             stored = ReaderModeSelection(secondArg(), thirdArg())
         }
+        coEvery { clearReaderMode(7L) } answers { stored = null }
     }
     private val settings = mockk<AppSettings> {
         every { defaultReaderMode } answers { defaultMode }
@@ -235,8 +236,34 @@ class ReaderModeSessionTest {
         session.select(manga, ReaderMode.STANDARD)
         assertEquals(Redetection.CHANGED, session.redetect(manga, 1L, emptyList()))
         session.assertShows(ReaderMode.WEBTOON, automatic = true)
-        assertEquals(ReaderModeSelection(ReaderMode.WEBTOON, ReaderModeOrigin.AUTO), stored)
+        assertNull(stored)
         coVerify(exactly = 0) { detect(manga, any(), any()) }
+    }
+
+    @Test
+    fun `automatic under a webtoon default detects once the default is paged again`() = runTest(timeout = 30.seconds) {
+        for (origin in ReaderModeOrigin.entries) {
+            stored = ReaderModeSelection(ReaderMode.STANDARD, origin)
+            defaultMode = ReaderMode.WEBTOON
+            session().apply { open(manga, 1L) }.redetect(manga, 1L, emptyList())
+
+            defaultMode = ReaderMode.REVERSED
+            detected(Verdict.PAGED)
+            session().apply { open(manga, 1L) }.assertShows(ReaderMode.REVERSED, automatic = true)
+            assertEquals(ReaderModeSelection(ReaderMode.REVERSED, ReaderModeOrigin.AUTO), stored)
+        }
+    }
+
+    @Test
+    fun `a webtoon default leaves recorded modes alone`() = runTest(timeout = 30.seconds) {
+        defaultMode = ReaderMode.WEBTOON
+        for (origin in ReaderModeOrigin.entries) {
+            val recorded = ReaderModeSelection(ReaderMode.STANDARD, origin)
+            stored = recorded
+            session().apply { open(manga, 1L) }
+                .assertShows(ReaderMode.STANDARD, automatic = origin == ReaderModeOrigin.AUTO)
+            assertEquals(recorded, stored)
+        }
     }
 
     @Test

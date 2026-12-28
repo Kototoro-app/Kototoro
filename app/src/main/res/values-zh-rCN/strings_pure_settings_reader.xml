@@ -28,7 +28,7 @@
 
     <string name="pure_settings_group_reading_downloads">漫画阅读与下载</string>
     <string name="pure_settings_reading_mode_title">默认阅读模式</string>
-    <string name="pure_settings_reading_mode_summary">用于没有单独记录模式的漫画。选左翻或右翻时仍会自动识别条漫；选条漫则一律以条漫打开</string>
+    <string name="pure_settings_reading_mode_summary">用于还没有记录模式的漫画，手动选择或自动识别后都会记录。选左翻或右翻时会自动识别条漫；选条漫则不识别，一律以条漫打开</string>
     <string name="pure_settings_direction_rtl">左翻</string>
     <string name="pure_settings_direction_ltr">右翻</string>
     <string name="pure_settings_double_page_title">横屏 / 折叠屏展开双页</string>

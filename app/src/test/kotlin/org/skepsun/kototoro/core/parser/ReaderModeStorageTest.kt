@@ -84,6 +84,19 @@ class ReaderModeStorageTest {
     }
 
     @Test
+    fun `clearing the mode keeps the rest of the row`() = runTest {
+        repository.clearReaderMode(ID)
+        assertNull(row)
+
+        repository.saveColorFilter(manga, ReaderColorFilter(0.5f, 0f, isInverted = false, isGrayscale = false, isBookBackground = false))
+        val before = row
+        repository.saveReaderMode(manga, ReaderMode.WEBTOON, ReaderModeOrigin.MANUAL)
+        repository.clearReaderMode(ID)
+        assertNull(repository.getReaderMode(ID))
+        assertEquals(before, row)
+    }
+
+    @Test
     fun `missing and unrecognised origins are unknown`() = runTest {
         repository.saveReaderMode(manga, ReaderMode.REVERSED, ReaderModeOrigin.AUTO)
         for (origin in listOf(null, 0, 99)) {
