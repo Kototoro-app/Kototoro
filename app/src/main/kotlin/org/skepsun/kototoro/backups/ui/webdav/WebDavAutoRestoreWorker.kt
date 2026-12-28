@@ -57,7 +57,7 @@ class WebDavAutoRestoreWorker @AssistedInject constructor(
     }
 
     private fun notifyProblem() {
-        val problem = syncState.problem ?: return
+        val (problem) = syncState.currentProblem() ?: return
         if (!applicationContext.checkNotificationPermission(BaseBackupRestoreService.CHANNEL_ID)) return
         BaseBackupRestoreService.createNotificationChannel(applicationContext)
         val message = applicationContext.getString(problem.messageRes)

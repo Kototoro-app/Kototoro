@@ -79,7 +79,7 @@ internal class WebDavTestDevice(
         every { backupWebDavRemotePath } returns ""
         every { backupWebDavUsername } returns "fixture"
         every { backupWebDavPassword } returns "fixture-password"
-        every { isPeriodicalBackupEnabled } returns true
+        every { isPeriodicalBackupEnabled } answers { isUploadEnabled }
         every { isBackupWebDavUploadEnabled } answers { isUploadEnabled }
         every { isBackupWebDavAutoRestoreEnabled } answers { isAutoRestoreEnabled }
         every { isBackupWebDavKeepLocalCopyEnabled } returns keepsLocalCopy
@@ -179,6 +179,7 @@ internal class WebDavTestDevice(
     /** The next calendar day, with the periodical backup due again. */
     fun nextDay() {
         lastCheckTime = 0L
+        state.lastSyncUploadTime = 0L
         lastUploadTime = System.currentTimeMillis() - 30 * DAY
     }
 

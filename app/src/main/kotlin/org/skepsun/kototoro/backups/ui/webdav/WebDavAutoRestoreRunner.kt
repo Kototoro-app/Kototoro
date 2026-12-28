@@ -89,7 +89,7 @@ class WebDavAutoRestoreRunner @Inject constructor(
         }
         val now = System.currentTimeMillis()
         val isUploadDue = backupFlowPolicy.isWebDavUploadDue(now)
-        if (isAlreadyCheckedToday(now) && !isUploadDue) {
+        if (isSameDay(settings.backupWebDavLastAutoRestoreCheckTime, now) && !isUploadDue) {
             log("start_skipped", "already_checked_today")
             return@exclusive
         }
@@ -128,8 +128,11 @@ class WebDavAutoRestoreRunner @Inject constructor(
             other.isDownloadFailure || !own.isAnyMerged && !other.isAnyMerged
         }
         // The other edition must not keep this one's backups from being made for good.
-        if (otherFailure != null && !isUploadDue) throw otherFailure
-        if (own.isUploadAllowed || other.isUploadAllowed) {
+        if (otherFailure != null && !isUploadDue && !own.isUploadAllowed) throw otherFailure
+        if (!isUploadDue && isSameDay(syncState.lastSyncUploadTime, now)) {
+            // Only the other edition was still missing. What it brought goes along with tomorrow's upload.
+            log("merged_snapshot_upload_skipped", "already_uploaded_today")
+        } else if (own.isUploadAllowed || other.isUploadAllowed) {
             uploadUnlessChanged(progress, uploadKind = "auto_restore_merge", now)
         } else if (isUploadDue) {
             uploadUnlessChanged(progress, uploadKind = "auto", now)
@@ -373,6 +376,7 @@ class WebDavAutoRestoreRunner @Inject constructor(
                 }
                 if (!hasNew) {
                     val result = backupWebDavUploadCoordinator.uploadAndCommit(output, uploadKind, now)
+                    syncState.lastSyncUploadTime = now
                     log("merged_snapshot_uploaded", null, "nextVersion" to result.targetVersion)
                     return
                 }
@@ -386,13 +390,13 @@ class WebDavAutoRestoreRunner @Inject constructor(
         throw IllegalStateException("The WebDAV directory keeps changing")
     }
 
-    private fun isAlreadyCheckedToday(now: Long): Boolean {
-        val lastCheck = settings.backupWebDavLastAutoRestoreCheckTime
-        if (lastCheck <= 0L) {
+    /** [time] is 0 for something that has not happened yet. */
+    private fun isSameDay(time: Long, now: Long): Boolean {
+        if (time <= 0L) {
             return false
         }
         val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        return dayFormat.format(Date(lastCheck)) == dayFormat.format(Date(now))
+        return dayFormat.format(Date(time)) == dayFormat.format(Date(now))
     }
 
     private fun Throwable.describe(): String =

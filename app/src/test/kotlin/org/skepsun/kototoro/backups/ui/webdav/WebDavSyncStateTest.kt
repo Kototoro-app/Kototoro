@@ -49,8 +49,7 @@ class WebDavSyncStateTest {
         assertTrue(restarted.isMerged("a"))
         assertTrue(restarted.isMerged("b"))
         assertFalse(restarted.isMerged("c"))
-        assertEquals(WebDavSyncProblem.NEWEST_DAMAGED, restarted.problem)
-        assertEquals(5L, restarted.problemTime)
+        assertEquals(WebDavSyncProblem.NEWEST_DAMAGED to 5L, restarted.currentProblem())
         restarted.setProblem(null)
         assertNull(state().problem)
     }
@@ -81,6 +80,21 @@ class WebDavSyncStateTest {
             state.addMerged("b")
             assertFalse(state.isMerged("a"))
         }
+    }
+
+    @Test
+    fun `the problem to show is that of the directory in the settings`() = runBlocking {
+        val state = state()
+        state.exclusive {
+            state.setProblem(WebDavSyncProblem.NEWEST_DAMAGED, now = 5L)
+            assertEquals(WebDavSyncProblem.NEWEST_DAMAGED to 5L, state.currentProblem())
+            url = "https://other.test/dav"
+            assertNull(state.currentProblem())
+            assertEquals(WebDavSyncProblem.NEWEST_DAMAGED, state.problem, "the sync goes on where it started")
+        }
+        assertNull(state.currentProblem())
+        url = "https://fixture.test/dav"
+        assertEquals(WebDavSyncProblem.NEWEST_DAMAGED to 5L, state.currentProblem())
     }
 
     @Test

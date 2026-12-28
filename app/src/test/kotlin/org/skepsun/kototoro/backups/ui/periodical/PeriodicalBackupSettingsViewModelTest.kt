@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -14,11 +15,13 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.ui.webdav.FakeWebDavServer
+import org.skepsun.kototoro.backups.ui.webdav.WebDavConnection
 import org.skepsun.kototoro.backups.ui.webdav.WebDavTestDevice
 import org.skepsun.kototoro.core.prefs.AppSettings
 import java.io.File
@@ -88,6 +91,34 @@ class PeriodicalBackupSettingsViewModelTest {
             }
         }
     }
+
+    @Test
+    fun `backups are inspected on the server that listed them`() = test { viewModel ->
+        FakeWebDavServer().use { second ->
+            repeat(2) { server.putBackup(it + 1, listOf("on-first")) }
+            server.names.forEach { second.put(it, byteArrayOf(1)) }
+            server.intercept = { method, _ ->
+                if (method == "GET" && device.serverUrl == server.url) {
+                    device.serverUrl = second.url
+                    viewModel.refreshWebDavRemoteBackups()
+                    runBlocking { viewModel.webDavRemoteBackups.first { it.isNotEmpty() && it.isListedNow() } }
+                }
+                null
+            }
+            val jobs = viewModel.viewModelScope.coroutineContext.job.children.toSet()
+            viewModel.refreshWebDavRemoteBackups(inspectPayloads = true)
+            (viewModel.viewModelScope.coroutineContext.job.children.toSet() - jobs).forEach { it.join() }
+
+            assertEquals(2, server.requests.count { it.startsWith("GET") })
+            assertEquals(0, second.requests.count { it.startsWith("GET") })
+            val shown = viewModel.webDavRemoteBackups.value
+            assertEquals(second.names.toSet(), shown.mapTo(HashSet()) { it.file.name }, "the later list stays")
+            assertTrue(shown.isListedNow())
+        }
+    }
+
+    private fun List<WebDavRemoteBackupState>.isListedNow() =
+        all { it.file.directoryId == WebDavConnection(device.settings).directoryId }
 
     private lateinit var device: WebDavTestDevice
 

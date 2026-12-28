@@ -643,6 +643,46 @@ class WebDavMultiDeviceSyncTest {
     }
 
     @Test
+    fun `an unreadable backup of the other edition does not stop the daily upload`() = test {
+        val other = if (ownRemoteNamespace == RemoteNamespace.PURE) RemoteNamespace.V3 else RemoteNamespace.PURE
+        for (upload in listOf(false, true)) {
+            server.names.forEach(server::remove)
+            server.putBackup(12, listOf("mine"))
+            val theirs = server.putBackup(3, listOf("theirs"), other)
+            val b = device("b-$upload", dataVersion = 8, upload = upload)
+            server.intercept = { method, name ->
+                if (method == "GET" && name == theirs) MockResponse().setResponseCode(403) else null
+            }
+            fun uploadCount() = server.requests.count { it.startsWith("PUT") }
+
+            repeat(3) { day ->
+                b.nextDay()
+                b.library += "day-$day"
+                server.requests.clear()
+                // The worker's retries and more starts of the app.
+                repeat(4) { assertTrue(runCatching { b.autoRestore() }.isFailure) }
+                assertEquals(1, uploadCount())
+                assertTrue(server.requests.count { it == "GET $theirs" } >= 4, "every run tries the other edition again")
+                assertEquals(b.library.toSet(), server.library(server.newest()))
+                assertNull(b.state.problem)
+            }
+
+            // Readable again on the same day: merged, but there is no second upload.
+            server.intercept = { _, _ -> null }
+            b.autoRestore()
+            assertTrue("theirs" in b.library)
+            assertTrue(b.lastCheckTime > 0L)
+            assertEquals(1, uploadCount())
+
+            b.nextDay()
+            server.requests.clear()
+            b.autoRestore()
+            assertEquals(1, uploadCount())
+            assertTrue("theirs" in server.library(server.newest()))
+        }
+    }
+
+    @Test
     fun `a manual restore reads all that the automatic one would`() = test {
         for (namespace in listOf(RemoteNamespace.V3, RemoteNamespace.PURE)) {
             server.putBackup(12, listOf("work"), namespace)
@@ -764,7 +804,8 @@ class WebDavMultiDeviceSyncTest {
         val b = device("b", "only-on-b", dataVersion = 8, autoRestore = false, localCopy = true)
         b.periodicalBackupAfterWait { b.isUploadEnabled = false }
         assertEquals(emptyList<String>(), server.requests)
-        assertEquals(1, b.localCopies.size)
+        // The switch is the one of the whole periodical backup.
+        assertEquals(0, b.localCopies.size)
     }
 
     private suspend fun WebDavTestDevice.periodicalBackupAfterWait(change: () -> Unit) = coroutineScope {

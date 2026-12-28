@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
@@ -216,11 +217,14 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             try {
                 isWebDavRemoteBackupBusy.value = true
-                val files = webDavUploader.listAllBackupFiles().sortedWith(NEWEST_FIRST)
-                webDavRemoteBackups.value = files.map { WebDavRemoteBackupState(it) }
-                dropBackupsOfOtherDirectories()
-                if (inspectPayloads) {
-                    inspectWebDavRemoteBackups(files)
+                // The names mean something else on another server.
+                val connection = WebDavConnection(settings)
+                withContext(connection) {
+                    val files = webDavUploader.listAllBackupFiles().sortedWith(NEWEST_FIRST)
+                    showRemoteBackups(connection, files.map { WebDavRemoteBackupState(it) })
+                    if (inspectPayloads) {
+                        showRemoteBackups(connection, inspectWebDavRemoteBackups(files))
+                    }
                 }
             } catch (e: Exception) {
                 errorEvent.call(e)
@@ -290,8 +294,8 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     /** The other edition's backups stay; one of them can still be deleted on its own from the list. */
     private fun BackupFileInfo.isClearedByThisApp() = namespace.edition == ownRemoteNamespace.edition
 
-    private suspend fun inspectWebDavRemoteBackups(files: List<BackupFileInfo>) {
-        val inspected = files.map { file ->
+    private suspend fun inspectWebDavRemoteBackups(files: List<BackupFileInfo>): List<WebDavRemoteBackupState> =
+        files.map { file ->
             val tempFile = File.createTempFile("webdav_backup_inspect", ".bk.zip", appContext.cacheDir)
             try {
                 webDavUploader.downloadBackup(file.name, tempFile, file.namespace)
@@ -309,7 +313,11 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
                 if (tempFile.exists()) tempFile.delete()
             }
         }
-        webDavRemoteBackups.value = inspected
+
+    /** Leaves the list alone when the connection was changed since; it may show the other directory already. */
+    private fun showRemoteBackups(connection: WebDavConnection, backups: List<WebDavRemoteBackupState>) {
+        if (connection.directoryId == WebDavConnection(settings).directoryId) webDavRemoteBackups.value = backups
+        // Changed just now, it would have been too early for the observer.
         dropBackupsOfOtherDirectories()
     }
 
@@ -352,8 +360,8 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
 
     private fun updateWebDavLastAction() = launchJob(Dispatchers.Default) {
         // Until it is resolved, why nothing is uploaded matters more than what happened before.
-        webDavSyncState.problem?.let {
-            webDavLastAction.value = it.messageRes to webDavSyncState.problemTime
+        webDavSyncState.currentProblem()?.let { (problem, time) ->
+            webDavLastAction.value = problem.messageRes to time
             return@launchJob
         }
         val upload = settings.backupWebDavLastUploadTime

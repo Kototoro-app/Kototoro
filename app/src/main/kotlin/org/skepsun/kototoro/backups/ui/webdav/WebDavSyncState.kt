@@ -53,6 +53,7 @@ class WebDavSyncState @Inject constructor(
         val failed: List<String> = emptyList(),
         val problem: WebDavSyncProblem? = null,
         val problemTime: Long = 0L,
+        val lastSyncUploadTime: Long = 0L,
         val lastOtherCopyTime: Long = 0L,
     )
 
@@ -136,12 +137,21 @@ class WebDavSyncState @Inject constructor(
     val problem: WebDavSyncProblem?
         get() = read().problem
 
-    val problemTime: Long
-        get() = read().problemTime
+    /**
+     * The problem of the directory the settings name now, and since when it exists. For showing it: a sync that is
+     * running may still work on another directory, which [problem] is about then.
+     */
+    fun currentProblem(): Pair<WebDavSyncProblem, Long>? =
+        read(WebDavConnection(settings).directoryId).run { problem?.let { it to problemTime } }
 
     fun setProblem(value: WebDavSyncProblem?, now: Long = System.currentTimeMillis()) = update {
         it.copy(problem = value, problemTime = if (value == null) 0L else now)
     }
+
+    /** When the automatic restore last uploaded, so that repeating it for the other edition's sake does not. */
+    var lastSyncUploadTime: Long
+        get() = read().lastSyncUploadTime
+        set(value) = update { it.copy(lastSyncUploadTime = value) }
 
     /** When the periodical backup last wrote a copy that does not go to WebDAV. */
     var lastOtherCopyTime: Long
@@ -149,11 +159,10 @@ class WebDavSyncState @Inject constructor(
         set(value) = update { it.copy(lastOtherCopyTime = value) }
 
     @Synchronized
-    private fun read(): Data {
+    private fun read(directory: String = lockedDirectory ?: WebDavConnection(settings).directoryId): Data {
         val stored = cached ?: runCatching {
             json.decodeFromString<Data>(file.readText())
         }.getOrDefault(Data()).also { cached = it }
-        val directory = lockedDirectory ?: WebDavConnection(settings).directoryId
         return if (stored.directory == directory) {
             stored
         } else {

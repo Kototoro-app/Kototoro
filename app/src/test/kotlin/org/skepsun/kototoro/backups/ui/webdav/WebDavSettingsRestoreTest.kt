@@ -198,6 +198,7 @@ class WebDavSettingsRestoreTest {
             preferences.edit().putBoolean(AppSettings.KEY_BACKUP_WEBDAV_ENABLED, isUploadEnabled).apply()
             server.put(name(12), backup(mapOf(MARKER to "theirs")))
             settings.backupWebDavLastAutoRestoreCheckTime = 0L
+            state.lastSyncUploadTime = 0L
             autoRestore.run()
             assertEquals("theirs", marker(), "a backup that is new here still brings its settings")
 
@@ -205,6 +206,7 @@ class WebDavSettingsRestoreTest {
                 preferences.edit().putString(MARKER, value).apply()
                 server.requests.clear()
                 settings.backupWebDavLastAutoRestoreCheckTime = 0L
+                state.lastSyncUploadTime = 0L
 
                 autoRestore.run()
 
