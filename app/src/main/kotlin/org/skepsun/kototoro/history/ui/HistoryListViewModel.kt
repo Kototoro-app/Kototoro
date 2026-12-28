@@ -37,6 +37,7 @@ import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.prefs.observeAsStateFlow
 import org.skepsun.kototoro.core.ui.util.ReversibleAction
+import org.skepsun.kototoro.core.ui.util.ReversibleHandle
 import org.skepsun.kototoro.core.util.ext.calculateTimeAgo
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.history.data.HistoryRepository
@@ -173,7 +174,7 @@ class HistoryListViewModel @Inject constructor(
     private val markAsReadUseCase: MarkAsReadUseCase,
     private val quickFilter: HistoryListQuickFilter,
     private val globalFavoritesState: org.skepsun.kototoro.favourites.domain.GlobalFavoritesState,
-    dataRepository: ContentDataRepository,
+    private val dataRepository: ContentDataRepository,
     @LocalStorageChanges localStorageChanges: SharedFlow<LocalContent?>,
     private val sourcePresetsRepository: org.skepsun.kototoro.explore.data.SourcePresetsRepository,
     private val statsRepository: StatsRepository,
@@ -490,7 +491,7 @@ class HistoryListViewModel @Inject constructor(
 
     fun removeFromHistory(
         ids: Set<Long>,
-        onRemoved: ((Int, org.skepsun.kototoro.core.ui.util.ReversibleHandle) -> Unit)? = null,
+        onRemoved: ((Int, ReversibleHandle) -> Unit)? = null,
     ) {
         if (ids.isEmpty()) {
             return
@@ -516,6 +517,14 @@ class HistoryListViewModel @Inject constructor(
         launchLoadingJob(Dispatchers.Default) {
             if (onChanged == null) markAsReadUseCase(items)
             else markAsReadUseCase.markSelection(items, onChanged)
+        }
+    }
+
+    fun setNsfw(mangaIds: Set<Long>, isNsfw: Boolean, onChanged: ((Int, ReversibleHandle) -> Unit)? = null) {
+        if (mangaIds.isEmpty()) return
+        launchJob(Dispatchers.Default) {
+            val (count, undo) = dataRepository.setNsfw(mangaIds, isNsfw)
+            onChanged?.invoke(count, undo)
         }
     }
 

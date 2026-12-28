@@ -30,8 +30,10 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.ui.model.ContentOverride
+import org.skepsun.kototoro.core.ui.util.ReversibleHandle
 import org.skepsun.kototoro.core.util.ext.toFileOrNull
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentRating
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.util.nullIfEmpty
@@ -224,6 +226,34 @@ class ContentDataRepository @Inject constructor(
             val effectiveRating = normalizedOverride?.contentRating ?: stored.contentRating
             val effectiveNsfw = stored.copy(contentRating = effectiveRating).isNsfw()
             db.getMangaDao().updateContentRating(stored.id, effectiveNsfw, effectiveRating?.name)
+        }
+    }
+
+    /**
+     * Marks stored works as adult or safe at once, like the details page does for one. Works that already show the
+     * wanted mark are left alone. Returns how many changed and a handle that puts them back.
+     */
+    suspend fun setNsfw(mangaIds: Collection<Long>, isNsfw: Boolean): Pair<Int, ReversibleHandle> {
+        val rating = (if (isNsfw) ContentRating.ADULT else ContentRating.SAFE).name
+        val previous = db.withTransaction {
+            val prefs = db.getPreferencesDao()
+            db.getMangaDao().findEntitiesByIds(mangaIds.distinct()).filter { it.isNsfw != isNsfw }.map { manga ->
+                val entity = prefs.find(manga.id) ?: newEntity(manga.id)
+                prefs.upsert(entity.copy(contentRatingOverride = rating))
+                db.getMangaDao().updateContentRating(manga.id, isNsfw, rating)
+                manga to entity.contentRatingOverride
+            }
+        }
+        return previous.size to ReversibleHandle {
+            db.withTransaction {
+                val prefs = db.getPreferencesDao()
+                for ((manga, override) in previous) {
+                    // A mark set in the meantime wins over the undo.
+                    val entity = prefs.find(manga.id)?.takeIf { it.contentRatingOverride == rating } ?: continue
+                    prefs.upsert(entity.copy(contentRatingOverride = override))
+                    db.getMangaDao().updateContentRating(manga.id, manga.isNsfw, manga.contentRating)
+                }
+            }
         }
     }
 

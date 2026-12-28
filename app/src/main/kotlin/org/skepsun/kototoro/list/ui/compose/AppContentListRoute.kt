@@ -90,6 +90,8 @@ fun AppContentListRoute(
     onShareSelection: ((Set<Long>) -> Unit)? = null,
     onPinSelection: ((Set<Long>, Boolean) -> Unit)? = null,
     onMarkAsCompletedSelection: ((List<ContentListModel>) -> Unit)? = null,
+    /** Offers marking the selected works as adult (`true`) or safe (`false`). */
+    onMarkNsfwSelection: ((Set<Long>, Boolean) -> Unit)? = null,
     /**
      * Resolves the stored contents behind the selected cards before an action needs a
      * real [org.skepsun.kototoro.parsers.model.Content] (share, download, category dialog,
@@ -308,6 +310,9 @@ fun AppContentListRoute(
                     if (onMarkAsCompletedSelection != null) {
                         add(SelectionAction.MARK_AS_COMPLETED)
                     }
+                    if (onMarkNsfwSelection != null) {
+                        addAll(nsfwSelectionActions(actionableSelectionIds, cards))
+                    }
                     if (onMoveToFolderSelection != null) {
                         add(SelectionAction.MOVE_TO_FOLDER)
                     }
@@ -423,6 +428,14 @@ fun AppContentListRoute(
 
                                 SelectionAction.MARK_AS_COMPLETED -> {
                                     pendingMarkAsCompletedItems = selectedModels
+                                    if (!glass) updateSelection(emptySet())
+                                }
+
+                                SelectionAction.MARK_AS_NSFW, SelectionAction.MARK_AS_SAFE -> {
+                                    onMarkNsfwSelection?.invoke(
+                                        selectionWorkIds,
+                                        action == SelectionAction.MARK_AS_NSFW,
+                                    )
                                     if (!glass) updateSelection(emptySet())
                                 }
 

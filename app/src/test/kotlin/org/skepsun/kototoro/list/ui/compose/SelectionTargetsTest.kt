@@ -10,6 +10,7 @@ import org.skepsun.kototoro.list.ui.model.ContentGridModel
 import org.skepsun.kototoro.list.ui.model.LoadingState
 import org.skepsun.kototoro.local.domain.deleteSelectedFiles
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentRating
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.tracker.ui.updates.countClearedGroups
@@ -55,6 +56,31 @@ class SelectionTargetsTest {
         }
         val selected = listOf(row(-257, 8), row(-513, 25), row(-769, 8))
         assertArrayEquals(longArrayOf(8, 25), selected.storedContentIds())
+    }
+
+    @Test
+    fun nsfwMarksOnlyOfferWhatChangesTheSelection() {
+        val source = object : ContentSource {
+            override val name = "test"
+            override val locale = "en"
+            override val contentType = ContentType.MANGA
+        }
+        fun card(id: Long, rating: ContentRating?, folderSize: Int = 0) = ContentGridModel(
+            Content(id, "Book $id", emptySet(), "", "", 0f, rating, null, emptySet(), null, emptySet(), source = source),
+            null, counter = 0, progress = null, isFavorite = false, isSaved = false, folderSize = folderSize,
+        )
+        val cards = listOf(
+            card(1, ContentRating.SAFE), card(2, null), card(3, ContentRating.ADULT),
+            card(4, ContentRating.SAFE, folderSize = 2),
+        ).associateBy { it.id }
+        val nsfw = SelectionAction.MARK_AS_NSFW
+        val safe = SelectionAction.MARK_AS_SAFE
+        assertEquals(setOf(nsfw), nsfwSelectionActions(setOf(1, 2), cards))
+        assertEquals(setOf(safe), nsfwSelectionActions(setOf(3), cards))
+        assertEquals(setOf(nsfw, safe), nsfwSelectionActions(setOf(1, 3), cards))
+        assertEquals(setOf(nsfw, safe), nsfwSelectionActions(setOf(4), cards), "a folder shows its first work only")
+        assertTrue(nsfwSelectionActions(emptySet(), cards).isEmpty())
+        assertTrue(nsfwSelectionActions(setOf(99), cards).isEmpty())
     }
 
     @Test

@@ -47,6 +47,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import org.skepsun.kototoro.list.ui.compose.storedContentIds
 import org.skepsun.kototoro.list.ui.compose.behindSelectionReview
+import org.skepsun.kototoro.list.ui.compose.nsfwSelectionActions
+import org.skepsun.kototoro.list.ui.compose.nsfwSelectionMessage
 import org.skepsun.kototoro.list.ui.compose.selectionIsRemote
 import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
 import dagger.hilt.android.EntryPointAccessors
@@ -2311,7 +2313,7 @@ internal fun HistoryTopLevelRouteContent(
                                 org.skepsun.kototoro.list.ui.compose.SelectionAction.SAVE,
                                 org.skepsun.kototoro.list.ui.compose.SelectionAction.FAVOURITE,
                                 org.skepsun.kototoro.list.ui.compose.SelectionAction.MARK_AS_COMPLETED,
-                            ),
+                            ) + nsfwSelectionActions(selectedItemsIds, allHistory),
                             onDeselect = { id ->
                                 historyMode = true
                                 selectedItemsIds = selectedItemsIds - id
@@ -2352,6 +2354,17 @@ internal fun HistoryTopLevelRouteContent(
                                     }
                                     org.skepsun.kototoro.list.ui.compose.SelectionAction.MARK_AS_COMPLETED -> {
                                         pendingMarkAsReadItems = selectedModels.map { it.manga }
+                                        if (!glassHistory) closeHistorySelection()
+                                    }
+                                    SelectionAction.MARK_AS_NSFW, SelectionAction.MARK_AS_SAFE -> {
+                                        val isNsfw = action == SelectionAction.MARK_AS_NSFW
+                                        viewModel.setNsfw(
+                                            selectedModels.mapTo(linkedSetOf()) { it.manga.id },
+                                            isNsfw,
+                                            historyFeedback?.let { host ->
+                                                { count, undo -> host.report(nsfwSelectionMessage(isNsfw), count, undo) }
+                                            },
+                                        )
                                         if (!glassHistory) closeHistorySelection()
                                     }
                                     SelectionAction.MIGRATE -> {

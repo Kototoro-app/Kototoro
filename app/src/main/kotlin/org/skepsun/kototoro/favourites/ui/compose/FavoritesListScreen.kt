@@ -46,6 +46,7 @@ import org.skepsun.kototoro.list.ui.compose.AppContentListRoute
 import org.skepsun.kototoro.list.ui.compose.QuickFilterSection
 import org.skepsun.kototoro.list.ui.compose.SelectionAction
 import org.skepsun.kototoro.list.ui.compose.SortOrderControl
+import org.skepsun.kototoro.list.ui.compose.nsfwSelectionMessage
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.main.ui.compose.CompactFilterRailOverrideState
 import org.skepsun.kototoro.main.ui.compose.TopBarOverrideState
@@ -263,6 +264,11 @@ fun KototoroFavoritesListScreen(
                 val ids = items.mapTo(linkedSetOf()) { it.id }
                 listHost.markAsRead(if (glass) listHost.expandFolderSelection(ids) else ids,
                     messages?.let { host -> { count -> host.report(R.plurals.selection_completed, count) } })
+            },
+            onMarkNsfwSelection = { ids, isNsfw ->
+                listHost.setNsfw(ids, isNsfw, messages?.let { host ->
+                    { count, undo -> host.report(nsfwSelectionMessage(isNsfw), count, undo) }
+                })
             },
             onResolveSelectionContents = { ids -> listHost.resolveSelectedContents(ids) },
             showQuickFilterInline = false,
