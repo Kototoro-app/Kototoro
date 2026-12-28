@@ -800,6 +800,14 @@ class UnifiedSourcesViewModel @Inject constructor(
         installService.onInstallerActivityReturned()
     }
 
+    fun onInstallerOpened(intent: Intent) {
+        installService.onInstallerOpened(intent)
+    }
+
+    fun onInstallerLaunchFailed(intent: Intent) {
+        installService.onInstallerLaunchFailed(intent)
+    }
+
     fun importLocalJar(uri: Uri) {
         launchLoadingJob(Dispatchers.IO) {
             val fileName = resolveDisplayName(uri)

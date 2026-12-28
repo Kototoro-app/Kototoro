@@ -9,26 +9,38 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.BuildConfig
 
+/**
+ * Installs APKs with the system installer, one session at a time.
+ *
+ * The end of a session and the return of its installer are separate events: the package broadcast ends the session
+ * while its installer still shows "Done". The return names no package, so installers are matched by the order they
+ * were opened in: they lie on top of each other in our task, and the one on top returns first.
+ */
 @Singleton
 class SystemPackageInstaller @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    /** The one session whose installer may be open: the installer reports back without naming its package. */
-    private val activeSession = MutableStateFlow<SystemPackageInstallSession?>(null)
+    private val state = MutableStateFlow(InstallerState())
 
     /** The session becomes active, replacing any other, only with [SystemPackageInstallSession.awaitUserAction]. */
     fun createSession(
@@ -36,21 +48,21 @@ class SystemPackageInstaller @Inject constructor(
         expectedPackageName: String,
         expectedVersionCode: Long,
     ): SystemPackageInstallSession {
-        val completion = CompletableDeferred<Unit>()
-        val installerReturned = CompletableDeferred<Unit>()
-        val cleanedUp = AtomicBoolean(false)
-        var receiver: BroadcastReceiver? = null
+        val closed = CompletableDeferred<Unit>()
         lateinit var installSession: SystemPackageInstallSession
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.data?.schemeSpecificPart == expectedPackageName) {
+                    installSession.onPackageChanged()
+                }
+            }
+        }
 
         fun cleanUp() {
-            if (cleanedUp.compareAndSet(false, true)) {
-                receiver?.let { runCatching { context.unregisterReceiver(it) } }
+            if (closed.complete(Unit)) {
+                runCatching { context.unregisterReceiver(receiver) }
                 apkFile.delete()
-                synchronized(this@SystemPackageInstaller) {
-                    if (activeSession.value === installSession) {
-                        activeSession.value = null
-                    }
-                }
+                onSessionClosed(installSession)
             }
         }
 
@@ -62,31 +74,21 @@ class SystemPackageInstaller @Inject constructor(
         }
         installSession = SystemPackageInstallSession(
             intent = installIntent,
-            completion = completion,
-            installerReturned = installerReturned,
+            closed = closed,
             isExpectedVersionInstalled = {
                 isInstalledVersionSatisfied(
                     installedVersion = context.installedVersionCode(expectedPackageName),
                     expectedVersion = expectedVersionCode,
                 )
             },
-            isClosed = cleanedUp::get,
-            onActivate = { activate(installSession, isReplacing = true) },
+            onActivate = { activate(installSession) },
             onClose = ::cleanUp,
         )
-        receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                val changedPackageName = intent.data?.schemeSpecificPart ?: return
-                if (changedPackageName != expectedPackageName) return
-                completion.complete(Unit)
-                cleanUp()
-            }
-        }
 
         try {
             ContextCompat.registerReceiver(
                 context,
-                requireNotNull(receiver),
+                receiver,
                 IntentFilter().apply {
                     addAction(Intent.ACTION_PACKAGE_ADDED)
                     addAction(Intent.ACTION_PACKAGE_REPLACED)
@@ -103,63 +105,132 @@ class SystemPackageInstaller @Inject constructor(
     }
 
     /**
-     * Makes [session] the active one once no other is, instead of replacing it. A session ends when its package is
-     * installed, soon after the installer returns, or at its own time limit, but only while its owner awaits it. One
-     * that outlives that limit was abandoned, so it is replaced after all.
+     * Makes [session] the active one once no other is and the installer opened last has returned, instead of
+     * replacing it. Returns early when the package of [session] gets installed meanwhile.
+     *
+     * Neither event is certain: a session only ends while its owner awaits it, and a return is lost with its activity.
+     * So each one waited for has a time limit of its own, after which that one, and no other, is given up.
      */
-    suspend fun awaitTurn(session: SystemPackageInstallSession) {
-        withTimeoutOrNull(MAX_INSTALL_DURATION_MS + INSTALLER_RETURN_GRACE_PERIOD_MS) {
-            while (!activate(session, isReplacing = false)) {
-                activeSession.first { it == null }
-            }
+    suspend fun awaitTurn(session: SystemPackageInstallSession) = coroutineScope {
+        val installed = launch { session.awaitInstalled() }
+        while (true) {
+            val blocker = activateUnlessBlocked(session) ?: break
+            withTimeoutOrNull(blocker.limitMs) {
+                merge(
+                    state.map { it.blocker != blocker },
+                    flow {
+                        session.awaitClosed()
+                        emit(true)
+                    },
+                ).first { it }
+            } ?: giveUp(blocker)
         }
+        installed.cancel()
     }
 
-    /** False when another session is active and must not be replaced. A session that has ended stays inactive. */
+    /** The installer for [intent] is on the screen now, whether or not its session is still active. */
     @Synchronized
-    private fun activate(session: SystemPackageInstallSession, isReplacing: Boolean): Boolean {
-        val current = activeSession.value
-        if (current === session || session.isClosed()) return true
-        if (current != null && !isReplacing) return false
-        current?.cancel()
-        activeSession.value = session
-        return true
+    fun onInstallerOpened(intent: Intent) {
+        state.update { it.copy(opened = it.opened + intent) }
     }
 
+    /** The installer for [intent] could not be opened, so it will not return. */
+    @Synchronized
+    fun onInstallerLaunchFailed(intent: Intent) = notifyReturned(intent)
+
+    /** The installer opened last has returned, whether or not it installed anything. */
     @Synchronized
     fun onInstallerActivityReturned() {
-        activeSession.value?.notifyInstallerReturned()
+        val returned = state.value.opened.lastOrNull() ?: return
+        state.update { it.copy(opened = it.opened - returned, givenUp = it.givenUp - returned) }
+        notifyReturned(returned)
     }
+
+    private fun notifyReturned(intent: Intent) {
+        state.value.active?.takeIf { it.intent === intent }?.notifyInstallerReturned()
+    }
+
+    @Synchronized
+    private fun onSessionClosed(session: SystemPackageInstallSession) {
+        state.update { if (it.active === session) it.copy(active = null) else it }
+    }
+
+    @Synchronized
+    private fun activate(session: SystemPackageInstallSession) {
+        val current = state.value.active
+        if (current === session || session.isClosed()) return
+        current?.cancel()
+        state.update { it.copy(active = session) }
+    }
+
+    /** @return what [session] has to wait for, or null when it is active or needs no installer any more */
+    @Synchronized
+    private fun activateUnlessBlocked(session: SystemPackageInstallSession): Blocker? {
+        if (session.isClosed() || state.value.active === session) return null
+        return state.value.blocker.also { if (it == null) activate(session) }
+    }
+
+    @Synchronized
+    private fun giveUp(blocker: Blocker) {
+        // Somebody else may have become the blocker right at the time limit.
+        if (state.value.blocker != blocker) return
+        state.update { it.copy(givenUp = it.givenUp + blocker.intent) }
+        blocker.session?.cancel()
+    }
+
+    private data class InstallerState(
+        /** The session the user is asked to install. */
+        val active: SystemPackageInstallSession? = null,
+        /** Installers that have not returned yet, the one on top last. */
+        val opened: List<Intent> = emptyList(),
+        /** Part of [opened] nobody waits for any more, still kept to recognise a late return. */
+        val givenUp: Set<Intent> = emptySet(),
+    ) {
+        val blocker: Blocker?
+            get() = active?.let { Blocker(it.intent, it, ABANDONED_SESSION_LIMIT_MS) }
+                ?: opened.lastOrNull { it !in givenUp }?.let { Blocker(it, null, INSTALLER_RETURN_LIMIT_MS) }
+    }
+
+    /** An active [session], or without one only the installer for [intent] left on the screen. */
+    private data class Blocker(val intent: Intent, val session: SystemPackageInstallSession?, val limitMs: Long)
 }
 
 class SystemPackageInstallSession internal constructor(
-    private val intent: Intent,
-    private val completion: CompletableDeferred<Unit>,
-    private val installerReturned: CompletableDeferred<Unit>,
+    internal val intent: Intent,
+    private val closed: Deferred<Unit>,
     private val isExpectedVersionInstalled: () -> Boolean,
-    internal val isClosed: () -> Boolean,
     private val onActivate: () -> Unit,
     private val onClose: () -> Unit,
 ) {
+    private val completion = CompletableDeferred<Unit>()
+    private val installerReturned = CompletableDeferred<Unit>()
+    private val packageChanges = MutableStateFlow(0)
+
+    internal fun isClosed(): Boolean = closed.isCompleted
+
     /** The installer to open, or null when the package has been installed in the meantime. */
     suspend fun awaitUserAction(): Intent? {
         onActivate()
         return intent.takeUnless { isClosed() }
     }
 
-    /** For an owner that gives up before [awaitCompletion], which closes the session itself. */
-    fun close() = onClose()
+    /** For an owner that gives up before opening the installer; otherwise [awaitCompletion] closes the session. */
+    fun close() {
+        onClose()
+    }
 
     suspend fun awaitCompletion() {
         try {
             withTimeout(MAX_INSTALL_DURATION_MS) {
+                val installed = launch { awaitInstalled() }
                 // Prefer package broadcasts, then verify the installed version when the installer returns.
                 select<Unit> {
                     completion.onAwait { Unit }
                     installerReturned.onAwait {
-                        awaitExpectedVersionInstalled()
+                        withTimeout(INSTALLER_RETURN_GRACE_PERIOD_MS) { pollExpectedVersion() }
                     }
                 }
+                installed.cancel()
             }
         } catch (error: TimeoutCancellationException) {
             throw CancellationException("Package installation was cancelled or did not finish", error)
@@ -168,12 +239,31 @@ class SystemPackageInstallSession internal constructor(
         }
     }
 
-    private suspend fun awaitExpectedVersionInstalled(): Unit =
-        withTimeout(INSTALLER_RETURN_GRACE_PERIOD_MS) {
-            while (!isExpectedVersionInstalled()) {
-                delay(INSTALLED_VERSION_POLL_INTERVAL_MS)
-            }
+    /** The broadcast does not tell the version, and something else may have installed one below the expected. */
+    internal fun onPackageChanged() {
+        if (isExpectedVersionInstalled()) finish() else packageChanges.update { it + 1 }
+    }
+
+    /** Finishes the session if the package manager lags behind its own broadcast; any other version changes nothing. */
+    internal suspend fun awaitInstalled() {
+        packageChanges.first { changes ->
+            changes > 0 && withTimeoutOrNull(BROADCAST_RECHECK_MS) { pollExpectedVersion() } != null
         }
+        finish()
+    }
+
+    private fun finish() {
+        completion.complete(Unit)
+        onClose()
+    }
+
+    private suspend fun pollExpectedVersion() {
+        while (!isExpectedVersionInstalled()) {
+            delay(INSTALLED_VERSION_POLL_INTERVAL_MS)
+        }
+    }
+
+    internal suspend fun awaitClosed() = closed.await()
 
     internal fun notifyInstallerReturned() {
         installerReturned.complete(Unit)
@@ -189,6 +279,15 @@ private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 private const val INSTALLED_VERSION_POLL_INTERVAL_MS = 200L
 private const val INSTALLER_RETURN_GRACE_PERIOD_MS = 10_000L
 private const val MAX_INSTALL_DURATION_MS = 5 * 60_000L
+
+/** How long the version is looked up after a package broadcast. */
+private const val BROADCAST_RECHECK_MS = 10_000L
+
+/** Longer than any session lasts whose owner awaits it. */
+private const val ABANDONED_SESSION_LIMIT_MS = MAX_INSTALL_DURATION_MS + INSTALLER_RETURN_GRACE_PERIOD_MS
+
+/** How long the installer of a finished session may stay open before the next one is opened on top of it. */
+private const val INSTALLER_RETURN_LIMIT_MS = 30_000L
 
 internal fun isInstalledVersionSatisfied(installedVersion: Long?, expectedVersion: Long): Boolean {
     return installedVersion != null && installedVersion >= expectedVersion

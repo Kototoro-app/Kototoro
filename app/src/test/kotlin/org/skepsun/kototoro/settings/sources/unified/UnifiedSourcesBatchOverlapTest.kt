@@ -14,12 +14,14 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -78,6 +81,7 @@ class UnifiedSourcesBatchOverlapTest {
     private val sessions = ConcurrentHashMap<String, SystemPackageInstallSession>()
     private val waitingForInstaller = MutableStateFlow<Set<String>>(emptySet())
 
+    private val installJobs = ConcurrentHashMap<String, Job>()
     private val installCalls = MutableStateFlow<List<String>>(emptyList())
     private val cancelledDownloads = MutableStateFlow<List<String>>(emptyList())
     private val downloads = MutableStateFlow<Map<String, ExtensionInstallDownloadState>>(emptyMap())
@@ -116,6 +120,7 @@ class UnifiedSourcesBatchOverlapTest {
             startGate.await()
             this@UnifiedSourcesBatchOverlapTest.installing.update { it + pkg }
             downloads.update { it + (pkg to ExtensionInstallDownloadState(pkg, 0L, -1L)) }
+            installJobs[pkg] = currentCoroutineContext().job
             installCalls.update { it + pkg }
             try {
                 try {
@@ -220,6 +225,8 @@ class UnifiedSourcesBatchOverlapTest {
 
         systemInstaller.reportInstalled(B)
         awaitInstalledMessage()
+        assertEquals(1, openedInstallers(events.value), "B still shows its installer")
+        systemInstaller.installer.onInstallerActivityReturned()
         events.await("installer of C") { openedInstallers(it) == 2 }
         assertTrue(viewModel.updateAllInProgress.value)
         systemInstaller.reportInstalled(C)
@@ -257,6 +264,7 @@ class UnifiedSourcesBatchOverlapTest {
         freezePage()
         viewModel.onUpdateAllPackagesAction()
         awaitInstallOf(A)
+        val viewModelJobs = viewModel.viewModelScope.coroutineContext.job.children.toSet()
         gate(downloadGates, A).complete(Unit)
         events.await("installer of A") { openedInstallers(it) == 1 }
 
@@ -267,8 +275,11 @@ class UnifiedSourcesBatchOverlapTest {
         systemInstaller.reportInstalled(A)
         awaitInstalledMessage()
 
-        val startedC = withTimeoutOrNull(QUIET_MS) { installCalls.first { C in it } }
-        assertEquals(null, startedC, "B is still being installed")
+        // That job ends by moving its batch on, which claims the next package at once.
+        val installOfA = installJobs.getValue(A)
+        assertTrue(installOfA in viewModelJobs)
+        withTimeout(WAIT_MS) { installOfA.join() }
+        assertFalse(C in viewModel.claimedPackages.first(), "B is still being installed")
         assertTrue(viewModel.updateAllInProgress.value)
         finishInstall(B)
         installAndEndWith(C)
@@ -407,11 +418,15 @@ class UnifiedSourcesBatchOverlapTest {
     fun `closing the page during a batch releases the reload gate`() = runTestBody {
         viewModel.onUpdateAllPackagesAction()
         awaitInstallOf(A)
-        assertEquals(null, withTimeoutOrNull(QUIET_MS) { ExternalExtensionReloadGate.awaitOpen() })
+        // Undispatched, it returns only after having found the gate open or closed.
+        val gateOpened = collectors.launch(start = CoroutineStart.UNDISPATCHED) {
+            ExternalExtensionReloadGate.awaitOpen()
+        }
+        assertTrue(gateOpened.isActive)
 
         viewModelStore.clear()
 
-        withTimeout(WAIT_MS) { ExternalExtensionReloadGate.awaitOpen() }
+        withTimeout(WAIT_MS) { gateOpened.join() }
         assertFalse(viewModel.updateAllInProgress.value)
     }
 
@@ -486,7 +501,13 @@ class UnifiedSourcesBatchOverlapTest {
         collectors.launch {
             viewModel.events
                 .onSubscription { subscribed.complete(Unit) }
-                .collect { event -> events.update { it + event } }
+                .collect { event ->
+                    // What the activity does when it opens the installer.
+                    if (event is UnifiedSourcesEvent.StartInstall) {
+                        systemInstaller.installer.onInstallerOpened(event.intent)
+                    }
+                    events.update { it + event }
+                }
         }
         withTimeout(WAIT_MS) { subscribed.await() }
         awaitUpdates(*(packages + plugins).toTypedArray())
@@ -691,7 +712,6 @@ class UnifiedSourcesBatchOverlapTest {
 
     private companion object {
         const val WAIT_MS = 5_000L
-        const val QUIET_MS = 300L
 
         const val A = "eu.kanade.tachiyomi.extension.en.a"
         const val B = "eu.kanade.tachiyomi.extension.en.b"

@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.extensions.install
 
 import android.content.Context
+import android.content.Intent
 import androidx.core.content.pm.PackageInfoCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.kanade.tachiyomi.network.GET
@@ -294,6 +295,14 @@ class ExtensionInstallService @Inject constructor(
 
     fun onInstallerActivityReturned() {
         systemPackageInstaller.onInstallerActivityReturned()
+    }
+
+    fun onInstallerOpened(intent: Intent) {
+        systemPackageInstaller.onInstallerOpened(intent)
+    }
+
+    fun onInstallerLaunchFailed(intent: Intent) {
+        systemPackageInstaller.onInstallerLaunchFailed(intent)
     }
 
     fun cancelDownload(packageName: String) {

@@ -105,9 +105,13 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
     }
 
     override fun launchSystemInstall(intent: Intent) {
-        runCatching { systemInstallLauncher.launch(intent) }.onFailure { error ->
+        runCatching { systemInstallLauncher.launch(intent) }.onSuccess {
             if (::installService.isInitialized) {
-                installService.get().onInstallerActivityReturned()
+                installService.get().onInstallerOpened(intent)
+            }
+        }.onFailure { error ->
+            if (::installService.isInitialized) {
+                installService.get().onInstallerLaunchFailed(intent)
             }
             Toast.makeText(
                 this,

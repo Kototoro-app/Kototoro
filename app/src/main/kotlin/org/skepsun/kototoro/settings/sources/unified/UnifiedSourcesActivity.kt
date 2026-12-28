@@ -240,8 +240,9 @@ class UnifiedSourcesActivity : BaseComposeActivity() {
                 onOpenLocalJarPicker = ::openLocalJarPicker,
                 onStartInstall = { intent ->
                     runCatching { installLauncher.launch(intent) }
+                        .onSuccess { viewModel.onInstallerOpened(intent) }
                         .onFailure {
-                            viewModel.onInstallerActivityReturned()
+                            viewModel.onInstallerLaunchFailed(intent)
                             Toast.makeText(this@UnifiedSourcesActivity, it.message, Toast.LENGTH_SHORT).show()
                         }
                 },
