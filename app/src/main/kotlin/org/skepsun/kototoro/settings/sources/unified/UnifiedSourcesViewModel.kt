@@ -102,6 +102,8 @@ private const val REFRESH_PACKAGES_TIMEOUT_MS = 30_000L
 private const val REPOSITORY_SWAP_RESTORE_TIMEOUT_MS = 8_000L
 /** Coalesces bursts of catalog inputs into one rebuild (install progress ticks, DB churn). */
 private const val CATALOG_RECOMPOSE_COALESCE_MS = 150L
+/** How long "update all" still passes over a package updated on its own while the page lists its old version. */
+private const val INSTALL_SETTLE_TIMEOUT_MS = 10_000L
 /** Minimum gap between silent (non-user) catalog seeds; re-entering the screen reuses the snapshot. */
 private const val SILENT_CATALOG_SEED_TTL_MS = 5 * 60_000L
 
@@ -249,6 +251,15 @@ class UnifiedSourcesViewModel @Inject constructor(
     }
     private val lnReaderRepository = LNReaderRepository(okHttpClient, jsonSourceManager, settings, mirrorRepository)
     private val batchUpdateState = ExtensionBatchUpdateStateMachine()
+
+    /** An install started from this page, from the request until its package needs no install any more. */
+    private class InstallClaim(val packageName: String)
+
+    /**
+     * Unlike [ExtensionInstallService.installing] these also cover the system installer and the time [uiState]
+     * needs to show the new version, so "update all" can pass over packages that are being updated on their own.
+     */
+    private val installClaims = HashSet<InstallClaim>()
     private val filterState = MutableStateFlow(
         UnifiedSourcesFilterState(
             languages = settings.extensionLanguages.normalizeLanguageCodes(),
@@ -1667,14 +1678,17 @@ class UnifiedSourcesViewModel @Inject constructor(
         mode: ExtensionInstallMode = ExtensionInstallMode.LOCAL_APK,
         enableAfterInstall: Boolean? = null,
     ) {
-        val extension = item.installPayload ?: return
-        if (extension.pkgName in installService.downloadStates.value || extension.pkgName in installService.installing.value) {
+        val extension = item.installPayload
+        val claim = extension?.let { claimInstall(it.pkgName, fromBatch) }
+        if (extension == null || claim == null) {
+            // Nothing was started, so no completion will follow: the batch has to go on from here.
+            if (fromBatch) {
+                handleBatchNextAction(batchUpdateState.nextAction())
+            }
             return
         }
-        if (fromBatch) {
-            batchUpdateState.beginInstall(extension.pkgName)
-        }
         launchLoadingJob(Dispatchers.IO) {
+            var isInstalled = false
             try {
                 when (val result = installService.install(extension, mode)) {
                     is ExtensionInstallResult.RequiresInstaller -> {
@@ -1686,9 +1700,11 @@ class UnifiedSourcesViewModel @Inject constructor(
                             _events.emit(UnifiedSourcesEvent.StartInstall(userAction))
                         }
                         result.session.awaitCompletion()
+                        isInstalled = true
                         onPackageInstallCompleted(item, fromBatch, enableAfterInstall)
                     }
                     ExtensionInstallResult.Completed -> {
+                        isInstalled = true
                         onPackageInstallCompleted(item, fromBatch, enableAfterInstall)
                     }
                 }
@@ -1696,15 +1712,58 @@ class UnifiedSourcesViewModel @Inject constructor(
                 if (!fromBatch) {
                     emitMessage(appContext.getString(R.string.canceled))
                 }
-                if (fromBatch) {
-                    handleBatchNextAction(batchUpdateState.finishCurrentInstall())
-                }
             } catch (e: Throwable) {
                 _events.emit(UnifiedSourcesEvent.InstallFailed(e.getDisplayMessage(appContext.resources)))
                 if (fromBatch) {
                     emitMessage(appContext.getString(R.string.extension_update_failed, item.name))
-                    handleBatchNextAction(batchUpdateState.finishCurrentInstall())
                 }
+            } finally {
+                if (isInstalled && !fromBatch) {
+                    releaseClaimOnceListed(claim, item)
+                } else {
+                    releaseInstall(claim)
+                }
+            }
+            if (fromBatch) {
+                handleBatchNextAction(batchUpdateState.finishCurrentInstall())
+            }
+        }
+    }
+
+    /** Null when [packageName] is already being installed and must not be started again. */
+    private fun claimInstall(packageName: String, fromBatch: Boolean): InstallClaim? = synchronized(installClaims) {
+        val isBusy = packageName in installService.downloadStates.value ||
+            packageName in installService.installing.value ||
+            if (fromBatch) {
+                installClaims.any { it.packageName == packageName }
+            } else {
+                // Only the batch's current package: the user may retry an own install whose installer got lost.
+                batchUpdateState.shouldCancelCurrent(packageName)
+            }
+        if (isBusy) return null
+        if (fromBatch) {
+            batchUpdateState.beginInstall(packageName)
+        }
+        InstallClaim(packageName).also(installClaims::add)
+    }
+
+    private fun releaseInstall(claim: InstallClaim) {
+        synchronized(installClaims) { installClaims.remove(claim) }
+    }
+
+    /** Until the page lists the new version, a batch would still take [item] for an update and install it again. */
+    private fun releaseClaimOnceListed(claim: InstallClaim, item: UnifiedSourcePackageItem) {
+        launchJob(Dispatchers.Default) {
+            try {
+                withTimeoutOrNull(INSTALL_SETTLE_TIMEOUT_MS) {
+                    uiState.first { state ->
+                        state is UnifiedSourcesUiState.Ready && state.allPackages.none {
+                            it.id == item.id && it.state != UnifiedSourcePackageState.INSTALLED
+                        }
+                    }
+                }
+            } finally {
+                releaseInstall(claim)
             }
         }
     }
@@ -1740,9 +1799,6 @@ class UnifiedSourcesViewModel @Inject constructor(
             item.versionCode?.let { version -> batchUpdatedVersions.update { it + (item.id to version) } }
         } else {
             emitMessage(appContext.getString(R.string.unified_sources_package_installed))
-        }
-        if (fromBatch) {
-            handleBatchNextAction(batchUpdateState.finishCurrentInstall())
         }
     }
 
