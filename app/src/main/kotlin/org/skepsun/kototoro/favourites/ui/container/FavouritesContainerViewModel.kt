@@ -431,6 +431,14 @@ class FavouritesContainerViewModel @Inject constructor(
         }
     }
 
+    internal fun setNsfw(ids: Set<Long>, isNsfw: Boolean, onChanged: ((Int, ReversibleHandle) -> Unit)? = null) {
+        if (ids.isEmpty()) return
+        launchJob(Dispatchers.Default) {
+            val (count, undo) = mangaDataRepository.setNsfw(expandToMangaIds(ids), isNsfw)
+            onChanged?.invoke(count, undo)
+        }
+    }
+
     /** Stored contents of the selection, for the actions that cannot use the card stub. */
     internal suspend fun resolveSelectedContents(ids: Collection<Long>): List<Content> =
         contentResolver.resolveByDisplayMangaIds(

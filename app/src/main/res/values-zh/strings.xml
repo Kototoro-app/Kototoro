@@ -4770,6 +4770,14 @@
         <item quantity="one">已将 %1$d 项标记为已读</item>
         <item quantity="other">已将 %1$d 项标记为已读</item>
     </plurals>
+    <plurals name="selection_marked_nsfw">
+        <item quantity="one">已将 %1$d 项标记为 NSFW</item>
+        <item quantity="other">已将 %1$d 项标记为 NSFW</item>
+    </plurals>
+    <plurals name="selection_marked_safe">
+        <item quantity="one">已将 %1$d 项标记为非 NSFW</item>
+        <item quantity="other">已将 %1$d 项标记为非 NSFW</item>
+    </plurals>
     <plurals name="selection_history">
         <item quantity="one">已从历史记录移除 %1$d 项</item>
         <item quantity="other">已从历史记录移除 %1$d 项</item>

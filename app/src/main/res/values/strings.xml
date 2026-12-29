@@ -5196,6 +5196,14 @@
         <item quantity="one">%1$d title marked complete</item>
         <item quantity="other">%1$d titles marked complete</item>
     </plurals>
+    <plurals name="selection_marked_nsfw">
+        <item quantity="one">%1$d title marked as NSFW</item>
+        <item quantity="other">%1$d titles marked as NSFW</item>
+    </plurals>
+    <plurals name="selection_marked_safe">
+        <item quantity="one">%1$d title marked as non-NSFW</item>
+        <item quantity="other">%1$d titles marked as non-NSFW</item>
+    </plurals>
     <plurals name="selection_history">
         <item quantity="one">%1$d title removed from history</item>
         <item quantity="other">%1$d titles removed from history</item>

@@ -36,6 +36,7 @@ import org.skepsun.kototoro.list.domain.QuickFilterListener
 import org.skepsun.kototoro.list.ui.ContentActionHostRequest
 import org.skepsun.kototoro.list.ui.ContentListHost
 import org.skepsun.kototoro.core.ui.model.ContentOverride
+import org.skepsun.kototoro.core.ui.util.ReversibleHandle
 import org.skepsun.kototoro.favourites.domain.library.FavouriteFolderEntry
 import org.skepsun.kototoro.favourites.domain.library.groupFavouriteFolders
 import org.skepsun.kototoro.list.domain.ListSortOrder
@@ -250,6 +251,9 @@ class FavouritesListHost internal constructor(
 
     fun markAsRead(entityIds: Collection<Long>, onChanged: ((Int) -> Unit)? = null) =
         container.markAsRead(entityIds, onChanged)
+
+    fun setNsfw(ids: Set<Long>, isNsfw: Boolean, onChanged: ((Int, ReversibleHandle) -> Unit)? = null) =
+        container.setNsfw(ids, isNsfw, onChanged)
 
     fun checkForUpdates() = container.checkForUpdates()
 

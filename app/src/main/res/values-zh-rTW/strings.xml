@@ -4818,6 +4818,14 @@
         <item quantity="one">已將 %1$d 項標記為已讀</item>
         <item quantity="other">已將 %1$d 項標記為已讀</item>
     </plurals>
+    <plurals name="selection_marked_nsfw">
+        <item quantity="one">已將 %1$d 項標記為 NSFW</item>
+        <item quantity="other">已將 %1$d 項標記為 NSFW</item>
+    </plurals>
+    <plurals name="selection_marked_safe">
+        <item quantity="one">已將 %1$d 項標記為非 NSFW</item>
+        <item quantity="other">已將 %1$d 項標記為非 NSFW</item>
+    </plurals>
     <plurals name="selection_history">
         <item quantity="one">已從歷史記錄移除 %1$d 項</item>
         <item quantity="other">已從歷史記錄移除 %1$d 項</item>
