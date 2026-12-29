@@ -628,10 +628,10 @@ final class CoverCache: @unchecked Sendable {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 256 * 1024 * 1024
         cache.countLimit = 500
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
-        ) { [weak cache] _ in
-            cache?.removeAllObjects()
+        for name in [UIApplication.didReceiveMemoryWarningNotification, .readerMemoryShortage] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak cache] _ in
+                cache?.removeAllObjects()
+            }
         }
         return cache
     }()

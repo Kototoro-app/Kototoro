@@ -454,6 +454,8 @@ final class SourceReaderModel: ObservableObject {
             try Task.checkCancellation()
             // The window may have been rebuilt meanwhile: the page goes where it is now, if it is still shown.
             guard request == token, let target = window.firstIndex(of: key) else { return }
+            // Decoding again for a larger size ran out of memory: what is on screen is no worse.
+            if loadedPage.reduced, images[target] != nil { return }
             decodedLimits[pageIdentity(key)] = loadedPage.limited ? displayLimit : nil
             images[target] = loadedPage.image
             artifacts[target] = loadedPage.artifact
@@ -475,7 +477,8 @@ final class SourceReaderModel: ObservableObject {
                 if !isStripMoving { await persist() }
             }
         } catch {
-            if !Task.isCancelled && request == token, let target = window.firstIndex(of: key) {
+            // A page that is on screen stays there when decoding it again fails.
+            if !Task.isCancelled && request == token, let target = window.firstIndex(of: key), images[target] == nil {
                 pageFailures[target] = PageFailure(message: SourceErrorText.describe(error),
                                                    challenge: SourceErrorText.challenge(error))
             }

@@ -23,8 +23,11 @@ struct ReaderImageArtifact: Equatable, Sendable {
             try await withReaderStorage {
                 try await gated(RequestGate.readerDecoding) {
                     try Task.checkCancellation()
-                    return try SourceImageFile.decode(directory: directory, relativePath: relativePath,
-                                                      sha256: sha256, byteSize: byteSize, maxPixelSize: maxPixelSize)
+                    return try await SourceImageFile.decodeFreeingMemory(release: ReaderMemory.release) { reduced in
+                        try SourceImageFile.decode(directory: directory, relativePath: relativePath, sha256: sha256,
+                                                   byteSize: byteSize,
+                                                   maxPixelSize: reduced ? maxPixelSize / 2 : maxPixelSize)
+                    }
                 }
             }
         }
@@ -76,80 +79,94 @@ struct ReaderImageArtifact: Equatable, Sendable {
         try Task.checkCancellation()
         let decode = Task.detached(priority: .userInitiated) {
             try await withReaderStorage {
-                try await gated(RequestGate.readerDecoding) { () throws -> ReaderLoadedPage in
-                    // One read and hash for both the size and the decode.
-                    let data = try SourceImageFile.validatedData(directory: directory, relativePath: relativePath,
-                                                                 sha256: sha256, byteSize: byteSize)
-                    let source = try SourceImageFile.createSource(data: data)
-                    let dims = try SourceImageFile.dimensions(source: source)
-                    let reader = IosReader()
-                    let resolved = reader.decodeSize(width: Int32(dims.width), height: Int32(dims.height))
-                    var maxPixelSize = Int(max(resolved.width, resolved.height))
-                    var tiled = reader.isTiled(width: Int32(dims.width), height: Int32(dims.height))
-                    var limited = false
-                    if let displayLimit {
-                        // A strip shows the page at its fitted extent: pixels past it are only memory and texture
-                        // upload. At that size the page is one bitmap unless Android's planner would tile it (past
-                        // 8192 px or the 64 MB working set), not past the paged reader's 4 MP zoom ceiling: a long
-                        // strip page drawn whole is sharper and far cheaper to scroll than its tiles.
-                        let fitted = displayLimit.alongWidth ? dims.width : dims.height
-                        let scale = fitted > displayLimit.pixels ? Double(displayLimit.pixels) / Double(fitted) : 1
-                        let width = max(1, Int((Double(dims.width) * scale).rounded(.up)))
-                        let height = max(1, Int((Double(dims.height) * scale).rounded(.up)))
-                        tiled = reader.plansTiled(width: Int32(width), height: Int32(height),
-                                                  viewportWidth: Int32(width), viewportHeight: Int32(height))
-                        if !tiled {
-                            maxPixelSize = max(width, height)
-                            limited = scale < 1
-                        }
+                try await gated(RequestGate.readerDecoding) {
+                    try await SourceImageFile.decodeFreeingMemory(release: ReaderMemory.release) { reduced in
+                        try decodedPage(directory: directory, relativePath: relativePath, sha256: sha256,
+                                        byteSize: byteSize, cropMargins: cropMargins, displayLimit: displayLimit,
+                                        reduced: reduced)
                     }
-                    var image = try SourceImageFile.decode(source: source, maxPixelSize: maxPixelSize)
-                    if cropMargins && !tiled, let cgImage = image.cgImage, cgImage.width >= 100, cgImage.height >= 100 {
-                        let sample = Int(reader.edgeSampleSize(width: Int32(cgImage.width), height: Int32(cgImage.height)))
-                        if let sampled = SourceImageFile.samplePixels(image, sampleSize: sample) {
-                            let count = sampled.pixels.count
-                            let kotlinPixels = KotlinIntArray(size: Int32(count))
-                            for i in 0..<count {
-                                kotlinPixels.set(index: Int32(i), value: sampled.pixels[i])
-                            }
-                            if let bounds = reader.contentBounds(
-                                width: Int32(cgImage.width),
-                                height: Int32(cgImage.height),
-                                sampleSize: Int32(sample),
-                                bitmapWidth: Int32(sampled.width),
-                                bitmapHeight: Int32(sampled.height),
-                                pixels: kotlinPixels
-                            ) {
-                                image = SourceImageFile.crop(image, rect: CGRect(
-                                    x: Int(bounds.left), y: Int(bounds.top),
-                                    width: Int(bounds.width), height: Int(bounds.height)
-                                ))
-                            }
-                        }
-                    }
-                    let width = tiled ? dims.width : Int(image.size.width)
-                    let height = tiled ? dims.height : Int(image.size.height)
-                    return ReaderLoadedPage(
-                        image: image,
-                        artifact: ReaderImageArtifact(
-                            directory: directory,
-                            relativePath: relativePath,
-                            sha256: sha256,
-                            byteSize: byteSize,
-                            encodedWidth: max(1, width),
-                            encodedHeight: max(1, height),
-                            tiled: tiled
-                        ),
-                        limited: limited,
-                        sourceWidth: dims.width,
-                        sourceHeight: dims.height
-                    )
                 }
             }
         }
         let loaded = try await withTaskCancellationHandler { try await decode.value } onCancel: { decode.cancel() }
         try Task.checkCancellation()
         return loaded
+    }
+
+    /// One read, hash and decode of a page; [reduced] halves the sides of the picture, not the size the page is laid
+    /// out at.
+    private static func decodedPage(directory: URL, relativePath: String, sha256: String, byteSize: Int64,
+                                    cropMargins: Bool, displayLimit: ReaderDisplayLimit?,
+                                    reduced: Bool) throws -> ReaderLoadedPage {
+        // One read and hash for both the size and the decode.
+        let data = try SourceImageFile.validatedData(directory: directory, relativePath: relativePath,
+                                                     sha256: sha256, byteSize: byteSize)
+        let source = try SourceImageFile.createSource(data: data)
+        let dims = try SourceImageFile.dimensions(source: source)
+        let reader = IosReader()
+        let resolved = reader.decodeSize(width: Int32(dims.width), height: Int32(dims.height))
+        var maxPixelSize = Int(max(resolved.width, resolved.height))
+        var tiled = reader.isTiled(width: Int32(dims.width), height: Int32(dims.height))
+        var limited = false
+        if let displayLimit {
+            // A strip shows the page at its fitted extent: pixels past it are only memory and texture
+            // upload. At that size the page is one bitmap unless Android's planner would tile it (past
+            // 8192 px or the 64 MB working set), not past the paged reader's 4 MP zoom ceiling: a long
+            // strip page drawn whole is sharper and far cheaper to scroll than its tiles.
+            let fitted = displayLimit.alongWidth ? dims.width : dims.height
+            let scale = fitted > displayLimit.pixels ? Double(displayLimit.pixels) / Double(fitted) : 1
+            let width = max(1, Int((Double(dims.width) * scale).rounded(.up)))
+            let height = max(1, Int((Double(dims.height) * scale).rounded(.up)))
+            tiled = reader.plansTiled(width: Int32(width), height: Int32(height),
+                                      viewportWidth: Int32(width), viewportHeight: Int32(height))
+            if !tiled {
+                maxPixelSize = max(width, height)
+                limited = scale < 1
+            }
+        }
+        let shrink: CGFloat = reduced ? 2 : 1
+        var image = try SourceImageFile.decode(source: source, maxPixelSize: reduced ? maxPixelSize / 2 : maxPixelSize)
+        if cropMargins && !tiled, let cgImage = image.cgImage, cgImage.width >= 100, cgImage.height >= 100 {
+            let sample = Int(reader.edgeSampleSize(width: Int32(cgImage.width), height: Int32(cgImage.height)))
+            if let sampled = SourceImageFile.samplePixels(image, sampleSize: sample) {
+                let count = sampled.pixels.count
+                let kotlinPixels = KotlinIntArray(size: Int32(count))
+                for i in 0..<count {
+                    kotlinPixels.set(index: Int32(i), value: sampled.pixels[i])
+                }
+                if let bounds = reader.contentBounds(
+                    width: Int32(cgImage.width),
+                    height: Int32(cgImage.height),
+                    sampleSize: Int32(sample),
+                    bitmapWidth: Int32(sampled.width),
+                    bitmapHeight: Int32(sampled.height),
+                    pixels: kotlinPixels
+                ) {
+                    image = SourceImageFile.crop(image, rect: CGRect(
+                        x: Int(bounds.left), y: Int(bounds.top),
+                        width: Int(bounds.width), height: Int(bounds.height)
+                    ))
+                }
+            }
+        }
+        let width = tiled ? dims.width : Int(image.size.width * shrink)
+        let height = tiled ? dims.height : Int(image.size.height * shrink)
+        return ReaderLoadedPage(
+            image: image,
+            artifact: ReaderImageArtifact(
+                directory: directory,
+                relativePath: relativePath,
+                sha256: sha256,
+                byteSize: byteSize,
+                encodedWidth: max(1, width),
+                encodedHeight: max(1, height),
+                tiled: tiled
+            ),
+            limited: limited,
+            reduced: reduced,
+            sourceWidth: dims.width,
+            sourceHeight: dims.height
+        )
     }
 }
 
@@ -200,10 +217,7 @@ actor ReaderTileBaseCache {
                     try await gated(RequestGate.readerDecoding) {
                         let image = try SourceImageFile.decode(directory: directory, relativePath: path, sha256: hash,
                                                                byteSize: length, maxPixelSize: maxPixelSize)
-                        guard let cgImage = image.cgImage else {
-                            throw NSError(domain: "org.skepsun.kototoro.image", code: 1,
-                                          userInfo: [NSLocalizedDescriptionKey: String(localized: "无法解码此图片格式")])
-                        }
+                        guard let cgImage = image.cgImage else { throw SourceImageError.damaged }
                         return cgImage
                     }
                 }
@@ -238,6 +252,26 @@ actor ReaderTileBaseCache {
         pending = [:]
         entries = [:]; order = []; bytes = 0
     }
+
+    /// Lets go of the bases on hand; decodes under way go on.
+    func trim() { entries = [:]; order = []; bytes = 0 }
+}
+
+extension Notification.Name {
+    /// A page could not be decoded for lack of memory: whatever can be made again should go, as on a memory warning.
+    static let readerMemoryShortage = Notification.Name("org.skepsun.kototoro.reader-memory-shortage")
+}
+
+enum ReaderMemory {
+    /// Frees what the reader and page translation can make again. iOS sends no memory warning for a failed allocation.
+    static func release() async throws {
+        await MainActor.run { NotificationCenter.default.post(name: .readerMemoryShortage, object: nil) }
+        await ReaderTileBaseCache.shared.trim()
+        // Waits for the page being recognized, whose working memory goes with the models.
+        await ComicTextReader.shared.release()
+        // The screen and the language model let go of theirs in turn.
+        try await Task.sleep(for: .milliseconds(300))
+    }
 }
 
 struct ReaderLoadedPage {
@@ -245,6 +279,8 @@ struct ReaderLoadedPage {
     let artifact: ReaderImageArtifact
     /// Decoded smaller than the page's own bounded size because of a [ReaderDisplayLimit].
     var limited = false
+    /// Decoded at half its size because memory ran out.
+    var reduced = false
     /// The encoded size, oriented (0 when unknown).
     var sourceWidth = 0
     var sourceHeight = 0

@@ -70,10 +70,12 @@ final class LlamaLanguageModel: @unchecked Sendable {
             self.lock.withLock { self.current }?.interrupt()
             self.queue.async { self.loaded = nil }
         }
-        center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in
-            // While it answers, releasing it would only load it again for the next page.
-            guard let self, self.lock.withLock({ self.current == nil }) else { return }
-            self.queue.async { self.loaded = nil }
+        for name in [UIApplication.didReceiveMemoryWarningNotification, .readerMemoryShortage] {
+            center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                // While it answers, releasing it would only load it again for the next page.
+                guard let self, self.lock.withLock({ self.current == nil }) else { return }
+                self.queue.async { self.loaded = nil }
+            }
         }
     }
 
