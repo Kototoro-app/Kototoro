@@ -9,10 +9,46 @@ struct ReviewPage {
     let lines: [IosReviewLine]
 }
 
-/// Lets a check be given up while the model answers.
-final class NameReviewJob {
-    private(set) var isStopped = false
-    func stop() { isStopped = true }
+/// One check: a single question to the AI interface that the user set up.
+final class NameReviewRequest: IosLanguageModel, @unchecked Sendable {
+    private let client: AITranslationClient
+    private let isCurrent: @MainActor () -> Bool
+    private let lock = NSLock()
+    private var task: Task<Void, Never>?
+    private var stopped = false
+    private var message: String?
+
+    init(configuration: AITranslationClient.Configuration, isCurrent: @escaping @MainActor () -> Bool) {
+        client = AITranslationClient(configuration: configuration)
+        self.isCurrent = isCurrent
+    }
+
+    var isStopped: Bool { lock.withLock { stopped } }
+    /// Why the interface did not answer.
+    var problem: String? { lock.withLock { message } }
+
+    func stop() { lock.withLock { stopped = true; task?.cancel() } }
+
+    func answer(prompt: String, completion: @escaping (String?, String?) -> Void) {
+        let started = Task { [self] in
+            guard !isStopped, await isCurrent() else {
+                stop()
+                completion(nil, "Cancelled")
+                return
+            }
+            do {
+                completion(try await client.answer(prompt), nil)
+            } catch {
+                let reason = error.localizedDescription
+                lock.withLock { message = reason }
+                completion(nil, "Review failed")
+            }
+        }
+        lock.withLock {
+            task = started
+            if stopped { started.cancel() }
+        }
+    }
 }
 
 /// One read-only sheet. Its identity also distinguishes a return to the same chapter, page and rendering.
@@ -28,12 +64,14 @@ final class ReaderNameReview: ObservableObject, Identifiable {
     let pageTitle: String
     @Published private(set) var phase = Phase.loading
     @Published private(set) var selection = 0
+    /// What the interface answered instead of a result.
+    @Published private(set) var problem: String?
     private weak var model: SourceReaderModel?
     private weak var library: IosLibrary?
     private let space = activeSpace
     private var page: ReviewPage?
     private var review: IosNameReview?
-    private var job: NameReviewJob?
+    private var job: NameReviewRequest?
     private var task: Task<Void, Never>?
 
     private static var activeSpace: String? {
@@ -69,11 +107,10 @@ final class ReaderNameReview: ObservableObject, Identifiable {
         guard case .loading = phase else { return }
         guard let model, let library, let page, isCurrent else { phase = .unavailable; return }
         do {
-            // The reader gates privacy, engine, focus and actual display before projecting any text.
+            // The reader gates privacy, focus and actual display before projecting any text.
             let prepared = try await library.glossary.prepareNameReview(
                 content: model.content, revision: id.uuidString, source: page.source, target: page.target,
-                lines: page.lines, incognito: model.incognito, pure: SourceReaderModel.pureBuild,
-                gemmaReady: model.translator.reviewModel != nil)
+                lines: page.lines, incognito: model.incognito, pure: SourceReaderModel.pureBuild)
             guard !Task.isCancelled, isCurrent else { prepared.close(); invalidate(); return }
             review = prepared
             prepared.observeGlossary { [weak self] in self?.invalidate() }
@@ -95,12 +132,16 @@ final class ReaderNameReview: ObservableObject, Identifiable {
         phase = .ready
     }
 
+    /// Sends the chosen bubble to the interface. Only ever called by the button that says so.
     func check() {
-        guard job == nil, let review, candidate != nil, let bridge = model?.translator.reviewModel else { return }
+        guard job == nil, let review, candidate != nil, let configuration = AITranslationSettings.configuration else { return }
         guard isCurrent else { invalidate(); return }
         let index = selection
-        let request = NameReviewJob()
+        let request = NameReviewRequest(configuration: configuration) { [weak self] in
+            self?.selection == index && self?.isCurrent == true
+        }
         job = request
+        problem = nil
         phase = .checking
         // Kotlin/Native's suspend export can finish after Swift cancellation. Let that call release its
         // shared single-flight guard before asking about a different bubble.
@@ -108,11 +149,12 @@ final class ReaderNameReview: ObservableObject, Identifiable {
         task = Task { [weak self] in
             await previous?.value
             guard !Task.isCancelled, self?.job === request else { return }
-            let result = try? await review.check(index: Int32(index), model: bridge)
+            let result = try? await review.check(index: Int32(index), model: request)
             guard let self, !Task.isCancelled, self.job === request, self.selection == index else { return }
             self.job = nil
             self.task = nil
             guard self.isCurrent, result?.status != "STALE" else { self.invalidate(); return }
+            self.problem = request.problem
             if request.isStopped { self.phase = .cancelled }
             else if let result { self.phase = .result(result) }
             else { self.phase = .failed }
@@ -145,13 +187,15 @@ final class ReaderNameReview: ObservableObject, Identifiable {
 struct ReaderNameReviewSheet: View {
     @ObservedObject var review: ReaderNameReview
     @Environment(\.dismiss) private var dismiss
+    @State private var configuration = AITranslationSettings.configuration
+    @State private var settingUp = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     Text(review.pageTitle).font(.headline)
-                    Text("仅在本机检查，不会更改译文或词库。").font(.footnote).foregroundStyle(.secondary)
+                    Text("只给出建议，不会更改译文或词库。").font(.footnote).foregroundStyle(.secondary)
                 }
                 if let candidate = review.candidate {
                     Section {
@@ -178,6 +222,9 @@ struct ReaderNameReviewSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭", action: close) }
             }
         }
+        .sheet(isPresented: $settingUp, onDismiss: { configuration = AITranslationSettings.configuration }) {
+            TranslationModelSheetView(page: .api)
+        }
         .task { await review.prepare() }
         .onDisappear { review.invalidate() }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -188,11 +235,11 @@ struct ReaderNameReviewSheet: View {
         switch review.phase {
         case .loading: ProgressView("正在读取本书词条…")
         case .unavailable:
-            Text("请选用已安装的离线 Gemma 4 E2B，将日文漫画译为简体中文，并确保本书有有效词条且本页有完整可见的译文。")
+            Text("请将日文漫画译为简体中文，并确保本书有有效词条且本页有完整可见的译文。")
         case .empty: Text("本页可见的译文中没有需要检查的译名。")
         case .ready: checkButton
         case .checking:
-            ProgressView("正在本机检查…")
+            ProgressView("正在检查…")
             Button("取消检查", role: .cancel) { review.cancel() }
         case .cancelled:
             Text("已取消检查。")
@@ -226,11 +273,29 @@ struct ReaderNameReviewSheet: View {
 
     @ViewBuilder private var failure: some View {
         Text("检查失败，原译未变。")
+        if let problem = review.problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
         if review.candidate != nil { checkButton }
     }
 
-    private var checkButton: some View {
-        Button("检查这处译名", action: review.check).accessibilityIdentifier("reader.review.check")
+    @ViewBuilder private var checkButton: some View {
+        if let configuration {
+            Section {
+                Button("检查这处译名", action: review.check).accessibilityIdentifier("reader.review.check")
+            } footer: {
+                Text("点按后，这句台词的原文和译文、前面最多两句原文，以及对应的词条，会发送到你配置的 AI 接口（\(Self.name(of: configuration))），由其服务商按其条款处理。")
+            }
+        } else {
+            Section {
+                Button("设置 AI 接口") { settingUp = true }.accessibilityIdentifier("reader.review.setup")
+            } footer: {
+                Text("检查译名要用你自己的 AI 接口，目前还没有配置。填好接口后回到这里即可检查，不必改用它来翻译。")
+            }
+        }
+    }
+
+    /// Where the text goes: the host and the model.
+    private static func name(of configuration: AITranslationClient.Configuration) -> String {
+        "\(configuration.url.host() ?? configuration.url.absoluteString) · \(configuration.model)"
     }
 
     private func line(_ label: LocalizedStringKey, _ value: String) -> some View {

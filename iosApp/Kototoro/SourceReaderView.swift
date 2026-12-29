@@ -2636,7 +2636,7 @@ struct SourceReaderView: View {
     }
     private func save(_ image: UIImage) { export = ReaderPNG(image: image); exporting = true }
     private var reviewAction: (() -> Void)? {
-        guard !globalIncognito, model.allowsNameReview, model.translator.reviewModel != nil else { return nil }
+        guard !globalIncognito, model.allowsNameReview else { return nil }
         return {
             guard isReaderVisible, scenePhase == .active, appUnlocked == true, model.allowsNameReview,
                   nameReview == nil else { return }

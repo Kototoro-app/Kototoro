@@ -566,13 +566,12 @@ final class ReaderPageTranslator: ObservableObject {
                 let rawTexts = try await translator.translate(blocks.map(\.text), source: source, target: target,
                                                               kind: .manga, terms: terms)
                 let texts = qualityFiltered(rawTexts, for: blocks, source: source)
-                let reviewSource = reviewModel == nil ? nil : source
                 let page = await Task.detached(priority: .userInitiated) {
                     PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
-                                                   trackLettering: reviewSource != nil)
+                                                   trackLettering: source != nil)
                 }.value
                 guard generation == self.generation, !Task.isCancelled else { return }
-                finish(key, image: page, texts: texts, reviewSource: reviewSource)
+                finish(key, image: page, texts: texts, reviewSource: source)
             } catch is CancellationError {
                 return
             } catch {
@@ -623,13 +622,11 @@ final class ReaderPageTranslator: ObservableObject {
         updateStatus()
     }
 
-    /// What checks the names on a page. It takes a model that answers questions; PLaMo only translates.
-    var reviewModel: IosLanguageModel? { nil }
-
+    /// What a check of the names sees of a page: its bubbles that are drawn and fully visible, whatever translated them.
     func reviewPage(key: String, image: UIImage, visible: CGRect) -> ReviewPage? {
         let currentTarget = NovelTranslationSettings.target(
             UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
-        guard enabled, reviewModel != nil, options == .current, target == currentTarget,
+        guard enabled, aiSignature == ModelTranslation.signature, options == .current, target == currentTarget,
               sources[key] != nil, finished.contains(key), rendered[key] === image,
               let render = reviewRenders[key], let blocks = recognized[key], let texts = texts[key],
               blocks.count == texts.count else { return nil }
@@ -667,11 +664,12 @@ final class ReaderPageTranslator: ObservableObject {
                     let source = options.language ?? NovelTranslationSettings.source(of: blocks.map(\.text))
                     let texts = qualityFiltered(rawTexts, for: blocks, source: source)
                     let page = await Task.detached(priority: .userInitiated) {
-                        PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
+                        PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
+                                                       trackLettering: source != nil)
                     }.value
                     // Options changed meanwhile: this copy is stale, pick the next page again.
                     guard generation == self.generation else { continue }
-                    finish(key, image: page, texts: texts)
+                    finish(key, image: page, texts: texts, reviewSource: source)
                 }
             }
         } catch is CancellationError {

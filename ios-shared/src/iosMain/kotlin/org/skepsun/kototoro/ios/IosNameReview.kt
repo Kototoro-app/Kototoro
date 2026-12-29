@@ -41,7 +41,6 @@ class IosNameReview internal constructor(
     lines: List<IosReviewLine>,
     incognito: Boolean,
     pure: Boolean,
-    gemmaReady: Boolean,
     private val changes: Flow<Set<String>>,
     private val unchanged: suspend () -> Boolean,
 ) {
@@ -49,12 +48,12 @@ class IosNameReview internal constructor(
         NameReviewPage(
             revision, dictionary.bookKey, dictionary, source, target,
             translated = true, focused = true, visible = lines.isNotEmpty(),
-            incognito = incognito, pure = pure, gemmaReady = gemmaReady,
+            // iOS asks the interface the user set up, which Swift looks for when a check starts.
+            incognito = incognito, pure = pure, gemmaReady = true,
             lines = lines.map { NameReviewLine(it.index, it.source, it.shown, displayed = true, edited = it.edited) },
         ),
     )
     val status = review.status.name
-    val maxOutputTokens = NameReview.MAX_OUTPUT_TOKENS
     val candidates = review.candidates.map {
         IosReviewCandidate(it.focus.export(), IosGlossaryTerm(it.term.original, it.term.translation))
     }

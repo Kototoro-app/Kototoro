@@ -7,7 +7,7 @@ import org.skepsun.kototoro.reader.translate.domain.PlamoPageTranslator
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** A language model on the device; Swift owns its runtime. */
+/** A language model that Swift runs on the device or asks over the network. */
 interface IosLanguageModel {
     /** Answers [prompt] on its own. [completion] gets the answer or an error message, once and on any thread. */
     fun answer(prompt: String, completion: (String?, String?) -> Unit)
