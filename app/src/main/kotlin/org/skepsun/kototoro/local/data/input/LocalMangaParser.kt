@@ -6,6 +6,8 @@ import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.local.shared.ComicInfo
 import org.skepsun.kototoro.local.shared.LocalBookReader
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.core.net.toFile
 import androidx.core.net.toUri
 import com.github.tvbox.osc.base.App
@@ -646,11 +648,13 @@ class LocalContentParser {
                 .toMap()
         }
         val chapters = if (withDetails) {
+            val listedFiles = file.listDocumentFiles()
             info.chapters?.mapNotNull { chapter ->
                 if (chapter.id in index.getHiddenChapterIds()) return@mapNotNull null
                 val epubChapterIndex = parseEpubChapterIndex(chapter.url)
                 val fileName = index.getChapterFileName(chapter.id)
-                val child = if (fileName != null) {
+                val listedUri = fileName?.let(listedFiles::get)
+                val child = if (listedUri != null) null else if (fileName != null) {
                     file.resolveRelative(fileName)
                 } else chapter.scanlator
                     ?.takeIf { epubChapterIndex != null }
@@ -666,10 +670,11 @@ class LocalContentParser {
                 } else {
                     child.isFile
                 }
-                if (child != null && hasPayload) {
+                val payloadUri = listedUri ?: child?.uri?.takeIf { hasPayload }
+                if (payloadUri != null) {
                     val chapterUrl = epubChapterIndex?.let { chapterIndex ->
-                        buildEpubChapterUrl(child.uri.buildUpon().fragment(null).build().toString(), chapterIndex)
-                    } ?: child.uri.toString()
+                        buildEpubChapterUrl(payloadUri.buildUpon().fragment(null).build().toString(), chapterIndex)
+                    } ?: payloadUri.toString()
                     chapter.copy(url = chapterUrl, source = localSource)
                 } else {
                     chapter.takeIf { !it.source.isLocal && !it.url.isLocalChapterUrl() }
@@ -912,6 +917,31 @@ class LocalContentParser {
         }
         visit(this, "")
         return result
+    }
+
+    /**
+     * The files directly in this folder, by name, if the user picked it with the system's folder picker. [UniFile]
+     * asks the system several times about every single file, which takes seconds for a work with hundreds of chapters.
+     */
+    private fun UniFile.listDocumentFiles(): Map<String, Uri> {
+        val folder = uri
+        if (folder.scheme != "content" || !DocumentsContract.isTreeUri(folder)) return emptyMap()
+        return runCatchingCancellable {
+            val folderId = DocumentsContract.getDocumentId(folder)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, folderId)
+            val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+            App.getInstance().contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                buildMap {
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getString(0) ?: continue
+                        val name = cursor.getString(1) ?: continue
+                        val type = cursor.getString(2)
+                        if (type.isNullOrEmpty() || type == Document.MIME_TYPE_DIR) continue
+                        put(name, DocumentsContract.buildDocumentUriUsingTree(folder, id))
+                    }
+                }
+            }
+        }.onFailure { it.printStackTraceDebug() }.getOrNull().orEmpty()
     }
 
     private fun UniFile.resolveRelative(relativePath: String): UniFile? {

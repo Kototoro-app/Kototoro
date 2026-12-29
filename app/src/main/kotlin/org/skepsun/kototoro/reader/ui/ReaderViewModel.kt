@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.plus
 import org.skepsun.kototoro.R
@@ -1264,6 +1265,7 @@ class ReaderViewModel @Inject constructor(
         loadingJob = launchLoadingJob(Dispatchers.Default + EventExceptionHandler(onLoadingError)) {
             var exception: Exception? = null
             var loadedDetails: ContentDetails? = null
+            var unreadableDownloadId: Long? = null
             try {
                 val collector = FlowCollector<ContentDetails> { details ->
                         loadedDetails = details
@@ -1303,7 +1305,7 @@ class ReaderViewModel @Inject constructor(
                                 return@FlowCollector // manga not loaded yet if cannot get state
                             }
                             readingState.value = newState
-                            readerModeSession.open(manga, newState.chapterId)
+                            readerModeSession.open(manga)
                             val branch = chaptersLoader.peekChapter(newState.chapterId)?.branch
                             selectedBranch.value = branch
                             pageLoader.setTranslationLanguageContext(
@@ -1315,6 +1317,9 @@ class ReaderViewModel @Inject constructor(
                             try {
                                 chaptersLoader.loadSingleChapter(newState.chapterId)
                             } catch (e: Exception) {
+                                unreadableDownloadId = newState.chapterId.takeIf {
+                                    !details.isLocal && chaptersLoader.isChapterLocal(it)
+                                }
                                 readingState.value = null // try next time
                                 exception = e.mergeWith(exception)
                                 return@FlowCollector
@@ -1324,6 +1329,8 @@ class ReaderViewModel @Inject constructor(
                                 onRedirectToReader.call(manga.copy(source = LocalNovelSource))
                                 return@FlowCollector
                             }
+                            // These may be downloaded pages, so detection must not ask the source for its own.
+                            readerModeSession.open(manga, initialPages)
                         } else {
                             var state = readingState.value!!
                             if (chaptersLoader.peekChapter(state.chapterId) == null) {
@@ -1349,7 +1356,10 @@ class ReaderViewModel @Inject constructor(
                                     }
                                 }
                             }
-                            if (chaptersLoader.isChapterLocal(state.chapterId)) {
+                            if (
+                                state.chapterId != unreadableDownloadId &&
+                                chaptersLoader.isChapterLocal(state.chapterId)
+                            ) {
                                 val loadedPages = chaptersLoader.getPages(state.chapterId)
                                 val hasRemotePages = loadedPages.any {
                                     val uri = android.net.Uri.parse(it.url)
@@ -1383,12 +1393,23 @@ class ReaderViewModel @Inject constructor(
                         skipBoundaryLoadOnce.set(true)
                         content.value = ReaderContent(getSplitPagesSnapshot(), readingState.value)
                 }
+                // A damaged download must not keep the chapter from being read online, nor make it wait for details.
                 detailsLoadUseCase(
                     intent = intent,
                     force = false,
-                    preferLocalWhenOffline = true,
+                    preferDownloads = true,
                     request = DetailsRequest.Reader(isIncognitoMode.value),
-                ).collect(collector)
+                ).transformWhile { details ->
+                    emit(details)
+                    unreadableDownloadId == null
+                }.collect(collector)
+                if (readingState.value == null && unreadableDownloadId != null) {
+                    detailsLoadUseCase(
+                        intent = intent,
+                        force = false,
+                        request = DetailsRequest.Reader(isIncognitoMode.value),
+                    ).collect(collector)
+                }
                 // A chapter opened from the subscriptions feed may be newer than the cached snapshot: refresh once.
                 val requestedChapterId = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
                 if (readingState.value == null && exception == null && requestedChapterId != null &&

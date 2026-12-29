@@ -5,8 +5,11 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -31,6 +34,7 @@ import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
+import java.io.File
 
 class DetailsLoadUseCaseTest {
 
@@ -81,7 +85,7 @@ class DetailsLoadUseCaseTest {
 		coEvery { dataRepository.findContentById(seed.id, withChapters = true) } coAnswers { awaitCancellation() }
 		every { networkState.isOfflineOrRestricted() } returns true
 
-		val first = useCase(ContentIntent.of(seed), force = false, preferLocalWhenOffline = true).first()
+		val first = useCase(ContentIntent.of(seed), force = false, preferDownloads = true).first()
 
 		assertEquals(seed.chapters, first.toContent().chapters)
 		assertTrue(!first.isLoaded)
@@ -100,11 +104,103 @@ class DetailsLoadUseCaseTest {
 		coEvery { localContentRepository.findSavedContent(seed, withDetails = true) } returns saved
 		every { networkState.isOfflineOrRestricted() } returns true
 
-		val emissions = useCase(ContentIntent.of(seed), force = false, preferLocalWhenOffline = true).toList()
+		val emissions = useCase(ContentIntent.of(seed), force = false, preferDownloads = true).toList()
 
 		assertSame(saved, emissions.single().local)
 		coVerify(exactly = 1) { localContentRepository.findSavedContent(seed, withDetails = true) }
 	}
+
+    @Test
+    fun `online reader gets indexed downloads with the first details`() = runTest {
+        val seed = content(id = 9L, title = "Seed")
+        val saved = downloads(seed, seed.chapters.orEmpty().single().copy(url = "file:///9/90.cbz"))
+        online(seed, saved)
+
+        val first = useCase(ContentIntent.of(seed), force = false, preferDownloads = true).first()
+
+        assertSame(saved, first.local)
+        assertEquals(listOf("file:///9/90.cbz"), first.toContent().chapters?.map { it.url })
+    }
+
+    @Test
+    fun `online reader without indexed downloads does not wait for a storage scan`() = runTest {
+        val seed = content(id = 10L, title = "Seed")
+        online(seed, indexed = null)
+
+        val first = useCase(ContentIntent.of(seed), force = false, preferDownloads = true).first()
+
+        assertEquals(seed.chapters, first.toContent().chapters)
+    }
+
+    @Test
+    fun `online reader does not wait for storage that does not answer`() = runTest {
+        val seed = content(id = 14L, title = "Seed")
+        val saved = downloads(seed, seed.chapters.orEmpty().single().copy(url = "file:///14/140.cbz"))
+        val storage = CompletableDeferred<LocalContent?>()
+        online(seed, indexed = null)
+        coEvery { localContentRepository.findIndexedContent(seed) } coAnswers { storage.await() }
+        coEvery { dataRepository.findContentById(seed.id, withChapters = true) } returns seed
+
+        val emissions = useCase(ContentIntent.of(seed), force = false, preferDownloads = true)
+            .onEach { storage.complete(saved) }
+            .take(2)
+            .toList()
+
+        assertEquals(listOf(null, saved), emissions.map { it.local })
+        assertEquals(seed.chapters, emissions.first().toContent().chapters)
+        coVerify(exactly = 1) { localContentRepository.findIndexedContent(seed) }
+        coVerify(exactly = 0) { localContentRepository.findSavedContent(any(), any()) }
+    }
+
+    @Test
+    fun `a download that hides a listed chapter is not part of the first details`() = runTest {
+        // The source gave the chapter another ID since: matched by number, the download takes its place in the list.
+        val seed = content(id = 11L, title = "Seed")
+        online(seed, downloads(seed, seed.chapters.orEmpty().single().copy(id = 111L, url = "file:///11/111.cbz")))
+
+        val first = useCase(ContentIntent.of(seed), force = false, preferDownloads = true).first()
+
+        assertEquals(seed.chapters, first.toContent().chapters)
+    }
+
+    @Test
+    fun `one downloaded version of a chapter leaves the other one to the source`() = runTest {
+        val seed = content(id = 13L, title = "Seed").let {
+            val chapter = it.chapters.orEmpty().single()
+            it.copy(chapters = listOf(chapter, chapter.copy(id = 131L, url = "/chapter/other", scanlator = "Other")))
+        }
+        online(seed, downloads(seed, seed.chapters.orEmpty().last().copy(url = "file:///13/131.cbz")))
+
+        val first = useCase(ContentIntent.of(seed), force = false, preferDownloads = true).first()
+
+        assertEquals(
+            listOf(seed.chapters.orEmpty().first().url, "file:///13/131.cbz"),
+            first.toContent().chapters?.map { it.url },
+        )
+    }
+
+    @Test
+    fun `details page still shows the stored details before looking for downloads`() = runTest {
+        val seed = content(id = 12L, title = "Seed")
+        online(seed, downloads(seed, seed.chapters.orEmpty().single().copy(url = "file:///12/120.cbz")))
+
+        assertEquals(null, useCase(ContentIntent.of(seed), force = false).first().local)
+        coVerify(exactly = 0) { localContentRepository.findIndexedContent(any()) }
+    }
+
+    /** A scan of the storage never ends here, so a test that waits for one times out. */
+    private fun online(seed: Content, indexed: LocalContent?) {
+        coEvery { dataRepository.resolveIntent(any(), withChapters = true) } returns seed
+        coEvery { dataRepository.resolveStoredContent(seed) } returns seed
+        coEvery { dataRepository.getOverride(seed.id) } returns null
+        coEvery { dataRepository.findContentById(seed.id, withChapters = true) } coAnswers { awaitCancellation() }
+        coEvery { localContentRepository.findSavedContent(seed, withDetails = true) } coAnswers { awaitCancellation() }
+        coEvery { localContentRepository.findIndexedContent(seed) } returns indexed
+        every { networkState.isOfflineOrRestricted() } returns false
+    }
+
+    private fun downloads(content: Content, chapter: ContentChapter) =
+        LocalContent(content.copy(chapters = listOf(chapter)), File("downloads"))
 
 	@Test
 	fun `complete cached snapshot retains its source identity`() {
