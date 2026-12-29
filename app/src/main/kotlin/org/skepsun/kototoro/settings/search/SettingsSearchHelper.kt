@@ -7,6 +7,7 @@ import org.skepsun.kototoro.core.LocalizedAppContext
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.PureSettingsPolicy
+import org.skepsun.kototoro.settings.PureSettingsRow
 import org.skepsun.kototoro.settings.SettingsDestination
 import javax.inject.Inject
 
@@ -712,7 +713,10 @@ class SettingsSearchHelper @Inject constructor(
             )
         }
 
-        val proxyBreadcrumbs = listOf(context.getString(R.string.storage_and_network))
+        // Pure has no storage and network page; the proxy page stands alone there.
+        val proxyBreadcrumbs = listOf(
+            context.getString(if (EditionProfile.isPure) R.string.proxy else R.string.storage_and_network),
+        )
         val proxyKeys = listOf(
             "proxy_type_2" to R.string.type,
             "proxy_address" to R.string.address,
@@ -828,6 +832,9 @@ class SettingsSearchHelper @Inject constructor(
             )
         }
 
+        if (EditionProfile.isPure) {
+            result.addAll(PureSettingsRow.searchItems(context))
+        }
         return PureSettingsPolicy.filterSearchItems(result, isPure = EditionProfile.isPure)
     }
 }

@@ -35,6 +35,8 @@ import android.os.Build
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.ContentProbeOperation
 import org.skepsun.kototoro.scrobbling.discord.ui.VideoRpcState
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.view.GestureDetector
@@ -72,6 +74,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.job
@@ -404,6 +407,22 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     @Inject
     lateinit var appSettings: AppSettings
+
+    private fun canProbeUserRequest(source: org.skepsun.kototoro.parsers.model.ContentSource?): Boolean {
+        if (source == null) return false
+        if (intent.getBooleanExtra(org.skepsun.kototoro.core.nav.ReaderIntent.EXTRA_INCOGNITO, false)) return false
+        return org.skepsun.kototoro.sourcescore.SourceProbeGate.canMarkUserRequest(
+            settings = appSettings,
+            isNsfw = source.isNsfw() || currentMangaContent()?.isNsfw() == true,
+            sessionIncognito = null,
+            readerSession = false,
+        )
+    }
+
+    private suspend fun <T> withUserProbe(
+        source: org.skepsun.kototoro.parsers.model.ContentSource?,
+        block: suspend () -> T,
+    ): T = org.skepsun.kototoro.sourcescore.withUserProbeOrigin(canProbeUserRequest(source)) { block() }
 
     private lateinit var devicePerformanceInfo: DevicePerformanceInfo
     private lateinit var effectivePlaybackConfig: EffectiveVideoPlaybackConfig
@@ -2308,8 +2327,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     val effectiveManga = if (!manga.chapters.isNullOrEmpty()) {
                         manga
                     } else {
-                        runCatching {
-                            val details = mangaRepositoryFactory.create(manga.source).getDetails(manga)
+                        runCatchingCancellable {
+                            val details = withUserProbe(manga.source) {
+                                mangaRepositoryFactory.create(manga.source).getDetails(manga)
+                            }
                             mangaContent = details
                             loadIntroOutroSettings()
                             updateTitleAndSubtitle()
@@ -2337,23 +2358,79 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                             if (currentChapter.url.startsWith("file://") || currentChapter.url.startsWith("content://") || currentChapter.url.endsWith(".cbz", ignoreCase = true) || currentChapter.url.endsWith(".zip", ignoreCase = true)) {
                                 throw IllegalStateException("Local downloaded video format is unsupported or corrupted (possibly downloaded as .cbz). Please delete the download and re-download it.")
                             }
-                            when (repo) {
-                                is AniyomiAnimeRepository -> {
-                                    val videos = repo.getVideoListForChapter(currentChapter)
-                                        .filter { it.videoUrl.isNotBlank() }
-                                    if (videos.isNotEmpty()) {
-                                        if (BuildConfig.DEBUG) {
-                                            Log.d(
-                                                "VideoPlayerActivity",
-                                                "Resolved ${videos.size} Aniyomi video(s): " +
-                                                    videos.joinToString { it.videoTitle.ifBlank { "<untitled>" } },
-                                            )
+                            // However many hosts are tried, the source either played this episode or it did not.
+                            ContentProbeOperation.run {
+                                when (repo) {
+                                    is AniyomiAnimeRepository -> {
+                                        val videos = withUserProbe(manga.source) {
+                                            repo.getVideoListForChapter(currentChapter)
                                         }
-                                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos, repo.aniyomiSource as? AnimeHttpSource)
+                                            .filter { it.videoUrl.isNotBlank() }
+                                        if (videos.isNotEmpty()) {
+                                            if (BuildConfig.DEBUG) {
+                                                Log.d(
+                                                    "VideoPlayerActivity",
+                                                    "Resolved ${videos.size} Aniyomi video(s): " +
+                                                        videos.joinToString { it.videoTitle.ifBlank { "<untitled>" } },
+                                                )
+                                            }
+                                            videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos, repo.aniyomiSource as? AnimeHttpSource)
+                                            updateQualityButtonVisibility()
+                                            currentVideoSource = manga.source
+                                            currentVideoIndex = initialVideoIndex(videos, manga.id)
+                                            val selected = videos[currentVideoIndex]
+                                            val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
+                                            updateExternalSubtitleCatalog(
+                                                selected.toPlaybackSubtitles(
+                                                    origin = SubtitleOrigin.ANIYOMI_EXTERNAL,
+                                                    inheritedHeaders = mergedHeaders,
+                                                ),
+                                            )
+                                            pendingExternalAudio = selected.audioTracks
+                                            startPlayback(
+                                                selected.videoUrl,
+                                                manga.source,
+                                                mergedHeaders,
+                                                startMs = startMs,
+                                            )
+                                            true
+                                        } else {
+                                            null
+                                        }
+                                    }
+                                    is CloudstreamContentRepository -> {
+                                        val started = loadAndPlayCloudstreamChapter(
+                                            repo = repo,
+                                            chapter = currentChapter,
+                                            source = manga.source,
+                                            startMs = startMs,
+                                            onFirstVideo = {
+                                                readerState = ReaderState(currentChapter.id, 0, 0)
+                                                updateChapterNavButtons()
+                                            },
+                                        )
+                                        if (!started) {
+                                            Log.w(
+                                                "VideoPlayerActivity",
+                                                "Cloudstream returned no playable links chapter=${currentChapter.id} " +
+                                                    "source=${manga.source.name}",
+                                            )
+                                            showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred)
+                                        }
+                                        // Cloudstream already performed its complete link resolution. Mark the
+                                        // request as handled so the generic fallback does not invoke loadLinks twice.
+                                        true
+                                    }
+                                    else -> null
+                                } ?: run {
+                                    val pages = withUserProbe(manga.source) { repo.getPages(currentChapter) }
+                                    val fallbackVideos = pages.toFallbackVideos(repo)
+                                    if (fallbackVideos.isNotEmpty()) {
+                                        availableVideos = fallbackVideos
                                         updateQualityButtonVisibility()
                                         currentVideoSource = manga.source
-                                        currentVideoIndex = initialVideoIndex(videos, manga.id)
-                                        val selected = videos[currentVideoIndex]
+                                        currentVideoIndex = initialVideoIndex(fallbackVideos, manga.id)
+                                        val selected = fallbackVideos[currentVideoIndex]
                                         val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
                                         updateExternalSubtitleCatalog(
                                             selected.toPlaybackSubtitles(
@@ -2362,6 +2439,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                             ),
                                         )
                                         pendingExternalAudio = selected.audioTracks
+                                        Log.d(
+                                            "VideoPlayerActivity",
+                                            "Selected fallback video for chapter=${currentChapter.id} url=${selected.videoUrl} title=${selected.videoTitle} source=${manga.source.name} subtitles=${selected.subtitleTracks.size}",
+                                        )
                                         startPlayback(
                                             selected.videoUrl,
                                             manga.source,
@@ -2370,89 +2451,34 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                         )
                                         true
                                     } else {
-                                        null
-                                    }
-                                }
-                                is CloudstreamContentRepository -> {
-                                    val started = loadAndPlayCloudstreamChapter(
-                                        repo = repo,
-                                        chapter = currentChapter,
-                                        source = manga.source,
-                                        startMs = startMs,
-                                        onFirstVideo = {
-                                            readerState = ReaderState(currentChapter.id, 0, 0)
-                                            updateChapterNavButtons()
-                                        },
-                                    )
-                                    if (!started) {
-                                        Log.w(
-                                            "VideoPlayerActivity",
-                                            "Cloudstream returned no playable links chapter=${currentChapter.id} " +
-                                                "source=${manga.source.name}",
-                                        )
-                                        showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred)
-                                    }
-                                    // Cloudstream already performed its complete link resolution. Mark the
-                                    // request as handled so the generic fallback does not invoke loadLinks twice.
-                                    true
-                                }
-                                else -> null
-                            } ?: run {
-                                val pages = repo.getPages(currentChapter)
-                                val fallbackVideos = pages.toFallbackVideos(repo)
-                                if (fallbackVideos.isNotEmpty()) {
-                                    availableVideos = fallbackVideos
-                                    updateQualityButtonVisibility()
-                                    currentVideoSource = manga.source
-                                    currentVideoIndex = initialVideoIndex(fallbackVideos, manga.id)
-                                    val selected = fallbackVideos[currentVideoIndex]
-                                    val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
-                                    updateExternalSubtitleCatalog(
-                                        selected.toPlaybackSubtitles(
-                                            origin = SubtitleOrigin.ANIYOMI_EXTERNAL,
-                                            inheritedHeaders = mergedHeaders,
-                                        ),
-                                    )
-                                    pendingExternalAudio = selected.audioTracks
-                                    Log.d(
-                                        "VideoPlayerActivity",
-                                        "Selected fallback video for chapter=${currentChapter.id} url=${selected.videoUrl} title=${selected.videoTitle} source=${manga.source.name} subtitles=${selected.subtitleTracks.size}",
-                                    )
-                                    startPlayback(
-                                        selected.videoUrl,
-                                        manga.source,
-                                        mergedHeaders,
-                                        startMs = startMs,
-                                    )
-                                    true
-                                } else {
-                                    val page = pages.firstOrNull()
-                                    if (page != null) {
-                                        val streamUrl = repo.getPageUrl(page)
-                                        val streamHeaders = mergeHeaders(repo.getRequestHeaders(), page.headers)
-                                        updateExternalSubtitleCatalog(emptyList())
-                                        pendingExternalAudio = emptyList()
-                                        Log.d(
-                                            "VideoPlayerActivity",
-                                            "Selected fallback page for chapter=${currentChapter.id} url=$streamUrl headers=${streamHeaders.keys} source=${manga.source.name}",
-                                        )
-                                        availableVideos = emptyList()
-                                        currentVideoIndex = 0
-                                        updateQualityButtonVisibility()
-                                        currentVideoSource = manga.source
-                                        if (streamUrl.isTorrentLocator()) {
-                                            startPlayback(
-                                                url = streamUrl,
-                                                source = manga.source,
-                                                headers = streamHeaders,
-                                                startMs = startMs,
+                                        val page = pages.firstOrNull()
+                                        if (page != null) {
+                                            val streamUrl = repo.getPageUrl(page)
+                                            val streamHeaders = mergeHeaders(repo.getRequestHeaders(), page.headers)
+                                            updateExternalSubtitleCatalog(emptyList())
+                                            pendingExternalAudio = emptyList()
+                                            Log.d(
+                                                "VideoPlayerActivity",
+                                                "Selected fallback page for chapter=${currentChapter.id} url=$streamUrl headers=${streamHeaders.keys} source=${manga.source.name}",
                                             )
+                                            availableVideos = emptyList()
+                                            currentVideoIndex = 0
+                                            updateQualityButtonVisibility()
+                                            currentVideoSource = manga.source
+                                            if (streamUrl.isTorrentLocator()) {
+                                                startPlayback(
+                                                    url = streamUrl,
+                                                    source = manga.source,
+                                                    headers = streamHeaders,
+                                                    startMs = startMs,
+                                                )
+                                            } else {
+                                                prepareAndPlay(streamUrl, manga.source, streamHeaders, startMs = startMs)
+                                            }
+                                            true
                                         } else {
-                                            prepareAndPlay(streamUrl, manga.source, streamHeaders, startMs = startMs)
+                                            false
                                         }
-                                        true
-                                    } else {
-                                        false
                                     }
                                 }
                             }
@@ -3332,6 +3358,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         )
         var missingNewPipe: CloudstreamMissingNewPipeException? = null
         val playbackEvents = repo.getPlaybackEvents(chapter, clearCache)
+            .let { if (canProbeUserRequest(repo.source)) it.flowOn(org.skepsun.kototoro.sourcescore.domain.ProbeOrigin.User) else it }
             .onStart { setCloudstreamLinkResolutionActive(playbackInstance, true) }
             .onCompletion { setCloudstreamLinkResolutionActive(playbackInstance, false) }
             .catch { error -> missingNewPipe = error as? CloudstreamMissingNewPipeException ?: throw error }
@@ -6745,7 +6772,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         dbContent ?: mangaSeed
                     } else {
                     val repo = mangaRepositoryFactory.create(mangaSeed.source)
-                    runCatching { repo.getDetails(mangaSeed) }.getOrDefault(mangaSeed)
+                    runCatchingCancellable { repo.getDetails(mangaSeed) }.getOrDefault(mangaSeed)
                 }
             } else {
                 mangaSeed
@@ -6950,123 +6977,126 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         chapterSelectionJob?.cancel()
         chapterSelectionJob = startup.launchResolution(lifecycleScope) {
             try {
-                val repo = mangaRepositoryFactory.create(manga.source)
-                var resolved = false
-                val resetChapterState = {
-                    finishReadingSession(allowShort = true, continueFromEnd = false)
-                    readerState = ReaderState(chapter.id, 0, 0)
-                    recordVideoJumpPoint(previousState, ReaderState(chapter.id, 0, 0), "chapter_list", force = true)
-                    chaptersViewModel.setCurrentChapter(chapter)
-                    hasSkippedIntro = false
-                    hasTriggeredOutro = false
-                    hasRestoredProgress = false
-                    updateChapterNavButtons()
-                }
-
-                val localUrl = resolveLocalVideoUrl(manga, ReaderState(chapter.id, 0, 0), chapter.url)
-                if (localUrl != null) {
-                    availableVideos = emptyList()
-                    currentVideoIndex = 0
-                    updateQualityButtonVisibility()
-                    currentVideoSource = manga.source
-                    updateExternalSubtitleCatalog(emptyList())
-                    pendingExternalAudio = emptyList()
-                    resetChapterState()
-                    prepareAndPlay(localUrl, manga.source, headers = null)
-                    updateTitleAndSubtitle()
-                    resolved = true
-                }
-
-                // Try AniyomiAnimeRepository first (most video sources)
-                if (!resolved && repo is AniyomiAnimeRepository) {
-                    val videos = runCatching {
-                        repo.getVideoListForChapter(chapter)
-                            .filter { it.videoUrl.isNotBlank() }
-                    }.getOrNull()
-
-                    if (!videos.isNullOrEmpty()) {
-                        videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos, repo.aniyomiSource as? AnimeHttpSource)
-                        updateQualityButtonVisibility()
-                        currentVideoSource = manga.source
-                        currentVideoIndex = initialVideoIndex(videos, manga.id)
-                        val selected = videos[currentVideoIndex]
-                        val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
-                        updateExternalSubtitleCatalog(
-                            selected.toPlaybackSubtitles(
-                                origin = SubtitleOrigin.ANIYOMI_EXTERNAL,
-                                inheritedHeaders = mergedHeaders,
-                            ),
-                        )
-                        pendingExternalAudio = selected.audioTracks
-
-                        resetChapterState()
-
-                        startPlayback(selected.videoUrl, manga.source, mergedHeaders)
-                        updateTitleAndSubtitle()
-                        resolved = true
+                // However many hosts are tried, the source either played this episode or it did not.
+                ContentProbeOperation.run {
+                    val repo = mangaRepositoryFactory.create(manga.source)
+                    var resolved = false
+                    val resetChapterState = {
+                        finishReadingSession(allowShort = true, continueFromEnd = false)
+                        readerState = ReaderState(chapter.id, 0, 0)
+                        recordVideoJumpPoint(previousState, ReaderState(chapter.id, 0, 0), "chapter_list", force = true)
+                        chaptersViewModel.setCurrentChapter(chapter)
+                        hasSkippedIntro = false
+                        hasTriggeredOutro = false
+                        hasRestoredProgress = false
+                        updateChapterNavButtons()
                     }
-                }
 
-                if (!resolved && repo is CloudstreamContentRepository) {
-                    resolved = loadAndPlayCloudstreamChapter(
-                        repo = repo,
-                        chapter = chapter,
-                        source = manga.source,
-                        onFirstVideo = resetChapterState,
-                    )
-                    if (resolved) updateTitleAndSubtitle()
-                }
-
-                // Fallback to getPages for non-Aniyomi sources
-                if (!resolved && repo !is CloudstreamContentRepository) {
-                    val pages = repo.getPages(chapter)
-                    val fallbackVideos = pages.toFallbackVideos(repo)
-                    if (fallbackVideos.isNotEmpty()) {
-                        availableVideos = fallbackVideos
-                        currentVideoIndex = initialVideoIndex(fallbackVideos, manga.id)
-                        updateQualityButtonVisibility()
-                        currentVideoSource = manga.source
-                        val selected = fallbackVideos[currentVideoIndex]
-                        val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
-                        updateExternalSubtitleCatalog(
-                            selected.toPlaybackSubtitles(
-                                origin = SubtitleOrigin.ANIYOMI_EXTERNAL,
-                                inheritedHeaders = mergedHeaders,
-                            ),
-                        )
-                        pendingExternalAudio = selected.audioTracks
-
-                        resetChapterState()
-
-                        startPlayback(selected.videoUrl, manga.source, mergedHeaders)
-                        updateTitleAndSubtitle()
-                        resolved = true
-                    }
-                    val page = pages.firstOrNull()
-                    val streamUrl = if (!resolved) page?.let { repo.getPageUrl(it) } else null
-                    val streamHeaders = if (!resolved) page?.let { mergeHeaders(repo.getRequestHeaders(), it.headers) } else null
-
-                    if (streamUrl != null) {
-                        Log.d(
-                            "VideoPlayerActivity",
-                            "Selected chapter page chapter=${chapter.id} url=$streamUrl headers=${streamHeaders?.keys} source=${manga.source.name}",
-                        )
+                    val localUrl = resolveLocalVideoUrl(manga, ReaderState(chapter.id, 0, 0), chapter.url)
+                    if (localUrl != null) {
                         availableVideos = emptyList()
                         currentVideoIndex = 0
                         updateQualityButtonVisibility()
                         currentVideoSource = manga.source
-
+                        updateExternalSubtitleCatalog(emptyList())
+                        pendingExternalAudio = emptyList()
                         resetChapterState()
-
-                        prepareAndPlay(streamUrl, manga.source, streamHeaders)
+                        prepareAndPlay(localUrl, manga.source, headers = null)
                         updateTitleAndSubtitle()
                         resolved = true
                     }
-                }
 
-                if (!resolved) {
-                    android.util.Log.w("VideoPlayer", "Failed to resolve stream URL for chapter ${chapter.id}")
-                    showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred)
+                    // Try AniyomiAnimeRepository first (most video sources)
+                    if (!resolved && repo is AniyomiAnimeRepository) {
+                        val videos = runCatchingCancellable {
+                            withUserProbe(manga.source) { repo.getVideoListForChapter(chapter) }
+                                .filter { it.videoUrl.isNotBlank() }
+                        }.getOrNull()
+
+                        if (!videos.isNullOrEmpty()) {
+                            videoCatalog = PlaybackVideoCatalog.fromAniyomi(videos, repo.aniyomiSource as? AnimeHttpSource)
+                            updateQualityButtonVisibility()
+                            currentVideoSource = manga.source
+                            currentVideoIndex = initialVideoIndex(videos, manga.id)
+                            val selected = videos[currentVideoIndex]
+                            val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
+                            updateExternalSubtitleCatalog(
+                                selected.toPlaybackSubtitles(
+                                    origin = SubtitleOrigin.ANIYOMI_EXTERNAL,
+                                    inheritedHeaders = mergedHeaders,
+                                ),
+                            )
+                            pendingExternalAudio = selected.audioTracks
+
+                            resetChapterState()
+
+                            startPlayback(selected.videoUrl, manga.source, mergedHeaders)
+                            updateTitleAndSubtitle()
+                            resolved = true
+                        }
+                    }
+
+                    if (!resolved && repo is CloudstreamContentRepository) {
+                        resolved = loadAndPlayCloudstreamChapter(
+                            repo = repo,
+                            chapter = chapter,
+                            source = manga.source,
+                            onFirstVideo = resetChapterState,
+                        )
+                        if (resolved) updateTitleAndSubtitle()
+                    }
+
+                    // Fallback to getPages for non-Aniyomi sources
+                    if (!resolved && repo !is CloudstreamContentRepository) {
+                        val pages = withUserProbe(manga.source) { repo.getPages(chapter) }
+                        val fallbackVideos = pages.toFallbackVideos(repo)
+                        if (fallbackVideos.isNotEmpty()) {
+                            availableVideos = fallbackVideos
+                            currentVideoIndex = initialVideoIndex(fallbackVideos, manga.id)
+                            updateQualityButtonVisibility()
+                            currentVideoSource = manga.source
+                            val selected = fallbackVideos[currentVideoIndex]
+                            val mergedHeaders = mergeHeaders(repo.getRequestHeaders(), headersToMap(selected.headers))
+                            updateExternalSubtitleCatalog(
+                                selected.toPlaybackSubtitles(
+                                    origin = SubtitleOrigin.ANIYOMI_EXTERNAL,
+                                    inheritedHeaders = mergedHeaders,
+                                ),
+                            )
+                            pendingExternalAudio = selected.audioTracks
+
+                            resetChapterState()
+
+                            startPlayback(selected.videoUrl, manga.source, mergedHeaders)
+                            updateTitleAndSubtitle()
+                            resolved = true
+                        }
+                        val page = pages.firstOrNull()
+                        val streamUrl = if (!resolved) page?.let { repo.getPageUrl(it) } else null
+                        val streamHeaders = if (!resolved) page?.let { mergeHeaders(repo.getRequestHeaders(), it.headers) } else null
+
+                        if (streamUrl != null) {
+                            Log.d(
+                                "VideoPlayerActivity",
+                                "Selected chapter page chapter=${chapter.id} url=$streamUrl headers=${streamHeaders?.keys} source=${manga.source.name}",
+                            )
+                            availableVideos = emptyList()
+                            currentVideoIndex = 0
+                            updateQualityButtonVisibility()
+                            currentVideoSource = manga.source
+
+                            resetChapterState()
+
+                            prepareAndPlay(streamUrl, manga.source, streamHeaders)
+                            updateTitleAndSubtitle()
+                            resolved = true
+                        }
+                    }
+
+                    if (!resolved) {
+                        android.util.Log.w("VideoPlayer", "Failed to resolve stream URL for chapter ${chapter.id}")
+                        showPlayerMessage(org.skepsun.kototoro.R.string.error_occurred)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

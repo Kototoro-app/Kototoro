@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryRepository
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.reader.novel.NovelTranslationDisplayMode
@@ -286,22 +287,27 @@ class RemoteTranslationConsentPolicyTest {
             oneLine = { value, _ -> value },
         )
 
+        // Pure has no block translation: it returns nothing and sends nothing, consented or not.
+        val isPure = EditionProfile.isPure
+        val untranslated = if (isPure) null else ""
+        val callsAfterConsent = if (isPure) 0 else 1
+
         // 1. Unconsented remote endpoint -> 0 network calls.
         val blocked = coordinator.translateBlocksCached(listOf("Hello"), "en", "zh")
-        assertEquals("", blocked["Hello"])
+        assertEquals(untranslated, blocked["Hello"])
         assertEquals(0, networkCalls.get())
 
         // 2. After consenting -> remote request proceeds.
         consented = setOf("CUSTOM|first-remote.invalid")
         val allowed = coordinator.translateBlocksCached(listOf("Hello"), "en", "zh")
-        assertEquals("你好", allowed["Hello"])
-        assertEquals(1, networkCalls.get())
+        assertEquals(if (isPure) null else "你好", allowed["Hello"])
+        assertEquals(callsAfterConsent, networkCalls.get())
 
         // 3. Switching to a new unconsented host -> blocked again with 0 additional calls.
         endpoint = "https://second-remote.invalid/v1/chat/completions"
         val blockedAfterSwitch = coordinator.translateBlocksCached(listOf("Hello"), "en", "zh")
-        assertEquals("", blockedAfterSwitch["Hello"])
-        assertEquals(1, networkCalls.get())
+        assertEquals(untranslated, blockedAfterSwitch["Hello"])
+        assertEquals(callsAfterConsent, networkCalls.get())
 
         // 4. askBook also refuses to send to an unconsented host.
         assertThrows(IllegalStateException::class.java) {
@@ -314,7 +320,7 @@ class RemoteTranslationConsentPolicyTest {
                 )
             }
         }
-        assertEquals(1, networkCalls.get())
+        assertEquals(callsAfterConsent, networkCalls.get())
     }
 
     @Test

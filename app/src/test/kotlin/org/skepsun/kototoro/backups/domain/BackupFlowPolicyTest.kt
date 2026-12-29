@@ -38,6 +38,32 @@ class BackupFlowPolicyTest {
 	}
 
 	@Test
+	fun `the WebDAV upload is left to the automatic restore only when that one can run`() {
+		every { settings.isPeriodicalBackupEnabled } returns true
+		every { settings.isBackupWebDavUploadEnabled } returns true
+		every { settings.backupWebDavServerUrl } returns "https://example.com"
+		every { settings.backupWebDavUsername } returns "user"
+		every { settings.backupWebDavPassword } returns "pass"
+		every { settings.isBackupWebDavAutoRestoreEnabled } returns true
+		assertTrue(policy.periodicalBackupPlan(telegramAvailable = false).isWebDavLeftToAutoRestore)
+
+		every { settings.isBackupWebDavAutoRestoreEnabled } returns false
+		assertFalse(policy.periodicalBackupPlan(telegramAvailable = false).isWebDavLeftToAutoRestore)
+	}
+
+	@Test
+	fun `a WebDAV upload is due once the interval has passed`() {
+		every { settings.periodicalBackupFrequencyMillis } returns 100L
+		every { settings.backupWebDavLastUploadTime } returns 1000L
+		assertFalse(policy.isWebDavUploadDue(5000L), "uploads are switched off")
+		every { settings.isBackupWebDavUploadEnabled } returns true
+		assertFalse(policy.isWebDavUploadDue(1099L))
+		assertTrue(policy.isWebDavUploadDue(1100L))
+		every { settings.backupWebDavLastUploadTime } returns 0L
+		assertTrue(policy.isWebDavUploadDue(1L))
+	}
+
+	@Test
 	fun `periodical backup plan reports destinations and missing destination reason`() {
 		every { settings.isPeriodicalBackupEnabled } returns true
 		every { settings.isBackupWebDavKeepLocalCopyEnabled } returns false

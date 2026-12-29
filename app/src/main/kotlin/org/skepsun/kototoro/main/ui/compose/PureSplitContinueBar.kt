@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import coil3.compose.rememberAsyncImagePainter
+import coil3.compose.AsyncImage
 import com.kyant.shapes.RoundedRectangle
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -291,7 +290,6 @@ internal fun PureSplitContinueBar(
     val titleText = data.content.title.ifBlank { stringResource(R.string.untitled_content) }
 
     val cardShape = RoundedCornerShape(22.dp)
-    val coverPainter = data.coverModel?.let { rememberAsyncImagePainter(it) }
 
     AnimatedVisibility(
         visible = visible,
@@ -335,9 +333,9 @@ internal fun PureSplitContinueBar(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (coverPainter != null) {
-                        Image(
-                            painter = coverPainter,
+                    if (data.coverModel != null) {
+                        AsyncImage(
+                            model = data.coverModel,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),
@@ -484,7 +482,6 @@ internal fun PureMorphingContinuePill(
         )
     }
     val titleText = data.content.title.ifBlank { stringResource(R.string.untitled_content) }
-    val coverPainter = data.coverModel?.let { rememberAsyncImagePainter(it) }
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
 
@@ -533,9 +530,9 @@ internal fun PureMorphingContinuePill(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (coverPainter != null) {
-                        Image(
-                            painter = coverPainter,
+                    if (data.coverModel != null) {
+                        AsyncImage(
+                            model = data.coverModel,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),
@@ -638,9 +635,9 @@ internal fun PureMorphingContinuePill(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (coverPainter != null) {
-                        Image(
-                            painter = coverPainter,
+                    if (data.coverModel != null) {
+                        AsyncImage(
+                            model = data.coverModel,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize(),

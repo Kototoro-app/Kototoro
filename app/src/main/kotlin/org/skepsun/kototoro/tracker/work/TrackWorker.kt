@@ -392,7 +392,7 @@ class TrackWorker @AssistedInject constructor(
             PendingIntentCompat.getActivity(
                 applicationContext,
                 0,
-                AppRouter.trackerSettingsIntent(applicationContext),
+                AppRouter.trackerNotificationIntent(applicationContext),
                 0,
                 false,
             ),

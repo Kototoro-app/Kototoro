@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.viewModels
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.withCreationCallback
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.router
@@ -42,13 +43,13 @@ class SearchActivity : BaseComposeActivity() {
         setComposeContent {
                 SearchResultsRoute(
                     viewModel = viewModel,
-                    onBackClick = ::finishAfterTransition,
+                    onBackClick = { if (EditionProfile.isPure) finish() else finishAfterTransition() },
                     onOpenContent = { content, _ ->
                         router.openResolvedDetails(content)
                     },
                     onPickContent = { content ->
                         setResult(RESULT_OK, Intent().putExtra(AppRouter.KEY_MANGA, ParcelableContent(content)))
-                        finishAfterTransition()
+                        if (EditionProfile.isPure) finish() else finishAfterTransition()
                     },
                     onOpenSourceResults = { item ->
                         if (item.listFilter == null) {
@@ -74,12 +75,18 @@ class SearchActivity : BaseComposeActivity() {
                             pinnedOnly = pinnedOnly,
                             hideEmpty = hideEmpty,
                         )
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out, 0)
+                        if (EditionProfile.isPure) {
+                            @Suppress("DEPRECATION")
+                            overridePendingTransition(0, 0)
+                            finish()
                         } else {
-                            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out, 0)
+                            } else {
+                                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                            }
+                            finishAfterTransition()
                         }
-                        finishAfterTransition()
                     },
                     onShareSelection = { items ->
                         ShareHelper(this).shareContentLinks(items)

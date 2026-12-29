@@ -7,6 +7,7 @@ import org.skepsun.kototoro.core.db.entity.toEntity
 import org.skepsun.kototoro.core.model.FavouriteCategory
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.iconResId
+import org.skepsun.kototoro.core.model.pluginTitleOrNull
 import org.skepsun.kototoro.core.model.titleResId
 import org.skepsun.kototoro.core.model.unwrap
 import org.skepsun.kototoro.core.parser.external.ExternalContentSource
@@ -142,13 +143,8 @@ sealed interface ListFilterOption {
                         if (unwrapped.name.startsWith("LOCAL") || unwrapped.name == "TEST") {
                             mangaSource.name
                         } else {
-                            val underlying = if (unwrapped is org.skepsun.kototoro.core.extensions.PluginContentSource) unwrapped.originalSource else unwrapped
-                            val titleMethod = try { underlying.javaClass.getMethod("getTitle") } catch (_: Exception) { null }
-                            if (titleMethod != null) {
-                                (titleMethod.invoke(underlying) as? String)?.takeIf { it.isNotBlank() } ?: mangaSource.name
-                            } else {
-                                mangaSource.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }
-                            }
+                            unwrapped.pluginTitleOrNull()?.ifBlank { mangaSource.name }
+                                ?: mangaSource.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() }
                         }
                     }
                 }

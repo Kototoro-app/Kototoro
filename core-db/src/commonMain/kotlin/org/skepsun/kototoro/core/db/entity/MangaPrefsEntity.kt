@@ -38,4 +38,6 @@ data class MangaPrefsEntity(
     @ColumnInfo(name = "ignored_tracking_suggestion_remote_id") val ignoredTrackingSuggestionRemoteId: Long?,
     /** Reader walks this title's chapters in reverse, for sources that list them newest first. */
     @ColumnInfo(name = "chapters_reversed", defaultValue = "0") val isChaptersReversed: Boolean = false,
+    /** Who chose [mode]: 1 automatic detection, 2 the reader; null when unknown, as for rows older than v97. */
+    @ColumnInfo(name = "mode_origin") val modeOrigin: Int? = null,
 )

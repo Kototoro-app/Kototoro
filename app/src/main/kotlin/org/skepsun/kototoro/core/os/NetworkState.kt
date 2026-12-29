@@ -58,6 +58,20 @@ class NetworkState(
             )
         }
 
+    /**
+     * What the system says about the active network right now, for judging why a request failed. Unlike [isValidated]
+     * it ignores the reader's "skip the offline check" setting and the callback's cached state, and is false when in
+     * doubt.
+     */
+    val isInternetVerified: Boolean
+        get() = runCatching {
+            val caps = connectivityManager.activeNetwork?.let(connectivityManager::getNetworkCapabilities)
+            caps != null && NetworkStateLogic.isValidated(
+                hasInternetCapability = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                hasValidatedCapability = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            )
+        }.getOrDefault(false)
+
     /** 自动流量是否允许：存在默认网络即可，不再要求已验证。 */
     val allowAutomaticTraffic: Boolean
         get() = NetworkStateLogic.allowAutomaticTraffic(

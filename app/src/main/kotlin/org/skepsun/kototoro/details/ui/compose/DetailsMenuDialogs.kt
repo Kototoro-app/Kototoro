@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
@@ -152,7 +153,7 @@ internal fun DetailsOverflowMenu(
             // its own: hand the ring back here once the menu is gone.
             anchorFocusRequester = menuAnchorFocus,
         ) {
-            if (showTranslateAction) {
+            if (!EditionProfile.isPure && showTranslateAction) {
                 CompactDropdownMenuItem(
                     text = {
                         Text(

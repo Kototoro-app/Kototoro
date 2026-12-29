@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.extensions.install.ExtensionInstallMode
 import org.skepsun.kototoro.extensions.install.ExtensionInstallResult
@@ -47,8 +48,10 @@ import org.skepsun.kototoro.extensions.repo.RepoAvailableExtension
  * Drives the unified sources page's real "update all" path: [UnifiedSourcesViewModel] merges the installed
  * catalog with the repository indexes (the real merge decides which rows are updates), reads the #1199 setting
  * and hands every update to [ExtensionInstallService.install] in turn. The batch mixes system-installed APK
- * extensions of all four sideload ecosystems with an already managed copy and a non-APK plugin, so the test
+ * extensions of all four sideload ecosystems with an already managed copy and non-APK plugins, so the test
  * pins exactly which packages switch to the in-app sideload.
+ *
+ * Pure runs the same batch but only offers Mihon and JAR packages, so the other ecosystems must stay out of it.
  */
 class UnifiedSourcesBatchSideloadTest {
 
@@ -103,13 +106,14 @@ class UnifiedSourcesBatchSideloadTest {
         runBatch(vm)
 
         assertEquals(
-            mapOf(
+            offeredUpdates(
                 MIHON_SYSTEM to ExtensionInstallMode.LOCAL_APK,
                 ANIYOMI_SYSTEM to ExtensionInstallMode.LOCAL_APK,
                 IREADER_REPO to ExtensionInstallMode.LOCAL_APK,
                 TSUNDOKU_SYSTEM to ExtensionInstallMode.LOCAL_APK,
                 MIHON_MANAGED to ExtensionInstallMode.LOCAL_APK,
                 CLOUDSTREAM_PLUGIN to ExtensionInstallMode.LOCAL_APK,
+                JAR_PLUGIN to ExtensionInstallMode.LOCAL_APK,
             ),
             installCalls.toMap(),
         )
@@ -124,32 +128,40 @@ class UnifiedSourcesBatchSideloadTest {
         runBatch(vm)
 
         assertEquals(
-            mapOf(
+            offeredUpdates(
                 MIHON_SYSTEM to ExtensionInstallMode.SYSTEM,
                 ANIYOMI_SYSTEM to ExtensionInstallMode.SYSTEM,
                 IREADER_REPO to ExtensionInstallMode.SYSTEM,
                 TSUNDOKU_SYSTEM to ExtensionInstallMode.SYSTEM,
                 MIHON_MANAGED to ExtensionInstallMode.LOCAL_APK,
                 CLOUDSTREAM_PLUGIN to ExtensionInstallMode.LOCAL_APK,
+                JAR_PLUGIN to ExtensionInstallMode.LOCAL_APK,
             ),
             installCalls.toMap(),
         )
-        coVerify(exactly = 4) { systemSession.awaitUserAction() }
+        coVerify(exactly = if (EditionProfile.isPure) 1 else 4) { systemSession.awaitUserAction() }
     }
 
     @Test
     fun `single package update follows the setting`() {
+        val updated = if (EditionProfile.isPure) MIHON_SYSTEM else ANIYOMI_SYSTEM
         val vm = startViewModel(sideloadSystemApkUpdates = true)
         awaitUntil("catalog") { updatePackages(vm).size == UPDATES }
 
-        vm.installPackage(updatePackages(vm).single { it.packageName == ANIYOMI_SYSTEM }.id)
+        vm.installPackage(updatePackages(vm).single { it.packageName == updated }.id)
         awaitUntil("install") { installCalls.size == 1 }
 
-        assertEquals(listOf(ANIYOMI_SYSTEM to ExtensionInstallMode.LOCAL_APK), installCalls.toList())
+        assertEquals(listOf(updated to ExtensionInstallMode.LOCAL_APK), installCalls.toList())
         coVerify(exactly = 0) { systemSession.awaitUserAction() }
     }
 
     // ---- harness ---------------------------------------------------------------------------
+
+    /** The part of the full batch this edition offers. */
+    private fun offeredUpdates(
+        vararg modes: Pair<String, ExtensionInstallMode>,
+    ): Map<String, ExtensionInstallMode> =
+        if (EditionProfile.isPure) modes.toMap().filterKeys { it in PURE_UPDATES } else modes.toMap()
 
     private fun runBatch(vm: UnifiedSourcesViewModel) {
         awaitUntil("catalog") { updatePackages(vm).size == UPDATES }
@@ -188,6 +200,7 @@ class UnifiedSourcesBatchSideloadTest {
             repoEntry(ExternalExtensionType.IREADER, IREADER_REPO, 2),
             repoEntry(ExternalExtensionType.TSUNDOKU, TSUNDOKU_SYSTEM, 2),
             repoEntry(ExternalExtensionType.CLOUDSTREAM, CLOUDSTREAM_PLUGIN, 2),
+            repoEntry(ExternalExtensionType.JAR, JAR_PLUGIN, 2),
         )
         val repoRepository = mockk<ExternalExtensionRepoRepository>(relaxed = true) {
             ExternalExtensionType.entries.forEach { type ->
@@ -205,6 +218,7 @@ class UnifiedSourcesBatchSideloadTest {
                         installed(UnifiedSourceKind.IREADER, IREADER_INSTALLED, 1, SYSTEM),
                         installed(UnifiedSourceKind.TSUNDOKU, TSUNDOKU_SYSTEM, 1, SYSTEM),
                         installed(UnifiedSourceKind.CLOUDSTREAM, CLOUDSTREAM_PLUGIN, 1, null),
+                        installed(UnifiedSourceKind.JAR, JAR_PLUGIN, 1, null),
                     ),
                 ),
             )
@@ -301,7 +315,6 @@ class UnifiedSourcesBatchSideloadTest {
 
     private companion object {
         const val WAIT_MS = 15_000L
-        const val UPDATES = 6
         val SYSTEM = UnifiedSourcePackageInstallLocation.SYSTEM
         val MANAGED = UnifiedSourcePackageInstallLocation.LOCAL_APK
 
@@ -314,5 +327,9 @@ class UnifiedSourcesBatchSideloadTest {
         const val IREADER_INSTALLED = "ireader.systemonly.en"
         const val TSUNDOKU_SYSTEM = "eu.kanade.tachiyomi.novelextension.en.systemonly"
         const val CLOUDSTREAM_PLUGIN = "com.example.cloudstream.plugin"
+        const val JAR_PLUGIN = "example-parsers"
+
+        val PURE_UPDATES = setOf(MIHON_SYSTEM, MIHON_MANAGED, JAR_PLUGIN)
+        val UPDATES = if (EditionProfile.isPure) PURE_UPDATES.size else 7
     }
 }

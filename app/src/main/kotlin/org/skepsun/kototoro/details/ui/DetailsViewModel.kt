@@ -100,6 +100,7 @@ import org.skepsun.kototoro.details.data.DetailsTranslationCache
 import org.skepsun.kototoro.details.domain.BranchComparator
 import org.skepsun.kototoro.details.domain.DetailsInteractor
 import org.skepsun.kototoro.details.domain.DetailsLoadUseCase
+import org.skepsun.kototoro.details.domain.DetailsRequest
 import org.skepsun.kototoro.details.domain.ProgressUpdateUseCase
 import org.skepsun.kototoro.details.domain.ReadingTimeUseCase
 import org.skepsun.kototoro.details.domain.RelatedContentUseCase
@@ -4159,7 +4160,7 @@ class DetailsViewModel @Inject constructor(
             return@launchLoadingJob
         }
         try {
-            detailsLoadUseCase.invoke(resolvedIntent, force)
+            detailsLoadUseCase.invoke(resolvedIntent, force, request = DetailsRequest.Details)
             .onEachWhile {
                 if (it.allChapters.isNotEmpty()) {
                     val manga = it.toContent()
@@ -4454,7 +4455,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun toggleTranslationDisplay() {
-        if (!hasTranslationCache.value) return
+        if (EditionProfile.isPure || !hasTranslationCache.value) return
         isShowingTranslation.value = !isShowingTranslation.value
         persistCurrentTranslationState()
     }
@@ -4507,6 +4508,10 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun restorePersistedTranslation(details: ContentDetails) {
+        if (EditionProfile.isPure) {
+            clearInMemoryTranslationState()
+            return
+        }
         val content = details.toContent()
         val sourceLang = currentSourceLang()
         val targetLang = currentTargetLang()

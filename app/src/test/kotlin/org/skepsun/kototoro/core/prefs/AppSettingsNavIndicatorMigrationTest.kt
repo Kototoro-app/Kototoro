@@ -13,6 +13,7 @@ import io.mockk.unmockkStatic
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 /**
  * Guards the one-time migration that folds the mutually exclusive legacy
@@ -98,6 +99,15 @@ class AppSettingsNavIndicatorMigrationTest {
 		values[AppSettings.KEY_NAV_EXPRESSIVE_PILL] = true
 		// interface style defaults to iOS; the full-width key is absent, which is
 		// exactly the 2.0.1 both-on carry-over conflict.
+		if (EditionProfile.isPure) {
+			// Pure is locked to Material 3 Expressive, so even a stored iOS style never had the
+			// full-width default and only the pill carries over.
+			values[AppSettings.KEY_INTERFACE_STYLE] = InterfaceStyle.IOS.name
+
+			settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_RIGHT
+			settings.isNavFullWidth shouldBe false
+			return
+		}
 
 		settings.navIndicatorStyle shouldBe NavIndicatorStyle.LABELS_BELOW
 		settings.isNavFullWidth shouldBe true
