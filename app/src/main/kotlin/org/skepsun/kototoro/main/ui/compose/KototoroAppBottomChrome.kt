@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -206,6 +208,10 @@ internal fun BoxScope.MainBottomChrome(
     val fadeOriginBottomChrome = glassOriginChromeActive && glassMotion != null && !glassMotion.reduced
     val suppressChromeInput = fadeOriginBottomChrome || selectionMotion.active
     val usesMorphingContinueBar = floatingContinueBar != null && floatingContinueBarCollapseProgress != null
+    // Always attached, so that a press already held when the suppression starts is cancelled too.
+    // One instance that reads the state itself, so a change does not recompose the navigation bar.
+    val currentSuppressChromeInput by rememberUpdatedState(suppressChromeInput)
+    val floatingSurfaceInput = remember { Modifier.suppressTransitionInput { currentSuppressChromeInput } }
     // Keep the measured nav and its resume controller alive. Sequence the two surfaces through
     // the same edge so their shadows never intersect and no alpha layer clips the glass.
     selectionMotion.toolbar?.let { toolbar ->
@@ -234,9 +240,12 @@ internal fun BoxScope.MainBottomChrome(
                 )
                 .then(
                     // An attached pointer node is hit across its whole bounds even while it lets
-                    // events through, which hides the list underneath from hit testing. Pure's dock
-                    // keeps its expanded height when minimized, so only attach the node while blocking.
-                    if (usePureBottomChrome && !isLandscapeNavigation && !suppressChromeInput) {
+                    // events through, which hides the list underneath from hit testing. Two docks keep
+                    // their expanded height when collapsed: the surfaces of the morphing continue bar
+                    // carry the node themselves, and Pure's dock only gets it while blocking.
+                    if (usesMorphingContinueBar ||
+                        (usePureBottomChrome && !isLandscapeNavigation && !suppressChromeInput)
+                    ) {
                         Modifier
                     } else {
                         Modifier.suppressTransitionInput(suppressChromeInput)
@@ -362,6 +371,7 @@ internal fun BoxScope.MainBottomChrome(
                             }
                         },
                         floatingAccessoryCollapseProgress = floatingContinueBarCollapseProgress,
+                        floatingAccessorySurfaceModifier = floatingSurfaceInput,
                         onNavBarHeightMeasured = if (usesMorphingContinueBar) onBottomNavHeightMeasured else null,
                     )
                 }
