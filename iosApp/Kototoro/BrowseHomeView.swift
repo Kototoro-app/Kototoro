@@ -894,7 +894,7 @@ struct BrowseHomeView: View {
                     .font(.caption.weight(.medium))
                     .accessibilityIdentifier("browse.hero.releaseDate")
             }
-            HeroTitleRow(wide: sizeClass == .regular) { showsQuote in
+            HeroTitleRow { showsQuote in
                 VStack(alignment: .leading, spacing: 4) {
                     TrackingTitleLogo(
                         urlString: item.logoUrl ?? sup?.logoUrl,
@@ -904,7 +904,7 @@ struct BrowseHomeView: View {
                     ) {
                         Text(item.title)
                             .font(.largeTitle.weight(.bold))
-                            .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                            .lineLimit(4)
                             .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     }
                     // Artwork and text stand for the same thing: the work's name.
