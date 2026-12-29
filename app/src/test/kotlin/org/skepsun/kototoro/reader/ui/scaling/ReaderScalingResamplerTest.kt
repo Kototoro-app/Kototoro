@@ -34,15 +34,15 @@ class ReaderScalingResamplerTest {
         assertEquals(DEFAULT_READER_WORKING_SET_BUDGET_BYTES, lanczosOn4Gb.workingSetBudgetBytes)
         assertEquals(CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS, lanczosOn4Gb.maxFullDecodePixels)
 
-        // 8GB scales to 256 MiB / 32 MP (covers 5732x4075 = 23.4 MP / 93 MB)
+        // 8GB scales to 256 MiB / 24 MP (covers 5732x4075 = 23.4 MP / 93 MB)
         val lanczosOn8Gb = resolveReaderDecodeBudget(ReaderDownsamplingMode.LANCZOS3, 8L * gib)
         assertEquals(256L * 1024L * 1024L, lanczosOn8Gb.workingSetBudgetBytes)
-        assertEquals(32_000_000L, lanczosOn8Gb.maxFullDecodePixels)
+        assertEquals(24_000_000L, lanczosOn8Gb.maxFullDecodePixels)
 
-        // 12GB+ (~11 GiB reported totalMem) unlocks the max 512 MiB / 64 MP (8192x8192) tier
+        // 12GB+ (~11 GiB reported totalMem) keeps more pages (512 MiB), but no larger single page
         val lanczosOn12Gb = resolveReaderDecodeBudget(ReaderDownsamplingMode.LANCZOS3, 11L * gib)
         assertEquals(HIGH_RAM_READER_WORKING_SET_BUDGET_BYTES, lanczosOn12Gb.workingSetBudgetBytes)
-        assertEquals(HIGH_RAM_CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS, lanczosOn12Gb.maxFullDecodePixels)
+        assertEquals(24_000_000L, lanczosOn12Gb.maxFullDecodePixels)
     }
 
     @Test

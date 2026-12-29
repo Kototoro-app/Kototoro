@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.reader.core.IntRect
 import org.skepsun.kototoro.reader.core.IntSize
 import org.skepsun.kototoro.reader.core.PageId
+import org.skepsun.kototoro.reader.ui.scaling.ReaderDownsamplingMode
+import org.skepsun.kototoro.reader.ui.scaling.resolveReaderDecodeBudget
 
 class DecodePlannerTest {
 
@@ -328,6 +330,45 @@ class DecodePlannerTest {
         )
         assertEquals(2, (croppedBudgetPlan as DecodePlan.SampledSingle).sampleSize)
         assertEquals(IntSize(1180, 1680), croppedBudgetPlan.targetSize)
+    }
+
+    @Test
+    fun `no amount of RAM makes a page a bitmap that the canvas refuses to draw`() {
+        val canvasLimitBytes = 100L * 1024L * 1024L
+        val gib = 1024L * 1024L * 1024L
+
+        fun plan(ramGib: Long, width: Int, height: Int, cameraScale: Float): DecodePlan {
+            val budget = resolveReaderDecodeBudget(ReaderDownsamplingMode.LANCZOS3, ramGib * gib)
+            return DecodePlanner(
+                tilePolicy = TilePolicy(defaultWorkingSetCostBudgetBytes = budget.workingSetBudgetBytes),
+                maxFullDecodePixels = budget.maxFullDecodePixels,
+            ).plan(
+                pageId = PageId(1L),
+                metadata = ImageSourceMetadata(size = IntSize(width, height), mimeType = "image/jpeg"),
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                cameraScale = cameraScale,
+                capabilities = RendererCapabilities.Resolved(16384, 16384),
+            )
+        }
+
+        for (ramGib in listOf(4L, 6L, 8L, 11L, 16L)) {
+            for ((width, height) in listOf(4800 to 6400, 5000 to 7000, 6000 to 8000, 8192 to 8192)) {
+                // Zoomed in, the page asks for full resolution by itself, without the promotion.
+                for (cameraScale in listOf(1f, 2f, 5f)) {
+                    val bytes = when (val plan = plan(ramGib, width, height, cameraScale)) {
+                        is DecodePlan.Single -> plan.estimatedResidentCostBytes
+                        is DecodePlan.SampledSingle -> plan.estimatedResidentCostBytes
+                        else -> 0L
+                    }
+                    assertTrue(bytes <= canvasLimitBytes) {
+                        "${width}x$height at $cameraScale with $ramGib GiB: $bytes bytes"
+                    }
+                }
+            }
+        }
+        // The size this budget is meant for still skips the pre-decimation.
+        assertTrue(plan(ramGib = 11L, width = 5732, height = 4075, cameraScale = 1f) is DecodePlan.Single)
     }
 
     @Test

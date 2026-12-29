@@ -105,8 +105,13 @@ const val CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS: Long = 9_000_000L
 /** Default 64 MiB single-bitmap/working-set floor matching [TilePolicy.DEFAULT_WORKING_SET_COST_BUDGET_BYTES]. */
 const val DEFAULT_READER_WORKING_SET_BUDGET_BYTES: Long = 64L * 1024L * 1024L
 
-/** High-RAM (12 GB+ class) custom-downsampling ceiling: full 8K×8K single-texture pixel budget (64 MP). */
-const val HIGH_RAM_CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS: Long = 8192L * 8192L
+/**
+ * High-RAM (8 GB+ class) custom-downsampling ceiling: 24 MP, 96 MB as ARGB_8888.
+ *
+ * More RAM must not raise it: a canvas throws on a bitmap above 100 MB up to Android 14 (150 MB later), and the
+ * CPU resampler does not take a source above 24 MP either, so a larger page would crash or gain nothing.
+ */
+const val HIGH_RAM_CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS: Long = 24_000_000L
 
 /** High-RAM (12 GB+ class) working-set memory budget (512 MiB) for custom downsampling. */
 const val HIGH_RAM_READER_WORKING_SET_BUDGET_BYTES: Long = 512L * 1024L * 1024L
@@ -131,8 +136,8 @@ data class ReaderDecodeBudget(
  *
  * - [ReaderDownsamplingMode.DEFAULT] preserves the existing 64 MiB / `0L` behavior unchanged.
  * - Custom downsampling modes (`AREA`, `EWA_ROBIDOUX`, `LANCZOS3`) keep the 64 MiB / 9 MP floor
- *   on low-RAM or unknown-RAM devices and scale up to the maximum single-texture 64 MP / 512 MiB
- *   tier on 12 GB+ phones (still bounded by the GPU's reported `maxTextureSize`).
+ *   on low-RAM or unknown-RAM devices. More RAM raises the working set up to 512 MiB, so that more pages stay
+ *   decoded, but a single page only up to 24 MP (still bounded by the GPU's reported `maxTextureSize`).
  */
 fun resolveReaderDecodeBudget(
     downsamplingMode: ReaderDownsamplingMode,
@@ -152,7 +157,7 @@ fun resolveReaderDecodeBudget(
         )
         deviceTotalRamBytes >= RAM_TIER_8GB_MIN_BYTES -> ReaderDecodeBudget(
             workingSetBudgetBytes = 256L * 1024L * 1024L,
-            maxFullDecodePixels = 32_000_000L,
+            maxFullDecodePixels = HIGH_RAM_CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS,
         )
         deviceTotalRamBytes >= RAM_TIER_6GB_MIN_BYTES -> ReaderDecodeBudget(
             workingSetBudgetBytes = 128L * 1024L * 1024L,
