@@ -122,19 +122,29 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: AppSpacing.item) {
-                    categoryBody(selectedCategory)
+                // A pinned header, as the day headings on 记录: it scrolls with the page up to the bar and stays there.
+                // As a `safeAreaBar` the row changed the page's insets while the large title and the search field were
+                // changing them too, and the three pulled each other out of place.
+                LazyVStack(alignment: .leading, spacing: AppSpacing.group, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        VStack(alignment: .leading, spacing: AppSpacing.item) {
+                            categoryBody(selectedCategory)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } header: {
+                        filterRow(selectedCategory)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
                 .padding(.bottom, 24)
+                // The app-wide soft top edge again for what is inside this page or pushed from it.
+                .scrollEdgeEffectStyle(.soft, for: .top)
             }
+            // The soft edge reaches past the bar and would blur the row pinned under it.
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .scrollPosition($scrollPosition)
             .refreshable { await library.refresh() }
             // Swiping sideways over the works moves to the previous / next category, like the chips do.
             .gesture(HorizontalSwipeGesture(canMove: canSwipe, onEnded: swipe))
-            // Stays under the title while the works scroll, so another category is one tap away from anywhere.
-            .safeAreaBar(edge: .top, spacing: 0) { filterRow(selectedCategory) }
             // The selection's actions take the bottom bar; the tabs come back when it ends.
             .batchSelectionChrome(selecting)
             .background(Color(uiColor: .systemGroupedBackground))
