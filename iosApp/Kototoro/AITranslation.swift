@@ -393,6 +393,9 @@ struct AITranslationClient {
         var request = URLRequest(url: configuration.url, timeoutInterval: 120)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if configuration.url.host?.lowercased() == "api.perplexity.ai" {
+            request.setValue("kototoro", forHTTPHeaderField: "X-Pplx-Integration")
+        }
         Self.authenticate(&request, apiKey: configuration.apiKey, headers: configuration.headers,
                           bearerOnly: configuration.bearerOnly)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
