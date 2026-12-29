@@ -242,13 +242,24 @@ private fun buildAccountItem(
     )
 }
 
-private fun formatStatsSummary(
+internal fun formatStatsSummary(
     context: android.content.Context,
     service: ScrobblerService,
     stats: ScrobblerUserStats?,
+    isPure: Boolean = EditionProfile.isPure,
 ): String {
     if (stats == null) {
         return context.getString(R.string.statistics_pending_short)
+    }
+    if (isPure) {
+        val mangaParts = listOfNotNull(
+            stats.mangaCount?.let { context.getString(R.string.manga_count_short, it) },
+            stats.chaptersRead?.let { context.getString(R.string.chapters_read_short, it) },
+            stats.mangaMeanScore?.let { context.getString(R.string.mean_score_short, formatScore(it)) },
+        )
+        return mangaParts.joinToString(separator = " · ").ifBlank {
+            context.getString(R.string.statistics_pending_short)
+        }
     }
     if (service == ScrobblerService.MAL) {
         return formatDualMediaStatsSummary(context, stats)

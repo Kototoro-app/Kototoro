@@ -10,4 +10,5 @@ val SourcesSortOrder.titleResId: Int
         SourcesSortOrder.POPULARITY -> R.string.popular
         SourcesSortOrder.MANUAL -> R.string.manual
         SourcesSortOrder.LAST_USED -> R.string.last_used
+        SourcesSortOrder.RECOMMENDED -> R.string.source_sort_recommended
     }

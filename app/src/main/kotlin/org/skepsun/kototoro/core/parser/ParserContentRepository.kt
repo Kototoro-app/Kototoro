@@ -28,12 +28,18 @@ import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
+import kotlinx.coroutines.CoroutineScope
+import java.util.concurrent.atomic.AtomicInteger
 
 class ParserContentRepository(
     private val parser: ContentParser,
     private val mirrorSwitcher: MirrorSwitcher,
     cache: MemoryContentCache,
-) : CachingContentRepository(cache), Interceptor {
+    probes: SourceProbeTracker? = null,
+    workScope: CoroutineScope? = null,
+) : CachingContentRepository(cache, probes, workScope), Interceptor {
 
     @Volatile
     private var filterOptionsCache: ContentListFilterOptions? = null
@@ -57,11 +63,21 @@ class ParserContentRepository(
     var domain: String
         get() = parser.domain
         set(value) {
+            if (value !in domains || domain !in domains) foreignMoves.incrementAndGet()
             getConfig()[parser.configKeyDomain] = value
         }
 
+    private val foreignMoves = AtomicInteger()
+
+    override val addressMoves: Int
+        get() = foreignMoves.get()
+
     val domains: Array<out String>
         get() = parser.configKeyDomain.presetValues
+
+    override fun isProbeEligible(): Boolean = domain in domains
+
+    override fun mayRequireLogin(): Boolean = getAuthProvider() != null
 
     override fun intercept(chain: Interceptor.Chain): Response = parser.intercept(chain)
 
@@ -94,10 +110,24 @@ class ParserContentRepository(
     }
 
     override suspend fun getChapterContent(chapter: ContentChapter, nextChapterUrl: String?): org.skepsun.kototoro.parsers.model.NovelChapterContent? {
-        return runCatching {
-            withMirrors { parser.getChapterContent(chapter) ?: throw IllegalStateException("Chapter content is null") }
+        return runCatchingCancellable {
+            measureContent(
+                success = { content: org.skepsun.kototoro.parsers.model.NovelChapterContent? ->
+                    when {
+                        content == null -> null
+                        content.html.isBlank() && content.images.isEmpty() -> SourceProbeOutcome.EMPTY
+                        else -> SourceProbeOutcome.OK
+                    }
+                },
+            ) {
+                runCatchingCancellable {
+                    withMirrors { parser.getChapterContent(chapter) ?: throw NullChapterContent() }
+                }.getOrElse { if (it is NullChapterContent) null else throw it }
+            }
         }.getOrNull()
     }
+
+    private class NullChapterContent : RuntimeException()
 
     override suspend fun getFilterOptions(): ContentListFilterOptions {
         filterOptionsCache?.let { return it }

@@ -16,6 +16,7 @@ import org.skepsun.kototoro.core.prefs.observeAsStateFlow
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.details.domain.DetailsLoadUseCase
+import org.skepsun.kototoro.details.domain.DetailsRequest
 import org.skepsun.kototoro.details.ui.pager.pages.buildPageThumbnailList
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.reader.domain.ChaptersLoader
@@ -54,7 +55,8 @@ class PagePickerViewModel @Inject constructor(
     }
 
     private suspend fun doInit() {
-        val details = detailsLoadUseCase.invoke(intent, force = false)
+        // Picking a cover image is not a visit to the work.
+        val details = detailsLoadUseCase.invoke(intent, force = false, request = DetailsRequest.Background)
             .onEach { manga.value = it }
             .first { x -> x.isLoaded }
         chaptersLoader.init(details)

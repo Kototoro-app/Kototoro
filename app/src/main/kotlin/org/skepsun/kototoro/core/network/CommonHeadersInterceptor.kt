@@ -82,18 +82,8 @@ class CommonHeadersInterceptor @Inject constructor(
         if (headersBuilder[CommonHeaders.REFERER] == null && repository != null && !headersOwnedBySource) {
             val domain = when (repository) {
                 is ParserContentRepository -> repository.domain
-                is org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserRepository -> {
-                    // Get domain from the underlying Kotatsu parser
-                    runCatching {
-                        (repository as? okhttp3.Interceptor)?.let { _ ->
-                            // The KotatsuParserRepository wraps a KTMangaParser which has domain
-                            val parserField = repository.javaClass.getDeclaredField("parser")
-                            parserField.isAccessible = true
-                            val parser = parserField.get(repository) as? org.koitharu.kotatsu.parsers.MangaParser
-                            parser?.domain
-                        }
-                    }.getOrNull()
-                }
+                is org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserRepository ->
+                    runCatching { repository.domain }.getOrNull()
                 else -> null
             }
             if (domain != null) {

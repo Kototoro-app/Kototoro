@@ -95,7 +95,7 @@ class DesktopWebDavTest {
             withClient({ request ->
                 assertEquals(HttpMethod.Put, request.method)
                 assertTrue(
-                    Regex("""/dav/backups/kototoro-v3-work-v1-\d{8}-\d{6}\.zip""").matches(request.url.encodedPath),
+                    Regex("""/dav/backups/kototoro-v3-work-v1-\d{8}-\d{6}-[0-9a-f]{8}\.zip""").matches(request.url.encodedPath),
                     request.url.encodedPath,
                 )
                 assertArrayEquals(bytes, request.body.toByteArray())
@@ -154,11 +154,17 @@ class DesktopWebDavTest {
             // `maxCount = 2`: the two newest V3 files stay, the two older ones are retired.
             assertEquals(
                 listOf("kototoro-v3-work-v1-20261020-090000.zip", "kototoro-v3-work-v1-20261019-090000.zip"),
-                client.trim(settings),
+                client.trim(settings, uploadedName = "") { true },
             )
+            deleted.clear()
+            // What this computer has not merged stays, and so does its own upload even if others are newer.
+            val unknown = "kototoro-v3-work-v1-20261020-090000.zip"
+            val uploaded = "kototoro-v3-work-v1-20261019-090000.zip"
+            assertEquals(listOf(uploaded), client.trim(settings, uploadedName = "") { it != unknown })
+            assertEquals(listOf(unknown), client.trim(settings, uploaded) { true })
         }
         assertEquals(
-            listOf("kototoro-v3-work-v1-20261020-090000.zip", "kototoro-v3-work-v1-20261019-090000.zip"),
+            listOf("kototoro-v3-work-v1-20261019-090000.zip", "kototoro-v3-work-v1-20261020-090000.zip"),
             deleted,
         )
     }
@@ -178,14 +184,14 @@ class DesktopWebDavTest {
             )
         }) { client, _ ->
             assertEquals(listOf("kototoro-v3-work-v1-20261020-090000.zip"), client.list(settings).map { it.name })
-            assertEquals(emptyList<String>(), client.trim(settings))
+            assertEquals(emptyList<String>(), client.trim(settings, uploadedName = "") { true })
         }
     }
 
     @Test
     fun `retention is off when no count is kept`() {
         withClient({ error("no request expected when retention is off") }) { client, engine ->
-            assertEquals(emptyList<String>(), client.trim(settings.copy(maxCount = 0)))
+            assertEquals(emptyList<String>(), client.trim(settings.copy(maxCount = 0), uploadedName = "") { true })
             assertEquals(0, engine.requestHistory.size)
         }
     }

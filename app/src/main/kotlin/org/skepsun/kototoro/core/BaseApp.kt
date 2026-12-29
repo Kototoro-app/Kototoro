@@ -10,6 +10,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.InvalidationTracker
 import androidx.work.Configuration
 import dagger.hilt.EntryPoint
@@ -104,6 +107,16 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             }
         }
         setupActivityLifecycleCallbacks()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) {
+                processLifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { entryPoint.sourceProbeRecorder().flush() }
+                }
+            }
+        })
+        processLifecycleScope.launch(Dispatchers.IO) {
+            runCatching { entryPoint.sourceScoreWorkerScheduler().enqueuePendingCleanup() }
+        }
         processLifecycleScope.launch(Dispatchers.IO) {
             try {
                 entryPoint.baseHttpClient()
@@ -299,6 +312,9 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
 
         fun legacyLaterCategoryRename(): org.skepsun.kototoro.favourites.domain.LegacyLaterCategoryRename
         fun historyRepository(): org.skepsun.kototoro.history.data.HistoryRepository
+        fun sourceProbeRecorder(): org.skepsun.kototoro.core.library.sourcescore.SourceProbeRecorder
+        fun sourceScoreRanker(): org.skepsun.kototoro.sourcescore.SourceScoreRanker
+        fun sourceScoreWorkerScheduler(): org.skepsun.kototoro.sourcescore.SourceScoreWorker.Scheduler
         @BaseHttpClient
         fun baseHttpClient(): OkHttpClient
         fun imageLoader(): ImageLoader

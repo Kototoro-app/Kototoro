@@ -12,14 +12,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,6 +66,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -76,12 +81,15 @@ import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ScreenshotsPolicy
 import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.core.ui.settings.LocalSettingsSearchTarget
 import org.skepsun.kototoro.core.ui.theme.PureSeedPalette
 import org.skepsun.kototoro.core.util.LocaleComparator
 import org.skepsun.kototoro.core.util.ext.getLocalesConfig
 import org.skepsun.kototoro.core.util.ext.sortedWithSafe
 import org.skepsun.kototoro.core.util.ext.toList
 import org.skepsun.kototoro.parsers.util.toTitleCase
+import org.skepsun.kototoro.settings.PureSettingsGroup
+import org.skepsun.kototoro.settings.PureSettingsRow
 import org.skepsun.kototoro.settings.SettingsActivity
 import org.skepsun.kototoro.settings.SettingsDestination
 import org.skepsun.kototoro.settings.protect.ProtectSetupActivity
@@ -91,7 +99,7 @@ import kotlin.math.sin
 import java.util.Locale
 
 /**
- * Single-page 14-item Kototoro Pure settings UI.
+ * Single-page 21-item Kototoro Pure settings UI.
  *
  * Shared cross-stream entrypoint used by both the Pure bottom-bar Settings tab (`MainShellScene`)
  * and `SettingsActivity` root when running in Pure edition.
@@ -170,6 +178,12 @@ internal fun PureSettingsTabContentInternal(
     }
     val defaultReaderMode by settings.observeAsState(AppSettings.KEY_READER_MODE) {
         defaultReaderMode
+    }
+    val isReaderKeepScreenOn by settings.observeAsState(AppSettings.KEY_READER_SCREEN_ON) {
+        isReaderKeepScreenOn
+    }
+    val isReaderVolumeButtonsEnabled by settings.observeAsState(AppSettings.KEY_READER_VOLUME_BUTTONS) {
+        isReaderVolumeButtonsEnabled
     }
     val isReaderDoublePageEnabled by settings.observeAsState(
         AppSettings.KEY_READER_DOUBLE_PAGES,
@@ -253,6 +267,13 @@ internal fun PureSettingsTabContentInternal(
         bottom = maxOf(contentPadding.calculateBottomPadding(), navBottomInset) + 28.dp,
     )
 
+    val searchTarget = LocalSettingsSearchTarget.current
+    LaunchedEffect(searchTarget) {
+        // The searched row reveals itself, but only once its group is composed.
+        val row = PureSettingsRow.entries.firstOrNull { it.key == searchTarget?.key } ?: return@LaunchedEffect
+        listState.scrollToItem(row.group.ordinal)
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -263,18 +284,18 @@ internal fun PureSettingsTabContentInternal(
     ) {
         // Group 1 · 漫画源与插件 (Items 1–2)
         item(key = "pure_group_sources") {
-            SettingsPreferenceGroup(title = stringResource(R.string.pure_settings_group_sources)) {
-                item {
+            SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.SOURCES.titleRes)) {
+                row(PureSettingsRow.EXTENSIONS) { title ->
                     SettingsActionPreference(
-                        title = stringResource(R.string.pure_settings_extensions_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_extensions_summary),
                         iconRes = R.drawable.ic_extension,
                         onClick = { openSettingsDestination(SettingsDestination.UnifiedSources()) },
                     )
                 }
-                item {
+                row(PureSettingsRow.SHOW_NSFW) { title ->
                     SettingsSwitchPreference(
-                        title = stringResource(R.string.pure_settings_show_nsfw_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_show_nsfw_summary),
                         iconRes = R.drawable.ic_nsfw,
                         checked = !isNsfwDisabled,
@@ -286,11 +307,12 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 2 · 外观与语言 (Items 3–6)
+        // Group 2 · 外观与语言 (Items 3–7)
         item(key = "pure_group_appearance") {
-            SettingsPreferenceGroup(title = stringResource(R.string.pure_settings_group_appearance)) {
-                item {
+            SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.APPEARANCE.titleRes)) {
+                row(PureSettingsRow.THEME) { title ->
                     PureThemeModePreferenceRow(
+                        title = title,
                         selectedMode = themeMode,
                         onSelectMode = { mode ->
                             if (settings.theme != mode) {
@@ -300,8 +322,9 @@ internal fun PureSettingsTabContentInternal(
                         },
                     )
                 }
-                item {
+                row(PureSettingsRow.PALETTE) { title ->
                     PureMonetPalettePreferenceRow(
+                        title = title,
                         palettes = availablePalettes,
                         selectedPalette = activePalette,
                         wallpaperPreviewSeed = wallpaperPreviewSeed,
@@ -310,27 +333,27 @@ internal fun PureSettingsTabContentInternal(
                         },
                     )
                 }
-                item {
+                row(PureSettingsRow.AMOLED) { title ->
                     SettingsSwitchPreference(
-                        title = stringResource(R.string.pure_settings_amoled_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_amoled_summary),
                         iconRes = R.drawable.ic_palette,
                         checked = isAmoledTheme,
                         onCheckedChange = { settings.isAmoledTheme = it },
                     )
                 }
-                item {
+                row(PureSettingsRow.COVER_TINT) { title ->
                     SettingsSwitchPreference(
-                        title = stringResource(R.string.pure_settings_cover_tint_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_cover_tint_summary),
                         iconRes = R.drawable.ic_auto_fix,
                         checked = isCoverAdaptiveTintEnabled,
                         onCheckedChange = { settings.isPureCoverAdaptiveTintEnabled = it },
                     )
                 }
-                item {
+                row(PureSettingsRow.LANGUAGE) { title ->
                     SettingsChoicePreference(
-                        title = stringResource(R.string.language),
+                        title = title,
                         value = matchAppLocaleTag(appLocaleTag, localeOptions.map { it.value }),
                         options = localeOptions,
                         iconRes = R.drawable.ic_language,
@@ -344,20 +367,21 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 3 · 漫画阅读与下载 (Items 7–9)
+        // Group 3 · 漫画阅读与下载 (Items 8–14)
         item(key = "pure_group_reading_downloads") {
-            SettingsPreferenceGroup(title = stringResource(R.string.pure_settings_group_reading_downloads)) {
-                item {
-                    PureReadingDirectionPreferenceRow(
+            SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.READING.titleRes)) {
+                row(PureSettingsRow.READING_MODE) { title ->
+                    PureDefaultReadingModePreferenceRow(
+                        title = title,
                         currentMode = defaultReaderMode,
                         onSelectMode = { mode ->
                             settings.prefs.edit { putString(AppSettings.KEY_READER_MODE, mode.name) }
                         },
                     )
                 }
-                item {
+                row(PureSettingsRow.DOUBLE_PAGE) { title ->
                     SettingsSwitchPreference(
-                        title = stringResource(R.string.pure_settings_double_page_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_double_page_summary),
                         iconRes = R.drawable.ic_split_horizontal,
                         checked = isReaderDoublePageEnabled,
@@ -367,18 +391,38 @@ internal fun PureSettingsTabContentInternal(
                         },
                     )
                 }
-                item {
+                row(PureSettingsRow.KEEP_SCREEN_ON) { title ->
                     SettingsSwitchPreference(
-                        title = stringResource(R.string.pure_settings_background_updates_title),
+                        title = title,
+                        summary = stringResource(R.string.keep_screen_on_summary),
+                        iconRes = R.drawable.ic_battery_outline,
+                        checked = isReaderKeepScreenOn,
+                        onCheckedChange = { settings.prefs.edit { putBoolean(AppSettings.KEY_READER_SCREEN_ON, it) } },
+                    )
+                }
+                row(PureSettingsRow.VOLUME_BUTTONS) { title ->
+                    SettingsSwitchPreference(
+                        title = title,
+                        summary = stringResource(R.string.switch_pages_volume_buttons_summary),
+                        iconRes = R.drawable.ic_volume_up,
+                        checked = isReaderVolumeButtonsEnabled,
+                        onCheckedChange = {
+                            settings.prefs.edit { putBoolean(AppSettings.KEY_READER_VOLUME_BUTTONS, it) }
+                        },
+                    )
+                }
+                row(PureSettingsRow.BACKGROUND_UPDATES) { title ->
+                    SettingsSwitchPreference(
+                        title = title,
                         summary = stringResource(R.string.pure_settings_background_updates_summary),
                         iconRes = R.drawable.ic_updated,
                         checked = isTrackerEnabled,
                         onCheckedChange = { settings.isTrackerEnabled = it },
                     )
                 }
-                item {
+                row(PureSettingsRow.WIFI_ONLY_DOWNLOADS) { title ->
                     SettingsSwitchPreference(
-                        title = stringResource(R.string.pure_settings_wifi_only_download_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_wifi_only_download_summary),
                         iconRes = R.drawable.ic_wifi,
                         checked = downloadMeteredPolicy == TriStateOption.DISABLED,
@@ -391,9 +435,9 @@ internal fun PureSettingsTabContentInternal(
                         },
                     )
                 }
-                item {
+                row(PureSettingsRow.DOWNLOADS) { title ->
                     SettingsActionPreference(
-                        title = stringResource(R.string.pure_settings_download_location_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_download_location_summary),
                         iconRes = R.drawable.ic_download,
                         onClick = { openSettingsDestination(SettingsDestination.DownloadsSettings) },
@@ -402,36 +446,36 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 4 · 数据与追踪 (Items 10–13)
+        // Group 4 · 数据与追踪 (Items 15–18)
         item(key = "pure_group_data_tracking") {
-            SettingsPreferenceGroup(title = stringResource(R.string.pure_settings_group_data_tracking)) {
-                item {
+            SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.DATA.titleRes)) {
+                row(PureSettingsRow.LOCAL_BACKUP) { title ->
                     SettingsActionPreference(
-                        title = stringResource(R.string.pure_settings_local_backup_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_local_backup_summary),
                         iconRes = R.drawable.ic_backup_restore,
                         onClick = { openSettingsDestination(SettingsDestination.BackupsSettings) },
                     )
                 }
-                item {
+                row(PureSettingsRow.CLOUD_SYNC) { title ->
                     SettingsActionPreference(
-                        title = stringResource(R.string.pure_settings_cloud_sync_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_cloud_sync_summary),
                         iconRes = R.drawable.ic_sync,
                         onClick = { openSettingsDestination(SettingsDestination.SyncSettings) },
                     )
                 }
-                item {
+                row(PureSettingsRow.TRACKING_ACCOUNTS) { title ->
                     SettingsActionPreference(
-                        title = stringResource(R.string.pure_settings_tracking_accounts_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_tracking_accounts_summary),
                         iconRes = R.drawable.ic_user,
                         onClick = { openSettingsDestination(SettingsDestination.UsersSettings) },
                     )
                 }
-                item {
+                row(PureSettingsRow.CLEAR_CACHE) { title ->
                     SettingsActionPreference(
-                        title = stringResource(R.string.pure_settings_clear_cache_title),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_clear_cache_summary),
                         iconRes = R.drawable.ic_delete,
                         onClick = { openSettingsDestination(SettingsDestination.DataCleanupSettings) },
@@ -440,12 +484,12 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 5 · 隐私与关于 (Item 14)
+        // Group 5 · 隐私与关于 (Items 19–21)
         item(key = "pure_group_privacy_about") {
-            SettingsPreferenceGroup(title = stringResource(R.string.pure_settings_group_privacy_about)) {
-                item {
+            SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.PRIVACY.titleRes)) {
+                row(PureSettingsRow.APP_LOCK) { title ->
                     SettingsSwitchPreference(
-                        title = stringResource(R.string.protect_application),
+                        title = title,
                         summary = stringResource(R.string.pure_settings_app_lock_summary),
                         iconRes = R.drawable.ic_lock,
                         checked = isAppProtected,
@@ -458,18 +502,18 @@ internal fun PureSettingsTabContentInternal(
                         },
                     )
                 }
-                item {
+                row(PureSettingsRow.SCREENSHOTS) { title ->
                     SettingsChoicePreference(
-                        title = stringResource(R.string.screenshots_policy),
+                        title = title,
                         value = screenshotsPolicy,
                         options = screenshotsPolicyOptions,
                         iconRes = R.drawable.ic_data_privacy,
                         onValueChange = { settings.screenshotsPolicy = it },
                     )
                 }
-                item {
+                row(PureSettingsRow.ABOUT) { title ->
                     SettingsActionPreference(
-                        title = stringResource(R.string.pure_settings_about_title),
+                        title = title,
                         summary = stringResource(
                             R.string.pure_settings_about_summary,
                             BuildConfig.VERSION_NAME,
@@ -482,6 +526,9 @@ internal fun PureSettingsTabContentInternal(
         }
     }
 }
+
+private fun SettingsItemGroupScope.row(row: PureSettingsRow, content: @Composable (title: String) -> Unit) =
+    item(searchKey = row.key) { content(stringResource(row.titleRes)) }
 
 private data class PureSegmentOption<T>(
     val value: T,
@@ -503,6 +550,7 @@ internal fun matchAppLocaleTag(stored: String, options: List<String>): String = 
 
 @Composable
 private fun PureThemeModePreferenceRow(
+    title: String,
     selectedMode: Int,
     onSelectMode: (Int) -> Unit,
 ) {
@@ -530,7 +578,7 @@ private fun PureThemeModePreferenceRow(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = stringResource(R.string.pure_settings_theme_mode_title),
+            text = title,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -542,26 +590,34 @@ private fun PureThemeModePreferenceRow(
     }
 }
 
+/** The default reading modes Pure offers, in display order. */
+internal val PURE_DEFAULT_READING_MODES = listOf(ReaderMode.REVERSED, ReaderMode.STANDARD, ReaderMode.WEBTOON)
+
+/**
+ * The offered mode to highlight for a stored default. Modes only the full app offers read as left to right, the way
+ * the Pure reader's own mode sheet shows them; the stored value stays until the reader picks another one.
+ */
+internal fun pureDefaultReadingMode(stored: ReaderMode): ReaderMode =
+    if (stored in PURE_DEFAULT_READING_MODES) stored else ReaderMode.STANDARD
+
 @Composable
-private fun PureReadingDirectionPreferenceRow(
+private fun PureDefaultReadingModePreferenceRow(
+    title: String,
     currentMode: ReaderMode,
     onSelectMode: (ReaderMode) -> Unit,
 ) {
-    val selectedDirection = if (currentMode == ReaderMode.REVERSED) {
-        ReaderMode.REVERSED
-    } else {
-        ReaderMode.STANDARD
+    val options = PURE_DEFAULT_READING_MODES.map { mode ->
+        PureSegmentOption(
+            value = mode,
+            label = stringResource(
+                when (mode) {
+                    ReaderMode.REVERSED -> R.string.pure_settings_direction_rtl
+                    ReaderMode.WEBTOON -> R.string.pure_reader_mode_webtoon
+                    else -> R.string.pure_settings_direction_ltr
+                },
+            ),
+        )
     }
-    val options = listOf(
-        PureSegmentOption(
-            value = ReaderMode.REVERSED,
-            label = stringResource(R.string.pure_settings_direction_rtl),
-        ),
-        PureSegmentOption(
-            value = ReaderMode.STANDARD,
-            label = stringResource(R.string.pure_settings_direction_ltr),
-        ),
-    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -570,19 +626,19 @@ private fun PureReadingDirectionPreferenceRow(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = stringResource(R.string.pure_settings_reading_direction_title),
+                text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = stringResource(R.string.pure_settings_reading_direction_summary),
+                text = stringResource(R.string.pure_settings_reading_mode_summary),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         PureConnectedSegmentRow(
             options = options,
-            selectedValue = selectedDirection,
+            selectedValue = pureDefaultReadingMode(currentMode),
             onSelected = onSelectMode,
         )
     }
@@ -597,7 +653,10 @@ private fun <T> PureConnectedSegmentRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        // A label that needs a second line makes the whole row taller, so the segments stay aligned.
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         options.forEachIndexed { index, option ->
@@ -640,7 +699,8 @@ private fun <T> PureConnectedSegmentRow(
             Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .heightIn(min = 42.dp)
+                    .fillMaxHeight()
                     .clip(shape)
                     .semantics {
                         role = Role.RadioButton
@@ -651,7 +711,7 @@ private fun <T> PureConnectedSegmentRow(
                 color = containerColor,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -669,7 +729,8 @@ private fun <T> PureConnectedSegmentRow(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = contentColor,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -680,6 +741,7 @@ private fun <T> PureConnectedSegmentRow(
 
 @Composable
 private fun PureMonetPalettePreferenceRow(
+    title: String,
     palettes: List<PureSeedPalette>,
     selectedPalette: PureSeedPalette,
     wallpaperPreviewSeed: Color?,
@@ -698,7 +760,7 @@ private fun PureMonetPalettePreferenceRow(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = stringResource(R.string.pure_settings_color_palette_title),
+                text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )

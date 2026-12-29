@@ -8,10 +8,32 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.settings.DataCleanupContent
 import org.skepsun.kototoro.core.ui.settings.DataCleanupRow
 import org.skepsun.kototoro.core.ui.settings.DataCleanupSection
+
+/** Rows for content and features the Pure edition does not have. */
+private val ROWS_HIDDEN_IN_PURE = setOf(
+    "clear_local_novels",
+    "clear_local_videos",
+    "clear_novel_cache",
+    "clear_video_cache",
+    "clear_video_proxy_cache",
+    "clear_torrent_cache",
+    "clear_danmaku_cache",
+    "clear_tts_cache",
+    "clear_super_resolution_cache",
+)
+
+internal fun List<DataCleanupSection>.forEdition(
+    isPure: Boolean = EditionProfile.isPure,
+): List<DataCleanupSection> = if (!isPure) {
+    this
+} else {
+    map { section -> section.copy(rows = section.rows.filter { it.key !in ROWS_HIDDEN_IN_PURE }) }
+}
 
 /**
  * Android's data removal page. The sections, the rows and the read-chapter switch are the shared [DataCleanupContent]
@@ -178,7 +200,7 @@ fun DataCleanupSettingsScreen(
         ),
     )
     DataCleanupContent(
-        sections = listOf(localStorage, cache, privacy, chapters),
+        sections = listOf(localStorage, cache, privacy, chapters).forEdition(),
         modifier = modifier.fillMaxSize(),
         // The page scrolls under the settings top bar, so the inset has to travel inside the scroll container.
         contentPadding = PaddingValues(

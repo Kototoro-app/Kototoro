@@ -57,6 +57,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withStyle
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.adaptive.tvTabRing
 import org.skepsun.kototoro.core.ui.buttons.IconButton
@@ -68,6 +69,9 @@ import java.io.File
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
+
+internal fun contentDirectoryKinds(isPure: Boolean = EditionProfile.isPure): List<StorageContentKind> =
+    if (isPure) listOf(StorageContentKind.MANGA) else StorageContentKind.entries
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,8 +87,8 @@ internal fun ContentDirectoriesScreen(
     initialKind: StorageContentKind = StorageContentKind.MANGA,
 ) {
     val listSpacing = dimensionResource(R.dimen.list_spacing_large)
-    val kinds = StorageContentKind.entries
-    val pagerState = rememberPagerState(initialPage = kinds.indexOf(initialKind), pageCount = kinds::size)
+    val kinds = contentDirectoryKinds()
+    val pagerState = rememberPagerState(initialPage = kinds.indexOf(initialKind).coerceAtLeast(0), pageCount = kinds::size)
     val coroutineScope = rememberCoroutineScope()
     val selectedKind = kinds[pagerState.currentPage]
     Scaffold(
@@ -111,27 +115,29 @@ internal fun ContentDirectoriesScreen(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                 )
-                SecondaryTabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    kinds.forEachIndexed { index, kind ->
-                        Tab(
-                            modifier = Modifier.tvTabRing(),
-                            selected = pagerState.currentPage == index,
-                            onClick = { coroutineScope.launch { pagerState.animateScrollToPage(index) } },
-                            text = {
-                                Text(
-                                    stringResource(
-                                        when (kind) {
-                                            StorageContentKind.MANGA -> R.string.local_manga_storage
-                                            StorageContentKind.NOVEL -> R.string.local_novel_storage
-                                            StorageContentKind.VIDEO -> R.string.local_video_storage
-                                        },
-                                    ),
-                                )
-                            },
-                        )
+                if (kinds.size > 1) {
+                    SecondaryTabRow(
+                        selectedTabIndex = pagerState.currentPage,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        kinds.forEachIndexed { index, kind ->
+                            Tab(
+                                modifier = Modifier.tvTabRing(),
+                                selected = pagerState.currentPage == index,
+                                onClick = { coroutineScope.launch { pagerState.animateScrollToPage(index) } },
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            when (kind) {
+                                                StorageContentKind.MANGA -> R.string.local_manga_storage
+                                                StorageContentKind.NOVEL -> R.string.local_novel_storage
+                                                StorageContentKind.VIDEO -> R.string.local_video_storage
+                                            },
+                                        ),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
                 if (isLoading) {

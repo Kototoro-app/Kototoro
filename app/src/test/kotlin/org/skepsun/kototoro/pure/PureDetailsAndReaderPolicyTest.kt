@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.ContentSourceInfo
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderProgressPosition
@@ -28,7 +29,7 @@ import org.skepsun.kototoro.reader.ui.compose.ReaderTopChrome
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderRulerInset
 import org.skepsun.kototoro.reader.ui.compose.isPureDoublePageEnabled
 import org.skepsun.kototoro.reader.ui.compose.isPureDoublePageSwitchEnabled
-import org.skepsun.kototoro.reader.ui.compose.resolvePureReaderAutoTargetMode
+import org.skepsun.kototoro.reader.ui.compose.pureAutoModeSubtitleRes
 import org.skepsun.kototoro.reader.ui.compose.resolvePureReaderModeChoice
 import org.skepsun.kototoro.reader.ui.compose.resolveReaderFloatingPlacement
 import org.skepsun.kototoro.reader.ui.compose.resolveReaderTopChrome
@@ -286,11 +287,15 @@ class PureDetailsAndReaderPolicyTest {
     }
 
     @Test
-    fun `Pure reader mode resolution and unified MD3E chrome placement stay consistent`() {
-        resolvePureReaderAutoTargetMode(ReaderMode.WEBTOON, ReaderMode.REVERSED) shouldBe ReaderMode.WEBTOON
-        resolvePureReaderAutoTargetMode(ReaderMode.STANDARD, ReaderMode.REVERSED) shouldBe ReaderMode.REVERSED
-        resolvePureReaderAutoTargetMode(ReaderMode.REVERSED, ReaderMode.STANDARD) shouldBe ReaderMode.STANDARD
+    fun `Auto tells that it does not detect while webtoon is the default`() {
+        pureAutoModeSubtitleRes(ReaderMode.WEBTOON) shouldBe R.string.pure_reader_mode_auto_webtoon_subtitle
+        (ReaderMode.entries - ReaderMode.WEBTOON).forEach {
+            pureAutoModeSubtitleRes(it) shouldBe R.string.pure_reader_mode_auto_subtitle
+        }
+    }
 
+    @Test
+    fun `Pure reader mode resolution and unified MD3E chrome placement stay consistent`() {
         resolvePureReaderModeChoice(ReaderMode.STANDARD, isAutoModeSelected = true) shouldBe PureReaderModeChoice.AUTO
         resolvePureReaderModeChoice(ReaderMode.WEBTOON, isAutoModeSelected = false) shouldBe PureReaderModeChoice.WEBTOON
         resolvePureReaderModeChoice(ReaderMode.REVERSED, isAutoModeSelected = false) shouldBe PureReaderModeChoice.RTL

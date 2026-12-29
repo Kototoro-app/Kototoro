@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -24,6 +25,7 @@ import org.skepsun.kototoro.aniyomi.model.toAniyomiEpisode
 import org.skepsun.kototoro.aniyomi.model.toKotoChapter
 import org.skepsun.kototoro.aniyomi.model.toKotoContent
 import org.skepsun.kototoro.aniyomi.model.toKotoPage
+import org.skepsun.kototoro.mihon.compat.MihonSourceAddressOverride
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentListFilter
@@ -31,6 +33,8 @@ import org.skepsun.kototoro.parsers.model.ContentListFilterCapabilities
 import org.skepsun.kototoro.parsers.model.ContentListFilterOptions
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.SortOrder
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
 
 /**
  * Repository that adapts an Aniyomi AnimeCatalogueSource to Kototoro's ContentRepository interface.
@@ -38,12 +42,26 @@ import org.skepsun.kototoro.parsers.model.SortOrder
 class AniyomiAnimeRepository(
     override val source: AniyomiAnimeSource,
     cache: MemoryContentCache,
-) : CachingContentRepository(cache) {
+    probes: SourceProbeTracker? = null,
+    workScope: CoroutineScope? = null,
+) : CachingContentRepository(cache, probes, workScope) {
 
     private var lastOffset = -1
     private var currentPage = 1
 
     val aniyomiSource = source.animeCatalogueSource
+
+    override fun isProbeEligible(): Boolean =
+        aniyomiSource !is eu.kanade.tachiyomi.animesource.UnmeteredSource &&
+            aniyomiSource !is eu.kanade.tachiyomi.source.UnmeteredSource &&
+            !MihonSourceAddressOverride.isOverridden(source)
+
+    /** A hoster without a stream address cannot be played, however many of them the source lists. */
+    override fun pagesOutcome(pages: List<ContentPage>): SourceProbeOutcome =
+        if (pages.any { it.url.isPlayableAddress() }) SourceProbeOutcome.OK else SourceProbeOutcome.EMPTY
+
+    /** Older extension libraries write a missing address as the text "null". */
+    private fun String.isPlayableAddress(): Boolean = isNotBlank() && this != "null"
 
     override val sortOrders: Set<SortOrder> = buildSet {
         add(SortOrder.POPULARITY)
@@ -223,8 +241,12 @@ class AniyomiAnimeRepository(
     }
 
     suspend fun getVideoListForChapter(chapter: ContentChapter): List<Video> = withContext(Dispatchers.IO) {
-        val sEpisode = chapter.toAniyomiEpisode()
-        fetchVideoList(sEpisode)
+        measureContent({ videos: List<Video> ->
+            if (videos.any { it.videoUrl.isPlayableAddress() }) SourceProbeOutcome.OK else SourceProbeOutcome.EMPTY
+        }) {
+            val sEpisode = chapter.toAniyomiEpisode()
+            fetchVideoList(sEpisode)
+        }
     }
 
     override suspend fun getRelatedContentImpl(seed: Content): List<Content> {

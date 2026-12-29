@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -28,6 +29,7 @@ import org.skepsun.kototoro.extensions.recovery.NoOpSourceRefreshReporter
 import org.skepsun.kototoro.extensions.recovery.SourceRefreshReporter
 import org.skepsun.kototoro.mihon.MihonFilterMapper
 import org.skepsun.kototoro.mihon.compat.MihonRequestContext
+import org.skepsun.kototoro.mihon.compat.MihonSourceAddressOverride
 import org.skepsun.kototoro.mihon.model.getPublicContentUrl
 import org.skepsun.kototoro.mihon.model.readKotoContentRating
 import org.skepsun.kototoro.mihon.model.toKotoChapter
@@ -46,7 +48,11 @@ import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.NovelChapterContent
 import org.skepsun.kototoro.parsers.model.RATING_UNKNOWN
 import org.skepsun.kototoro.parsers.model.SortOrder
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.novel.NovelHtmlNormalizer
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.SwallowedProbeFailure
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
 import org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource
 import java.net.URLEncoder
 
@@ -73,7 +79,9 @@ class TsundokuNovelRepository(
      * RefreshContext-aware extensions can skip redundant network work.
      */
     private val refreshStateDao: SourceRefreshStateDao? = null,
-) : CachingContentRepository(cache) {
+    probes: SourceProbeTracker? = null,
+    workScope: CoroutineScope? = null,
+) : CachingContentRepository(cache, probes, workScope) {
 
     companion object {
         private const val TAG = "TsundokuNovelRepository"
@@ -104,6 +112,9 @@ class TsundokuNovelRepository(
     /** Whether the wrapped source is a novel (text) source. */
     private val isNovelSource: Boolean
         get() = upstreamSource.isNovelSource()
+
+    override fun isProbeEligible(): Boolean =
+        upstreamSource !is eu.kanade.tachiyomi.source.UnmeteredSource && !MihonSourceAddressOverride.isOverridden(source)
 
     override val sortOrders: Set<SortOrder> = buildSet {
         add(SortOrder.POPULARITY)
@@ -334,11 +345,14 @@ class TsundokuNovelRepository(
             }
 
             val http = httpSource
+            var textError: Throwable? = null
+            var hasText = false
             pages.mapIndexed { index, page ->
                 val textContent = page.text?.takeIf { it.isNotBlank() }
                     ?: if (http != null && isNovelSource && page.imageUrl.isNullOrBlank() && page.url.isNotBlank()) {
                         // No inline text: ask the novel upstream for the chapter body.
-                        runCatching { upstreamSource.fetchPageText(page) }
+                        runCatchingCancellable { upstreamSource.fetchPageText(page) }
+                            .onFailure { textError = it }
                             .getOrNull()
                             ?.takeIf { it.isNotBlank() }
                     } else {
@@ -346,6 +360,7 @@ class TsundokuNovelRepository(
                     }
 
                 if (textContent != null) {
+                    hasText = true
                     ContentPage(
                         id = pageId(sChapter, chapter.id, index),
                         url = encodeChapterHtml(textContent),
@@ -355,6 +370,9 @@ class TsundokuNovelRepository(
                 } else {
                     toImageContentPage(page, sChapter, chapter.id, index)
                 }
+            }.also {
+                // Pages without the text they were asked for look like an answer but are not one.
+                if (!hasText) textError?.let { error -> SwallowedProbeFailure.report(error) }
             }
         }
 
@@ -375,32 +393,45 @@ class TsundokuNovelRepository(
         if (!isNovelSource) {
             return@withContext null
         }
-        val sChapter = chapterSnapshots[chapterSnapshotKey(chapter.id, chapter.url)]?.snapshot()
-            ?: chapter.toMihonChapter()
-        val pages = rethrowTsundokuWrappedExceptions {
-            withTsundokuSourceContext {
-                upstreamSource.getPageList(sChapter)
+        measureContent(
+            success = { content: NovelChapterContent? ->
+                when {
+                    content == null -> null
+                    content.html.isBlank() && content.images.isEmpty() -> SourceProbeOutcome.EMPTY
+                    else -> SourceProbeOutcome.OK
+                }
+            },
+        ) {
+            val sChapter = chapterSnapshots[chapterSnapshotKey(chapter.id, chapter.url)]?.snapshot()
+                ?: chapter.toMihonChapter()
+            val pages = rethrowTsundokuWrappedExceptions {
+                withTsundokuSourceContext {
+                    upstreamSource.getPageList(sChapter)
+                }
+            }
+
+            var textError: Throwable? = null
+            val parts = pages.mapNotNull { page ->
+                page.text?.takeIf { it.isNotBlank() }
+                    ?: runCatchingCancellable { upstreamSource.fetchPageText(page) }
+                        .onFailure { textError = it }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+            }
+            if (parts.isEmpty()) {
+                textError?.let { SwallowedProbeFailure.report(it) }
+                null
+            } else {
+                val html = parts.joinToString("\n") { part ->
+                    if (HTML_BODY_TAG.containsMatchIn(part)) part else NovelHtmlNormalizer.fromPlainText(part)
+                }
+                val images = pages.mapNotNull { page ->
+                    page.imageUrl?.takeIf { it.isNotBlank() }
+                        ?.let { imageUrl -> NovelChapterContent.NovelImage(url = imageUrl, headers = pageHeaders(page)) }
+                }
+                NovelChapterContent(html = html, images = images)
             }
         }
-
-        val parts = pages.mapNotNull { page ->
-            page.text?.takeIf { it.isNotBlank() }
-                ?: runCatching { upstreamSource.fetchPageText(page) }
-                    .getOrNull()
-                    ?.takeIf { it.isNotBlank() }
-        }
-        if (parts.isEmpty()) {
-            return@withContext null
-        }
-
-        val html = parts.joinToString("\n") { part ->
-            if (HTML_BODY_TAG.containsMatchIn(part)) part else NovelHtmlNormalizer.fromPlainText(part)
-        }
-        val images = pages.mapNotNull { page ->
-            page.imageUrl?.takeIf { it.isNotBlank() }
-                ?.let { imageUrl -> NovelChapterContent.NovelImage(url = imageUrl, headers = pageHeaders(page)) }
-        }
-        NovelChapterContent(html = html, images = images)
     }
 
     private fun pageHeaders(page: Page): Map<String, String> {

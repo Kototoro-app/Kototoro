@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -166,19 +167,22 @@ fun UsersSettingsScreen(
                             onCheckedChange = onTwoWayProgressChange,
                         )
                     }
-                    item {
-                        val filterLabel = stringResource(R.string.tracking_catalog_filter)
-                        LazyRow(
-                            modifier = Modifier.semantics { contentDescription = filterLabel },
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(listOf(null) + TrackingCatalogType.entries) { choice ->
-                                FilterChip(
-                                    selected = type == choice,
-                                    onClick = { type = choice },
-                                    label = { Text(stringResource(choice?.labelId ?: R.string.all)) },
-                                )
+                    // Every site Pure lists catalogs manga, so there is nothing to filter by.
+                    if (!EditionProfile.isPure) {
+                        item {
+                            val filterLabel = stringResource(R.string.tracking_catalog_filter)
+                            LazyRow(
+                                modifier = Modifier.semantics { contentDescription = filterLabel },
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(listOf(null) + TrackingCatalogType.entries) { choice ->
+                                    FilterChip(
+                                        selected = type == choice,
+                                        onClick = { type = choice },
+                                        label = { Text(stringResource(choice?.labelId ?: R.string.all)) },
+                                    )
+                                }
                             }
                         }
                     }

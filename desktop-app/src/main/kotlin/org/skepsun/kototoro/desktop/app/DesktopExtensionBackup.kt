@@ -3,6 +3,8 @@ package org.skepsun.kototoro.desktop.app
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import org.skepsun.kototoro.core.source.SourceEcosystem
 import org.skepsun.kototoro.desktop.runtime.DesktopExtensionBackup
@@ -29,6 +31,7 @@ internal class DesktopExtensionBackupBridge(
     private val session: DesktopSession,
     private val onRestored: (ExtensionRestoreSummary) -> Unit = {},
     private val onRestoreOrder: (List<String>) -> Unit = {},
+    private val installLock: Mutex = Mutex(),
 ) : DesktopExtensionBackup {
 
     override suspend fun export(): String? {
@@ -56,11 +59,13 @@ internal class DesktopExtensionBackupBridge(
         )
     }
 
-    override suspend fun restore(groups: List<JsonObject>) {
+    override suspend fun restore(groups: List<JsonObject>, keepsLocal: Boolean) {
         val plan = DesktopExtensionGroups.decode(groups)
         val packages = plan.packages
         val urls = (plan.repositoryUrls + packages.mapNotNull { it.repoUrl } +
             session.repositories.saved().map { it.indexUrl }).distinct()
+        val present = HashSet<String>()
+        if (keepsLocal) session.sourceListings().mapTo(present) { it.source.name }
         val missing = packages.filter { wanted -> session.installedEntries().none { it.id == wanted.pkg } }
         var installed = 0
         val failed = mutableListOf<String>()
@@ -72,18 +77,33 @@ internal class DesktopExtensionBackupBridge(
                     .firstNotNullOfOrNull { catalog ->
                         catalog.extensions.firstOrNull { it.packageName == wanted.pkg }?.let { catalog to it }
                     } ?: run { failed += wanted.pkg; continue }
-                if (attempt { session.installExtension(catalog, extension, enableSources = true) } != null) installed++
-                else failed += wanted.pkg
+                val isInstalled = attempt {
+                    installLock.withLock {
+                        // The user may have installed it while the repositories were read or this waited for the lock.
+                        val existing = session.installedEntries().firstOrNull { it.id == wanted.pkg }
+                        if (existing == null) {
+                            session.installExtension(catalog, extension, enableSources = true)
+                        } else if (keepsLocal) {
+                            present += existing.sourceNames
+                        }
+                        existing == null
+                    }
+                }
+                when (isInstalled) {
+                    true -> installed++
+                    false -> Unit
+                    null -> failed += wanted.pkg
+                }
             }
         }
         // Whatever the backup switched off stays off, on the packages that were already here as well.
-        val disabled = plan.disabledSources
+        val disabled = plan.disabledSources.filterNot { it in present }
         if (disabled.isNotEmpty()) session.setSourcesEnabled(disabled, false)
         // The organization the backup carried: the sequence the rail shows and Android's JAR priority. Both are written
         // after the installs so the sources that just came back take their place in the order. The sequence is written
         // the way Android's `applySourceOrder` applies an extension group: it never changes the user's chosen sort.
-        if (plan.enabledOrder.isNotEmpty()) onRestoreOrder(plan.enabledOrder)
-        if (plan.jarPriority.isNotEmpty()) session.setJarPriorityOrder(plan.jarPriority)
+        if (!keepsLocal && plan.enabledOrder.isNotEmpty()) onRestoreOrder(plan.enabledOrder)
+        if (!keepsLocal && plan.jarPriority.isNotEmpty()) session.setJarPriorityOrder(plan.jarPriority)
         onRestored(ExtensionRestoreSummary(installed, failed))
     }
 

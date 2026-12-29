@@ -325,6 +325,8 @@ internal data class ComposeReaderChromeCallbacks(
     val onGridLongTap: (TapGridArea, Offset, IntSize) -> Unit = { _, _, _ -> },
     val onBackPressed: () -> Unit = {},
     val options: ComposeReaderOptionsCallbacks = ComposeReaderOptionsCallbacks(),
+    /** Detect the reading mode again, whatever is stored for the title. */
+    val onAutoReaderMode: () -> Unit = {},
     val onOptionsDestinationChanged: (ReaderMenuDestination) -> Unit = {},
     val onOptionsSettingsTabChanged: (ReaderSettingsTab) -> Unit = {},
     val chapterPanel: ReaderChapterPanelCallbacks = ReaderChapterPanelCallbacks(),
@@ -550,6 +552,7 @@ internal fun ComposeReaderActivityScaffold(
     infoBarEmbedded: Boolean = false,
     readerMode: ReaderMode = ReaderMode.STANDARD,
     isDoublePage: Boolean = false,
+    isAutomaticReaderMode: Boolean = false,
     modifier: Modifier = Modifier,
     chapterPanelTabId: Int = DETAILS_TAB_CHAPTERS,
     chaptersPanelContent: @Composable (
@@ -583,7 +586,6 @@ internal fun ComposeReaderActivityScaffold(
     val isPureReader = editionPolicy.simplifiedFourControlReader
     val pureContext = LocalContext.current
     var pureBrightnessVisible by remember { mutableStateOf(false) }
-    var pureAutoModeSelected by remember { mutableStateOf(true) }
     var pureBrightness by remember(pureContext) { mutableStateOf(pureContext.readPureReaderWindowBrightness()) }
     LaunchedEffect(state.controlsVisible, state.chaptersVisible, state.options.visible) {
         if (!state.controlsVisible || state.chaptersVisible || state.options.visible) {
@@ -1081,8 +1083,8 @@ internal fun ComposeReaderActivityScaffold(
                     translationTaskPanelContent = translationTaskPanelContent,
                     onDestinationChanged = callbacks.onOptionsDestinationChanged,
                     onSettingsTabChanged = callbacks.onOptionsSettingsTabChanged,
-                    isPureAutoModeSelected = pureAutoModeSelected,
-                    onPureAutoModeSelectedChanged = { pureAutoModeSelected = it },
+                    isAutomaticReaderMode = isAutomaticReaderMode,
+                    onAutoReaderMode = callbacks.onAutoReaderMode,
                 )
         }
 

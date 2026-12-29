@@ -36,6 +36,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
+import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.details.ui.compose.DETAILS_TAB_BOOKMARKS
@@ -98,25 +99,21 @@ internal fun ComposeReaderOptionsPanel(
     onDestinationChanged: (ReaderMenuDestination) -> Unit = {},
     onSettingsTabChanged: (ReaderSettingsTab) -> Unit = {},
     onCropSave: (() -> Unit)? = null,
-    isPureAutoModeSelected: Boolean? = null,
-    onPureAutoModeSelectedChanged: ((Boolean) -> Unit)? = null,
+    isAutomaticReaderMode: Boolean = false,
+    onAutoReaderMode: () -> Unit = {},
 ) {
     if (!state.visible) return
     if (LocalUiEditionPolicy.current.simplifiedFourControlReader) {
         val context = LocalContext.current
-        val defaultMode = remember(context) { AppSettings(context.applicationContext).defaultReaderMode }
-        var localAutoMode by remember { mutableStateOf(true) }
-        val effectiveAutoMode = isPureAutoModeSelected ?: localAutoMode
-        val setAutoMode: (Boolean) -> Unit = { selected ->
-            localAutoMode = selected
-            onPureAutoModeSelectedChanged?.invoke(selected)
-        }
+        val settings = remember(context) { AppSettings(context.applicationContext) }
+        val defaultMode by settings.observeAsState(AppSettings.KEY_READER_MODE) { defaultReaderMode }
         PureReaderModeModalSheet(
             visible = state.visible,
             currentMode = state.mode,
+            defaultMode = defaultMode,
             selectedChoice = resolvePureReaderModeChoice(
                 currentMode = state.mode,
-                isAutoModeSelected = effectiveAutoMode,
+                isAutoModeSelected = isAutomaticReaderMode,
             ),
             doublePageEnabled = isPureDoublePageEnabled(
                 landscapeEnabled = state.doublePage,
@@ -125,27 +122,10 @@ internal fun ComposeReaderOptionsPanel(
             eInkMode = eInkMode,
             onSelectChoice = { choice ->
                 when (choice) {
-                    PureReaderModeChoice.AUTO -> {
-                        setAutoMode(true)
-                        callbacks.onModeChanged(
-                            resolvePureReaderAutoTargetMode(
-                                currentMode = state.mode,
-                                defaultMode = defaultMode,
-                            ),
-                        )
-                    }
-                    PureReaderModeChoice.WEBTOON -> {
-                        setAutoMode(false)
-                        callbacks.onModeChanged(ReaderMode.WEBTOON)
-                    }
-                    PureReaderModeChoice.RTL -> {
-                        setAutoMode(false)
-                        callbacks.onModeChanged(ReaderMode.REVERSED)
-                    }
-                    PureReaderModeChoice.LTR -> {
-                        setAutoMode(false)
-                        callbacks.onModeChanged(ReaderMode.STANDARD)
-                    }
+                    PureReaderModeChoice.AUTO -> onAutoReaderMode()
+                    PureReaderModeChoice.WEBTOON -> callbacks.onModeChanged(ReaderMode.WEBTOON)
+                    PureReaderModeChoice.RTL -> callbacks.onModeChanged(ReaderMode.REVERSED)
+                    PureReaderModeChoice.LTR -> callbacks.onModeChanged(ReaderMode.STANDARD)
                 }
             },
             onDoublePageChanged = { enabled ->
@@ -353,11 +333,15 @@ internal fun ComposeReaderOptionsPanel(
                 modifier = Modifier.padding(10.dp),
             )
         },
-        extraSettingsTabs = listOf(
-            ReaderOptionsTab(translationTabLabel) {
-                ReaderTranslationOptionsPage(state, callbacks, translationTaskPanelContent)
-            },
-        ),
+        extraSettingsTabs = if (LocalUiEditionPolicy.current.hideAiAndCommunity) {
+            emptyList()
+        } else {
+            listOf(
+                ReaderOptionsTab(translationTabLabel) {
+                    ReaderTranslationOptionsPage(state, callbacks, translationTaskPanelContent)
+                },
+            )
+        },
         onBackOverride = { destination ->
             destination == ReaderMenuDestination.NAVIGATE && handleChapterPanelBackOverride(
                 chapterPanelTabId = chapterPanelTabId,

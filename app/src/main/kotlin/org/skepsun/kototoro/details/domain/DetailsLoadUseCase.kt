@@ -20,6 +20,7 @@ import kotlinx.coroutines.runInterruptible
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.isManga
 import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.nav.ContentIntent
 import org.skepsun.kototoro.core.os.NetworkState
 import org.skepsun.kototoro.core.parser.CachingContentRepository
@@ -40,6 +41,8 @@ import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.nullIfEmpty
 import org.skepsun.kototoro.parsers.util.recoverNotNull
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.SourceProbeRequestGate
+import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
 import javax.inject.Inject
 
 internal fun Content.hasCompleteDetailsSnapshot(): Boolean {
@@ -70,6 +73,19 @@ private fun Content.traceSummary(): String {
     return "id=$id source=${source.name} locale=${source.locale} chapters=${chapters?.size ?: 0}"
 }
 
+/** On whose behalf details are loaded, which decides whether the answer may count towards the source's score. */
+sealed interface DetailsRequest {
+
+    /** Anything the reader did not ask for just now, or whose circumstances the caller does not know. Never counted. */
+    data object Background : DetailsRequest
+
+    /** The reader opened the work's own page. */
+    data object Details : DetailsRequest
+
+    /** A reader or player session; counted only once it is known not to be incognito. */
+    data class Reader(val sessionIncognito: Boolean?) : DetailsRequest
+}
+
 class DetailsLoadUseCase @Inject constructor(
     private val mangaDataRepository: ContentDataRepository,
     private val localContentRepository: LocalMangaRepository,
@@ -78,12 +94,33 @@ class DetailsLoadUseCase @Inject constructor(
     private val imageGetter: Html.ImageGetter,
     private val networkState: NetworkState,
     private val mangaDatabase: org.skepsun.kototoro.core.db.MangaDatabase,
+    private val probeGate: SourceProbeRequestGate,
 ) {
+
+    constructor(
+        mangaDataRepository: ContentDataRepository,
+        localContentRepository: LocalMangaRepository,
+        mangaRepositoryFactory: ContentRepository.Factory,
+        recoverUseCase: RecoverContentUseCase,
+        imageGetter: Html.ImageGetter,
+        networkState: NetworkState,
+        mangaDatabase: org.skepsun.kototoro.core.db.MangaDatabase,
+    ) : this(
+        mangaDataRepository,
+        localContentRepository,
+        mangaRepositoryFactory,
+        recoverUseCase,
+        imageGetter,
+        networkState,
+        mangaDatabase,
+        SourceProbeRequestGate { _, _, _ -> false },
+    )
 
     operator fun invoke(
         intent: ContentIntent,
         force: Boolean,
         preferLocalWhenOffline: Boolean = false,
+        request: DetailsRequest = DetailsRequest.Background,
     ): Flow<ContentDetails> = flow {
         val intentManga = requireNotNull(mangaDataRepository.resolveIntent(intent, withChapters = true)) {
             "Cannot resolve intent $intent"
@@ -133,9 +170,9 @@ class DetailsLoadUseCase @Inject constructor(
             )
         }
         if (manga.isLocal) {
-            loadLocal(manga, override, force)
+            loadLocal(manga, override, force, request)
         } else {
-            loadRemote(manga, override, force, savedContent, migratedLegacyChapters)
+            loadRemote(manga, override, force, request, savedContent, migratedLegacyChapters)
         }
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -144,7 +181,12 @@ class DetailsLoadUseCase @Inject constructor(
      * Load local manga + try to load the linked remote one if network is not restricted
      * Suppress any network errors
      */
-    private suspend fun FlowCollector<ContentDetails>.loadLocal(manga: Content, override: ContentOverride?, force: Boolean) {
+    private suspend fun FlowCollector<ContentDetails>.loadLocal(
+        manga: Content,
+        override: ContentOverride?,
+        force: Boolean,
+        request: DetailsRequest,
+    ) {
         val skipNetworkLoad = !force && networkState.isOfflineOrRestricted()
         val loadedLocalDetails = localContentRepository.getDetails(manga)
         val localDetails = if (override?.coverUrl?.takeIfUsableImageUri() != null) {
@@ -179,6 +221,7 @@ class DetailsLoadUseCase @Inject constructor(
             val remoteDetails = getDetails(
                 seed = remoteContent,
                 force = force,
+                request = request,
                 hasCoverOverride = override?.coverUrl?.takeIfUsableImageUri() != null,
             ).getOrNull()
             val storedDetails = if (remoteDetails != null) {
@@ -212,6 +255,7 @@ class DetailsLoadUseCase @Inject constructor(
         manga: Content,
         override: ContentOverride?,
         force: Boolean,
+        request: DetailsRequest,
         savedContent: LocalContent?,
         migratedLegacyChapters: Boolean = false,
     ) = coroutineScope {
@@ -292,6 +336,7 @@ class DetailsLoadUseCase @Inject constructor(
             getDetails(
                 seed = manga,
                 force = force || needsLegacyChapterMigration,
+                request = request,
                 hasCoverOverride = override?.coverUrl?.takeIfUsableImageUri() != null,
             )
         }
@@ -363,6 +408,7 @@ class DetailsLoadUseCase @Inject constructor(
     private suspend fun getDetails(
         seed: Content,
         force: Boolean,
+        request: DetailsRequest,
         hasCoverOverride: Boolean,
     ) = runCatchingCancellable {
         val start = SystemClock.elapsedRealtime()
@@ -378,10 +424,18 @@ class DetailsLoadUseCase @Inject constructor(
                            seed.source.name.contains("EPUB", ignoreCase = true)
         val shouldForceRefresh = force || isEpubSource
 
-        val manga = if (repository is CachingContentRepository) {
-            repository.getDetails(seed, if (shouldForceRefresh) CachePolicy.WRITE_ONLY else CachePolicy.ENABLED)
-        } else {
-            repository.getDetails(seed)
+        val allowProbe = when (request) {
+            DetailsRequest.Background -> false
+            DetailsRequest.Details -> probeGate.canRecord(seed.isNsfw(), sessionIncognito = null, readerSession = false)
+            is DetailsRequest.Reader ->
+                probeGate.canRecord(seed.isNsfw(), sessionIncognito = request.sessionIncognito, readerSession = true)
+        }
+        val manga = withUserProbeOrigin(allowProbe) {
+            if (repository is CachingContentRepository) {
+                repository.getDetails(seed, if (shouldForceRefresh) CachePolicy.WRITE_ONLY else CachePolicy.ENABLED)
+            } else {
+                repository.getDetails(seed)
+            }
         }
         android.util.Log.d(
             DETAILS_TRACE_TAG,

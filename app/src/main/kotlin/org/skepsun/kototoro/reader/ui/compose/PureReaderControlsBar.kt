@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -80,13 +81,12 @@ internal fun resolvePureReaderModeChoice(
     else -> PureReaderModeChoice.LTR
 }
 
-internal fun resolvePureReaderAutoTargetMode(
-    currentMode: ReaderMode,
-    defaultMode: ReaderMode,
-): ReaderMode = if (currentMode == ReaderMode.WEBTOON) {
-    ReaderMode.WEBTOON
+/** What Auto does. With webtoon as the default it does not detect anything, see `ReaderModeSession.redetect`. */
+@StringRes
+internal fun pureAutoModeSubtitleRes(defaultMode: ReaderMode): Int = if (defaultMode == ReaderMode.WEBTOON) {
+    R.string.pure_reader_mode_auto_webtoon_subtitle
 } else {
-    defaultMode
+    R.string.pure_reader_mode_auto_subtitle
 }
 
 internal fun isPureDoublePageEnabled(
@@ -335,6 +335,7 @@ internal fun PureReaderBrightnessOverlay(
 internal fun PureReaderModeModalSheet(
     visible: Boolean,
     currentMode: ReaderMode,
+    defaultMode: ReaderMode,
     selectedChoice: PureReaderModeChoice,
     doublePageEnabled: Boolean,
     eInkMode: Boolean,
@@ -354,7 +355,7 @@ internal fun PureReaderModeModalSheet(
         PureModeChoiceSpec(
             choice = PureReaderModeChoice.AUTO,
             label = stringResource(R.string.pure_reader_mode_auto),
-            subtitle = stringResource(R.string.pure_reader_mode_auto_subtitle),
+            subtitle = stringResource(pureAutoModeSubtitleRes(defaultMode)),
             icon = Icons.Rounded.AutoAwesome,
         ),
         PureModeChoiceSpec(
