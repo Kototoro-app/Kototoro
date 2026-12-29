@@ -340,6 +340,7 @@ final class SourceReaderModel: ObservableObject {
         if cropChanged {
             cancelLoads()
             request = UUID()
+            translator.forgetPages()
             images = [:]; artifacts = [:]; pageFailures = [:]; pageRevision += 1
             updateResources(force: true)
         }
@@ -781,7 +782,8 @@ final class SourceReaderModel: ObservableObject {
                 .sorted { $0.priority < $1.priority }
             // Decoded pages fit a byte budget, as Aidoku bounds its decoded page cache: the pages on screen always,
             // then the planned ones by priority and nearest the screen first. Past the budget, pages only download.
-            var budget = ReaderLoading.decodedImageBudget
+            // A translated page is there twice, once with its original lettering.
+            var budget = ReaderLoading.decodedImageBudget / (translator.enabled ? 2 : 1)
             var decodeTargets: [Int] = [], downloadOnly: [Int] = []
             let ordered = requests.filter(\.decode).sorted {
                 ($0.priority, stripDistance(Int($0.index))) < ($1.priority, stripDistance(Int($1.index)))
@@ -968,6 +970,12 @@ final class SourceReaderModel: ObservableObject {
         if artifacts.keys.contains(where: { !keep.contains($0) }) {
             artifacts = artifacts.filter { keep.contains($0.key) }
         }
+        trimTranslations()
+    }
+
+    /// The translator keeps the images of the same pages.
+    private func trimTranslations() {
+        translator.keepImages(for: Set(images.keys.filter { window.indices.contains($0) }.map { pageIdentity(window[$0]) }))
     }
 
     /// A memory warning on the strip: decoded pages more than a screen from it go, the lookahead included, and their
@@ -993,6 +1001,7 @@ final class SourceReaderModel: ObservableObject {
         if artifacts.keys.contains(where: { !keep.contains($0) }) {
             artifacts = artifacts.filter { keep.contains($0.key) }
         }
+        trimTranslations()
     }
 
     /// Android's pager composes one slot on each side of the screen (`beyondViewportPageCount = 1`); Aidoku keeps two
@@ -1451,6 +1460,7 @@ final class SourceReaderModel: ObservableObject {
         fetches = [:]; decodedLimits = [:]; aheadMeasureGate = ReaderAheadMeasureGate()
         preloadedPages = Task { prepared }
         pages = []; window = []; windowPages = []; slots = []; images = [:]; artifacts = [:]; pageFailures = [:]
+        translator.keepImages(for: [])
         chapterPages = [target.id: prepared]
         index = 0; windowIndex = 0; slotIndex = 0; offset = 0; viewportOffset = .zero; viewAnchor = nil; engine.reset()
         stripPositionValid = false
