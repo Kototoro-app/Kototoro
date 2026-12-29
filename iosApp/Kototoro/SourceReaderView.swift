@@ -1890,7 +1890,9 @@ struct SourceReaderView: View {
                 }
             }
         }
-        .overlay(alignment: .top) { ReaderTranslationHost(translator: model.translator) }
+        .overlay(alignment: .bottomLeading) {
+            ReaderTranslationHost(translator: model.translator, showsStatus: !controls)
+        }
         .readerPresence(directories: model.storageDirectories)
         .sheet(isPresented: $showingDownloads, onDismiss: restoreCanvasFocus) { ReaderDownloadsSheet() }
         .sheet(item: $nameReview, onDismiss: restoreCanvasFocus) { review in
@@ -2111,31 +2113,27 @@ struct SourceReaderView: View {
                 if !settings.value.bottomPanels { topChrome }
                 Spacer(minLength: 0)
                 if settings.value.bottomPanels { topChrome }
-                if !floatingActions.isEmpty {
-                    HStack(spacing: 12) {
-                        Spacer()
-                        ForEach(floatingActions, id: \.self) { action in
-                            // Only a switched-on action takes the accent, so the colour reads as its state.
-                            let active = isActive(action)
-                            Button {
-                                if action == "auto" { model.autoScroll.toggle() } else { moreAction(action) }
-                            } label: {
-                                Image(systemName: action == "bookmark" && model.isBookmarked ? "bookmark.fill" : ReaderMorePanel.actionSymbol(action))
-                                    .frame(width: controlDiameter, height: controlDiameter)
-                                    .foregroundStyle(active ? Color.white : Color.primary)
-                                    .contentShape(.hoverEffect, .circle)
-                                    .hoverEffect(.highlight)
-                            }
-                                .buttonStyle(.plain)
-                                .glassEffect(active ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .circle)
-                                .accessibilityLabel(ReaderMorePanel.actionTitle(action))
-                                .accessibilityIdentifier("reader.\(action)")
-                                .accessibilityValue(action == "bookmark" ? (model.isBookmarked ? "已添加" : "未添加") : "")
-                                .accessibilityShowsLargeContentViewer {
-                                    Label(ReaderMorePanel.actionTitle(action),
-                                          systemImage: ReaderMorePanel.actionSymbol(action))
+                ReaderTranslationRow(translator: model.translator, hasActions: !floatingActions.isEmpty) {
+                    if !floatingActions.isEmpty {
+                        HStack(spacing: 0) {
+                            ForEach(floatingActions, id: \.self) { action in
+                                ReaderActionButton(
+                                    symbol: action == "bookmark" && model.isBookmarked
+                                        ? "bookmark.fill" : ReaderMorePanel.actionSymbol(action),
+                                    active: isActive(action)
+                                ) {
+                                    if action == "auto" { model.autoScroll.toggle() } else { moreAction(action) }
                                 }
+                                    .accessibilityLabel(ReaderMorePanel.actionTitle(action))
+                                    .accessibilityIdentifier("reader.\(action)")
+                                    .accessibilityValue(action == "bookmark" ? (model.isBookmarked ? "已添加" : "未添加") : "")
+                                    .accessibilityShowsLargeContentViewer {
+                                        Label(ReaderMorePanel.actionTitle(action),
+                                              systemImage: ReaderMorePanel.actionSymbol(action))
+                                    }
+                            }
                         }
+                        .readerActionBar()
                     }
                 }
                 if let origin = model.returnOrigin {

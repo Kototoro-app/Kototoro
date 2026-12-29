@@ -973,18 +973,17 @@ struct PageRecognitionTuningPage: View {
     }
 }
 
-/// Holds the reader's translation session and shows its progress over the page.
+/// Holds the reader's translation session. While the controls are hidden it shows the progress where the controls'
+/// own row has it, at the bottom of the leading side.
 struct ReaderTranslationHost: View {
     @ObservedObject var translator: ReaderPageTranslator
+    let showsStatus: Bool
 
     var body: some View {
         Group {
-            if translator.enabled, let text = translator.status.text {
-                Label(text, systemImage: "translate")
-                    .font(.footnote.weight(.medium)).lineLimit(6)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .glassEffect(.regular, in: .rect(cornerRadius: AppShape.card, style: .continuous))
-                    .padding(.top, 64).padding(.horizontal, 16)
+            if showsStatus, translator.enabled, let text = translator.status.text {
+                ReaderStatusPill(text: text).lineLimit(6)
+                    .padding(12)
                     .accessibilityIdentifier("reader.translationStatus")
             } else {
                 Color.clear.frame(width: 1, height: 1)
@@ -992,5 +991,20 @@ struct ReaderTranslationHost: View {
         }
         .allowsHitTesting(false)
         .translationTask(translator.configuration) { session in await translator.run(session) }
+    }
+}
+
+/// The row above the progress bar in the manga reader, which follows the translator's progress on its own so the
+/// reader does not redraw with it.
+struct ReaderTranslationRow<Actions: View>: View {
+    @ObservedObject var translator: ReaderPageTranslator
+    let hasActions: Bool
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        let status = translator.enabled ? translator.status.text : nil
+        if status != nil || hasActions {
+            ReaderControlRow(status: status, statusIdentifier: "reader.translationStatus", actions: actions)
+        }
     }
 }

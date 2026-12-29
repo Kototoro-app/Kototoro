@@ -196,6 +196,7 @@
 		FA00000000000000000000F8 /* HomeShelves.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F8 /* HomeShelves.swift */; };
 		5A4D00000000000000000003 /* AppMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000004 /* AppMetrics.swift */; };
 		5A4D00000000000000000005 /* FilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000006 /* FilterBar.swift */; };
+		5A4D00000000000000000007 /* ReaderChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000008 /* ReaderChrome.swift */; };
 		5A4D00000000000000000001 /* StatusMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000002 /* StatusMarks.swift */; };
 		FA00000000000000000000F9 /* LocalHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F9 /* LocalHomeView.swift */; };
 		FA0000000000000000000007 /* SourceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000007 /* SourceSettingsView.swift */; };
@@ -416,6 +417,7 @@
 		FB00000000000000000000F8 /* HomeShelves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeShelves.swift; sourceTree = "<group>"; };
 		5A4D00000000000000000004 /* AppMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMetrics.swift; sourceTree = "<group>"; };
 		5A4D00000000000000000006 /* FilterBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterBar.swift; sourceTree = "<group>"; };
+		5A4D00000000000000000008 /* ReaderChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderChrome.swift; sourceTree = "<group>"; };
 		5A4D00000000000000000002 /* StatusMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMarks.swift; sourceTree = "<group>"; };
 		FB00000000000000000000F9 /* LocalHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHomeView.swift; sourceTree = "<group>"; };
 		FB0000000000000000000007 /* SourceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSettingsView.swift; sourceTree = "<group>"; };
@@ -520,6 +522,7 @@
 				FB00000000000000000000F8 /* HomeShelves.swift */,
 				5A4D00000000000000000004 /* AppMetrics.swift */,
 				5A4D00000000000000000006 /* FilterBar.swift */,
+				5A4D00000000000000000008 /* ReaderChrome.swift */,
 				5A4D00000000000000000002 /* StatusMarks.swift */,
 				FB00000000000000000000F9 /* LocalHomeView.swift */,
 				FB0000000000000000000008 /* SourceWebBrowser.swift */,
@@ -880,6 +883,7 @@
 				FA00000000000000000000F8 /* HomeShelves.swift in Sources */,
 				5A4D00000000000000000003 /* AppMetrics.swift in Sources */,
 				5A4D00000000000000000005 /* FilterBar.swift in Sources */,
+				5A4D00000000000000000007 /* ReaderChrome.swift in Sources */,
 				5A4D00000000000000000001 /* StatusMarks.swift in Sources */,
 				FA00000000000000000000F9 /* LocalHomeView.swift in Sources */,
 				FA0000000000000000000008 /* SourceWebBrowser.swift in Sources */,

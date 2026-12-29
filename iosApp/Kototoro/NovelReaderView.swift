@@ -105,6 +105,8 @@ final class NovelReaderModel: NSObject, ObservableObject {
     /// Translations of the current chapter's lines, by block index.
     @Published private(set) var translations: [Int: String] = [:]
     @Published var translationStatus = NovelTranslationStatus.idle
+    /// “3 / 24” in the paged mode, once the chapter is laid out.
+    @Published var pagePosition: String?
     /// Starts the view's translation task; a new value (or `invalidate()`) translates what is still missing.
     @Published var translationConfiguration: TranslationSession.Configuration?
     private(set) var translationBilingual = UserDefaults.standard.bool(forKey: NovelTranslationSettings.bilingualKey)
@@ -1111,40 +1113,27 @@ struct NovelReaderView: View {
                 }
                 Spacer(minLength: 0)
                 let actions = NovelReaderAction.selected(floatingActions)
-                if !panelOpen, model.translationEnabled, let status = model.translationStatus.text {
-                    Label(status, systemImage: "translate")
-                        .font(.caption).lineLimit(2)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .glassEffect(.regular, in: .capsule)
-                        .glassEffectID("translationStatus", in: chrome)
-                        .glassEffectTransition(.matchedGeometry)
-                        .accessibilityIdentifier("novel.translationStatus")
-                }
-                if !panelOpen && !actions.isEmpty {
-                    HStack(spacing: 12) {
-                        Spacer()
-                        ForEach(actions) { action in
-                            // Only a switched-on action takes the accent, as in the manga reader.
-                            let active = action == .bookmark && model.isBookmarked
-                                || action == .translate && model.translationEnabled
-                                || action == .speak && model.speech.isActive
-                            let glassID = action == .chapters ? "chapters" : "floating.\(action.rawValue)"
-                            Button { perform(action) } label: {
-                                Image(systemName: action == .bookmark && model.isBookmarked ? "bookmark.fill" : action.symbol)
-                                    .frame(width: controlDiameter, height: controlDiameter)
-                                    .foregroundStyle(active ? Color.white : Color.primary)
-                                    .contentShape(.hoverEffect, .circle)
-                                    .hoverEffect(.highlight)
-                            }.buttonStyle(.plain)
-                                .glassEffect(active ? .regular.tint(.accentColor).interactive() : .regular.interactive(),
-                                             in: .circle)
-                                .glassEffectID(glassID, in: chrome)
-                                .glassEffectTransition(.matchedGeometry)
-                                .disabled(action == .bookmark && (model.blocks.isEmpty || model.isLoading))
-                                .accessibilityLabel(action.title)
-                                .accessibilityValue(action == .bookmark ? (model.isBookmarked ? "已添加" : "未添加")
-                                                    : action == .translate ? (model.translationEnabled ? "已开启" : "已关闭") : "")
-                                .accessibilityIdentifier("novel.floating.\(action.rawValue)")
+                let status = model.translationEnabled ? model.translationStatus.text : nil
+                if !panelOpen && (status != nil || !actions.isEmpty) {
+                    ReaderControlRow(status: status, statusIdentifier: "novel.translationStatus") {
+                        if !actions.isEmpty {
+                            HStack(spacing: 0) {
+                                ForEach(actions) { action in
+                                    // Only a switched-on action takes the accent, as in the manga reader.
+                                    let active = action == .bookmark && model.isBookmarked
+                                        || action == .translate && model.translationEnabled
+                                        || action == .speak && model.speech.isActive
+                                    ReaderActionButton(symbol: action == .bookmark && model.isBookmarked
+                                                           ? "bookmark.fill" : action.symbol,
+                                                       active: active) { perform(action) }
+                                        .disabled(action == .bookmark && (model.blocks.isEmpty || model.isLoading))
+                                        .accessibilityLabel(action.title)
+                                        .accessibilityValue(action == .bookmark ? (model.isBookmarked ? "已添加" : "未添加")
+                                                            : action == .translate ? (model.translationEnabled ? "已开启" : "已关闭") : "")
+                                        .accessibilityIdentifier("novel.floating.\(action.rawValue)")
+                                }
+                            }
+                            .readerActionBar()
                         }
                     }
                 }
@@ -1216,6 +1205,12 @@ struct NovelReaderView: View {
                     .accessibilityLabel("章节进度")
                     .accessibilityValue("\(Int((position * 100).rounded()))%")
                     .accessibilityIdentifier("novel.progress")
+                // The page and the chapter's pages, as in the manga reader; a scrolled chapter has no pages.
+                if isPaged, let page = model.pagePosition {
+                    Text(verbatim: page)
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                        .accessibilityIdentifier("novel.pagePosition")
+                }
             }
             .padding(.horizontal, 14)
             .frame(height: controlDiameter)
@@ -2439,6 +2434,7 @@ struct NovelPagedReader: View {
                 await relayout(size: layoutSize)
             }
             .onChange(of: current) { _, index in report(index) }
+            .onChange(of: pagePosition, initial: true) { _, position in model.pagePosition = position }
             .onChange(of: model.target) { _, _ in applyTarget() }
             .onChange(of: turnRequest) { _, request in
                 if let request { turn(forward: request.forward) }
@@ -2450,6 +2446,11 @@ struct NovelPagedReader: View {
         // sensor housing and status bar, which the chrome does not change, so toggling it never reflows the chapter;
         // the home indicator is no cutout and the footer may sit over its area.
         .ignoresSafeArea()
+    }
+
+    private var pagePosition: String? {
+        guard laidOutRevision == model.revision, let current, pages.indices.contains(current) else { return nil }
+        return "\(current + 1) / \(pages.count)"
     }
 
     /// A page turn from the keyboard or an assistive action; false when there is no page to turn to.
