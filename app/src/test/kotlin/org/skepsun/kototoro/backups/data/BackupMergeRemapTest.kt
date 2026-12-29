@@ -328,7 +328,7 @@ class BackupMergeRemapTest {
 					input = ZipInputStream(ByteArrayInputStream(zip)),
 					sections = setOf(BackupSection.CATEGORIES, BackupSection.BOOKMARKS),
 					progress = null,
-					keepsLocalCategoriesAndBookmarks = keepsLocal,
+					olderBackups = if (keepsLocal) OlderBackupsMerge() else null,
 				).result
 				assertEquals(emptyList<Throwable>(), result.failures)
 				// The deleted category comes back with the favourites that are in it.

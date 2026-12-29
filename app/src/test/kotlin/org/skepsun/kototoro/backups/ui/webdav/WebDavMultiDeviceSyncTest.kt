@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -560,7 +561,8 @@ class WebDavMultiDeviceSyncTest {
         val b = device("b", dataVersion = 8)
         b.autoRestore()
         assertEquals(listOf(false, false, true), b.restoredSections.map { BackupSection.SETTINGS in it })
-        assertEquals(listOf(true, true, false), b.keptLocal, "nor does an older one replace what is here")
+        assertEquals(listOf(true, true, false), b.olderBackups.map { it != null }, "nor does an older one replace what is here")
+        assertSame(b.olderBackups[0], b.olderBackups[1], "the later of the older ones may change what the earlier brought")
     }
 
     // region A backup is merged once
@@ -620,7 +622,7 @@ class WebDavMultiDeviceSyncTest {
         b.nextDay()
         b.autoRestore()
         assertEquals(listOf(false), b.restoredSections.map { BackupSection.SETTINGS in it })
-        assertEquals(listOf(true), b.keptLocal)
+        assertEquals(listOf(true), b.olderBackups.map { it != null })
         assertEquals(setOf("older", "only-on-b"), server.everything())
     }
 

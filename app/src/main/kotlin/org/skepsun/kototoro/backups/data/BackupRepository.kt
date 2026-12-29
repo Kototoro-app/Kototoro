@@ -45,6 +45,7 @@ import org.skepsun.kototoro.backups.data.model.GlossaryBackup
 import org.skepsun.kototoro.backups.data.model.HistoryBackup
 import org.skepsun.kototoro.backups.data.model.ScrobblingBackup
 import org.skepsun.kototoro.core.source.MihonModelRules
+import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.tracker.domain.remapLegacyExtensionChapterId
 import org.skepsun.kototoro.backups.data.model.SourceBackup
 import org.skepsun.kototoro.settings.sources.groups.SOURCE_GROUP_MAX_BYTES
@@ -621,8 +622,8 @@ class BackupRepository @Inject constructor(
         checkpointId: String? = null,
         preserveLocalSources: Boolean = false,
         isFromWebDav: Boolean = false,
-        /** Only adds missing ones: they have no time of change that would tell which side is newer. */
-        keepsLocalCategoriesAndBookmarks: Boolean = false,
+        /** For a merge of a backup that is not the latest word: it mostly adds what is missing. */
+        olderBackups: OlderBackupsMerge? = null,
     ): RestoreBackupResult {
         val restoreStartedAt = SystemClock.elapsedRealtime()
         val effectiveSections = sections.withImplicitRestoreSections()
@@ -704,7 +705,7 @@ class BackupRepository @Inject constructor(
                         } else {
                             val dao = getFavouriteCategoriesDao()
                             val category = it.toEntity()
-                            val local = if (keepsLocalCategoriesAndBookmarks) {
+                            val local = if (olderBackups != null) {
                                 dao.findIncludingDeleted(category.categoryId.toLong())
                             } else {
                                 null
@@ -721,6 +722,7 @@ class BackupRepository @Inject constructor(
                             restoreContext,
                             protectOwnerIdentity = portableTracking,
                             mergeContentIdMap = if (restoreMode == RestoreMode.MERGE) restoredContentIdMap else null,
+                            olderBackups = olderBackups,
                         )
                     }
 
@@ -731,6 +733,7 @@ class BackupRepository @Inject constructor(
                             restoreContext,
                             protectOwnerIdentity = portableTracking,
                             mergeContentIdMap = if (restoreMode == RestoreMode.MERGE) restoredContentIdMap else null,
+                            olderBackups = olderBackups,
                         )
                         val raw = it.toEntity().copy(mangaId = targetMangaId)
                         val history = raw.copy(
@@ -740,23 +743,7 @@ class BackupRepository @Inject constructor(
                             },
                             furthestChapterId = remapLegacyExtensionChapterId(targetMangaId, raw.furthestChapterId),
                         )
-                        if (restoreMode == RestoreMode.MERGE) {
-                            val local = getHistoryDao().find(history.mangaId)
-                            val preferRemote = local == null ||
-                                history.updatedAt > local.updatedAt ||
-                                (
-                                    history.updatedAt == local.updatedAt &&
-                                        !(
-                                            MihonModelRules.isLegacyChapterIdShape(history.chapterId) &&
-                                                !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
-                                            )
-                                    )
-                            if (preferRemote) {
-                                getHistoryDao().upsertSync(history)
-                            }
-                        } else {
-                            getHistoryDao().upsertSync(history)
-                        }
+                        restoreHistory(history, restoreMode, olderBackups)
                     }
 
                     BackupSection.FAVOURITES -> sectionInput.readJsonArray<FavouriteBackup>(serializer()).restoreToDb("FAVOURITES") {
@@ -769,19 +756,10 @@ class BackupRepository @Inject constructor(
                             restoreContext,
                             protectOwnerIdentity = portableTracking,
                             mergeContentIdMap = if (restoreMode == RestoreMode.MERGE) restoredContentIdMap else null,
+                            olderBackups = olderBackups,
                         )
                         val mappedCandidate = candidate.copy(mangaId = targetMangaId, categoryId = targetCategoryId)
-                        if (restoreMode == RestoreMode.MERGE) {
-                            val local = getFavouritesDao().find(mappedCandidate.mangaId, mappedCandidate.categoryId)
-                            val merged = if (local != null) {
-                                if (mappedCandidate.updatedAt >= local.updatedAt) mappedCandidate else local
-                            } else {
-                                mappedCandidate
-                            }
-                            getFavouritesDao().upsert(merged)
-                        } else {
-                            getFavouritesDao().upsert(mappedCandidate)
-                        }
+                        restoreFavourite(mappedCandidate, restoreMode, olderBackups)
                     }
 
                     BackupSection.SETTINGS -> sectionInput.readMap().let { map ->
@@ -822,6 +800,7 @@ class BackupRepository @Inject constructor(
                             it.tags.ifEmpty { it.manga.tags },
                             protectOwnerIdentity = portableTracking,
                             mergeContentIdMap = if (restoreMode == RestoreMode.MERGE) restoredContentIdMap else null,
+                            olderBackups = olderBackups,
                         )
                         val remapped = it.bookmarks.mapNotNull { b ->
                             val entity = b.toEntity().copy(mangaId = targetMangaId)
@@ -830,7 +809,7 @@ class BackupRepository @Inject constructor(
                             val candidate = entity.copy(pageId = nextPageId, chapterId = nextChapterId)
                             if (restoreMode == RestoreMode.MERGE) {
                                 val local = getBookmarksDao().find(targetMangaId, candidate.pageId)
-                                if (local != null && keepsLocalCategoriesAndBookmarks) {
+                                if (local != null && olderBackups != null) {
                                     null
                                 } else if (
                                     local != null &&
@@ -1019,23 +998,7 @@ class BackupRepository @Inject constructor(
                                 },
                                 furthestChapterId = remapLegacyExtensionChapterId(targetMangaId, raw.furthestChapterId),
                             )
-                            if (restoreMode == RestoreMode.MERGE) {
-                                val local = getHistoryDao().find(history.mangaId)
-                                val preferRemote = local == null ||
-                                    history.updatedAt > local.updatedAt ||
-                                    (
-                                        history.updatedAt == local.updatedAt &&
-                                            !(
-                                                MihonModelRules.isLegacyChapterIdShape(history.chapterId) &&
-                                                    !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
-                                                )
-                                        )
-                                if (preferRemote) {
-                                    getHistoryDao().upsertSync(history)
-                                }
-                            } else {
-                                getHistoryDao().upsertSync(history)
-                            }
+                            restoreHistory(history, restoreMode, olderBackups)
                         }
                     }
 
@@ -1045,17 +1008,7 @@ class BackupRepository @Inject constructor(
                             val targetCategoryId = legacyCategoryIdMapping[it.categoryId] ?: it.categoryId
                             if (targetCategoryId == CATEGORY_DELETED_LOCALLY) return@restoreToDb
                             val fav = it.toFavouriteEntity(targetMangaId = anchorMangaId, targetCategoryId = targetCategoryId)
-                            if (restoreMode == RestoreMode.MERGE) {
-                                val local = getFavouritesDao().find(fav.mangaId, fav.categoryId)
-                                val merged = if (local != null) {
-                                    if (fav.updatedAt >= local.updatedAt) fav else local
-                                } else {
-                                    fav
-                                }
-                                getFavouritesDao().upsert(merged)
-                            } else {
-                                getFavouritesDao().upsert(fav)
-                            }
+                            restoreFavourite(fav, restoreMode, olderBackups)
                         }
                     }
 
@@ -1296,6 +1249,7 @@ class BackupRepository @Inject constructor(
         tags: Set<TagBackup> = manga.tags,
         protectOwnerIdentity: Boolean = false,
         mergeContentIdMap: MutableMap<Long, Long>? = null,
+        olderBackups: OlderBackupsMerge? = null,
     ): Long {
         val raw = manga.toEntity()
         val mappedId = mergeContentIdMap?.get(raw.id)
@@ -1327,10 +1281,59 @@ class BackupRepository @Inject constructor(
                 "Backup content ID ${entity.id} conflicts with local tracking state"
             }
         }
+        if (olderBackups != null && local != null && targetId !in olderBackups.works) return targetId
         val tagEntities = tags.map { it.toEntity() }
-        getTagsDao().upsert(tagEntities)
-        getMangaDao().upsert(entity, tagEntities)
+        if (olderBackups == null) {
+            getTagsDao().upsert(tagEntities)
+        } else {
+            val localTags = getTagsDao().findByIds(tagEntities.map { it.id }).mapTo(HashSet()) { it.id }
+            val addedTags = tagEntities.filter { it.id !in localTags || it.id in olderBackups.tags }
+            getTagsDao().upsert(addedTags)
+            addedTags.mapTo(olderBackups.tags) { it.id }
+            olderBackups.works += targetId
+        }
+        // Backups do not have these two, so a merge must not take them away.
+        val merged = if (mergeContentIdMap != null) {
+            entity.copy(description = local?.description, sourceData = local?.sourceData)
+        } else {
+            entity
+        }
+        getMangaDao().upsert(merged, tagEntities)
         return targetId
+    }
+
+    private suspend fun MangaDatabase.restoreHistory(
+        history: HistoryEntity,
+        mode: RestoreMode,
+        olderBackups: OlderBackupsMerge?,
+    ) {
+        val local = if (mode == RestoreMode.MERGE) getHistoryDao().find(history.mangaId) else null
+        if (local != null) {
+            val winsTie = (olderBackups == null || history.mangaId in olderBackups.history) &&
+                !(
+                    MihonModelRules.isLegacyChapterIdShape(history.chapterId) &&
+                        !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
+                    )
+            if (history.updatedAt < local.updatedAt || history.updatedAt == local.updatedAt && !winsTie) return
+        }
+        getHistoryDao().upsertSync(history)
+        olderBackups?.history?.add(history.mangaId)
+    }
+
+    private suspend fun MangaDatabase.restoreFavourite(
+        favourite: FavouriteEntity,
+        mode: RestoreMode,
+        olderBackups: OlderBackupsMerge?,
+    ) {
+        val key = favourite.mangaId to favourite.categoryId
+        val local = if (mode == RestoreMode.MERGE) getFavouritesDao().find(key.first, key.second) else null
+        if (local != null) {
+            // Not every app version and platform gives a pin a new time, so rows of the same time can differ.
+            val winsTie = olderBackups == null || key in olderBackups.favourites
+            if (favourite.updatedAt < local.updatedAt || favourite.updatedAt == local.updatedAt && !winsTie) return
+        }
+        getFavouritesDao().upsert(favourite)
+        olderBackups?.favourites?.add(key)
     }
 
     private suspend fun MangaDatabase.restoreLegacyCategory(

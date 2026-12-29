@@ -8,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableSharedFlow
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.backups.data.BackupRepository
+import org.skepsun.kototoro.backups.data.OlderBackupsMerge
 import org.skepsun.kototoro.backups.data.model.BackupIndex
 import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
 import org.skepsun.kototoro.backups.domain.BackupSection
@@ -51,8 +52,8 @@ internal class WebDavTestDevice(
     val rejected = HashSet<String>()
     val restoredSections = ArrayList<Set<BackupSection>>()
 
-    /** For every restore, whether it left alone the categories and bookmarks that are here. */
-    val keptLocal = ArrayList<Boolean>()
+    /** For every restore, the round of older backups it belonged to; null when it was the latest word. */
+    val olderBackups = ArrayList<OlderBackupsMerge?>()
 
     /** The format of the backups that are restored. */
     var schema = BackupRepository.RestoreSemanticContext(3, 4)
@@ -119,7 +120,7 @@ internal class WebDavTestDevice(
         coEvery { restoreBackup(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
             onRestore()
             restoredSections += secondArg<Set<BackupSection>>()
-            keptLocal += arg<Boolean>(7)
+            olderBackups += arg<OlderBackupsMerge?>(7)
             var result = CompositeResult.EMPTY
             for (work in FakeWebDavServer.readLibrary(firstArg<ZipInputStream>())) {
                 result += runCatching {
