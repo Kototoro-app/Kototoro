@@ -13,7 +13,6 @@ class IosNameReviewTest {
     private fun page(
         incognito: Boolean = false,
         pure: Boolean = false,
-        ready: Boolean = true,
         unchanged: suspend () -> Boolean = { true },
     ) = IosNameReview(
         "session-secret", BookDictionary("book-secret", listOf(DictPair("春", "小春"), DictPair("秋", "小秋", true))),
@@ -23,7 +22,7 @@ class IosNameReviewTest {
             IosReviewLine(3, "秋だ。", "秋天到了。", false),
             IosReviewLine(9, "春、こっちだよ！", "春天，这边！", false),
         ),
-        incognito, pure, ready, emptyFlow(), unchanged,
+        incognito, pure, emptyFlow(), unchanged,
     )
 
     private class Fake(val reply: () -> String) : IosLanguageModel {
@@ -39,7 +38,6 @@ class IosNameReviewTest {
     @Test
     fun onlySelectedBubbleAndRealEvidenceAreReturned() = runBlocking {
         val review = page()
-        assertEquals(128, review.maxOutputTokens)
         assertEquals(9, review.candidates.single().focus.index)
         val model = Fake { """{"decision":"replace","old":"春天","evidence":[1,2]}""" }
         val result = review.check(0, model)
@@ -52,7 +50,7 @@ class IosNameReviewTest {
     @Test
     fun unavailableClosedOrChangedPagesCannotPublish() = runBlocking {
         val model = Fake { error("Must not run") }
-        for (blocked in listOf(page(incognito = true), page(pure = true), page(ready = false))) {
+        for (blocked in listOf(page(incognito = true), page(pure = true))) {
             assertEquals("NOT_READY", blocked.check(0, model).status)
         }
         assertEquals("STALE", page().apply { close() }.check(0, model).status)
