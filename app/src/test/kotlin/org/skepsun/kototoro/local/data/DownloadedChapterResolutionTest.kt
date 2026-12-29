@@ -1,8 +1,11 @@
 package org.skepsun.kototoro.local.data
 
+import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.provider.DocumentsContract
 import com.github.tvbox.osc.base.App
 import com.hippo.unifile.UniFile
 import androidx.core.net.toUri
@@ -133,10 +136,82 @@ class DownloadedChapterResolutionTest {
         }
     }
 
-    private suspend fun withTestApp(block: suspend () -> Unit) {
+    @Test
+    fun `chapter files in a folder picked by the user are not looked up one by one`() = runBlocking {
+        val source = ContentSource("TEST_MANGA")
+        val chapters = (1L..5L).map { sampleChapter(it, source) }
+        val index = ContentIndex(null).apply {
+            setContentInfo(sampleContent(42L, "Sample Manga", source))
+            for (chapter in chapters) {
+                addChapter(IndexedValue(chapter.id.toInt(), chapter), "${chapter.id}.cbz".takeIf { chapter.id < 5L })
+            }
+        }
+        // Chapter 1 is listed as a file and 2 as a folder. 3 is there but not listed, 4 is gone, 5 was not downloaded.
+        val listed = listOf(
+            listOf("1/1.cbz", "1.cbz", "application/zip"),
+            listOf("1/2.cbz", "2.cbz", DocumentsContract.Document.MIME_TYPE_DIR),
+        )
+        val folder = Uri.parse("content://books/tree/1/document/1")
+        fun child(id: Int, isFolder: Boolean = false) = mockk<UniFile> {
+            every { uri } returns Uri.parse("$folder%2F$id.cbz")
+            every { exists() } returns true
+            every { isDirectory } returns isFolder
+            every { isFile } returns !isFolder
+        }
+        val page = mockk<UniFile> {
+            every { name } returns "001.jpg"
+            every { isDirectory } returns false
+            every { isFile } returns true
+        }
+        val root = mockk<UniFile>(relaxed = true) {
+            every { uri } returns folder
+            every { isFile } returns false
+            every { listFiles() } returns emptyArray()
+            every { findFile(any()) } returns null
+            every { findFile("index.json") } returns mockk {
+                every { openInputStream() } answers { index.toString().byteInputStream() }
+            }
+            every { findFile("2.cbz") } returns child(2, isFolder = true).also {
+                every { it.listFiles() } returns arrayOf(page)
+            }
+            every { findFile("3.cbz") } returns child(3)
+        }
+        var row = -1
+        val cursor = mockk<Cursor>(relaxed = true) {
+            every { moveToNext() } answers { ++row < listed.size }
+            every { getString(any()) } answers { listed[row][firstArg()] }
+        }
+        val resolver = mockk<ContentResolver> { every { query(any(), any(), null, null, null) } returns cursor }
+        mockkStatic(DocumentsContract::class)
+        try {
+            every { DocumentsContract.isTreeUri(any()) } returns true
+            every { DocumentsContract.getDocumentId(any()) } returns "1"
+            every {
+                DocumentsContract.buildChildDocumentsUriUsingTree(any(), "1")
+            } returns Uri.parse("$folder/children")
+            every { DocumentsContract.buildDocumentUriUsingTree(any(), any()) } answers {
+                Uri.parse("content://books/tree/1/document/" + secondArg<String>().replace("/", "%2F"))
+            }
+            withTestApp(resolver) {
+                val parsed = LocalContentParser(root, tempDir).getContent(withDetails = true).manga.chapters.orEmpty()
+
+                assertEquals(
+                    (1..3).map { "$folder%2F$it.cbz" } + chapters.drop(3).map { it.url },
+                    parsed.map { it.url },
+                )
+                assertEquals(listOf(true, true, true, false, false), parsed.map { it.source.isLocal })
+            }
+            verify(exactly = 0) { root.findFile("1.cbz") }
+        } finally {
+            unmockkStatic(DocumentsContract::class)
+        }
+    }
+
+    private suspend fun withTestApp(resolver: ContentResolver? = null, block: suspend () -> Unit) {
         val previousApp = App.getInstance()
         object : App() {
             override fun getCacheDir() = tempDir
+            override fun getContentResolver() = resolver
         }
         try {
             block()
