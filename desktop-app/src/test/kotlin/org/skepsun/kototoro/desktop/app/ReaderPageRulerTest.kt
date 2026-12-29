@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -76,6 +78,71 @@ class ReaderPageRulerTest {
             checkPage(clear = true)
             runOnIdle { hidden = false }
             checkPage(clear = false)
+        }
+    }
+
+    @Test
+    fun movingAPanelAboveThePageDoesNotRecordThePageAgain() = runDesktopComposeUiTest(width = 320, height = 540) {
+        var panelTop by mutableIntStateOf(400)
+        var pageDraws = 0
+        var panelDraws = 0
+        // Its own composable, so moving the panel never recomposes the page.
+        val panel: @Composable () -> Unit = {
+            Canvas(Modifier.padding(top = panelTop.dp).fillMaxSize()) {
+                panelDraws++
+                drawRect(Color.Black)
+            }
+        }
+        setContent {
+            Box(Modifier.fillMaxSize()) {
+                ReaderPageLayer(controlsVisible = true, glassBackdrop = rememberLayerBackdrop()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        pageDraws++
+                        drawRect(Color.White)
+                    }
+                }
+                panel()
+            }
+        }
+        waitForIdle()
+        val firstPageDraws = pageDraws
+        val firstPanelDraws = panelDraws
+        assertTrue(firstPageDraws > 0)
+        for (top in 360 downTo 200 step 40) {
+            runOnIdle { panelTop = top }
+            waitForIdle()
+        }
+        assertTrue(panelDraws >= firstPanelDraws + 5)
+        assertEquals(firstPageDraws, pageDraws)
+    }
+
+    @Test
+    fun edgeBlurFollowsAPageThatMovesInItsOwnLayer() = runDesktopComposeUiTest(width = 320, height = 540) {
+        var shift by mutableIntStateOf(320)
+        setContent {
+            Box(Modifier.fillMaxSize()) {
+                ReaderPageLayer(controlsVisible = true, glassBackdrop = rememberLayerBackdrop()) {
+                    Canvas(Modifier.fillMaxSize()) { drawRect(Color.White) }
+                    // Page turns and panning only change a nested layer, as the paged readers do.
+                    Canvas(Modifier.fillMaxSize().graphicsLayer { translationX = shift.toFloat() }) {
+                        drawRect(Color.Black)
+                    }
+                }
+            }
+        }
+
+        fun edges(): List<Float> {
+            val pixels = onRoot().captureToImage().toPixelMap()
+            return listOf(4, pixels.height - 5).map { pixels[pixels.width / 2, it].red }
+        }
+        val white = edges()
+        runOnIdle { shift = 0 }
+        val black = edges()
+        runOnIdle { shift = 320 }
+        val whiteAgain = edges()
+        for (edge in 0..1) {
+            assertTrue(white[edge] - black[edge] > 0.1f, "edge $edge stayed at ${white[edge]} -> ${black[edge]}")
+            assertEquals(white[edge], whiteAgain[edge], 0.01f)
         }
     }
 
