@@ -93,6 +93,7 @@ import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
+import org.skepsun.kototoro.core.ui.compose.NextFrameOnReturn
 import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.model.UnknownContentSource
@@ -888,9 +889,8 @@ fun AppSearchContentListRoute(
                 currentSortLabel = stringResource(filterSnapshot.sortOrder.titleRes),
                 isFilterApplied = viewModel.filterCoordinator.isFilterApplied,
                 quickFilter = quickFilter,
-                contentItems = contentListItems,
+                pinnedTags = extractedPinnedTags,
                 selectedTags = filterSnapshot.listFilter.tags,
-                availableTags = tagsProperty.availableItems.flatMap { it.tags },
                 listMode = listMode,
                 gridSize = gridSize,
                 topActionsHeight = topActionsHeight,
@@ -1015,7 +1015,7 @@ fun AppSearchContentListRoute(
                         .fillMaxWidth()
                         .align(Alignment.TopStart),
                 ) {
-                    topBarContent()
+                    NextFrameOnReturn(topBarContent)
                 }
                 if (toolbar?.glass != null) {
                     GlassSelectionToolbar(toolbar, motion)

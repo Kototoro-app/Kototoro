@@ -3,6 +3,7 @@ package org.skepsun.kototoro.main.ui.navigation3
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Transition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -32,6 +33,9 @@ import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.compose.LocalReturnCoverMillis
+import org.skepsun.kototoro.core.ui.compose.NextFrameOnReturn
+import org.skepsun.kototoro.main.ui.compose.MainNavigationMotion
 
 /**
  * Renders the selected top-level tab's full back stack with a single [NavDisplay].
@@ -73,6 +77,11 @@ fun MainTopLevelNavDisplay(
     val entryDecorators = remember(saveableDecorator, viewModelStoreDecorator) {
         listOf(saveableDecorator, viewModelStoreDecorator)
     }
+    val front = remember { FrontPage() }
+    // Reduced visual effects take the shared elements away.
+    val detailsCoverMillis = if (sharedTransitionScope == null) 0 else {
+        detailsCoverMillis(detailsTransitionStyle, glassMotion, isPureEdition)
+    }
     // Decorate each top-level stack independently so switching tabs does not clear its state.
     val decoratedEntriesByTopLevel: Map<TopLevelNavKey, List<NavEntry<MainNavKey>>> = allTopLevelNavKeys.associateWith { key ->
         val backStack: List<MainNavKey> = navState.stackFor(key).toList()
@@ -88,6 +97,8 @@ fun MainTopLevelNavDisplay(
                     detailsTransitionStyle = detailsTransitionStyle,
                     glassMotion = glassMotion,
                     isPureEdition = isPureEdition,
+                    front = front,
+                    detailsCoverMillis = detailsCoverMillis,
                     isCovered = {
                         val stack = navState.stackFor(key)
                         navState.selectedTopLevel != key || (stack.lastOrNull() != entryKey && entryKey in stack)
@@ -129,6 +140,8 @@ private fun navEntry(
     detailsTransitionStyle: ListToDetailsTransition,
     glassMotion: GlassDetailsMotion?,
     isPureEdition: Boolean,
+    front: FrontPage,
+    detailsCoverMillis: Int,
     isCovered: () -> Boolean,
     renderEntry: @Composable (MainNavKey) -> Unit = {},
 ): NavEntry<MainNavKey> {
@@ -146,13 +159,56 @@ private fun navEntry(
             if (!shown.value && state == EnterExitState.Visible) SideEffect { shown.value = true }
             motion.takeIf { shouldRevealDetails(isCovered(), shown.value, state) }
         } else motion
+        // Asked before this page itself becomes the one in front.
+        val coverMillis = remember { if (front.isDetailsFrom(entryKey)) detailsCoverMillis else 0 }
+        NoteFrontPage(front, entryKey, prev, scope.transition)
         CompositionLocalProvider(
-            LocalGlassDetailsMotion provides entryMotion,
             LocalNavAnimatedVisibilityScope provides scope,
+            LocalReturnCoverMillis provides coverMillis,
+            LocalGlassDetailsMotion provides entryMotion,
         ) {
-            renderEntry(entryKey)
+            NextFrameOnReturn { renderEntry(entryKey) }
         }
     }
+}
+
+/** The page in front and the one it was opened from. A page that comes back finds here which one leaves. */
+internal class FrontPage {
+    private var key: MainNavKey? = null
+    private var openedFrom: MainNavKey? = null
+
+    fun set(key: MainNavKey, openedFrom: MainNavKey?) {
+        this.key = key
+        this.openedFrom = openedFrom
+    }
+
+    fun isDetailsFrom(page: MainNavKey): Boolean = key is DetailsNavKey && openedFrom == page
+}
+
+// The target also changes with a predictive Back, and changes back when the gesture is cancelled.
+@Composable
+private fun NoteFrontPage(
+    front: FrontPage,
+    key: MainNavKey,
+    openedFrom: MainNavKey?,
+    transition: Transition<EnterExitState>,
+) {
+    if (transition.targetState == EnterExitState.Visible) SideEffect { front.set(key, openedFrom) }
+}
+
+/**
+ * How long details stay in front of the page they came from. The page turn moves the two side by side, and Pure
+ * cross-fades them.
+ */
+internal fun detailsCoverMillis(
+    style: ListToDetailsTransition,
+    glassMotion: GlassDetailsMotion?,
+    isPureEdition: Boolean,
+): Int = when {
+    isPureEdition -> 0
+    glassMotion != null -> if (glassMotion.reduced) 0 else glassMotion.returnDuration
+    style == ListToDetailsTransition.LEGACY_SLIDE -> 0
+    else -> MainNavigationMotion.HeroMillis
 }
 
 internal fun shouldRevealDetails(covered: Boolean, shown: Boolean, state: EnterExitState): Boolean =

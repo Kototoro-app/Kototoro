@@ -57,7 +57,6 @@ import org.skepsun.kototoro.core.ui.compose.resolveTopImmersiveAlpha
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 
 import org.skepsun.kototoro.list.domain.ListFilterOption
-import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.QuickFilter
 import org.skepsun.kototoro.space.domain.SpaceId
 import org.skepsun.kototoro.parsers.model.ContentTag
@@ -77,9 +76,8 @@ internal fun SearchContentTopBar(
     currentSortLabel: String,
     isFilterApplied: Boolean,
     quickFilter: QuickFilter?,
-    contentItems: List<ContentListModel>,
+    pinnedTags: List<ContentTag>,
     selectedTags: Set<ContentTag>,
-    availableTags: List<ContentTag>,
     listMode: ListMode,
     gridSize: Int,
     topActionsHeight: Dp,
@@ -105,13 +103,6 @@ internal fun SearchContentTopBar(
     edgeBackdrop: Backdrop? = null,
     pinnedRowModifier: Modifier = Modifier,
 ) {
-    val extractedTags = remember(contentItems, selectedTags, availableTags) {
-        buildSourcePinnedTags(
-            contentItems = contentItems,
-            selectedTags = selectedTags,
-            availableTags = availableTags,
-        )
-    }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val topActionsHeightPx = with(density) { topActionsHeight.toPx() }
     val topActionsCollapsedPx = collapseOffsetPx.coerceIn(0f, topActionsHeightPx)
@@ -241,7 +232,7 @@ internal fun SearchContentTopBar(
                 } else {
                     SourceTagsPinnedRow(
                         modifier = pinnedRowModifier,
-                        tags = extractedTags,
+                        tags = pinnedTags,
                         selectedTags = selectedTags,
                         activeQuery = activeQuery,
                         onClearActiveQuery = onClearActiveQuery,

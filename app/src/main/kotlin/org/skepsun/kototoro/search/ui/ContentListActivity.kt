@@ -51,6 +51,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
+import org.skepsun.kototoro.core.ui.compose.LocalReturnCoverMillis
 import org.skepsun.kototoro.core.ui.compose.currentAnimatorScale
 import org.skepsun.kototoro.core.ui.compose.rememberGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
@@ -174,6 +175,8 @@ class ContentListActivity : BaseComposeActivity(), FilterCoordinator.Owner {
                     } else {
                         null
                     },
+                    // Without the glass motion, the two pages move side by side.
+                    LocalReturnCoverMillis provides if (motion?.reduced == false) motion.returnDuration else 0,
                 ) {
                     val entries = rememberDecoratedNavEntries(
                         backStack = navBackStack.toList(),
