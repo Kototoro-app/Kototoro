@@ -24,6 +24,9 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.ui.defaultPopTransitionSpec
+import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
+import androidx.navigation3.ui.defaultTransitionSpec
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
 import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
@@ -97,14 +100,9 @@ fun MainTopLevelNavDisplay(
     val sceneStrategies: List<SceneStrategy<MainNavKey>> = listOf(
         remember { SinglePaneSceneStrategy<MainNavKey>() },
     )
-    // Global default: sibling / space switches cross-fade in Standard and switch instantly in Pure.
-    val defaultPreset = remember(isPureEdition) {
-        if (isPureEdition) {
-            KototoroMotionCatalog.instant
-        } else {
-            KototoroMotionCatalog.preset(KototoroMotion.FadeThrough)
-        }
-    }
+    // Global default: sibling / space switches cross-fade in Standard and use Navigation 3's
+    // built-in default transitions in Pure.
+    val fadeThrough = remember { KototoroMotionCatalog.preset(KototoroMotion.FadeThrough) }
     NavDisplay(
         entries = decoratedEntriesByTopLevel.getValue(navState.selectedTopLevel),
         modifier = modifier,
@@ -112,9 +110,15 @@ fun MainTopLevelNavDisplay(
         sceneStrategies = sceneStrategies,
         sceneDecoratorStrategies = emptyList<SceneDecoratorStrategy<MainNavKey>>(),
         sharedTransitionScope = if (isPureEdition) null else sharedTransitionScope,
-        transitionSpec = { defaultPreset.enter(this) },
-        popTransitionSpec = { defaultPreset.pop(this) },
-        predictivePopTransitionSpec = { progress -> defaultPreset.predictivePop(this, progress) },
+        transitionSpec = if (isPureEdition) defaultTransitionSpec() else {
+            { fadeThrough.enter(this) }
+        },
+        popTransitionSpec = if (isPureEdition) defaultPopTransitionSpec() else {
+            { fadeThrough.pop(this) }
+        },
+        predictivePopTransitionSpec = if (isPureEdition) defaultPredictivePopTransitionSpec() else {
+            { progress -> fadeThrough.predictivePop(this, progress) }
+        },
         onBack = { navState.pop() },
     )
 }
@@ -170,7 +174,8 @@ internal fun rememberDirectDetailsPushPending(navState: MainNavState, hasScene: 
  * Navigation-relation -> scene metadata. Top-level / sibling entries fade through
  * (also the NavDisplay default); source lists use Hierarchical; search uses the
  * Z-axis workspace; details use HeroExpand by default, or the selectable legacy
- * full-width page turn when the user opts into it.
+ * full-width page turn when the user opts into it. In Pure, returns null so
+ * entries defer to Navigation 3's built-in default transitions.
  */
 internal fun resolveNavigationTransitionPreset(
     key: MainNavKey,
@@ -178,8 +183,8 @@ internal fun resolveNavigationTransitionPreset(
     detailsTransitionStyle: ListToDetailsTransition,
     glassMotion: GlassDetailsMotion?,
     isPureEdition: Boolean,
-): KototoroMotionPreset = when {
-    isPureEdition -> KototoroMotionCatalog.instant
+): KototoroMotionPreset? = when {
+    isPureEdition -> null
     key is DetailsNavKey && glassMotion != null -> KototoroMotionCatalog.glassDetails(glassMotion)
     key is DetailsNavKey && detailsTransitionStyle == ListToDetailsTransition.LEGACY_SLIDE -> KototoroMotionCatalog.legacySlide
     else -> KototoroMotionCatalog.preset(KototoroMotionCatalog.forRelation(prev, key))
@@ -198,7 +203,7 @@ private fun transitionMetadata(
         detailsTransitionStyle = detailsTransitionStyle,
         glassMotion = glassMotion,
         isPureEdition = isPureEdition,
-    )
+    ) ?: return emptyMap()
     return metadata {
         put(NavDisplay.TransitionKey, preset.enter)
         put(NavDisplay.PopTransitionKey, preset.pop)

@@ -2,8 +2,9 @@ package org.skepsun.kototoro.pure
 
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.types.shouldBeSameInstanceAs
-import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
@@ -23,7 +24,7 @@ import org.skepsun.kototoro.main.ui.navigation3.resolveNavigationTransitionPrese
 class PureMotionAndPerfPolicyTest {
 
     @Test
-    fun `Pure edition uses instant navigation preset across Details, lists, search, and top-level tabs`() {
+    fun `Pure edition defers to Navigation 3 built-in default transitions across Details, lists, search, and top-level tabs`() {
         val glassMotion = GlassDetailsMotion.create(
             style = InterfaceStyle.IOS,
             preference = ListToDetailsTransition.HERO_EXPAND,
@@ -45,7 +46,7 @@ class PureMotionAndPerfPolicyTest {
                 detailsTransitionStyle = ListToDetailsTransition.HERO_EXPAND,
                 glassMotion = glassMotion,
                 isPureEdition = true,
-            ) shouldBeSameInstanceAs KototoroMotionCatalog.instant
+            ).shouldBeNull()
 
             resolveNavigationTransitionPreset(
                 key = key,
@@ -53,19 +54,19 @@ class PureMotionAndPerfPolicyTest {
                 detailsTransitionStyle = ListToDetailsTransition.LEGACY_SLIDE,
                 glassMotion = null,
                 isPureEdition = true,
-            ) shouldBeSameInstanceAs KototoroMotionCatalog.instant
+            ).shouldBeNull()
         }
     }
 
     @Test
-    fun `Standard edition preserves non-instant navigation presets`() {
+    fun `Standard edition preserves custom navigation presets`() {
         resolveNavigationTransitionPreset(
             key = DetailsNavKey(mangaId = 42L),
             prev = ExploreNavKey,
             detailsTransitionStyle = ListToDetailsTransition.HERO_EXPAND,
             glassMotion = null,
             isPureEdition = false,
-        ) shouldNotBeSameInstanceAs KototoroMotionCatalog.instant
+        ).shouldNotBeNull()
 
         resolveNavigationTransitionPreset(
             key = DetailsNavKey(mangaId = 42L),
@@ -81,7 +82,7 @@ class PureMotionAndPerfPolicyTest {
             detailsTransitionStyle = ListToDetailsTransition.HERO_EXPAND,
             glassMotion = null,
             isPureEdition = false,
-        ) shouldNotBeSameInstanceAs KototoroMotionCatalog.instant
+        ).shouldNotBeNull()
     }
 
     @Test
