@@ -391,26 +391,22 @@ struct LibraryView: View {
     /// Visible categories in one scrollable row with counts; long-press a chip to rename or delete it.
     private func categoryBar(_ categoryID: Int32?) -> some View {
         ScrollViewReader { chips in
-            ScrollView(.horizontal, showsIndicators: false) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        chip(String(localized: "全部收藏"), count: kindFavourites.count, selected: categoryID == nil) { select(nil) }
-                            .accessibilityIdentifier("category.all")
-                            .id(Int32?.none)
-                        ForEach(visibleCategories, id: \.id) { category in
-                            chip(category.title, count: count(category.id), selected: categoryID == category.id) {
-                                select(categoryID == category.id ? nil : category.id)
-                            }
-                            .accessibilityIdentifier("category.\(category.id)")
-                            .id(Optional(category.id))
-                            .contextMenu {
-                                Button("重命名", systemImage: "pencil") { editor = CategoryEditor(category: category.id, title: category.title) }
-                                Button("删除分类", systemImage: "trash", role: .destructive) { deleting = category }
-                            }
-                        }
+            FilterBar {
+                chip(String(localized: "全部收藏"), count: kindFavourites.count, selected: categoryID == nil) { select(nil) }
+                    .accessibilityIdentifier("category.all")
+                    .id(Int32?.none)
+                ForEach(visibleCategories, id: \.id) { category in
+                    chip(category.title, count: count(category.id), selected: categoryID == category.id) {
+                        select(categoryID == category.id ? nil : category.id)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("category.\(category.id)")
+                    .id(Optional(category.id))
+                    .contextMenu {
+                        Button("重命名", systemImage: "pencil") {
+                            editor = CategoryEditor(category: category.id, title: category.title)
+                        }
+                        Button("删除分类", systemImage: "trash", role: .destructive) { deleting = category }
+                    }
                 }
             }
             .onAppear { chips.scrollTo(categoryID, anchor: .center) }
@@ -422,19 +418,8 @@ struct LibraryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
     private func chip(_ title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
-        let button = Button(action: { withAnimation(.snappy) { action() } }) {
-            HStack(spacing: 5) {
-                Text(title).lineLimit(1)
-                Text("\(count)").font(.caption.monospacedDigit()).opacity(selected ? 0.8 : 0.65)
-            }
-        }
-        if selected {
-            button.buttonStyle(.glassProminent).accessibilityAddTraits(.isSelected)
-        } else {
-            button.buttonStyle(.glass)
-        }
+        FilterChip(title, count: count, selected: selected) { withAnimation(.snappy) { action() } }
     }
 
     private func count(_ category: Int32) -> Int {
@@ -523,46 +508,31 @@ struct LibraryView: View {
 
     /// The active conditions as removable chips, bound to the same selection as the filter sheet, and the count.
     private func activeFilterBar(_ category: Int32?) -> some View {
-        HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    if !trimmedQuery.isEmpty {
-                        removableChip(String(localized: "搜索“\(trimmedQuery)”"), id: "search") { query = "" }
-                    }
-                    ForEach(shelf.chips(sourceTitle: { sources.source(named: $0)?.title ?? $0 })) { chip in
-                        removableChip(chip.title, id: chip.id) { shelf = shelf.removing(chip.id) }
-                    }
+        HStack(spacing: AppSpacing.group) {
+            FilterBar {
+                if !trimmedQuery.isEmpty {
+                    removableChip(String(localized: "搜索“\(trimmedQuery)”"), id: "search") { query = "" }
                 }
-                .padding(.leading, 15)
-                .padding(.vertical, 2)
+                ForEach(shelf.chips(sourceTitle: { sources.source(named: $0)?.title ?? $0 })) { chip in
+                    removableChip(chip.title, id: chip.id) { shelf = shelf.removing(chip.id) }
+                }
             }
+            // The count beside the row stays clear of the conditions that scroll.
+            .clipped()
             Text("\(visibleCount(category)) 部结果")
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.trailing, 15)
+                .padding(.trailing, AppSpacing.page)
                 .accessibilityIdentifier("library.resultCount")
         }
         .transition(.opacity)
     }
 
     private func removableChip(_ title: String, id: String, remove: @escaping () -> Void) -> some View {
-        Button { withAnimation(.snappy) { remove() } } label: {
-            HStack(spacing: 4) {
-                Text(title).lineLimit(1)
-                Image(systemName: "xmark").font(.caption2.weight(.bold))
-            }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 30)
-            .background(Color.accentColor.opacity(0.12), in: .capsule)
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "移除条件：\(title)"))
-        .accessibilityIdentifier("library.filter.chip.\(id)")
+        RemovableFilterChip(title: title) { withAnimation(.snappy) { remove() } }
+            .accessibilityIdentifier("library.filter.chip.\(id)")
     }
 
     private func clearFilterButton(prominent: Bool) -> some View {

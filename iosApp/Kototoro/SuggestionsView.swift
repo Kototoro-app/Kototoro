@@ -132,24 +132,17 @@ struct SuggestionsView: View {
         let settings = self.settings
         return ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.section) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            directionButton("ALL", title: "为你推荐")
-                            directionButton("TASTE", title: "常读题材")
-                            directionButton("POPULAR", title: "热门榜")
-                            directionButton("NEW", title: "新作与更新")
-                            directionButton("EXPLORE", title: "换换口味")
-                            // Offered whenever the community is on; the tab explains itself while it has no picks yet.
-                            if communityEnabled {
-                                directionButton("COMMUNITY", title: "社区")
-                            }
-                        }
-                        .padding(.horizontal)
-                        .padding(.vertical, 2)
+                FilterBar {
+                    directionButton("ALL", title: String(localized: "为你推荐"))
+                    directionButton("TASTE", title: String(localized: "常读题材"))
+                    directionButton("POPULAR", title: String(localized: "热门榜"))
+                    directionButton("NEW", title: String(localized: "新作与更新"))
+                    directionButton("EXPLORE", title: String(localized: "换换口味"))
+                    // Offered whenever the community is on; the tab explains itself while it has no picks yet.
+                    if communityEnabled {
+                        directionButton("COMMUNITY", title: String(localized: "社区"))
                     }
                 }
-                .scrollClipDisabled()
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
                 }
@@ -269,19 +262,9 @@ struct SuggestionsView: View {
         }
     }
 
-    @ViewBuilder
-    private func directionButton(_ value: String, title: LocalizedStringKey) -> some View {
-        let selected = direction == value
-        let button = Button { withAnimation(.snappy) { direction = value } } label: {
-            Text(title).lineLimit(1)
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("suggestion-direction:\(value)")
-        if selected {
-            button.buttonStyle(.glassProminent)
-        } else {
-            button.buttonStyle(.glass)
-        }
+    private func directionButton(_ value: String, title: String) -> some View {
+        FilterChip(title, selected: direction == value) { withAnimation(.snappy) { direction = value } }
+            .accessibilityIdentifier("suggestion-direction:\(value)")
     }
 }
 
