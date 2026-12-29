@@ -18,6 +18,8 @@ struct LocalHomeView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
+    /// Where each lead's text starts; the artwork is veiled from there.
+    @State private var heroTextTops: [String: CGFloat] = [:]
 
     @AppStorage("community_enabled") private var communityEnabled = false
     @AppStorage("suggestions") private var suggestionsEnabled = false
@@ -133,7 +135,7 @@ struct LocalHomeView: View {
         let updateItems = Array(updates.prefix(Self.updatesLimit))
         let historyItems = IosBrowseHome.shared.upNext(history: history, updates: [], limit: Int32(Self.historyLimit))
         LazyVStack(alignment: .leading, spacing: AppSpacing.section) {
-            if let lead { heroPager(entries, current: lead) }
+            if let lead { heroPager(entries, current: lead).heroSpace() }
             BrowseSourceShortcuts(kind: kind)
             if !updateItems.isEmpty { updatesSection(updateItems) }
             if !historyItems.isEmpty { historySection(historyItems) }
@@ -187,13 +189,14 @@ struct LocalHomeView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.tint).lineLimit(2)
+                Text(entry.label).font(.caption.weight(.bold)).lineLimit(2)
                 if pages.count > 1 {
                     Spacer(minLength: 0)
                     HeroPageBadge(index: index, count: pages.count)
                         .accessibilityIdentifier(isCurrent ? "local.hero.position" : "local.hero.position.\(index)")
                 }
             }
+            .onHeroTextTop { heroTextTops[entry.key] = $0 }
             HeroTitleRow(wide: sizeClass == .regular) { _ in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.content.title)
@@ -201,7 +204,7 @@ struct LocalHomeView: View {
                         .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
                         .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     if let detail = entry.detail, !detail.isEmpty {
-                        Text(detail).font(.footnote).foregroundStyle(.secondary)
+                        Text(detail).font(.footnote).foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     }
                 }
@@ -232,7 +235,7 @@ struct LocalHomeView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .frame(minHeight: 32)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glass)
                         .accessibilityLabel(String(localized: "查看《\(entry.content.title)》详情"))
                         .accessibilityIdentifier(isCurrent ? "local.hero.details" : "local.hero.details.\(entry.key)")
                     }
@@ -256,12 +259,7 @@ struct LocalHomeView: View {
         .frame(height: heroHeight + topInset)
         .frame(maxWidth: .infinity)
         .clipped()
-        .overlay {
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.7), .clear],
-                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
-        }
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
-                             startPoint: .top, endPoint: .bottom))
+        .heroArtworkVeil(topInset: topInset, heroHeight: heroHeight, textTop: heroTextTops[entry.key])
         .offset(y: -topInset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

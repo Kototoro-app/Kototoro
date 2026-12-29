@@ -159,6 +159,8 @@ struct BrowseHomeView: View {
     @State private var accountSheetSite: AccountSheetTarget?
     @State private var showingBangumiConnection = false
     @State private var topInset: CGFloat = 0
+    /// Where each lead's text starts; the artwork is veiled from there.
+    @State private var heroTextTops: [String: CGFloat] = [:]
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
 
     /// Bumped by every change to the loaded works (rails, trends, releases, personal picks), so the values derived
@@ -763,6 +765,7 @@ struct BrowseHomeView: View {
                 .accessibilityIdentifier("browse.hero.pages")
             }
         }
+        .heroSpace()
         .background(alignment: .top) { heroArtwork(current) }
     }
 
@@ -798,7 +801,7 @@ struct BrowseHomeView: View {
             Image(systemName: "chevron.right").font(.caption2.weight(.bold))
         }
         .font(.caption.weight(.bold))
-        .foregroundStyle(.tint)
+        .foregroundStyle(.primary)
         if let targetSection = heroTargetSection(for: item) {
             NavigationLink {
                 TrackingDiscoveryView(
@@ -871,15 +874,12 @@ struct BrowseHomeView: View {
                 if let score = item.score, item.scoreMax > 0 {
                     let value = String(format: "%.1f", score.floatValue / item.scoreMax * 10)
                     StarScore(value: value)
-                        .font(.caption.weight(.bold))
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(.ultraThinMaterial, in: .capsule)
-                    .fixedSize()
+                        .font(.caption.weight(.medium))
+                        .fixedSize()
                 }
                 if let year = item.year {
                     Text(verbatim: String(year.intValue))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .fixedSize()
                 }
             } page: {
@@ -888,10 +888,10 @@ struct BrowseHomeView: View {
                         .accessibilityIdentifier(isCurrent ? "browse.hero.position" : "browse.hero.position.\(index)")
                 }
             }
+            .onHeroTextTop { heroTextTops[item.key] = $0 }
             if let date = releaseDateLabel(item) {
                 Text(siteKind == "VIDEO" ? "\(date) 播出 / 上映" : "\(date) 发售")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.medium))
                     .accessibilityIdentifier("browse.hero.releaseDate")
             }
             HeroTitleRow(wide: sizeClass == .regular) { showsQuote in
@@ -913,14 +913,14 @@ struct BrowseHomeView: View {
                     if !item.tags.isEmpty {
                         Text(item.tags.prefix(3).joined(separator: " · "))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(1)
                             .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
                     if showsQuote, let quote {
                         Text(verbatim: quote)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(2)
                             .frame(minWidth: 0, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
                     }
@@ -942,7 +942,7 @@ struct BrowseHomeView: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glass)
                 .accessibilityLabel(String(localized: "查看《\(item.title)》详情"))
                 .accessibilityIdentifier(isCurrent ? "browse.hero.details" : "browse.hero.details.\(item.key)")
             }
@@ -968,12 +968,7 @@ struct BrowseHomeView: View {
         .frame(height: heroHeight + topInset)
         .frame(maxWidth: .infinity)
         .clipped()
-        .overlay {
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.7), .clear],
-                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
-        }
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
-                             startPoint: .top, endPoint: .bottom))
+        .heroArtworkVeil(topInset: topInset, heroHeight: heroHeight, textTop: heroTextTops[item.key])
         .offset(y: -topInset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -1473,11 +1468,8 @@ struct HeroPageBadge: View {
 
     var body: some View {
         Text(verbatim: "\(index + 1)/\(count)")
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(.caption.weight(.medium).monospacedDigit())
             .fixedSize()
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(.ultraThinMaterial, in: .capsule)
             .accessibilityLabel(String(localized: "第 \(index + 1) 页，共 \(count) 页"))
     }
 }

@@ -1288,9 +1288,9 @@ struct SourceWorkDetailsView: View {
                         .padding(.top, 2)
                 }
 
-                FlowLayout(spacing: 8) {
-                    sourceChip(shown)
-                    trackingChip(shown)
+                FlowLayout(spacing: 16) {
+                    sourceEntry(shown)
+                    trackingEntry(shown)
                 }
 
                 primaryPlayRow
@@ -1371,8 +1371,8 @@ struct SourceWorkDetailsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                sourceChip(shown)
-                trackingChip(shown)
+                sourceEntry(shown)
+                trackingEntry(shown)
 
                 // Quick actions below the source and metadata labels.
                 HStack(spacing: 8) {
@@ -1390,36 +1390,22 @@ struct SourceWorkDetailsView: View {
     }
 
     @ViewBuilder
-    private func sourceChip(_ shown: IosSourceContent) -> some View {
+    private func sourceEntry(_ shown: IosSourceContent) -> some View {
         if let src = sources.source(named: shown.sourceName) {
             Button {
                 browseInitialQuery = nil
                 destinationBrowse = src
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "globe")
-                        .font(.caption2)
-                    Text(src.title)
-                        .font(.caption.weight(.medium))
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.bold)).imageScale(.small)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(
-                    model.isVideo ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color(.secondarySystemFill)),
-                    in: .capsule
-                )
-                .foregroundStyle(.primary)
-                .detailsChipHitArea()
+                DetailsEntryLabel(title: src.title, symbol: "globe")
+                    .detailsEntryHitArea()
             }
             .buttonStyle(.plain)
-            .padding(.vertical, -DetailsChipHitArea.outset)
+            .padding(.vertical, -DetailsEntryHitArea.outset)
             .accessibilityIdentifier("details.source")
         }
     }
 
-    private func trackingChipTitle(_ shown: IosSourceContent) -> String {
+    private func trackingEntryTitle(_ shown: IosSourceContent) -> String {
         let extra = boundSiteTitles.count - (shown.metadataSiteTitle == nil ? 0 : 1)
         if let site = shown.metadataSiteTitle {
             return extra > 0 ? String(localized: "追踪 · \(site) 等 \(boundSiteTitles.count) 个") : String(localized: "追踪 · \(site)")
@@ -1428,23 +1414,13 @@ struct SourceWorkDetailsView: View {
             : String(localized: "已关联 \(boundSiteTitles.count) 个追踪网站")
     }
 
-    private func trackingChip(_ shown: IosSourceContent) -> some View {
+    private func trackingEntry(_ shown: IosSourceContent) -> some View {
         Button { managingTracking = true } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "text.book.closed").font(.caption2)
-                Text(trackingChipTitle(shown)).font(.caption.weight(.medium))
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).imageScale(.small)
-            }
-            .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(
-                model.isVideo ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color.accentColor.opacity(0.1)),
-                in: .capsule
-            )
-            .foregroundStyle(Color.accentColor)
-            .detailsChipHitArea()
+            DetailsEntryLabel(title: trackingEntryTitle(shown), symbol: "text.book.closed")
+                .detailsEntryHitArea()
         }
         .buttonStyle(.plain)
-        .padding(.vertical, -DetailsChipHitArea.outset)
+        .padding(.vertical, -DetailsEntryHitArea.outset)
         .disabled(library.library == nil)
         .accessibilityIdentifier("details.metadata")
     }
@@ -1532,7 +1508,7 @@ struct SourceWorkDetailsView: View {
                 Label {
                     Text(Self.stateTitle(state))
                 } icon: {
-                    Image(systemName: Self.stateSymbol(state)).foregroundStyle(Self.stateTint(state))
+                    Image(systemName: Self.stateSymbol(state))
                 }
             } else {
                 Label("状态未知", systemImage: "questionmark.circle").foregroundStyle(.secondary)
@@ -2015,15 +1991,6 @@ struct SourceWorkDetailsView: View {
         case "NOVEL": "book.closed.circle"
         case "VIDEO": "tv.circle"
         default: "book.circle"
-        }
-    }
-
-    static func stateTint(_ state: String) -> Color {
-        switch state {
-        case "ONGOING": .green
-        case "FINISHED": .blue
-        case "ABANDONED", "RESTRICTED": .red
-        default: .orange
         }
     }
 
@@ -3039,14 +3006,35 @@ struct ChapterThumbnailsView: View {
 }
 
 
-/// The header's label-sized chips keep their look and spacing but take touches over the 44 pt height the HIG asks
+/// A way out of the header, to the source or the tracking sites: text with a chevron, like the entries of a shelf.
+/// The filled look is left to the header's buttons.
+struct DetailsEntryLabel: View {
+    let title: String
+    let symbol: String
+    var trailing: String? = "chevron.right"
+
+    var body: some View {
+        // Colors, not levels: inside a `Link` the levels are shades of the tint.
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.caption).foregroundStyle(Color.secondary)
+            Text(verbatim: title).foregroundStyle(Color.primary)
+            if let trailing {
+                Image(systemName: trailing).font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
+            }
+        }
+        .font(.footnote)
+        .padding(.vertical, 3)
+    }
+}
+
+/// The header's label-sized entries keep their look and spacing but take touches over the 44 pt height the HIG asks
 /// for: the label grows a transparent band that the button's negative padding takes back out of the layout.
-enum DetailsChipHitArea {
+enum DetailsEntryHitArea {
     static let outset: CGFloat = 8
 }
 
 private extension View {
-    func detailsChipHitArea() -> some View {
-        padding(.vertical, DetailsChipHitArea.outset).contentShape(.rect)
+    func detailsEntryHitArea() -> some View {
+        padding(.vertical, DetailsEntryHitArea.outset).contentShape(.rect)
     }
 }
