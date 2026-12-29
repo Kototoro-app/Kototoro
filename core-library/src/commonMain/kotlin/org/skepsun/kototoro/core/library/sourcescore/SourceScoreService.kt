@@ -141,8 +141,8 @@ class SourceScoreService(
     @Volatile
     private var cachedUploadBatch: UploadBatch? = null
 
-    /** Serializes final synchronous POST admission and its pre-POST state persistence. */
-    private val authLock = Any()
+    /** Serializes final upload authorization checks and synchronous POST admission with its pre-POST state persistence. */
+    private val authLock = Mutex()
 
     /** When the scores were last checked, and why the last try failed; for the settings page. */
     fun state(): SourceScoreSyncState = SourceScoreSyncState.decode(stateStore.read())
@@ -265,7 +265,7 @@ class SourceScoreService(
                 is BatchPreparation.TransientError ->
                     SourceScoreUploadPreview.TransientError(prepared.error)
                 is BatchPreparation.Ready -> {
-                    val stillValid = synchronized(authLock) {
+                    val stillValid = authLock.withLock {
                         uploadGeneration.value == startedGeneration && switches().upload
                     }
                     if (!stillValid) {
@@ -1775,7 +1775,7 @@ class SourceScoreService(
         context.ensureActive()
         // Final synchronous admission, serialized with invalidateUploadAuthorization(). No suspension between this
         // block and api.postProbes(); an in-flight revocation can only invalidate a later request.
-        val admission = synchronized(authLock) {
+        val admission = authLock.withLock {
             if (!context.isActive) return PostOutcome.Cancelled
             if (batch.withdraw) {
                 admitWithdrawPost(batch, meta, auth)
